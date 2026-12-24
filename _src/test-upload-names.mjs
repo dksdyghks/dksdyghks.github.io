@@ -185,3 +185,18 @@ test('a title\'s last word alone on its line is the title\'s, not its author',()
   r=read(['가상 재산의 평가에 관한 법리',16,144],['김가온',16,172],['목 차',11,300]);
   assert.deepEqual([r.title,[...r.authors]],['가상 재산의 평가에 관한 법리',['김가온']]);
 });
+test('hanja is read with the initial sound at the start of a word within a longer one too, and nowhere else',()=>{
+  const read=(s)=>s.split(' ').map(naming.hangulize).join(' ');
+  assert.equal(read('憲法理論 委任立法 違憲立法審査 政治理念 法律留保 行政類型 法律類推 公務員年金 國際聯合 不當利得 公序良俗 헌법理論 理論 法學論叢'),
+    '헌법이론 위임입법 위헌입법심사 정치이념 법률유보 행정유형 법률유추 공무원연금 국제연합 부당이득 공서양속 헌법이론 이론 법학논총');
+  assert.equal(read('獨立法人 國立法人 處理事務 代理論 成立證明 權利得喪 合理性 法律關係 權利 事例硏究 比率 規律 分裂 百分率'),
+    '독립법인 국립법인 처리사무 대리론 성립증명 권리득상 합리성 법률관계 권리 사례연구 비율 규율 분열 백분율');
+});
+test('a title printed in hanja does not take the place of the same one in Hangul in the file\'s name',()=>{
+  const read=(title,page)=>({title,authors:['이검토'],name:'이검토_'+title,ev:{texts:[page]}});
+  const named=(title,page,file)=>naming.withFileName(read(title,page),file).name;
+  // (難民立國論: a word the list of readings does not know)
+  assert.equal(named('난민립국론과 립헌주의','難民立國論과 立憲主義\n李檢討','이검토_난민입국론과 입헌주의.pdf'),'이검토_난민입국론과 입헌주의');
+  assert.equal(named('난민립국론과 립헌주의','難民立國論과 立憲主義\n李檢討','다른 이름.pdf'),'이검토_난민립국론과 립헌주의');
+  assert.equal(named('기준률의 한계','기준률의 한계\n이검토','이검토_기준율의 한계.pdf'),'이검토_기준률의 한계');   // (printed in Hangul: the page's own)
+});

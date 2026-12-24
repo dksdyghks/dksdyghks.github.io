@@ -16,7 +16,7 @@ class ReadingTests(unittest.TestCase):
         texts = []
         for block in sorted((HERE.parent / '1502/kciq/m').glob('*[05].tsv')):
             texts += [t for t in (line.split('\t')[12] for line in block.read_text(encoding='utf-8').splitlines()) if kci_words.HAN.search(t)]
-        texts = texts[:3000] + ['不當利得', '\uf967當利得', '不法行爲', '\uf9a8狀', '訴狀', '令狀主義', '行政立法不作爲', '比率', '法律', '論文', '刑事訴訟法論']
+        texts = texts[:3000] + ['整理解雇制', '水利權', '水利用', '自由言論理論', '討論議題', '監理事', '重量刑', '不當利得', '\uf967當利得', '不法行爲', '\uf9a8狀', '訴狀', '令狀主義', '行政立法不作爲', '比率', '法律', '論文', '刑事訴訟法論']
         words = ['선거관리위원회의', '탄핵심판에서의', '감사원에', '자유', '주의의', '법원으로부터의', '헌법재판소에게는', '제한', '회의', '강의']
         script = '''
             const [n, k] = await Promise.all([import(process.argv[1] + 'naming.js'), import(process.argv[1] + 'kciq.js')]);
@@ -28,7 +28,10 @@ class ReadingTests(unittest.TestCase):
         read, soft, bare = json.loads(r.stdout)
         self.assertGreater(len(texts), 500)
         self.assertEqual([kci_words.hangulize(t) for t in texts], read)
-        self.assertEqual([kci_words.hangulize(t) for t in ('\uf967當利得', '不動産', '\uf967動産', '\uf967法')], ['부당리득', '부동산', '부동산', '불법'])   # (不 in either of its codes)
+        self.assertEqual([kci_words.hangulize(t) for t in ('\uf967當利得', '不動産', '\uf967動産', '\uf967法')], ['부당이득', '부동산', '부동산', '불법'])   # (不 in either of its codes)
+        for han, said in (('整理解雇制', '정리해고제'), ('水利權', '수리권'), ('水利用', '수이용'), ('自由言論理論', '자유언론이론'), ('從物理論', '종물이론'), ('判例外', '판례외'), ('現代理想', '현대이상'),
+                          ('交流通商', '교류통상'), ('成立法理', '성립법리'), ('設立案內', '설립안내'), ('水上利用', '수상이용'), ('不當解雇', '부당해고')):
+            self.assertEqual(kci_words.hangulize(han), said)
         self.assertEqual([kci_words.soft(t) for t in read], soft)
         self.assertEqual([kci_words.bare(w) for w in words], bare)
 

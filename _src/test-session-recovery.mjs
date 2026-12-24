@@ -101,14 +101,13 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     for(let n=0;n<80;n++){short.visit(n);short.make(n);short.flush();}
     assert.equal(short.urls.size,80);assert.equal(short.revoked.n,0);
   });
-  test(dir+' late Korean IME composition on the hidden find field is resumed on reopening',()=>{
+  test(dir+' late Korean IME composition on the hidden find field is resumed on reopening',async t=>{
     const handlers={}, field={value:'헌법',addEventListener:(type,fn)=>handlers[type]=fn};
-    // (this listener is wired inside the Reader's constructor, which needs a whole PDF: it is run from the shipped text)
-    const src=fs.readFileSync(new URL(dir+'/reader.js',import.meta.url),'utf8');
-    const chunk=src.slice(src.indexOf('    const queueFind = (e) => {'),src.indexOf("    this.$('.rd-tools').onclick"));
-    const reader={resetFind(){this.findPaused=false},$(){return {hidden:true}}};
+    const {Reader}=await import(new URL(dir+'/reader.js',import.meta.url));
+    const reader={resetFind(){this.findPaused=false},$:k=>k.endsWith('input')?field:{hidden:true}};
     let timers=0;
-    Function('fin','setTimeout',chunk).call(reader,field,()=>{timers++});
+    t.mock.method(globalThis,'setTimeout',()=>{timers++});
+    Reader.prototype.wireFind.call(reader);
     handlers.compositionend({isComposing:false});
     assert.equal(reader.findPaused,true);assert.equal(timers,0);
   });

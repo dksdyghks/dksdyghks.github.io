@@ -31,7 +31,7 @@ function target(){
   return {
     clientWidth:590,clientHeight:720,scrollTop:0,scrollLeft:0,scrollWidth:590,scrollHeight:9000,
     style:{setProperty(){}},dataset:{},children:[],
-    setAttribute(){},remove(){this.removed=true},appendChild(b){this.children.push(b)},
+    setAttribute(){},insertAdjacentHTML(){},remove(){this.removed=true},appendChild(b){this.children.push(b)},
     append(b){this.appendChild(b)},insertBefore(b){this.children.unshift(b)},
     getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}},
     scrollTo({top}){this.scrollTop=top},
@@ -58,7 +58,7 @@ function target(){
     }
   };
 }
-async function setup({remote,column=col(11,400)}={}){
+async function setup({remote,texts=null,column=col(11,400)}={}){
   const document=Object.assign(target(),{createElement:target,createDocumentFragment:target,documentElement:target()}),window=target();
   const doc={numPages:8,closed:0,destroy(){this.closed++},async getPage(){
     return {getViewport:({scale})=>({width:600*scale,height:840*scale}),cleanup:()=>true,
@@ -78,7 +78,7 @@ async function setup({remote,column=col(11,400)}={}){
   main.layout();main.scrollToPage(3,.42,false);
   const errors=[],S={reader:main,readerId:'main',state:{files:{other:{page:2,y:.4}}}};
   const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
-    $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):null},
+    $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):k==='texts'?texts:null},
     pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){},turn(){}},A:{},toast:x=>errors.push(x)};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx);
   window.settle();document.settle();
@@ -142,6 +142,16 @@ test('leaving an untouched page field after scrolling keeps the new reference pa
   assert.deepEqual(main.current(),first);
   main.endCompare();
   assert.equal(S.lastPair.b.page,5);
+});
+
+test('the paper beside shows its printed pages and goes to one typed, or else to the PDF\'s own',async()=>{
+  const {main,open}=await setup({texts:{v:2,pages:Array(8).fill('본문'),labels:{offset:86,confident:true}}});
+  await open('other',4);await tick();
+  const ref=main.peer,input=ref.root.querySelector('input'),type=v=>{input.value=v;input.oninput();input.onblur()};
+  assert.equal(input.value,'91');assert.equal(ref.root.querySelector('form span').textContent,'/ 94');
+  type('89');assert.equal(ref.current().page,2);assert.equal(input.value,'89');
+  type('6');assert.equal(ref.current().page,5);assert.equal(input.value,'92');
+  type('300');assert.equal(ref.current().page,5);assert.equal(input.value,'92');
 });
 
 test('reference jumps, continuous scrolling, zoom, pinch recovery and cancellation are isolated',async()=>{

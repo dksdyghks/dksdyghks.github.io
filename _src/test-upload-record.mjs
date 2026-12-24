@@ -324,3 +324,38 @@ test('on a phone a word stands above the upload panel, with the menus at the foo
     return Function('return '+/\bbottom: calc(\([^;]+\))/.exec(r[2])[1].replace(/var\((--[\w-]+)(?:, 0px)?\)/g,(_,k)=>at[k]).replace(/px/g,''))()};
   for(const net of ['',off])assert.ok(foot(net+'.toast.over-up')>=foot(net+'.uploads')+H,(net?'net off: ':'')+foot(net+'.toast.over-up')+' under '+(foot(net+'.uploads')+H));
 });
+// a PDF whose pages say what is given (the n-th: at[n], else its own filling)
+const pdfOf=(pages,at={})=>({pdfkit:{sha256id:async b=>'f'+new TextDecoder().decode(b).length,openBytes:async()=>({numPages:pages,destroy(){}}),thumbnail:async()=>null,textIndex:async()=>({pages:[]}),gzipJSON:async x=>x,gunzipJSON:async x=>x,picturePages:async()=>[],
+  pageItems:async(d,n)=>({page:{items:(at[n]??(at.scan?'':'이 쪽은 시험을 위하여 지어낸 본문으로 채워져 있다.')).split('\n').map(s=>({s}))}})}});
+const pressed={name:'김가온·이나래_'+T+'.pdf',title:row.t,authors:row.a,doi:'',fp:69,lp:96,issue:true,line:LINE};
+test('a whole issue brought back for one of its papers is named as the issue and opens at the paper',async()=>{
+  const whole={0:'가상법학\n제17권 제1호',1:'목 차\n'+T+' 김가온·이나래 69',3:'목 차\n'+T+'\n김가온·이나래',74:T+'\n- 외국의 제도를 중심으로 -\n김가온* · 이나래**\nⅠ. 서론',76:'김가온·이나래 '+T}, places=[], more=o=>({...o,savePosition:(id,p)=>places.push(p.page)});
+  for (const [n,at,known,name,place] of [[143,whole,pressed,'가상법학 제17권 제1호 전체.pdf',74],[143,{...whole,74:'',52:whole[74],1:'가상법학 제17권 제1호 '+whole[1]},pressed,'가상법학 제17권 제1호 전체.pdf',52],[143,{scan:true},pressed,'가상법학 제17권 제1호 전체.pdf',68],
+    [28,{0:FRONT},pressed,NAME,null],[60,{0:FRONT},{...pressed,fp:1,lp:60},NAME,null]]) {
+    places.length=0;
+    const {m,S}=await shelf({rows:[],reading:said('',null,''),more:more(pdfOf(n,at))});
+    await m.upload([new File(['%PDF-1.7 a'],'KU_2025_17_1.pdf',{type:'application/pdf'})],'',known); await until(()=>S.uploads.every(u=>u.status==='done'));
+    const f=S.index.files[0];
+    assert.deepEqual([f.name,places[0]??null],[name,place]);
+    assert.deepEqual([f.paper||null,S.uploads[0]?.msg||''],place?[null,'권호 전체 · 누른 논문은 69쪽부터']:[LINE,'']);
+  }
+  // (several files, one of them the issue; the same file put in by + is left as it was before)
+  for (const pressedToo of [true,false]) {
+    const {m,S,kv}=await shelf({rows:[],reading:said('',null,''),more:more(pdfOf(143,whole))}); kv.sought=[{...pressed,at:Date.now()}];
+    await m.upload([new File(['%PDF-1.7 a'],'KU_2025_17_1.pdf',{type:'application/pdf'})],'',null,{pressed:pressedToo}); await until(()=>S.uploads.every(u=>u.status==='done'));
+    assert.equal(S.index.files[0].name,pressedToo?'가상법학 제17권 제1호 전체.pdf':'KU_2025_17_1.pdf');
+  }
+});
+test('files brought back together find their own papers by their text; one that is none of those pressed is said to be another',async()=>{
+  const other='가상 조세제도의 개선 방안에 관한 소고', B={...pressed,name:'박다솜_'+other+'.pdf',title:other,authors:['박다솜'],issue:false,line:{...LINE,issue:'제17권 제2호'}}, A={...pressed,issue:false}, word='누른 논문과 다른 파일 같습니다';
+  const back=async(text,known,sought)=>{
+    const {m,S,kv}=await shelf({rows:[],reading:said('',null,''),more:pdfOf(20,{0:text})}); kv.sought=sought.map(r=>({...r,at:Date.now()}));
+    await m.upload([new File(['%PDF-1.7 a'],'KBB_SCHOLAR_null.pdf',{type:'application/pdf'})],'',known,{pressed:true}); await until(()=>S.uploads.every(u=>u.status==='done'));
+    return [S.index.files[0].name,S.uploads[0]?.msg||''];
+  };
+  assert.deepEqual(await back(other+'\n박다솜\n이 글은 지어낸 본문이다.',null,[A,B]),[B.name,'']);
+  assert.deepEqual(await back(other+'\n박다솜\n이 글은 지어낸 본문이다.',A,[A,B]),[B.name,'']);    // (one file, of the paper pressed before)
+  assert.deepEqual(await back('전혀 다른 글의 제목\n최바다\n이 글은 지어낸 본문이다.',A,[A,B]),['KBB_SCHOLAR_null.pdf',word]);
+  assert.deepEqual(await back('전혀 다른 글의 제목\n최바다\n이 글은 지어낸 본문이다.',null,[A,B]),['KBB_SCHOLAR_null.pdf',word]);
+  assert.deepEqual(await back('假想廳 搜査權限\n이 글은 지어낸 본문이다.\n'+T.replace('연구','硏究'),A,[A]),['KBB_SCHOLAR_null.pdf','']);   // (its title there, in hanja: not said)
+});

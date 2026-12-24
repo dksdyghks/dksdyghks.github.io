@@ -8,6 +8,7 @@ import { CAP } from './app-shelf.js';
 import { takeIndex } from './app-list.js';
 import { INTO, shelfBare } from './app-desk.js';
 import { openFile } from './app-reading.js';
+import { savePosition } from './app-places.js';
 import { morePages, nameFromBand, ocrSoon } from './app-ocr.js';
 import { notePaper, paperOf, stampPaper, refuted, readings, confirmOf, offerOf, confirmLater, upNew, upCheck, checkSheet, libSoon } from './app-paper-info.js';
 import { isIOS } from './app-settings.js';
@@ -97,17 +98,17 @@ function takeDrops() {
 }
 // what a file chooser offers. (iPadOS, which does not know .hwp, greys out every 한글 file once a list names a kind it does know: there all files, and upload() passes over what is neither)
 const fileKinds = () => (isIOS() ? '*/*' : 'application/pdf,.pdf,.hwp,.hwpx');
-// one PDF chosen from the computer: its download folder first, where the browser lets a page say so
-async function pickPdf(input) {   // (input: the sheet's own chooser, whose change it hears itself)
+// one PDF chosen from the computer (many: as many as were fetched, a list): its download folder first, where the browser lets a page say so
+async function pickPdf(input, many = false) {   // (input: the sheet's own chooser, whose change it hears itself)
   if (window.showOpenFilePicker && matchMedia('(pointer: fine)').matches) {
     try {
-      const [h] = await window.showOpenFilePicker({ id: 'paper-pdf', startIn: 'downloads', types: [{ description: 'PDF · 한글', accept: { 'application/pdf': ['.pdf'], 'application/x-hwp': ['.hwp', '.hwpx'] } }] });
-      return h ? await h.getFile() : null;
+      const hs = await window.showOpenFilePicker({ id: 'paper-pdf', multiple: many, startIn: 'downloads', types: [{ description: 'PDF · 한글', accept: { 'application/pdf': ['.pdf'], 'application/x-hwp': ['.hwp', '.hwpx'] } }] });
+      return many ? await Promise.all(hs.map((h) => h.getFile())) : hs[0] ? await hs[0].getFile() : null;
     } catch (e) { if (e.name === 'AbortError') return null; }   // (not allowed here: the plain chooser below)
   }
   if (input) { input.click(); return null; }
-  const i = el('input'); i.type = 'file'; i.accept = fileKinds(); i.hidden = true; document.body.appendChild(i);
-  return new Promise((done) => { const end = (f) => { i.remove(); done(f || null); }; i.onchange = () => end(i.files[0]); i.oncancel = () => end(); i.click(); });
+  const i = el('input'); i.type = 'file'; i.accept = fileKinds(); i.multiple = many; i.hidden = true; document.body.appendChild(i);
+  return new Promise((done) => { const end = (f) => { i.remove(); done(f || null); }; i.onchange = () => end(many ? i.files.length && [...i.files] : i.files[0]); i.oncancel = () => end(); i.click(); });
 }
 /* ---------- the papers whose original was gone after ----------
    Their catalogue records, kept on this device for two weeks: a PDF that comes by any way — a drop, 공유, 파일 올리기 — and
@@ -162,7 +163,7 @@ function takeOpened() {
 // how: { open } a file to be read once it is in; { tell } a word when it is in, should a sheet or a paper being read hide the panel;
 // { taken } called once what was shared is in, or can never be: until then it waits in the inbox (takeShared);
 // { given } it bears the name its source gives it and is no paper (a judgment, by its citation): nothing read in it, now or later,
-// renames it or takes it for one; { done(there) } once it is in, or is not
+// renames it or takes it for one; { pressed } brought back from the original of a paper; { done(there) } once it is in, or is not
 async function upload(fileList,kciOriginal='',known=null,how={}) {
   const pdfs = fileList.filter((f) => /\.(?:pdf|hwpx?)$/i.test(f.name) || f.type === 'application/pdf');
   const skipped = fileList.length - pdfs.length;
@@ -215,6 +216,29 @@ function titleOn(pages, title, authors = []) {
     const by = text.slice(Math.max(0, at - 100), at) + ' ' + text.slice(at + t.length, at + t.length + 220).split(/논문요지|국문초록|국문요약|목차|요약|주제어/)[0];
     return authors.length > 0 && authors.every(a => bare(a) && by.includes(bare(a)));
   });
+}
+// (its title is somewhere on its first pages, in hanja or in Hangul)
+const told = (pages, r) => { const key = (s) => bare(naming.soft(naming.hangulize(s))); return key(pages.flatMap((p) => (p?.items || []).map((i) => i.s)).join('')).includes(key(papers.mainTitle(r.title))); };
+// where the PDF of a whole issue has the paper asked for (its first page, or as its number says in a scan), or -1
+async function inIssue(doc, r, front, page) {
+  const n = doc.numPages, from = r.fp > 0 && r.fp <= n ? r.fp - 1 : 2;
+  // (the contents page has both too, under its own heading)
+  const on = (p) => !!p && [r.title, papers.mainTitle(r.title)].some((t) => titleOn([p], t, r.authors) && !/목차|차례|contents/.test(bare(p.items.map((x) => x.s).join('')).split(bare(t))[0]));
+  if (n < 40 || !r.lp || n < 2 * (r.lp - r.fp + 1) || front.some(on)) return -1;
+  if (!wordsOn(front) && !wordsOn([await page(from)])) return r.issue ? from : -1;
+  for (let i = 2; i < n; i++) if (on(await page(i))) return i;   // (in order: a running head bears both too, and an issue may begin at a later number than 1)
+  return -1;
+}
+// a whole issue brought for one of its papers: named as the issue, no paper of its own → the page it opens at
+async function wholeIssue(u, doc, front) {
+  const read = [], page = async (i) => (read[i] ||= (await pdfkit.pageItems(doc, i)).page);
+  for (const r of u.known ? [u.known] : u.pressed ? (await soughtAll()).filter((r) => r.issue) : []) {
+    const at = await inIssue(doc, r, front, page);
+    if (at < 0) continue;
+    Object.assign(u, { given: true, known: null, name: `${r.line.journal} ${r.line.issue} 전체.pdf`.replace(/\s+/g, ' '), note: `권호 전체 · 누른 논문은 ${r.fp}쪽부터` });
+    return at;
+  }
+  return -1;
 }
 // (the paper chosen on its sheet and the one the index knows the file for: one work)
 const sameWork = (rec, known) => match.bears(rec.row, known.title) && (!known.authors?.length || !rec.authors?.length || known.authors.some((a) => rec.authors.some((b) => bare(a) === bare(b))));
@@ -269,13 +293,18 @@ async function uploadOne(u) {
     // hold is named by its first page where that is sure (biblio.confirm: two witnesses); what is not is looked up in the
     // catalogues next (libraryInfo), and offered if they do not bear it out
     let first = null, c = null, rec = null;
+    let front = [], start = -1;
     if (!u.given) try {
-      const p1 = (await pdfkit.pageItems(doc, 0)).page;
-      const p2 = pages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null;
+      front = [(await pdfkit.pageItems(doc, 0)).page, pages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null];
+      start = await wholeIssue(u, doc, front);
+    } catch (e) { /* taken as a paper */ }
+    if (!u.given) try {
+      const [p1, p2] = front;
       first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), u.orig || u.name), u.orig || u.name);
       c = await confirmOf({ orig: u.orig, name: u.name, folder: u.folder }, first);
       rec = c && c.known;
-      if (!u.known) u.known = (await soughtAll()).find((r) => (rec ? sameWork(rec, r) : titleOn([p1, p2], r.title, r.authors) && !knownConflict(r, first))) || null;
+      const is = (r) => (rec ? sameWork(rec, r) : titleOn([p1, p2], r.title, r.authors) && !knownConflict(r, first)), asked = u.known ? [u.known] : await soughtAll();
+      if (!u.known || !is(u.known)) u.known = (await soughtAll()).find(is) || u.known;
       const same = !!(rec && u.known) && sameWork(rec, u.known), conflict = rec ? !!u.known && !same : knownConflict(u.known, first);
       // (a scan has no words to bear it out: the paper it was put in for, if the owner chose one, is taken at their word)
       u.sure = !!u.known && !conflict && (same || u.kciOk || titleOn([p1, p2], u.known.title, u.known.authors) || (u.chosen && !wordsOn([p1, p2])));
@@ -289,6 +318,7 @@ async function uploadOne(u) {
         renderUploads();
       }
       else if ((rec || !conflict) && S.prefs.autoName !== false && c && c.name) { u.name = c.name + '.pdf'; renderUploads(); }   // (chosen for another paper: it is named as what it is)
+      if (u.pressed && !u.sure && wordsOn([p1, p2]) && !asked.some((r) => told([p1, p2], r))) u.note = '누른 논문과 다른 파일 같습니다';
     } catch (e) { /* keeps the file's own name */ }
     let thumb = null;
     try { thumb = await pdfkit.thumbnail(doc); } catch (e) { /* no picture */ }
@@ -305,6 +335,7 @@ async function uploadOne(u) {
       catch (e) { u.sure = false; }
     }
     await store.put('files', id, new Blob([buf], { type: 'application/pdf' })).then(() => S.cached.add(id), () => {});   // (no room here: it is on the shelf, and fetched again when read)
+    if (start >= 0) savePosition(id, { page: start, y: 0 }, pages, true);
     renderBg();
     set('index', { p: 0 });
     // page texts for search: after the file is safely stored, so a failure here never loses the upload
@@ -325,7 +356,7 @@ async function uploadOne(u) {
     doc.destroy();
     if (!u.given) { readings.set(id, first); if (!u.sure && !rec) { await confirmLater(id); upNew.add(id); } }
     u.as = u.sure ? u.known.name : rec ? rec.name : c?.name || c?.suggest?.name;
-    set('done', { twin: twinOf(id, u.as) });
+    set('done', { twin: twinOf(id, u.as), ...(u.note ? { msg: u.note } : {}) });
     renderBg();
     libSoon();   // what its first page did not say: asked of the libraries now, not at the next start
     // (the word on what wants the owner's look comes once the catalogues answered — or a minute after the last upload)
@@ -354,7 +385,7 @@ function renderUploads() {
   // the last one is done; one that failed keeps it, for 다시)
   room(Math.ceil(box.getBoundingClientRect().height) + 18);   // (the list's end kept clear of the panel: room at its foot, nothing above moves)
   clearTimeout(S.upT);
-  const finished = () => S.uploads.length && S.uploads.every((u) => u.status === 'done' || u.status === 'dup');
+  const finished = () => S.uploads.length && S.uploads.every((u) => (u.status === 'done' && !u.note) || u.status === 'dup');
   if (!active && finished()) S.upT = setTimeout(() => { if (finished()) { S.uploads = []; renderUploads(); } }, 5000);
   box.onclick = (e) => {
     if (e.target.closest('[data-x]')) { S.uploads = []; renderUploads(); return; }

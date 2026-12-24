@@ -9,6 +9,7 @@ export const nameKey=a=>papers.norm(String(a || ''));
 export const personKey=a=>naming.soft(nameKey(naming.personName(a) || a));
 // (many schools have a 법학연구: there the publisher must be the same)
 const SHARED=new Set(['법학연구','법학논총']);
+const houseKey=p=>nameKey(p).replace('부설','');   // (전북대학교 법학연구소, 전북대학교 부설법학연구소)
 let table=null, asked=null, last=0;
 export function read(d) {
   const at=new Map();
@@ -29,10 +30,10 @@ export function load(done) {
 export function earlyPaper({t,a=[],y,journal,publisher}) {
   const j=nameKey(journal), key=titleKey(t);
   if (!table || !key || !table.names.has(j)) return;
-  const by=a.map(personKey), year=Number(y), pub=nameKey(publisher);
+  const by=a.map(personKey), year=Number(y), pub=houseKey(publisher);
   // (one list sets a subtitle off by a colon, the other by nothing: there the whole title is the key)
   const found=(table.at.get(j+'|'+key) || table.at.get(j+'|'+nameKey(t)) || []).filter(e=>{
-    if (SHARED.has(j) && !(pub && (pub.includes(nameKey(e.j[1])) || nameKey(e.j[1]).includes(pub)) && pub.length>5)) return false;
+    if (SHARED.has(j) && !(pub && (pub.includes(houseKey(e.j[1])) || houseKey(e.j[1]).includes(pub)) && pub.length>5)) return false;
     const near=Math.abs(e.year-year)<=1, same=e.by.some(n=>by.includes(n)), latin=n=>/^[a-z]+$/.test(n);
     return near && (same || (key.length>=12 && (!e.by.length || !by.length || (e.by.some(latin) && by.some(latin)))));
   });

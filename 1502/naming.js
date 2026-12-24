@@ -40,7 +40,8 @@ export function hangulize(s) {   // 公法學硏究 第18卷 → 공법학연구
   if (!IS_HAN.test(s)) return s;
   const cs = [...s], plain = cs.map((ch) => (IS_HAN.test(ch) ? ch.normalize('NFC') : ch));   // (不 is written with either of two codes)
   const fixed = [];
-  for (const [w, r] of WORDS) {
+  const text = plain.join('');
+  for (const [w, r] of WORDS) if (text.includes(w)) {
     const ws = [...w];
     for (let i = 0; i + ws.length <= cs.length; i++) if (ws.every((x, k) => plain[i + k] === x)) [...r].forEach((y, k) => { fixed[i + k] = y; });
   }
@@ -583,7 +584,8 @@ const UNITS = new Map([
   ['민주법학', '호'], ['법제연구', '호'], ['법제', '호'], ['통일과 법률', '호'], ['민사법학', '호'], ['입법과 혁신', '호'], ['인도법논총', '호'], ['일감법학', '호'], ['국제법무연구', '호'],
 ].map(([j, w]) => [unitKey(j), w]));
 // (year: of a number that stands alone. 교정연구 went by its issues alone till 제69호, 2015, and goes by volume since, 제26권 제1호)
-export const issueUnit = (journal, year = '') => UNITS.get(unitKey(journal)) || (year && year < 2016 && unitKey(journal) === '교정연구' ? '호' : '');
+// (저스티스: a volume a year until 2001, the running number since)
+export const issueUnit = (journal, year = '') => (year && year < 2002 && unitKey(journal) === '저스티스' ? '권' : UNITS.get(unitKey(journal))) || (year && year < 2016 && unitKey(journal) === '교정연구' ? '호' : '');
 // KCI files an issue printed as two books under one of them (공법연구 제34집 제4호, 제1권 and 제2권, as '4-2'), and the index
 // kept its digits alone (42): the number both books have. (민사법학 제39-1호 and 제39-2호 are two issues)
 const ISSUES = new Map([['공법연구|34|42', '4'], ['비교형사법연구|5|21', '2'], ['비교형사법연구|6|21', '2'], ['비교형사법연구|7|22', '2'], ['비교형사법연구|8|12', '1'],
@@ -1265,11 +1267,15 @@ export function withFileName(r, fileName) {
   }
   if (!r || !r.name || !r.title || !fileName || !r.name.endsWith(r.title) || !r.title.includes(' ')) return r;
   const base = String(fileName).replace(/\.pdf$/i, '').normalize('NFC');
+  const renamed = (title) => ({ ...r, title, name: r.name.slice(0, r.name.length - r.title.length) + title });
+  // (a title the page has in hanja, told from the file's by a first sound alone, 헌법리론 · 헌법이론: the file's was written by someone)
+  const tight = (s) => s.replace(/\s/g, ''), printed = tight((r.ev?.texts || []).join('')).includes(tight(r.title));
+  const at = printed ? -1 : soft(base).indexOf(soft(r.title));
+  if (at >= 0) return renamed(base.substr(at, r.title.length));
   const pat = r.title.split(' ').map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[\\s·ㆍ･・‧]');
   const m = new RegExp(pat).exec(base);
   if (!m || m[0] === r.title || !/[·ㆍ･・‧]/.test(m[0])) return r;
-  const title = m[0].replace(/[ㆍ･・‧]/g, '·');
-  return { ...r, title, name: r.name.slice(0, r.name.length - r.title.length) + title };
+  return renamed(m[0].replace(/[ㆍ･・‧]/g, '·'));
 }
 // { y0, y1 } on page 1 to read like a scan, else null: the strip under the title when its text has a title but no author line;
 // or, marked top, the page above its first line when the text begins low with no title over it (the title, the author and

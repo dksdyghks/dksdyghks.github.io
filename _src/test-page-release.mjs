@@ -17,7 +17,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       render(){return this.wait.promise}
       cancel(){this.wait.reject(new Error('cancelled'))}
     }};
-    const Reader=await readerWith(at,{...cases,...laws,document,lib:async()=>pdfjs,el:layer,pageItems:async()=>({page:{items:[{},{}]},textContent:{items:[{},{}]}}),SNAP_W:220});
+    const Reader=await readerWith(at,{...cases,...laws,document,lib:async()=>pdfjs,lineSpaces:()=>null,el:layer,pageItems:async()=>({page:{items:[{},{}]},textContent:{items:[{},{}]}}),SNAP_W:220});
     const p={n:0,el:{children:[],classList:{remove(){}},appendChild(x){this.children.push(x)}},pdfPage,cScale:1,canvas:document.createElement('canvas')};
     const rd=Object.assign(Object.create(Reader.prototype),{doc:{},o:{},scale:1,dead:false,fitOn:()=>false,dropDetail(){},casesFor(){this.scans=(this.scans||0)+1},hideCut(){},current(){return {page:0}},pumping:true,bgCut:false,snapshot(){}});
     return {rd,p,texts,renders,canvases,document};

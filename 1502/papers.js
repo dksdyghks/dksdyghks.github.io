@@ -210,7 +210,7 @@ export const volWord = (journal, till) => naming.issueUnit(journal, till) || '�
 // 제50집 제3호 · 제30권 제1호 · 제68호 — x: { journal, v, i, y } (a journal numbered by issue alone: its one number, which KCI may give
 // twice, or with the part of an issue in parts: 저스티스 제206-1호 is 206 and 1 there)
 export function issueText(x) {
-  const v = String((x && x.v) || '').trim(), i = naming.issueNo(x && x.journal, v, String((x && x.i) || '').trim()), w = volWord(x && x.journal, !i && x && x.y);
+  const v = String((x && x.v) || '').trim(), i = naming.issueNo(x && x.journal, v, String((x && x.i) || '').trim()), w = volWord(x && x.journal, (!i || x.y < 2002) && x && x.y);
   if (w === '호' || (v === i && +v > 12)) { const n = i && +v > +i ? v + '-' + i : i || v; return n ? `제${n}호` : ''; }
   // (a number alone, and one no volume reaches — 715: a journal numbered by issue, which KCI keeps as its volume)
   if (v && !i && !naming.issueUnit(x && x.journal) && /^\d+$/.test(v) && +v >= 150) return `제${v}호`;

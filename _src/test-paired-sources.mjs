@@ -124,7 +124,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
       b.page.items.items=[{s:text,x:105,y:281,w:80,h:12}];
       b.page.pdfPage={getViewport:()=>({convertToViewportRectangle:r=>r}), getAnnotations:async()=>kind==='link'?[{subtype:'Link',rect:[110,278,130,282],dest:[0,{name:'Fit'}]}]:[]};
       b.rd.N=2;
-      b.rd.A={footnotes:()=>kind==='foot'?{notes:[{no:3,y0:700,text:'각주'}],refs:[{no:3,x:119,y:279,w:6,h:8}]}:{notes:[],refs:[]}};
+      b.rd.A={lineBreaks:()=>()=>false,footnotes:()=>kind==='foot'?{notes:[{no:3,y0:700,text:'각주'}],refs:[{no:3,x:119,y:279,w:6,h:8}]}:{notes:[],refs:[]}};
       b.rd.noteShow=v=>b.rd.noteView=v;
       b.rd.jumpFoot=v=>b.rd.noteView={kind:'link',v};
       if(kind==='overlap') b.rd.byPage.set(1,[b.mark,{...b.mark}]);

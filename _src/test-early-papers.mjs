@@ -47,7 +47,9 @@ test('the list is made from a society\'s rows: titles without occasion, series a
     row('100003', '특집 1 : 폐기물 ; 물(水)의 법리', '이몽룡'), row('100004', '창간사', '홍길동'),
     row('100006', '상법 (商法) 총칙 (總則) [ 판례평석 ] : 표견지배인의 책임', '홍길동'), row('100007', '不動產과 價值', '洪吉東'), row('100005', '이미 KCI에 있는 논문', '홍길동', '2002')]));
   writeFileSync(dir + '/lists.json', JSON.stringify([{ rows: dir + '/rows.json', society: '한국가상법학회', place: [3999, 11111], before: 2002 }]));
-  execFileSync(process.execPath, [new URL('site/shelf/_tools/early_papers.mjs', import.meta.url).pathname, dir + '/early.json', dir + '/lists.json']);
+  execFileSync(process.execPath, [new URL('site/shelf/_tools/early_papers.mjs', import.meta.url).pathname, dir + '/early.json', dir + '/lists.json', dir + '/rows.jsonl']);
+  // (and as printed, for the index of words)
+  assert.deepEqual(JSON.parse(readFileSync(dir + '/rows.jsonl', 'utf8').split('\n')[2]), { t: '상법상의 공정 타당한 회계', a: ['홍길동', '성춘향'], j: '가상법학', p: '한국가상법학회', y: '1990', open: 1 });
   assert.deepEqual(JSON.parse(readFileSync(dir + '/early.json', 'utf8')), { journals: [['가상법학', '한국가상법학회', [3999, 11111]]],
     papers: [[0, '상법상의공정타당한회계', '홍길동·성춘향', 1990, '100001'], [0, '환경권의성질', 'hansmuster', 1990, '100002'], [0, '물수의법리', '이몽용', 1990, '100003'],
       [0, '표견지배인의책임', '홍길동', 1990, '100006'], [0, '부동산과가치', '홍길동', 1990, '100007']] });

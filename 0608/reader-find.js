@@ -2,7 +2,7 @@
 // gone to, and the hits drawn on each page.
 import { AHEAD_ALL, FIND_MAX, el, esc, squeeze } from './reader.js';
 import { pageItems } from './pdfkit.js';
-import { HAS_HAN, hangulize, searchForm, soft } from './naming.js';
+import { HAS_HAN, IME_PAUSE, hangulize, imeWhole, searchForm, soft } from './naming.js';
 
 // A word cut at the end of a line stands in the page's text with a space in it ('대표 성을'). In the list of hits it is closed
 // again where the paper itself writes the word whole elsewhere and never writes the two parts side by side but here.
@@ -21,6 +21,31 @@ export function mendSplit(parts, { words, pairs }) {
 }
 export class ReaderFind {
   /* ---------------- find in this document ---------------- */
+  wireFind() {
+    // (찾기 put away, by its ✕ or Escape: the focus it held, gone with it, goes back to the pages)
+    this.$('.rd-find').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { this.action(b.dataset.a, b); if (b.dataset.a === 'closefind') this.focusPages(); } const it = e.target.closest('[data-hit]'); if (it) this.gotoHit(Number(it.dataset.hit)); };
+    const fin = this.$('.rd-find input');
+    fin.addEventListener('keydown', (e) => {
+      if (e.isComposing || e.keyCode === 229) return;
+      if (e.key === 'Escape') { e.stopPropagation(); this.action('closefind'); this.focusPages(); }
+      if (e.key !== 'Enter') return;
+      e.preventDefault();
+      clearTimeout(this.findT);
+      if (this.findQ === fin.value.trim() && this.hits?.length) this.action(e.shiftKey ? 'prev' : 'next');
+      else if (!this.findRequest || this.findQ !== fin.value.trim()) this.find(fin.value);
+    });
+    const queueFind = (e) => {
+      const q = fin.value.trim(), open = e.isComposing;
+      if (q && q === this.findQ && (open || e.type === 'compositionend')) return;   // (asked while its last syllable was open: its places stay)
+      this.resetFind();
+      if (this.$('.rd-find').hidden) { this.findPaused = !!q; return; }
+      if (q && (!open || imeWhole(q))) this.findT = setTimeout(() => {
+        if (!this.dead && !this.$('.rd-find').hidden) this.find(fin.value);
+      }, open ? IME_PAUSE : 350);
+    };
+    fin.addEventListener('input', queueFind);
+    fin.addEventListener('compositionend', queueFind);
+  }
   async pageTexts(request) {
     if (this.texts) return this.texts;
     const out = [];
@@ -94,7 +119,7 @@ export class ReaderFind {
     const editing = this.drag || this.press || this.two;
     list.hidden = !hits.length || !!editing;
     this.findN();
-    for (const p of this.pages) if (p.tl) this.paintHits(p);
+    for (const p of this.pages) { if (p.tl) this.paintHits(p); else if (this.o.comparison && p.canvas) this.textLayerSoon(p, this.scale); }
     if (hits.length && !editing) {
       const start = preferPage != null ? Math.max(0, hits.findIndex((h) => h.page >= preferPage)) : Math.max(0, hits.findIndex((h) => h.page >= this.current().page));
       this.gotoHit(start, true);

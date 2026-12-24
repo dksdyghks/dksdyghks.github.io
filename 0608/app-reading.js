@@ -87,7 +87,7 @@ async function compareFile(id, start, restore, primaryAt) {
   const panel = el('aside','rd rd-compare',`<header class="rd-top cmp-head">
     <b title="${esc(shownName(f))}">${esc(shownName(f))}</b>
     <form><button type="button" aria-label="비교 논문 이전 쪽" disabled>‹</button>
-      <input type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="비교 PDF 쪽수" disabled>
+      <input type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="비교 논문 쪽수" disabled>
       <span></span><button type="button" aria-label="비교 논문 다음 쪽" disabled>›</button></form>
     <button class="ib" aria-label="비교 닫기">${I.close}</button>
     </header><div class="rd-body"><div class="rd-scroll" tabindex="0" aria-label="비교 논문 본문"><div class="rd-pages"></div></div>
@@ -147,7 +147,8 @@ async function compareFile(id, start, restore, primaryAt) {
   $('.cmp-head .ib',panel).onclick = clear;
   function onPage(index) {
     page = index;
-    const text = String(index + 1);
+    const text = ref.label(index), all = '/ ' + ref.label(doc.numPages - 1), of = $('form span',panel);
+    if (of.textContent !== all) of.textContent = all;
     if (document.activeElement !== input && input.value !== text) input.value = text;
     prev.disabled = index <= 0; next.disabled = index >= doc.numPages - 1;
     const percent = Math.round(ref.zoom * 100) + '%';
@@ -174,13 +175,14 @@ async function compareFile(id, start, restore, primaryAt) {
     ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,onPage,toast,
       decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
       title:shownName(f) || '제목 미확인', citeTitle:()=>citeName(fileById(id)||f),
-      po:f.po, sourceLine:()=>citeLine(fileById(id)||f) || '서지 미확인',
+      po:f.po, onShare:(b,print)=>shareSheet(fileById(id)||f,print), sourceLine:()=>citeLine(fileById(id)||f) || '서지 미확인',
       prefs:{paper:rd.paper,contrast:rd.contrast,fitText:rd.fitText} });
     labels.then(index=>{
       // Only this file's cached index, tied to the PDF's current page count.
-      if (!gone && index?.labels?.confident && index.pages?.length===doc.numPages) ref.labels=index.labels;
+      if (gone || index?.pages?.length !== doc.numPages) return;
+      if (index.ocr || index.v > 1) ref.texts = index.pages;   // (an older reading: its search reads the pages itself)
+      if (index.labels?.confident) { ref.labels = index.labels; ref.updateInd(); }
     });
-    $('form span',panel).textContent = '/ '+doc.numPages;
     await ref.start();
     if (gone) return;
     if (restore?.zoom >= .5 && restore.zoom <= 4 && ref.zoom !== restore.zoom) {
@@ -204,9 +206,11 @@ async function compareFile(id, start, restore, primaryAt) {
       if (gone) return;
       const value = input.value.trim(), n = Number(value);
       page = ref.current().page;
-      if (edited && /^\d+$/.test(value) && n >= 1 && n <= doc.numPages && n !== page+1) go(n-1);
+      const there = (k) => k >= 0 && k < doc.numPages, printed = n - 1 - (ref.labelOff() || 0);   // (as in the reader: else the PDF's own)
+      const to = there(printed) ? printed : n - 1;
+      if (edited && /^\d+$/.test(value) && there(to) && to !== page) go(to);
       edited = false;
-      input.value = String(page + 1);
+      input.value = ref.label(page);
     };
     $('form',panel).onsubmit = e => { e.preventDefault(); input.blur(); };
     minus.onclick = () => ref.zoomBy(1/1.15);
@@ -494,7 +498,7 @@ async function openFile(id, at = {}) {
       },
       onPrefs: (p) => { S.prefs = { ...S.prefs, ...p }; store.put('kv', 'prefs', S.prefs); },
       onPosition: (pos) => savePosition(id, pos, doc.numPages),
-      onShare: () => shareSheet(f),
+      onShare: (b, print) => shareSheet(f, print),
       stars: f.stars || 0,
       markName: (n) => (marksNamed() ? markName(n) : ''),
       onRate: (v) => rate(id, v),
@@ -526,6 +530,7 @@ async function openFile(id, at = {}) {
       if (remote && !rd.dead && S.reader === rd && (remote.tag !== saved?.tag || !saved)) await takeMarks(id, remote.marks || [], remote.tag);
       if (saved?.pending) await pushMarks(id);
     }).catch(() => {});
+    if (index?.v === 1 && !index.ocr && !f.ocr) readAgain(rd, id, index).catch(() => {});
     if (!index && f.text) textOf(f).then((t) => { if (S.reader === rd) rd.setIndex(t); }).catch(() => {});
     return rd;
   } catch (e) {
@@ -627,4 +632,16 @@ function closeReader(silent, noRemember) {
   if (silent) return;
   render(); if (document.activeElement === document.body && matchMedia('(pointer: fine)').matches) $(`.content .row[data-file="${id}"] .meta`)?.focus({ preventScroll: true });   // (Tab and PageDown go on from its row)
 }
+// A paper in two columns whose kept text was read straight across them (v 1): read again from the PDF in hand while it is
+// open, a moment after it is drawn, and kept on this device. Marks and memos lie on the page, not in this text.
+async function readAgain(rd, id, index) {
+  const open = () => S.reader === rd && !rd.dead;
+  await new Promise((r) => setTimeout(r, 4000));
+  if (!open() || !rd.pages.some((p) => p.items && A.twoColumns(p.items, rd.stats))) return;
+  const stop = new AbortController(), t = await pdfkit.textIndex(rd.doc, A, () => { if (!open()) stop.abort(); }, stop.signal);
+  const next = { ...(await store.get('texts', id) || index), v: t.v, pages: t.pages, chars: t.chars, outline: t.outline.length ? t.outline : index.outline };
+  await store.put('texts', id, next);
+  if (open() && !rd.findQ) rd.setIndex(next);
+}
+
 export { getBytes, compareFile, openFile, openFrom, closeReader };

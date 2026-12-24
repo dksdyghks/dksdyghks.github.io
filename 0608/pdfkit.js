@@ -84,6 +84,31 @@ export async function pageItems(doc, n, page) {
   return { page: { n, W: vp.width, H: vp.height, items }, textContent: tc, pdfPage: pg };
 }
 
+// Which of a drawn page's lines end in a space the PDF holds (pdf.js leaves it out of the text): one answer for each line
+// end of its text, null where unsure. Read from the drawing steps pdf.js still keeps; none, or no longer: null.
+export function lineSpaces(page, items, OPS) {
+  const ops = [...(page._intentStates?.values() || [])].map((s) => s.operatorList).find((o) => o?.lastChunk);
+  if (!ops) return null;
+  let drawn = ''; const spaced = new Set();
+  ops.fnArray.forEach((f, i) => {
+    if (f !== OPS.showText) return;
+    for (const g of ops.argsArray[i][0]) {
+      if (typeof g?.unicode !== 'string') continue;
+      if (g.unicode.trim()) drawn += g.unicode; else spaced.add(drawn.length);
+    }
+  });
+  const out = []; let line = '', at = 0;
+  for (const it of items) {
+    line += (it.s || '').replace(/\s+/g, '');
+    if (!it.eol) continue;
+    const i = line ? drawn.indexOf(line, at) : -1;
+    if (i >= 0) at = i + line.length;
+    out.push(i < 0 ? null : spaced.has(at));
+    line = '';
+  }
+  return out;
+}
+
 // First page as a small JPEG for the library list; n: another page (0-based) — the paper's own first page when a database's
 // notice or cover comes before it (naming.readFirstPages gives it as page), so such papers do not all look alike
 export async function thumbnail(doc, width = 240, n = 0) {
@@ -107,6 +132,7 @@ export async function thumbnail(doc, width = 240, n = 0) {
 }
 
 // Every page's text, plus the printed page numbering and headings, done once by the device that uploads the file
+// (v 2: two columns told apart with a page number or a heading between them — app-reading.readAgain mends a text of v 1)
 export async function textIndex(doc, A, onProgress, signal) {
   const pages = [];
   const n = doc.numPages;
@@ -148,7 +174,7 @@ export async function textIndex(doc, A, onProgress, signal) {
       if (!sampled) { read++; await tick(); }
     }
     check();
-    return { v: 1, pages: texts, ...scan.finish(), chars: texts.reduce((s, t) => s + t.length, 0) };
+    return { v: 2, pages: texts, ...scan.finish(), chars: texts.reduce((s, t) => s + t.length, 0) };
   }
   for (let i = 0; i < n; i++) {
     if (signal && signal.aborted) throw new DOMException('aborted', 'AbortError');
@@ -169,7 +195,7 @@ export async function textIndex(doc, A, onProgress, signal) {
     try { texts[i] = A.pageText(pages[i], stats); }
     catch (e) { texts[i] = pages[i].items.map(x => x.s).join(' '); }
   }
-  return { v: 1, pages: texts, labels, outline, chars: texts.reduce((s, t) => s + t.length, 0) };
+  return { v: 2, pages: texts, labels, outline, chars: texts.reduce((s, t) => s + t.length, 0) };
 }
 
 // Pages that are pictures with (almost) no text: a scan. A download notice laid over a scanned page still counts as almost none.

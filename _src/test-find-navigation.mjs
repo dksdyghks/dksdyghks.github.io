@@ -1,11 +1,9 @@
 import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
   const url=new URL(dir+'/reader.js',import.meta.url);
-  const src=readFileSync(url,'utf8'),{Reader}=await import(url);
-  const wired=Function('imeWhole','IME_PAUSE',src.slice(src.indexOf("const fin = this.$('.rd-find input')"),src.indexOf("this.$('.rd-tools').onclick"))),{imeWhole,IME_PAUSE}=await import(new URL(dir+'/naming.js',import.meta.url));
+  const {Reader}=await import(url);
   function fixture(t) {
     const timers=new Map(),listeners={},elements={}, jumps=[];
     let seq=0,reads=0;
@@ -17,7 +15,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       pageTexts:async()=>{reads++;return ['법치주의','헌법 제1조, 헌법 제2조','judicial review']},
       gotoHit(i){this.hitI=i;jumps.push(this.hits[i].word)}
     });
-    wired.call(r,imeWhole,IME_PAUSE);
+    r.wireFind();
     const input=(value,isComposing=false)=>{$('.rd-find input').value=value;listeners.input({isComposing})};
     const key=(key,extra={})=>listeners.keydown({key,preventDefault(){},stopPropagation(){},...extra});
     async function flush(){for(const [id,fn] of [...timers])if(timers.delete(id))await fn();await Promise.resolve()}

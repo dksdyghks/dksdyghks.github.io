@@ -29,7 +29,7 @@ function saveFile(file) {
   setTimeout(() => URL.revokeObjectURL(url), 60000);
 }
 const canShareFiles = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Uint8Array(4)], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; } };
-async function shareSheet(f) {
+async function shareSheet(f, print) {   // (print: 인쇄 pressed at once, Ctrl+P)
   if (isDoc(f)) {   // a 한글 file: as it is
     try { saveFile(new File([await getBytes(f)], f.name, { type: 'application/octet-stream' })); toast('내보냈습니다'); }
     catch (e) { toast(offline(e) ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다.' : '파일을 만들지 못했습니다'); }
@@ -83,6 +83,7 @@ async function shareSheet(f) {
     if (win) win.location = url; else window.open(url, '_blank');
     closeSheet(); if (note) toast(note, 5000);
   };
+  if (print) box.querySelector('[data-a="print"]').click();
 }
 
 // 인쇄 on a phone or tablet whose share sheet has no printer (Android): each page is drawn as a picture (marks included: they

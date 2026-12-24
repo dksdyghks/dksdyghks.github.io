@@ -57,7 +57,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
    issue.files=[];await issue.onchange();assert.equal(f.uploads.length,0);
    issue.files=[new File(['not pdf'],'권호.zip')];await issue.onchange();assert.equal(f.uploads.length,0);
    issue.files=[new File(['%PDF-1.7'],'제13권 제1호 전체.pdf')];await issue.onchange();
-   assert.deepEqual(f.uploads,[{names:['제13권 제1호 전체.pdf'],original:undefined}]);
+   assert.deepEqual(f.uploads,[{names:['제13권 제1호 전체.pdf'],original:''}]);
    one.files=[new File(['%PDF-1.7'],'KCI_FI000000002.pdf')];await one.onchange();
    assert.deepEqual(f.uploads[1],{names:['모의 저자_모의 공개 논문.pdf'],original:'KCI_FI000000002.pdf'});
    const d=await fixture();await d.paperLinks();d.paperActions({isConnected:true},make(preview,'학술지','학회'));await tick();

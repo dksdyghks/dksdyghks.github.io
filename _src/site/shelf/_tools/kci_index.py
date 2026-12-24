@@ -312,6 +312,44 @@ def bulk_papers(src, gathered):
     return out
 
 
+def early_papers(path, docs):
+    """The papers printed before KCI's numbers begin (early_papers.mjs), under the journal and publisher the index has for them,
+    without those KCI has as well. No id: the app finds their page by journal, title, author and year (early-papers.js)."""
+    plain = lambda t: tkey(kci_words.soft(kci_words.hangulize(t or '')))
+    house = lambda p: re.sub(r'^사단법인|^\(사\)|^사(?=한국|대한)|부설|[^\w가-힣]', '', p)
+    def told(r):
+        t = plain(re.sub(r'^\s*(?:\[[^\]]*\]|【[^】]*】)', '', r['t']))
+        return t, {plain(n)[:1].replace('금', '김') for n in r.get('a') or ()}, (num(r.get('v')), num(r.get('fp')), r['y']), issue_no(r.get('i')), num(r.get('lp'))
+    def one(a, b):   # (on the same page; or an author's surname the same, and the title whole or as far as the shorter goes, or both pages)
+        if a[2] == b[2] and a[2][0] and a[2][1] and (a[3] == b[3] or not (a[3] and b[3])):
+            return True
+        if a[1] & b[1] and a[2][1:] == b[2][1:] and a[2][1] and a[4] == b[4] > a[2][1]:
+            return True
+        s, t = sorted((a[0], b[0]), key=len)
+        return (not (a[1] and b[1]) or a[1] & b[1] or len(s) > 24 and s == t) and (s == t or len(s) > 7 and t.startswith(s))
+    early = [json.loads(line) for line in path.read_text(encoding='utf-8').splitlines()]
+    printed, held = {tkey(r['j']) for r in early}, collections.defaultdict(lambda: collections.defaultdict(list))
+    for r in docs:
+        if tkey(r.get('j')) in printed:
+            held[tkey(r['j'])][r['j'], r.get('p', '')].append(r)
+    known, out = {}, []
+    for r in early:
+        of, h = held[tkey(r['j'])], house(r['p'])
+        names = [n for n in of if h == house(n[1]) or n[0] not in ('법학연구', '법학논총') and h.endswith(house(n[1]))]
+        if names:
+            r = dict(r, j=names[0][0], p=names[0][1])
+        for n in names:
+            if n not in known:
+                known[n] = collections.defaultdict(list)
+                for x in of[n]:
+                    known[n][num(x.get('y'))].append(told(x))
+        mine = told(r)
+        r = {**r, 'v': re.sub(r'\s*[ㆍ·]\s*', '·', r.get('v', '')), 'i': '' if r.get('i', '').endswith('S') else r.get('i', '')}   # (4ㆍ5: two volumes in one; 1S: a special issue, no 1)
+        if not any(one(mine, x) for n in names for y in (-1, 0, 1) for x in known[n].get(num(r['y']) + y, ())):
+            out.append(r)
+    return out
+
+
 def tkey(t):
     text = unicodedata.normalize('NFKC', str(t or '')).casefold()
     # In 법조 the OAI feed uses the modifier letters ʻ…ʼ as quotation marks.
@@ -620,7 +658,7 @@ def row_of(r, journal):
     # The app reads open 0 as "not open" where there is an o, and as "not known" where there is none: a KCI record that
     # does not answer Y or N goes without its o.
     cells = [r.get('id', ''), '' if r.get('open') is None else r.get('o', ''), journal, '%04d%02d' % (y, m) if y else '',
-             num(r.get('v')) or '', issue_no(r.get('i')), num(r.get('fp')) or '', num(r.get('lp')) or '', 1 if r.get('open') else 0, num(r.get('c')) or '',
+             r['v'] if '·' in str(r.get('v')) else num(r.get('v')) or '', issue_no(r.get('i')), num(r.get('fp')) or '', num(r.get('lp')) or '', 1 if r.get('open') else 0, num(r.get('c')) or '',
              r.get('doi', ''), '·'.join(map(author, r.get('a', []))), r.get('t', ''), re.sub(r'\s+', ' ', r.get('ab', ''))[:LEAD]]
     if r.get('annual_kw'):
         cells.append(r['annual_kw'])
@@ -869,6 +907,9 @@ def main(src, dst):
     if catalog.is_dir():
         apply_catalog(docs, catalog)
         apply_catalog_keywords(docs, catalog / "keywords-2026.tsv")
+    early = catalog.parent / 'early-papers.jsonl'
+    if early.is_file():
+        docs += early_papers(early, docs)
     if not docs:
         sys.exit('no law papers to index')
     docs, moved = one_each(docs)

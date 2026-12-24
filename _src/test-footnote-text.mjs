@@ -72,4 +72,42 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     }
     assert.equal(run(['12) 판결.','13. 결정.']).text,undefined);
   });
+  test(dir+' two columns stay two with the page number or the running head between them',()=>{
+    const item=(s,x,y,h,w)=>({s,x,y,h,w,f:'Test'});
+    const body=[];
+    for(let i=0;i<26;i++)body.push(item('왼쪽 단의 본문 '+i+'번째 줄',56,90+16*i,9.5,222),item('오른쪽 단의 본문 '+i+'번째 줄',315,90+16*i,9.5,222));
+    body.push(item('7)',250,342,5.7,8),item('8)',510,342,5.7,8),
+      item('7) 왼쪽 각주의 출처.',56,700,7.6,200),item('8) 오른쪽 각주의 출처.',315,700,7.6,200));
+    const stats=A.docStats([{n:0,W:595,H:842,items:body}]);
+    for(const extra of [[],[item('233',291,796,8,13)],[item('- 233 -',282,790,9.5,30)],[item('공법연구 제52집',262,56,8.5,70)]]) {
+      const page={n:0,W:595,H:842,items:[...body,...extra]};
+      const text=A.pageText(page,stats);
+      assert.match(text,/왼쪽 단의 본문 3번째 줄 왼쪽 단의 본문 4번째 줄/);
+      assert.doesNotMatch(text,/233|공법연구/);
+      assert.deepEqual(A.footnotes(page,stats).notes.map(n=>[n.no,n.text]),[[7,'왼쪽 각주의 출처.'],[8,'오른쪽 각주의 출처.']]);
+    }
+  });
+  test(dir+' columns broken by a heading, a passage or notes across the page are read above it, then it, then below',()=>{
+    const item=(s,x,y,h,w)=>({s,x,y,h,w,f:'Test'});
+    const row=(i,y)=>[item('왼쪽 단의 본문 '+i+'번째 줄',56,y,9.5,222),item('오른쪽 단의 본문 '+i+'번째 줄',315,y,9.5,222)];
+    const rows=(a,b,y)=>Array.from({length:b-a},(_,i)=>row(a+i,y+16*i)).flat();
+    const plain={n:1,W:595,H:842,items:rows(0,36,90)}, stats=A.docStats([plain]);
+    const across=(a,b,y)=>Array.from({length:b-a},(_,i)=>['전체 폭의','문단이','두 단을','가로지르는','글 '+(a+i)+'째 줄'].map((s,k)=>item(s,56+97*k,y+16*i,9.5,93))).flat();
+    const read=items=>{const p={n:0,W:595,H:842,items},t=A.pageText(p,stats),sq=s=>s.replace(/\s/g,'');
+      assert.equal(sq(A.pageTextParts(p,stats).map(([k,a,b])=>items[k].s.slice(a,b)).join('')),sq(t));assert.ok(A.twoColumns(p,stats));return t.replace(/\s+/g,' ');};
+    const heading=read([...rows(0,15,90),item('Ⅱ. 규범통제의 한계',240,345,9.5,115),...rows(15,33,375)]);
+    assert.match(heading,/왼쪽 단의 본문 14번째 줄 오른쪽 단의 본문 0번째 줄/);
+    assert.match(heading,/오른쪽 단의 본문 14번째 줄 Ⅱ. 규범통제의 한계 왼쪽 단의 본문 15번째 줄 왼쪽/);
+    const passage=read([...rows(0,14,90),...across(0,8,320),...rows(14,30,460)]);
+    assert.match(passage,/오른쪽 단의 본문 13번째 줄 전체 폭의 문단이 두 단을 가로지르는 글 0째 줄 전체 폭의/);
+    assert.match(passage,/글 7째 줄 왼쪽 단의 본문 14번째 줄 왼쪽/);
+    // notes over the whole width, called from either column
+    const page={n:0,W:595,H:842,items:[...rows(0,32,90),item('7)',250,150,5.7,8),item('8)',510,250,5.7,8),
+      ...['7) 왼쪽 단에서 부른 각주의 출처가','두 단 아래 온 폭에 놓인다.'].map((s,i)=>item(s,56+240*i,700,7.6,232)),item('8) 오른쪽 단에서 부른 각주.',56,714,7.6,400)]};
+    assert.match(A.pageText(page,stats),/\n\n7\) 왼쪽 단에서 부른 각주의 출처가 두 단 아래 온 폭에 놓인다\.\n8\) 오른쪽/);
+    assert.deepEqual(A.footnotes(page,stats).refs.map(x=>x.no),[7,8]);
+    // one column stays one: prose, and prose with a table of short cells
+    assert.ok(!A.twoColumns({n:0,W:595,H:842,items:across(0,36,90)},stats));
+    assert.ok(!A.twoColumns({n:0,W:595,H:842,items:[...across(0,22,90),...Array.from({length:12},(_,i)=>[item('20'+(10+i)+'년',56,450+16*i,9.5,60),item(i+'건',400,450+16*i,9.5,30)]).flat()]},stats));
+  });
 }

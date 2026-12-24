@@ -20,7 +20,7 @@ def rows_from(folder):
             row = line.split("\t")
             if (len(row) not in (14, 15) or not row[12].strip()
                     or (row[0] and not re.fullmatch(r"ART[0-9]{9}", row[0]))
-                    or (not row[0] and (row[1] or not re.fullmatch(r"[0-9]{4}00", row[3])))):
+                    or (not row[0] and (row[1] or not re.fullmatch(r"[0-9]{4}(?:0[0-9]|1[0-2])", row[3])))):
                 raise ValueError(f"Unexpected public catalogue row {block.name}:{line_number}")
             yield row
 

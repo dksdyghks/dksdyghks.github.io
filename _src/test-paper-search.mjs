@@ -55,7 +55,7 @@ test('the published index: every issue of the two journals stands beside its nei
 
 test('a journal numbered by issue alone is cited by its running number, with the part of an issue in parts', async () => {
   const says = (journal, v, i, y) => papers.issueText({ journal, v, i, y });
-  for (const [j, v, i, want, y] of [['저스티스', '206', '1', '제206-1호'], ['저스티스', '134', '3', '제134-3호'], ['민사법학', '63', '2', '제63-2호'], ['저스티스', '190', '', '제190호'], ['저스티스', '', '100', '제100호'],
+  for (const [j, v, i, want, y] of [['저스티스', '206', '1', '제206-1호'], ['저스티스', '134', '3', '제134-3호'], ['민사법학', '63', '2', '제63-2호'], ['저스티스', '190', '', '제190호'], ['저스티스', '', '100', '제100호'], ['저스티스', '26', '2', '제26권 제2호', '1993'], ['저스티스', '18', '', '제18권', '1985'],
     ['사법', '1', '78', '제78호'], ['사법', '1', '1', '제1호'], ['선거연구', '1', '25', '제25호'],   // (volume 1 throughout: the issue is the running number)
     ['민사법학', '55', '1', '제55호'],                                                              // (제55호 has one part at KCI and no other)
     ['교정연구', '69', '69', '제69호'], ['국제법무연구', '129', '129', '제129호'], ['교정연구', '26', '1', '제26권 제1호'], ['법조', '12', '12', '제12권 제12호'],
@@ -65,7 +65,7 @@ test('a journal numbered by issue alone is cited by its running number, with the
   for (const journal of ['저스티스\u0001한국법학원', '민사법학\u0001한국민사법학회', '사법\u0001사법발전재단']) {
     const { rows } = await search('', { journal, size: 3000 }), at = new Map();
     for (const r of rows) { const t = papers.issueText(r); at.set(t, (at.get(t) || new Set()).add(r.v + '/' + r.i)); }
-    assert.deepEqual([...at].filter(([t, l]) => l.size > 1 || (/^제[123]호$/.test(t) && !journal.startsWith('사법'))), []);
+    assert.deepEqual([...at].filter(([t, l]) => l.size > 1 || (/^제[123]호$/.test(t) && !journal.startsWith('사법') && !l.has(t[1] + '/'))), []);
   }
 });
 
@@ -129,8 +129,8 @@ test('an issue is found by the label it is cited by', async () => {
     assert.deepEqual([...new Set(rows.map(papers.issueText))].sort(), issues, q);
   };
   for (const [q, ...want] of [['민사법학 제39-1호', 14, '제39-1호'], ['민사법학 39-1', 14, '제39-1호'], ['공법연구 제34집 제4호', 32, '제34집 제4호'], ['공법연구 제34집 제4-2호', 32, '제34집 제4호'], ['공법연구 34-4', 32, '제34집 제4호']]) await found(q, ...want);
-  // (저스티스 제206호: both its parts; 제1호: the first of 1957, which the index has not — no first part of another)
-  for (const [q, ...want] of [['저스티스 제206-1호', 10, '제206-1호'], ['저스티스 206-1', 10, '제206-1호'], ['저스티스 통권 제206호', 18, '제206-1호', '제206-2호'], ['저스티스 제1호', 0], ['저스티스 제190호', 8, '제190호'],
+  // (저스티스 제206호: both its parts; 제1호: the first of 1957 — no first part of another)
+  for (const [q, ...want] of [['저스티스 제206-1호', 10, '제206-1호'], ['저스티스 206-1', 10, '제206-1호'], ['저스티스 통권 제206호', 18, '제206-1호', '제206-2호'], ['저스티스 제1호', 5, '제1권'], ['저스티스 제26권 제2호', 10, '제26권 제2호'], ['저스티스 제190호', 8, '제190호'],
     ['민사법학 63-2', 10, '제63-2호'], ['민사법학 제39호', 21, '제39-1호', '제39-2호'], ['민사법학 제55호', 13, '제55호'], ['선거연구 제25호', 5, '제25호'], ['헌법학연구 28(4)', 22, '제28권 제4호']]) await found(q, ...want);
   assert.equal(recordScope('헌법 제21-2호'), null);
   // (a year between a journal's name and the words)
@@ -373,6 +373,30 @@ test("a journal's issues stand in their order, months known or not, and only a r
   assert.equal(told(await of([[202600, '', 113], [202611, '', 114], [202605, '', 112], [202511, '', 110]])), '/114 /113 /112 … /110');
   assert.equal(told(await of([[200803, '', 40], [200712, '', '39-1'], [200712, '', '39-2'], [200709, '', 38]])), '/40 /39-2 /39-1 /38');
   assert.equal(told(await of([[201608, '', 130], [201606, 129, 129], [201604, 128, 128], [201508, 124, ''], [201506, 123, '']])), '/130 129/129 128/128 … 124/ 123/');
+  assert.equal(told(await of([[199000, 3, 1], [198900, 2, 2], [198900, 2, 1], [198800, 1, 1]])), '3/1 2/2 2/1 1/1');   // (the second issue of the second volume)
+});
+
+test('a paper from before the KCI numbers is one row however short its title, and has its text where the app knows a free page of it', async () => {
+  const old = (n, title, o) => Object.assign(row(n, title, o), { 0: '', ...(o.free ? { 8: '1' } : {}) });
+  const rows = [old(1, '환경권', { ym: '199600', fp: '1', free: true }), old(2, '환경권', { ym: '199600', fp: '1', a: '홍길순' }), old(3, '환경권', { ym: '199400', fp: '1' }), row(4, '환경권의 한계')];
+  const { kciq, pfind, ask } = await searching({ rows }), { v } = await ask('환경권');
+  while (v.relax() || v.srcs.some((s) => s.state === 'busy')) await Promise.all(v.srcs.map((s) => s.p));
+  assert.deepEqual(v.next(9).map((r) => [r.t, r.a[0], r.y].join(' ')).sort(), ['환경권 홍길동 1994', '환경권 홍길동 1996', '환경권 홍길순 1996', '환경권의 한계 홍길동 2024']);
+  // (the same rows asked for once more, as a page of similar papers or a second wording brings them)
+  const pool = pfind.newPool();
+  for (let n = 0; n < 2; n++) for (const x of (await kciq.search('환경권', { size: 9 })).rows) pool.add(pfind.partOf.idx(x));
+  assert.equal(pool.recs.length, 4);
+  const { rows: open } = await kciq.search('환경권', { size: 9, open: {} });
+  assert.deepEqual(open.map((r) => [r.t, r.y, r.open, r.free]), [['환경권', '1996', false, true]]);   // (never said to be KCI's own)
+  const v2 = pfind.view(pfind.feed('환경권', 'ARTICLE'), 'rel', '', [], { open: {} }); v2.start(); await v2.settle(4000);
+  assert.deepEqual(v2.next(9).map((r) => [r.t, !!r.open]), [['환경권', false]]);
+});
+
+test("a scholar written in Hangul letters is a subject before he is an author; a Korean name is a person", async () => {
+  const rows = [row(1, '정치신학의 번역', { a: '카를 슈미트', ym: '202401' }), row(2, '카를 슈미트의 헌법이론', { a: '홍길동', ym: '200101' }), row(3, '홍길동의 법사상', { a: '김갑동', ym: '202401' }), row(4, '재량의 한계', { a: '홍길동', ym: '199901' })];
+  const of = async (q) => { const { v } = await searching({ rows }).then((s) => s.ask(q)); await v.settle(4000); return v.next(9).map((r) => r.t); };
+  assert.equal((await of('카를 슈미트'))[0], '카를 슈미트의 헌법이론');
+  assert.equal((await of('홍길동')).at(-1), '홍길동의 법사상');
 });
 
 test('the words a question only asks with are not looked for', async () => {
@@ -391,6 +415,19 @@ test('the words a question only asks with are not looked for', async () => {
   assert.deepEqual([rx('확약') > 20, rx('과실'), rows.length, rows.every((r) => /확약/.test([r.t, r.ab, ...(r.kw || [])].join()))], [true, 0, 20, true]);
   const q = '사실의 불고지가 취소 사유에 해당하는지 여부', sc = pfind.scorer(q), p = (t, y) => sc({ t, y, a: [], kw: [], journal: '가상법학', ab: '' });
   assert.ok(p(q + ' - 가상의 판결을 소재로 -', '2005') > p('사실의 불고지와 취소 사유', '2026'));
+});
+
+test('a case asked with a subject: the papers of both first, then those on the subject where few have the case', async () => {
+  const of = async (l) => {
+    const { ask } = await searching({ files: indexOf(l) }), { v } = await ask('양심적 병역거부 대법원 2016도10912');
+    while (v.relax() || v.srcs.some((s) => s.state === 'busy')) await Promise.all(v.srcs.map((s) => s.p));
+    return { line: v.countLine(), rows: v.next(20).map((r) => [r.t, v.label(v.g(r))]) };
+  };
+  const held = (n) => Array.from({ length: n }, (_, k) => row(k + 1, `양심적 병역거부의 정당한 사유 ${'abcdef'[k].repeat(3)}`, { ab: '대법원 2016도10912 판결을 다룬다.' })), near = row(11, '양심적 병역거부와 대체복무'), other = row(12, '병역의무의 이행');
+  const few = await of([near, other, ...held(2)]);
+  assert.deepEqual(few.rows.map(([t, l]) => [t.slice(0, 13), l]), [['양심적 병역거부의 정당한', ''], ['양심적 병역거부의 정당한', ''], ['양심적 병역거부와 대체복', '여기부터 비슷한 논문']]);
+  assert.equal(few.line, '2편 · 비슷한 논문 1편');
+  assert.equal((await of([near, other, ...held(5)])).rows.length, 5);
 });
 
 // n papers on 가명정보, a month apart from 2026. 12. back; every third says it in its abstract alone

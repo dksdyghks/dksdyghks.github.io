@@ -1,7 +1,9 @@
 // The text chosen in the reader (part of the Reader, reader.js): a range turned into marks and into the letters copied, its
 // parts on each page, the tint and the handles over it, the bar over it, and the loupe that shows the letters under a finger.
-import { HL, HL_NAMES, LINE_END, PAPER, UL, UL_NAMES, clamp, el, joinLines, polishText, uid } from './reader.js';
+import { HL, HL_NAMES, LINE_END, PAPER, SPAN, UL, UL_NAMES, clamp, el, joinLines, polishText, uid } from './reader.js';
 import { paintLoupe } from './reader-loupe.js';
+import { syllables } from './analyze.js';
+const SURE = '\u2060';   // (before a line's end: known to break inside a word)
 
 export class ReaderSelect {
   // Text range -> one mark per page (boxes merged line by line). text = false: the boxes alone (the tint of what is being
@@ -32,16 +34,17 @@ export class ReaderSelect {
   // (for 다듬기: the same letters, as paragraphs — polishText)
   polishCopy(range) {
     const raw = this.rangeParts(range).map((q) => this.rangeText(q.sub, q.keep, true)).join(LINE_END).replace(/\uE000[\s\uE000]*/g, LINE_END);
-    const t = polishText(raw.split(LINE_END), (ls) => this.clean(joinLines(ls.join(LINE_END))));
+    const t = polishText(raw.split(LINE_END), (ls) => this.clean(this.join(ls.join(LINE_END))));
     return t || this.rangeCopy(range);
   }
-  rangeCopy(range) { return this.clean(joinLines(this.rangeParts(range).map((q) => this.rangeText(q.sub, q.keep, true)).join(LINE_END))); }
+  rangeCopy(range) { return this.clean(this.join(this.rangeParts(range).map((q) => this.rangeText(q.sub, q.keep, true)).join(LINE_END))); }
   // The part of a range on each page it touches. A range over a page break follows the text layer's order, which is the
   // PDF's: the foot of a page (its footnotes, its page number) comes after its last line of text, and the next page's
   // running head before its first. A sentence that runs on over the break would take all of that in, so a range over
-  // pages keeps, on each, only the letters set no smaller than those it is chosen in (the body's, or a heading's): the
-  // small print between is passed over in the tint, the mark and what is copied. (keep: those letters' spans; within one
-  // page nothing is passed over, as before.)
+  // pages keeps, on each, only the letters set no smaller than those it is chosen in (the body's, or a heading's) and the
+  // small print that is part of the text (a quotation, a table: smallPrint): the notes and running heads between are passed
+  // over in the tint, the mark and what is copied. (keep: those letters' spans.) Within one page
+  // the same is done where a range goes from the text of one column to the text of the other: the notes lie between them.
   rangeParts(range) {
     const parts = [];
     // A drag normally touches just one page. Keep the general case for
@@ -62,15 +65,20 @@ export class ReaderSelect {
     // (12.13) within one page, a range of the Pencil or a finger (loose) keeps only the lines between its ends: pdf.js lays
     // some pages' footnotes before their body, so a stroke slipping off the last line onto a note ran over the whole page
     if (parts.length === 1 && parts[0].from && parts[0].to && range.loose) this.bandPart(parts[0], range);
-    if (parts.length < 2) return parts;
     const sizeOf = (node, q) => { const sp = node && (node.nodeType === 3 ? node.parentNode : node); return sp && sp.tagName === 'SPAN' && q ? this.spanSize(sp, q.p.el.getBoundingClientRect().height) : 0; };
     // the size the selection is set in: at its start (a heading or the body), never above the body's own (a bracket or a
     // comma is set a size larger)
     const at = sizeOf(range.startContainer, parts[0]) || sizeOf(range.endContainer, parts[parts.length - 1]);
+    if (parts.length < 2) {
+      const q = parts[0], side = q && q.from && q.to && this.columnSide(q.p), least = side && this.bodySize(q.p) * 0.88;
+      const [a, b] = side ? [range.startContainer, range.endContainer].map((n) => (n.nodeType === 3 ? n.parentNode : n)) : [];
+      if (!side || side(a.getBoundingClientRect()) === side(b.getBoundingClientRect()) || at < least || sizeOf(b, q) < least) return parts;
+    }
     for (const q of parts) {
       const body = this.bodySize(q.p), ref = Math.min(at || body, body || at) * 0.88;
       if (!ref) continue;
       const H = q.p.el.getBoundingClientRect().height;
+      const band = q.keep, small = this.smallPrint(q.p);
       q.keep = new Set();
       for (const sp of q.p.tl.querySelectorAll('span')) {
         if (!sp.firstChild || sp.firstChild.nodeType !== 3 || !q.sub.intersectsNode(sp)) continue;   // (letters, not a span of spans)
@@ -78,7 +86,7 @@ export class ReaderSelect {
         // spaces in prose, but an isolated space must not create a highlight.
         if (!sp.textContent.trim() || (sp.firstChild===q.sub.endContainer && !q.sub.endOffset) ||
             (sp.firstChild===q.sub.startContainer && q.sub.startOffset===sp.firstChild.length)) continue;
-        if (this.spanSize(sp, H) >= ref) q.keep.add(sp);
+        if ((this.spanSize(sp, H) >= ref || !(small.notes.has(sp) || small.refs.has(sp))) && (!band || band.has(sp))) q.keep.add(sp);
       }
     }
     this.omitRangeFolios(parts, range);
@@ -144,6 +152,14 @@ export class ReaderSelect {
       for (const sp of b.spans) parts[i].keep?.delete(sp);
     }
   }
+  // which column of a page set in two a box on the screen lies in (0, 1); null: one column, or not known
+  columnSide(p) {
+    const e = this.colOf(p);
+    if (e && (!p.twoC || p.twoC.items !== p.items)) p.twoC = { items: p.items, v: this.twoCols(p, e) };
+    if (!e || !p.twoC.v) return null;
+    const mid = p.el.getBoundingClientRect().left + (e.l + e.r) / 2 * this.scale * (p.k || 1);
+    return (r) => ((r.left + r.right) / 2 >= mid ? 1 : 0);
+  }
   // the band of a one-page part: its spans from the line of one end to the line of the other, a line spare either side; on a
   // page of two columns, the left end's column from its line down and the other's up to its line. A Pencil stroke whose
   // lines still reach far past how far it went up or down (range.travel, px: 3 times that and 2 lines) keeps the band alone
@@ -153,10 +169,7 @@ export class ReaderSelect {
     const a = box(range.startContainer), b = box(range.endContainer);
     if (!a || !b || !a.height || !b.height) return;
     const p = q.p, h = Math.max(a.height, b.height), top = Math.min(a.top, b.top) - h, bot = Math.max(a.bottom, b.bottom) + h;
-    const e = this.colOf(p);
-    if (e && (!p.twoC || p.twoC.items !== p.items)) p.twoC = { items: p.items, v: this.twoCols(p, e) };
-    const mid = e && p.twoC.v ? p.el.getBoundingClientRect().left + (e.l + e.r) / 2 * this.scale * (p.k || 1) : null;
-    const side = (r) => (mid != null && (r.left + r.right) / 2 >= mid ? 1 : 0);
+    const side = this.columnSide(p) || (() => 0);
     const [f, l] = side(a) <= side(b) ? [a, b] : [b, a];
     const all = [];
     // The usual PDF.js range consists of consecutive sibling spans.
@@ -181,21 +194,29 @@ export class ReaderSelect {
     if (range.travel != null && ink.length && Math.max(...ink.map((x) => x.r.bottom)) - Math.min(...ink.map((x) => x.r.top)) > 3 * range.travel + 2 * h) keep = all.filter((x) => x.band);
     if (keep.length < all.length) q.keep = new Set(keep.map((x) => x.sp));
   }
-  // the spans of a page's footnotes: small print (below 0.88 of the body's size) on lines of its own — not a note's number
-  // raised in a line of the body (kept with its text layer, like bodySize)
-  noteSpans(p) {
-    if (p.notes && p.notes.tl === p.tl) return p.notes.set;
-    const H = p.el.getBoundingClientRect().height, ref = this.bodySize(p) * 0.88, set = new Set(), big = [], small = [];
-    if (!ref) return set;
+  // the small print of a page (below 0.88 of the body's size) that is not part of its text, kept with its text layer like
+  // bodySize: notes, on lines of their own with no body text under them, or in the top margin (footnotes, a running head; a
+  // quotation set small has the text going on under it); refs, a note's number raised in a line of the body
+  smallPrint(p) {
+    if (p.notes && p.notes.tl === p.tl) return p.notes;
+    const box = p.el.getBoundingClientRect(), H = box.height, ref = this.bodySize(p) * 0.88, big = [], small = [], low = [];
+    const out = { tl: p.tl, notes: new Set(), refs: new Set() };
+    if (!ref) return out;
     for (const sp of p.tl.querySelectorAll('span')) {
       if (!sp.firstChild || sp.firstChild.nodeType !== 3 || !sp.textContent.trim()) continue;
       const r = sp.getBoundingClientRect(); if (!r.width) continue;
       (r.height / H < ref ? small : big).push([sp, r]);
     }
-    for (const [sp, r] of small) { const cy = (r.top + r.bottom) / 2; if (!big.some(([, o]) => o.top < cy && o.bottom > cy)) set.add(sp); }
-    p.notes = { tl: p.tl, set };
-    return set;
+    const strips = (r) => { const k = (x) => Math.floor((x - box.left) / box.width * 100), a = k(r.left); return Array.from({ length: Math.max(1, k(r.right) - a) }, (_, i) => a + i); };
+    for (const [sp, r] of big) if (r.bottom < box.top + H * 0.9 && /\p{L}/u.test(sp.textContent)) for (const i of strips(r)) low[i] = Math.max(low[i] || 0, r.top - box.top);
+    for (const [sp, r] of small) {
+      const cy = (r.top + r.bottom) / 2;
+      if (big.some(([, o]) => o.top < cy && o.bottom > cy)) { if (/^\s*[([]?[\d⁰¹²³⁴-⁹]{1,3}[)\]⁾]?\s*$/.test(sp.textContent)) out.refs.add(sp); }
+      else if (r.top < box.top + H * 0.11 || !strips(r).some((i) => low[i] > r.top - box.top)) out.notes.add(sp);
+    }
+    return (p.notes = out);
   }
+  noteSpans(p) { return this.smallPrint(p).notes; }
   // a span's type size, as a share of its page's height H (the same at any zoom)
   spanSize(sp, H) {
     const r = sp.getBoundingClientRect();
@@ -233,28 +254,63 @@ export class ReaderSelect {
     return out;
   }
   clean(s) { try { return this.A.cleanCopy(s); } catch (e) { return String(s).replace(/\s+/g, ' ').trim(); } }
-  // The letters of a range as they read. The text layer ends each line with a <br>, which has no letter, so toString() runs
-  // the last word of a line into the first of the next. Which is right depends on the script: Korean (and Hanja) is set
-  // breaking a word at any syllable, so two syllables meeting at a line's end are mostly one word ("시스템 미비|로 인해") and
-  // are joined as they are; anything else (Latin, digits, a full stop) meets the next line across a space, which clean()
-  // gives a line break (a word broken at a hyphen is joined without one). A line that ends in a space keeps it.
+  // How this paper breaks its lines, seen from the pages laid out: 'space', where the PDF itself holds a space at the lines'
+  // ends and only there where a word ends; 'words', where hardly a line breaks inside a word; else each break is judged by
+  // its letters (analyze.lineBreaks, from the paper's text around the pages chosen).
+  lineEnds() {
+    const laid = (this.pages || []).filter((p) => p.tl), ends = [], lines = [];
+    for (const p of laid) {
+      let line = '', prev = null;
+      for (const n of p.tl.children) {
+        if (n.tagName !== 'BR') { line += n.textContent; continue; }
+        if (!line.trim()) continue;
+        if (prev && syllables(prev.line, line)) ends.push([prev.line, line, prev.space]);
+        lines.push(line); prev = { line, space: n.space }; line = '';
+      }
+    }
+    if (!this.breaks || this.breaks.texts !== this.texts || !this.texts) {
+      const n = laid[0]?.n || 0, all = this.texts || lines, text = all.join('\n');
+      const at = this.texts ? all.slice(0, n).join('\n').length : 0;
+      this.breaks = { texts: this.texts, inWord: this.A.lineBreaks(text.slice(Math.max(0, Math.min(at - 10000, text.length - 30000))).slice(0, 30000)) };
+    }
+    const inWord = this.breaks.inWord, split = ends.map(([l, r]) => inWord(l, r));
+    const told = ends.filter(([, , s]) => s != null), agree = ends.filter(([, , s], i) => s != null && s !== split[i]).length;
+    const how = ends.length < 8 ? '' : told.some(([, , s]) => s) && agree >= told.length * 0.85 ? 'space'
+      : split.filter(Boolean).length < ends.length * 0.25 ? 'words' : '';
+    return { how, inWord: (l, r) => how !== 'words' && inWord(l, r) };
+  }
+  // the lines of a text put together: one word where a line broke inside it, else a line break, which clean() makes a space
+  join(s) {
+    if (!s.includes(LINE_END) || !this.A?.lineBreaks) return joinLines(s);
+    const { inWord } = this.lineEnds();
+    return joinLines(s, (l, r) => {
+      const word = l.replace(SURE, '');
+      return !/\s$/.test(l) && (word !== l && syllables(word, r) || inWord(word, r));
+    });
+  }
+  // The letters of a range as they read. The text layer ends each line with a <br>, which has no letter: LINE_END stands for
+  // it, with the space the PDF holds there before it, or SURE where the paper's lines end in spaces and this one does not.
   // keep: only these spans' letters (a part of a range over pages); open: leave a line end at the very end or start
   // unresolved, for rangeCopy to join the parts of the next page to
   rangeText(range, keep = null, open = false) {
     const c = range.commonAncestorContainer;
-    let s = '';
+    let s = '', how = null;
     if (c.nodeType === 3) s = range.toString();   // (within one run of letters)
     else {
       const w = document.createTreeWalker(c, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
       for (let n = w.nextNode(); n; n = w.nextNode()) {
         if (!range.intersectsNode(n)) continue;
-        if (n.nodeType === 1) { if (n.tagName === 'BR') s += LINE_END; continue; }
+        if (n.nodeType === 1) {
+          if (n.tagName !== 'BR') continue;
+          if (n.space != null && s && !s.endsWith(LINE_END) && (how ??= this.lineEnds().how) === 'space') s += n.space ? ' ' : syllables(s, '가') ? SURE : '';
+          s += LINE_END; continue;
+        }
         if (keep && n.parentNode.tagName === 'SPAN' && !keep.has(n.parentNode) && n.data.trim()) continue;   // (a space stays)
         s += n.data.slice(n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : n.data.length);
       }
     }
     s = s.replace(/[\u0000-\u0008\u000B-\u001F\u007F]/g, '');   // (some journals' fonts map their own brackets 뺷 뺸 to control codes)
-    return open ? s : joinLines(s);
+    return open ? s : this.join(s);
   }
   rectsFor(range, p, list = range.getClientRects()) {
     const pr = p.el.getBoundingClientRect();
@@ -355,6 +411,52 @@ export class ReaderSelect {
     this.removeTint(); this.removeHandles();
     if (this.popKind === 'sel') this.hidePop();
   }
+  // the end that stays while the other is moved (Shift): where a drag began, else the end farther from the caret c
+  selFrom(c) {
+    const s = this.sel;
+    return s.from?.node.isConnected ? s.from : c && this.before(c, s.a) ? s.b : s.a;
+  }
+  // Shift and a click: what is chosen reaches to the letter clicked. Pages passed over quickly and not laid out since are laid
+  // out first, and only then is it chosen: nothing in the middle is left out. (Farther than SPAN pages: it stays as it was.)
+  async extendTo(x, y) {
+    const s = this.sel, c = this.caretAt(x, y, { like: s.a }), page = (k) => Number(k.node.parentElement.closest('.pg').dataset.n);
+    if (!c) return;
+    const from = this.selFrom(c), ends = [page(from), page(c)].sort((p, q) => p - q), over = this.pages.slice(ends[0], ends[1] + 1);
+    if (over.length > SPAN) return;
+    this.hidePop(); this.reach = ends; this.update();
+    for (let i = 0; i < 200 && this.sel === s && !over.every((p) => p.tl); i++) { await new Promise((r) => setTimeout(r, 40)); if (!this.dead) this.update(); }   // (the pictures of those laid go again)
+    this.reach = null;
+    if (this.dead || this.sel !== s || !over.every((p) => p.tl)) return;
+    this.sel = { a: from, b: c, from, loose: true };
+    if (this.drawSel()) this.selPop();
+  }
+  // Shift and an arrow: the moving end one letter on or back, or a line up or down, among letters of its own kind
+  extendBy(way) {
+    const s = this.sel, from = this.selFrom(), end = from.node === s.b.node && from.offset === s.b.offset ? s.a : s.b;
+    const n = end.node, back = way === 'Left' || way === 'Up';
+    let c = null;
+    if (way === 'Up' || way === 'Down') {
+      const at = Math.min(end.offset, n.length - 1), r = document.createRange(); r.setStart(n, at); r.setEnd(n, at + 1);
+      const b = r.getBoundingClientRect(), x = end.offset > at ? b.right : b.left, line = (k) => k.node.parentNode.getBoundingClientRect();
+      const own = line(end);
+      for (let step = 1; step <= 6 && !c; step++) {
+        const k = this.caretAt(x, (own.top + own.bottom) / 2 + (back ? -1 : 1) * step * own.height * 0.7, { like: from });
+        if (k && (back ? line(k).bottom < own.top + own.height / 2 : line(k).top > own.bottom - own.height / 2)) c = k;
+      }
+    } else if (back ? end.offset > 0 : end.offset < n.length) c = { node: n, offset: end.offset + (back ? -1 : 1) };
+    else {
+      const p = this.pages[Number(n.parentElement.closest('.pg').dataset.n)], notes = this.noteSpans(p), kind = notes.has(n.parentNode);
+      const w = document.createTreeWalker(p.tl, NodeFilter.SHOW_TEXT); w.currentNode = n;
+      let k; do k = back ? w.previousNode() : w.nextNode(); while (k && (!k.data.trim() || notes.has(k.parentNode) !== kind));
+      if (k) c = { node: k, offset: back ? k.length - 1 : 1 };
+    }
+    if (!c) return;
+    this.sel = { a: from, b: c, from, loose: true };
+    if (!this.drawSel()) return;
+    const h = this.handles[this.sel.a === c ? 'a' : 'b']?.getBoundingClientRect(), v = this.scroller.getBoundingClientRect();
+    if (h && (h.top < v.top || h.bottom > v.bottom)) this.scroller.scrollBy(0, h.top < v.top ? h.top - v.top - 40 : h.bottom - v.bottom + 40);
+    this.selPop();
+  }
   // the word a caret stands in (letters and digits, Hangul and Hanja alike); the caret itself when it is not in one
   wordAt(c) {
     const t = c.node.data || '', isW = (ch) => /[\p{L}\p{N}]/u.test(ch || '');
@@ -398,7 +500,7 @@ export class ReaderSelect {
           n: q.p.n, text: this.rangeText(q.sub, q.keep, true)
         })).filter((q) => q.text.replace(/\uE000/g, '').trim());
         if (!parts.length) return;
-        const text = this.clean(joinLines(parts.map((q) => q.text).join(LINE_END)));
+        const text = this.clean(this.join(parts.map((q) => q.text).join(LINE_END)));
         if (!text.trim()) return;
         const first = parts[0].n, last = parts[parts.length - 1].n;
         if (b.dataset.act === 'quote') {

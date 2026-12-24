@@ -368,6 +368,7 @@ export function citation(input) {
 // Explicit constraints operate on each bibliographic field on its own.
 // Quotes retain word order. Operators apply only at a term boundary, so
 // hyphenated titles and leading/trailing subtitle rules stay ordinary text.
+const COURTLY = /^(?:대법원|대판|헌재|헌법재판소|[가-힣]*(?:고등|지방|행정|가정)?법원|전원합의체|선고|판결|결정|사건|[\d.,]+)$/;
 export function paperFilter(input) {
   const q = lawful(String(input || '').normalize('NFKC')).replace(/[“”]/g,'"').trim();
   if (!q || q.length > 400) return null;
@@ -451,7 +452,10 @@ export function paperFilter(input) {
     }
     return level;
   };
-  return {key:q, year, remote:year && title ? title[1] : remote.join(' '), asks, match};
+  // (a case asked with a subject, and nothing narrower: the subject alone)
+  const subject = !year && !/"|\sAND\s/.test(q) && asks.some(a=>a.docket) && tests.every(t=>!t.negative)
+    ? asks.filter(a=>!a.docket && !COURTLY.test(a.s)).map(a=>a.s).join(' ') : '';
+  return {key:q, year, subject, remote:year && title ? title[1] : remote.join(' '), asks, match};
 }
 
 // Every row read, or those of `places`, for what the two-letter pieces cannot answer: see(place, its line), in no set order.
@@ -704,7 +708,8 @@ const json = (buf) => JSON.parse(new TextDecoder().decode(buf));
 const blockLines = (v, b) => part(v, `m/${b}.tsv`, (buf) => new TextDecoder().decode(buf).split('\n').slice(0, -1));
 async function rowOf(v, place) {
   const id = v.order[place];
-  return rowFrom(v, (await blockLines(v, Math.floor(id / v.block)))[id % v.block].split('\t'));
+  const r = rowFrom(v, (await blockLines(v, Math.floor(id / v.block)))[id % v.block].split('\t'));
+  return r.id ? r : { ...r, row: id };   // (a paper without a KCI number is known by its row)
 }
 // 한글's own marks, which no other font can show: 『 』 ‘ ’ “ ” · and dashes as they were meant; a mark not known is left out, and
 // with it the dash that led to nothing
@@ -715,9 +720,10 @@ function rowFrom(v, row) {
   const jn = v.journals[Number(j)];
   // (a paper of KCI's yearly list: no month, and its keywords where the abstract would be — kept as keywords, not shown as one)
   const keywordOnly = /^주제어: /.test(ab || '');
+  // (open: on KCI; free: a paper without a KCI number whose text another site gives)
   const kw = (keywordOnly ? ab.slice(5) : annual || '').split(/,\s*/).filter(Boolean);
   return { id: kid, o, journal: jn[0], publisher: jn[1], ...(jn[3] ? {sere:jn[3]} : {}), y: ym ? ym.slice(0, 4) : '', m: ym && Number(ym.slice(4, 6)) ? String(Number(ym.slice(4, 6))) : '',
-    v: vol || '', i: naming.issueNo(jn[0], vol, iss), fp: fp || '', lp: lp || '', open: open === '1', c: Number(cites) || 0, doi: doi || '',
+    v: vol || '', i: naming.issueNo(jn[0], vol, iss), fp: fp || '', lp: lp || '', open: open === '1' && !!kid, free: open === '1' && !kid, c: Number(cites) || 0, doi: doi || '',
     a: authors ? authors.split('·').map(naming.closeName) : [], t: naming.plainTitle(legible(title || '')), ab: keywordOnly ? '' : legible(ab || ''), kw: kw.map(legible) };
 }
 // A DOI is an identifier, not a bag of words. Keep punctuation (even a
@@ -952,7 +958,7 @@ export function fromKeys(text) {
 }
 export async function ready() { return !!(await version()); }
 // an issue's volume and number to compare it by: a running number, alone or given twice (129권 129호), as a volume
-const numbersOf = (r) => { const vol = parseInt(r.v, 10) || 0, [no = 0, part = 0] = String(r.i || '').split('-').map((x) => parseInt(x, 10) || 0); return !vol ? [no, 0, part] : no === vol ? [vol, 0, 0] : [vol, no, part]; };
+const numbersOf = (r) => { const vol = parseInt(r.v, 10) || 0, [no = 0, part = 0] = String(r.i || '').split('-').map((x) => parseInt(x, 10) || 0); return !vol ? [no, 0, part] : no === vol && vol > 12 ? [vol, 0, 0] : [vol, no, part]; };
 const byNumbers = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 // one journal's papers issue by issue, newest first (place → its turn): by month — an issue whose month KCI has not given
 // stands by its number among those of its year

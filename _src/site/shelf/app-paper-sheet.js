@@ -995,7 +995,7 @@ function cameBack() {
   const box=document.querySelector('.sheet-wrap .paper-sheet');
   if (box) { if (box._key===keyOf(x)) box._back?.(); return; }
   if (document.querySelector('.sheet-wrap, .menu-wrap, .reader-host, .ev-dialog[open]')) return;
-  toast('받은 PDF를 책장에 넣을까요?',12000,{label:'넣기',fn:async()=>{const f=await pickPdf(); if (f) shelvePaper(x,f);}});
+  toast('받은 PDF를 책장에 넣을까요?',12000,{label:'넣기',fn:async()=>{const f=await pickPdf(null,true); if (f?.length>1) upload(f,'',null,{pressed:true}); else if (f) await shelvePaper(x,f[0]);}});
 }
 const back=()=>setTimeout(cameBack,80);   // (the lock, if it is due, first)
 document.addEventListener('visibilitychange',()=>document.hidden?leftApp():back());
@@ -1023,7 +1023,7 @@ function paperFileError(file,id,head) {
 const paperFileName=x=>{const by=(x.a||[]).map(a=>a.trim()).filter(Boolean);
   return unbidi(((by.length ? naming.authorText(by)+'_' : '')+papers.mainTitle(x.t)).replace(/[\\/:*?"<>|]+/g,' ')).replace(/\s+/g,' ').trim().slice(0,150)+'.pdf';};
 // (the record's line, as a row of the shelf keeps it: 2023-06, 제51집 제3호)
-const knownOf=(x,name=paperFileName(x))=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:x.t,authors:x.a || [],doi:x.doi || '',line:{journal:j,society:naming.societyOf(j,kciPub(x)),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
+const knownOf=(x,name=paperFileName(x))=>{const j=kciJn(x); if(!j||!x.t) return null; const mo=Number(x.m); return {name,title:x.t,authors:x.a || [],doi:x.doi || '',fp:Number(x.fp) || 0,lp:Number(x.lp) || 0,issue:publisherRoute(x)?.type==='issue',line:{journal:j,society:naming.societyOf(j,kciPub(x)),issue:kciIssue(x),date:x.y?String(x.y)+(mo>=1&&mo<=12?'-'+String(mo).padStart(2,'0'):''):''}};};
 const paperFileWrong=async(x,blob)=>paperFileError(blob,x?paperArt(x):'',new TextDecoder('latin1').decode(new Uint8Array(await blob.slice(0,1024).arrayBuffer())));
 // → true once it is on its way into the shelf
 async function shelvePaper(x,blob) {
@@ -1032,7 +1032,7 @@ async function shelvePaper(x,blob) {
   if (isDoc(blob)) { upload([new File([blob],name.replace(/\.pdf$/,blob.name.match(/\.hwpx?$/i)[0].toLowerCase()))]); return true; }
   const original=id && kci.artiIdOf((blob.name||'').replace(/kci_fi/i,'KCI_FI'))===id?'KCI_FI'+id.slice(3)+'.pdf':'';
   // A file picked by hand must supply its own evidence until it matches the selected paper.
-  upload([new File([blob],original ? name : (blob.name || name),{type:'application/pdf'})],original,knownOf(x,name));
+  upload([new File([blob],original ? name : (blob.name || name),{type:'application/pdf'})],original,knownOf(x,name),{pressed:true});
   return true;
 }
 // on a phone the next step — the paper on the shelf, its original, the file brought back from there — leads the foot, under the
@@ -1110,7 +1110,7 @@ function paperActions(box,x,mine) {
     const problem=await paperFileWrong(wholeIssue?null:x,blob);
     if (save && !live()) return;
     if (problem) { toast(problem);return; }
-    if (wholeIssue) {upload([blob]);if (live()) closeSheet();return;}
+    if (wholeIssue) {upload([blob],'',knownOf(x));if (live()) closeSheet();return;}
     const a=el('a');a.download=paperFileName(x);a.href=URL.createObjectURL(blob);
     document.body.appendChild(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(a.href),60000);

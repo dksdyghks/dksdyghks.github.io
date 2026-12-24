@@ -269,7 +269,7 @@ export class ReaderRefs {
   }
   localFoot(p,x,y,pad) {
     if (!this.A?.footnotes || !p.items) return;
-    const {notes,refs} = p.footData ||= this.A.footnotes(p.items,this.stats || undefined);
+    const {notes,refs} = p.footData ||= this.A.footnotes(p.items,this.stats || undefined,this.pages && { inWord: this.lineEnds().inWord });
     const hits = refs.filter(r=>x>=r.x-pad && x<=r.x+r.w+pad && y>=r.y-pad && y<=r.y+r.h+pad);
     if (hits.length!==1 || refs.filter(r=>r.no===hits[0].no).length!==1) return;
     const found = notes.filter(n=>n.no===hits[0].no);

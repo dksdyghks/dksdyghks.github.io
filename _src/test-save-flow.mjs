@@ -140,7 +140,10 @@ test('back from a paper’s original, one word offers to take the file in; a gla
   s.away(1000);await tick(said);assert.equal(s.toasts.length,0);
   s.away(9000);await tick(said);assert.equal(s.toasts.length,1);assert.equal(s.toasts[0].act.label,'넣기');
   s.away(9000);await tick(said);assert.equal(s.toasts.length,1);      // (once for each going)
-  s.env.file=pdf('download (3).pdf','x');
+  // (one file chosen: of the paper pressed last; several: each finds its own paper by its text)
+  s.env.file=[pdf('download (3).pdf','x')];await s.toasts[0].act.fn();assert.deepEqual([s.uploads[0].f,s.uploads[0].known.title],[['download (3).pdf'],'가상 위원회의 독립성에 관한 연구']);
+  s.env.file=[pdf('a.pdf','x'),pdf('b.pdf','y')];await s.toasts[0].act.fn();assert.deepEqual([s.uploads[1].f,s.uploads[1].known],[['a.pdf','b.pdf'],null]);
+  s.env.file=null;await s.toasts[0].act.fn();assert.equal(s.uploads.length,2);
   s.press();s.own({id:'f'});s.away(9000);await tick(said);assert.equal(s.toasts.length,1);
   s.own(null);s.press();s.away(2*36e5);await tick(said);assert.equal(s.toasts.length,1);
 });

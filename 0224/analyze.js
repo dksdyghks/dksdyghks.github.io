@@ -16,11 +16,14 @@
 //                                     refs:  [{ no, x, y /* top of the marker box */, w, h }] }
 //                                   ctx = { prevLastNo } (the previous page's last note number) helps accept a note
 //                                   continued from the previous page; without it, only an indented continuation counts.
+//                                   ctx.inWord (lineBreaks): a note's word broken at a line's end is put together again.
 //   pageLabels(pages)            -> { offset, confident, scheme }   printed page = page.n + 1 + offset
 //   outline(pages, stats?)       -> [{ title, level: 1..3, page, y }]
 //   pageText(page, stats?)       -> body paragraphs (markers removed, running head/foot dropped), then "\n\n" and the notes
 //   pageTextParts(page, stats?)  -> [[k, a, b]]: pageText's letters as page.items[k].s.slice(a, b), in its order
 //   cleanCopy(str)               -> text selected in the text layer, ready to paste
+//   twoColumns(page, stats?)     -> true where the page is set in two columns
+//   lineBreaks(text)             -> (left, right) => true where a line of this paper broke inside a word
 
 const SYMBOL_START = /^[\s]*[*†‡※§¶#]/;
 const KEEP_HYPHEN = /(^|[^A-Za-z])(self|non|quasi|well|cross|so|ex)-$/i;
@@ -67,7 +70,9 @@ function dominantSize(items) {
 }
 
 // A gutter between two columns: a vertical band in the middle of the page that body lines never cross.
-function findGutter(items, W, body) {
+// (what stands in the top and bottom margin, a page number or a running head set in the middle, says nothing of it)
+// share: how much of the text may stand in it all the same. -> { mid, a, b } (its middle and its edges)
+function findGutter(items, W, body, H, share = 0.02) {
   const bodyItems = items.filter((it) => it.h > body * 0.8 && it.h < body * 1.25);
   if (bodyItems.length < 24) return null;
   if (bodyItems.length < 40) {
@@ -84,6 +89,7 @@ function findGutter(items, W, body) {
   }
   const step = 2, n = Math.ceil(W / step) + 1, cover = new Array(n).fill(0);
   for (const it of bodyItems) {
+    if (it.y < H * 0.12 || it.y > H * 0.88) continue;
     const a = Math.max(0, Math.floor(it.x / step)), b = Math.min(n - 1, Math.ceil((it.x + it.w) / step));
     for (let i = a; i <= b; i++) cover[i]++;
   }
@@ -91,7 +97,7 @@ function findGutter(items, W, body) {
   const lo = Math.floor(W * 0.3 / step), hi = Math.ceil(W * 0.7 / step);
   let best = null, run = 0, start = 0;
   for (let i = lo; i <= hi; i++) {
-    if (cover[i] <= max * 0.02) { if (!run) start = i; run++; } else { if (run && (!best || run > best.run)) best = { run, start }; run = 0; }
+    if (cover[i] <= max * share) { if (!run) start = i; run++; } else { if (run && (!best || run > best.run)) best = { run, start }; run = 0; }
   }
   if (run && (!best || run > best.run)) best = { run, start };
   if (!best || best.run * step < body * 1.2) return null;
@@ -99,7 +105,34 @@ function findGutter(items, W, body) {
   // both sides must be substantial columns
   const left = bodyItems.filter((it) => it.x + it.w <= mid).length, right = bodyItems.filter((it) => it.x >= mid).length;
   if (left < bodyItems.length * 0.25 || right < bodyItems.length * 0.25) return null;
-  return mid;
+  return { mid, a: best.start * step, b: (best.start + best.run) * step };
+}
+// The lines that run across both columns (a heading set in the middle, a passage or a table over the whole page), as a test
+// of an item: they cover the gutter, or leave no more of it free than a space between two words.
+function acrossLines(items, g, body) {
+  const rows = new Map();
+  for (const it of items) { const k = Math.round(it.y / 2); (rows.get(k) || rows.set(k, []).get(k)).push(it); }
+  const over = [];
+  for (const row of rows.values()) {
+    let free = 0, x = g.a;
+    for (const it of row.sort((p, q) => p.x - q.x)) { if (it.x > x) free = Math.max(free, Math.min(it.x, g.b) - x); x = Math.max(x, it.x + it.w); }
+    if (Math.max(free, g.b - x) < Math.min(body * 0.9, (g.b - g.a) * 0.5)) over.push(row.reduce((m, it) => (it.h > m.h ? it : m)));
+  }
+  // (with what is raised in them: a note's number)
+  return (it) => over.some((o) => Math.abs(it.y - o.y) <= o.h * 0.22 || (it.h < o.h * 0.86 && it.y < o.y && it.y > o.y - o.h * 0.62));
+}
+// Where such lines hide the gutter: the columns' own lines must show it, and be the greater part of the page's text.
+function hiddenGutter(items, W, body, H) {
+  const seen = findGutter(items, W, body, H, 0.4), across = seen && acrossLines(items, seen, body);
+  const rest = across && items.filter((it) => !across(it)), g = rest && findGutter(rest, W, body, H);
+  if (!g || rest.length <= items.length * 0.5) return null;
+  // eight lines of prose on either side at least: a table's cells are none
+  const lines = [new Map(), new Map()];
+  for (const it of rest) if (it.h > body * 0.8) {
+    const side = lines[it.x < g.mid ? 0 : 1], k = Math.round(it.y / 2);
+    side.set(k, (side.get(k) || 0) + it.s.replace(/\s/g, '').length);
+  }
+  return lines.every((side) => [...side.values()].filter((n) => n >= 10).length >= 8) ? g : null;
 }
 
 // Lines of one column: items on the same baseline, plus raised small items (superscript markers) attached to the line.
@@ -174,15 +207,28 @@ function layout(page, stats) {
   const items = usable(page.items);
   const W = page.W || 600, H = page.H || 800;
   const body = (stats && stats.bodySize) || dominantSize(items) || 10;
-  const gutter = findGutter(items, W, body);
-  const groups = gutter ? [items.filter((it) => it.x + it.w / 2 < gutter), items.filter((it) => it.x + it.w / 2 >= gutter)] : [items];
-  const cols = groups.map((g) => buildLines(g));
+  const gutter = findGutter(items, W, body, H) || hiddenGutter(items, W, body, H);
+  const across = gutter && acrossLines(items, gutter, body), groups = gutter ? [[], [], []] : [items];
+  if (gutter) for (const it of items) groups[across(it) ? 2 : it.x + it.w / 2 < gutter.mid ? 0 : 1].push(it);
+  const [left, right, wide = []] = groups.map((g) => buildLines(g));
+  // (a line over both columns counts with the left one; what is read: the columns down to it, the line, the columns below)
+  const cols = right ? [wide.length ? left.concat(wide).sort((a, b) => a.base - b.base || a.x0 - b.x0) : left, right] : [left];
+  const flow = wide.length ? [] : cols;
+  if (!flow.length) for (let i = 0, from = -Infinity; i <= wide.length; i++) {
+    const to = wide[i]?.base ?? Infinity, part = (c) => c.filter((L) => L.base >= from && L.base < to);
+    const l = part(left), r = part(right);
+    if (l.length || r.length || !flow.length) flow.push(l, r, []);
+    if (wide[i]) flow[flow.length - 1].push(wide[i]);
+    from = to;
+  }
   const all = [].concat(...cols);
   // running head and foot: the first/last lines of the page, near the edge and set off from the text
   const { head, foot } = headFoot(all, H, body, (stats && stats.lineGap) || body * 1.6);
   for (const L of all) { L.head = head.has(L); L.foot = foot.has(L); }
-  return { cols, all, body, gutter, W, H };
+  return { cols, flow, wide, all, body, gutter, W, H };
 }
+
+export const twoColumns = (page, stats) => { try { return !!layout(page, stats).gutter; } catch (e) { return false; } };
 
 function isPageNo(t) { return /^[-–—\s]*\d{1,4}[-–—\s]*$/.test(t) || /^(p\.?|page)\s*\d{1,4}$/i.test(t.trim()); }
 
@@ -425,22 +471,22 @@ export function footnotes(page, stats, ctx) {
         const indentOk = contX.length ? Math.abs(lead[0].x0 - median(contX)) < 1.5 && Math.abs(lead[0].x0 - startX) > 2 : false;
         const prevOk = ctx && num(ctx.prevLastNo) && starts[firstIdx].no === ctx.prevLastNo + 1;
         if (indentOk || prevOk) {
-          colNotes.push({ no: null, cont: true, text: joinLines(lead), y0: lead[0].top, y1: lead[lead.length - 1].bot });
+          colNotes.push({ no: null, cont: true, text: joinLines(lead, null, ctx?.inWord), y0: lead[0].top, y1: lead[lead.length - 1].bot });
         }
       }
       for (let k = 0; k < best.length; k++) {
         const a = best[k], b = k + 1 < best.length ? best[k + 1] : block.length;
         const ls = [];
         for (let j = a; j < b; j++) { if (starts[j] && starts[j].symbol) break; ls.push(block[j]); }
-        let text = joinLines(ls);
+        let text = joinLines(ls, null, ctx?.inWord);
         if (starts[a].prefix) text = text.slice(starts[a].prefix);
         colNotes.push({ no: starts[a].no, text: text.trim(), x0: ls[0].x0, x1: ls[0].x1, y0: ls[0].top, y1: ls[ls.length - 1].bot });
       }
-      // markers in the body of this column
+      // markers in the body of this column (of both, where the notes run across the page)
       const nos = new Set(colNotes.filter((n) => n.no != null).map((n) => n.no));
       const blockTop = block[0].top;
       const colRefs = [];
-      for (const L of col) {
+      for (const L of block.some((b) => lay.wide.includes(b)) ? lay.all : col) {
         if (L.head || L.foot || L.base >= blockTop) continue;
         if (L.h < body * 0.9) continue;
         for (const t of supTokens(L)) {
@@ -916,7 +962,7 @@ function rankHeadings(cands) {
 // Keep lookup text and the PDF positions used to paint its hits in lockstep.
 // A line-final hyphen in a DOI or URL is part of the source identifier.
 const SEARCH_GAP = /[\u00ad\u200b\u2060]/g;
-function joinLines(lines, dropped) {
+function joinLines(lines, dropped, inWord) {
   let out = '';
   for (let i = 0; i < lines.length; i++) {
     const t = lines[i].text;
@@ -927,20 +973,27 @@ function joinLines(lines, dropped) {
       out = drop ? out.slice(0, -1) + t : out + t;
       continue;
     }
-    out += ' ' + t;
+    out += (inWord?.(out, t) ? '' : ' ') + t;
   }
   return out;
+}
+
+// the lines of the text as they are read (lay.flow), and each column's notes with the lines above them
+function reading(lay) {
+  const notes = lay.cols.map((col) => {
+    const block = noteBlock(col, lay.body), top = block ? block[0].top : Infinity;
+    return { block, lines: col.filter((L) => !L.head && !L.foot && L.base < top) };
+  });
+  const text = new Set(notes.flatMap((n) => n.lines));
+  return { texts: lay.flow.map((part) => part.filter((L) => text.has(L))), notes: notes.filter((n) => n.block) };
 }
 
 export function pageText(page, stats, prepared) {
   try {
     const lay = prepared || layout(page, stats);
     const body = lay.body;
-    const parts = [], noteParts = [];
-    for (const col of lay.cols) {
-      const block = noteBlock(col, body);
-      const blockTop = block ? block[0].top : Infinity;
-      const lines = col.filter((L) => !L.head && !L.foot && L.base < blockTop);
+    const parts = [], noteParts = [], { texts, notes } = reading(lay);
+    for (const lines of texts) {
       const left = lines.length ? Math.min(...lines.map((L) => L.x0)) : 0;
       const right = lines.length ? Math.max(...lines.map((L) => L.x1)) : 0;
       // paragraphs: a new one starts after a short line or at an indented line
@@ -952,15 +1005,15 @@ export function pageText(page, stats, prepared) {
         para.push(L);
       }
       flush();
-      if (block) {
-        let cur = [];
-        const starts = noteStarts(block, body, lines);
-        for (const [i, L] of block.entries()) {
-          if (cur.length && starts[i]) { noteParts.push(joinLines(cur)); cur = []; }
-          cur.push(L);
-        }
-        if (cur.length) noteParts.push(joinLines(cur));
+    }
+    for (const { block, lines } of notes) {
+      let cur = [];
+      const starts = noteStarts(block, body, lines);
+      for (const [i, L] of block.entries()) {
+        if (cur.length && starts[i]) { noteParts.push(joinLines(cur)); cur = []; }
+        cur.push(L);
       }
+      if (cur.length) noteParts.push(joinLines(cur));
     }
     return (parts.join('\n') + (noteParts.length ? '\n\n' + noteParts.join('\n') : '')).replace(SEARCH_GAP, '');
   } catch (e) {
@@ -975,7 +1028,7 @@ export function pageTextParts(page, stats) {
   try {
     const lay = layout(page, stats);
     const body = lay.body;
-    const out = [], notes = [];
+    const out = [], notes = [], read = reading(lay);
     const push = (to, lines) => {
       let para = [];
       const flush = () => {
@@ -1004,10 +1057,7 @@ export function pageTextParts(page, stats) {
       };
       return { para, flush, add: (L) => para.push(L) };
     };
-    for (const col of lay.cols) {
-      const block = noteBlock(col, body);
-      const blockTop = block ? block[0].top : Infinity;
-      const lines = col.filter((L) => !L.head && !L.foot && L.base < blockTop);
+    for (const lines of read.texts) {
       const left = lines.length ? Math.min(...lines.map((L) => L.x0)) : 0;
       const right = lines.length ? Math.max(...lines.map((L) => L.x1)) : 0;
       let P = push(out, lines);
@@ -1017,15 +1067,15 @@ export function pageTextParts(page, stats) {
         P.add(L);
       }
       P.flush();
-      if (block) {
-        let N = push(notes, block), n = 0;
-        const starts = noteStarts(block, body, lines);
-        for (const [i, L] of block.entries()) {
-          if (n && starts[i]) { N.flush(); N = push(notes, block); n = 0; }
-          N.add(L); n++;
-        }
-        N.flush();
+    }
+    for (const { block, lines } of read.notes) {
+      let N = push(notes, block), n = 0;
+      const starts = noteStarts(block, body, lines);
+      for (const [i, L] of block.entries()) {
+        if (n && starts[i]) { N.flush(); N = push(notes, block); n = 0; }
+        N.add(L); n++;
       }
+      N.flush();
     }
     return out.concat(notes);
   } catch (e) {
@@ -1053,6 +1103,38 @@ function headFoot(all, H, body, lead) {
     foot.add(L);
   }
   return { head, foot };
+}
+
+// ---------------------------------------------------------------- line ends
+// Whether two lines meet inside a word ('절차적 정|당성을') or between two, told by the paper itself: how often the letters
+// on either side of the break stand together, and how often apart, within its own text. (The break itself is in that text
+// as a space: one is taken off. The weights were fitted on public decisions set in lines: 95–97 of 100 breaks right.)
+const SYL_END = /[ㄱ-ㆎ가-힣\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]$/, SYL_START = /^[ㄱ-ㆎ가-힣\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]/;
+export const syllables = (l, r) => SYL_END.test(l) && SYL_START.test(r);
+const breakKeys = (l, r) => [l + '|', l.slice(-1) + '|', '|' + r, '|' + r[0], l.slice(-1) + '|' + r[0]];
+const BREAK_WEIGHTS = [0.7, 0.4, 0.9, 0.25, 0.8];
+export function lineBreaks(text) {
+  const t = '  ' + String(text).replace(/\d+/g, '0').replace(/\s+/g, ' '), seen = new Map();
+  let together = 1, apart = 1;
+  for (let i = 3; i < t.length; i++) {
+    if (t[i] === ' ') continue;
+    const space = t[i - 1] === ' ' ? 1 : 0, j = i - space;
+    if (space) apart++; else together++;
+    for (const k of breakKeys(t.slice(j - 2, j), t.slice(i, i + 2))) {
+      let v = seen.get(k); if (!v) seen.set(k, v = [0, 0]);
+      v[space]++;
+    }
+  }
+  const q = together / (together + apart);
+  return (left, right) => {
+    const l = left.replace(/\d+/g, '0').slice(-2), r = right.replace(/\d+/g, '0').slice(0, 2);
+    // (a number, a mark or a Latin letter on one side: apart unless the paper says otherwise)
+    if (!SYL_END.test(l) && !SYL_START.test(r)) return false;
+    return breakKeys(l, r).reduce((z, k, i) => {
+      const [a, b] = seen.get(k) || [0, 1];
+      return z + BREAK_WEIGHTS[i] * Math.log((a + q / 2) * (1 - q) / ((Math.max(0, b - 1) + (1 - q) / 2) * q));
+    }, syllables(l, r) ? 0.8 : -1) > 0;
+  };
 }
 
 // ---------------------------------------------------------------- clean copy

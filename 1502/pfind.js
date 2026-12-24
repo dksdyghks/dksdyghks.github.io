@@ -119,7 +119,7 @@ const splitCombinedAuthors = (list) => (list || []).flatMap((a) => {
   const s = naming.closeName(String(a || '').trim());
   return /^[가-힣]{2,5}(?:\s*[·⋅ㆍ・]\s*[가-힣]{2,5})+$/.test(s) ? s.split(/\s*[·⋅ㆍ・]\s*/) : [s];
 });
-const fromIdx = (x) => ({ src: 'idx', t: tidyTitle(x.t), a: splitCombinedAuthors(x.a), journal: x.journal, publisher: x.id || x.sere || x.journal==='인권법평론' || x.journal==='법학연구' ? x.publisher : '', sere:x.sere, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: Number.isFinite(x.c) ? x.c : null, open: !!x.open, kci: x.id, o: x.o, kw: x.kw || [], kind: 'ARTICLE', raw: x, ...(x.at === 'pieces' ? { relax: true, apart: true } : {}) });
+const fromIdx = (x) => ({ src: 'idx', t: tidyTitle(x.t), a: splitCombinedAuthors(x.a), journal: x.journal, publisher: x.id || x.sere || x.journal==='인권법평론' || x.journal==='법학연구' ? x.publisher : '', sere:x.sere, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doi, ab: tidyAb(x.ab), c: Number.isFinite(x.c) ? x.c : null, open: !!x.open, free: !!x.free, kci: x.id, row: x.row, o: x.o, kw: x.kw || [], kind: 'ARTICLE', raw: x, ...(x.at === 'pieces' ? { relax: true, apart: true } : {}) });
 const fromKci = (x) => ({ src: 'kci', sere:x.sere || x.sereId, t: tidyTitle(x.t), a: splitCombinedAuthors(x.a), journal: x.journal, publisher: x.publisher, y: x.y, m: x.m, v: x.v, i: x.i, fp: x.fp, lp: x.lp, doi: x.doiField || x.doi, ab: tidyAb(x.ab), c: x.c, open: x.open, kci: x.id, url: x.url, affs: x.affs, affOf: x.affOf, grade: x.grade, kw: x.kw, kind: 'ARTICLE', raw: x });
 const fromNanet = (x) => ({ src: 'nanet', t: tidyTitle(x.title), reading: x.reading, a: splitCombinedAuthors(x.authors), journal: x.kind === 'ARTICLE' ? x.journal : '', publisher: x.publisher, y: x.year, kw: x.keywords || [], kind: x.kind, kindName: x.kindName, raw: x });
 
@@ -316,6 +316,7 @@ const sameWho = (a, b) => everyone(a) === everyone(b) || naming.soft(akey(a[0]))
 function same(r, p, ambiguousDoi = false) {
   if (r.kind && p.kind && r.kind !== p.kind) return false;   // (a thesis and the article made of it are two works)
   if (r.kci && p.kci) return r.kci === p.kci;
+  if (p.row != null && r.rows?.has(p.row)) return true;   // (the same row of the index, asked for in two ways)
   if (r.sere && p.sere && r.sere !== p.sere) return false;
   const whole = !!p.fk && p.fk.length >= 4 && r.fks.has(p.fk), at = jkey(r.journal || ''), one = !!at && at === jkey(p.journal || '');
   // 국회도서관 has two records of some papers, each with a number of its own for the author or the journal's name its own way
@@ -392,6 +393,7 @@ function gradeLabel(value) {
 }
 function enrich(r, p, seq) {
   r.srcs.add(p.src);
+  if (p.row != null) (r.rows ||= new Set()).add(p.row);
   if (!p.relax) r.exact = true;   // (a paper the question itself found, not only one of its words: see View.relax)
   if (p.apart) r.apart = true;   // (nor one that has the letters of the one word asked in pieces only)
   if (!r.parts[p.src]) r.parts[p.src] = p;
@@ -416,6 +418,7 @@ function enrich(r, p, seq) {
   if ((p.ab || '').length > (r.ab || '').length) r.ab = p.ab;   // the longest abstract (the index keeps only its start)
   if (p.c != null) r.c = Math.max(r.c ?? 0, p.c);
   if (p.open) r.open = true;
+  if (p.free) r.free = true;
   if (p.affs && p.affs.length && !(r.affs && r.affs.length)) r.affs = p.affs;
   if (p.affOf) r.affOf = { ...p.affOf, ...(r.affOf || {}) };
   if (p.kw && p.kw.length) r.kw = papers.koFirst([...new Set([...(r.kw || []), ...p.kw])]);
@@ -442,7 +445,7 @@ class Pool {
     const byDoi = doi ? this.byId.get('d:' + doi) : undefined;
     // (what the same hand wrote in that journal that year, for a title one catalogue mistyped)
     const by = p.journal && p.y && akey(p.a && p.a[0]) ? 'by:' + [jkey(p.journal), p.y, akey(p.a[0])].join('|') : '';
-    let r = (p.kci && this.byId.get('k:' + p.kci)) || byDoi || null;
+    let r = (p.kci && this.byId.get('k:' + p.kci)) || (p.row != null && this.byId.get('i:' + p.row)) || byDoi || null;
     if (r && !this.match(r, p, byDoi === null)) r = null;
     if (!r) {
       // Missing author or pages can leave multiple eligible hits. Keep
@@ -460,6 +463,7 @@ class Pool {
     if (fresh) { r = emptyRecord(this.recs.length); this.recs.push(r); }
     enrich(r, p, seq);
     if (r.kci) this.byId.set('k:' + r.kci, r);
+    if (p.row != null) this.byId.set('i:' + p.row, r);
     // Once two distinct records claim one DOI, that DOI alone cannot select either.
     if (doi) this.byId.set('d:' + doi, byDoi === undefined || byDoi === r ? r : null);
     // (found again by any form of its title a source gave: whole, or without its subtitle)
@@ -695,7 +699,7 @@ const inSet = (set, kci) => !!set && !!kci && (set.has(kci) || set.has(Number(St
 function narrowed(o, r) {
   const [a, b] = range(o), y = Number(r.y) || 0;
   if ((a || b < 9999) && (y < a || y > b || !y)) return false;
-  return !o.open || (!!r.kci && !!o.open.journal?.(r)) || ((r.open || inSet(o.open.also, r.kci)) && !inSet(o.open.not, r.kci));
+  return !o.open || (!!r.kci && !!o.open.journal?.(r)) || ((r.open || r.free || inSet(o.open.also, r.kci)) && !inSet(o.open.not, r.kci));
 }
 const rx = (s) => !!(s && s.opts && s.opts.relax);
 // 을/를, 이/가 … by the word's last letter
@@ -902,7 +906,8 @@ const PERSON = /^[가-힣]{2,5}$/;
 // Don't send ordinary research concepts as author probes. Known authors still
 // match through person() and named() when the catalogue confirms their name.
 const CONCEPT = /^(?:독립성|중립성|공정성|정당성|합법성|합헌성|위헌성|필요성|타당성|적법성|책임성|투명성|비례성|선거권|기본권|위헌|선거|공무원|공공성|정치적|법적|한계|개선|방안|연구|검토|판례|적용|해석|조사|분석|비교|보장|보호|침해|제한|원칙|제도|입법|개정|요건|기간|효력|쟁점|문제|과제|관한|대한)$/;
-const NAMELIKE = (w) => !CONCEPT.test(w) && /^[가-힣]{2,4}$/.test(w) && !terms.isLegalTerm(w) && (w.length === 4 ? /^(?:남궁|선우|독고|제갈|황보|사공|서문|동방|어금|망절)/.test(w) : naming.isSurnameStart(w));
+const KOREAN = (w) => (w.length > 3 ? /^(?:남궁|선우|독고|제갈|황보|사공|서문|동방|어금|망절)/.test(w) && w.length === 4 : naming.isSurnameStart(w));
+const NAMELIKE = (w) => !CONCEPT.test(w) && /^[가-힣]{2,4}$/.test(w) && !terms.isLegalTerm(w) && KOREAN(w);
 const WORDLIKE = (w) => w.length === 2 || /[법론적의권률령칙학]$/.test(w);
 // the names the app knows for people's (the owner's, the shelf's authors): setPeople, from the screen
 const PEOPLE = new Set();
@@ -951,7 +956,8 @@ class View {
       const {T,K,B} = fieldsOf(r);
       return [T,K,B].some(text => tokens.every(t => text.includes(t)));
     };
-    this.lv = (r) => (!r.exact && (r.apart || (this.relaxed && !direct(r))) ? 1 : 0);
+    this.ofSubject = f.filter?.subject ? holder(f.filter.subject) : null;
+    this.lv = (r) => (this.ofSubject && this.relaxed ? +!f.accepts(r) : !r.exact && (r.apart || (this.relaxed && !direct(r))) ? 1 : 0);
     // the group: [level, not the person's own, no citation count (피인용)] as one number
     this.g = (r) => this.lv(r) * 4 + (this.who && !this.own(r) ? 2 : 0) + (sort === 'cited' && r.c == null ? 1 : 0);
     // (a person's own papers newest first — but those on a topic asked with the name by how well they hold it; similar
@@ -977,7 +983,7 @@ class View {
   get srcs() { return this.ids.map((id) => this.f.srcs.get(id)); }
   keep(r) {
     if (!isPaper(r) || (this.nk && !narrowed(this.o, r))) return false;
-    if ((this.f.filter || this.f.scope) && !this.f.accepts(r)) return false;
+    if ((this.f.filter || this.f.scope) && !this.f.accepts(r) && !(this.relaxed && this.f.filter?.subject && this.ofSubject(r))) return false;
     if (this.journalName && jkey(r.journal) !== this.journalName) return false;
     // Journal and sort views share the feed. A related record from the old
     // view must not become an exact hit before this one has widened.
@@ -1000,7 +1006,8 @@ class View {
     if (this.who) return this.who;
     const w = String(this.f.q || '').replace(/\s+/g, '');
     const ws = String(this.f.q || '').trim().split(/\s+/).filter(Boolean);
-    const theirs = (x) => this.f.pool.recs.some((r) => (r.a || []).some((a) => akey(a) === x));
+    // (칼 슈미트: papers about him are asked for, more than his own in translation)
+    const theirs = (x) => (KOREAN(x) || PEOPLE.has(x)) && this.f.pool.recs.some((r) => (r.a || []).some((a) => akey(a) === x));
     if (ws.length > 1 && !(PERSON.test(w) && theirs(w))) return this.named(ws, theirs);
     if (!PERSON.test(w) || !theirs(w)) return '';
     return (this.who = w);
@@ -1116,9 +1123,10 @@ class View {
      the question itself has answered; a person's papers on a topic are widened only when that person has none on it.
      True when it asked anything (the screen waits a little for it). */
   relax() {
-    if (this.f.filter || this.journalName) return false;
+    if ((this.f.filter && !this.f.filter.subject) || this.journalName) return false;
     if (this.j || !(this.f.kind === 'ARTICLE' || this.f.kind === '')) return false;
     if (this.relaxed) return this.relaxMore();
+    if (this.f.filter) return this.relaxCase();
     if (!this.concept && (wordsOf(this.f.q).length < 2 || kciq.exactReference?.(this.f.q))) return false;
     if (this.concept && this.srcs.some(s => s.base === 'idx' && !rx(s) && s.state !== 'ok')) return false;
     // (the library asked for the question itself has answered — the others may still come: what they bring joins the
@@ -1147,6 +1155,16 @@ class View {
     for (const q of qs.idx) this.add('idx:rx:' + q, 'idx', { relax: true, rq: q, sort: 'rel', after });
     this.addedAt = Date.now();
     for (const s of this.srcs) if (s.state === 'idle' && (!this.concept || rx(s))) this.f.pull(s);
+    return true;
+  }
+  // a case and a subject ('양심적 병역거부 2016도10912') that few papers hold both: those on the subject come under them
+  relaxCase() {
+    const idx = this.srcs.filter((s) => s.base === 'idx');
+    if (!idx.length || idx.some((s) => s.state !== 'ok') || this.f.pool.recs.filter((r) => this.keep(r)).length >= 5) return false;
+    this.relaxed = 2;
+    this.add('idx:rx:' + this.f.filter.subject, 'idx', { relax: true, rq: this.f.filter.subject, sort: 'rel' });
+    this.addedAt = Date.now();
+    for (const s of this.srcs) if (s.state === 'idle') this.f.pull(s);
     return true;
   }
   // (the second round: the first widened asks all answered and brought fewer than ten similar papers — the longest words

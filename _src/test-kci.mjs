@@ -98,7 +98,7 @@ for (const room of ['1502','0608']) {
     assert.ok(extra.every(x=>listed.has(x.id)&&/^\d{4}$/.test(x.y)&&x.t));
     const bulk=all.rows.filter(x=>!x.id);
     assert.equal(bulk.length,v.n-new Set([...gathered].map(id=>v.moved[id]||id)).size-extra.length);
-    assert.ok(bulk.every(x=>x.t&&/^\d{4}$/.test(x.y)&&x.m===''&&!/^주제어/.test(x.ab)));
+    assert.ok(bulk.every(x=>x.t&&/^\d{4}$/.test(x.y)&&!/^주제어/.test(x.ab)));   // (the yearly list tells no month; papers older than KCI's numbers have theirs)
     const r=await search('처분의 일부취소');
     assert.ok(r.rows.some(x=>x.id==='ART003414947'));
     const js=await journals();

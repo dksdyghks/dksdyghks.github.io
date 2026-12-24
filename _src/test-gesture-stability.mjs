@@ -17,7 +17,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const pages = [0,1].map(n=>({n,el:el(),w:600,h:800,sized:!n,cScale:n?0:1}));
     const rd = Object.assign(Object.create(Reader.prototype),{
       N:2, root:el(), pagesEl:el(), o:{}, pages, doc:{getPage:()=>wait}, zoom:1,
-      scroller:{clientWidth:620,scrollTop:214,scrollWidth:620,clientHeight:510},
+      scroller:{clientWidth:620,scrollTop:214,scrollWidth:620,clientHeight:510,getBoundingClientRect:()=>({left:0,top:0})},
       inView:()=>[0,0], keepRange:()=>[0,1], update(){}, loupeOff(){this.lp=false}
     });
     rd.layout();

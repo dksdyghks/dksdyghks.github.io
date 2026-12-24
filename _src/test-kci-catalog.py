@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 sys.path.insert(0, str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
-from kci_index import annual_fingerprint, apply_catalog, apply_catalog_keywords
+from kci_index import annual_fingerprint, apply_catalog, apply_catalog_keywords, early_papers, row_of
 
 
 class ExportTests(unittest.TestCase):
@@ -36,6 +36,32 @@ class ExportTests(unittest.TestCase):
         apply_catalog(docs, self.folder)
         self.assertEqual(docs[0], dict(self.row, ab='주제어: 자료', id=self.aid,
                                        p='한양대학교 법학연구소', sere='001798'))
+
+    def test_papers_older_than_the_numbers_stand_once(self):
+        kept = [dict(j='법학연구', p='(사)한빛법학연구소', y='2001', v='7', fp='9', a=['金吉東'], t='民事 論點 整理의 理論 - 判例를 중심으로'),
+                dict(j='법학연구', p='은하법학연구소', y='1990', v='1', fp='1', a=['홍길동'], t='부당이득의 반환')]
+        early = [dict(j='법학연구', p='사단법인 한빛법학연구소', y=y, v=v, fp=fp, a=a, t=t) for y, v, fp, a, t in [
+            ('2001', '7', '20', ['김길동'], '민사 논점 정리의 이론'),       # (the same, without its subtitle)
+            ('2001', '7', '20', ['이몽룡'], '민사 논점 정리의 이론'),       # (another's of that name)
+            ('2001', '7', '9', ['김길동'], '론점의 정리'),             # (on the same page of the same volume)
+            ('1990', '1', '1', ['홍길동'], '不當利得의 返還')]]        # (the other school's journal of that name)
+        path = self.folder / 'early.jsonl'
+        path.write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in early), encoding='utf-8')
+        self.assertEqual([(r['p'], r['t'], r['a'][0]) for r in early_papers(path, kept)],
+                         [('(사)한빛법학연구소', '민사 논점 정리의 이론', '이몽룡'), ('(사)한빛법학연구소', '不當利得의 返還', '홍길동')])
+
+    def test_an_older_paper_is_another_s_twin_by_its_pages_or_none_by_its_issue(self):
+        of = lambda **o: dict(dict(j='가상법연구', p='가상법학회', y='2003', v='22', i='1', fp='179', lp='201', a=['홍길동'], t='가상 총회의 도입'), **o)
+        kept = [of(id='ART000000001', a=['이몽룡'], t='가상 합병의 효력'), of(id='ART000000002', y='1992', v='', i='', t='가상국의 학교 양성법제')]
+        early = [of(i='3'),                                                    # (the same page of another issue)
+                 of(y='1992', v='3', i='', t='가상국의 학교 양생범제'),                    # (misread, its volume unknown to KCI: the author and both pages)
+                 of(y='1992', v='3', i='', a=['성춘향'], t='가상국의 약관'),               # (another's)
+                 of(y='1994', v='4ㆍ5', i='', fp='1', lp='9', t='두 권을 한 책으로', open=1), of(y='1990', v='23', i='1S', fp='1', lp='9', t='특별호의 글')]
+        path = self.folder / 'early.jsonl'
+        path.write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in early), encoding='utf-8')
+        rows = [row_of(r, 0).split('\t') for r in early_papers(path, kept)]
+        self.assertEqual([(c[12], c[4], c[5], c[8]) for c in rows], [('가상 총회의 도입', '22', '3', '0'), ('가상국의 약관', '3', '', '0'),
+            ('두 권을 한 책으로', '4·5', '', '1'), ('특별호의 글', '23', '', '0')])   # (neither volume 45 nor number 1)
 
     def test_prior_records_win_and_no_access_assumption(self):
         self.new.write_text(json.dumps(dict(self.row, id='ART000000002', t='새로운 자료')))

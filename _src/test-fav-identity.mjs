@@ -66,7 +66,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const naming=await import(path('naming.js')), kci=await import(path('kci.js'));
     const kciq=await loadPart(new URL(dir,import.meta.url),['kciq.js','paperonly.js'],{store,naming,terms:{},fetch:async()=>({ok:false})});
     const ui={campus:{[old]:{at:day,x:{...x,kci:'',id:old}},[other]:{at:day,x:{...b,kci:'',id:other}}}}, put=[], said=[];
-    const f=await loadShelf(new URL(dir,import.meta.url),['app-favs.js','app-kci.js','app-paper-sheet.js'],{papers,naming,kci,kciq,store,uiGet:(k,d)=>ui[k]??d,uiSet:(k,v)=>{ui[k]=v;},upload:(files,orig)=>put.push(orig),unbidi:s=>s,api:{hasToken:()=>false,getPrefs:async()=>({hidden:kv.kciHidden}),putPrefs:async()=>({})},navigator:{onLine:true},
+    const f=await loadShelf(new URL(dir,import.meta.url),['app-favs.js','app-kci.js','app-paper-sheet.js'],{papers,naming,kci,kciq,store,journalPage:()=>null,uiGet:(k,d)=>ui[k]??d,uiSet:(k,v)=>{ui[k]=v;},upload:(files,orig)=>put.push(orig),unbidi:s=>s,api:{hasToken:()=>false,getPrefs:async()=>({hidden:kv.kciHidden}),putPrefs:async()=>({})},navigator:{onLine:true},
       uiMerge(){},toast:t=>said.push(t),recSoon(){},setTimeout:()=>0,clearTimeout(){},isDoc:()=>false,stem:n=>n.replace(/\.pdf$/,''),hasAuthor:n=>n.includes('_'),liveFiles:()=>[{id:'f1',name:'이상덕_다른 이름.pdf',orig:'KCI_FI'+old.slice(3)+'.pdf'}]},
       {expose:['favToggle','campusList','campusOf','campusToggle','shelvePaper']});
     await f.favLoad();
