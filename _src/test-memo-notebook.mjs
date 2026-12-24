@@ -92,6 +92,14 @@ for (const dir of ['site/shelf/','../1502/','../0608/']) {
     await root._reload();assert.equal(bar.hidden,false);assert.equal(parts['.mn-count'].textContent,'1개 메모 · 1편');
     assert.match(parts['.mn-results'].innerHTML,/고른 구절/);assert.doesNotMatch(parts['.mn-results'].innerHTML,/<details/);
   });
+  test(dir+' a word whose last syllable is still open is looked for in 메모 once it is whole',async()=>{
+    const {imeWhole,IME_PAUSE}=await import(new URL('naming.js',here)),parts={},made=()=>({parentElement:{},dataset:{},on:{},addEventListener(t,f){this.on[t]=f;}}),part=q=>parts[q]||=made(),asked=[],root={...made(),isConnected:true},sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+    const {renderMemoView}=await loadShelf(here,'app-memos.js',{imeWhole,IME_PAUSE,S:{view:{kind:'memos'},index:{},state:{files:{}}},ROOM:'1502',I:{},shared:{},esc:String,el:()=>root,$:part,setAttr:noop,liveFiles:()=>[],notebookInfo:()=>'',checkNotebook:noop,
+      printedOf:()=>null,printedOffsets:async()=>new Map(),store:{mendEvidence:noop,readingMemoRecords:async()=>[],memoSearch:rows=>q=>{asked.push(q);return rows;},memoTopics:()=>[]}});
+    renderMemoView({querySelector:()=>null,replaceChildren:noop});await new Promise(setImmediate);asked.length=0;
+    const q=Object.values(parts).find(x=>x.on.compositionstart),type=v=>{q.value=v;q.on.input({isComposing:true});};
+    q.on.compositionstart({});type('입ㅂ');await sleep(750);assert.equal(asked.length,0);type('입법');await sleep(750);assert.equal(asked.length,1);assert.match(JSON.stringify(asked),/입법/);
+  });
   test(dir+' 관리 opens on a press and closes on Esc, from its button or a tool of it, the focus back on the button',async()=>{
     const made=[],node=()=>({append:noop,before:noop,after:noop,querySelectorAll:()=>[],querySelector:()=>node(),setAttribute(k,v){this[k]=v;},focus(){focused=this;}});
     let focused=null;

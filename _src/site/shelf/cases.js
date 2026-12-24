@@ -1357,7 +1357,7 @@ function testStyle() {   // (the bar's own look, at no weight: app.css may resty
 :where(.cs-test) .cs-tchip[aria-current="true"]{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
 :where(html) .cs-para.cs-hit{background:rgba(224,178,58,.34);background:color-mix(in srgb,var(--gold,#E0B23A) 34%,transparent);border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 @media (pointer:coarse){:where(.cs-test) .cs-tchip{height:44px;padding:0 16px}:where(.cs-test) button.cs-test-h{min-height:44px}}
-@media (hover:hover){:where(.cs-test) button.cs-test-h:hover{color:var(--ink-2)}:where(.cs-test) .cs-tchip:hover{box-shadow:inset 0 0 0 1px var(--muted)}}`;
+@media (pointer: fine){:where(.cs-test) button.cs-test-h:hover{color:var(--ink-2)}:where(.cs-test) .cs-tchip:hover{box-shadow:inset 0 0 0 1px var(--muted)}}`;
   document.head.appendChild(st);
 }
 

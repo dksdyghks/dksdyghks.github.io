@@ -1,6 +1,7 @@
 // 책장 (app.js's part): 연구 메모's screen and the 근거함's door
 import * as api from './api.js';
 import * as store from './store.js';
+import { imeWhole, IME_PAUSE } from './naming.js';
 import { shared, naming, papers, fileById, $, esc, el, S, I, ROOM, lockShown, liveFiles, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, syncEvidenceNow } from './app.js';
 import { setAttr, labnext } from './app-draw.js';
 import { copyText } from './app-tables.js';
@@ -175,9 +176,9 @@ function renderMemoView(c) {
     finally{loading=false;if(shared.memoSnapshotDirty&&live())refresh();}
   };
   root._reload=refresh;checkNotebook();
-  const ask=()=>{clearTimeout(timer);timer=setTimeout(()=>{if(ime||!live())return;memoUi.query=q.value;memoUi.limit=40;reduce();},150);};
+  const ask=(ms=150)=>{clearTimeout(timer);timer=setTimeout(()=>{if(!live())return;memoUi.query=q.value;memoUi.limit=40;reduce();},ms);};
   q.addEventListener('compositionstart',()=>{ime=true;clearTimeout(timer);});q.addEventListener('compositionend',()=>{ime=false;ask();});
-  q.addEventListener('input',e=>{if(!e.isComposing)ask();});q.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){q.value='';ask();}});
+  q.addEventListener('input',e=>{if(!e.isComposing)ask();else if(imeWhole(q.value))ask(IME_PAUSE);else clearTimeout(timer);});q.addEventListener('keydown',e=>{if(e.key==='Escape'&&!e.isComposing){q.value='';ask();}});
   root.addEventListener('change',e=>{const k=e.target.dataset.mfilt;if(k){memoUi[k]=e.target.value;memoUi.limit=40;reduce();}});
   const memoPrint=r=>{
     const m=r.note,p=memoPage(r,offs),src=memoSource(r);

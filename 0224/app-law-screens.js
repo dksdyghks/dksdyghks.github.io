@@ -3,7 +3,7 @@ import * as api from './api.js';
 import * as store from './store.js';
 import { naming, cases, laws, papers, research, moleg, rules, precq, ccnews, $, esc, el, unreached, offline, S, I } from './app.js';
 import { watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchRowHtml } from './app-prefs.js';
-import { imeWhole } from './app-shell.js';
+import { imeWhole } from './naming.js';
 import { setText, setAttr, patchList, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { fileRow } from './app-shelf.js';
@@ -200,7 +200,7 @@ function lawFrame(c) {
     if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!sug.hidden && at >= 0) { pick(at); return; } ask(); inp.blur(); }
   });
   // a keyboard at hand: ready to type (once the frame is on screen)
-  if (matchMedia('(hover: hover) and (pointer: fine)').matches && !lawQ()) frame.top._onShow = [() => setTimeout(() => { if (inp.isConnected && !inp.closest('[hidden]')) inp.focus({ preventScroll: true }); }, 0)];
+  if (matchMedia('(pointer: fine)').matches && !lawQ()) frame.top._onShow = [() => setTimeout(() => { if (inp.isConnected && !inp.closest('[hidden]')) inp.focus({ preventScroll: true }); }, 0)];
   $('.lf-x', frame.top).onclick = () => { clearTimeout(S.sugT); asAsked(); inp.value = ''; ask(); if (finePointer()) inp.focus({ preventScroll: true }); };
   return frame;
 }

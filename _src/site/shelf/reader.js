@@ -5,7 +5,7 @@
 //   형광펜 and 밑줄 colours and 복사. An Apple Pencil marks at once, in the way the last mark was made.
 //   Marks follow the letters (a drag is turned into text ranges, never a free stroke) and are kept as page-relative boxes.
 import { lib, pageItems } from './pdfkit.js';
-import { HAS_HAN, searchForm } from './naming.js';
+import { HAS_HAN, searchForm, imeWhole, IME_PAUSE } from './naming.js';
 import { scanCases } from './cases.js';
 import * as lawsMod from './laws.js';
 import { scanArticles, articleScope, scanCourtCases, corners } from './laws.js';
@@ -277,11 +277,13 @@ export class Reader {
       else if (!this.findRequest || this.findQ !== fin.value.trim()) this.find(fin.value);
     });
     const queueFind = (e) => {
+      const q = fin.value.trim(), open = e.isComposing;
+      if (q && q === this.findQ && (open || e.type === 'compositionend')) return;   // (asked while its last syllable was open: its places stay)
       this.resetFind();
-      if (this.$('.rd-find').hidden) { this.findPaused = !!fin.value.trim(); return; }
-      if (!e.isComposing && fin.value.trim()) this.findT = setTimeout(() => {
+      if (this.$('.rd-find').hidden) { this.findPaused = !!q; return; }
+      if (q && (!open || imeWhole(q))) this.findT = setTimeout(() => {
         if (!this.dead && !this.$('.rd-find').hidden) this.find(fin.value);
-      }, 350);
+      }, open ? IME_PAUSE : 350);
     };
     fin.addEventListener('input', queueFind);
     fin.addEventListener('compositionend', queueFind);

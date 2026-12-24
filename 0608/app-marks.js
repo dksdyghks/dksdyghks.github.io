@@ -260,8 +260,9 @@ ${files.map((f) => `<h2>${esc(shownName(f))}</h2>${paperLine(f) ? `<p class="j">
   const file = new File([html], `${APP_NAME} 표시 ${day}.html`, { type: 'text/html' });
   hideToast();
   if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
-    try { await navigator.share({ files: [file], title: file.name }); } catch (e) { /* closed */ }
-    return;
+    // (gathering took longer than a tap allows a share to wait: the file is kept for one more tap)
+    const send = () => navigator.share({ files: [file], title: file.name }).catch((e) => { if (e.name === 'NotAllowedError') toast('표시 파일이 준비됐습니다', 30000, { label: '보내기', fn: send }); });
+    return send();
   }
   const url = URL.createObjectURL(file);
   const a = el('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();

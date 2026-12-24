@@ -205,10 +205,10 @@ test('저장 on a device with no room left: the file is on the shelf, so it is s
   }
 });
 // the view on a small page (lib-small-page.mjs): the test sets the caret and puts letters where a browser would, and the shipped listeners do the rest
-async function opened(make, build) {
+async function opened(make, build, userAgent = '') {
   const page = smallPage(), { document, getSelection, el } = page, d = await openHwp(make()), s = d.sections[0], l = s.list, table = (t) => { const q = insertTable(d, s, l.paras[1], 1, 2), rows = q.at.find((a) => a?.table).table.rows; rows[0].forEach((c, k) => { c.list.paras = [edit(c.list.paras[0], 0, 0, t[k])]; }); return q; };
   l.paras = build(l.paras, table);
-  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, window: { CompressionStream: 1 }, navigator: { userAgent: '' }, S: {}, noNet: () => false, toast: () => {}, renderBg: () => {}, esc: (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) });
+  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, window: { CompressionStream: 1 }, navigator: { userAgent }, S: {}, noNet: () => false, toast: () => {}, renderBg: () => {}, esc: (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) });
   const host = el('div', 'hw-host'), v = Object.assign(Object.create(HwpView.prototype), { doc: d, file: { id: 'f' }, host, scroll: el('div', 'hw-scroll', '<style></style>'), arts: [], undo: [], redo: [], rev: 0, saved: true, touched: new Set(), pics: new Map(), urls: [], editing: true });
   for (const k of ['paint', 'relay', 'soon', 'mind', 'number', 'size', 'showState', 'keep', 'grown']) v[k] = () => {}; host.append(v.scroll); document.body.append(host); await v.render(); const art = v.arts[0], sel = getSelection();
   const put = (t) => { const n = sel.focusNode, o = sel.focusOffset; if (n.nodeType === 3) { n.data = n.data.slice(0, o) + t + n.data.slice(o); sel.collapse(n, o + t.length); return; } const x = document.createTextNode(t), at = n.childNodes[o] || null; n.insertBefore(x, at); if (at && at.tagName === 'BR') at.remove(); sel.collapse(x, t.length); };
@@ -257,6 +257,18 @@ test('the caret goes to its line when the button of the mouse is let go: a selec
 test('a button of the head pressed with the mouse leaves the caret in the text', async () => {
   const r = await room(), v = await r.open(), press = (sel) => { let held = false; const b = v.host.querySelector(sel); assert.ok(b, sel); v.host.querySelector('.hw-acts').fire('mousedown', { target: b, preventDefault() { held = true; } }); return held; };
   r.clock.mouse = true; for (const s of ['[data-a=more]', '[data-a=out]', '.hw-main']) assert.equal(press(s), true, s); r.clock.mouse = false; assert.deepEqual(['[data-a=less]', '.hw-main'].map(press), [true, false]);
+});
+for (const [name, make] of MADE) test(name + ' an iPad joins 한글 letters by taking the last one out: the look chosen before the word stays on all of it', async () => {
+  const h = await opened(make, (p, T) => [p[1], p[2], T('가나')], 'iPad'), line = h.art.querySelector('.hw-p'), n = visible(h.l.paras[0]).length, look = () => { const p = h.l.paras[0]; return visible(p).slice(n).map((k) => p.c[k] + (h.d.char(p.ch[k].id).b ? '굵게' : '')); };
+  const back = () => { const x = h.sel.focusNode, o = h.sel.focusOffset; x.data = x.data.slice(0, o - 1) + x.data.slice(o); h.sel.collapse(x, o - 1); h.fire('input', { inputType: 'deleteContentBackward' }); }, ipad = (...t) => t.forEach((x, i) => { if (i) back(); h.type(x); });
+  h.go(...h.v.point(line, n)); h.v.pend = { line, i: n, set: { b: true } }; ipad('ㅎ', '하', '한'); ipad('ㄱ', '그', '글'); assert.deepEqual(look(), ['한굵게', '글굵게']);
+  const first = () => { const p = h.l.paras[0]; return p.ch[visible(p)[0]].id; }, was = first(); h.go(...h.v.point(line, 0)); ipad('ㄱ', '가'); assert.equal(first(), was, 'elsewhere: as its neighbour');
+});
+test('the keys go to the document that is open, from its opening and after 고치기; a caret set meanwhile stays', async () => {
+  const r = await room(), v = await r.open(), at = () => r.page.document.activeElement; for (const k of ['relay', 'mind', 'grown']) v[k] = () => {}; await v.render(); assert.ok(at() === v.scroll);
+  v.setEditing(true); v.caret(v.arts[0].querySelector('.hw-b'), 0); assert.ok(at() === v.arts[0]); v.saved = false; r.tell('keydown', { key: 'Escape' }); assert.ok(at() === v.scroll, 'Esc: out of the text');
+  const was = r.says(v); r.tell('keydown', { key: 'Tab', preventDefault() { assert.fail('Tab writes nothing there'); } }); assert.equal(r.says(v), was); v.saved = true; v.setEditing(false); assert.ok(at() === v.scroll);
+  const w = await r.open(); for (const k of ['relay', 'mind', 'grown']) w[k] = () => {}; const box = r.page.el('input'); w.host.append(box); box.focus(); await w.render(); assert.ok(at() === box, 'a search begun while it was being drawn');
 });
 const beside = (h, n, end) => { const w = h.art.querySelectorAll('.hw-tw')[n]; return [w, end ? w.childNodes.length : 0]; };   // where a browser lets the caret stand by a table
 for (const [name, make] of MADE) {

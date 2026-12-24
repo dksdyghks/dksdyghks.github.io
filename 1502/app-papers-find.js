@@ -1,6 +1,7 @@
 // 책장 (app.js's part): 논문 찾기 (국회도서관 국가학술정보), DOI, a journal's papers
 import * as api from './api.js';
 import * as store from './store.js';
+import { imeWhole, IME_PAUSE } from './naming.js';
 import { shared, naming, papers, research, kci, kciq, pfind, $, esc, el, unreached, S, LOCAL_KCI, isSrc, liveFiles } from './app.js';
 import { KH, kciHiddenReady, kciHidden, kciRows, kciIssue, kciWhen, titleHtml, byLine, kciRow } from './app-kci.js';
 import { favKey, favX, favXk, favOf, favBtn, favPress, favSec } from './app-favs.js';
@@ -137,12 +138,12 @@ function paperFrame(c) {
   inp.addEventListener('compositionend', () => { composing = false; inp.dispatchEvent(new Event('input')); });
   inp.addEventListener('input', (e) => {
     ppTyped = Date.now(); clearTimeout(S.pqT);
-    if (composing || e.isComposing) return;
+    const open = composing || e.isComposing; if (open && !imeWhole(inp.value)) return;
     if (e.inputType === 'insertFromPaste' && paperRef(inp.value)) { ask('typing'); return; }
-    S.pqT = setTimeout(() => ask('typing'), inp.value.trim() ? 380 : 0);
+    S.pqT = setTimeout(() => ask('typing'), open ? IME_PAUSE : inp.value.trim() ? 380 : 0);
   });
   inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; ask('typing'); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
-  if (matchMedia('(hover: hover) and (pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
+  if (matchMedia('(pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
   $('.lf-x', c).onclick = () => { asAsked(); inp.value = ''; if (S.view.kind === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; } ask(); if (finePointer()) inp.focus({ preventScroll: true }); };   // (started over: the first screen)
   paintBack();
 }
@@ -369,7 +370,7 @@ function ppJournalOf(jl) {
 }
 // (a mouse can point at a journal's name in a row; on a touch screen the name is plain text, and the paper's sheet has the
 // button to the journal's list — a tap meant for the paper never lands on a name 15 px tall)
-const finePointer = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
+const finePointer = () => matchMedia('(pointer: fine)').matches;
 function paperExcerpt(text, query, before = 23) {
   const words = String(query).split(/\s+/).filter((x) => x.length > 1).slice(0, 6);
   const lower = text.toLowerCase();

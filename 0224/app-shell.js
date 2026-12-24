@@ -1,5 +1,6 @@
 // 책장 (app.js's part): the app's frame (renderShell) — the rail, the bars, the menus
 import { shared, bulk, $, esc, noNet, unreached, offline, S, I, APP_NAME, VIEWS, isSrc, srcLast, srcSwitch, liveFiles, folderById, childFolders } from './app.js';
+import { imeWhole, IME_PAUSE } from './naming.js';
 import { inSubtree } from './app-prefs.js';
 import { folderDrag, eatClick } from './app-folders.js';
 import { shelfMenu, paperDrag } from './app-desk.js';
@@ -8,7 +9,7 @@ import { showEvidence } from './app-memos.js';
 import { tabsPanel } from './app-shelf.js';
 import { fgWait } from './app-tables.js';
 import { onContentClick, startSelect, onTools, fileMenu, folderMenu } from './app-list.js';
-import { takeDrops, uploadBox, upload } from './app-upload.js';
+import { fileKinds, takeDrops, uploadBox, upload } from './app-upload.js';
 import { saveFile } from './app-share.js';
 import { settings } from './app-settings.js';
 import { stepsHtml, onStep } from './app-steps.js';
@@ -49,7 +50,7 @@ function renderShell() {
     <div class="uploads" hidden></div>
     <div class="bulk" hidden></div>
     <div class="toast" hidden></div>
-    <input type="file" class="file-in" accept="application/pdf,.pdf,.hwp,.hwpx" multiple hidden>
+    <input type="file" class="file-in" accept="${fileKinds()}" multiple hidden>
     <input type="file" class="dir-in" webkitdirectory multiple hidden>
   </div>`);
   const app = $('.app');
@@ -121,9 +122,5 @@ for (const mq of [railWide, railMid]) mq.addEventListener && mq.addEventListener
 const FOLD_ICO = '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.5"/><path d="M9.5 5v14"/></svg>';
 const EVID_ICO = '<svg viewBox="0 0 24 24"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"/></svg>';
 function closeRail() { const a = $('.app'); if (a) a.classList.remove('rail-open'); }
-// a word being typed in Hangul whose syllables are whole (선거 — not 선ㄱ, a bare jamo): fit to be asked while its last
-// syllable is still open (a Mac's, an iPad's, an iPhone's Korean keyboard keeps it open until the next key)
-const imeWhole = (v) => !!String(v || '').trim() && !/[\u1100-\u11FF\u3131-\u318E\uA960-\uA97F\uD7B0-\uD7FF]/.test(v);
-const IME_PAUSE = 600;
 
-export { renderShell, closeRail, imeWhole };
+export { renderShell, closeRail };

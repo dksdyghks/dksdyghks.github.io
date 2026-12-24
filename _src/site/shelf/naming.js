@@ -10,6 +10,11 @@
 import { PAIRS, VARIANTS, READ_AS, NAME_AS, READ_WHOLE } from './hanja.js';
 import { printedCitation, issueText as citeIssue, dateText, glyphs, cleanName, plausibleName, notPubDates, stripLinks, nameKey } from './cite.js';
 
+// a word being typed in Hangul whose syllables are whole (선거 — not 선ㄱ, a bare jamo): fit to be asked while its last
+// syllable is still open (every Korean keyboard keeps it open until the next key), after a longer pause
+export const imeWhole = (v) => !!String(v || '').trim() && !/[\u1100-\u11FF\u3131-\u318E\uA960-\uA97F\uD7B0-\uD7FF]/.test(v);
+export const IME_PAUSE = 600;
+
 // ---------------------------------------------------------------- hanja → hangul
 let HANJA = null;
 const hanjaMap = () => { if (!HANJA) { HANJA = new Map(); for (let i = 0; i + 1 < PAIRS.length; i += 2) HANJA.set(PAIRS[i], PAIRS[i + 1]); for (let i = 0; i + 1 < VARIANTS.length; i += 2) HANJA.set(VARIANTS[i], HANJA.get(VARIANTS[i + 1])); } return HANJA; };

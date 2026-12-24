@@ -102,6 +102,30 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     } finally { globalThis.document = was; }
   });
 
+  test(dir + ' 근거함: a syllable left open is looked for, and taken back to nothing the whole list is there again', async () => {
+    const was = globalThis.document, parts = {}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    class Win extends EventTarget { setAttribute() {} showModal() {} querySelector(q) { return parts[q] ||= { value: '', classList: { toggle() {} }, replaceChildren() {}, querySelector() {}, insertAdjacentHTML() {} }; } }
+    let win; globalThis.document = { querySelector: () => null, createElement: () => (win = new Win()), body: { append() {} } };
+    try {
+      const rows = ['입법 1', '선거 2', '선거 3'].map((cite, i) => ({ ...ev.entry({ kind: '판결', title: cite, cite }, '쟁점'), rev: 'r' + i, at: i }));
+      await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => rows }, live: () => true });
+      const q = win.querySelector('[name="query"]'), said = () => parseInt(win.querySelector('.ev-summary span').textContent, 10); q.name = 'query';
+      const type = (v) => { q.value = v; win.oninput({ target: q, isComposing: true }); }, close = () => { const e = new Event('compositionend'); Object.defineProperty(e, 'target', { value: q }); win.dispatchEvent(e); };
+      assert.equal(said(), 3); type('ㅇ'); type('입'); await wait(700); assert.equal(said(), 1);
+      type('이'); type('ㅇ'); type(''); close(); await wait(200); assert.equal(said(), 3);
+      type('선'); type('선ㄱ'); await wait(700); assert.equal(said(), 3, 'not while the next is only begun'); type('선거'); close(); await wait(200); assert.equal(said(), 2);
+    } finally { globalThis.document = was; }
+  });
+
+  test(dir + ' a file closed on a PC: the focus is on its row again; not on a touch screen, nor when something else has it', async () => {
+    for (const [fine, elsewhere, want] of [[true, false, ['.content .row[data-file="h"] .meta']], [false, false, []], [true, true, []]]) {
+      const body = { classList: { remove() {} } }, got = [], S = { readerId: 'h', hwp: { destroy() {} } };
+      const door = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js'], { S, document: { ...browserDefaults().document, body, activeElement: elsewhere ? {} : body, querySelectorAll: () => [] }, matchMedia: () => ({ matches: fine, addEventListener() {} }),
+        $: (q) => ({ focus: () => got.push(q) }), shared: {}, upSay() {}, watchList: () => [], render() {} });
+      door.closeReader(); assert.deepEqual([got, S.readerId, S.hwp], [want, null, null]);
+    }
+  });
+
   test(dir + ' 근거함 changed while a round with the server is on: another round follows at once, not in five minutes', async () => {
     const src = await (await import('node:fs/promises')).readFile(url('app.js'), 'utf8');
     const from = src.indexOf('let evidenceRun=null'), part = src.slice(from, src.indexOf("document.addEventListener('close'", from)).replace("import('./evidence.js')", 'evidence');

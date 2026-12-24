@@ -50,7 +50,7 @@ export class HwpView {
     $('.hw-acts', host).onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.act(b.dataset.a); };
     const hold = (e) => { if (!e.target.closest('input')) e.preventDefault(); };   // (a tool takes neither the caret nor the keyboard away)
     this.bar.addEventListener('mousedown', hold); this.bar.onclick = (e) => { const b = e.target.closest('[data-t]'); if (b && !b.disabled) this.tool(b.dataset.t, b.dataset.v, b); };
-    this.hold = hold; $('.hw-acts', host).addEventListener('mousedown', (e) => { if (e.target.closest('.hw-size') || matchMedia('(hover: hover)').matches) hold(e); });   // (nor does a button of the head; under a finger 저장 closes the keyboard, over which its answer would lie)
+    this.hold = hold; $('.hw-acts', host).addEventListener('mousedown', (e) => { if (e.target.closest('.hw-size') || matchMedia('(pointer: fine)').matches) hold(e); });   // (nor does a button of the head; under a finger 저장 closes the keyboard, over which its answer would lie)
     this.onKey = (e) => this.key(e); addEventListener('keydown', this.onKey);
     this.onHide = () => { if (document.hidden) { this.flush(); this.keep(); } }; document.addEventListener('visibilitychange', this.onHide);
     this.onLeave = (e) => { this.flush(); if (this.saved || (this.kept === this.rev && !(fileById(this.file.id) || {}).trashed)) return; this.keep(); e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', this.onLeave);   // (asked only while something written is not on this device yet, or is kept under a file another device has put in the trash)
@@ -181,6 +181,7 @@ export class HwpView {
       for (const p of s.list.paras) { art._body.append(this.block(p)); if (++n % 150 === 0) { await new Promise((r) => setTimeout(r, 0)); if (this.dead) return; } }
     }
     this.drawn = true; this.renumber(); this.size(); this.relay(true); this.editable();
+    if (!this.host.contains(document.activeElement)) this.scroll.focus({ preventScroll: true });   // (PageDown and Tab: in the document, not in the shelf under it)
     if (this.query) this.find(this.query);
   }
   renumber() { this.count(); for (const art of this.arts) { this.notes(art); this.number(art); } }
@@ -418,7 +419,7 @@ export class HwpView {
     if (!on) { this.flush(); this.lift(); }
     if (on && !('CompressionStream' in window)) { toast('이 브라우저에서는 고칠 수 없습니다'); return; }
     this.editing = on; this.uncard(); this.shut(); this.editable(); this.pend = null;
-    if (!on && document.activeElement) document.activeElement.blur();
+    if (!on) this.scroll.focus({ preventScroll: true });
     if (this.seek) this.openFind();
     this.paint(); this.drawBar(); this.relay(true);
   }
@@ -531,9 +532,9 @@ export class HwpView {
   }
   readLine(b, here) {   // one of them; false where the page is not what the model could have made of it
     const holder = b.parentNode, l = holder._l, line = b.querySelector(':scope > .hw-p'), p = b._p; if (!line || !l || !l.paras.includes(p) || holder.children.length !== l.paras.length || [...holder.children].some((x, i) => x._p !== l.paras[i] || !x.firstElementChild?.matches('.hw-p'))) return false;
-    const r = here && this.range(), lead = this.lead(b), pend = this.pend && this.pend.line === line ? this.pend : null, marks = [...line.querySelectorAll('[data-a]')], got = typed(this.doc, p, this.chars(line), marks.map((x) => +x.dataset.a), { lead, pend }); if (!got) return false;
+    const r = here && this.range(), lead = this.lead(b), pend = this.pend && this.pend.line === line ? this.pend : null, marks = [...line.querySelectorAll('[data-a]')], got = typed(this.doc, p, this.chars(line), marks.map((x) => +x.dataset.a), { lead, pend, gone: this.gone && this.gone.p === p ? this.gone : null }); if (!got) return false;
     let c = r ? r.z.i : 0; if (got.num !== null && (got.num < 0 || c <= got.num)) c += lead;
-    const q = got.p, prev = l.paras; if (q === p && got.num === null) return true; if (got.pend) this.pend = null;
+    const q = got.p, prev = l.paras; if (q === p && got.num === null) return true; if (got.pend) this.pend = null; if (IOS) this.gone = got.gone && { ...got.gone, p: q };   // (iOS joins 한글 letters by taking the last one out and typing the fuller one)
     if (q !== p) { const k = prev.indexOf(p); l.paras = prev.map((x) => (x === p ? q : x)); b._p = q; this.step([{ l, before: prev, after: l.paras }], [l, k, got.to], [l, k, c], p.k); }
     const now = visible(q).filter((n) => stands(q, n)); if (got.num === null) marks.forEach((x, i) => { x.dataset.a = now[i]; });
     if (got.num !== null || !this.fits(line, q)) { if (got.num !== null || !IOS) this.rewrite(b, here && c); else this.odd = b; }   // (iOS joins 한글 letters by what stands before the caret, and must find it as it was)
@@ -911,11 +912,11 @@ export class HwpView {
       if (e.shiftKey && e.code === 'KeyL') { go(() => this.tool('align', 'left')); return; } if (e.key === 'F10') { go(() => this.open('sym', $('[data-pop=sym]', this.bar))); return; }
     }
     if (mine && e.altKey && e.shiftKey && !cmd) { const t = { KeyE: 'size+', KeyR: 'size-', KeyP: 'sup', KeyS: 'sub', KeyA: 'lh-', KeyZ: 'lh+' }[e.code]; if (t) { go(() => { this.showState(this.range()); this.tool(t); }); return; } }   // (한글's own)
-    if (mine && k === 'tab' && !cmd && !e.altKey) { const r = this.range(), td = r && r.a.b.closest('td'); if (r && this.scroll.contains(document.activeElement)) go(() => { if (td && td._c) this.nextCell(td, e.shiftKey ? -1 : 1); else if (!e.shiftKey) this.put('\t'); }); return; }
+    if (mine && k === 'tab' && !cmd && !e.altKey) { const r = this.range(), td = r && r.a.b.closest('td'); if (r && document.activeElement?.closest('.hw-paper')) go(() => { if (td && td._c) this.nextCell(td, e.shiftKey ? -1 : 1); else if (!e.shiftKey) this.put('\t'); }); return; }
     if (k === 'escape' && !e.isComposing) {
       if (this.uncard() || this.shut() || (this.seek && this.endFind())) return;
       const n = this.editing && this.inBlock() && this.inBlock().closest('.hw-note'); if (n) { this.jump(n.firstElementChild); return; }
-      if (this.editing) { if (this.saved) this.setEditing(false); else document.activeElement.blur(); } else history.back();
+      if (this.editing) { if (this.saved) this.setEditing(false); else this.scroll.focus({ preventScroll: true }); } else history.back();
     }
   }
   whole() {   // all of the text, or of the note the caret is in

@@ -12,7 +12,7 @@ import { kciIssue, kciWhen, kciJn, kciPub, titleHtml } from './app-kci.js';
 import { favKey, favXk, favXn, favOf, favBtn, favPress, favHomePaint } from './app-favs.js';
 import { courtSheet, caseSheet } from './app-bills.js';
 import { copyText } from './app-tables.js';
-import { upload, pickPdf, seek } from './app-upload.js';
+import { fileKinds, upload, pickPdf, seek } from './app-upload.js';
 import { openFile } from './app-reading.js';
 import { infoOf, hasAuthor } from './app-paper-info.js';
 import { uiGet, uiSet, uiWhen } from './app-prefs.js';
@@ -1368,7 +1368,7 @@ function kciSheet(x, back) {
     <div class="cs-access">
       ${closedHtml(x)}
       <div class="cs-open"><span class="cs-kci"></span><span class="cs-society"></span>
-      <button type="button" class="btn ghost small cs-select">받은 PDF 책장에 넣기</button><button type="button" class="btn ghost small cs-select-issue" hidden>권호 전체 넣기</button><span class="cs-put"><input type="file" accept="application/pdf,.pdf,.hwp,.hwpx" hidden><input type="file" data-issue accept="application/pdf,.pdf" hidden></span></div>
+      <button type="button" class="btn ghost small cs-select">받은 PDF 책장에 넣기</button><button type="button" class="btn ghost small cs-select-issue" hidden>권호 전체 넣기</button><span class="cs-put"><input type="file" accept="${fileKinds()}" hidden><input type="file" data-issue accept="application/pdf,.pdf" hidden></span></div>
       <p class="cs-probe cs-source-note" hidden></p>
       <div class="cs-get-at"><p class="cs-probe" role="status"></p></div></div>
     ${x.ab ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${paperCaseText(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}

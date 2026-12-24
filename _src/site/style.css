@@ -592,7 +592,7 @@ button { font: inherit; color: inherit; }
    (Van Cleef & Arpels' type and space, read for a scholar's page: a serif at its display size for what is named, a quiet
    sans for what is read, wide margins, one champagne gold.) ---------- */
 @media screen {
-  :root { color-scheme: light; --page: #FAF8F4; --ink: #1D1B18; --mute: #75706A; --line: rgba(29, 27, 24, .11);
+  :root { color-scheme: only light; --page: #FAF8F4; --ink: #1D1B18; --mute: #75706A; --line: rgba(29, 27, 24, .11);
     --gold: #B8955A; --gold-l: #DCC394; --gold-d: #8A6A33; --ivory: #F2ECE2;
     --disp: "Yohan Serif Display", "Noto Serif KR", var(--serif);
     --r-l: 6px; --sw: clamp(230px, 23vw, 360px); --nf: clamp(88px, 12vw, 196px); }

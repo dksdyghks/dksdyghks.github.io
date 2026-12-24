@@ -251,4 +251,4 @@ async function settings() {
   } catch (e) { $('.devs', box).innerHTML = `<li class="none">${offline(e) ? unreached('볼 수 있습니다', '열어 보세요') : '지금은 기기 목록을 불러오지 못했습니다'}</li>`; }
 }
 
-export { downNote, settings };
+export { downNote, isIOS, settings };

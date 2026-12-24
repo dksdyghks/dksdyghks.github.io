@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 for (const dir of ['site/shelf','../1502','../0608']) {
   const url=new URL(dir+'/reader.js',import.meta.url);
   const src=readFileSync(url,'utf8'),{Reader}=await import(url);
-  const wire=Function(src.slice(src.indexOf("const fin = this.$('.rd-find input')"),src.indexOf("this.$('.rd-tools').onclick")));
+  const wired=Function('imeWhole','IME_PAUSE',src.slice(src.indexOf("const fin = this.$('.rd-find input')"),src.indexOf("this.$('.rd-tools').onclick"))),{imeWhole,IME_PAUSE}=await import(new URL(dir+'/naming.js',import.meta.url));
   function fixture(t) {
     const timers=new Map(),listeners={},elements={}, jumps=[];
     let seq=0,reads=0;
@@ -17,7 +17,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       pageTexts:async()=>{reads++;return ['법치주의','헌법 제1조, 헌법 제2조','judicial review']},
       gotoHit(i){this.hitI=i;jumps.push(this.hits[i].word)}
     });
-    wire.call(r);
+    wired.call(r,imeWhole,IME_PAUSE);
     const input=(value,isComposing=false)=>{$('.rd-find input').value=value;listeners.input({isComposing})};
     const key=(key,extra={})=>listeners.keydown({key,preventDefault(){},stopPropagation(){},...extra});
     async function flush(){for(const [id,fn] of [...timers])if(timers.delete(id))await fn();await Promise.resolve()}
@@ -34,13 +34,20 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
   test(dir+' Korean composition commits once and Enter navigation survives debounce',async t=>{
     const {r,key,input,flush,jumps,listeners,reads}=fixture(t);
-    input('헌',true);key('Enter',{isComposing:true});key('Enter',{keyCode:229});await flush();
+    input('ㅎ',true);key('Enter',{isComposing:true});key('Enter',{keyCode:229});await flush();
     assert.equal(reads(),0);
     input('헌법',true);listeners.compositionend({});await flush();
     assert.equal(reads(),1);assert.deepEqual(jumps,['헌법']);
     input('헌법');key('Enter');await Promise.resolve();key('Enter');await flush();
     assert.equal(reads(),2);assert.equal(r.hitI,1);
     key('Enter',{shiftKey:true});assert.equal(r.hitI,0);
+  });
+  test(dir+' a word left with its last syllable open is searched, a half-made one is not, and closing it keeps the place',async t=>{
+    const {r,key,input,flush,jumps,listeners,reads}=fixture(t);
+    input('헌ㅂ',true);await flush();assert.equal(reads(),0);
+    input('헌법',true);await flush();assert.deepEqual([reads(),jumps],[1,['헌법']]);
+    r.hitI=1;input('헌법',true);listeners.compositionend({type:'compositionend'});await flush();
+    assert.deepEqual([reads(),r.hitI,r.hits.length],[1,1,2]);
   });
   test(dir+' one pending scan never scrolls under a finger or Pencil and keeps every hit',async t=>{
     const {r,$,key,input,jumps}=fixture(t);

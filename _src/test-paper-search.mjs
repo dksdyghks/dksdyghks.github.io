@@ -163,7 +163,7 @@ test("the index's file of a paper that never comes keeps no paper of KCI's off t
 test('a copied citation says what it is without', async () => {
   const said = [], { box, $, get } = fakeBox(), whole = { id: 'ART900000001', t: '검찰의 역할', a: ['홍길동'], journal: '공법연구', publisher: '한국공법학회', y: '2024', v: '52', i: '3', fp: '69', lp: '90' };
   Object.assign(box, { isConnected: true });
-  const { kciSheet } = await loadShelf(shelf, ['app-kci.js', 'app-paper-sheet.js'], { papers, naming, journalPage, $, sheet: () => box, copyText: (t, note = '') => said.push([t, note]), S: { index: { files: [] }, info: {} }, liveFiles: () => [], kci: { artiIdOf: () => '', oaiRecord: async () => null },
+  const { kciSheet } = await loadShelf(shelf, ['app-kci.js', 'app-paper-sheet.js'], { papers, naming, journalPage, fileKinds: () => '', $, sheet: () => box, copyText: (t, note = '') => said.push([t, note]), S: { index: { files: [] }, info: {} }, liveFiles: () => [], kci: { artiIdOf: () => '', oaiRecord: async () => null },
     store: { get: async () => null, put: async () => {} }, pfind: { kciParse: () => ({ rows: [] }) }, api: { kciSearch: async () => ({}) }, titleHtml: (t) => t, rid: () => 'r', uiGet: (k, d) => d, favXk: () => '', favKey: () => '', favOf: () => '', I: {} });
   for (const x of [whole, { ...whole, a: [], journal: '', publisher: '', y: '', v: '', i: '' }, { ...whole, v: '', i: '' }, { ...whole, fp: '', lp: '' }]) { kciSheet(x); get('.cs-copy').onclick(); }
   assert.deepEqual(said, [['홍길동, "검찰의 역할", 『공법연구』 제52집 제3호, 한국공법학회, 2024, 69-90면.', ''], ['"검찰의 역할", 69-90면.', '저자·학술지·권호·연도 없음'], ['홍길동, "검찰의 역할", 『공법연구』, 한국공법학회, 2024, 69-90면.', '권호 없음'],
@@ -395,7 +395,7 @@ test('a syllable begun and taken back after a pause: the question the box says a
   const S = { view: { kind: 'papers' }, nar: null }, asked = [], node = () => ({ dataset: {}, classList: { add() {} }, querySelector: () => null, children: [] }), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
   const inp = { value: '', isConnected: true, on: {}, addEventListener(t, f) { this.on[t] = f; }, dispatchEvent(e) { this.on[e.type](e); } }, frame = node(), body = node();
   let turn = 0;
-  const screen = await loadShelf(shelf, 'app-papers-find.js', { S, kciq: { doiInput: () => '' }, $: (sel) => (sel.startsWith('.law-find') ? inp : node()), navigator: { onLine: true }, frameHtml: () => '', noteScroll() {}, answerTop() {}, nav() {}, isSrc: () => false, setAsked() {}, narrowedTo: () => ({}), paintBack() {} },
+  const screen = await loadShelf(shelf, 'app-papers-find.js', { S, imeWhole: naming.imeWhole, IME_PAUSE: naming.IME_PAUSE, kciq: { doiInput: () => '' }, $: (sel) => (sel.startsWith('.law-find') ? inp : node()), navigator: { onLine: true }, frameHtml: () => '', noteScroll() {}, answerTop() {}, nav() {}, isSrc: () => false, setAsked() {}, narrowedTo: () => ({}), paintBack() {} },
     { expose: ['paperFrame', 'paperResults'], replace: { ppCountHtml: () => '', ppNarHtml: () => '', ppBarHtml: () => '', ppNarrowed: async () => ({}), ppCalm: () => null, ppPaint: (...x) => { body.innerHTML = x[3]; }, paperAsk: async (q) => { asked.push(q); return { v: { shown: [1] } }; },
       renderPapers: () => { const t = ++turn; return screen.paperResults(frame, node(), body, S.pq, () => t === turn); } } });
   const type = (value) => { inp.value = value; inp.on.input({}); };
@@ -405,6 +405,8 @@ test('a syllable begun and taken back after a pause: the question the box says a
   assert.deepEqual(asked, []);
   type('가명정보 '); inp.on.compositionend({}); await sleep(800);
   assert.deepEqual([asked, body.innerHTML], [['가명정보'], '가명정보']);
+  inp.on.compositionstart({}); type('가명정보법'); await sleep(450); assert.equal(asked.length, 1, 'the syllable may still grow');
+  await sleep(300); assert.equal(asked.at(-1), '가명정보법', 'left open, but whole'); inp.on.compositionend({}); await sleep(450); assert.equal(asked.length, 2, 'asked once');
 });
 test('a quotation mark typed before its words asks nothing and leaves the first screen', async () => {
   const S = { view: { kind: 'papers' }, nar: null }, seen = [], body = { dataset: {}, isConnected: true };

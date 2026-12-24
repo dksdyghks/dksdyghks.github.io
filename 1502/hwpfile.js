@@ -87,8 +87,9 @@ export function* walk(list, notes = true) {   // every paragraph, in reading ord
 // those controls. They part the line, and each part is held against its own, so only the stretch that differs is changed and
 // the shapes and controls around it stay. lead: how many visible things a note's number is and stands behind; pend: { i, set },
 // a look chosen for what is typed at i. → { p, to: where the change ended, num: null, or where the note's number was found (-1:
-// nowhere) when it had to be put first again, pend: whether that look was used }; null where now cannot have come of p
-export function typed(d, p, now, ids, { lead = 0, pend = null } = {}) {
+// nowhere) when it had to be put first again, pend: whether that look was used, gone: { i, look } of what was only taken out };
+// null where now cannot have come of p. gone: that of the change before, for what is typed in the same place
+export function typed(d, p, now, ids, { lead = 0, pend = null, gone = null } = {}) {
   const flat = (t) => t.replace(/\u00a0/g, ' '), at = visible(p), stands = (k) => p.at[k] && p.at[k].k !== 'ch', was = at.map((k) => (stands(k) ? OBJ : p.c[k])).join(''); let num = null;
   if (lead && !flat(now).startsWith(flat(was.slice(0, lead)))) {
     const own = at[lead - 1], j = ids.indexOf(own); num = -1; for (let n = 0; n <= j; n++) num = now.indexOf(OBJ, num + 1);
@@ -108,10 +109,10 @@ export function typed(d, p, now, ids, { lead = 0, pend = null } = {}) {
     }
   }
   let q = p; for (const [s, e, add] of [...parts].reverse()) {   // (letters put in place of others take the look of the first of them)
-    const from = real(p, s, at); q = edit(q, from, e > s ? at[e - 1] + 1 - from : 0, add, e > s ? p.ch[at[s]] : lookAt(p, s));
+    const from = real(p, s, at); q = edit(q, from, e > s ? at[e - 1] + 1 - from : 0, add, e > s ? p.ch[at[s]] : gone && gone.i === s ? gone.look : lookAt(p, s));
     if (own) q = setChar(d, q, visible(q)[s], add.length, pend.set);
   }
-  return { p: q, to: parts.at(-1)[1], num, pend: own };
+  return { p: q, to: parts.at(-1)[1], num, pend: own, gone: parts.length === 1 && !parts[0][2] ? { i: parts[0][0], look: p.ch[at[parts[0][0]]] } : null };
 }
 // the notes of a list in the order of their places, one in a table's cell where the table stands: the order they are numbered in
 export function* notesOf(list) { for (const p of list.paras) for (const a of p.at) if (a && a.k === 'note') yield a; else if (a && a.lists) for (const l of a.lists) yield* notesOf(l); }

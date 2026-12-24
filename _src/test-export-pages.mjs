@@ -3,6 +3,15 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
 
+test('marks that took longer to gather than a tap lasts are sent with one more tap; the share screen closed says nothing', async () => {
+  const said = [], sent = []; let why = 'NotAllowedError';
+  const env = { S: { index: { files: [] }, state: { files: {} } }, APP_NAME: '연구실', toast: (t, ms, act) => said.push([t, act]), hideToast() {}, esc: String, fetchAllMarks: async () => {}, allMarks: async () => new Map([['a', [{ p: 0, text: '문장', kind: 'hl', color: '#ffe600' }]]]), liveFiles: () => [{ id: 'a', name: '가', pages: 1 }],
+    paperLine: () => '', shownName: (f) => f.name, store: { get: async () => null, entries: async () => [] }, matchMedia: () => ({ matches: true }), navigator: { canShare: () => true, share: async (d) => { if (why) throw new DOMException('', why); sent.push(d.files[0].name); } } };
+  const { exportAllMarks } = await loadShelf(new URL('site/shelf', import.meta.url), 'app-marks.js', env, { swapDeclared: true });
+  await exportAllMarks(); assert.deepEqual([said.at(-1)[0], said.at(-1)[1].label, sent.length], ['표시 파일이 준비됐습니다', '보내기', 0]);
+  why = ''; await said.at(-1)[1].fn(); assert.equal(sent.length, 1);
+  const n = said.length; why = 'AbortError'; await exportAllMarks(); assert.deepEqual(said.slice(n).map((x) => x[0]), ['모으는 중…']);
+});
 // exportAllMarks as shipped (app-marks.js); the marks it gathers (fetchAllMarks, allMarks) and the file it hands over are played here
 for (const dir of ['site/shelf','../1502','../0608']) {
   test(dir+' HTML export distinguishes PDF locations from inferred print numbers without changing backup data',async()=>{

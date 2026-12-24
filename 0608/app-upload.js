@@ -9,6 +9,7 @@ import { takeIndex } from './app-list.js';
 import { openFile } from './app-reading.js';
 import { morePages, nameFromBand, ocrSoon } from './app-ocr.js';
 import { notePaper, paperOf, stampPaper, refuted, readings, confirmOf, offerOf, confirmLater, upNew, upCheck, checkSheet, libSoon } from './app-paper-info.js';
+import { isIOS } from './app-settings.js';
 import { isDoc, toast, sheet, closeSheet, stem, shownName, rid } from './app-ui.js';
 /* ================= upload ================= */
 // files dropped in: a dropped folder is opened, and the folders inside it, for its PDFs
@@ -84,16 +85,18 @@ function takeDrops() {
   // (a page left while a file is on its way loses it: the browser asks first. On the shelf, its text still being read, it is safe)
   window.addEventListener('beforeunload', (e) => { if (S.uploads.some((u) => ['wait', 'read', 'up'].includes(u.status))) { e.preventDefault(); e.returnValue = ''; } });
 }
+// what a file chooser offers. (iPadOS, which does not know .hwp, greys out every 한글 file once a list names a kind it does know: there all files, and upload() passes over what is neither)
+const fileKinds = () => (isIOS() ? '*/*' : 'application/pdf,.pdf,.hwp,.hwpx');
 // one PDF chosen from the computer: its download folder first, where the browser lets a page say so
 async function pickPdf(input) {   // (input: the sheet's own chooser, whose change it hears itself)
-  if (window.showOpenFilePicker && matchMedia('(hover: hover) and (pointer: fine)').matches) {
+  if (window.showOpenFilePicker && matchMedia('(pointer: fine)').matches) {
     try {
       const [h] = await window.showOpenFilePicker({ id: 'paper-pdf', startIn: 'downloads', types: [{ description: 'PDF · 한글', accept: { 'application/pdf': ['.pdf'], 'application/x-hwp': ['.hwp', '.hwpx'] } }] });
       return h ? await h.getFile() : null;
     } catch (e) { if (e.name === 'AbortError') return null; }   // (not allowed here: the plain chooser below)
   }
   if (input) { input.click(); return null; }
-  const i = el('input'); i.type = 'file'; i.accept = 'application/pdf,.pdf,.hwp,.hwpx'; i.hidden = true; document.body.appendChild(i);
+  const i = el('input'); i.type = 'file'; i.accept = fileKinds(); i.hidden = true; document.body.appendChild(i);
   return new Promise((done) => { const end = (f) => { i.remove(); done(f || null); }; i.onchange = () => end(i.files[0]); i.oncancel = () => end(); i.click(); });
 }
 /* ---------- the papers whose original was gone after ----------
@@ -109,7 +112,7 @@ async function seek(rec) {
   store.put('kv', 'sought', sought).catch(() => {});
 }
 function uploadBox() {
-  if (!matchMedia('(hover: hover) and (pointer: fine)').matches) { $('.file-in').click(); return; }   // iPad, phone: the system picker
+  if (!matchMedia('(pointer: fine)').matches) { $('.file-in').click(); return; }   // iPad, phone: the system picker
   const where = S.view.kind === 'home' && S.view.folder ? folderPath(S.view.folder).map((f) => f.name).join(' › ') : '책장';
   const box = sheet(`<h2>파일 올리기</h2><div class="drop-zone" tabindex="0">${I.up}<p>PDF나 한글 파일을 여기로 끌어다 놓으세요</p><div class="pick-row"><button class="btn primary pick-file">파일 고르기</button><button class="btn pick-dir">폴더째 고르기</button></div></div><p class="drop-where">올릴 곳 · ${esc(where)}</p>`);
   const z = $('.drop-zone', box);
@@ -352,4 +355,4 @@ function renderUploads() {
   };
 }
 
-export { takeDrops, pickPdf, seek, uploadBox, upload, renderUploads, takeShared, takeOpened };
+export { fileKinds, takeDrops, pickPdf, seek, uploadBox, upload, renderUploads, takeShared, takeOpened };

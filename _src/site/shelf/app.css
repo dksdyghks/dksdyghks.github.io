@@ -39,9 +39,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .btn.ghost.danger { color: var(--danger); }
 .btn.small { height: 32px; padding: 0 11px; font-size: 13px; }
 .btn:disabled { opacity: .55; pointer-events: none; outline: 1px dashed color-mix(in srgb, var(--ink) 34%, transparent); outline-offset: -1px; box-shadow: none; }
-@media (hover: hover) { .btn:hover { filter: brightness(.97); } .btn.ghost:hover { background: var(--chip); } }
+@media (pointer: fine) { .btn:hover { filter: brightness(.97); } .btn.ghost:hover { background: var(--chip); } }
 .ib { display: inline-grid; place-items: center; width: 40px; height: 40px; color: var(--ink-2); }
-@media (hover: hover) { .ib:hover { background: var(--chip); } }
+@media (pointer: fine) { .ib:hover { background: var(--chip); } }
 .link { color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 
 /* ---------- sign-in ---------- */
@@ -71,7 +71,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .views, .tree { display: flex; flex-direction: column; gap: 2px; }
 .views button, .tree button { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 10px; text-align: left; color: #C7D0DD; font-weight: 500; }
 .views button.on, .tree button.on { background: #FFFFFF1A; color: #fff; font-weight: 700; }
-@media (hover: hover) { .views button:hover, .tree button:hover { background: #FFFFFF12; color: #fff; } }
+@media (pointer: fine) { .views button:hover, .tree button:hover { background: #FFFFFF12; color: #fff; } }
 .tree button { padding-left: calc(10px + var(--d, 0) * 16px); height: 36px; font-size: 14px; }
 .tree button span, .views button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree svg { width: 18px; height: 18px; opacity: .8; }
@@ -80,7 +80,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .tree-empty { margin: 4px 10px; font-size: 13px; color: #8D9AB0; }
 .rail-foot { border-top: 1px solid #FFFFFF1A; padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .settings-btn { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 10px; color: #C7D0DD; }
-@media (hover: hover) { .settings-btn:hover { background: #FFFFFF12; color: #fff; } }
+@media (pointer: fine) { .settings-btn:hover { background: #FFFFFF12; color: #fff; } }
 .rail :focus-visible { outline-color: var(--gold); }
 
 .main { min-width: 0; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
@@ -89,7 +89,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 18px; white-space: nowrap; overflow: hidden; }
 .crumbs b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
 .crumbs button { color: var(--muted); font-weight: 600; padding: 4px 6px; }
-@media (hover: hover) { .crumbs button:hover { background: var(--chip); color: var(--ink); } }
+@media (pointer: fine) { .crumbs button:hover { background: var(--chip); color: var(--ink); } }
 .crumbs .sl { color: var(--faint); }
 /* the second line: the list's tools, and 찾기 at its right (on a phone, under them) */
 .toolrow { display: flex; align-items: center; gap: 8px; padding: 0 24px 12px; min-height: 50px; }
@@ -106,7 +106,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .list-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 2px 6px; min-height: 30px; }
 .list-h .sec-h { margin: 0; }
 .sec-act { font-size: 13px; font-weight: 600; color: var(--accent); padding: 5px 9px; margin-right: -9px; }
-@media (hover: hover) { .sec-act:hover { background: var(--chip); } }
+@media (pointer: fine) { .sec-act:hover { background: var(--chip); } }
 .sec-n { font-weight: 500; margin-left: 6px; }
 .none { color: var(--faint); font-size: 14px; margin: 4px 4px 18px; }
 
@@ -114,7 +114,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .list { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
 .row { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; min-height: 64px; border-bottom: 1px solid var(--rule); cursor: pointer; -webkit-user-select: none; user-select: none; }
 .row:last-child { border-bottom: 0; }
-@media (hover: hover) { .row:hover { background: color-mix(in srgb, var(--chip) 60%, transparent); } }
+@media (pointer: fine) { .row:hover { background: color-mix(in srgb, var(--chip) 60%, transparent); } }
 .row.sel { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
 .row.cur, .row.cur:hover { background: color-mix(in srgb, var(--accent) 14%, var(--card)); }
 .row .meta { flex: 1; min-width: 0; display: flex; flex-direction: column; }
@@ -152,11 +152,11 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .row.sel .ficon { background: var(--card); }
 .ck { position: absolute; left: -6px; bottom: -6px; z-index: 2; display: grid; place-items: center; width: 20px; height: 20px; padding: 0; border-radius: 50%; cursor: pointer; color: transparent; transition: opacity .12s; }
 .ck::after { content: ""; position: absolute; inset: -3px; }
-@media (hover: none) { .ck::after { inset: -10px; } }   /* an easy target for a finger */
+@media (pointer: coarse) { .ck::after { inset: -10px; } }   /* an easy target for a finger */
 .ck svg { width: 12px; height: 12px; stroke-width: 3; }
 .sel .ck { color: #fff; }
-@media (hover: hover) { .ck { opacity: 0; } .row:hover .ck, .ck:focus-visible, .picking .ck, .sel .ck { opacity: 1; } }
-@media (hover: none) { .content:not(.picking) .row .ck { display: none; } }   /* a finger picks by a long press (or 여러 개 고르기): no empty ring over every cover meanwhile */
+@media (pointer: fine) { .ck { opacity: 0; } .row:hover .ck, .ck:focus-visible, .picking .ck, .sel .ck { opacity: 1; } }
+@media (pointer: coarse) { .content:not(.picking) .row .ck { display: none; } }   /* a finger picks by a long press (or 여러 개 고르기): no empty ring over every cover meanwhile */
 .snips { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .row:has(.snips) { align-items: flex-start; }   /* a paper with its places found: the cover beside its name, not in the middle of the list */
 .row:has(.snips) > .more { margin-top: 6px; }
@@ -171,7 +171,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .attic { margin-top: 26px; }
 .attic .list { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
 .attic .row { min-height: 56px; cursor: default; }
-@media (hover: hover) { .attic .row:hover { background: transparent; } }
+@media (pointer: fine) { .attic .row:hover { background: transparent; } }
 .attic .row .meta b { font-weight: 600; color: var(--ink-2); -webkit-line-clamp: 1; }
 
 /* uploads */
@@ -381,7 +381,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rd-panel-in { flex: 1; overflow: auto; padding: 0 8px 20px; }
 .toc { list-style: none; margin: 0; padding: 0; }
 .toc button, .mlist button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 9px 10px; text-align: left; font-size: 14px; line-height: 1.45; }
-@media (hover: hover) { .toc button:hover, .mlist button:hover { background: var(--chip); } }
+@media (pointer: fine) { .toc button:hover, .mlist button:hover { background: var(--chip); } }
 .toc span { flex: 1; }
 .toc em, .mlist em { font-style: normal; font-size: 12px; color: var(--faint); white-space: nowrap; }
 .toc .lv1 button { font-weight: 700; }
@@ -409,11 +409,11 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
   box-shadow: 0 10px 28px -14px #000B, inset 0 0 0 1px #FFFFFF14; transition: opacity .3s ease; }
 .rd-tools > button { position: relative; display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 11px; color: #D3DAE4; font-weight: 600; font-size: 12.5px; }
 .rd-tools > button svg { width: 17px; height: 17px; }
-@media (hover: hover) { .rd-tools > button:hover { background: #FFFFFF17; color: #fff; } }
+@media (pointer: fine) { .rd-tools > button:hover { background: #FFFFFF17; color: #fff; } }
 .rd-tools > button:active { background: #FFFFFF24; }
 .rd.scrolling .rd-tools, .rd.scrolling .rd-ind { opacity: .22; }
 .rd .rd-ind { transition: opacity .3s ease; }
-@media (hover: hover) { .rd.scrolling .rd-tools:hover, .rd.scrolling .rd-ind:hover { opacity: 1; } }
+@media (pointer: fine) { .rd.scrolling .rd-tools:hover, .rd.scrolling .rd-ind:hover { opacity: 1; } }
 .rd-tools > button.on { color: var(--navy); }
 .rd-tools > button.rd-tpg { display: none; }   /* (the page number, in the pill on phones only) */
 /* a dot for each highlighter colour in the paper, beside 넘겨 보기 — pulled up or down (or tapped) to its nearest highlight.
@@ -440,7 +440,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rd-cj .cj-dot.no-up, .rd-cj .cj-dot.pull { --nu: transparent; }
 .rd-cj .cj-dot.no-dn, .rd-cj .cj-dot.pull { --nd: transparent; }
 .rd-cj .cj-dot.no-dn { cursor: default; }
-@media (hover: hover) { .rd-cj .cj-dot:hover { background-color: #FFFFFF12; } }
+@media (pointer: fine) { .rd-cj .cj-dot:hover { background-color: #FFFFFF12; } }
 .rd-cj .cj-dot:focus-visible { outline: 2px solid var(--gold); outline-offset: -3px; }
 @media (prefers-reduced-motion: reduce) { .rd-cj .cj-dot i { transition: none; } }
 /* a phone with more colours than fit beside the tools: the dots in a row of their own, over the tools, in the same pill */
@@ -459,7 +459,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rd-tools.cj-row .cj-fold { position: absolute; right: 2px; top: 0; display: grid; place-items: center; width: 40px; height: 34px; color: #A9B5C6; opacity: .7; border-radius: 10px; }
 .rd-tools.cj-row .cj-fold::before { content: ""; position: absolute; inset: -8px 0 0; }
 .rd-tools.cj-row .cj-fold svg { width: 16px; height: 16px; }
-@media (hover: hover) { .rd-tools.cj-row .cj-fold:hover { opacity: 1; background: #FFFFFF12; } }
+@media (pointer: fine) { .rd-tools.cj-row .cj-fold:hover { opacity: 1; background: #FFFFFF12; } }
 .rd-tools.cj-row .rd-cj { position: relative; height: 34px; }
 .rd-tools.cj-row.cj-folded { row-gap: 0; }
 .rd-tools.cj-row.cj-folded .rd-cj { height: 0; margin: -4px 0 0; opacity: 0; visibility: hidden; pointer-events: none; }
@@ -478,7 +478,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .rd-erase em { font-style: normal; color: #9FB0C6; font-weight: 500; }
 .rd-ind { position: absolute; right: 14px; bottom: calc(var(--safe-b) + 18px); display: flex; align-items: center; gap: 2px; padding: 3px; z-index: 7; box-shadow: 0 10px 26px -12px #0F1A2B88, 0 0 0 1px var(--rule); }
 .rd-pg { height: 34px; padding: 0 10px; font-size: 13.5px; font-weight: 700; font-variant-numeric: tabular-nums; border-radius: 9px; }
-@media (hover: hover) { .rd-pg:hover { background: var(--chip); } }
+@media (pointer: fine) { .rd-pg:hover { background: var(--chip); } }
 .rd-zoom { width: 34px; height: 34px; }
 .touch .rd-zoom { display: none; }
 @media (max-width: 640px) {
@@ -519,7 +519,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .pop-row { display: flex; align-items: center; gap: 2px; }
 .pop-row button { display: inline-flex; align-items: center; gap: 6px; height: 40px; min-width: 40px; justify-content: center; padding: 0 8px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: #E7ECF3; }
 .pop-row button.on { box-shadow: inset 0 0 0 2px var(--gold); }
-@media (hover: hover) { .pop-row button:hover { background: #FFFFFF1A; } }
+@media (pointer: fine) { .pop-row button:hover { background: #FFFFFF1A; } }
 .pop-row button.danger { color: #FF9E97; }
 .pop-row .sep { width: 1px; height: 24px; background: #FFFFFF2E; margin: 0 4px; }
 .sw { display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--c); }
@@ -658,7 +658,7 @@ a.btn { text-decoration: none; }   /* (a link dressed as a button is a button) *
 .law-ex .rc-item > .rc-x { width: 32px; height: 36px; padding: 0; justify-content: center; box-shadow: none; background: none; color: var(--faint); border-radius: 0 18px 18px 0; }
 .law-ex .rc-item > .rc-x:hover { color: var(--ink); }
 @media (pointer: coarse) { .law-ex .rc-item > .rc-x { width: 40px; min-height: 40px; } .rc-clear { min-height: 44px; } }
-@media (hover: hover) { .lh-v button:hover { background: color-mix(in srgb, var(--accent) 9%, var(--chip)); } }
+@media (pointer: fine) { .lh-v button:hover { background: color-mix(in srgb, var(--accent) 9%, var(--chip)); } }
 @media (max-width: 560px) {
   .lh { padding: 2px 14px; }
   .lh-row { grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 12px 0 14px; }
@@ -675,7 +675,7 @@ a.btn { text-decoration: none; }   /* (a link dressed as a button is a button) *
 .x-go b { font-size: 15px; font-weight: 700; }
 .x-go small { font-size: 13px; color: var(--muted); }
 .x-go > i { font-style: normal; font-size: 22px; line-height: 1; color: var(--accent); }
-@media (hover: hover) { .x-go:hover { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 40%, transparent), var(--shadow); } .x-to:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); } }
+@media (pointer: fine) { .x-go:hover { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 40%, transparent), var(--shadow); } .x-to:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); } }
 .x-card .lc-acts { border-top: 0; margin-top: 0; padding-top: 2px; }
 .names-sec .lrow span { font-size: 12.5px; }
 .x-also { margin: 10px 4px 18px; }
@@ -688,7 +688,7 @@ a.btn { text-decoration: none; }   /* (a link dressed as a button is a button) *
 .law-sugg button b { color: var(--accent); font-weight: 700; }
 .law-sugg button small { flex: none; margin-left: auto; padding-left: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .law-sugg button[aria-selected="true"] { background: var(--chip); }
-@media (hover: hover) { .law-sugg button:hover { background: var(--chip); } }
+@media (pointer: fine) { .law-sugg button:hover { background: var(--chip); } }
 /* a long law, chapter by chapter */
 .lw-fold { border-top: 1px solid var(--rule); }
 .lw-fold summary { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 0; cursor: pointer; list-style: none; }
@@ -760,7 +760,7 @@ a.lrow { color: inherit; text-decoration: none; }
 .mo-term a { color: var(--ink-2); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 3px; }
 .mo-term small { font-size: 12px; color: var(--faint); }
 .mo-term a small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
-@media (hover: hover) { a.lrow:hover b { color: var(--accent); } .mo-term a:hover { color: var(--accent); } }
+@media (pointer: fine) { a.lrow:hover b { color: var(--accent); } .mo-term a:hover { color: var(--accent); } }
 /* 조문 연혁: folded on the article card; each version opens in place, its changes marked as the coming amendment's are */
 .lc-hist { margin: 10px 0 2px; border-radius: 12px; background: var(--chip); padding: 0 14px; }
 .lc-hist > summary { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 10px; min-height: 44px; padding: 11px 0 10px; cursor: pointer; list-style: none; }
@@ -813,7 +813,7 @@ a.lrow { color: inherit; text-decoration: none; }
 .wr-foot { display: flex; align-items: center; gap: 8px; padding: 2px 10px 8px 18px; font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
 .wr-n.over { color: var(--danger); font-weight: 650; }
 .wr-clear { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 5px 9px; border-radius: 8px; }
-@media (hover: hover) { .wr-clear:hover { background: var(--chip); } }
+@media (pointer: fine) { .wr-clear:hover { background: var(--chip); } }
 .wr-privacy { margin: 9px 4px 14px; font-size: 12.5px; line-height: 1.55; color: var(--faint); }
 .wr-acts { display: flex; flex-wrap: wrap; gap: 8px; }
 .wr-acts .btn { height: 42px; padding: 0 16px; font-size: 14.5px; }
@@ -875,7 +875,7 @@ a.lrow { color: inherit; text-decoration: none; }
 /* (on a narrow screen the heading has its own line and the switch and 모두 지우기 share the next, at its two ends) */
 @media (max-width: 560px) { .wr-hh { flex-wrap: wrap; row-gap: 0; } .wr-hh .sec-h { flex: 1 1 100%; } .wr-hb { flex: 1 1 100%; justify-content: space-between; flex-wrap: nowrap; margin-left: -2px; } }
 .wr-hxa { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 5px 9px; border-radius: 8px; }
-@media (hover: hover) {
+@media (pointer: fine) {
   .wr-hl [data-h]:hover { background: color-mix(in srgb, var(--chip) 60%, transparent); }
   .wr-hx { opacity: 0; transition: opacity .15s ease, color .15s ease; }
   .wr-hr:hover .wr-hx, .wr-hx:focus-visible { opacity: 1; }
@@ -897,7 +897,7 @@ a.lrow { color: inherit; text-decoration: none; }
 .toast.has-act .toast-m { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .toast-act { flex: none; margin-left: 12px; padding: 0 12px; height: 32px; border-radius: 9px; color: var(--gold); font-weight: 700; position: relative; }
 .toast-act::before { content: ""; position: absolute; left: -6px; top: 8px; bottom: 8px; width: 1px; background: #FFFFFF2E; }
-@media (hover: hover) { .toast-act:hover { background: #FFFFFF14; } }
+@media (pointer: fine) { .toast-act:hover { background: #FFFFFF14; } }
 /* after the last page: the paper, closed — its first page small on two more sheets — and the pen marks under it */
 .rd-end { position: relative; margin: 46px auto 0; display: flex; flex-direction: column; align-items: center; gap: 24px; max-width: calc(100% - 20px); color: var(--ink); }
 .end-cover { position: relative; width: var(--cw, 128px); height: var(--ch, 181px); margin-bottom: 8px; }
@@ -919,7 +919,7 @@ a.lrow { color: inherit; text-decoration: none; }
 .rd-end .rd-grade button.on { color: var(--pen); }
 .rd-end .rd-grade button:active { transform: scale(.9); }
 .rd-end .rd-grade button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-@media (hover: hover) { .rd-end .rd-grade button:hover { background: none; } }   /* (the mark itself shows, faintly, what a click would draw) */
+@media (pointer: fine) { .rd-end .rd-grade button:hover { background: none; } }   /* (the mark itself shows, faintly, what a click would draw) */
 .rd-end .rd-grade .sep { height: 22px; margin: 0 8px; background: color-mix(in srgb, var(--ink) 14%, transparent); }
 /* the end reached: the paper settles in, the sheets under it fan out a little, then the marks */
 .rd-end:not(.shown) .end-cover, .rd-end:not(.shown) .rd-grade { opacity: 0; }
@@ -963,7 +963,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd-grade svg.pen { width: 30px; height: 30px; }
 .rd-grade button.on, .menu-marks button.on { color: var(--pen); }
 .rd-grade .sep, .menu-marks .sep { width: 1px; height: 26px; background: var(--rule); margin: 0 6px; }
-@media (hover: hover) { .rd-grade button:hover, .menu-marks button:hover { background: var(--chip); } }
+@media (pointer: fine) { .rd-grade button:hover, .menu-marks button:hover { background: var(--chip); } }
 .menu .menu-marks { display: flex; align-items: center; padding: 2px 4px; }
 .menu-marks button { width: 38px; height: 38px; }
 .menu-marks svg.pen { width: 24px; height: 24px; }
@@ -972,7 +972,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .trash-btn { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px; border-radius: 10px; color: #8E9AAD; font-size: 13px; }
 .trash-btn svg { width: 17px; height: 17px; }
 .trash-btn.on { background: #FFFFFF1A; color: #E7ECF3; }
-@media (hover: hover) { .trash-btn:hover { background: #FFFFFF12; color: #C7D0DD; } }
+@media (pointer: fine) { .trash-btn:hover { background: #FFFFFF12; color: #C7D0DD; } }
 /* ---------- upload window (computer) ---------- */
 .drop-zone { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 34px 16px 26px; margin: 6px 0 10px; border-radius: 16px; border: 2px dashed color-mix(in srgb, var(--ink) 18%, transparent); color: var(--muted); text-align: center; transition: background .15s, border-color .15s; }
 .drop-zone > svg { width: 34px; height: 34px; stroke-width: 1.5; }
@@ -994,7 +994,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .tz-o b { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .tz-o:has(:checked) { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px #0F1A2B1F; }
 .tz-o:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
-@media (hover: hover) { .tz-o:hover { color: var(--ink); } }
+@media (pointer: fine) { .tz-o:hover { color: var(--ink); } }
 
 /* ---------- tabs: several papers open at once ---------- */
 .rd-title.has-tabs { display: flex; justify-content: center; align-items: center; gap: 8px; overflow: hidden; }
@@ -1014,11 +1014,11 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd-tabs button.settle { transition: transform .15s ease; }
 @media (prefers-color-scheme: dark) { .rd-tabs button.lift { box-shadow: 0 3px 12px -4px #000C, inset 0 0 0 1px var(--rule); } }
 @media (prefers-reduced-motion: reduce) { .rd-tabs.dragging button.shift, .rd-tabs button.settle { transition: none; } }
-@media (hover: hover) { .rd-tabs button:hover { background: var(--chip); } .rd-tabs button:hover .x { opacity: .75; } .rd-tabs .x:hover { opacity: 1; } }
+@media (pointer: fine) { .rd-tabs button:hover { background: var(--chip); } .rd-tabs button:hover .x { opacity: .75; } .rd-tabs .x:hover { opacity: 1; } }
 /* (12.13) ▯▯ after the tabs: the open papers' list, with 비교 — as quiet as a tab's × */
 .rd-tabmore { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); }
 .rd-tabmore svg { width: 17px; height: 17px; }
-@media (hover: hover) { .rd-tabmore:hover { background: var(--chip); color: var(--ink); } }
+@media (pointer: fine) { .rd-tabmore:hover { background: var(--chip); color: var(--ink); } }
 .rd-tabcount { flex: none; min-width: 26px; height: 26px; padding: 0 7px; font-size: 13px; font-weight: 700; color: var(--ink); }
 .tabs-btn { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px 0 10px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; flex: none; transition: box-shadow .15s, transform .1s; }
 .tabs-btn[hidden] { display: none; }
@@ -1037,7 +1037,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .tp-h b { font-size: 14.5px; font-weight: 700; }
 .tp-n { font-size: 12.5px; font-weight: 700; color: var(--faint); font-variant-numeric: tabular-nums; }
 .tp-all { margin-left: auto; height: 30px; padding: 0 11px; border-radius: 9px; font-size: 13px; font-weight: 600; color: var(--danger); }
-@media (hover: hover) { .tp-all:hover { background: color-mix(in srgb, var(--danger) 9%, transparent); } }
+@media (pointer: fine) { .tp-all:hover { background: color-mix(in srgb, var(--danger) 9%, transparent); } }
 .tp-list { list-style: none; margin: 0; padding: 4px; max-height: min(420px, 60vh); overflow: auto; }
 .tp-list li { display: flex; align-items: center; gap: 2px; border-radius: 12px; transition: opacity .16s, transform .16s; }
 .tp-list li.going { opacity: 0; transform: translateX(12px); }
@@ -1049,7 +1049,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .tp-list li.on .tp-m small { color: var(--accent); font-weight: 600; }
 .tp-x { flex: none; width: 34px; height: 34px; margin-right: 4px; color: var(--faint); }
 .tp-x svg { width: 15px; height: 15px; }
-@media (hover: hover) { .tp-go:hover { background: var(--chip); } .tp-x:hover { background: var(--chip); color: var(--ink); } }
+@media (pointer: fine) { .tp-go:hover { background: var(--chip); } .tp-x:hover { background: var(--chip); color: var(--ink); } }
 
 /* ---------- only the marked passages, one after another ---------- */
 .rd.walking .rd-tools { display: none; }
@@ -1069,7 +1069,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd-walk .wcolors button.on { box-shadow: inset 0 0 0 2px var(--gold); }
 .rd-walk .wcolors .sw { width: 18px; height: 18px; }
 .rd-walk .wcolors .uw { width: 20px; height: 4px; margin-top: 0; }
-@media (hover: hover) { .rd-walk .wb:hover:not(:disabled), .rd-walk .wcolors button:hover { background: #FFFFFF1A; } }
+@media (pointer: fine) { .rd-walk .wb:hover:not(:disabled), .rd-walk .wcolors button:hover { background: #FFFFFF1A; } }
 @media (max-width: 600px) {
   .rd-walk { flex-wrap: wrap; justify-content: center; width: calc(100% - 20px); box-sizing: border-box; }
   .rd-walk .wn { flex: 1; }
@@ -1118,7 +1118,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .kci-x { flex: none; width: 46px; display: grid; place-items: center; color: color-mix(in srgb, var(--ink) 26%, transparent); }
 .kci-x svg { width: 15px; height: 15px; }
 .kci-item.gone { opacity: 0; }
-@media (hover: hover) {
+@media (pointer: fine) {
   .kci-x { opacity: 0; transition: opacity .15s ease, color .15s ease; }
   .kci-item:hover .kci-x, .kci-x:focus-visible { opacity: 1; }
   .kci-x:hover { color: var(--ink-2); }
@@ -1131,7 +1131,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-else { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 28px; font-size: 13px; }
 .pp-else span { color: var(--faint); font-weight: 600; margin-right: 4px; }
 .pp-else a { display: inline-flex; align-items: center; height: 30px; padding: 0 11px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink-2); font-weight: 600; text-decoration: none; }
-@media (hover: hover) { .pp-else a:hover { background: var(--chip); color: var(--ink); } }
+@media (pointer: fine) { .pp-else a:hover { background: var(--chip); color: var(--ink); } }
 /* the bar over chosen words or a mark: one slim line, like a phone's own text menu, with a tip toward the words */
 .rd-pop.slim { padding: 3px; border-radius: 11px; background: #1F1D1A; box-shadow: 0 10px 28px -12px #000C, inset 0 0 0 .5px #FFFFFF1A; }
 .rd-pop.slim.in { animation: slim-in .14s ease-out; }
@@ -1142,7 +1142,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd-pop.slim .pop-row + .pop-row { margin: 0; padding: 0; border: 0; }
 .rd-pop.slim .pop-row button { height: 32px; min-width: 0; padding: 0 11px; gap: 7px; border-radius: 8px; font-size: 13.5px; font-weight: 600; color: #EEF1F5; box-shadow: none; }
 .rd-pop.slim .pop-row button.danger { color: #FF9E97; }
-@media (hover: hover) { .rd-pop.slim .pop-row button:hover { background: #FFFFFF14; } }
+@media (pointer: fine) { .rd-pop.slim .pop-row button:hover { background: #FFFFFF14; } }
 .rd-pop.slim .pop-row button:active { background: #FFFFFF22; }
 .rd-pop.slim .sep { width: 1px; height: 16px; margin: 0; background: #FFFFFF24; }
 .rd-pop.slim .sa-dot { display: block; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
@@ -1169,7 +1169,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .case-sheet .pp-read { margin: 2px 0 0; }
 .case-sheet .pp-by { margin: 12px 0 2px; gap: 6px; }
 .case-sheet .pp-au { height: 30px; padding: 0 12px; background: transparent; box-shadow: inset 0 0 0 1px var(--rule); font-weight: 600; }
-@media (hover: hover) { .case-sheet .pp-au:hover { background: var(--chip); } }
+@media (pointer: fine) { .case-sheet .pp-au:hover { background: var(--chip); } }
 .case-sheet .pp-meta { font-size: 14px; line-height: 1.65; margin-top: 8px; }
 .case-sheet .cs-sec { margin-top: 24px; }
 .case-sheet .cs-sec h4 { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--faint); letter-spacing: .06em; }
@@ -1186,7 +1186,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .ct-acts { display: flex; flex-wrap: wrap; gap: 8px; margin: 22px 0 4px; }
 .case-sheet .ct-acts .btn { display: inline-flex; align-items: center; gap: 7px; height: 38px; padding: 0 15px; font-size: 13.5px; font-weight: 600; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); text-decoration: none; }
 .ct-file::before { content: ""; flex: none; width: 17px; height: 17px; margin-left: -3px; background: var(--danger); -webkit-mask: var(--i-file) center / contain no-repeat; mask: var(--i-file) center / contain no-repeat; }
-@media (hover: hover) { .case-sheet .ct-acts .btn:hover { background: var(--chip); } }
+@media (pointer: fine) { .case-sheet .ct-acts .btn:hover { background: var(--chip); } }
 @media (pointer: coarse) { .case-sheet .ct-acts .btn { height: 44px; } }
 .ct-say { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 0 12px; }
 .ct-say + .ct-say { margin-top: 14px; }
@@ -1213,7 +1213,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .case-sheet > .row-btns .cs-copy::before, .pp-cite [data-cite]::before { content: ''; flex: none; width: 15px; height: 15px; background: currentColor; opacity: .8;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='11' height='11' rx='2'/%3E%3Cpath d='M5 15V6a2 2 0 0 1 2-2h9'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='9' y='9' width='11' height='11' rx='2'/%3E%3Cpath d='M5 15V6a2 2 0 0 1 2-2h9'/%3E%3C/svg%3E") center / contain no-repeat; }
-@media (hover: hover) { .case-sheet > .row-btns .cs-copy:hover, .pp-cite [data-cite]:hover { background: var(--chip); } }
+@media (pointer: fine) { .case-sheet > .row-btns .cs-copy:hover, .pp-cite [data-cite]:hover { background: var(--chip); } }
 @media (pointer: coarse) { .case-sheet > .row-btns .btn, .case-sheet .cs-out .btn { height: 44px; } }
 /* 헌재 결정 (cases.js): its 판례집 book when it could not be read; the two forms to cite it by, each copied with a tap; the
    decisions a holding comes from. A sheet with its own 인용 복사 bar keeps its links at the end of the text, not over that bar */
@@ -1221,7 +1221,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cs-citeas .cs-cf { display: flex; align-items: baseline; gap: 12px; width: 100%; margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: var(--chip); text-align: left; font-size: 14px; line-height: 1.55; color: var(--ink); }
 .cs-citeas .cs-cf span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cs-citeas .cs-cf em { flex: none; font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--accent); }
-@media (hover: hover) { .cs-citeas .cs-cf:hover em { text-decoration: underline; } }
+@media (pointer: fine) { .cs-citeas .cs-cf:hover em { text-decoration: underline; } }
 .cs-citeas .cs-note { margin: 8px 0 0; font-size: 12.5px; line-height: 1.6; color: var(--danger); }
 .cs-rels { display: grid; margin-top: 2px; }
 .cs-rel { display: grid; gap: 1px; width: 100%; padding: 8px 0; text-align: left; border-top: 1px solid var(--rule); }
@@ -1244,15 +1244,15 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-sort { display: inline-flex; gap: 2px; padding: 2px; background: var(--chip); border-radius: 10px; }
 .pp-sort button { height: 28px; padding: 0 11px; border-radius: 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .pp-sort button.on { background: var(--card); color: var(--ink); box-shadow: 0 1px 2px #0F1A2B1F; }
-@media (hover: hover) { .pp-sort button:not(.on):hover { color: var(--ink-2); } }
+@media (pointer: fine) { .pp-sort button:not(.on):hover { color: var(--ink-2); } }
 .pp-ab { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 3px; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
 .lrow em.pp-cited { display: inline-block; white-space: nowrap; color: var(--faint); background: color-mix(in srgb, var(--ink) 7%, transparent); padding: 0 5px; border-radius: 5px; font-size: 11.5px; font-weight: 700; }
 .pp-jn { font-style: normal; color: var(--accent); font-weight: 600; cursor: pointer; border-radius: 3px; }
-@media (hover: hover) { .pp-jn:hover { text-decoration: underline; } }
+@media (pointer: fine) { .pp-jn:hover { text-decoration: underline; } }
 /* a journal's name in a row (with a mouse only): written as the other names are, underlined lightly as a link — not bold, which
    read as a standing the journal has */
 .lrow .pp-jn { color: inherit; font-weight: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 30%, transparent); text-underline-offset: 2px; }
-@media (hover: hover) { .lrow .pp-jn:hover { color: var(--accent); text-decoration-color: currentColor; } }
+@media (pointer: fine) { .lrow .pp-jn:hover { color: var(--accent); text-decoration-color: currentColor; } }
 /* 논문 찾기: one list from every source. The lines above the list are one line each (they may change their words as slower
    sources answer, never their height), and an answer being replaced fades rather than jumps */
 .pp-res { transition: opacity .18s ease; }
@@ -1281,7 +1281,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-card b { flex: none; font-size: 14.5px; font-weight: 700; color: var(--ink); }
 .pp-card .pp-cardm { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pp-card .pp-cardgo { flex: none; margin-left: auto; color: var(--accent); font-weight: 700; white-space: nowrap; }
-@media (hover: hover) { .pp-card:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--rule)), var(--shadow); } }
+@media (pointer: fine) { .pp-card:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--rule)), var(--shadow); } }
 .pp-card:active { background: var(--chip); }
 /* 논문 찾기's lines and list as wide as its box (on a laptop the list ran 100 px past it) */
 /* the small buttons above the list (28–30 px) answer a finger 42 px tall: the rows they sit in keep room for it */
@@ -1295,7 +1295,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-fav svg { width: 17px; height: 17px; }
 .pp-fav[aria-pressed="true"] { color: var(--accent); }
 .pp-fav[aria-pressed="true"] svg { fill: currentColor; }
-@media (hover: hover) {
+@media (pointer: fine) {
   .kci-item .pp-fav[aria-pressed="false"] { opacity: 0; transition: opacity .15s ease, color .15s ease; }
   .kci-item:hover .pp-fav, .kci-item .pp-fav:focus-visible { opacity: 1; }
   .pp-fav[aria-pressed="false"]:hover { color: var(--ink-2); }
@@ -1309,11 +1309,11 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-rv button::after { content: ''; position: absolute; inset: -8px 0; }
 .sk-pp { height: 70px; background: linear-gradient(var(--sk) 0 0) 14px 17px / 58% 15px no-repeat, linear-gradient(var(--sk) 0 0) 14px 42px / 34% 11px no-repeat; }
 .sheet .cs-head .cs-fav { width: 40px; height: 40px; border-radius: 10px; align-self: flex-start; margin-top: -4px; }
-@media (hover: hover) { .sheet .cs-head .cs-fav:hover { background: var(--chip); } }
+@media (pointer: fine) { .sheet .cs-head .cs-fav:hover { background: var(--chip); } }
 .case-sheet > .row-btns .pp-favb { display: inline-flex; width: auto; align-items: center; gap: 7px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); font-weight: 600; }
 .case-sheet > .row-btns .pp-favb svg { width: 15px; height: 15px; }
 .case-sheet > .row-btns .pp-favb[aria-pressed="true"] { color: var(--accent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, var(--rule)); }
-@media (hover: hover) { .case-sheet > .row-btns .pp-favb:hover { background: var(--chip); } }
+@media (pointer: fine) { .case-sheet > .row-btns .pp-favb:hover { background: var(--chip); } }
 @media (pointer: coarse) { .pp-fav { width: 48px; } .sheet .cs-head .cs-fav { width: 44px; height: 44px; } }
 /* 논문 창: 초록·소속·원문 */
 .paper-sheet .cs-jn { padding: 0; margin-right: 4px; }
@@ -1328,7 +1328,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cs-links { display: flex; flex-wrap: wrap; gap: 8px; }
 .cs-link { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 13px; border-radius: 10px; background: var(--card); box-shadow: inset 0 0 0 1px var(--rule); color: var(--ink-2); font-size: 13px; font-weight: 600; text-decoration: none; }
 .cs-link em { font-style: normal; color: var(--accent); font-weight: 700; }
-@media (hover: hover) { .cs-link:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--rule)); } }
+@media (pointer: fine) { .cs-link:hover { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, var(--rule)); } }
 .cs-link:active { background: var(--chip); }
 /* the original: the button to the shelf only when an open PDF was found; else a quiet line saying there is none */
 .paper-sheet .cs-probe { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
@@ -1336,6 +1336,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .paper-sheet .cs-put { display: inline-flex; align-items: center; height: auto; padding: 10px 16px; border-radius: 11px; cursor: pointer; }
 .paper-sheet .cs-search { margin: 10px 2px 0; font-size: 13px; color: var(--muted); }
 .paper-sheet .cs-search a { color: var(--accent); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 3px; }
+@media (pointer: coarse) { .paper-sheet .cs-search a { padding-block: 12px; } }
 .paper-sheet .cs-search span:first-child { margin-left: 4px; }
 .paper-sheet .cs-search span:not(:last-child)::after { content: " · "; }
 .paper-sheet .cs-links h4, .paper-sheet .cs-src > h4 { margin-bottom: 8px; }
@@ -1440,7 +1441,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cn-day[aria-pressed="true"] { background: var(--navy); }
 .cn-day[aria-pressed="true"] b, .cn-day[aria-pressed="true"] b span, .cn-day[aria-pressed="true"] small, .cn-day[aria-pressed="true"] small i { color: #F7F9FC; }
 @media (prefers-color-scheme: dark) { .cn-day[aria-pressed="true"] { background: var(--accent); } .cn-day[aria-pressed="true"] b, .cn-day[aria-pressed="true"] b span, .cn-day[aria-pressed="true"] small, .cn-day[aria-pressed="true"] small i { color: #0A1426; } }
-@media (hover: hover) { .cn-day:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--accent) 9%, var(--chip)); } }
+@media (pointer: fine) { .cn-day:not([aria-pressed="true"]):hover { background: color-mix(in srgb, var(--accent) 9%, var(--chip)); } }
 .cn-prev { min-height: 44px; padding: 0 8px; font-size: 13px; font-weight: 600; color: var(--muted); }
 .cn-prev[aria-busy="true"] { opacity: .5; }
 .cn-disc { margin: 6px 2px 0; font-size: 12.5px; color: var(--faint); }
@@ -1462,7 +1463,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cn-row .cn-sub { color: var(--ink-2); font-size: 13px; }
 .cn-res { font-style: normal; font-weight: 700; color: var(--n-ink); }
 .cn-res.cn-hot { color: var(--danger); }
-@media (hover: hover) { .cn-row:hover b { color: var(--accent); } }
+@media (pointer: fine) { .cn-row:hover b { color: var(--accent); } }
 .cn-more { display: block; width: 100%; min-height: 44px; padding: 10px; border-top: 1px solid var(--rule); color: var(--accent); font-weight: 600; font-size: 13.5px; }
 /* 법원: what was at issue in up to three lines; 민사 · 형사 · 특별 at the right of the day */
 .ct-row b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 500; }
@@ -1727,7 +1728,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .of-card > .sec-h { display: none; }   /* (the section's own head says it) */
 .of-card .lc-t:has(> p.on) > p:not(.on) { display: none; }   /* (a paragraph asked for: that one, the article whole in 법령) */
 .slot-more { margin-left: auto; display: inline-flex; align-items: center; min-height: 44px; padding: 0 10px; margin-right: -8px; border-radius: 10px; font-size: 13.5px; font-weight: 600; color: var(--accent); letter-spacing: 0; white-space: nowrap; }
-@media (hover: hover) { .slot-more:hover { background: var(--chip); } }
+@media (pointer: fine) { .slot-more:hover { background: var(--chip); } }
 /* an article's place on 법령 until its text comes: the card's own size, lines drawn quietly where the text will be */
 .slot-art { position: relative; min-height: 220px; margin-bottom: 18px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); overflow: hidden; }
 .slot-art:not(:has(.law-card, .lc-h, .none, .law-note)) {
@@ -1765,7 +1766,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .bill-line small { font-size: 12.5px; font-weight: 500; color: var(--muted); }
 .bill-line::after { content: ""; flex: none; margin-left: auto; width: 7px; height: 7px; border-right: 1.6px solid var(--accent); border-bottom: 1.6px solid var(--accent); transform: rotate(-45deg); }
 .bill-line[aria-expanded="true"]::after { transform: rotate(45deg); }
-@media (hover: hover) { .bill-line:hover { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 40%, transparent), var(--shadow); } }
+@media (pointer: fine) { .bill-line:hover { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--accent) 40%, transparent), var(--shadow); } }
 /* 조문별 결정 흐름: a year a column, a dot a decision (위헌·헌법불합치 in red); 40 px whatever it holds */
 .cs-timeline { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 40px; overflow: hidden; margin: 6px 0 2px; }
 .cs-timeline > * { flex: 1 1 0; min-width: 3px; display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; height: 100%; }
@@ -1933,7 +1934,7 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 .wr-from-go { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 4px 10px 4px 8px; border-radius: 9px; background: var(--chip); color: var(--accent); font-size: 13px; font-weight: 600;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wr-from-go::before { content: "‹"; font-size: 16px; line-height: 1; margin-top: -1px; }
-@media (hover: hover) { .wr-from-go:hover { background: color-mix(in srgb, var(--accent) 10%, var(--chip)); } }
+@media (pointer: fine) { .wr-from-go:hover { background: color-mix(in srgb, var(--accent) 10%, var(--chip)); } }
 /* the actions: rewrites, then the checks, then — set apart — 옮기기 (영어 초록으로) */
 .wr-acts { align-items: center; }
 .wr-acts .wr-move { display: inline-flex; align-items: center; gap: 8px; margin-left: 6px; font-size: 12px; font-weight: 700; color: var(--faint); letter-spacing: .02em; white-space: nowrap; }
@@ -2034,7 +2035,7 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 /* 확인 필요 (app.js offerOf): a name or a line only one witness gave — a small muted word at the end of the row's line (the
    date stays in view), tapped for 정보 확인; nothing for a confirmed paper */
 .row .sub > .sub-chk { flex: none; margin-left: 7px; padding: 0 6px; border-radius: 6px; background: var(--chip); color: var(--muted); font-size: 11.5px; line-height: 18px; cursor: pointer; white-space: nowrap; }
-@media (hover: hover) { .row .sub > .sub-chk:hover { color: var(--ink-2); } }
+@media (pointer: fine) { .row .sub > .sub-chk:hover { color: var(--ink-2); } }
 .row .sub > .sub-chk:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 /* 정보 확인: each value offered, what bore it out under it, and 이것만 at its right */
 .ck-lead { color: var(--muted); margin-top: -2px; }
@@ -2057,7 +2058,7 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 .rd-ret .rt-go::before { content: "↩"; margin-right: 6px; }
 .rd-ret .rt-x { display: grid; place-items: center; width: 32px; height: 34px; border-radius: 9px; color: #A9B5C6; }
 .rd-ret .rt-x svg { width: 15px; height: 15px; }
-@media (hover: hover) { .rd-ret button:hover { background: #FFFFFF17; } }
+@media (pointer: fine) { .rd-ret button:hover { background: #FFFFFF17; } }
 .rd.scrolling .rd-ret { opacity: .22; }
 @media (max-width: 1099px) { .rd.panel-open .rd-ret, .rd.with-panel .rd-ret { visibility: hidden; pointer-events: none; } }
 .rd.walking .rd-ret { bottom: calc(var(--safe-b) + 72px); }
@@ -2069,7 +2070,7 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 .rd-find-n { height: 32px; padding: 0 6px; border-radius: 8px; font-variant-numeric: tabular-nums; }
 .rd-find-n:not(:disabled) { color: var(--ink-2); font-weight: 600; text-decoration: underline dotted color-mix(in srgb, var(--ink-2) 45%, transparent); text-underline-offset: 3px; }
 .rd-find-n[aria-expanded="true"] { background: var(--chip); text-decoration: none; }
-@media (hover: hover) { .rd-find-n:not(:disabled):hover { background: var(--chip); } }
+@media (pointer: fine) { .rd-find-n:not(:disabled):hover { background: var(--chip); } }
 .rd-find-n:disabled { cursor: default; }
 .rd-find-list [aria-current="true"] { background: var(--chip); }
 /* 행정규칙 · 자치법규 in full (rules.js): a row in force opens its text here — no ↗; the sheet reads as a law's text does,
@@ -2466,7 +2467,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .btn:active:not(:disabled) { transform: translateY(1px); }
   .ib { border-radius: var(--n-r2); color: var(--n-ink2); }
   .link { color: var(--n-acc-ink); font-weight: 500; }
-  @media (hover: hover) {
+  @media (pointer: fine) {
     .btn:hover { filter: none; }
     .btn:not(.primary, .danger, .ghost, :disabled):hover { box-shadow: var(--n-e2), var(--n-top); color: var(--n-ink); }
     .btn.primary:not(:disabled):hover, .law-find button.lf-ico:not(:disabled):hover { background: var(--n-acc-hi); }
@@ -2508,7 +2509,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .usage b { font-weight: 600; color: var(--n-ink); }
   .trash-btn { font-size: 13px; color: var(--n-mute); }
   .rail :focus-visible { outline-color: var(--n-acc); }
-  @media (hover: hover) {
+  @media (pointer: fine) {
     .views button:hover, .tree button:hover, .settings-btn:hover, .trash-btn:hover { background: var(--n-hov); color: var(--n-ink); }
     .views button.on:hover, .tree button.on:hover, .trash-btn.on:hover { background: var(--n-sf0); }
   }
@@ -2560,7 +2561,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .sel-n { font-size: 13px; font-weight: 600; color: var(--n-ink); }
   .sel-n b, .tabs-btn em { background: var(--n-ink); color: var(--n-sf0); font: 500 12px var(--n-mono); }
   .tabs-btn { height: 36px; border-radius: var(--n-r2); background: var(--n-btn); box-shadow: var(--n-e1), var(--n-top); font-size: 13px; font-weight: 500; }
-  @media (hover: hover) { .tabs-btn:hover { box-shadow: var(--n-e2), var(--n-top); } }
+  @media (pointer: fine) { .tabs-btn:hover { box-shadow: var(--n-e2), var(--n-top); } }
   @media (max-width: 1180px), (pointer: coarse) { .tabs-btn { height: 40px; } }
   .sec-h { font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--n-mute); }
   .main .sec-h { color: var(--n-mute); }
@@ -2584,7 +2585,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .row .meta b .au, .tp-m b .au, .cs-cite b .au { font-weight: 400; color: var(--n-mute); }
   .row.sel, .list .row.sel { background: var(--n-acc-w); box-shadow: inset 2.5px 0 0 var(--n-acc); }
   .row.cur, .row.cur:hover, .list .row.cur:not(.sel) { background: var(--n-rowh); box-shadow: inset 2.5px 0 0 var(--n-acc); }
-  @media (hover: hover) and (pointer: fine) { .app .row:not(.sel, .cur, .dim):hover { background-color: var(--n-rowh); } }
+  @media (pointer: fine) { .app .row:not(.sel, .cur, .dim):hover { background-color: var(--n-rowh); } }
   /* a paper's cover: a sheet on two more, a hairline round it; one with no picture yet is drawn as lines of text with a mark */
   .row .thumb { width: 46px; height: 62px; border-radius: 3px; }
   .list .row.file .thumb, .tp-go .thumb, .resume-read .thumb { background-color: #fffefb;
@@ -2641,7 +2642,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .menu-wrap.as-sheet.in { background: var(--n-dim); }
   .menu-wrap.as-sheet .menu { border-radius: var(--n-r4); }
   .menu-wrap.as-sheet .mi-b { font-size: 15px; }
-  @media (hover: hover) { .menu .mi-b:hover { background: var(--n-hov); } }
+  @media (pointer: fine) { .menu .mi-b:hover { background: var(--n-hov); } }
   .uploads, .bulk { border-radius: var(--n-r4); box-shadow: var(--n-e3); }
   .uploads .upbar, .bulk .upbar { height: 3px; border-radius: 2px; background: var(--n-line); }
   .uploads .upbar b, .bulk .upbar b { background: var(--n-pri); }
@@ -2649,7 +2650,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .sh-a { border-radius: 12px; background: var(--n-sf1); box-shadow: inset 0 0 0 1px var(--n-line); }
   .sh-a .mi { border-radius: 10px; color: var(--n-acc); box-shadow: var(--n-e1); }
   .sh-a b { font-size: 14.5px; font-weight: 600; }
-  @media (hover: hover) { .sh-a:hover { background: var(--n-rowh); } }
+  @media (pointer: fine) { .sh-a:hover { background: var(--n-rowh); } }
   .tabs-pop { border-radius: var(--n-r3); }
   .tp-list li.on { background: var(--n-acc-w); }
   .tp-list li.on .tp-m small { color: var(--n-acc-ink); }
@@ -2675,7 +2676,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .pad { gap: 8px; }
   .pad button, .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { height: 54px; border-radius: var(--n-r3); background: var(--n-sf0); box-shadow: 0 0 0 1px rgba(29,27,24,.07), 0 1px 1px rgba(29,27,24,.05), 0 4px 10px -6px rgba(29,27,24,.22); font: 500 20px var(--f); font-variant-numeric: tabular-nums; color: var(--n-ink); }
   .pad button:not([data-d]) { background: none; box-shadow: none; color: var(--n-ink2); font-size: 14px; }
-  @media (hover: hover) { .pad button[data-d]:hover { background: var(--n-sf0); box-shadow: var(--n-e2); } }
+  @media (pointer: fine) { .pad button[data-d]:hover { background: var(--n-sf0); box-shadow: var(--n-e2); } }
   @media (prefers-color-scheme: dark) { .pad button, .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { background: var(--n-hov); box-shadow: var(--n-e1); } }
   :is(.gate-card, .sheet) .pad button[data-d].down { background: color-mix(in srgb, var(--n-ink) 20%, var(--n-sf0)); box-shadow: none; transform: scale(.95); transition: none; }
   .boot-shell { grid-template-columns: 236px minmax(0, 1fr); }
@@ -2709,13 +2710,13 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .rd-tabs .x { width: 32px; height: 32px; border-radius: 8px; }
   .rd-tabs .x svg { width: 13px; height: 13px; }
   .rd-tabs button:not(.on) .x { opacity: .55; }
-  @media (hover: hover) { .rd-tabs button:not(.on):hover { background: color-mix(in srgb, var(--n-ink) 7%, transparent); color: var(--n-ink); } .rd-tabs .x:hover { background: var(--n-hov); color: var(--n-ink); opacity: 1; } }
+  @media (pointer: fine) { .rd-tabs button:not(.on):hover { background: color-mix(in srgb, var(--n-ink) 7%, transparent); color: var(--n-ink); } .rd-tabs .x:hover { background: var(--n-hov); color: var(--n-ink); opacity: 1; } }
   .rd-mode { flex: none; align-self: center; display: flex; padding: 0 2px; margin: 0 4px 4px 8px; border-radius: 12px; background: color-mix(in srgb, var(--n-ink) 7%, transparent); }
   .rd-mode button, .rd-mode .rd-tabmore { position: relative; z-index: 0; display: inline-flex; align-items: center; gap: 6px; width: auto; height: 40px; padding: 0 12px; border-radius: 8px; font-size: 13px; font-weight: 500; color: var(--n-mute); white-space: nowrap; background: none; }
   .rd-mode button svg { width: 16px; height: 16px; }
   .rd-mode button[aria-pressed="true"] { color: var(--n-ink); font-weight: 600; }
   .rd-mode button[aria-pressed="true"]::before { content: ""; position: absolute; inset: 3px 1px; z-index: -1; border-radius: 9px; background: var(--n-btn); box-shadow: var(--n-e1); }
-  @media (hover: hover) { .rd-mode button:hover, .rd-mode .rd-tabmore:hover { color: var(--n-ink); background: none; } }
+  @media (pointer: fine) { .rd-mode button:hover, .rd-mode .rd-tabmore:hover { color: var(--n-ink); background: none; } }
   .rd-tabcount { border-radius: 8px; font: 500 12px var(--n-mono); box-shadow: inset 0 0 0 1.5px var(--n-mute); align-self: center; margin-bottom: 4px; }
   .rd-top .rd-acts .ib { color: var(--n-ink2); }
   .rd-top .rd-acts .ib.on, .rd-top .rd-acts .ib[aria-pressed="true"] { background: var(--n-sf0); color: var(--n-acc-ink); box-shadow: var(--n-e1); }
@@ -2794,7 +2795,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .mn-tags { min-height: 32px; align-items: center; padding-top: 0; }
   .mn-actions button { border-radius: 8px; font-weight: 500; padding: 0 10px; }
   .mn-actions button:disabled { color: #9a9ca6; }
-  @media (hover: hover) { .mn-actions button:not(:disabled):hover { background: rgba(29,27,24,.06); color: #1a1b20; } }
+  @media (pointer: fine) { .mn-actions button:not(:disabled):hover { background: rgba(29,27,24,.06); color: #1a1b20; } }
   @media (prefers-color-scheme: dark) { .mn-tags button { background: #EDF1F7; color: #1C3254; } }
   @media (max-width: 699px) { .mn-view { padding-top: 10px; } .mn-card { padding: 10px 16px 4px; } }
 
@@ -2885,7 +2886,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     .mn-title::after, [data-mn-copy]::after { content: ""; position: absolute; inset: -8px 0; }
   }
 
-  @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  @media (prefers-reduced-motion: no-preference) and (pointer: fine) {
     .views button, .tree button, .btn, .pad button, .list .row:not(.sk-row), .tabs-btn { transition: background-color .12s ease, color .12s ease, box-shadow .15s ease; }
   }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; } }
@@ -2913,7 +2914,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   background-repeat: no-repeat; background-position: right 10px center; background-size: 12px; }
 /* (12.20) a finger's reach on the small words that act: 동기화 끄기 · 지금 다시 시도 and a journal's name in the papers
    list — each keeps its look and gains an unseen margin to tap, as the rows' marks already have */
-@media (hover: none) {
+@media (pointer: coarse) {
   button.link, .pp-jn { position: relative; }
   button.link::after, .pp-jn::after { content: ""; position: absolute; inset: -11px 0; }
 }
@@ -3039,7 +3040,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 /* ---------- the side menu (a mouse, a keyboard) ---------- */
 .menu.n .mi-b { white-space: nowrap; }
 .menu.n .mi-b > span:not(.here-tag) { overflow: hidden; text-overflow: ellipsis; }
-@media (hover: hover) {
+@media (pointer: fine) {
   .menu.n .mi-b:hover { background: none; }
   .menu.n .mi-b.act, .menu.n .mi-b.open { background: var(--n-hov); }
 }
@@ -3106,7 +3107,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 /* the way to the original comes first, and is the one filled button; KCI's record goes last unless KCI gives the original */
 .paper-sheet .cs-kci > a.rec { order: 1; }
 .paper-sheet .cs-open .btn.ghost, .case-sheet > .row-btns .ev-add { background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--rule); font-weight: 500; }
-@media (hover: hover) { .paper-sheet .cs-open .btn.ghost:hover, .case-sheet > .row-btns .ev-add:hover { background: var(--chip); } }
+@media (pointer: fine) { .paper-sheet .cs-open .btn.ghost:hover, .case-sheet > .row-btns .ev-add:hover { background: var(--chip); } }
 .case-sheet > .row-btns .ev-add { display: inline-flex; align-items: center; gap: 7px; font-weight: 600; }
 .case-sheet > .row-btns .ev-add::before { content: ""; flex: none; width: 15px; height: 15px; background: currentColor; opacity: .8;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linejoin='round'%3E%3Cpath d='M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9'/%3E%3C/svg%3E") center / contain no-repeat;
@@ -3129,6 +3130,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .hw-acts { flex: none; display: flex; align-items: center; }
 .hw-top .hw-main { height: 40px; min-width: 64px; margin-left: 6px; padding: 0 14px; font-size: 14px; }
 .hw-top .hw-size { width: 40px; }
+body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes round in the document, not through the shelf under it; a note lies over both) */
 .hw-scroll { --z: 1; --full: 1; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline: 0; padding: 24px 0 calc(var(--safe-b) + 32px); -webkit-overflow-scrolling: touch; }
 .is-editing .hw-scroll { padding-bottom: 38vh; }
 /* the sheets lie behind; the text over them runs on, and leaves room where one page ends and the next begins */
@@ -3192,7 +3194,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .hw-t:active, .hw-t.is-on, .hw-t[aria-expanded=true] { background: var(--n-acc-w); color: var(--n-ink); }
 .hw-t.is-on { box-shadow: inset 0 0 0 1px var(--n-line); }
 .hw-t:disabled { opacity: .3; cursor: default; background: none; }
-@media (hover: hover) { .hw-t:not(:disabled, .is-on):hover, .hw-opt:not(:disabled):hover, .hw-tx:not(:disabled):hover, .hw-syms button:hover, .hw-step button:hover { background: var(--n-hov); } }
+@media (pointer: fine) { .hw-t:not(:disabled, .is-on):hover, .hw-opt:not(:disabled):hover, .hw-tx:not(:disabled):hover, .hw-syms button:hover, .hw-step button:hover { background: var(--n-hov); } }
 .hw-t:focus-visible, .hw-opt:focus-visible, .hw-hue:focus-visible { outline: 2px solid var(--n-acc); outline-offset: -2px; }
 .hw-t.hw-wide { justify-content: flex-start; width: 118px; padding: 0 20px 0 11px; font-size: 13.5px; position: relative; }
 .hw-t.hw-num1 { width: 42px; font-size: 14px; font-variant-numeric: tabular-nums; }
@@ -3271,7 +3273,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .pp-fold .sec-n { margin-left: 8px; }
 .pp-fold::after { content: ""; width: 6px; height: 6px; margin: 0 4px 0 9px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
 .pp-fold[aria-expanded="true"]::after { transform: translateY(-2px) rotate(45deg); }
-@media (hover: hover) { .pp-fold:hover { color: var(--ink); } }
+@media (pointer: fine) { .pp-fold:hover { color: var(--ink); } }
 @media (prefers-reduced-motion: reduce) { .pp-fold::after { transition: none; } }
 .list-h > .pp-kci select { height: 32px; font: inherit; font-size: 13px; font-weight: 600; }   /* (the years 피인용 looks at) */
 
@@ -3291,7 +3293,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .ord.dragging, .ord.dragging .ord-g { cursor: grabbing; }
 .ord.dragging li { transition: transform .16s cubic-bezier(.2, .7, .3, 1); }
 .ord.dragging li.held { z-index: 1; transition: none; box-shadow: 0 0 0 1px var(--rule), 0 8px 22px -8px rgba(0, 0, 0, .35); }
-@media (hover: hover) { .ord li { cursor: grab; } }
+@media (pointer: fine) { .ord li { cursor: grab; } }
 @media (prefers-reduced-motion: reduce) { .ord.dragging li { transition: none; } }
 
 /* 읽기: the trace of a memo on its page (paper is light in both themes), 인쇄 쪽수 in the page sheet */
@@ -3332,7 +3334,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .law-top .law-find .lf-x { flex: none; width: 40px; height: 40px; margin-right: -4px; border-radius: 10px; color: var(--muted); }
 .law-top .law-find .lf-x svg { width: 17px; height: 17px; }
 .law-top .law-find input:placeholder-shown ~ .lf-x { display: none; }
-@media (hover: hover) { .law-top .law-find .lf-x:hover { background: var(--chip); color: var(--ink); } }
+@media (pointer: fine) { .law-top .law-find .lf-x:hover { background: var(--chip); color: var(--ink); } }
 .pp-fall::after { content: ""; width: 6px; height: 6px; margin: -3px 3px 0 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
 .sheet.jl-sheet { display: flex; flex-direction: column; overflow: hidden; }
 .jl-sheet .jl-q { flex: none; width: 100%; height: 44px; margin: 0 0 8px; padding: 0 12px; border: 0; outline: 0; border-radius: 10px; background: var(--chip); color: var(--ink); font: inherit; font-size: 16px; }
@@ -3345,7 +3347,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .jl button.on { font-weight: 700; }
 .jl button.on::before { content: ""; position: absolute; left: 13px; top: 50%; width: 9px; height: 5px; margin-top: -5px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); }
 .jl button:focus-visible { outline-offset: -2px; }
-@media (hover: hover) { .jl button:hover { background: var(--chip); } }
+@media (pointer: fine) { .jl button:hover { background: var(--chip); } }
 .jl-sheet .none { margin: 10px 2px; }
 @media (min-width: 700px) { .sheet.jl-sheet { max-height: min(620px, 100% - 20px); } }
 @media (max-width: 699px) {
@@ -3375,12 +3377,12 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .app .fgrid .row.folder .ficon > .ck { left: 0; bottom: -2px; }
 .app .fgrid .row.folder.sel .ficon.ficon { opacity: .82; }
 .fd-pp { transition: transform .3s cubic-bezier(.2, .9, .25, 1.1); }
-@media (hover: hover) {
+@media (pointer: fine) {
   .fgrid .row.folder .more { opacity: 0; } .fgrid .row.folder:is(:hover, :focus-within) .more { opacity: 1; }
   .fgrid:not(.dragging) .row.folder:hover .fd-pp { transform: translateY(-4px); }
 }
 /* (a finger: the menu comes with a rest on the icon; the button stays for a screen reader) */
-@media (hover: none) { .app .fgrid .row.folder .more { right: 0; width: 1px; height: 1px; padding: 0; min-width: 0; min-height: 0; overflow: hidden; opacity: 0; pointer-events: none; } .fgrid .row.folder .more svg { display: none; } }
+@media (pointer: coarse) { .app .fgrid .row.folder .more { right: 0; width: 1px; height: 1px; padding: 0; min-width: 0; min-height: 0; overflow: hidden; opacity: 0; pointer-events: none; } .fgrid .row.folder .more svg { display: none; } }
 .fgrid .row.folder:active .ficon { scale: .96; }
 .app .fgrid .row.folder:is(.held, .landing) { z-index: 5; }
 .app .fgrid .row.folder.held .ficon.ficon { scale: 1.1; filter: drop-shadow(0 16px 18px #0003); }
@@ -3495,7 +3497,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .src-mode .law-top .law-find .lf-x { margin: 0; border-radius: 50%; }
   .src-mode .law-top .law-find button.lf-ico { order: 3; display: grid; place-items: center; width: 40px; min-width: 0; height: 40px; padding: 0; border-radius: 50%; background: none !important; box-shadow: none !important; color: var(--n-ink) !important; }
   .src-mode .law-top .lf-ico svg { width: 21px; height: 21px; }
-  @media (hover: hover) { .src-mode .law-top .law-find button.lf-ico:hover { background: var(--n-hov) !important; } }
+  @media (pointer: fine) { .src-mode .law-top .law-find button.lf-ico:hover { background: var(--n-hov) !important; } }
   .src-mode .law-sugg { top: calc(100% + 8px); padding: 8px; border-radius: 22px; background: var(--n-sf0); box-shadow: var(--n-e3); }
   .src-mode .law-sugg button { border-radius: 14px; }
 
@@ -3526,7 +3528,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .pp-fc.on { color: var(--n-ink); font-weight: 600; }
   .pp-fc.on::before { content: ""; flex: none; width: 4px; height: 4px; margin-right: 3px; border-radius: 50%; background: var(--dot); }
   .pp-fall { order: -1; font-variant-numeric: tabular-nums; } .pp-fall::after { border-color: var(--n-mute); } .pp-nar { order: -2; }
-  @media (hover: hover) { :is(.src-sw button, .law-idx button, .pp-fc, .pp-fall):hover { color: var(--n-ink); } }
+  @media (pointer: fine) { :is(.src-sw button, .law-idx button, .pp-fc, .pp-fall):hover { color: var(--n-ink); } }
 
   /* over a list of papers: its order, and only what can be read */
   .pp-bar { display: flex; align-items: center; justify-content: space-between; gap: 0 14px; min-height: 44px; box-shadow: inset 0 -1px 0 var(--hair); }
@@ -3559,7 +3561,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .pp-cut { display: inline-block; width: 1px; height: 10px; margin: 0 8px; background: color-mix(in srgb, var(--n-ink) 24%, transparent); }
   .src-mode .pp-row > .pp-ab { margin-top: 6px; font-size: 13.5px; line-height: 1.6; color: var(--n-ink2); }
   .src-mode .pp-direct a, .src-mode button.pp-direct { justify-content: flex-start; gap: 6px; min-width: 0; min-height: 36px; font-size: 13px; font-weight: 500; color: var(--n-ink); text-decoration: none; }
-  @media (hover: hover) { .src-mode .pp-direct a:hover, .src-mode button.pp-direct:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } }
+  @media (pointer: fine) { .src-mode .pp-direct a:hover, .src-mode button.pp-direct:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; } }
   .src-mode .pp-direct .to-file::before, .src-mode button.pp-direct::before { content: ""; flex: none; width: 17px; height: 17px; margin-left: -3px; background: var(--file); -webkit-mask: var(--i-file) center / 17px no-repeat; mask: var(--i-file) center / 17px no-repeat; }
   .src-mode button.pp-direct::before { background: currentColor; }
   .src-mode .pp-direct .to-page::before { content: ""; flex: none; width: 12px; height: 12px; margin-right: 2px; background: var(--n-mute); -webkit-mask: var(--i-out) center / 12px no-repeat; mask: var(--i-out) center / 12px no-repeat; }
@@ -3599,7 +3601,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .src-mode .x-head { gap: 6px 14px; margin: 0 0 12px; }
   .src-mode .x-head b { font: 600 18px/1.4 var(--n-serif); letter-spacing: -.03em; }
   .src-mode .x-to { height: 32px; padding: 0; border-radius: 0; box-shadow: none; font-size: 13px; font-weight: 500; color: var(--n-ink); text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--n-ink) 30%, transparent); text-decoration-thickness: 1px; text-underline-offset: 4px; }
-  @media (hover: hover) { .src-mode .x-to:hover { background: none; text-decoration-color: currentColor; } }
+  @media (pointer: fine) { .src-mode .x-to:hover { background: none; text-decoration-color: currentColor; } }
   .src-mode .law-card > .lc-acts { margin-left: -10px; margin-right: -10px; border-top: 0; background: linear-gradient(var(--hair), var(--hair)) 10px 0 / calc(100% - 20px) 1px no-repeat; }
   .src-mode .law-card .lt-open { margin-left: -10px; }
   .src-mode .bill-line { padding: 0 20px; }
@@ -3620,7 +3622,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .of-all { display: flex; align-items: center; justify-content: center; gap: 7px; width: 100%; height: 48px; border-top: 1px solid var(--hair); font-size: 13.5px; font-weight: 500; color: var(--n-ink); }
   .of-all::after { content: ""; width: 6px; height: 6px; border-top: 1.5px solid var(--dot); border-right: 1.5px solid var(--dot); transform: rotate(45deg); }
   .slot:is(.is-wait, .is-empty, .is-folded) > .of-all { display: none; }
-  @media (hover: hover) { .of-all:hover { background: linear-gradient(90deg, transparent, var(--hair), transparent) bottom / 100% 1px no-repeat; } }
+  @media (pointer: fine) { .of-all:hover { background: linear-gradient(90deg, transparent, var(--hair), transparent) bottom / 100% 1px no-repeat; } }
 
   /* a first screen: what is one's own. 전체's bears the name of the place */
   .at-home :is(.law-home, .pp-home) { max-width: 860px; margin: 0 auto; }

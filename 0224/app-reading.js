@@ -350,7 +350,7 @@ function relatedSheet(text, again = false, passage = null) {
     clearTimeout(timer); disconnect(); seq++; ref.replaceChildren(); results.replaceChildren(); local.replaceChildren();
     if (!event?.isComposing) timer = setTimeout(nearby, 180);
   };
-  inp.oncompositionend = () => inp.oninput();
+  inp.addEventListener('compositionend', () => inp.oninput());
   const search = () => {
     const q = clean(inp.value); if (!q) { inp.focus(); return; }
     inp.blur(); disconnect();
@@ -585,7 +585,7 @@ async function polishFrom(text, at, id) {
   const c = $('.content'); if (c) c.scrollTop = 0;
   if (prev && prev.trim() && prev.trim() !== t) toast('전에 있던 글 대신 넣었습니다', 7000, { label: '되돌리기', fn: () => write.setDraft(prev, { from: prevFrom }) });
   else toast('다듬기 칸에 넣었습니다');
-  setTimeout(() => { const ta = document.querySelector('.wr-in'); if (ta && matchMedia('(hover: hover) and (pointer: fine)').matches) ta.focus({ preventScroll: true }); }, 60);
+  setTimeout(() => { const ta = document.querySelector('.wr-in'); if (ta && matchMedia('(pointer: fine)').matches) ta.focus({ preventScroll: true }); }, 60);
 }
 // '‹ 읽던 곳으로' above 다듬기's box: the paper at the page the passage came from (going back to the place in the history
 // it was left at, when it is the one right behind)
@@ -616,6 +616,7 @@ async function openDoc(f, host, at, my) {
 function closeReader(silent, noRemember) {
   if (!S.reader && !S.readerId) return;
   openSeq++;   // (an open on its way is given up)
+  const id = S.readerId;
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; }
   if (S.reader && !noRemember) rememberTab();
   if (S.reader) { const pos = S.reader.place(); savePosition(S.readerId, pos, S.reader.N, true, S.reader.movedAt); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
@@ -624,6 +625,7 @@ function closeReader(silent, noRemember) {
   document.body.classList.remove('reading');
   upSay();   // (the word on new papers that waited while this one was read)
   if (watchList().some((w) => Date.now() - (w.chk || 0) > WATCH_DAY)) watchSoon(10000);   // (what waited while the paper was read)
-  if (!silent) render();
+  if (silent) return;
+  render(); if (document.activeElement === document.body && matchMedia('(pointer: fine)').matches) $(`.content .row[data-file="${id}"] .meta`)?.focus({ preventScroll: true });   // (Tab and PageDown go on from its row)
 }
 export { getBytes, compareFile, openFile, openFrom, closeReader };

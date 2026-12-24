@@ -11,7 +11,7 @@ for(const room of ['../1502','../0608','site/shelf']){
  const papers=await import(new URL(room+'/papers.js',import.meta.url));
  const naming=await import(new URL(room+'/naming.js',import.meta.url));
  const empty=()=>'', full='https://example.org/paper.pdf', title='선거의 완전성과 선거 행정 오류 대응에 관한 비교법적 연구 -미국과 호주의 사례를 중심으로-';
- const env={journalPage,naming,favOf:empty,favKey:empty,favXn:()=>({}),favXk:empty,kciJn:empty,kciPub:empty,kciIssue:empty,kciWhen:empty,
+ const env={journalPage,naming,fileKinds:empty,favOf:empty,favKey:empty,favXn:()=>({}),favXk:empty,kciJn:empty,kciPub:empty,kciIssue:empty,kciWhen:empty,
    S:{index:{files:[]}},liveFiles:()=>[],kci:{artiIdOf:()=>'',oaiRecord:async()=>null},I:{},store:{get:async()=>null,put:async()=>{}},
    pfind:{kciParse:()=>({rows:[]})},api:{kciSearch:async()=>({})},copyText:empty,titleHtml:t=>t,rid:()=>'r',uiGet:(k,d)=>d,uiSet:()=>{},uiWhen:()=>{}};
  async function open(row){

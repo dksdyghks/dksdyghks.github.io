@@ -529,7 +529,7 @@ for(const room of ['0608','1502']){
        $:s=>s.includes('.cs-links')?links:{},wirePaperCases(){},matchingFile(){},shelfTitles(){},
        paperActions:()=>r=>{if(r.doi&&!x.doi){probes.push(r.doi);x.doi=r.doi}},
        favXk:x=>x,favKey:()=>null,kwHtml:()=>'',paperCaseText:String,
-       kciIssue:()=>'',kciWhen:()=>'',kciPg:()=>'',esc:String,paperArt:x=>x.id,safeHref:String,
+       kciIssue:()=>'',kciWhen:()=>'',kciPg:()=>'',esc:String,paperArt:x=>x.id,safeHref:String,fileKinds:()=>'',
        supplementKci:async()=>result
      };
      // (kciSheet as shipped; its own collaborators in app-paper-sheet.js — paperActions, supplementKci… — are played)

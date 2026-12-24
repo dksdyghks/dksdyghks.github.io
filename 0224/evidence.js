@@ -1,4 +1,5 @@
 // Local source notebook. Import on demand, with no requests for a linked document.
+import { imeWhole, IME_PAUSE } from './naming.js';
 const escape = value => String(value ?? '').replace(/[&<>"']/g,
   c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
 const stages = ['미검토','확인 완료','재검토'];
@@ -338,12 +339,14 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,op
     if (found.length>limit) results.insertAdjacentHTML('beforeend','<button type="button" data-ev="more">더 보기</button>');
   }
   dialog.onchange=e=>{ if (!editing && ['issue','stage'].includes(e.target.name)) filter(); };
-  dialog.oncompositionend=dialog.oninput=e=>{
+  const typed=e=>{
     if (e.target.name!=='query') return;
     clearTimeout(timer);
-    if (e.isComposing) return;
-    timer=setTimeout(filter,120);
+    if (e.isComposing ? !imeWhole(e.target.value) : e.target.value===query) return;
+    timer=setTimeout(filter,e.isComposing?IME_PAUSE:120);
   };
+  dialog.oninput=typed;
+  dialog.addEventListener('compositionend',typed);   // (no on… property: a syllable taken back to nothing is said here only)
   dialog.onclick=e=>{
     const b=e.target.closest('[data-ev]');
     if (!b || busy) return;

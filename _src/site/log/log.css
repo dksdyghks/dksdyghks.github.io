@@ -3,7 +3,7 @@
    the newest post split picture | words on wide screens; heavy, tight Korean headlines; underline category tabs */
 :root{
 /* (light always, whatever the device is set to: 12.11, the owner) */
-  color-scheme: light;
+  color-scheme: only light;
   --font: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo", "Noto Sans KR", "Malgun Gothic", system-ui, sans-serif;
 /* text */
   --ink: #1D1D1F;

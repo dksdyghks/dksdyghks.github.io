@@ -895,7 +895,7 @@ async function loadExemplar() {
 async function styleAct(k) {
   if (k === 'open') { W.styleOpen = !W.styleOpen; paintSty(); return; }
   if (k === 'cancel') { W.learn = null; paintSty(); return; }
-  if (k === 'pick') { W.learn = { phase: 'pick', sel: new Set(ownPapers().map((p) => p.f.id)), q: '' }; paintSty(); const q = $('.wr-pq'); if (q && matchMedia('(hover: hover) and (pointer: fine)').matches) q.focus({ preventScroll: true }); return; }
+  if (k === 'pick') { W.learn = { phase: 'pick', sel: new Set(ownPapers().map((p) => p.f.id)), q: '' }; paintSty(); const q = $('.wr-pq'); if (q && matchMedia('(pointer: fine)').matches) q.focus({ preventScroll: true }); return; }
   if (k === 'picked') {   // the papers picked kept (on this device), and the 본보기 is made from exactly those
     const sel = [...((W.learn && W.learn.sel) || [])];
     W.mine = sel;

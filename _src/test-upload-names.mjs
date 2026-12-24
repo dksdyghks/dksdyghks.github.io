@@ -1,6 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {loadShelf,loadPart} from './lib-module-harness.mjs';
+test('a file chooser names PDF and 한글 files, but on an iPad, which would grey out every 한글 file, offers all',async()=>{
+  const kinds=async nav=>(await loadShelf(new URL('site/shelf',import.meta.url),['app-upload.js','app-settings.js'],{navigator:nav})).fileKinds();
+  for(const nav of [{userAgent:'Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/159.0',maxTouchPoints:0},{userAgent:'Mozilla/5.0 (Linux; Android 16; K) Mobile',maxTouchPoints:5}])
+    assert.deepEqual((await kinds(nav)).split(','),['application/pdf','.pdf','.hwp','.hwpx']);
+  assert.equal(await kinds({userAgent:'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) Safari',maxTouchPoints:5}),'*/*');
+});
 import {indexWith} from './lib-kci-index.mjs';
 import * as naming from './site/shelf/naming.js';
 import * as biblio from './site/shelf/biblio.js';
