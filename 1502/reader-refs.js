@@ -244,7 +244,7 @@ export class ReaderRefs {
       if (!(a>=i.x-pad && a<=i.x+i.w+pad && b>=i.y-i.h-pad && b<=i.y+pad)) return false;
       if (/^\s*[()\[\]（）［］⁽⁾]\s*$/.test(i.s)) bracket = true;
       return /[0-9０-９⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(i.s);
-    });
+    }) || (this.ocr?.[p.n] && !!this.localFoot(p,a,b,pad));   // (a scan: its numbers are where the picture has them)
     if (!numeral && !(bracket && this.localFoot(p,a,b,pad))) return;
     const token = this.footRequest = {}, s = this.scroller;
     const top=s.scrollTop, left=s.scrollLeft, scale=this.scale;
@@ -273,22 +273,42 @@ export class ReaderRefs {
   }
   localFoot(p,x,y,pad) {
     if (!this.A?.footnotes || !p.items) return;
-    const {notes,refs} = p.footData ||= this.A.footnotes(p.items,this.stats || undefined,this.pages && { inWord: this.lineEnds().inWord });
+    const {notes,refs} = p.footData ||= this.ocr?.[p.n] ? this.scanFoot(p) : this.A.footnotes(p.items,this.stats || undefined,this.pages && { inWord: this.lineEnds().inWord });
     const hits = refs.filter(r=>x>=r.x-pad && x<=r.x+r.w+pad && y>=r.y-pad && y<=r.y+r.h+pad);
     if (hits.length!==1 || refs.filter(r=>r.no===hits[0].no).length!==1) return;
     const found = notes.filter(n=>n.no===hits[0].no);
     if (found.length===1 && found[0].text && Number.isFinite(found[0].y0)) return found[0];
   }
-  // The last note of a page may run on at the foot of the next: the lines there before its first note, when that note's
-  // number follows on. (A note that ends in a full stop, or as a citation does, is probably whole: its rest must then stand set in as well.)
+  // the notes of a page of a scan, in the page's own measure
+  scanFoot(p) {
+    const {W,H} = p.items, {notes,refs,rest} = this.A.scanFootnotes(this.ocr[p.n],this.pages && this.lineEnds().inWord);
+    return { rest, notes: notes.map(n=>({...n,x0:n.x0*W,x1:n.x1*W,y0:n.y0*H,y1:n.y1*H})), refs: refs.map(r=>({...r,x:r.x*W,y:r.y*H,w:r.w*W,h:r.h*H})) };
+  }
+  // The last note of a column may run on at the foot of the next one, of this page or the next, and of the one after that.
+  // (A note that ends in a full stop, or as a citation does, is probably whole: its rest must then stand right over the note
+  // numbered next, at the lines' own distance.)
   async wholeNote(p,n) {
-    const next = this.pages[p.n+1];
-    if (n.whole || !next || p.footData?.notes.at(-1) !== n) return n.whole || n.text;
+    if (n.on && this.ocr?.[p.n+1] && !ENDED.test(n.text)) {   // (a scan: only what stands over the number that comes next)
+      const {inWord} = this.lineEnds(), {rest} = this.A.scanFootnotes(this.ocr[p.n+1],inWord);
+      if (rest?.next === n.no+1) return n.text+(inWord(n.text,rest.text) ? '' : ' ')+rest.text;
+    }
+    if (n.whole || !n.run) return n.whole || n.text;
+    const {inWord} = this.lineEnds?.() || {}, two = (q) => this.A.twoColumns(q,this.stats || undefined);
+    let text = n.text, end = n.run.end, at = p, c = n.run.col, items = p.items;
     try {
-      const page = next.items || (await pageItems(this.doc,next.n,next.pdfPage)).page;
-      const {inWord} = this.lineEnds?.() || {}, ended = ENDED.test(n.text);
-      const [rest,after] = this.A.footnotes(page,this.stats || undefined,{inWord,...(ended ? {} : {prevLastNo:n.no})}).notes;
-      n.whole = rest?.cont && after?.no === n.no+1 && !/^(?:출처|자료)\s*[:：]/.test(rest.text) ? n.text+(inWord?.(n.text,rest.text) ? '' : ' ')+rest.text : n.text;
+      for (let k = 0; k < 3; k++) {
+        if (c === 0 && two(items)) c = 1;
+        else {
+          at = this.pages[at.n+1]; c = 0;
+          if (!at) break;
+          items = at.items || (await pageItems(this.doc,at.n,at.pdfPage)).page;
+        }
+        const rest = this.A.noteRest(items,this.stats || undefined,{...n.run,end,ended:ENDED.test(text)},c,{inWord});
+        if (!rest) break;
+        text += (inWord?.(text,rest.text) ? '' : ' ')+rest.text; end = rest.end;
+        if (!end) break;
+      }
+      n.whole = text;
     } catch { /* the next page cannot be read: the note as far as this one has it */ }
     return n.whole || n.text;
   }

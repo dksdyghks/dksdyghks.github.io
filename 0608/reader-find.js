@@ -80,7 +80,7 @@ export class ReaderFind {
     this.$('.rd-find-list').hidden = true; this.$('.rd-find-n').textContent = '';
     this.findN();
   }
-  async find(q, preferPage, stay) {   // stay: only counted, the pages where they are
+  async find(q, preferPage, stay, nth = 0) {   // stay: only counted, the pages where they are; nth: which of preferPage's places
     if (this.dead) return;
     this.resetFind();
     q = (q || '').trim();
@@ -122,7 +122,7 @@ export class ReaderFind {
     for (const p of this.pages) { if (p.tl) this.paintHits(p); else if (this.o.comparison && p.canvas) this.textLayerSoon(p, this.scale); }
     if (hits.length && !editing) {
       const start = preferPage != null ? Math.max(0, hits.findIndex((h) => h.page >= preferPage)) : Math.max(0, hits.findIndex((h) => h.page >= this.current().page));
-      this.gotoHit(start, true);
+      this.gotoHit(hits[start + nth]?.page === preferPage ? start + nth : start, true);
     }
   }
   // the paper's words, and how often each two stand side by side (for mendSplit; kept while the texts are the same)
@@ -269,19 +269,17 @@ export class ReaderFind {
       i = flat.indexOf(key, i + key.length); nth++;
     }
   }
-  // the boxes of hit i (find()'s numbering) on its page: the hit with its place among the page's hits — or, should the
-  // page's letters not be quite those find() read (a paper's index made by an older reading), the one whose words before it
-  // are find()'s — marked as the current one; null when it has none on the page (out of sight)
+  // the boxes of hit i (find()'s numbering) on its page, marked as the current one; null when it has none on the page (out of
+  // sight). Which it is, the words around it say, and its place among the page's hits only where they are the same: find() may
+  // have read the page in another order (a paper's index made by an older reading: the columns, the notes)
   markCur(p, i) {
     const h = this.hits[i]; if (!h || !p) return null;
-    const nth = this.hits.slice(0, i).filter((x) => x.page === h.page).length, total = this.hits.filter((x) => x.page === h.page).length;
-    let want = nth;
-    const ph = p.hitList;
-    if (ph && ph.length !== total) {
-      const tail = (t) => squeeze(t).flat.slice(-12), mine = tail(h.snip);
-      let best = -1, bs = -1;
-      ph.forEach((x, n) => { const o = tail(x.snip); let k = 0; while (k < o.length && k < mine.length && o[o.length - 1 - k] === mine[mine.length - 1 - k]) k++; const sc = k * 100 - Math.abs(n - nth); if (sc > bs) { bs = sc; best = n; } });
-      if (best >= 0) want = best;
+    const nth = this.hits.slice(0, i).filter((x) => x.page === h.page).length, ph = p.hitList || [];
+    let want = nth, most = -1;
+    if (ph.length > 1) {
+      const flat = (t) => squeeze(t || '').flat, alike = (a, b) => { let k = 0; while (k < a.length && a[k] === b[k]) k++; return k; };
+      const back = (t) => [...flat(t)].reverse(), before = back(h.snip), after = flat(h.after);
+      ph.forEach((x, n) => { const k = (alike(back(x.snip), before) + alike(flat(ph.T.slice(x.b + 1, x.b + 41)), after)) * 100 - Math.abs(n - nth); if (k > most) { most = k; want = n; } });
     }
     let target = null;
     p.el.querySelectorAll('.hit').forEach((x) => { const on = Number(x.dataset.h) === want; x.classList.toggle('cur', on); if (on && !target) target = x; });

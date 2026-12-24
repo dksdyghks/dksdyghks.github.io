@@ -38,6 +38,12 @@ function findKey(q) {   // the query in both forms: as typed (hanja read), and a
   const plain = naming.hangulize(String(q || '').replace(/\s+/g, '')).toLowerCase();
   return { plain, soft: naming.soft(plain) };
 }
+// how many places of these words a page has before the letter `at`, counted as the reader's own 찾기 does (reader-find.js)
+function nthOn(txt, words, at) {
+  const f = findForm(txt), key = keyFor(findKey(words), f); let n = 0;
+  if (key) for (let i = f.flat.indexOf(key); i >= 0 && f.map[i] < at; i = f.flat.indexOf(key, i + key.length)) n++;
+  return n;
+}
 const keyFor = (k, f) => (f.han ? k.soft : k.plain);
 /* 찾기 is drawn once for each question (and each change in the papers that have texts): a redraw for anything else — a ★ given
    on another device, a paper's line filled in, the shelf's sync — leaves its answers where they are and only sets right the
@@ -143,7 +149,8 @@ function renderSearch(c) {
   }, artQ || null);
 }
 // (a place an article was found in, as the page writes it — ｢행정기본법｣ 제27조 — is what the paper opens looking for)
-const snipsHtml = (r, q) => `<span class="snips">${r.snips.map((s) => `<button class="snip" data-open="${r.f.id}" data-page="${s.page}" data-q="${esc(s.q || q)}"><em>${r.o == null ? (s.page + 1) + '쪽' : printedPage(s.page, r.o)}</em>…${esc(s.a)}<mark>${esc(s.w)}</mark>${esc(s.b)}…</button>`).join('')}</span>`;
+// (nth: which of the page's places of those words it is, as the paper counts them: it opens at that one)
+const snipsHtml = (r, q) => `<span class="snips">${r.snips.map((s) => `<button class="snip" data-open="${r.f.id}" data-page="${s.page}" data-q="${esc(s.q || q)}" data-nth="${s.nth || 0}"><em>${r.o == null ? (s.page + 1) + '쪽' : printedPage(s.page, r.o)}</em>…${esc(s.a)}<mark>${esc(s.w)}</mark>${esc(s.b)}…</button>`).join('')}</span>`;
 /* An article asked (행정기본법 제27조): the places a page cites it, however it is written — the law's name in 「」, ｢｣ or 『』
    or bare, spaced or not, with middle dots or without, by its own name or the one lawyers use (국가계약법 ↔ 국가를 당사자로 하는
    계약에 관한 법률), a version note between ("(… 개정되기 전의 것)"), 상 after it — and the places the citation reader
@@ -228,18 +235,18 @@ async function pageHits(keys, live, onUpdate, art = null, citations = false) {
           const txt = t.pages[page];
           if (!txt || (citations && !txt.includes(ks[0].plain[0]))) continue;
           if (find) {
-            for (const [a, b] of find(txt)) { count++; if (snips.length < 3) snips.push({ page, a: txt.slice(Math.max(0, a - 30), a), w: txt.slice(a, b), b: txt.slice(b, b + 40), q: txt.slice(a, b).replace(/\s+/g, ' ') }); }
+            for (const [a, b] of find(txt)) { count++; if (snips.length < 3) snips.push({ page, a: txt.slice(Math.max(0, a - 30), a), w: txt.slice(a, b), b: txt.slice(b, b + 40), q: txt.slice(a, b).replace(/\s+/g, ' '), nth: nthOn(txt, txt.slice(a, b), a) }); }
             continue;
           }
           const ff = findForm(txt), flat = ff.flat, map = ff.map;
           for (const key of ks.map((k) => keyFor(k, ff))) {
             const digitEnd = /\d$/.test(key);
-            let i = flat.indexOf(key);
-            while (i >= 0) {
+            let i = flat.indexOf(key), nth = 0;   // (nth: counted as the reader's own 찾기 does)
+            for (; i >= 0; nth++) {
               if (!(citations && /\d/.test(txt[map[i]-1] || '')) && !(digitEnd && /\d/.test(txt[map[i + key.length - 1] + 1] || ''))) {   // the next letter in the page itself (a space between two numbers is a boundary)
                 count++;
-                if (snips.length < 3) { const a = map[i], b = map[i + key.length - 1] + 1; snips.push({ page, a: txt.slice(Math.max(0, a - 30), a), w: txt.slice(a, b), b: txt.slice(b, b + 40) }); }
-                if (passages && passages.length < 40) passages.push(citedPassage(txt,page,map[i],map[i + key.length - 1] + 1));
+                if (snips.length < 3) { const a = map[i], b = map[i + key.length - 1] + 1; snips.push({ page, a: txt.slice(Math.max(0, a - 30), a), w: txt.slice(a, b), b: txt.slice(b, b + 40), nth }); }
+                if (passages && passages.length < 40) passages.push({ ...citedPassage(txt,page,map[i],map[i + key.length - 1] + 1), nth });
               }
               i = flat.indexOf(key, i + key.length);
             }

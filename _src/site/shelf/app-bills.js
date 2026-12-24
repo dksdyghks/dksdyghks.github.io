@@ -229,7 +229,7 @@ function citedPanel(sec,results,term) {
       source.onclick = () => {
         const {r,s} = pair.current(side);
         if (!fileById(r.f.id)) return toast('책장에서 이 논문을 찾을 수 없습니다.');
-        leaveSheet(); openFile(r.f.id,{page:s.page,query:term});
+        leaveSheet(); openFile(r.f.id,{page:s.page,query:term,nth:s.nth});
       };
       grid.append(pane);
       return {refresh,choose};
@@ -239,7 +239,7 @@ function citedPanel(sec,results,term) {
       const [a,b] = [pair.current(0),pair.current(1)];
       if (![a,b].every(x => fileById(x.r.f.id))) return toast('책장에서 논문을 찾을 수 없습니다.');
       leaveSheet();
-      const rd = await openFile(a.r.f.id,{page:a.s.page,query:term});
+      const rd = await openFile(a.r.f.id,{page:a.s.page,query:term,nth:a.s.nth});
       if (rd && S.reader === rd && !rd.dead) compareFile(b.r.f.id,b.s.page);
     };
   };
@@ -266,7 +266,7 @@ function appendShelfCites(box, term, label, what = '이 결정을', onDone = nul
     if (done === all && results.length > 1) citedPanel(sec,results,term);
     if (done === all && onDone) { const f = onDone; onDone = null; f(results); }
   },null,true);
-  box.addEventListener('click', (e) => { const o = e.target.closest('.cs-cites [data-open]'); if (o) { leaveSheet(); openFile(o.dataset.open, { page: Number(o.dataset.page), query: o.dataset.q }); } });
+  box.addEventListener('click', (e) => { const o = e.target.closest('.cs-cites [data-open]'); if (o) { leaveSheet(); openFile(o.dataset.open, { page: Number(o.dataset.page), query: o.dataset.q, nth: Number(o.dataset.nth) }); } });
   return sec;
 }
 /* 평석 찾기: at the foot of a decision's or a judgment's sheet, the papers written on the case — the shelf's own first, then

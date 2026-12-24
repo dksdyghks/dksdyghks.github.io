@@ -101,6 +101,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     env.el = (tag, cls) => { const e = element(cls); if (/reader-host/.test(cls)) { e.classList = marks(...cls.split(' ')); hosts.push(e); e.remove = () => { const i = hosts.indexOf(e); if (i >= 0) hosts.splice(i, 1); }; } return e; };
     env.location = { get hash() { return past[n].r ? '#r=' + past[n].r : ''; }, href: '', pathname: '/', search: '' };
     env.history = { get state() { return past[n]; }, pushState(st) { past.splice(++n, 9, st); }, replaceState(st) { past[n] = st; }, go(k) { n += k; ui.onPop({ state: past[n] }); }, back() { this.go(-1); } };
+    let list = null; const $was = env.$; env.$ = (q, root) => (q === '.content' && !root ? list : $was(q, root));
     ui = await loadPart(here, ['app-ui.js', 'app-reading.js', 'app-shelf.js'], env, { expose: ['closeAllTabs'], replace: { toast: noop } });
     const still = async () => { for (let i = 0; i < 40; i++) await new Promise((ok) => setImmediate(ok)); }, back = async () => { env.history.back(); await still(); return env.S.readerId; }, open = async (id, at) => { await ui.openFile(id, at); assert.equal(env.S.readerId, id); };
     await open('a'); await open('b', { tab: true }); assert.equal(await back(), 'a'); assert.equal(await back(), null); assert.equal(n, 0);
@@ -121,6 +122,11 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     await open('a'); env.S.reader.found = { q: '위임입법', i: 4 }; await open('b', { tab: true }); await back(); assert.deepEqual(env.S.reader.o.at.find, { q: '위임입법', i: 4 });
     await open('b', { tab: true }); await back(); assert.ok(!env.S.reader.o.at.find);
     assert.equal(await back(), null);
+    // (the same paper asked for twice in a row, at another line of it: one place; the line its list was at is kept with the list's place,
+    // so that Back goes there after the page was read again too)
+    list = Object.assign(element('content'), { scrollTop: 640, getAttribute: () => null, querySelector: () => null });
+    await open('a'); assert.equal(past[0].scroll, 640, 'where the list stood'); await open('a', { page: 3 }); await open('a', { page: 5 }); assert.deepEqual([n, env.S.reader.o.at.page], [1, 5]);
+    await open('b', { page: 2 }); await open('b', { page: 4 }); assert.equal(n, 2); assert.equal(await back(), 'a'); assert.equal(await back(), null); assert.deepEqual([n, past[0].scroll], [0, 640]);
   });
 
   test(dir + ' the left menu and picking end with the back', async () => {

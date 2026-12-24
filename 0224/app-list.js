@@ -102,7 +102,7 @@ function onContentClick(e) {
     if (b && b.width && e.clientX >= b.left - 8 && e.clientX <= b.right + 8 && e.clientY >= b.top - 12 && e.clientY <= b.bottom + 12) { checkSheet(c.dataset.chk); return; }
   }
   const fm = t.closest('[data-fmenu]'); if (fm) { lit(fm, folderMenu(fm.dataset.fmenu, fm.getBoundingClientRect())); return; }
-  const sn = t.closest('[data-open]'); if (sn) { openFile(sn.dataset.open, sn.dataset.mark ? { page: Number(sn.dataset.page), mark: sn.dataset.mark } : sn.dataset.page != null ? { page: Number(sn.dataset.page), query: sn.dataset.q } : {}); return; }
+  const sn = t.closest('[data-open]'); if (sn) { openFile(sn.dataset.open, sn.dataset.mark ? { page: Number(sn.dataset.page), mark: sn.dataset.mark } : sn.dataset.page != null ? { page: Number(sn.dataset.page), query: sn.dataset.q, nth: Number(sn.dataset.nth) } : {}); return; }
   const row = t.closest('.row');
   if (!row) return;
   if (S.select) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); return; }

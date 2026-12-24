@@ -23,7 +23,7 @@ import { ocrData, scanOf } from './app-ocr.js';
 import { infoOf, citeLine, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
 import { stepOver, paintSteps } from './app-steps.js';
-import { isDoc, nav, navNow, navHash, stepBack, toShelf, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
+import { isDoc, nav, navNow, navHash, noteScroll, stepBack, toShelf, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 async function getBytes(f, onProgress) {
   const b = await store.get('files', f.id);
@@ -433,7 +433,9 @@ async function openFile(id, at = {}) {
   if (at.tab && tab.page != null) at = { ...at, page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom, resume: true };
   // (from a sheet that can be opened again from the history — a decision, a judgment: after it; another sheet: in its place)
   leaveBeside();
-  const hs = history.state, own = at.replace || (hs && hs.sheet && !hs.rec), depth = (hs?.depth || 0) + (own ? 0 : 1);
+  // (the place is this paper's already — asked for twice in a row, or at another line of it: no second one)
+  if (!old && !at.replace) noteScroll();   // (the screen it is opened from: Back goes to its line, the page read again meanwhile or not)
+  const hs = history.state, again = hs?.r === id, own = at.replace || again || (hs && hs.sheet && !hs.rec), depth = (hs?.depth || 0) + (own ? 0 : 1);
   const over = hs?.r ? (hs.over || 0) + (own ? 0 : 1) : 0, place = (r) => ({ r, depth, ...(over ? { over } : {}) });   // (over: the papers under this one, toShelf)
   if (old && !own && hs?.r) history.replaceState({ ...hs, find: old.reader.findState() }, '');   // (what was looked for in the paper read: there again when it comes back)
   stepOver(own);
@@ -497,7 +499,7 @@ async function openFile(id, at = {}) {
         toast(!kept ? '인쇄 쪽수를 저장하지 못했습니다' : po == null ? '인쇄 쪽수를 자동으로 바꿨습니다' : '인쇄 쪽수를 저장했습니다');
         return kept;
       },
-      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, mark: at.mark, memoRect:at.memoRect, find: at.find } : (s && !s.done ? { page: s.page, y: s.y } : {}),
+      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, nth: at.nth, mark: at.mark, memoRect:at.memoRect, find: at.find } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
       id, tabs: tabInfo(), scan: () => scanOf(id),
       onTab: (t) => switchTab(t),
@@ -556,7 +558,7 @@ async function openFile(id, at = {}) {
     if (host._reader) { try { host._reader.destroy(); } catch (x) { /* gone */ } }
     doc?.destroy(); host.remove();
     if (old && S.reader === old.reader) {   // (a switch that failed: the paper on screen stays the one read)
-      if (at.replace) history.replaceState(place(old.id), '', '#r=' + old.id); else stepBack(() => {});
+      if (at.replace || old.id === id) history.replaceState(place(old.id), '', '#r=' + old.id); else stepBack(() => {});
     } else {
       S.reader = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at);
     }

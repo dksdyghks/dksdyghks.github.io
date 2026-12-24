@@ -207,12 +207,15 @@ export class ReaderSelect {
       const r = sp.getBoundingClientRect(); if (!r.width) continue;
       (r.height / H < ref ? small : big).push([sp, r]);
     }
+    // (at the very foot, with no text under it: told by how its lines are set)
+    const quotes = p.items && this.A?.footQuotes?.(p.items, this.stats || undefined) || [];
+    const quoted = (r) => { const x = ((r.left + r.right) / 2 - box.left) / box.width, y = ((r.top + r.bottom) / 2 - box.top) / H; return quotes.some((q) => x > q[0] && x < q[2] && y > q[1] && y < q[3]); };
     const strips = (r) => { const k = (x) => Math.floor((x - box.left) / box.width * 100), a = k(r.left); return Array.from({ length: Math.max(1, k(r.right) - a) }, (_, i) => a + i); };
     for (const [sp, r] of big) if (r.bottom < box.top + H * 0.9 && /\p{L}/u.test(sp.textContent)) for (const i of strips(r)) low[i] = Math.max(low[i] || 0, r.top - box.top);
     for (const [sp, r] of small) {
       const cy = (r.top + r.bottom) / 2;
       if (big.some(([, o]) => o.top < cy && o.bottom > cy)) { if (/^\s*[([]?[\d⁰¹²³⁴-⁹]{1,3}[)\]⁾]?\s*$/.test(sp.textContent)) out.refs.add(sp); }
-      else if (r.top < box.top + H * 0.11 || !strips(r).some((i) => low[i] > r.top - box.top)) out.notes.add(sp);
+      else if (r.top < box.top + H * 0.11 || (!strips(r).some((i) => low[i] > r.top - box.top) && !quoted(r))) out.notes.add(sp);
     }
     return (p.notes = out);
   }

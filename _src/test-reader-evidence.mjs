@@ -204,7 +204,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     reset(); const hooks = [], put = [], { document } = browserDefaults(); document.body.appendChild = () => {};
     class Reader { constructor(host, o) { this.o = o; } async start() {} focusPages() {} }
     const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
-      S: { ...S, cached: new Set(), prefs: {} }, shared: {}, document, naming, papers, biblio, kci, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, toast: (t) => put.push(t),
+      S: { ...S, cached: new Set(), prefs: {} }, shared: {}, document, naming, papers, biblio, kci, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, noteScroll() {}, toast: (t) => put.push(t),
       el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3 }) },
       stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), hasDrafts: () => true, labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
     });
@@ -217,7 +217,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     reset(); const said = [], S2 = { ...S, cached: new Set(), prefs: {} }, { document } = browserDefaults(); document.body.appendChild = () => {};
     let ended = 0; class Reader { async start() { throw new Error('a page that cannot be read'); } destroy() {} }
     const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
-      S: S2, shared: {}, document, naming, papers, biblio, kci, Reader, api: { serverDown: () => false }, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, toast: (t) => said.push(t), shownName: (f) => f.name,
+      S: S2, shared: {}, document, naming, papers, biblio, kci, Reader, api: { serverDown: () => false }, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, noteScroll() {}, toast: (t) => said.push(t), shownName: (f) => f.name,
       el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {}, replaceState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3, destroy() { ended++; } }) }, setTimeout: () => 0,
     });
     await openFile('a'); assert.deepEqual([said, ended, S2.reader], [['파일을 열지 못했습니다'], 1, null]);

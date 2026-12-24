@@ -183,7 +183,7 @@ function watchSeen(a, c) {   // opened (or just watched): what there is now is w
   const w = watchOf(a); if (!w) return;
   const now = watchNow(c, w);
   if (JSON.stringify(now) === JSON.stringify(w.now) && JSON.stringify(now) === JSON.stringify(w.seen) && watchV(c, w) === w.v) return;
-  watchSave({ ...w, now, seen: { ...now }, v: watchV(c, w), chk: Date.now() });
+  watchSave({ ...w, now, seen: { ...now }, v: watchV(c, w), chk: Math.max(Date.now(), (w.chk || 0) + 1) });   // (after what it was counted from, though another device's clock be ahead)
   paintWatch();
 }
 const watchBtn = (b, on) => { if (!b) return; b.setAttribute('aria-pressed', on ? 'true' : 'false'); b.classList.toggle('on', on); b.innerHTML = `${on ? I.eye : I.bell}<span>${on ? '지켜보는 중' : '지켜보기'}</span>`; };

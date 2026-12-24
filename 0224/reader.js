@@ -392,7 +392,7 @@ export class Reader {
     // should not trigger a PDF.js request for every page at opening.
     this.sizeAll(this.N > AHEAD_ALL ? this.widthSample() : this.N);
     if (!matchMedia('(pointer: coarse)').matches) this.scroller.focus({ preventScroll: true });
-    if (to.query) { this.action('search'); this.$('.rd-find input').value = to.query; this.find(to.query, to.page); }
+    if (to.query) { this.action('search'); this.$('.rd-find input').value = to.query; this.find(to.query, to.page, false, to.nth); }
     if (to.mark) { const mk = this.allMarks.find((m) => m.id === to.mark && !m.del && m.rects); if (mk) { this.scrollToPage(mk.p, mk.rects[0][1], false, mk.rects[0]); this.flash(mk.id); } }
     // (a memo's place, from 메모: the highlight it was written on, if one is there, shown as a mark's is)
     else if (Array.isArray(to.memoRect)) {
@@ -1622,6 +1622,7 @@ export class Reader {
   setOcr(pages, index) {
     if (this.dead) return;
     this.ocr = pages || null;
+    for (const p of this.pages) p.footData = null;
     if (index) { this.texts = null; this.setIndex(index); }
     for (const p of this.pages) {
       if (!p.tl || !this.ocr || !this.ocr[p.n]) continue;

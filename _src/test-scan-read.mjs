@@ -29,10 +29,10 @@ for (const [n, dir] of ['site/shelf/', '../1502/', '../0608/'].entries()) {
   const here = new URL(dir, import.meta.url);
   const own = path.join(root, String(n)), tess = path.join(own, 'vendor/tesseract-7.0.0'); mkdirSync(tess, { recursive: true });
   copyFileSync(fileURLToPath(new URL('ocr.js', here)), path.join(own, 'ocr.js'));
-  writeFileSync(path.join(tess, 'tesseract.esm.min.js'), 'export default { createWorker: (lang) => globalThis.__engine(lang) };');
+  writeFileSync(path.join(tess, 'tesseract.esm.min.js'), 'export default { createWorker: (lang, n, o) => globalThis.__engine(lang, o) };');
   const engine = (pages) => {
     const log = [];
-    globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect: noop }) }) };
+    globalThis.document = { createElement: () => ({ getContext: () => ({ fillRect: noop, getImageData: () => ({ data: [] }) }) }) };
     globalThis.__engine = async (lang) => { let now = lang; log.push('open ' + lang); return { reinitialize: async (l) => { now = l; }, terminate: async () => { log.push('close ' + lang); }, recognize: async () => { log.push(now); return { data: { blocks: [{ paragraphs: [{ lines: pages[now].map((x, i) => line(x, 100 + 30 * i)) }] }] } }; } }; };
     return log;
   };
@@ -54,6 +54,26 @@ for (const [n, dir] of ['site/shelf/', '../1502/', '../0608/'].entries()) {
     const plain = engine({ kor: [row('기본권의본질적내용은침해할수없다', 96)] });
     const h = await ocr.readPage(page, 'kor', { look: true });
     assert.deepEqual([h.lang, h.tried, plain], ['kor', false, ['open kor', 'kor']]);
+    await ocr.stop(); delete globalThis.document;
+  });
+
+  test(dir + ' the raised numbers are read apart: should that fail, the next page is read all the same; a word not believed in says so', async () => {
+    const ocr = await import(pathToFileURL(path.join(own, 'ocr.js')).href), W = 600, H = 800, log = []; let fails = true;
+    // one line of eight letters, 26 tall, a small ink raised after the last one
+    const px = new Uint8ClampedArray(W * H * 4).fill(240), box = (x0, y0, x1, y1) => { for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) px[(y * W + x) * 4] = 40; };
+    const symbols = Array.from({ length: 8 }, (_, i) => { const x = 20 + i * 40; box(x, 119, x + 24, 145); return { text: '다', bbox: { x0: x, y0: 119, x1: x + 24, y1: 145 } }; }); box(328, 118, 334, 131);
+    const words = [{ text: '다'.repeat(8), confidence: 95, bbox: { x0: 20, x1: 324 }, symbols }, { text: '8800따', confidence: 0, bbox: { x0: 400, x1: 470 }, symbols: [] }, { text: '」]', confidence: 0, bbox: { x0: 480, x1: 490 }, symbols: [] }];
+    const L = () => ({ text: words.map((w) => w.text).join(' '), words, bbox: { x0: 20, y0: 117, x1: 324, y1: 145 }, baseline: { x0: 20, y0: 145, x1: 324, y1: 145 } });
+    const ctx = { fillRect: noop, drawImage: noop, getImageData: () => ({ data: px }) };
+    globalThis.document = { createElement: () => ({ getContext: () => ctx }) };
+    globalThis.__engine = async (lang, { errorHandler }) => { log.push('open'); return { terminate: async () => { log.push('close'); }, recognize: async (c, o) => {
+      if (o.tessedit_char_whitelist && fails) { errorHandler('too large'); throw new Error('too large'); }
+      log.push(o.tessedit_char_whitelist ? 'numbers' : 'page');
+      return { data: { blocks: [{ paragraphs: [{ lines: o.tessedit_char_whitelist ? [{ words: [{ symbols: [{ text: '7', bbox: { x0: 60, x1: 80 } }] }] }] : [L()] }] }] } }; } }; };
+    const one = await ocr.readPage(page, 'kor'); assert.equal(one.lines.length, 1); assert.equal(one.lines[0][5], undefined);
+    assert.deepEqual(one.lines[0][4].map((w) => w.slice(2)), [['다'.repeat(8)], ['8800따', 0], ['」]']]);
+    fails = false; const two = await ocr.readPage(page, 'kor'); assert.equal(two.lines[0][5][0][4], '7');
+    assert.deepEqual(log, ['open', 'page', 'close', 'open', 'page', 'numbers']);
     await ocr.stop(); delete globalThis.document;
   });
 

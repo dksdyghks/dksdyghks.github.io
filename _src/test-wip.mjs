@@ -83,6 +83,17 @@ for (const dir of ['site/shelf', '../1502']) {
     const { at } = server.ui.watch; for (const d of [a, b]) { await d.uiPull(); await new Promise(setImmediate); } assert.equal(server.ui.watch.at, at);
     for (let n = 101; n < 140; n++) { await a.watchToggle(of(n)); if (n % 2) await a.watchToggle(of(n)); } assert.deepEqual([names(a).length, names(a).includes(1), names(a).includes(138), names(a).includes(139)], [22, true, true, false]);   // (those let go take no one's place)
   });
+  test(dir + ' two devices: what is seen last on one is seen on both, in the same moment or by a clock that is behind', async () => {
+    const real = Date.now, t0 = real(), one = { law: '가상법', art: 1 };
+    try {
+      for (const behind of [0, 3000]) {
+        const { a, b } = await pair(); Date.now = () => t0;
+        await a.watchToggle(one); await a.uiPush(); Date.now = () => t0 - behind; await b.uiPull();
+        b.watchSeen(one, { hj: 9, ct: 9, bl: null }); await b.uiPush(); await a.uiPull();
+        assert.deepEqual([a, b].map((d) => d.watchList()[0].seen.hj), [9, 9], behind + ' ms behind');
+      }
+    } finally { Date.now = real; }
+  });
   // the first screen's list, on one device or two: on: what is new on each article (by its number), reached: every source answered
   async function newOnes(watch, server = {}) {
     const day = (n) => new Date(Date.now() - n * 864e5 + 9 * 3600e3).toISOString().slice(0, 10), kv = { uiPrefs: { v: { watch }, at: {}, q: {} } }, w = { on: { 1: [], 2: [] }, reached: true, slow: null, touch: [], kv, boxes: [] };

@@ -8,7 +8,8 @@
 // All returned coordinates use the same space (points at scale 1, from the top-left of the page as displayed).
 //
 // Exports
-//   docStats(pages)              -> { bodySize, bodyFont, lineGap, marginTop, marginBottom }   (samples ≤14 pages)
+//   docStats(pages)              -> { bodySize, bodyFont, lineGap, marginTop, marginBottom, folio, gutter }   (samples ≤14 pages; folio: the pages' own
+//                                   numbers, gutter: where the columns part, each null where not known)
 //   textColumn(pages, stats?)    -> { W, H, odd: { l, r }, even: { l, r }, body, t?, b? } | null   the text column's edges (pages of size W×H),
 //                                   the body text's size and the text's top and bottom (t, b)
 //   textBounds(page, stats?)     -> { t, b } | null   one page's text, top to bottom (running head and foot left out)
@@ -17,6 +18,11 @@
 //                                   ctx = { prevLastNo } (the previous page's last note number) helps accept a note
 //                                   continued from the previous page; without it, only an indented continuation counts.
 //                                   ctx.inWord (lineBreaks): a note's word broken at a line's end is put together again.
+//   footQuotes(page, stats)      -> [[x0, y0, x1, y1]] in parts of the page: passages quoted in small print at a column's foot, no notes
+//   noteRest(page, stats, run, c, ctx?) -> { text, end } | null   the rest of a note (run: footnotes' last note of a column) in
+//                                   the page's column c; end: that breaks off too
+//   scanFootnotes(lines, inWord?) -> { notes, refs, rest }   the same of a scan's page (ocr.js's lines), in parts of the page; rest:
+//                                   { text, next } what stands over the first note, numbered next, of a note of the page before
 //   pageLabels(pages)            -> { offset, confident, scheme }   printed page = page.n + 1 + offset
 //   outline(pages, stats?)       -> [{ title, level: 1..3, page, y }]
 //   pageText(page, stats?)       -> body paragraphs (markers removed, running head/foot dropped), then "\n\n" and the notes
@@ -72,8 +78,9 @@ function dominantSize(items) {
 // A gutter between two columns: a vertical band in the middle of the page that body lines never cross.
 // (what stands in the top and bottom margin, a page number or a running head set in the middle, says nothing of it)
 // share: how much of the text may stand in it all the same. -> { mid, a, b } (its middle and its edges)
-function findGutter(items, W, body, H, share = 0.02) {
-  const bodyItems = items.filter((it) => it.h > body * 0.8 && it.h < body * 1.25);
+// least: the size of the smallest print looked at, in parts of the text's
+function findGutter(items, W, body, H, share = 0.02, least = 0.8) {
+  const bodyItems = items.filter((it) => it.h > body * least && it.h < body * 1.25);
   if (bodyItems.length < 24) return null;
   if (bodyItems.length < 40) {
     // Compact two-column papers may contain one PDF run per line. Only
@@ -102,9 +109,9 @@ function findGutter(items, W, body, H, share = 0.02) {
   if (run && (!best || run > best.run)) best = { run, start };
   if (!best || best.run * step < body * 1.2) return null;
   const mid = (best.start + best.run / 2) * step;
-  // both sides must be substantial columns
+  // both sides must be substantial columns (a side short of text may be full of notes: then the notes show the gutter too)
   const left = bodyItems.filter((it) => it.x + it.w <= mid).length, right = bodyItems.filter((it) => it.x >= mid).length;
-  if (left < bodyItems.length * 0.25 || right < bodyItems.length * 0.25) return null;
+  if (left < bodyItems.length * 0.25 || right < bodyItems.length * 0.25) return least === 0.8 && share < 0.1 ? findGutter(items, W, body, H, share, 0.45) : null;
   return { mid, a: best.start * step, b: (best.start + best.run) * step };
 }
 // The lines that run across both columns (a heading set in the middle, a passage or a table over the whole page), as a test
@@ -135,6 +142,18 @@ function hiddenGutter(items, W, body, H) {
   return lines.every((side) => [...side.values()].filter((n) => n >= 10).length >= 8) ? g : null;
 }
 
+// The page that has too little on one side to tell (the paper's last, mostly): where the paper's other pages have it, when
+// nothing here stands across it. (gutters: that of the even pages and of the odd ones, docStats)
+function paperGutter(items, page, gutters, body) {
+  const g = num(page.n) && gutters?.[page.n % 2];
+  return g && items.some((it) => it.x > g.mid && it.h < body * 1.25) && !items.some((it) => it.x < g.mid - body * 0.3 && it.x + it.w > g.mid + body * 0.3 && it.y > page.H * 0.12 && it.y < page.H * 0.88) ? g : null;
+}
+function guttersOf(found) {   // [{ n, g }], g: null for a page read straight across
+  if (found.filter((x) => x.g).length < Math.max(3, found.length * 0.6)) return null;
+  const at = [0, 1].map((odd) => { const gs = found.filter((x) => x.g && x.n % 2 === odd).map((x) => x.g).sort((p, q) => p.mid - q.mid), m = gs[gs.length >> 1]; return m && gs.filter((g) => Math.abs(g.mid - m.mid) < 6).length >= gs.length * 0.7 ? m : null; });
+  return [at[0] || at[1], at[1] || at[0]];
+}
+
 // Lines of one column: items on the same baseline, plus raised small items (superscript markers) attached to the line.
 function buildLines(items) {
   const sorted = items.slice().sort((a, b) => b.h - a.h || a.y - b.y || a.x - b.x);
@@ -161,7 +180,7 @@ function buildLines(items) {
       const same = Math.abs(L.base - it.y) <= 0.22 * Math.min(L.h, it.h) + 0.3 && it.h >= 0.7 * L.h && it.h <= 1.45 * L.h;
       if (same) { target = L; raised = false; break; }
       const sup = it.h < 0.86 * L.h && it.y <= L.base + 0.06 * L.h && it.y >= L.base - 0.62 * L.h
-        && it.x >= L.x0 - 1.5 * L.h && it.x <= L.x1 + 1.5 * L.h;
+        && it.x + it.w >= L.x0 - 2.2 * L.h && it.x <= L.x1 + 1.5 * L.h;
       if (sup && !target) { target = L; raised = true; }
     }
     if (!target) { addLine({ base: it.y, h: it.h, items: [it], sups: [], x0: it.x, x1: it.x + it.w }); continue; }
@@ -204,10 +223,10 @@ function supTokens(L) {
 
 // The page as columns of lines, with the running head/foot and the footnote block marked.
 function layout(page, stats) {
-  const items = usable(page.items);
+  const items = offFolio(usable(page.items), page, stats && stats.folio);
   const W = page.W || 600, H = page.H || 800;
   const body = (stats && stats.bodySize) || dominantSize(items) || 10;
-  const gutter = findGutter(items, W, body, H) || hiddenGutter(items, W, body, H);
+  const gutter = findGutter(items, W, body, H) || hiddenGutter(items, W, body, H) || paperGutter(items, page, stats && stats.gutter, body);
   const across = gutter && acrossLines(items, gutter, body), groups = gutter ? [[], [], []] : [items];
   if (gutter) for (const it of items) groups[across(it) ? 2 : it.x + it.w / 2 < gutter.mid ? 0 : 1].push(it);
   const [left, right, wide = []] = groups.map((g) => buildLines(g));
@@ -223,7 +242,7 @@ function layout(page, stats) {
   }
   const all = [].concat(...cols);
   // running head and foot: the first/last lines of the page, near the edge and set off from the text
-  const { head, foot } = headFoot(all, H, body, (stats && stats.lineGap) || body * 1.6);
+  const { head, foot } = headFoot(all, H, body, (stats && stats.lineGap) || body * 1.6, stats && stats.folio && num(page.n) ? page.n + stats.folio.off : null);
   for (const L of all) { L.head = head.has(L); L.foot = foot.has(L); }
   return { cols, flow, wide, all, body, gutter, W, H };
 }
@@ -232,30 +251,71 @@ export const twoColumns = (page, stats) => { try { return !!layout(page, stats).
 
 function isPageNo(t) { return /^[-–—\s]*\d{1,4}[-–—\s]*$/.test(t) || /^(p\.?|page)\s*\d{1,4}$/i.test(t.trim()); }
 
+// The page's number printed on the line of the notes: known by its place, the same on the paper's pages, with the number
+// that goes up with them. → { off: number − page.n, y, x: [even, odd pages' middles] } | null
+function folioOf(pages) {
+  const all = new Map();
+  for (const p of pages) for (const it of usable(p.items)) {
+    if (!num(p.n) || it.y < p.H * 0.86 || !/^[-–—\s]*\d{1,4}[-–—\s]*$/.test(it.s)) continue;
+    const off = Number(it.s.replace(/\D/g, '')) - p.n; (all.get(off) || all.set(off, []).get(off)).push({ n: p.n, y: it.y, x: it.x + it.w / 2 });
+  }
+  const [off, at] = [...all].sort((a, b) => b[1].length - a[1].length)[0] || [];
+  if (!at) return null;
+  const y = median(at.map((a) => a.y)), x = [0, 1].map((odd) => median(at.filter((a) => a.n % 2 === odd).map((a) => a.x))), f = { off, y, x };
+  const same = new Set(at.filter((a) => atFolio(a, a.n, f)).map((a) => a.n)).size;
+  return same >= 4 && same >= pages.length * 0.6 ? f : null;
+}
+const atFolio = (a, n, f) => Math.abs(a.y - f.y) < 3 && Math.abs(a.x - f.x[n % 2]) < 3;
+// (only where it stands among other letters: on them, or apart from them. '제|101|조', its number set in a font of its own, is neither)
+function offFolio(items, page, f) {
+  if (!f) return items;
+  const no = items.find((it) => /^[-–—\s]*\d{1,4}[-–—\s]*$/.test(it.s) && Number(it.s.replace(/\D/g, '')) === page.n + f.off && atFolio({ x: it.x + it.w / 2, y: it.y }, page.n, f));
+  if (!no) return items;
+  const row = items.filter((it) => it !== no && Math.abs(it.y - no.y) < Math.max(it.h, no.h)), dash = new Set(row.filter((it) => /^[-–—\s]+$/.test(it.s) && it.x < no.x + no.w + no.h && it.x + it.w > no.x - no.h));
+  const rest = row.filter((it) => !dash.has(it) && it.s.trim()), over = (it) => Math.min(it.x + it.w, no.x + no.w) - Math.max(it.x, no.x);
+  return rest.length && (rest.some((it) => over(it) > no.h * 0.15) || rest.every((it) => over(it) < -0.3 * no.h)) ? items.filter((it) => it !== no && !dash.has(it)) : items;
+}
+
 // ---------------------------------------------------------------- docStats
 // Keep sampling identical whether the caller already holds the pages or streams them.
 export function statsIndices(n) {
   return Array.from({ length: Math.min(14, n) }, (_, i) => n <= 14 ? i : Math.floor((i + 0.5) * n / 14));
 }
+// A paper with more in its notes than in its text: the size most letters have is the notes'. The text's is then the larger
+// one that stands above them, on most pages, with a fifth of the page's letters at least.
+function overNotes(pages, size) {
+  const larger = new Map(); let told = 0;
+  for (const p of pages) {
+    const sizes = new Map(), items = usable(p.items).filter((it) => it.y > p.H * 0.1 && it.y < p.H * 0.92);
+    let all = 0;
+    for (const it of items) { const k = Math.round(it.h * 4) / 4, n = it.s.replace(/\s/g, '').length, v = sizes.get(k) || [0, 0]; all += n; sizes.set(k, [v[0] + n, v[1] + n * it.y]); }
+    const small = sizes.get(Math.round(size * 4) / 4);
+    if (all < 200 || !small) continue;
+    told++;
+    for (const [k, [n, y]] of sizes) if (k > size * 1.08 && k < size * 1.7 && n > all * 0.2 && y / n < small[1] / small[0] - p.H * 0.1) larger.set(k, (larger.get(k) || 0) + 1);
+  }
+  const best = [...larger].sort((a, b) => b[1] - a[1])[0];
+  return best && told > 2 && best[1] > told * 0.6 ? best[0] : size;
+}
 export function docStats(pages) {
   const ps = (pages || []).filter((p) => p && p.items);
   const pick = statsIndices(ps.length).map(i => ps[i]);
   const items = [].concat(...pick.map((p) => usable(p.items)));
-  const bodySize = dominantSize(items) || 10;
+  const bodySize = overNotes(pick, dominantSize(items)) || 10;
   const fontCount = new Map();
   for (const it of items) if (Math.abs(it.h - bodySize) < bodySize * 0.08) fontCount.set(it.f, (fontCount.get(it.f) || 0) + it.s.length);
   let bodyFont = '', fc = -1;
   for (const [f, c] of fontCount) if (c > fc) { fc = c; bodyFont = f; }
-  const gaps = [], tops = [], bots = [];
+  const gaps = [], tops = [], bots = [], found = [], folio = folioOf(pick);
   for (const p of pick) {
-    const lay = layout(p, { bodySize });
+    const lay = layout(p, { bodySize, folio }); found.push({ n: p.n, g: lay.gutter });
     for (const col of lay.cols) {
       const bl = col.filter((L) => !L.head && !L.foot && Math.abs(L.h - bodySize) < bodySize * 0.15);
       for (let i = 1; i < bl.length; i++) { const g = bl[i].base - bl[i - 1].base; if (g > bodySize * 0.9 && g < bodySize * 3) gaps.push(g); }
       if (bl.length) { tops.push(bl[0].top); bots.push(bl[bl.length - 1].base); }
     }
   }
-  return { bodySize, bodyFont, lineGap: median(gaps) || bodySize * 1.6, marginTop: median(tops), marginBottom: median(bots) };
+  return { bodySize, bodyFont, lineGap: median(gaps) || bodySize * 1.6, marginTop: median(tops), marginBottom: median(bots), folio, gutter: guttersOf(found) };
 }
 
 // ---------------------------------------------------------------- textColumn
@@ -377,12 +437,15 @@ function courtDateBreak(prev, line) {
   const found = date.exec(rest);
   return !!found && /^(?:(?:선고|자)\s*)?(?:\d{2}|\d{4})\s*(?:헌[가나다라마바사아자]|두|누|구합|구단|다|나|도|노|마|무|카합|가합|가단|수|수흐|재수|추|후|재두|재다|재도)\s*\d+/.test(rest.slice(found[0].length));
 }
+// (a paragraph cited over the line's end: '…, 18. Aufl., 2011,' '§ 31 Rn. 25.'; '§ 2. …' may be a note of its own)
+const SECTION = /^§§?\s*\d+(?![\d.])/;
 function noteStarts(block, body, lines) {
   let x = null;
   const markers = block.map(L => noteStart(L, body));
   return block.map((L, i) => {
     if (SYMBOL_START.test(L.text)) {
       if (x != null && L.x0 > x + 2 && /^(?:§§?|¶¶?)\s*\d/.test(L.text)) return null;
+      if (x != null && L.x0 > x - 2 && SECTION.test(L.text) && !/[.。]$/.test(block[i - 1].text)) return null;
       x = null;
       return { symbol: true, no: null };
     }
@@ -399,7 +462,7 @@ function noteStarts(block, body, lines) {
 }
 
 // The block of small-type lines at the bottom of a column, above the running foot.
-function noteBlock(col, body) {
+function noteBlock(col, body, all) {
   const lines = col.filter((L) => !L.head && !L.foot);
   const block = [];
   for (let i = lines.length - 1; i >= 0; i--) {
@@ -415,7 +478,31 @@ function noteBlock(col, body) {
   // there must be body text above the block, ending before it
   const above = lines.filter((L) => L.base < block[0].top);
   if (!above.some((L) => L.h > body * 0.92)) return null;
-  return block;
+  const quoted = all ? 0 : quoteOver(block, above, body);
+  return quoted === block.length ? null : block.slice(quoted);
+}
+// The same for the letters laid over the page: the places of such passages, [x0, y0, x1, y1] in parts of the page.
+export function footQuotes(page, stats) {
+  try {
+    const lay = layout(page, stats), { W, H, body } = lay;
+    return lay.cols.flatMap((col) => {
+      const whole = noteBlock(col, body, true), n = whole ? whole.length - (noteBlock(col, body)?.length || 0) : 0, q = whole ? whole.slice(0, n) : [];
+      return n ? [[Math.min(...q.map((L) => L.x0)) / W, q[0].top / H, Math.max(...q.map((L) => L.x1)) / W, q[n - 1].bot / H]] : [];
+    });
+  } catch (e) { return []; }
+}
+// How many lines of the block, from its top, are a passage quoted in small print and no notes: over the first note (or with
+// none there), all set in from both sides of the text, by as much. (Fewer than three lines may as well be the rest of a note.)
+function quoteOver(block, above, body) {
+  const starts = noteStarts(block, body, above), first = starts.findIndex(Boolean), own = first < 0 ? block : block.slice(0, first);
+  const text = above.filter((L) => Math.abs(L.h - body) < body * 0.08), side = (a) => a.sort((p, q) => p - q)[Math.floor(a.length / 4)];
+  const l = side(text.map((L) => L.x0)), r = -side(text.map((L) => -L.x1));   // (where most lines begin and end)
+  let n = own.length;   // (the rest of a note may stand between it and the first note: its lines are not set in at the right)
+  while (n > 2 && own.slice(0, n - 1).some((L) => r - L.x1 < body * 0.8)) n--;
+  if (n < 3) return 0;
+  const q = own.slice(0, n), full = q.slice(0, -1), inL = median(full.map((L) => L.x0)) - l, inR = r - median(full.map((L) => L.x1));
+  const even = full.every((L, i) => (!i || Math.abs(L.x0 - l - inL) < body * 0.3) && Math.abs(r - L.x1 - inR) < body * 0.6) && Math.abs(q[n - 1].x0 - l - inL) < body * 0.3;
+  return even && inL > body * 0.8 && inR > body * 0.8 && Math.abs(inL - inR) < body * 0.9 ? n : 0;
 }
 
 export function footnotes(page, stats, ctx) {
@@ -482,31 +569,91 @@ export function footnotes(page, stats, ctx) {
         if (starts[a].prefix) text = text.slice(starts[a].prefix);
         colNotes.push({ no: starts[a].no, text: text.trim(), x0: ls[0].x0, x1: ls[0].x1, y0: ls[0].top, y1: ls[ls.length - 1].bot });
       }
+      const last = colNotes[colNotes.length - 1];
+      last.run = noteLook(lay, col, block, last.no, block.slice(best[best.length - 1]), contX);
       // markers in the body of this column (of both, where the notes run across the page)
       const nos = new Set(colNotes.filter((n) => n.no != null).map((n) => n.no));
       const blockTop = block[0].top;
-      const colRefs = [];
+      const colRefs = [], small = [];
       for (const L of block.some((b) => lay.wide.includes(b)) ? lay.all : col) {
         if (L.head || L.foot || L.base >= blockTop) continue;
-        if (L.h < body * 0.9) continue;
         for (const t of supTokens(L)) {
           const no = raisedNumber(t.s);
           if (!nos.has(no)) continue;
-          colRefs.push({ no, x: t.x, y: t.y - t.h * 0.9, w: t.w, h: t.h * 1.15 });
+          (L.h < body * 0.9 ? small : colRefs).push({ no, x: t.x, y: t.y - t.h * 0.9, w: t.w, h: t.h * 1.15, base: L.base });
         }
       }
+      // (a passage quoted in small print has its note too: the number is taken where the text has it nowhere, between the one before and the one after)
+      const inText = colRefs.slice();
+      if (inText.length) for (const m of small) if (![...inText, ...small].some((o) => o !== m && (o.no === m.no || (o.no < m.no ? o.base > m.base : o.base < m.base)))) colRefs.push(m);
       // conservative: a column's notes count only if at least one of them is pointed to from its text
       if (!colRefs.length) continue;
       // each number pointed to at most once on the page
       const seen = new Set(), uniq = [];
       for (const r of colRefs) { if (seen.has(r.no)) { uniq.length = 0; break; } seen.add(r.no); uniq.push(r); }
+      uniq.sort((a, b) => a.base - b.base || a.x - b.x);
       if (!uniq.length) continue;
-      notes.push(...colNotes); refs.push(...uniq);
+      notes.push(...colNotes); refs.push(...uniq.map(({ base: _, ...r }) => r));
     }
     return { notes, refs };
   } catch (e) {
     return empty;
   }
+}
+
+// A note may run on at the foot of the next column. How its lines there must look, from the last note of a column: the same
+// small print, set in as its own lines are, line under line. (end: its last line is full, and nothing of the notes below it)
+function noteEdges(lay, col, block) {
+  const ls = (block.some((L) => lay.wide.includes(L)) ? lay.all : col).filter((L) => !L.head && !L.foot && L.h > lay.body * 0.92 && L.h < lay.body * 1.1);
+  const all = ls.length ? ls : block;
+  return { l: Math.min(...all.map((L) => L.x0)), r: Math.max(...all.map((L) => L.x1)) };
+}
+function noteLook(lay, col, block, no, own, contX) {
+  const { l, r } = noteEdges(lay, col, block), L = own[own.length - 1], steps = block.slice(1).map((x, i) => x.base - block[i].base);
+  const wrapped = own.slice(0, -1).map((x) => x.x1);   // (lines set even on the left only: as long as the shortest that goes on)
+  return { col: lay.cols.indexOf(col), no, h: median(own.map((x) => x.h)), f: L.font, step: steps.length ? median(steps) : 0,
+    dx: own.length > 1 ? L.x0 - l : contX.length ? median(contX) - l : null, end: L === block[block.length - 1] && L.x1 > Math.min(r - L.h * 1.7, ...wrapped) };
+}
+// Those lines on a page, in its column c: before the note numbered next, or, with no note of their own there, at the column's
+// foot. Of a note that ends as a whole one does (run.ended) only right over the next one, at the lines' own distance.
+const NOT_REST = /^(?:[*※†‡·•○●■□▶]|(?:출처|자료|주|비고|근거|참고|sources?|notes?)\s*\d*\s*[:：)]|[<〈《\[【(]?\s*(?:표|그림|table|figure|fig\.)\s*[\dⅠ-Ⅹ<〉>-])/i;
+export function noteRest(page, stats, run, c, ctx) {
+  if (!run.end) return null;
+  try {
+    const lay = layout(page, stats), col = lay.cols[c];
+    if (!col) return null;
+    const found = restLines(lay, col, run, ctx);
+    if (found) return found;
+    // (one line alone right above the page number was taken for a running foot; a foot does not end as a sentence does)
+    const low = col.filter((L) => L.foot && !isPageNo(L.text) && /(?:[.。]|[면쪽])$/.test(L.text));
+    if (!low.length) return null;
+    for (const L of low) L.foot = false;
+    return restLines(lay, col, run, ctx);
+  } catch (e) { return null; }
+}
+function restLines(lay, col, run, ctx) {
+  const block = noteBlock(col, lay.body);
+  if (!block) return null;
+  const starts = noteStarts(block, lay.body, col), one = starts.findIndex((x) => x && x.no === run.no + 1);
+  // (a date broken over two lines, '2008. 12. / 23. 선고', or '146, 335 / (339)': written another way than the next note's number: no note of its own)
+  if (one > 0) for (let i = 0; i < one; i++) if (starts[i]?.no != null && starts[i].kind !== starts[one].kind) starts[i] = null;
+  const first = starts.findIndex((x) => x && !x.symbol);
+  if (first >= 0 && starts[first].no !== run.no + 1) return null;
+  const { l, r } = noteEdges(lay, col, block), full = (L) => L.x1 > r - L.h * 1.7, out = [], next = first < 0 ? null : block[first];
+  if (run.ended && (!next || next.base - block[first - 1]?.base > (run.step || run.h * 1.4) * 1.2)) return null;
+  for (let i = (first < 0 ? block.length : first) - 1; i >= 0; i--) {
+    const L = block[i], dx = L.x0 - l, below = out[0];
+    if ((starts[i] && !SECTION.test(L.text)) || Math.abs(L.h - run.h) > run.h * 0.03 + 0.05) break;
+    if (run.dx != null ? Math.abs(dx - run.dx) > 1.6 : dx < -1.6 || dx > run.h * 2.6 || (below && Math.abs(L.x0 - below.x0) > 1.6)) break;
+    if (below && ((run.step && below.base - L.base > run.step * 1.2) || !full(L))) break;
+    out.unshift(L);
+  }
+  if (!out.length || NOT_REST.test(out[0].text)) return null;
+  // (what stands right above it, in the same print or not: the passage or the table it would be a part of)
+  const lines = col.filter((L) => !L.head && !L.foot), above = lines[lines.indexOf(out[0]) - 1];
+  if (above && out[0].base - above.base < (run.step || run.h * 1.4) * 1.15) return null;
+  const last = out[out.length - 1];
+  return { text: joinLines(out, null, ctx?.inWord), end: first < 0 && last === block[block.length - 1] && full(last) };
 }
 
 // ---------------------------------------------------------------- printed page numbers
@@ -1083,7 +1230,7 @@ export function pageTextParts(page, stats) {
   }
 }
 
-function headFoot(all, H, body, lead) {
+function headFoot(all, H, body, lead, pageNo = null) {
   const byBase = all.slice().sort((a, b) => a.base - b.base);
   const head = new Set(), foot = new Set();
   for (let i = 0; i < Math.min(2, byBase.length); i++) {
@@ -1098,7 +1245,10 @@ function headFoot(all, H, body, lead) {
     const L = byBase[i], prev = byBase[i - 1];
     if (head.has(L)) break;
     if (L.base <= H * 0.86 || L.text.length >= 90) break;
-    if (!isPageNo(L.text) && ((prev && L.top - prev.bot <= lead * 0.9) ||
+    // (a number alone, right under small print set as it is: the last figures of a note, broken over the line's end — where the
+    // page's own number is known, or stands under it. Else it is taken for the page's: a figure too many would be a false citation)
+    const own = (pageNo != null || [...foot].some((x) => isPageNo(x.text))) && L.h < body * 0.92 && /^\d{1,4}$/.test(L.text) && Number(L.text) !== pageNo && byBase.slice(0, i).some((p) => p.base < L.base && L.base - p.base < L.h * 2 && Math.abs(L.h - p.h) < L.h * 0.03 && Math.abs(L.x0 - p.x0) < L.h * 2.6 && p.text.length > 9);
+    if ((own || !isPageNo(L.text)) && (own || (prev && L.top - prev.bot <= lead * 0.9) ||
         L.h > body * 1.05 || referencedNote(L, byBase, body, head))) break;
     foot.add(L);
   }
@@ -1191,4 +1341,64 @@ export function cleanCopy(str) {
     return t.replace(/ {2,}/g, ' ').trim();
   });
   return out.filter(Boolean).join('\n');
+}
+
+/* ---------- the notes of a scan ----------
+   lines: as ocr.js gives them, [x0, y0, x1, y1, words, raised?] in parts of the page; raised: the small raised pieces found in the
+   line's picture, [x0, y0, x1, y1, what was read there]. The numbers at the foot are read well, the raised ones hardly ever: so
+   one left unread is told by the two beside it, and only where it can be no other. */
+const SCAN_NO = /^[「『(“"'‘]?\s*(\d{1,3}) ?[).\]] ?(?=\S)/;
+export function scanFootnotes(lines, inWord) {
+  const none = { notes: [], refs: [], rest: null }, all = (lines || []).map((l) => ({ x0: l[0], y0: l[1], x1: l[2], y1: l[3], t: l[4].map((w) => w[2]).join(' ').trim(), words: l[4], bad: l[4].some((w) => w.length > 3), up: (l[5] || []).find((m) => m[0] < l[0] + 0.03 && /^\d+\)?$/.test(m[4]))?.[4].replace(')', '') })).filter((l) => l.t);
+  if (all.length < 6) return none;
+  const mid = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
+  // (two columns: the engine reads across them often enough, and its lines are then no lines)
+  const halves = (a) => a.filter((l) => l.x1 - l.x0 > 0.2 && (l.x1 < 0.56 || l.x0 > 0.44)).length, gap = (l) => l.words.some((w, i) => i && w[0] - l.words[i - 1][1] > 0.018 && w[0] > 0.42 && l.words[i - 1][1] < 0.58);
+  if (halves(all) > all.length * 0.35 || all.filter(gap).length > Math.max(3, all.length * 0.2)) return none;
+  const wide = all.filter((l) => l.x1 - l.x0 > 0.45); if (wide.length < 4) return none;
+  const left = mid(wide.map((l) => l.x0)), right = mid(wide.map((l) => l.x1)), rows = all.filter((l) => l.x1 > left && l.x0 < right).sort((a, b) => a.y1 - b.y1);
+  while (rows.length && /^[\s\-–—~_.·|]*\d{0,4}[\s\-–—~_.·|]*$/.test(rows.at(-1).t)) rows.pop();   // the page's number
+  // the notes: the lines at the foot below the widest space, in smaller print, the first numbered one near their head
+  const starts = rows.map((l, i) => ({ i, no: Number(SCAN_NO.exec(l.t)?.[1] || l.up || 0) })).filter((s) => s.no && rows[s.i].x0 < left + 0.06);
+  let run = [];
+  for (let k = starts.length - 1; k >= 0; k--) {   // the last run of numbers, one after another (one of them unread at most)
+    const s = starts[k], n = run[0]; if (n && !(n.no - s.no === 1 || n.no - s.no === 2)) { if (s.no >= n.no || run.length > 1) break; run = []; break; } run.unshift(s);
+  }
+  if (!run.length) return none;
+  const from = run[0].i, foot = rows.slice(from), body = rows.slice(0, from);
+  if (body.length < 3 || foot.length > rows.length * 0.8) return none;
+  const h = (a) => mid(a.map((l) => l.y1 - l.y0)), pitch = (a) => { const d = a.slice(1).map((l, i) => l.y1 - a[i].y1).filter((v) => v > 0.004); return d.length ? mid(d) : 0; };
+  const text = body.filter((l) => l.t.length > 12), step = pitch(body), own = foot.length > 2 ? pitch(foot) : 0, over = rows[from].y1 - rows[from - 1].y1;
+  if (!text.length || !(over > 1.4 * step || (own && own < 0.92 * step)) || (own ? own > step : h(foot) > 0.97 * h(text))) return none;
+  // (what stands over the first number in the same print, after a space of its own, is the rest of a note of the page before)
+  let top = from; while (own && top > 0 && rows[top].y1 - rows[top - 1].y1 < 1.15 * own) top--;
+  const rest = top < from && top > 0 && rows[top].y1 - rows[top - 1].y1 > 1.4 * step && rows.slice(top, from - 1).every((l) => l.x1 > right - 0.04) && !rows.slice(top, from).some((l) => l.bad) ? { text: scanText(rows.slice(top, from), inWord), next: run[0].no } : null;
+  // each note's lines; a short line is its last: what stands after one is the next note, its number unread (only when that is what is missing)
+  const notes = [];
+  run.forEach((s, k) => {
+    const mine = rows.slice(s.i, run[k + 1]?.i ?? rows.length), lost = (run[k + 1]?.no ?? s.no + 1) - s.no - 1, cuts = mine.map((l, i) => i).filter((i) => i && mine[i - 1].x1 < right - 0.04);
+    const put = (no, ls) => notes.push(ls.some((l) => l.bad) ? { no } : { no, y0: ls[0].y0, y1: ls.at(-1).y1, x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)),
+      text: scanText([{ t: ls[0].t.replace(SCAN_NO.test(ls[0].t) ? SCAN_NO : ls[0].up ? /^\S{1,3} / : '', '').trim() }, ...ls.slice(1)], inWord), ...(ls.at(-1) === rows.at(-1) && ls.at(-1).x1 > right - 0.02 ? { on: true } : {}) });
+    if (!cuts.length && !lost) put(s.no, mine);
+    else if (cuts.length === 1 && lost === 1) { put(s.no, mine.slice(0, cuts[0])); mine[cuts[0]] = { ...mine[cuts[0]], t: mine[cuts[0]].t.replace(/^[^가-힣A-Za-z「『]{1,5}/, '') }; put(s.no + 1, mine.slice(cuts[0])); }
+    else for (let n = s.no; n <= s.no + lost; n++) notes.push({ no: n });   // (known to be there, not where it ends; a line misread: not what it says)
+  });
+  // the raised ones over them, in the order they are read
+  const marks = lines.flatMap((l) => l[5] || []).filter((m) => m[3] < rows[from].y0 + 0.004).map((m) => { const at = body.reduce((b, l) => (Math.abs((l.y0 + l.y1) / 2 - (m[1] + m[3]) / 2) < Math.abs((b.y0 + b.y1) / 2 - (m[1] + m[3]) / 2) ? l : b)); return { m, at: body.indexOf(at), read: m[4].replace(/\D/g, '') }; }).sort((a, b) => a.at - b.at || a.m[0] - b.m[0]);
+  return { rest, notes: notes.filter((n) => n.text), refs: inOrder(marks, notes.map((n) => n.no)).map(([k, no]) => { const [x0, y0, x1, y1] = marks[k].m; return { no, x: x0, y: y0, w: x1 - x0, h: y1 - y0 }; }) };
+}
+const scanText = (ls, inWord) => ls.reduce((t, l) => (!t ? l.t : t + (inWord?.(t, l.t) ? '' : ' ') + l.t), '');
+// which mark is which number: the one read as it, and the only one between two of those (or the page's ends) where one number
+// is missing between them → [[mark, number]]. (Of two left unread side by side neither: a speck taken for the one and the other
+// not found, and both would open another's note)
+function inOrder(marks, nos) {
+  const out = [], sure = [[-1, -1]], all = nos.map(String);
+  marks.forEach((m, k) => { const i = all.indexOf(m.read); if (i > sure.at(-1)[1] && marks.filter((o) => o.read === m.read).length === 1) { sure.push([k, i]); out.push([k, nos[i]]); } });
+  if (!out.length) return out;
+  sure.push([marks.length, nos.length]);
+  sure.slice(1).forEach(([k, i], j) => {
+    if (k - sure[j][0] !== 2 || i - sure[j][1] !== 2) return;
+    const r = marks[k - 1].read; if (!(r.length === all[i - 1].length && all.includes(r))) out.push([k - 1, nos[i - 1]]);
+  });
+  return out.sort((x, y) => x[0] - y[0]);
 }

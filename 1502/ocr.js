@@ -70,8 +70,85 @@ async function recognize(c, w) {   // the engine's own lines
   if (failed) throw new Error('engine');
   return (r.data.blocks || []).flatMap((b) => b.paragraphs || []).flatMap((pa) => pa.lines || []).filter((ln) => ln.bbox);
 }
-const laid = (found, { width: W, height: H }) => found.map((ln) => [ln.bbox, ln.mixed || lineWords(ln)]).filter(([, words]) => words.length)
-  .map(([L, words]) => [r4(L.x0 / W), r4(L.y0 / H), r4(L.x1 / W), r4(L.y1 / H), words.map(([a, z, t, cf]) => [r4(a / W), r4(z / W), t, cf])]);
+const laid = (found, { width: W, height: H }) => found.map((ln) => [ln.bbox, ln.mixed || lineWords(ln), ln.raised || []]).filter(([, words]) => words.length)
+  .map(([L, words, up]) => [r4(L.x0 / W), r4(L.y0 / H), r4(L.x1 / W), r4(L.y1 / H), words.map(([a, z, t, cf]) => [r4(a / W), r4(z / W), t, cf]),
+    ...(up.length ? [up.map((s) => [r4(s.x0 / W), r4(s.y0 / H), r4(s.x1 / W), r4(s.y1 / H), s.t || ''])] : [])]);
+
+/* ---------- the raised numbers of notes ----------
+   The engine takes the little number after a word for a quotation mark, or leaves it out. So it is looked for in the picture
+   itself — small ink in the upper part of a line, outside its letters, with nothing under it — and what is found is put side by
+   side, twice as large, and read as numbers alone. A line keeps them behind its words: [[x0, y0, x1, y1, what was read], …]
+   (analyze.js, scanFootnotes). */
+const LETTER = /[가-힣\u3400-\u9fff]/;
+const middle = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
+// a strip of the picture, a little smoothed, as ink (1) or paper (0)
+function inkOf(px, W, H, X0, Y0, w, n) {
+  const g = new Uint8Array(w * n), hist = new Uint32Array(256), ink = new Uint8Array(w * n);
+  for (let y = 0; y < n; y++) for (let x = 0; x < w; x++) {
+    let v = 0, m = 0;
+    for (let Y = Math.max(0, Y0 + y - 1); Y <= Math.min(H - 1, Y0 + y + 1); Y++) for (let X = Math.max(0, X0 + x - 1); X <= Math.min(W - 1, X0 + x + 1); X++) { v += px[(Y * W + X) * 4]; m++; }
+    hist[g[y * w + x] = Math.round(v / m)]++;
+  }
+  let dark = 0, light = 255;
+  for (let k = w * n * 0.02; k > 0; dark++) k -= hist[dark];
+  for (let k = w * n * 0.5; k > 0; light--) k -= hist[light];
+  if (light - dark < 60) return null;
+  const cut = light - 0.38 * (light - dark);
+  for (let i = 0; i < g.length; i++) ink[i] = g[i] < cut ? 1 : 0;
+  return ink;
+}
+function piecesOf(ink, w, n) {   // the pieces of ink that hang together, each with its box and how much of it there is
+  const out = [], next = [];
+  for (let i = 0; i < ink.length; i++) if (ink[i] === 1) {
+    const b = { x0: w, x1: 0, y0: n, y1: 0, a: 0 }; ink[i] = 2; next.push(i);
+    while (next.length) {
+      const j = next.pop(), x = j % w, y = (j - x) / w;
+      b.a++; b.x0 = Math.min(b.x0, x); b.x1 = Math.max(b.x1, x + 1); b.y0 = Math.min(b.y0, y); b.y1 = Math.max(b.y1, y + 1);
+      for (let v = Math.max(0, y - 1); v <= Math.min(n - 1, y + 1); v++) for (let u = Math.max(0, x - 1); u <= Math.min(w - 1, x + 1); u++) if (ink[v * w + u] === 1) { ink[v * w + u] = 2; next.push(v * w + u); }
+    }
+    out.push(b);
+  }
+  return out;
+}
+export function raisedIn(px, W, H, ln) {   // one line: the raised pieces beside its letters
+  const big = (ln.words || []).flatMap((w) => w.symbols || []).filter((s) => LETTER.test(s.text)).map((s) => s.bbox), h = middle(big.map((s) => s.y1 - s.y0));
+  if (big.length < 4 || !(h > 11) || !ln.baseline) return [];
+  // the line's foot at x: as the engine has it, set right by its letters' own feet
+  const B = ln.baseline, at = (x) => B.y0 + ((B.y1 - B.y0) / Math.max(1, B.x1 - B.x0)) * (x - B.x0), off = middle(big.map((s) => s.y1 - at((s.x0 + s.x1) / 2))), foot = (x) => at(x) + off;
+  const X0 = Math.max(0, Math.floor(ln.bbox.x0 - h)), X1 = Math.min(W, Math.ceil(ln.bbox.x1 + 2.5 * h));
+  const Y0 = Math.max(0, Math.floor(Math.min(foot(X0), foot(X1)) - 1.35 * h)), Y1 = Math.min(H, Math.ceil(Math.max(foot(X0), foot(X1)) + 0.12 * h));
+  if (X1 - X0 < 8 || Y1 - Y0 < 8) return [];
+  const ink = inkOf(px, W, H, X0, Y0, X1 - X0, Y1 - Y0); if (!ink) return [];
+  const all = piecesOf(ink, X1 - X0, Y1 - Y0).filter((b) => b.a >= 0.004 * h * h).map((b) => ({ x0: X0 + b.x0, x1: X0 + b.x1, y0: Y0 + b.y0, y1: Y0 + b.y1, a: b.a }));
+  const up = (b) => { const f = foot((b.x0 + b.x1) / 2); return b.y1 < f - 0.26 * h && b.y0 < f - 0.62 * h && b.y1 - b.y0 < 0.85 * h; };
+  const inLetter = (b) => { const m = (b.x0 + b.x1) / 2; return big.some((s) => s.x1 - s.x0 < 1.5 * h && m > s.x0 && m < s.x1); };
+  const under = (b) => all.some((o) => o.a > 0.01 * h * h && !up(o) && Math.min(o.x1, b.x1) - Math.max(o.x0, b.x0) > 0.3 * (b.x1 - b.x0));
+  const sets = [];
+  for (const b of all.filter((x) => up(x) && x.x1 - x.x0 < 1.2 * h && !inLetter(x) && !under(x)).sort((p, q) => p.x0 - q.x0)) {
+    const l = sets.at(-1), tall = b.y1 - b.y0;
+    if (l && b.x0 - l.x1 < 0.22 * h) Object.assign(l, { x1: Math.max(l.x1, b.x1), y0: Math.min(l.y0, b.y0), y1: Math.max(l.y1, b.y1), tall: Math.max(l.tall, tall) });
+    else sets.push({ ...b, tall });
+  }
+  // (a part of a letter has the rest of it at its side; a quotation mark is not as tall)
+  const beside = (s) => all.some((o) => !up(o) && o.y1 - o.y0 > 0.45 * h && o.x1 > s.x1 && o.x0 < s.x1 + 0.16 * h);
+  return sets.filter((s) => s.tall > 0.41 * h && s.x1 - s.x0 > 0.12 * h && s.x1 - s.x0 < 1.6 * h && !beside(s));
+}
+async function addRaised(c, lang, found) {
+  const { width: W, height: H } = c, px = c.getContext('2d').getImageData(0, 0, W, H).data, sets = [], Z = 2, gap = 60;
+  for (const ln of found) { ln.raised = raisedIn(px, W, H, ln); sets.push(...ln.raised); }
+  if (!sets.length) return;
+  if (sets.length > 120) { for (const ln of found) ln.raised = []; return; }   // (no page has so many notes: dirt)
+  const d = document.createElement('canvas'); let x = gap;
+  for (const s of sets) { s.at = x; x += Math.ceil((s.x1 - s.x0) * Z) + gap * 2; }
+  try {
+    d.width = x; d.height = Math.ceil(Math.max(...sets.map((s) => s.y1 - s.y0)) * Z) + 60;
+    const q = d.getContext('2d'); q.fillStyle = '#fff'; q.fillRect(0, 0, d.width, d.height); q.imageSmoothingQuality = 'high';
+    for (const s of sets) q.drawImage(c, s.x0 - 2, s.y0 - 2, s.x1 - s.x0 + 4, s.y1 - s.y0 + 4, s.at, 30, (s.x1 - s.x0 + 4) * Z, (s.y1 - s.y0 + 4) * Z);
+    const w = await engine(lang), r = await w.recognize(d, { tessedit_char_whitelist: '0123456789)*', tessedit_pageseg_mode: '11' }, { blocks: true, text: false }).catch(async (e) => { await stop(lang); throw e; });   // (these hold for this one picture; and an engine that failed is let go: the next page starts another)
+    const seen = (r.data.blocks || []).flatMap((b) => b.paragraphs || []).flatMap((p) => p.lines || []).flatMap((l) => l.words || []).flatMap((v) => v.symbols || []);
+    for (const s of sets) s.t = seen.filter((v) => { const m = (v.bbox.x0 + v.bbox.x1) / 2; return m > s.at - 40 && m < s.at + (s.x1 - s.x0) * Z + 40; }).map((v) => v.text).join('');
+  } finally { d.width = d.height = 0; }
+}
 
 /* ---------- Hanja among Hangul ----------
    The engine's Korean data has no Hanja, its Chinese no Hangul, and with both it takes a whole word from one of them
@@ -120,32 +197,36 @@ async function withHanja(c, found) {   // found: the page's Korean lines, if rea
     const L = ln.bbox, y = (L.y0 + L.y1) / 2;
     ln.mixed = mixed(ln, letters(chi.filter((o) => o.bbox.y0 < y && o.bbox.y1 > y && o.bbox.x0 < L.x1 && o.bbox.x1 > L.x0).flatMap((o) => o.words || [])));
   }
-  return laid(found, c);
+  return found;
 }
 // Hangul alone leaves 0–2 words in 100 unsure (a worn print too), a page with Hanja 9 and more
 const unsure = (lines) => {
   const w = lines.flatMap((l) => l[4]).filter((x) => /[가-힣]/.test(x[2]));
   return w.filter((x) => x[3] < 50).length > 1 + w.length * 0.05;
 };
+// what comes out when the engine meets letters it has not learnt, German names mostly: figures it does not believe in itself.
+// Such a word keeps how sure it was, and a note with one in it is not shown (analyze.js, scanFootnotes)
+const misread = (w) => w[3] < 35 && /\d/.test(w[2]) && (w[2].match(/[\p{L}\d]/gu) || []).length > 2;
 const hanjaIn = (lines) => [...textOf(lines)].filter((ch) => HAN.test(ch)).length;
 
-// one page -> { lines: [[x0, y0, x1, y1, [[x0, x1, word], …]], …] (places as parts of the page, 0..1), lang, tried }
+// one page -> { lines: [[x0, y0, x1, y1, [[x0, x1, word, sure?], …], raised?], …] (places as parts of the page, 0..1), lang, tried }
 // (look: Hanja may be looked for, at the price of a second reading, tried; lean: never two engines at once, for a phone)
 export async function readPage(pdfPage, lang = 'kor', { look = false, lean = false } = {}) {
   const c = await draw(pdfPage);
   try {
     let used = lang, tried = false;
-    const found = lang === BOTH ? null : await recognize(c, await engine(lang));
-    let lines = found ? laid(found, c) : await withHanja(c);
+    const found = lang === BOTH ? await withHanja(c) : await recognize(c, await engine(lang));
+    let lines = laid(found, c);
     if (lang === 'kor' && lines.length && hangulShare(textOf(lines)) < 0.15) {
       if (lean) await stop(lang);
       lines = laid(await recognize(c, await engine('eng')), c); used = 'eng';
     } else if (look && lang === 'kor' && unsure(lines)) {
       if (lean) await stop(lang);
-      const both = await withHanja(c, found); tried = true;
-      if (hanjaIn(both) >= 10) { lines = both; used = BOTH; } else if (lean) await stop(BOTH);
+      const both = laid(await withHanja(c, found), c); tried = true;
+      if (hanjaIn(both) >= 10) { lines = both; used = BOTH; } else { for (const ln of found) ln.mixed = null; if (lean) await stop(BOTH); }
     }
-    for (const l of lines) for (const w of l[4]) w.length = 3;
+    if (used !== 'eng') try { await addRaised(c, used, found); lines = laid(found, c); } catch (e) { /* without the raised numbers */ }
+    for (const l of lines) for (const w of l[4]) w.length = misread(w) ? 4 : 3;
     return { lines, lang: used, tried };
   } finally { c.width = c.height = 0; }
 }
