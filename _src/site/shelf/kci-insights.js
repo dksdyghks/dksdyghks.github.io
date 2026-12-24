@@ -69,7 +69,7 @@ export function chooseTopics(value,{sheet,esc,apply}) {
     '<label>추가 단어<input class="ki-terms" type="text" maxlength="180" placeholder="쉼표로 구분" value="'+esc(terms)+'"></label>'+
     '<div class="ki-choices">'+focusTopics.map(([k])=>'<label><input type="checkbox" value="'+k+'"'+(labels.includes(k)?' checked':'')+'>'+k+'</label>').join('')+'</div>'+
     '<p class="ki-note" role="status"></p></div>'+
-    '<div class="row-btns"><button type="button" class="btn ghost ki-reset">기본값</button><button type="button" class="btn ki-save">적용</button></div>');
+    '<div class="row-btns"><button type="button" class="btn ghost ki-reset">기본값</button><button type="button" class="btn primary ki-save">적용</button></div>');
   box.classList.add('case-sheet','ki-sheet');
   const boxes=[...box.querySelectorAll('.ki-choices input')], words=box.querySelector('.ki-terms');
   box.querySelector('.ki-reset').onclick=()=>{

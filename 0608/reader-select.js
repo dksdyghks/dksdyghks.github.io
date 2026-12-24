@@ -320,7 +320,7 @@ export class ReaderSelect {
     if (this.before(s.b, s.a)) { const t = s.a; s.a = s.b; s.b = t; }
     let range; try { range = this.rangeBetween(s.a, s.b); } catch (e) { this.removeHandles(); return false; }
     s.range = range; range.loose = !!s.loose;   // (a finger's: kept to the lines between its ends, rangeParts)
-    const list = this.marksFromRange(range, 'hl', '#2F6FEB', false);
+    const list = this.marksFromRange(range, 'hl', '', false);
     for (const m of list) {
       const layer = this.overlay(this.pages[m.p], 'pg-marks');
       for (const r of m.rects) {
@@ -450,7 +450,7 @@ export class ReaderSelect {
       if (L.cv.width !== cw || L.cv.height !== ch) { L.cv.width = cw; L.cv.height = ch; }
       L.el.style.width = L.w + 'px'; L.el.style.height = L.h + 'px';
       const bg = getComputedStyle(this.$('.rd-body')).backgroundColor || getComputedStyle(this.host).backgroundColor;
-      L.desk = bg && !/^transparent$|,\s*0\)$/.test(bg) ? bg : '#E6E9EE';   // around the pages, as on the screen
+      L.desk = bg && !/^transparent$|,\s*0\)$/.test(bg) ? bg : '#E6E7E9';   // around the pages, as on the screen
       const top = this.$('.rd-top');
       L.inset = top ? Math.max(0, parseFloat(getComputedStyle(top).paddingTop) - 6) : 0;   // a phone's status bar: not under it
     }

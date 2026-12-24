@@ -74,7 +74,7 @@ export function drawLoupeMarks(ctx, page, view, marks, selection) {
     for (const box of selection) {
       if (visible(box)) { add(box); any = true; }
     }
-    if (any) fill('#2F6FEB', .26);
+    if (any) fill('#D5DDEF', 1);
   }
 }
 
@@ -166,7 +166,7 @@ export function paintLoupe(lens, { root, pagesTop, pages, pageAtY, scale, paper,
   if (caret) {
     ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
     const cx = (caret.x - sx) * L.k, y0 = (caret.y - sy) * L.k, y1 = y0 + caret.h * L.k;
-    ctx.fillStyle = '#2F6FEB';
+    ctx.fillStyle = '#22365F';
     ctx.fillRect(cx - 1, y0 - 1, 2, y1 - y0 + 2);
     ctx.beginPath();
     ctx.arc(cx, L.end === 'a' ? y0 - 4 : y1 + 4, 4, 0, 2 * Math.PI);

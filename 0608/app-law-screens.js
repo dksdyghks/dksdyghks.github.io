@@ -954,7 +954,7 @@ function snipAt(text, ws) {   // (ws: words, or an article: artIn)
 function caseRow(no, name, meta, result, order, hint = {}, says = '') {
   if (!no) return '';
   const h = ['name', 'date', 'area', 'nick', 'seq', 'joined'].map((k) => (hint[k] ? ` data-c${k}="${esc(hint[k])}"` : '')).join('');
-  return `<button type="button" class="lrow${says ? ' pq-row' : ''}" data-case-open="${esc(no)}"${h}><b>${esc(name || no)}</b><span>${meta.filter(Boolean).map(esc).join(' · ')}${result ? ` · <em${/(?:^|[\s,정])위헌|불합치/.test(result) ? ' class="cn-res cn-hot"' : ''}>${esc(result)}</em>` : ''}</span>${says ? `<span class="pq-snip on">${says}</span>` : ''}${order ? `<span class="lr-o">${esc(cases.orderLine(order))}</span>` : ''}</button>`;
+  return `<button type="button" class="lrow${says ? ' pq-row' : ''}" data-case-open="${esc(no)}"${h}><b>${esc(name || no)}</b><span>${meta.filter(Boolean).map(esc).join(' · ')}${result ? ` · <em${cases.struck(result) ? ' class="cn-res cn-hot"' : ''}>${esc(result)}</em>` : ''}</span>${says ? `<span class="pq-snip on">${says}</span>` : ''}${order ? `<span class="lr-o">${esc(cases.orderLine(order))}</span>` : ''}</button>`;
 }
 const hintOf = (el) => (el ? { name: el.dataset.cname || '', date: el.dataset.cdate || '', area: el.dataset.carea || '', nick: el.dataset.cnick || '', seq: el.dataset.cseq || '', joined: el.dataset.cjoined === 'true' } : {});   // (joined: its line wrote '2012헌마190등(병합)': cited with 등 even when its decision cannot be read)
 // a section of answers that keeps its place (.slot): its one-line head — title, count, state — is there from the start

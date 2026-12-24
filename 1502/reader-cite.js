@@ -3,7 +3,7 @@
 // copied of a passage, with its citation.
 import { ICON, citeWords, clamp, el, esc, unreached, wholeOld } from './reader.js';
 import * as hjq from './hjq.js';
-import { COPY_NO, caseLawNote, caseView, cite, citeCopy, judgmentView, linkCases, missingCites, missingView, oldBand, scanCases, wireCase } from './cases.js';
+import { COPY_NO, caseLawNote, caseView, cite, citeCopy, judgmentView, linkCases, missingCites, missingView, oldBand, scanCases, struck, wireCase } from './cases.js';
 import * as bills from './bills.js';
 import * as lawsMod from './laws.js';
 import { artLabel, articleQuery, courtCite, courtQuery, dateText, lawGoKr, paras, pendingArt, pendingParas, scanCourtCases } from './laws.js';
@@ -274,7 +274,7 @@ export class ReaderCite {
     const current = () => !this.dead && this.noteView === view && fold.isConnected;
     let pending = false;
     const paint = () => {
-      rows.innerHTML = state.list.map((x) => '<button type="button" class="case-ln" data-case="' + esc(x.no) + '">' + esc(x.no + (x.joined ? '등' : '')) + '</button> ' + esc(x.result || '')
+      rows.innerHTML = state.list.map((x) => '<button type="button" class="case-ln" data-case="' + esc(x.no) + '">' + esc(x.no + (x.joined ? '등' : '')) + '</button> ' + (struck(x.result) ? '<span class="ct-hot">' + esc(x.result) + '</span>' : esc(x.result || ''))
           + (x.date ? ' · ' + esc(x.date) : '') + (x.was ? ' · ' + esc(x.was) : x.oldName ? ' · 구 ' + esc(x.oldName) : '')
       ).join('<br>');
       if (state.list.length) rows.append(el('br'));

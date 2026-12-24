@@ -16,9 +16,7 @@ const postUrl = (seq) => `https://www.scourt.go.kr/supreme/news/NewsViewAction2.
 const lowerUrl = (x) => `https://www.scourt.go.kr/portal/dcboard/DcNewsViewAction.work?gubun=44&seqnum=${encodeURIComponent(x.seq)}&cbub_code=${encodeURIComponent(x.code)}`;
 const DAY = 24 * 3600e3;
 const age = (date) => Math.round((Date.parse(today()) - Date.parse(date)) / 864e5);   // days since a 선고일
-// 파기 is what a reader looks for first (as 위헌 is among 헌재's)
-export const overturned = (r) => /파기|취소|변경/.test(r || '');
-const resultHtml = (r) => (r ? `<em class="cn-res${overturned(r) ? ' cn-hot' : ''}">${esc(r)}</em>` : '');
+const resultHtml = (r) => (r ? `<em class="cn-res${cases.struck(r) ? ' cn-hot' : ''}">${esc(r)}</em>` : '');
 
 /* ---------- 대법원: its 선고일, and one day's cases ---------- */
 const pageAsk = (page) => get('court/days', { page }, page === 1 ? 20 * MIN : DAY);
@@ -180,7 +178,7 @@ const part = (h, body) => (body ? `<section class="cs-sec ct-sec"><h4>${h}</h4>$
 const wait = (text) => `<div class="ct-more"><p class="cs-wait">${esc(text)}</p></div>`;
 export function judgmentHtml(x) {
   return `<div class="cs-name">${esc(x.name || x.no)}</div>`
-    + `<div class="cs-meta">${[x.full && '<b class="cs-res cs-eb">전원합의체</b>', x.result && `<b class="cs-res${overturned(x.result) ? ' ct-hot' : ''}">${esc(x.result)}</b>`].filter(Boolean).join(' · ')}</div>`
+    + `<div class="cs-meta">${[x.full && '<b class="cs-res cs-eb">전원합의체</b>', x.result && `<b class="cs-res${cases.struck(x.result) ? ' ct-hot' : ''}">${esc(x.result)}</b>`].filter(Boolean).join(' · ')}</div>`
     + (x.about ? `<p class="ct-about">${esc(x.about)}</p>` : '')
     + part('쟁점', points(x.issue).map((t, i, a) => (a.length > 1 ? pt(t, x) : p(t, x))).join(''))
     + wait('불러오는 중…') + foot('대법원 판례속보', postUrl(x.seq));

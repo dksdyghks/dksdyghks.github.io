@@ -259,4 +259,9 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const late = await on(() => [line('2020헌바371', '20230926', '각하', '구 가상법 제11조 제4호'), line('2006헌바59', '20091229', '합헌', '구 가상법 제11조 제1호')], ['가상법', 11], {days: ['2007-05-11'], ends: ['2007-05-11'], by: ['2008-05-11']});
     assert.deepEqual(late.rows.map((x) => [x.no, x.was]), [['2020헌바371', undefined], ['2006헌바59', '2007. 5. 11. 전부개정 전 제11조']]);
   });
+  test(dir + ' red is for a law struck down and a judgment thrown out, not for the name of a case', async () => {
+    const {struck} = await import(`./${dir}/cases.js`);
+    for (const r of ['위헌', '한정위헌', '헌법불합치', '인용(위헌확인)', '파기환송']) assert.equal(struck(r), true, r);
+    for (const r of ['합헌', '기각', '인용(취소)', '가상법 제2조 위헌확인', '']) assert.equal(struck(r), false, r);
+  });
 }

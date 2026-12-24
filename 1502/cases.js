@@ -1230,12 +1230,14 @@ function testStyle() {   // (the bar's own look, at no weight: app.css may resty
 :where(.cs-test) button.cs-test-h[aria-current="true"]{color:var(--accent)}
 :where(.cs-test) .cs-tchip{display:inline-flex;align-items:center;height:32px;padding:0 13px;border:0;border-radius:16px;background:var(--card);box-shadow:inset 0 0 0 1px var(--rule);font:inherit;font-size:13px;font-weight:600;line-height:1;color:var(--ink-2);cursor:pointer}
 :where(.cs-test) .cs-tchip[aria-current="true"]{box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent)}
-:where(html) .cs-para.cs-hit{background:rgba(224,178,58,.34);background:color-mix(in srgb,var(--gold,#E0B23A) 34%,transparent);border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+:where(html) .cs-para.cs-hit{background:var(--n-hit);border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 @media (pointer:coarse){:where(.cs-test) .cs-tchip{height:44px;padding:0 16px}:where(.cs-test) button.cs-test-h{min-height:44px}}
 @media (pointer: fine){:where(.cs-test) button.cs-test-h:hover{color:var(--ink-2)}:where(.cs-test) .cs-tchip:hover{box-shadow:inset 0 0 0 1px var(--muted)}}`;
   document.head.appendChild(st);
 }
 
+// the only results in red, in every list: a law struck down, a judgment thrown out
+export const struck = (r) => /위헌(?!확인|소원|제청)|\(위헌확인\)|불합치|파기/.test(r || '');
 // the decision as a card: what it is, 주문, 판시사항, 결정요지; the references and the full reasons fold out when wanted.
 // Nothing comes in later above what is read: its 판례집 place has its spot in the line from the start ('판례집 확인 중', then
 // the place or '판례집 표기 없음'); a missing 결정요지 is said where it would be; what is learnt late goes at the end
@@ -1251,7 +1253,7 @@ export function caseView(d) {
   return (d.asked && d.asked !== d.no ? `<p class="cs-wait">${esc(d.asked)} — 이 사건에 병합되어 함께 결정되었습니다.</p>` : '')
     + (d.filed ? `<p class="cs-wait">판례정보에는 함께 결정된 ${esc(d.filed)} 사건번호로 실려 있습니다.</p>` : '')
     + `<div class="cs-name">${esc(d.name || d.no)}</div>`
-    + `<div class="cs-meta">${d.result ? `<b class="cs-res">${esc(d.result)}</b>` : ''}${meta.length ? (d.result ? ' · ' : '') + meta.join(' · ') : ''}</div>`
+    + `<div class="cs-meta">${d.result ? `<b class="cs-res${struck(d.result) ? ' ct-hot' : ''}">${esc(d.result)}</b>` : ''}${meta.length ? (d.result ? ' · ' : '') + meta.join(' · ') : ''}</div>`
     + sec('주문', linkCases(dropHead(d.order, '주문'), 'decision', vs, d.date))   // (a decision kept here before its heading was dropped: dropped here too)
     + sec('판시사항', linkCases(joinPoints(dropHead(d.points, '판시사항')), 'decision', vs, d.date))
     + sec('결정요지', paras(linkCases(unwrap(dropHead(d.summary, '결정요지')), 'decision', vs, d.date)), ' cs-sum')

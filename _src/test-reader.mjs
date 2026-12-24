@@ -205,9 +205,10 @@ test('touch-only release completes with no subsequent pointer event',async()=>{
 });
 
 test('a decision of joined cases and one on an old article are said so in the list of an article',async()=>{
-  const v=await reviewed(async()=>({total:3,rows:[{no:'2013헌바1',joined:true,result:'합헌'},{no:'2010헌바2',was:'2007. 5. 11. 전부개정 전 제3조',oldName:'가상법'},{no:'2001헌바3',oldName:'옛가상법'}]}));
+  const v=await reviewed(async()=>({total:3,rows:[{no:'2013헌바1',joined:true,result:'합헌'},{no:'2010헌바2',was:'2007. 5. 11. 전부개정 전 제3조',oldName:'가상법'},{no:'2001헌바3',result:'위헌',oldName:'옛가상법'}]}));
   v.open(); await tick();
-  assert.deepEqual(v.rows.innerHTML.split('<br>').map(x=>x.replace(/<[^>]*>/g,'').trim()),['2013헌바1등 합헌','2010헌바2  · 2007. 5. 11. 전부개정 전 제3조','2001헌바3  · 구 옛가상법']);
+  assert.deepEqual(v.rows.innerHTML.split('<br>').map(x=>x.replace(/<[^>]*>/g,'').trim()),['2013헌바1등 합헌','2010헌바2  · 2007. 5. 11. 전부개정 전 제3조','2001헌바3 위헌 · 구 옛가상법']);
+  assert.deepEqual(v.rows.innerHTML.match(/ct-hot">[^<]*/g),['ct-hot">위헌'],'only a law struck down is red');
   assert.match(v.rows.innerHTML,/data-case="2013헌바1"/);
 });
 async function reviewed(ask) {
@@ -215,7 +216,7 @@ async function reviewed(ask) {
     setAttribute(){}, replaceChildren(...children){this.children=children;}, append(){}
   });
   const env = {
-    el:create, artLabel:({art})=>'제'+art+'조', hjq:{byArticle:ask},
+    el:create, artLabel:({art})=>'제'+art+'조', hjq:{byArticle:ask}, struck:r=>r==='위헌',
     esc:s=>String(s).replace(/</g,'&lt;'), unreached:()=>'', navigator:{onLine:true},
     requestAnimationFrame:fn=>fn()
   };

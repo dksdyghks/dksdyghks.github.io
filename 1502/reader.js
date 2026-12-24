@@ -164,7 +164,7 @@ export class Reader {
     // 여백 맞춤: the text column, not the page, fills the width, and the empty top and bottom of each page are cut (on unless
     // turned off on this device: the page whole on a phone was 6–7 px type)
     this.fitText = pref.fitText !== false;
-    this.paper = pref.paper !== false;        // 종이색 (on unless turned off on this device)
+    this.paper = pref.paper === true;         // 종이색 (off unless chosen: paper is white)
     this.contrast = pref.contrast === true;   // 대비 (off unless chosen)
     this.cjFold = pref.cjFold === true;       // the colour dots' own row on a phone, folded away (kept on this device)
     this.col = null;                         // that column's edges, once known (analyze.textColumn)

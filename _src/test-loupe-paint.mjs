@@ -120,7 +120,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       fill(){paints.push([this.fillStyle,this.globalAlpha,boxes]);},
       fillRect(){paints.push([this.fillStyle,this.globalAlpha,1]);}};
     drawLoupeMarks(ctx,page,view,marks,[[.26,.37,.18,.05]]);
-    assert.deepEqual(paints,[['yellow',.45,3],['pink',.45,1],['red',1,1],['#2F6FEB',.26,1]]);
+    assert.deepEqual(paints,[['yellow',.45,3],['pink',.45,1],['red',1,1],['#D5DDEF',1,1]]);
     paints.length=0;
     drawLoupeMarks(ctx,page,view,marks.slice(2),[]);
     assert.deepEqual(paints,[['pink',.45,1],['red',1,1]]);

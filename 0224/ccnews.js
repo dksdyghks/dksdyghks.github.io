@@ -9,6 +9,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import * as court from './court.js';
+import { struck } from './cases.js';
 export { known, find, posted, points, recent, cite, source, more, judgmentHtml, reasonHtml, post, postCase, postHtml, lowerPage } from './court.js';
 
 export const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -43,9 +44,7 @@ function nameParts(s) {
   const m = /^(.+?\S)\s+\(([^()]+)\)\s*$/.exec(String(s || ''));
   return m ? [mend(m[1]), mend(m[2])] : [mend(s), ''];
 }
-// 위헌·헌법불합치·한정위헌·인용 are what a reader looks for first
-const hot = (r) => /위헌|불합치|인용|파면/.test(r) && !/^합헌$/.test(r);
-const resultHtml = (r) => (r ? `<em class="cn-res${hot(r) ? ' cn-hot' : ''}">${esc(r.replace(/\s*,\s*/g, '·'))}</em>` : '');   // ('합헌,각하' → 합헌·각하)
+const resultHtml = (r) => (r ? `<em class="cn-res${struck(r) ? ' cn-hot' : ''}">${esc(r.replace(/\s*,\s*/g, '·'))}</em>` : '');   // ('합헌,각하' → 합헌·각하)
 
 /* ---------- asking the server, and what is kept here ---------- */
 const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });

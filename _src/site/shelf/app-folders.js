@@ -12,8 +12,8 @@ import { sheet } from './app-ui.js';
    A colour is a name below, or an '#rrggbb' from the time when any could be mixed: it stays, and stands among those in use. A folder never given one takes the next that its level lacks, written
    down as given at 1: it stays the folder's own through moves and new orders, and any colour chosen by hand is newer.
    The picture on it is kept the same way (ui 'folderGlyph'): one of GLYPH, or none unless one was chosen by hand. */
-const COLORS = { blue: ['파랑', '#6BB8D6', '#4D94B0', '#1D4B5D'], yellow: ['노랑', '#F3CF52', '#D3A934', '#6A5210'], lilac: ['보라', '#A99BD0', '#8273AC', '#40345F'], green: ['초록', '#69C795', '#48A173', '#1B5438'],
-  orange: ['주황', '#EB9C58', '#CC7637', '#69340F'], rose: ['분홍', '#DE8D93', '#BC6970', '#5E262C'], red: ['빨강', '#D4635B', '#AE443D', '#4F1A16'], teal: ['청록', '#58B9AE', '#38928A', '#12463F'], navy: ['남색', '#5F7DBE', '#435F9C', '#1B2B4F'], brown: ['갈색', '#B5906C', '#916E4D', '#46301C'], gray: ['회색', '#96918E', '#74706D', '#33302E'], glass: ['투명 유리'] };
+const COLORS = { blue: ['파랑', '#83BAD6', '#5E94B0', '#183442'], yellow: ['노랑', '#EED687', '#E0C67C', '#544623'], lilac: ['보라', '#A99CCC', '#8477A6', '#2B243B'], green: ['초록', '#8CBFA0', '#669A7C', '#1D3728'],
+  orange: ['주황', '#DEA878', '#B78252', '#462C13'], rose: ['분홍', '#DDA2A7', '#B67D82', '#462A2C'], red: ['빨강', '#BB6D67', '#954A45', '#421C19'], teal: ['청록', '#63ACB3', '#3F878F', '#092D31'], navy: ['남색', '#5B71A1', '#3A4E7D', '#1D2841'], brown: ['갈색', '#9F7F64', '#7B5C42', '#352518'], gray: ['회색', '#9A9FA6', '#767A82', '#27292D'], glass: ['투명 유리'] };
 const TURN = ['blue', 'yellow', 'lilac', 'green', 'orange', 'rose'], OWN = /^#[0-9a-f]{6}$/i, MAX = 500;
 const known = (c) => typeof c === 'string' && (Object.hasOwn(COLORS, c) || OWN.test(c));
 const newer = (p, q) => (!p || (q && (q[0] > p[0] || (q[0] === p[0] && String(q[1]) > String(p[1])))) ? q : p);
@@ -42,6 +42,7 @@ const mix = (hex, to, t) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(hex.s
 function shades(c) {
   if (!OWN.test(c)) return COLORS[c].slice(1);
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  c = mix(c, 150, Math.max(.18, 1 - 95 / (Math.max(r, g, b) - Math.min(r, g, b))));   // (no more colour in it than in the liveliest named one; its hue stays)
   return [c, mix(c, 0, .24), r * .3 + g * .59 + b * .11 > 105 ? mix(c, 0, .62) : mix(c, 255, .72)];
 }
 
@@ -70,7 +71,7 @@ function glyphOf(f) {
 }
 const line = (g, w = 1.25) => `d="${GLYPH[g][1]}" fill="none" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
 const BACK = 'M6 10C6 3.5 8.5 1 15 1H105C111.5 1 114 3.5 114 10V85C114 91 111.5 94 105 94H15C8.5 94 6 91 6 85Z', FRONT = 'M.2 29.5C-.4 22.5 2.3 19.5 9 19.5H56C61 19.5 63.3 20.6 66 24L70.5 30C73 33.3 75 34.5 79.5 34.5H111C117.7 34.5 120.4 37.5 119.8 44.5L116.3 91C115.8 98.5 113 101.5 106 101.5H14C7 101.5 4.2 98.5 3.7 91Z';
-const sheets = (n) => `${n > 20 ? '<g transform="rotate(7 98 50)"><rect x="80" y="13.5" width="27" height="72" rx="4" fill="#E4E2DF"/><path d="M87 24h9M87 32h12" stroke="#B5B1AC" stroke-width="2.4"/></g>' : ''}${n > 5 ? '<g transform="rotate(2 80 50)"><rect x="58" y="6" width="33" height="82" rx="4" fill="#EFEDEA"/><path d="M75 16.5h9M75 26.5h9" stroke="#BDB9B4" stroke-width="2.4"/></g>' : ''}${n ? '<g transform="rotate(-9 44 60)"><rect x="19" y="5" width="55" height="84" rx="5" fill="#FBFAF8"/><path d="M26 15h40" stroke="#B9B5B0" stroke-width="3"/><path d="M26 26h17M49 26h17M26 33h17M49 33h17M26 40h40" stroke="#CFCBC6" stroke-width="2.2"/></g>' : ''}`;
+const sheets = (n) => `${n > 20 ? '<g transform="rotate(7 98 50)"><rect x="80" y="13.5" width="27" height="72" rx="4" fill="#E1E3E7"/><path d="M87 24h9M87 32h12" stroke="#AEB2BA" stroke-width="2.4"/></g>' : ''}${n > 5 ? '<g transform="rotate(2 80 50)"><rect x="58" y="6" width="33" height="82" rx="4" fill="#EDEEF1"/><path d="M75 16.5h9M75 26.5h9" stroke="#B6BAC2" stroke-width="2.4"/></g>' : ''}${n ? '<g transform="rotate(-9 44 60)"><rect x="19" y="5" width="55" height="84" rx="5" fill="#FEFEFF"/><path d="M26 15h40" stroke="#B2B6BE" stroke-width="3"/><path d="M26 26h17M49 26h17M26 33h17M49 33h17M26 40h40" stroke="#CBCED4" stroke-width="2.2"/></g>' : ''}`;
 function folderArt(n, color, u, g = 'none') {   // n: how many are in it (none, one, two or three sheets); u: a name of its own for the page
   const plain = color === 'glass', [a, b, ink] = plain ? ['var(--fd-top)', 'var(--fd-back)', '#FFFFFF'] : shades(color), low = plain ? 'var(--fd-low)' : b;
   return `<svg class="fd-art" viewBox="0 0 120 103" aria-hidden="true"><defs><linearGradient id="${u}a" x1="0" y1="0" x2="0" y2="1"><stop style="stop-color:${a}" stop-opacity="${plain ? .5 : .62}"/><stop offset=".55" style="stop-color:${a}" stop-opacity="${plain ? .34 : .5}"/><stop offset="1" style="stop-color:${low}" stop-opacity=".84"/></linearGradient><linearGradient id="${u}e" x1="0" y1="19" x2="0" y2="102" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".75"/><stop offset=".3" stop-color="#fff" stop-opacity=".22"/><stop offset="1" stop-color="#fff" stop-opacity=".07"/></linearGradient><linearGradient id="${u}b" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff" stop-opacity=".16"/><stop offset=".12" stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient><filter id="${u}f" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="2.6"/></filter><clipPath id="${u}c"><path d="${FRONT}"/></clipPath></defs>`

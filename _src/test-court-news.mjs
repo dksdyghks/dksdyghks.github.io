@@ -20,7 +20,7 @@ function world(answers) {
   };
   return { asked, get, peek: (op) => [...had.values()].filter((v) => v[0] === op).map((v) => v[1]), keptKeys: async () => [] };
 }
-const load = (dir, w = world({}), env = {}) => loadPart(dir, ['court.js', 'ccnews.js'], { cases: { linkCases: (t) => t }, store: {}, api: {}, ...env }, { importsFor: { 'court.js': { get: w.get, peek: w.peek, keptKeys: w.keptKeys } } });
+const load = (dir, w = world({}), env = {}) => loadPart(dir, ['court.js', 'ccnews.js'], { cases: { linkCases: (t) => t, struck: (r) => r.startsWith('파기') }, store: {}, api: {}, ...env }, { importsFor: { 'court.js': { get: w.get, peek: w.peek, keptKeys: w.keptKeys } } });
 const post = (seq, kind = '판결', full) => ({ seq: String(seq), kind, ...(full ? { full } : {}) });
 const item = (no, more = {}) => ({ area: '민사', no, name: '손해배상', result: '상고기각', about: `${no}에서 다툰 일`, issue: '손해의 범위', ...more });
 // a day's panel, with the little of the DOM it uses

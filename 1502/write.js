@@ -1386,7 +1386,7 @@ function ensureStyle() {
 .wr-nl li { border-top: 1px solid var(--rule); padding: 9px 0 8px; }
 .wr-nq { display: block; width: 100%; text-align: left; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); padding: 0; }
 .wr-nn { margin: 4px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink); }
-.wr-nn::before { content: "근거 필요"; display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 11.5px; font-weight: 700; background: color-mix(in srgb, var(--gold) 45%, transparent); color: var(--ink); }
+.wr-nn::before { content: "근거 필요"; display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 11.5px; font-weight: 700; background: var(--n-warn-w); color: var(--n-warn); }
 .wr-nb, .wr-ckx { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
 .wr-ckp { height: 4px; margin: 10px 0 4px; border-radius: 2px; background: var(--chip); overflow: hidden; }
 .wr-ckp i { display: block; height: 100%; background: var(--accent); }
