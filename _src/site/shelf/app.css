@@ -525,9 +525,9 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .sw { display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--c); }
 .uw { display: block; width: 22px; height: 4px; border-radius: 2px; background: var(--c); margin-top: 10px; }
 /* the choices over what is chosen: a little of the page, showing how each will look */
-.pk { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #FBFAF6; color: #1B2430; font-style: normal; }
+.pk { display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; background: #FAFAF8; color: #1B2430; font-style: normal; }
 .pk b { font-size: 14px; font-weight: 700; line-height: 1.15; padding: 0 2px; border-radius: 2px; }
-.pk.hl b { background: color-mix(in srgb, var(--c) 72%, #FBFAF6); }
+.pk.hl b { background: color-mix(in srgb, var(--c) 72%, #FAFAF8); }
 .pk.ul b { box-shadow: inset 0 -2.5px 0 var(--c); border-radius: 0; }
 .pop-row.pick button { min-width: 38px; padding: 0 4px; }
 .mlist .sw, .mlist .uw { flex: none; margin-top: 3px; width: 12px; height: 12px; }
@@ -2395,8 +2395,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 @media screen {
   :root {
     /* surfaces: warm paper, as on 0128.kr — the page, a card a shade lighter, the rail and the reader's strip a shade deeper */
-    --n-bg: #F6F4EF; --n-sf0: #FFFEFB; --n-sf1: #FAF8F4; --n-desk: #E8E5DF; --n-side-a: #F1EEE8; --n-side-b: #F1EEE8; --n-strip: #ECE9E3;
-    --n-line: #E3DFD7; --n-line2: #EEEBE5; --n-hov: #EDEAE4; --n-rowh: #F8F6F1; --n-trk: #ECE9E2;
+    --n-bg: #F5F4F2; --n-sf0: #FEFEFD; --n-sf1: #F9F8F6; --n-desk: #E6E5E2; --n-side-a: #EFEEEB; --n-side-b: #EFEEEB; --n-strip: #EAE9E6;
+    --n-line: #E1DFDC; --n-line2: #ECEBE8; --n-hov: #EBEAE7; --n-rowh: #F7F6F4; --n-trk: #EAE9E6;
     /* ink */
     --n-ink: #1D1B18; --n-ink2: #45413B; --n-mute: #6B665E;
     /* the one accent (a quiet ink-navy), the gold kept for a hairline here and there, and the three states */
@@ -2588,10 +2588,10 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   @media (pointer: fine) { .app .row:not(.sel, .cur, .dim):hover { background-color: var(--n-rowh); } }
   /* a paper's cover: a sheet on two more, a hairline round it; one with no picture yet is drawn as lines of text with a mark */
   .row .thumb { width: 46px; height: 62px; border-radius: 3px; }
-  .list .row.file .thumb, .tp-go .thumb, .resume-read .thumb { background-color: #fffefb;
-    box-shadow: 0 0 0 1px #DDD8CE, 3px 3px 0 -1px #fffefb, 3px 3px 0 0 #DDD8CE, 5px 6px 0 -1px #fffefb, 5px 6px 0 0 #E6E2DA, 6px 10px 12px -8px rgba(29,27,24,.28); }
+  .list .row.file .thumb, .tp-go .thumb, .resume-read .thumb { background-color: #fefefd;
+    box-shadow: 0 0 0 1px #DAD8D4, 3px 3px 0 -1px #fefefd, 3px 3px 0 0 #DAD8D4, 5px 6px 0 -1px #fefefd, 5px 6px 0 0 #E4E2DF, 6px 10px 12px -8px rgba(29,27,24,.28); }
   .list .row.file .thumb:not(.has):not([style*="background-image"]) {
-    background: linear-gradient(#EFDDA0, #EFDDA0) 8px 21px / 22px 4px no-repeat, repeating-linear-gradient(#D3CEC4 0 1.5px, transparent 1.5px 6px) 8px 9px / 30px 44px no-repeat, #fffefb; }
+    background: linear-gradient(#EFDDA0, #EFDDA0) 8px 21px / 22px 4px no-repeat, repeating-linear-gradient(#D0CECA 0 1.5px, transparent 1.5px 6px) 8px 9px / 30px 44px no-repeat, #fefefd; }
   .ficon, .list .row:not(.sel) .ficon { border-radius: 10px; background: var(--n-acc-w); color: var(--n-acc); box-shadow: none; }
   .ck { background: var(--n-sf0); box-shadow: inset 0 0 0 1.5px #BDB7AC; }
   .sel .ck { background: var(--n-pri); color: #fff; box-shadow: 0 1px 2px rgba(29,27,24,.25); }
@@ -2766,7 +2766,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .rm-excerpt { border-radius: 10px; background: var(--n-sf0); box-shadow: inset 4px 0 0 #ffd84a, 0 0 0 1px rgba(29,27,24,.07), 0 10px 16px -12px rgba(29,27,24,.35); padding: 10px 12px 10px 16px; }
   .rm-dialog label { font-weight: 600; }
   .rm-dialog textarea { border: 0; border-radius: 12px; padding: 0 16px; color: #1b1a17; outline: 0;
-    background: repeating-linear-gradient(#fffefa 0 31px, #EFEBE2 31px 32px); background-attachment: local; background-color: #fffefa;
+    background: repeating-linear-gradient(#fefefc 0 31px, #EDEBE7 31px 32px); background-attachment: local; background-color: #fefefc;
     box-shadow: 0 0 0 1px rgba(29,27,24,.1), 0 10px 16px -12px rgba(29,27,24,.35); }
   .rm-dialog textarea:focus-visible { box-shadow: 0 0 0 1.5px var(--n-acc), 0 0 0 5px var(--n-acc-w); }
   .rm-dialog input[name=topics] { border: 0; border-radius: var(--n-r2); background: var(--n-sf0); box-shadow: var(--n-well); }
@@ -2924,17 +2924,17 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 
 /* =====================================================================================================================
    (12.20) 0128.kr과 한 집 — the homepage's materials on the 연구실 (the light room; the dark one keeps its own).
-   Its paper and ink; one light from the upper left (each shadow a hairline of contact under a long soft one, falling down
+   Its paper (12.24: with half the yellow, the owner: a page to work on) and ink; one light from the upper left (each shadow a hairline of contact under a long soft one, falling down
    and to the right); warm black for what acts, lit along its upper edge like the homepage menu's marker; the serif for
    names — the room's, the page's, a card's; the small labels set as the homepage's (a short gilt hairline over a quiet
    word); gilt only where something fills. The pages of a paper are not touched.
    ===================================================================================================================== */
 @media screen and (prefers-color-scheme: light) {
   :root {
-    --n-bg: #F6F3EC; --n-sf0: #FFFDF8; --n-sf1: #FBF9F4; --n-desk: #E9E5DD; --n-side-a: #F1EDE5; --n-side-b: #F1EDE5; --n-strip: #EDE9E1;
-    --n-line: #E4DFD5; --n-line2: #EDE9E1; --n-hov: #EEEAE2; --n-rowh: #F9F7F2; --n-trk: #ECE8E0;
+    --n-bg: #F4F3F0; --n-sf0: #FEFDFB; --n-sf1: #FAF9F7; --n-desk: #E7E5E2; --n-side-a: #EFEDEA; --n-side-b: #EFEDEA; --n-strip: #EBE9E6;
+    --n-line: #E1DFDB; --n-line2: #EBE9E6; --n-hov: #ECEAE7; --n-rowh: #F8F7F5; --n-trk: #EAE8E5;
     --n-ink: #171613; --n-ink2: #3F3B35; --n-mute: #5F5A50;
-    --n-acc: #23211D; --n-acc-hi: #36322C; --n-acc-d: #11100E; --n-acc-w: #EFEBE3; --n-acc-ink: #23211D; --n-gilt: #8E6514;
+    --n-acc: #23211D; --n-acc-hi: #36322C; --n-acc-d: #11100E; --n-acc-w: #EDEBE8; --n-acc-ink: #23211D; --n-gilt: #8E6514;
     --n-e1: 0 0 0 .5px rgba(19,18,16,.12), 0 1px 1px rgba(19,18,16,.05), 1px 3px 8px -2px rgba(19,18,16,.08);
     --n-e2: 0 0 0 .5px rgba(19,18,16,.1), 0 1px 2px rgba(19,18,16,.06), 3px 12px 26px -10px rgba(19,18,16,.22);
     --n-e3: 0 0 0 .5px rgba(19,18,16,.08), 0 2px 4px rgba(19,18,16,.06), 6px 26px 50px -18px rgba(19,18,16,.34);
