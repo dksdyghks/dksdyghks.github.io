@@ -257,14 +257,38 @@ async function notebookSettled() {
   }
   return false;
 }
-// what is still only here, in words ('' when nothing is); left === null: the count itself could not be read
-function unsentWords(left, places, drafts) {
-  if (!left) return '';
-  return [left.marks ? `논문 ${left.marks}편의 표시` : '', places ? `읽던 위치 ${places}편` : '', left.ops ? `책장 변경 ${left.ops}건` : '', drafts ? `원고 ${drafts}편` : ''].filter(Boolean).join(', ');
-}
+// of [kind, how many, words]: those there are, as [kind, words with their number]
+const counted = (list) => list.filter(([, n]) => n).map(([kind, n, words]) => [kind, words.replace('#', n)]);
 // what a sign-out leaves on this device: the 연구 메모 and the 근거함, with where their sync stands (they are kept on the
 // room's server too, and come back with the next sign-in here — the owner's choice, 2026-12)
 const KEPT_AT_SIGNOUT = /^(?:reading-memos|notebook-sync|evidence:v1|evidence-sync):/;
+// everything that waits here sent, then what could not go, counted (null: it could not be read). docs: the 한글 documents written in
+// and not saved (the owner's to finish); keys: what this device's kv holds
+async function sendWaiting() {
+  await syncMarksAll(); await pushState(); await flushOps();
+  await notebookSettled();   // (연구 메모: a sign-out leaves here what could not go)
+  await syncDraftsNow(true);
+  try {
+    const left = await store.unsent(), drafts = await draftsLeft(), keys = await store.keys('kv');
+    const docs = keys.filter((k) => /^hwp:draft:/.test(k) && fileById(k.slice(10))).map((k) => k.slice(10)), files = (fn) => S.uploads.filter(fn).length;
+    return { keys, docs, rows: counted([['marks', left.marks, '논문 #편의 표시'], ['places', stateDirty.size, '읽던 위치 #편'], ['ops', left.ops, '책장 변경 #건'], ['drafts', drafts, '원고 #편'],
+      ['docs', docs.length, '저장 전 한글 문서 #개'], ['up', files((u) => ['wait', 'read', 'up'].includes(u.status)), '올리는 중인 파일 #개'], ['up', files((u) => u.status === 'error' && !u.bad), '올리지 못한 파일 #개']]) };
+  } catch (e) { return null; }
+}
+// signed out, and this device's copies away. all (이 기기 초기화): nothing is left here but words of the put-away 다듬기, and nothing is
+// touched until the server has let the device go: rows wiped under a sign-in that still held would be sent on as deletions
+const NOWHERE_ELSE = /^(?:shelf:)?write:/, WIPED = 'evidence-sync:' + ROOM + ':new';   // (WIPED: until the first whole round of the 근거함, evidence.js syncEvidence)
+async function leaveDevice(all) {
+  const stay = all ? NOWHERE_ELSE : KEPT_AT_SIGNOUT;
+  await api.logout(all);
+  clearTimeout(notebookTimer);notebookState=null;
+  queueEvidence.stop(); draftsLater.stop();
+  const kv = await store.keys('kv').catch(() => null);
+  await (kv ? store.delAll('kv', kv.filter((k) => !stay.test(k))) : store.clear('kv')).catch(() => {});   // (the keys could not be read: everything)
+  if (all) await store.put('kv', WIPED, 1).catch(() => {});
+  for (const s of ['files', 'thumbs', 'texts', 'marks']) await store.clear(s).catch(() => {});
+  store.wipeLocal(undefined, stay);
+}
 async function signOutHere() {
   if (signingOut) return;
   if (!(await confirmBox('로그아웃', '이 기기에 받아 둔 파일과 표시, 원고 사본이 지워집니다. 연구 메모와 근거함은 남습니다.', '로그아웃', true))) return;
@@ -272,28 +296,14 @@ async function signOutHere() {
   signingOut = true;
   try {
     toast('로그아웃 전에 서버에 올리지 않은 변경을 올리는 중입니다…', 120000);
-    await syncMarksAll(); await pushState(); await flushOps();
-    await notebookSettled();   // (연구 메모: sent first when they can be; what is not stays here all the same)
-    await syncDraftsNow(true);
-    const left = await store.unsent().catch(() => null), drafts = await draftsLeft().catch(() => null), keys = await store.keys('kv').catch(() => null);
+    const sent = await sendWaiting();
     hideToast();
-    const waits = unsentWords(left, stateDirty.size, drafts), known = left && drafts !== null && keys;
-    // (and what only the owner can finish: a 한글 document written in and not saved, a file on its way up)
-    const docs = (keys || []).filter((k) => /^hwp:draft:/.test(k) && fileById(k.slice(10))).length, up = S.uploads.filter((u) => ['wait', 'read', 'up'].includes(u.status)).length;
-    const what = [waits, docs ? `저장 전 한글 문서 ${docs}개` : '', up ? `올리는 중인 파일 ${up}개` : ''].filter(Boolean).join(', ');
-    if (!known || what) {
-      const text = known ? `${what}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다.${waits ? ' 인터넷에 연결한 뒤 다시 로그아웃하세요.' : ''}`
+    if (!sent || sent.rows.length) {
+      const text = sent ? `${sent.rows.map(([, t]) => t).join(', ')}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다.${sent.rows.some(([k]) => k !== 'docs' && k !== 'up') ? ' 인터넷에 연결한 뒤 다시 로그아웃하세요.' : ''}`
         : '올리지 못한 변경이 있는지 확인하지 못했습니다. 지금 로그아웃하면 이 기기에만 있던 변경은 사라질 수 있습니다.';
       if (!(await confirmBox('아직 올리지 못한 변경', text, '그래도 로그아웃', true))) return;
     }
-    clearTimeout(notebookTimer);notebookState=null;
-    await api.logout();
-    queueEvidence.stop(); draftsLater.stop();
-    for (const s of ['files', 'thumbs', 'texts', 'marks']) await store.clear(s).catch(() => {});
-    const kv = await store.keys('kv').catch(() => null);
-    if (kv) await Promise.all(kv.filter((k) => !KEPT_AT_SIGNOUT.test(String(k))).map((k) => store.del('kv', k).catch(() => {})));
-    else await store.clear('kv').catch(() => {});   // (the keys could not be read: everything, as before)
-    store.wipeLocal();
+    await leaveDevice();
     S.uploads = [];   // (named above: signed out, the page does not stay on the browser's question about them)
     location.reload();
   } finally { signingOut = false; }
@@ -1079,7 +1089,9 @@ async function syncEvidenceNow(idle){
     let wait=300000;
     try{
       const {syncEvidence}=await import('./evidence.js');
-      if((await syncEvidence({room:ROOM,store,request:evidenceRequest,active:live}))==='retry')wait=3000;
+      const wiped=await store.get('kv',WIPED), end=await syncEvidence({room:ROOM,store,request:evidenceRequest,active:live});
+      if(end==='retry')wait=3000;
+      if(wiped&&end==='complete')await store.del('kv',WIPED);
     }catch(e){
       // (409: written meanwhile elsewhere — again soon; 404: a server without the 근거함 yet — again in a while)
       wait=e&&e.status===409?3500:e&&e.status===404?1800000:300000;
@@ -1120,6 +1132,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, syncEvidenceNow, queueDrafts };
+export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

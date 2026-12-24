@@ -106,7 +106,9 @@ export function mergeEvidence(local, remote, base={}, said={}) {
 // Returns 'complete', 'stopped' or 'retry' (something changed here meanwhile, or the server's copy moved on).
 export async function syncEvidence({room, store, request, active}) {
   if (!active()) return 'stopped';
-  const state=(await store.get('kv',evidenceSyncKey(room)).catch(()=>null)) || {tag:'',base:{}};
+  // (:new — wiped by 이 기기 초기화 and no whole round since: it has deleted nothing. A window open beside may have written its base
+  // here after the rows were gone, and each of them would be deleted on the server)
+  const state=(!await store.get('kv',evidenceSyncKey(room)+':new').catch(()=>null) && await store.get('kv',evidenceSyncKey(room)).catch(()=>null)) || {tag:'',base:{}};
   const before=await store.evidenceRows(room);
   const read=await request('');
   if (read.format!=='0128-evidence' || read.version!==1 || read.room!==room || typeof read.tag!=='string') throw new Error('evidence-response');

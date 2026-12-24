@@ -1559,6 +1559,10 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .set-fold[open] > summary { margin-bottom: 6px; }
 .set-fold h3 { margin: 0; }
 .set-fold .mk-name + .mk-name { margin-top: 10px; }
+.rs-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; width: 100%; min-height: 52px; padding: 8px 4px 8px 0; border-bottom: 1px solid var(--rule); text-align: left; }
+.rs-row b { font-size: 14px; font-weight: 600; }
+.rs-row small { grid-row: 2; font-size: 12.5px; color: var(--muted); }
+.rs-row::after { content: ""; grid-area: 1 / 2 / 3; width: 6px; height: 6px; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
 .dg-sum { margin: 4px 0 6px; font-size: 13.5px; color: var(--ink-2); }
 .dg-sum.dg-warn { color: var(--danger); font-weight: 600; }
 .dg-why { margin: 0 0 8px; padding: 0; list-style: none; font-size: 13px; color: var(--ink-2); }

@@ -80,6 +80,18 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     } finally { v.restore(); }
   });
 
+  test(dir + ' a sign-out that must be sure (이 기기 초기화): done at the server and its answer lost, it counts as done; refused, the device stays signed in', async () => {
+    for (const [says, me, held] of [[null, 401, false], [401, null, false], [500, 200, true], [null, null, true]]) {   // (null: no answer)
+      const v = await setup();
+      try {
+        const s = v.state(v.api.logout(true));
+        for (const status of [says, me]) { if (status) v.calls.at(-1).head(status, '{}'); await v.advance(status ? 0 : 8000); await v.advance(0); }
+        assert.ok(s.done, `${says} ${me}`);
+        assert.deepEqual([!!s.error, v.api.hasToken(), v.kv.has('token')], [held, held, held], `${says} ${me}`);
+      } finally { v.restore(); }
+    }
+  });
+
   test(dir + ' an answer in time clears the bound; a body read here is bounded, a body handed to the caller is not', async () => {
     const v = await setup();
     try {

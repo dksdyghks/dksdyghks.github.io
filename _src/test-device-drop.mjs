@@ -16,7 +16,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       api: { devices: async () => [{ id: 'dev1', name: '다른 기기', seen: 1 }], dropDevice: async (id) => { dropped.push(id); if (fail) throw fail; } },
       sheet: () => box, size: () => '', ago: () => '', keepMode: () => 'opened', uiGet: () => ({}), MARKS: [], MARK_DEF: {}, markName: (k) => k,
       errList: () => [], LOCK_OPTS: [], lockAfter: () => '1', SIZE_OPTS: [], textSize: () => 'm', sizeText: () => {}, laws: {}, pfind: {}, currentLawRows: () => [],
-      confirmBox: async () => answer,
+      confirmBox: async () => answer, resetSection: () => {},
       toast: (m) => toasts.push(m),
       offline: (e) => !!e && e.code === 'offline',
       unreached: (then) => (net ? '책장 서버에 닿지 않습니다 · 잠시 뒤 다시 해 주세요' : '인터넷에 연결되면 ' + then),

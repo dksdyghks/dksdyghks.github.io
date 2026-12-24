@@ -47,6 +47,7 @@ export const get = (store, key) => tx(store, 'readonly', (s) => s.get(key));
 export const put = (store, key, value) => tx(store, 'readwrite', (s) => { s.put(value, key); });
 export const del = (store, key) => tx(store, 'readwrite', (s) => { s.delete(key); });
 export const keys = (store) => tx(store, 'readonly', (s) => s.getAllKeys());
+export const delAll = (store, list) => tx(store, 'readwrite', (s) => { for (const k of list) s.delete(k); });   // all or none
 export const clear = (store) => tx(store, 'readwrite', (s) => { s.clear(); });
 
 // One record replaced by value (null: taken away), only while it is still the one that was read: rev is its rev then ('' when
@@ -94,12 +95,12 @@ export function localKeys(st) {
   try { for (let i = 0; i < st.length; i++) { const k = st.key(i); if (k && /^shelf[:.]/.test(k) && k !== 'shelf:api') out.push(k); } } catch (e) { /* blocked storage */ }
   return out;
 }
-export function wipeLocal(stores) {
+export function wipeLocal(stores, keep) {
   let n = 0;
   for (const get of (stores || [() => localStorage, () => sessionStorage])) {
     let st; try { st = get(); } catch (e) { continue; }
     if (!st) continue;
-    for (const k of localKeys(st)) { try { st.removeItem(k); n++; } catch (e) { /* stays */ } }
+    for (const k of localKeys(st)) { if (keep && keep.test(k)) continue; try { st.removeItem(k); n++; } catch (e) { /* stays */ } }
   }
   return n;
 }

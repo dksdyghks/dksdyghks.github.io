@@ -49,7 +49,7 @@ function uiMerge(ui) {
   uiSave();
   for (const k of changed) for (const fn of UI.on.get(k) || []) { try { fn(UI.v[k]); } catch (e) { /* its own */ } }
 }
-async function uiPush(said) {
+export async function uiPush(said) {
   if (!Object.keys(UI.q).length || !navigator.onLine || !api.base() || !api.hasToken()) return;
   const joined = Object.keys(UI.q).some((k) => UI_JOIN[k]);
   if (joined) try { uiMerge((await api.getPrefs()).ui); } catch (e) { return; }

@@ -159,12 +159,14 @@ export async function setupPin(pin, device, lock = false) {
   await store.put('kv', 'device', d.device);
   return d;
 }
-export async function logout() {
+export async function logout(sure) {   // (sure: thrown while the server still holds the sign-in, or does not say)
   // (a server that does not answer must not hold up the sign-out here, and what it wipes: eight seconds, then locally)
-  try { await call('/logout', { method: 'POST', timeout: 8000 }); } catch (e) { /* signed out locally anyway */ }
+  try { await call('/logout', { method: 'POST', timeout: 8000 }); } catch (e) {
+    if (sure) { await me(8000).catch(() => {}); if (token) throw e; }   // (done there and its answer lost: the server no longer knows this device)
+  }   // (else signed out locally anyway)
   token = null; await store.del('kv', 'token');
 }
-export const me = () => call('/me', { timeout: TIMEOUT.QUICK });
+export const me = (timeout = TIMEOUT.QUICK) => call('/me', { timeout });
 export const unlock = (pin, lock = true, signal) => call('/unlock', { method: 'POST', body: { pin, lock }, signal, timeout: TIMEOUT.QUICK });
 export const lockOn = () => call('/lock', { method: 'POST' });
 export const devices = () => call('/devices').then((d) => d.devices);

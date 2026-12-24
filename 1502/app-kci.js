@@ -112,7 +112,7 @@ function kciSetHidden(ids, on) {
   store.put('kv', 'kciHiddenQ', KH.q).catch(() => {});
   clearTimeout(KH.t); KH.t = setTimeout(kciPush, 800);
 }
-async function kciPush() {
+export async function kciPush() {
   const q = { ...KH.q };
   if (!Object.keys(q).length || !navigator.onLine) return;
   try {

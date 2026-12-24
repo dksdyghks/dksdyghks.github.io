@@ -7,6 +7,7 @@ import { render } from './app-draw.js';
 import { copyText } from './app-tables.js';
 import { exportAllMarks, importMarks } from './app-marks.js';
 import { prefetch, keepMode } from './app-places.js';
+import { resetSection } from './app-reset.js';
 import { toast, sheet, closeSheet, confirmBox, shareKeySheet, size, ago } from './app-ui.js';
 /* ================= settings ================= */
 /* ---------- 점검 결과: the server's daily check of the outside sources (/api/diag/last) ---------- */
@@ -238,6 +239,7 @@ async function settings() {
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
   const ec = $('.err-copy', box); if (ec) ec.onclick = () => copyText(errText());
+  resetSection(box);
   $('.signout', box).onclick = signOutHere;
   try {
     const devs = await api.devices();
