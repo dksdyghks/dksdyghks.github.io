@@ -13,7 +13,7 @@ function marks(...names) { const s = new Set(names); return { add: (...c) => c.f
 function element(cls = '') {
   const parts = new Map(), on = {};
   const e = { on, cls, dataset: {}, style: {}, hidden: false, isConnected: true, offsetWidth: 200, offsetHeight: 200, classList: marks(), addEventListener: (t, f) => { on[t] = f; }, setAttribute: noop, focus: noop, getBoundingClientRect: () => ({ top: 0, bottom: 0 }), contains: () => false,
-    querySelector: (q) => { if (!parts.has(q)) parts.set(q, { ...element(), closest: () => e }); return parts.get(q); }, querySelectorAll: () => [],
+    querySelector: (q) => { if (!parts.has(q)) parts.set(q, { ...element(), closest: () => e, scrollIntoView: noop }); return parts.get(q); }, querySelectorAll: () => [],
     showModal() { e.open = true; }, close() { if (e.open) { e.open = false; e.onclose?.(); } } };   // (a native window: Esc, a phone's back and the lock close it)
   return e;
 }

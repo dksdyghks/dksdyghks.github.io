@@ -1,5 +1,5 @@
 /* 내 원고 — the words a reader writes beside what they read. Plain structured text only: headings and paragraphs, and in a
-   paragraph the places (links) where a source is cited. A link keeps the citation as the app wrote it (근거함's line, or the
+   paragraph the places (links) where a source is cited. A link keeps the citation as the app wrote it (메모's line, or the
    reader's source line) and where it came from, so its footnote is written by the same formatter as everywhere else (refs.js).
    Nothing here touches the page: sidedraft.js does. What a draft is, and where it is kept, is drafts.js (handed on here). */
 import * as refs from './refs.js';

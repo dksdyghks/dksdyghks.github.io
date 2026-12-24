@@ -48,7 +48,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
 
   test(dir + ' a 한글 file opens larger on a wide screen, as printed on a phone, and at the size chosen before on both; only a choice is kept', async () => {
     const kept = new Map(), part = () => ({ ...node(), addEventListener: noop, querySelector: part });
-    const { HwpView } = await loadPart(here, 'app-hwp.js', { navigator: { userAgent: '', maxTouchPoints: 0 }, ResizeObserver: class { observe() {} }, I: {}, $: (q, root) => root.querySelector(q),
+    const { HwpView } = await loadPart(here, 'app-hwp.js', { keyboardRoom: () => noop, navigator: { userAgent: '', maxTouchPoints: 0 }, ResizeObserver: class { observe() {} }, I: {}, $: (q, root) => root.querySelector(q),
       document: { hidden: false, addEventListener: noop, createElement: () => ({ getContext: () => ({ measureText: () => ({ width: 1 }) }) }) },
       localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, String(v)) } });
     HwpView.prototype.paint = noop;

@@ -10,6 +10,7 @@ import { wipTag } from './app-wip.js';
 import { keepColors, folderIcon, asIcons, held, spread, holdStill } from './app-folders.js';
 import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
+import { MEMO_BAR } from './app-memo-view.js';
 import { OCR, needsOcr, isScan } from './app-ocr.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
 import { pullDown, isDoc, backCloses, toast, MI, placeMenu, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
@@ -169,7 +170,8 @@ function renderTools() {
     paint(t, `<span class="hint">7일 뒤 자동 삭제</span>${any ? '<button class="btn danger" data-t="empty">휴지통 비우기</button>' : ''}`);
     return;
   }
-  if (lawView() || S.view.kind === 'memos') { paint(t, ''); return; }
+  if (S.view.kind === 'memos') { paint(t, MEMO_BAR); return; }
+  if (lawView()) { paint(t, ''); return; }
   // a phone: one line — the search, then the order (an icon that says which) and ＋ (새 폴더 · 올리기 · 여러 개 고르기); the
   // same during a search, so the search box never jumps up when the first search runs
   if (narrow() && S.view.kind === 'home') {

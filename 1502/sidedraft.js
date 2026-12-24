@@ -1,4 +1,5 @@
-/* 내 원고 창 — the writing pane beside the reader ("나란히"). It takes the place the comparison pane takes (aside.rd.rd-compare,
+/* 내 원고 창 — the writing pane beside the reader ("나란히"), or on a stand of the app with no paper (labnext.js writing: a stand is
+   the reader's host and root only). It takes the place the comparison pane takes (aside.rd.rd-compare,
    rd-paired on the reader, rd.endCompare to close) so the reader needs no change. A draft is saved on this device a moment
    after each change (its last words also as the page goes away: drafts.js stash), and goes to the room's server from there (drafts.js); a record changed
    elsewhere meanwhile is never overwritten: this pane's words go on as a 충돌 사본.
@@ -8,7 +9,8 @@ import * as M from './draftmodel.js';
 import { readAll as readKept, write, remove, copyOf, uid, newRev, stash, unstash, recover, arriving, desk } from './drafts.js';
 import { PRESETS } from './docmodel.js';
 import { brief, fileCite } from './naming.js';
-import { kindOf, sourced } from './evidence.js';
+import { kindOf } from './evidence.js';
+import { joinText, sourced } from './memos.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const SAVE_MS = 700, SAVE_MAX = 3000;   // after the last key; and at the longest, while the typing goes on
@@ -29,10 +31,13 @@ export function memoCitations(rd, file, cite) {
       Number.isInteger(m.end) && m.end >= m.p && m.end < rd.N && (m.body || m.quote || '').trim())
     .sort((a,b) => a.p-b.p || a.y-b.y).map(m => ({
       label: (m.body || m.quote).trim().slice(0,100), where: rd.citationPage(m.p, m.end).where,
-      source: { cite, kind: 'PDF', pin: pinOf(rd, m.p, m.end), from: { type: 'file', file, page: m.p } }
+      source: { cite, kind: 'PDF', pin: pinOf(rd, m.p, m.end), from: { type: 'memo', file, page: m.p, ref: m.id || '' } }
     }));
 }
 
+// a card of 메모 as a footnote: what is kept of its source, or the paper it was read in with the printed page where that is known
+const fromCard = (c) => { const [r] = c.rows; return r ? { cite: r.cite, kind: r.kind, from: { type: 'evidence', file: r.file || '', page: r.file ? r.page : null, ref: r.identity } }
+  : { cite: c.work || c.cite, kind: 'PDF', pin: /면$/.test(c.where) ? c.where : '', from: { type: 'memo', file: c.file, page: c.page, ref: c.note.id } }; };
 function save(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
@@ -63,8 +68,8 @@ export async function open(ctx) {
 
   const pane = document.createElement('aside');
   pane.className = 'rd rd-compare sd';
-  pane.setAttribute('aria-label', '내 원고');
-  pane.innerHTML = `<header class="rd-top sd-head"><b>내 원고</b>
+  pane.setAttribute('aria-label', '원고');
+  pane.innerHTML = `<header class="rd-top sd-head">${rd.o.menu ? '<button type="button" class="ib menu-btn" data-sd="menu" aria-label="폴더 · 휴지통 · 설정"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>' : ''}<b>원고</b>
       <select class="sd-pick" aria-label="글 고르기"></select>
       <span class="sd-state" role="status" aria-live="polite"></span>
       <button type="button" class="sd-btn" data-sd="view">읽기</button>
@@ -165,7 +170,7 @@ export async function open(ctx) {
     pick.innerHTML = names.map((x) => `<option value="${esc(x.id)}"${x.id === d.id ? ' selected' : ''}>${esc(x.id === d.id ? (d.title || '제목 없는 글') : (x.title || '제목 없는 글'))}</option>`).join('');
     pick.hidden = names.length < 2; $('.sd-head > b').hidden = !pick.hidden;
   }
-  function grow(...fields) {   // whole ruled lines: 32px each, labnext.css. All are measured before one is set: a long draft is laid out once
+  function grow(...fields) {   // whole lines, 32px each (labnext.css). All are measured before one is set: a long draft is laid out once
     for (const t of fields) t.style.height = 'auto';
     const lines = fields.map((t) => Math.ceil(t.scrollHeight / 32));
     fields.forEach((t, i) => { t.style.height = lines[i] * 32 + 'px'; });
@@ -277,6 +282,18 @@ export async function open(ctx) {
     if (gone) return;
     if (ok && next) { fresh = false; show(next); } else list();
   }
+  // at the footnote a memo is used in (메모's 쓴 곳), what is typed here saved first
+  async function reveal(id, link) {
+    if (id !== d.id) await turn(id);
+    if (gone || d.id !== id) return;
+    if (reading) { reading = false; render(); }
+    closeSheet();
+    const row = blocksBox.querySelector(`[data-link="${CSS.escape(link)}"]`), box = $('.sd-body');
+    if (!row) return toast('글에서 지운 각주입니다.');
+    const p = row.closest('.sd-b');
+    box.scrollTop += p.getBoundingClientRect().top - box.getBoundingClientRect().top - 24;
+    p.classList.add('sd-here'); setTimeout(() => p.classList.remove('sd-here'), 2400);
+  }
   // a deleted draft is written back under a new name: its deletion goes its own way, to the server and the other devices. The
   // pane open now turns to it (another than this one, perhaps); with none open it is the one that opens next
   async function giveBack(was) {
@@ -290,15 +307,17 @@ export async function open(ctx) {
   const ask = async (...words) => { const { id } = d; return await rd.o.confirm(...words) && !gone && d.id === id; };
 
   /* ---------- 각주 넣기: where the citation comes from */
-  function closeSheet() { sheet.hidden = true; sheet.innerHTML = ''; }
+  let sheetFree = null;   // (the phone's back takes the sheet away before the pane)
+  function openSheet(html) { closeSheet(); sheet.innerHTML = html; sheet.hidden = false; sheetFree = rd.o?.backCloses?.(closeSheet); }
+  function closeSheet() { sheetFree?.(); sheetFree = null; sheet.hidden = true; sheet.innerHTML = ''; }
   async function citeSheet(id) {
     const b = blockOf(id);
     if (!b) return;
     const at = focus && focus.id === id ? focus.at : b.text.length;
     const marks = (rd.allMarks || []).filter((m) => m && !m.del && typeof m.text === 'string' && m.text.trim()).sort((x, y) => x.p - y.p || (x.rects?.[0]?.[1] || 0) - (y.rects?.[0]?.[1] || 0)).slice(0, 200);
     const here = fileCite(ctx.title, ctx.sourceLine ? ctx.sourceLine() : '');
-    let rows = [];
-    try { rows = (await Promise.race([store.evidenceRows(room), new Promise((_, no) => setTimeout(() => no(new Error('t')), 4000))])).filter(sourced); } catch (e) { rows = null; }
+    let cards;
+    try { cards = (await Promise.race([ctx.cards(), new Promise((_, no) => setTimeout(() => no(new Error('t')), 4000))])).filter(sourced); } catch (e) { cards = null; }
     if (gone || !blockOf(id)) return;
     const page = (p) => rd.citationPage(p).where;
     const opts = [];
@@ -312,11 +331,12 @@ export async function open(ctx) {
         notes.map(({label, where, source}) => add(label, where, source)).join('') + '</ul>';
     }
     if (here && marks.length) html += `<h4>이 문헌에 표시한 곳 ${marks.length}</h4><ul>${marks.map((m) => add(m.text.trim().slice(0, 90), page(m.p), { cite: here, kind: 'PDF', pin: pinOf(rd, m.p), quote: m.text, from: { type: 'mark', file: ctx.fileId, page: m.p, ref: m.id } })).join('')}</ul>`;
-    html += '<h4>근거함</h4>' + (rows === null ? '<p class="sd-none">근거함을 읽지 못했습니다. 잠시 후 다시 열어 주세요.</p>'
-      : rows.length ? `<ul>${rows.slice(0, 300).map((r) => add(r.cite, [kindOf(r), r.issue, brief(r.memo, 60)].filter(Boolean).join(' · '), { cite: r.cite, kind: r.kind, from: { type: 'evidence', file: r.file || '', page: r.file ? r.page : null, ref: r.identity } })).join('')}</ul>`
-        : '<p class="sd-none">근거함에 담은 자료가 없습니다.</p>');
+    if (notes.length) cards = cards?.filter((c) => !c.note || c.file !== ctx.fileId);   // (listed above)
+    html += '<h4>메모에 담은 자료</h4>' + (!cards ? '<p class="sd-none">메모를 읽지 못했습니다. 잠시 후 다시 열어 주세요.</p>'
+      : cards.length ? `<ul>${cards.map((c) => { const from = fromCard(c); return add(from.cite, [c.rows.length ? kindOf(c.rows[0]) : c.where, ...c.issues, brief(joinText(c.quote, c.body), 60)].filter(Boolean).join(' · '), from); }).join('')}</ul>`
+        : '<p class="sd-none">메모에 담은 자료가 없습니다.</p>');
     html += `<h4>직접 쓰기</h4><form class="sd-own"><input type="text" maxlength="600" placeholder='예) 홍길동, "논문 제목", 『학술지』 제1권 제1호, 학회, 2024, 15면' aria-label="인용 직접 쓰기" autocomplete="off"><button type="submit" class="sd-btn">넣기</button></form></div>`;
-    sheet.innerHTML = html; sheet.hidden = false;
+    openSheet(html);
     const put = (source) => {
       const cur = blockOf(id);
       if (!cur) return closeSheet();
@@ -338,12 +358,11 @@ export async function open(ctx) {
 
   /* ---------- 내보내기 */
   function outSheet() {
-    closeSheet();
     const n = M.count(d).notes;
     let type = 'basic';
     try { type = localStorage.getItem('lab-draft-type:' + room) || 'basic'; } catch (e) { /* private mode */ }
     if (!PRESETS[type]) type = 'basic';
-    sheet.innerHTML = `<div class="sd-sh-head"><b>내보내기</b><button type="button" class="ib" data-sd="sheet-x" aria-label="닫기">✕</button></div><div class="sd-sh-body">
+    openSheet(`<div class="sd-sh-head"><b>내보내기</b><button type="button" class="ib" data-sd="sheet-x" aria-label="닫기">✕</button></div><div class="sd-sh-body">
       <label class="sd-type"><span>서식</span><select data-sd="type">${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}"${k === type ? ' selected' : ''}>${esc(p.name)} · ${esc(p.font)} ${p.body}pt</option>`).join('')}</select></label>
       <h4>이 글</h4><ul>
         <li><button type="button" data-out="hwpx" class="sd-main-out"><b>한글 파일 (.hwpx)</b><span>본문 · 쪽 아래 각주 ${n}개 · 참고문헌</span></button></li>
@@ -354,8 +373,7 @@ export async function open(ctx) {
         <li><button type="button" data-out="backup"><b>모든 글 백업 파일</b><span>이 연구실의 글 ${Math.max(1, drafts.length)}편 · 암호화하지 않은 파일</span></button></li>
         <li><button type="button" data-out="restore"><b>백업 파일 가져오기</b></button></li>
         <li><button type="button" data-out="delete" class="sd-danger"><b>이 글 지우기</b></button></li></ul>
-      <input type="file" accept=".json,application/json" hidden></div>`;
-    sheet.hidden = false;
+      <input type="file" accept=".json,application/json" hidden></div>`);
     const input = sheet.querySelector('input[type=file]');
     sheet.querySelector('[data-sd="type"]').onchange = (e) => { type = PRESETS[e.target.value] ? e.target.value : 'basic'; try { localStorage.setItem('lab-draft-type:' + room, type); } catch (err) { /* private mode */ } };
     sheet.onclick = async (e) => {
@@ -465,6 +483,7 @@ export async function open(ctx) {
     let b = box && blockOf(box.dataset.id);
     const sure = async (...words) => await ask(...words) && (b = blockOf(b.id));   // (as it is after the answer)
     if (act === 'close') return close();
+    if (act === 'menu') return rd.o.menu();
     if (act === 'new') { if (await settled()) { fresh = false; show(M.create('')); } return; }
     if (!d) return;   // (not read yet, or they could not be)
     if (act === 'out') return outSheet();
@@ -538,7 +557,7 @@ export async function open(ctx) {
 
   function close() {
     if (gone) return;
-    gone = true; desk.pane = null;
+    gone = true; desk.pane = null; closeSheet();
     (desk.leaving = Promise.resolve(leave())).then(() => sync(1, true));
     document.removeEventListener('visibilitychange', hidden);
     removeEventListener('pagehide', leave); fit.disconnect();
@@ -578,5 +597,5 @@ export async function open(ctx) {
     },
   };
   sync(1);
-  return { close, pane, flush, get draft() { return d; } };
+  return { close, pane, flush, reveal, get draft() { return d; } };
 }

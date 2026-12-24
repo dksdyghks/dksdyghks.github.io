@@ -23,13 +23,14 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) test(dir + ' 
   globalThis.IDBKeyRange = { bound: () => null };
   await store.put('kv', store.notebookKey('r'), { enabled: true, epoch: 'e', tag: 't', generation: 1 });
   const note = { id: 'm1', rev: 'v1', p: 0, end: 0, y: 0.5, category: store.MEMO_CATEGORIES[0], body: '메모', quote: '', created: 1, updated: 1 };
-  const backup = { format: '0128-reading-memos', version: 1, room: 'r', documents: [{ fileId: 'paper2', notes: [note] }] }, row = { issue: '쟁점', kind: 'PDF', identity: 'x' };
+  const row = { issue: '쟁점', kind: 'PDF', identity: 'x' };
   for (const [name, use] of Object.entries({
     updateMarks: () => store.updateMarks('paper', () => ({ marks: [{ id: 'k' }] })), changeReadingMemo: () => store.changeReadingMemo(store.readingMemoKey('r', 'paper'), 'm1', note, null),
-    readingMemoRecords: () => store.readingMemoRecords('r'), importMemoBackup: () => store.importMemoBackup(backup, 'r'), updateFavorites: () => store.updateFavorites({ a: { at: 1, on: true } }, { local: true }),
+    readingMemoRecords: () => store.readingMemoRecords('r'), saveMemos: () => store.saveMemos('r', [['paper2', null, note]], [[{ ...row, identity: 'y', rev: '' }, { ...row, identity: 'y', rev: 'v1' }]]), updateFavorites: () => store.updateFavorites({ a: { at: 1, on: true } }, { local: true }),
     commitNotebook: () => store.commitNotebook('r', { epoch: 'e', tag: 't', generation: 1 }, { enabled: true }), changeEvidence: () => store.changeEvidence('r', row),
-    restoreEvidence: () => store.restoreEvidence('r', [{ ...row, identity: 'y' }]), filesSize: () => store.filesSize(),
+    filesSize: () => store.filesSize(),
   })) { const n = opened; dead = true; await assert.doesNotReject(use, name); assert.equal(opened, n + 1, name); }
   assert.deepEqual([data.get('paper').marks[0].id, data.get(store.readingMemoKey('r', 'paper'))[0].body, data.get('paperFavQ').a.on], ['k', '메모', true]);
+  assert.equal(data.get(store.readingMemoKey('r', 'paper2'))[0].id, 'm1');
   const n = opened; allDead = true; await assert.rejects(store.get('kv', 'a'), /closing/); assert.equal(opened, n + 1);   // (once, not for ever)
 });

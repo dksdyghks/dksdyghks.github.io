@@ -188,8 +188,17 @@ function existingMemos(value) {
   return value;
 }
 
+// One note of a paper's list put, changed or taken away (item null). A stale edit or deletion is rejected rather than
+// silently losing research.
+function withNote(saved, id, item, expected) {
+  const list=existingMemos(saved).slice(), at=list.findIndex(m=>m.id===id);
+  if ((at<0 ? null : list[at].rev)!==expected || (!item && at<0)) throw new Error('memo-conflict');
+  if (item && at<0) list.push(item);
+  else if (item) list[at]=item;
+  else list.splice(at,1);
+  return list;
+}
 // An individual note changes atomically, never replacing another tab's notes.
-// A stale edit or deletion is rejected rather than silently losing research.
 export async function changeReadingMemo(key, id, item, expected) {
   if (typeof key !== 'string' || !key.startsWith('reading-memos:') || !id || (item && item.id !== id)) throw new Error('invalid memo');
   return begin('kv', 'readwrite', (tx, resolve, reject) => {
@@ -197,17 +206,35 @@ export async function changeReadingMemo(key, id, item, expected) {
     let list,error;
     read.onsuccess=()=>{
       try{
-        list=existingMemos(read.result).slice();
-        const at=list.findIndex(m=>m.id===id);
-        if((at<0 ? null : list[at].rev)!==expected || (!item && at<0)) throw new Error('memo-conflict');
-        if(item && at<0) list.push(item);
-        else if(item) list[at]=item;
-        else list.splice(at,1);
+        list=withNote(read.result,id,item,expected);
         if(list.length) data.put(list,key); else data.delete(key);
       }catch(e){error=e;tx.abort();}
     };
     tx.oncomplete=()=>resolve(list);
     tx.onabort=()=>reject(error||tx.error||new Error('저장 실패'));
+  });
+}
+// Memos and kept rows changed together (memos.js apply), all or none. notes: [file, as read or null, as it becomes or null];
+// rows: as replaceEvidence takes them. false: something had changed since it was read, and nothing is written.
+export async function saveMemos(room, notes, rows) {
+  return begin('kv', 'readwrite', (t, resolve, reject) => {
+    const kv=t.objectStore('kv'), files=new Map();
+    let stale=false, error;
+    const stop=e=>{ if (!stale && !error) { if (e && e.message!=='memo-conflict') error=e; else stale=true; t.abort(); } };
+    for (const [file,was,now] of notes) (files.get(file) || files.set(file,[]).get(file)).push([was,now]);
+    for (const [file,list] of files) {
+      const key=readingMemoKey(room,file);
+      kv.get(key).onsuccess=({target:{result}})=>{
+        if (stale || error) return;
+        try {
+          const next=list.reduce((all,[was,now])=>withNote(all,(was||now).id,now,was ? was.rev : null),result);
+          if (next.length) kv.put(next,key); else kv.delete(key);
+        } catch(e) { stop(e); }
+      };
+    }
+    putRows(kv,room,rows,()=>stop());
+    t.oncomplete=()=>resolve(true);
+    t.onabort=()=>stale ? resolve(false) : reject(error || t.error || new Error('저장 실패'));
   });
 }
 
@@ -288,16 +315,17 @@ export function parseMemoBackup(data, room) {
 // long-running project can be restored even on devices with less memory.
 export const MEMO_BACKUP_BYTES=10*1024*1024;
 export function memoBackupParts(data,room,byteLimit=MEMO_BACKUP_BYTES) {
-  const rows=data.documents.flatMap(d=>d.notes.map(note=>[d,note]));
+  const items=[...data.documents.flatMap(d=>d.notes.map(note=>[d,note])),...(data.evidence || []).map(row=>[null,row])];
   const parts=[];
   function pack(start,end) {
-    const documents=[];
+    const documents=[], evidence=[];
     for(let i=start;i<end;i++){
-      const [d,m]=rows[i];
+      const [d,m]=items[i];
+      if(!d){evidence.push(m);continue;}
       if(documents.at(-1)?.fileId!==d.fileId)documents.push({fileId:d.fileId,title:d.title,notes:[]});
       documents.at(-1).notes.push(m);
     }
-    const chunk={...data,documents};
+    const chunk={...data,documents,evidence};
     const bytes=new Blob([JSON.stringify(chunk)],{type:'application/json'});
     if(bytes.size>byteLimit) {
       if(end-start<=1)throw new Error('memo-backup-size');
@@ -307,7 +335,7 @@ export function memoBackupParts(data,room,byteLimit=MEMO_BACKUP_BYTES) {
     parseMemoBackup(chunk,room);
     parts.push(bytes);
   }
-  for(let i=0;i<rows.length;i+=10000)pack(i,Math.min(i+10000,rows.length));
+  for(let i=0;i<items.length;i+=10000)pack(i,Math.min(i+10000,items.length));
   return parts;
 }
 
@@ -337,58 +365,6 @@ export function mergeMemoBackup(saved, incoming, makeId) {
   }
   return {list,added,conflicts,skipped};
 }
-export async function importMemoBackup(data,room) {
-  const docs=parseMemoBackup(data,room);
-  return begin('kv', 'readwrite', (t, resolve, reject) => {
-    const s=t.objectStore('kv'), result={added:0,conflicts:0,skipped:0};
-    let err;
-    for(const d of docs){
-      const key=readingMemoKey(room,d.fileId), r=s.get(key);
-      r.onsuccess=()=>{
-        try{
-          const merged=mergeMemoBackup(r.result,d.notes,()=> 'm'+crypto.randomUUID().replace(/-/g,''));
-          if(merged.added) s.put(merged.list,key);
-          for(const k of Object.keys(result))result[k]+=merged[k];
-        }catch(e){err=e;t.abort();}
-      };
-    }
-    t.oncomplete=()=>resolve(result);
-    t.onabort=()=>reject(err||t.error||new Error('메모 가져오기 실패'));
-  });
-}
-// Search visible fields only. Legacy categories belong to backup and sync data.
-const memoTagKey = x => String(x||'').normalize('NFKC').toLocaleLowerCase('ko').trim().replace(/\s+/g,' ');
-const memoSearchKey = x => memoTagKey(x).replace(/\s+/g,'');
-
-// One immutable snapshot per open notebook. Discard the index on refresh,
-// including cross-tab edits. Only index text on the first actual search.
-export function memoSearch(rows) {
-  const entries = rows.map((row,i) => ({row, i, tags:memoTopics(row.note.topics || [])}));
-  let order;
-  return ({query='',topic='',sort='recent'}={}) => {
-    const terms=String(query).trim().split(/\s+/).map(memoSearchKey).filter(Boolean);
-    const topicKey=memoTagKey(topic);
-    if (sort!==order) {
-      const compare=sort==='paper'
-        ? (a,b)=>a.title.localeCompare(b.title,'ko')||a.note.p-b.note.p||a.note.y-b.note.y
-        : (a,b)=>b.note.updated-a.note.updated||a.note.p-b.note.p;
-      entries.sort((a,b)=>compare(a.row,b.row)||a.i-b.i);
-      order=sort;
-    }
-    const found=[];
-    for (const item of entries) {
-      const {row,tags}=item, m=row.note;
-      if (topicKey && !(item.keys ??= tags.map(memoTagKey)).includes(topicKey)) continue;
-      if (terms.length) {
-        item.text ??= memoSearchKey([row.title,m.body,m.quote,...tags].join(' '));
-        if (!terms.every(term=>item.text.includes(term))) continue;
-      }
-      found.push(row);
-    }
-    return found;
-  };
-}
-
 // Stale offline tabs must not replace another tab's bookmarks or unsent edits.
 // Both reads and both writes share the same IndexedDB transaction.
 export async function updateFavorites(changes, {local=false, sent={}}={}) {
@@ -503,7 +479,7 @@ export async function commitNotebook(room, expected, next, snapshot) {
 // (room, issue, source) avoids rewriting whole projects on each review. A memo under several issues is one row an issue,
 // of the same identity, and all its rows are written in one save.
 const evidencePrefix = room => 'evidence:v1:' + JSON.stringify([room]).slice(0,-1) + ',';
-export const EVIDENCE_HELD = '이 쟁점에 이미 담긴 자료입니다. 근거함에서 수정할 수 있습니다.';
+export const EVIDENCE_HELD = '이 쟁점에 이미 담긴 자료입니다. 메모에서 고칠 수 있습니다.';
 const evidenceKey = (room,row) => evidencePrefix(room) + JSON.stringify([row.issue,row.kind,row.identity]);
 // mend: what puts an older row's citation in its proper form as it is read (app-memos.js, which knows the shelf); the row
 // keeps its key and its rev, so nothing is written or sent for it alone
@@ -518,21 +494,26 @@ export async function evidenceRows(room) {
   return (await tx('kv','readonly',s=>s.getAll(IDBKeyRange.bound(prefix,prefix+'\uffff')))).map(mended);
 }
 
+// each row put over the one it was read as; stop(row): the first that had changed since
+function putRows(kv,room,changes,stop) {
+  let over=false;
+  for (const [row,next] of changes) {
+    const key=evidenceKey(room,row);
+    kv.get(key).onsuccess=({target:{result:now}})=>{
+      if (over) return;
+      if ((now?.rev || '') !== (row.rev || '') || (!next && !now)) { over=true; stop(row); }
+      else if (next) kv.put(next,key);
+      else kv.delete(key);
+    };
+  }
+}
 // Rows written in one save, all or none: [the row as it was read (rev '' when there was none), what it becomes (null: taken away)].
 // more: [key, value] pairs written with them. Gives back the first row that had changed since it was read; then nothing is written.
 export async function replaceEvidence(room,changes,more=[]) {
   return begin('kv', 'readwrite', (t, resolve, reject) => {
     const kv=t.objectStore('kv');
     let stale;
-    for (const [row,next] of changes) {
-      const key=evidenceKey(room,row);
-      kv.get(key).onsuccess=({target:{result:now}})=>{
-        if (stale) return;
-        if ((now?.rev || '') !== (row.rev || '') || (!next && !now)) { stale=row; t.abort(); }
-        else if (next) kv.put(next,key);
-        else kv.delete(key);
-      };
-    }
+    putRows(kv,room,changes,row=>{ stale=row; t.abort(); });
     for (const [key,value] of more) kv.put(value,key);
     t.oncomplete=()=>resolve();
     t.onabort=()=>stale ? resolve(stale) : reject(new Error('저장 공간을 확인한 후 다시 시도해 주세요.'));
@@ -542,27 +523,7 @@ export async function replaceEvidence(room,changes,more=[]) {
 export async function saveEvidence(room,put,gone=[]) {
   const stamp={rev:crypto.randomUUID(),at:Date.now()}, saved=put.map(row=>({...row,...stamp}));
   const stale=await replaceEvidence(room,[...gone.map(row=>[row,null]),...put.map((row,i)=>[row,saved[i]])]);
-  if (stale) throw new Error(stale.rev ? '다른 창에서 바뀐 자료입니다. 근거함을 다시 열어 주세요.' : EVIDENCE_HELD);
+  if (stale) throw new Error(stale.rev ? '다른 창에서 바뀐 자료입니다. 다시 열어 주세요.' : EVIDENCE_HELD);
   return saved;
 }
 export const changeEvidence = async (room,row,remove=false) => (await saveEvidence(room,remove ? [] : [row],remove ? [row] : []))[0];
-
-// A restore adds absent records in one transaction. No partial import or
-// overwrite of another tab's review, even on a late quota failure.
-export async function restoreEvidence(room,rows) {
-  return begin('kv', 'readwrite', (t, resolve, reject) => {
-    const kv=t.objectStore('kv');
-    let added=0;
-    for (const row of rows) {
-      const key=evidenceKey(room,row);
-      const check=kv.getKey(key);
-      check.onsuccess=()=>{
-        if (check.result!==undefined) return;
-        kv.add({...row,rev:crypto.randomUUID()},key);
-        added++;
-      };
-    }
-    t.oncomplete=()=>resolve(added);
-    t.onabort=()=>reject(new Error('복원을 취소했습니다. 저장 공간을 확인하세요.'));
-  });
-}

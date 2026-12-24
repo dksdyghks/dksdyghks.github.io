@@ -10,6 +10,7 @@ import { kciRows } from './app-kci.js';
 import { openCheckedPdf, kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
 import { forgetRecent, tlGo, ruleRows, hintOf } from './app-law-screens.js';
 import { billRows, billSheet, courtSheet, courtPost, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
+import { onMemoBar } from './app-memo-view.js';
 import { copyText, fgWait } from './app-tables.js';
 import { uploadBox } from './app-upload.js';
 import { openFile } from './app-reading.js';
@@ -124,7 +125,7 @@ function startSelect(first) {   // (picking already: one more, and none let go)
   render();
 }
 
-function onTools(e) { const b = e.target.closest('[data-t]'); if (b) toolDo(b.dataset.t, b); }
+function onTools(e) { if (S.view.kind === 'memos') { onMemoBar(e); return; } const b = e.target.closest('[data-t]'); if (b) toolDo(b.dataset.t, b); }
 async function toolDo(t, b) {
   if (t === 'upload') uploadBox();
   else if (t === 'newfolder') {

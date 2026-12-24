@@ -479,7 +479,7 @@ async function openFile(id, at = {}) {
       onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
       doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,
       citeTitle: () => citeName(fileById(id) || f), sourceLine: () => citeLine(fileById(id) || f),
-      // 근거함에 담기: the passage chosen, cited as this paper is, with the memo written on it
+      // 담기: the passage chosen, cited as this paper is, with the memo written on it
       onEvidence: (at, off) => showEvidence(pdfSource(fileById(id) || f, at, off)),
       // 인쇄 쪽수, set once for the paper (po: how far its printed numbers run ahead of the PDF's; null: as read from the paper)
       po: f.po, onPrinted: async (po) => {

@@ -1,4 +1,4 @@
-// Explicit, local-only evidence export. The user-supplied key is never saved.
+// Explicit, local-only export of the memos and the kept sources. The user-supplied key is never saved.
 // File layout: magic/version, random salt (16), IV (12), ciphertext with GCM tag.
 import { EVIDENCE_TEXT } from './store.js';
 const encoder=new TextEncoder();
@@ -6,7 +6,7 @@ const magic=encoder.encode('0128-EV1\n');
 const limit=24*1024*1024;
 const maxRows=12000;
 const kindSet=new Set(['판결','헌재결정','법령','의안','논문','PDF','메모']);
-const invalid=()=>new Error('근거함 백업 파일의 형식이나 내용을 확인하세요.');
+const invalid=()=>new Error('백업 파일의 형식이나 내용을 확인하세요.');
 
 async function fileKey(password,salt) {
   if (!password) throw new Error('백업 암호를 입력하세요.');
@@ -15,7 +15,7 @@ async function fileKey(password,salt) {
     {name:'AES-GCM',length:256},false,['encrypt','decrypt']);
 }
 
-function validateRows(rows) {
+export function validateRows(rows) {
   if (!Array.isArray(rows) || !rows.length || rows.length>maxRows) throw invalid();
   const known=new Set();
   return rows.map(row=>{
@@ -33,17 +33,21 @@ function validateRows(rows) {
   });
 }
 
-export async function seal(room,rows,password) {
-  if (!rows.length) throw new Error('백업할 근거가 없습니다.');
+// parts: the files of a plain backup (store.js memoBackupParts), read back as they were
+export async function seal(room,parts,password) {
   const salt=crypto.getRandomValues(new Uint8Array(16));
   const iv=crypto.getRandomValues(new Uint8Array(12));
-  const bytes=encoder.encode(JSON.stringify({room,rows:validateRows(rows)}));
+  const bytes=encoder.encode(JSON.stringify({room,parts}));
   if (bytes.length+magic.length+44>limit) throw new Error('백업 파일의 최대 크기는 24MB입니다.');
   const key=await fileKey(password,salt);
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:magic},key,bytes);
   return new Blob([magic,salt,iv,encrypted],{type:'application/octet-stream'});
 }
 
+export const isSealed = async file => {
+  const head=new Uint8Array(await file.slice(0,magic.length).arrayBuffer());
+  return magic.every((b,i)=>b===head[i]);
+};
 export async function unseal(room,file,password) {
   if (!file || file.size>limit || file.size<magic.length+44) throw invalid();
   const bytes=new Uint8Array(await file.arrayBuffer());
@@ -57,5 +61,6 @@ export async function unseal(room,file,password) {
     data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain));
   } catch { throw new Error('암호가 다르거나 파일이 손상되었습니다.'); }
   if (data?.room!==room) throw new Error('이 연구실에서 만든 백업이 아닙니다.');
-  return validateRows(data.rows);
+  // (a file of the former 근거함: its rows alone)
+  return data.parts || [{format:'0128-reading-memos',version:1,room,documents:[],evidence:data.rows}];
 }

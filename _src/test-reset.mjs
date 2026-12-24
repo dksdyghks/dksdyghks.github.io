@@ -78,7 +78,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     };
     const env = { ...Object.fromEntries((await import('node:fs')).readdirSync(new URL(dir, import.meta.url)).filter((f) => /\.js$/.test(f)).map((f) => ['./' + f, quiet()])), ...rest,
       api, UI: { q: stuck.prefs ? { watch: 1 } : {} }, FV: { q: {}, open: true }, KH: { q: {} }, uiPush: push('prefs', () => {}), favPush: push('favs', () => {}), kciPush: push('kci', () => {}), kciHiddenReady: async () => {},
-      asIcons: () => view === 'icon', setFolderView: (v) => log.push('folders:' + v), setMarkFilter: (v) => { log.push('filter:' + v); delete localStorage.o['shelf.markFilter']; }, exportAllMarks() {}, showEvidence() {}, openFile: (id) => log.push('open:' + id), afterSheet: (fn) => fn(),
+      asIcons: () => view === 'icon', setFolderView: (v) => log.push('folders:' + v), setMarkFilter: (v) => { log.push('filter:' + v); delete localStorage.o['shelf.markFilter']; }, exportAllMarks() {}, openFile: (id) => log.push('open:' + id), afterSheet: (fn) => fn(),
       confirmBox: rest['./app-ui.js'].confirmBox, toast: rest['./app-ui.js'].toast, hideToast() {}, sheet: (html) => { const box = { html, querySelector: () => (box.list ||= {}) }; sheets.push(box); return box; },
       setTimeout: (fn, ms) => { const t = setTimeout(fn, ms === 400 ? 5 : ms); if (ms > 2000) t.unref(); return t; },   // (the answer of another window is waited for no longer than it takes here)
       runNotebookSync: async () => ({ status: 'complete' }), indexedDB: base.indexedDB, IDBRequest: Request, IDBKeyRange: Range, localStorage, sessionStorage, caches, BroadcastChannel, document, location, window: { caches }, navigator: { onLine: online, userAgent: '', maxTouchPoints: 0, serviceWorker: { addEventListener() {}, getRegistrations: async () => workers } } };
@@ -148,10 +148,12 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
   const FAR = 'b'.repeat(24);
   for (const [what, given, words] of [
     ['표시', { stuck: { marks: true } }, '논문 1편의 표시'],
-    ['a memo not agreed with the server', { kv: { [memoKey]: [{ ...note, rev: 'v2' }] } }, '연구 메모 1개'],
-    ['a memo deleted here and not there', { kv: { [memoKey]: undefined } }, '연구 메모 1개'],
-    ['memos with their sync turned off', { kv: { ['notebook-sync:' + room]: { enabled: false, base: [] } } }, '연구 메모 1개 (동기화 꺼짐)'],
-    ['근거함', { stuck: { evidence: true }, kv: { [evKey]: { rev: 'e9' } } }, '근거함 자료 1개'],
+    ['a memo not agreed with the server', { kv: { [memoKey]: [{ ...note, rev: 'v2' }] } }, '메모 1개'],
+    ['a memo deleted here and not there', { kv: { [memoKey]: undefined } }, '메모 1개'],
+    ['memos with their sync turned off', { kv: { ['notebook-sync:' + room]: { enabled: false, base: [] } } }, '메모 1개 (동기화 꺼짐)'],
+    ['a memo kept under an issue', { stuck: { evidence: true }, kv: { [evKey]: { rev: 'e9' } } }, '메모 1개'],
+    ['one memo of a paper, kept under an issue too', { stuck: { evidence: true }, kv: { [memoKey]: [{ ...note, rev: 'v2' }], [`evidence:v1:["${room}",${JSON.stringify(['쟁점', 'PDF', JSON.stringify([FILE, 0, 0, null, 'm1'])])}`]: { rev: 'e2' } } }, '메모 1개'],
+    ['words of the 메모 screen that could not be stored', { local: { ['memo-late:' + room]: '[{"text":"쓰던 말"}]' } }, '메모 1개'],
     ['원고', { stuck: { drafts: true }, kv: { [draftKey]: { ...draft, rev: 'r9' } } }, '원고 1편'],
     ['the last words of a draft, kept late', { stuck: { drafts: true }, local: { [`shelf.draft-late:${room}:d2:w`]: JSON.stringify({ draft: { ...draft, id: 'd2' }, over: [''] }) } }, '원고 1편'],
     ['reading places', { stuck: { places: true } }, '읽던 위치 1편'],

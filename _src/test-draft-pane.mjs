@@ -44,8 +44,8 @@ function paper(box, page) {
 }
 
 for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
-  const { localDay } = await import(new URL(dir + 'store.js', import.meta.url)), D = await import(new URL(dir + 'drafts.js', import.meta.url)), M = await import(new URL(dir + 'draftmodel.js', import.meta.url)), room = '1502';
-  async function open(kept = [], sync, reading) {   // (reading: the drafts are given only once it is done)
+  const { localDay } = await import(new URL(dir + 'store.js', import.meta.url)), D = await import(new URL(dir + 'drafts.js', import.meta.url)), M = await import(new URL(dir + 'draftmodel.js', import.meta.url)), room = '1502', memos = await import(new URL(dir + 'memos.js', import.meta.url));
+  async function open(kept = [], sync, reading, cards) {   // (reading: the drafts are given only once it is done)
     const kv = new Map([...kept.map((d) => [D.keyOf(room, d.id), d]), ...(sync ? [[D.syncKey(room), sync]] : [])]), ls = new Map(), win = {}, asked = [], said = [], files = [], sure = { words: null, answer: () => true };
     let gate = null, broken = false;
     const localStorage = { get length() { return ls.size; }, key: (i) => [...ls.keys()][i] ?? null, getItem: (k) => ls.get(k) ?? null, setItem: (k, v) => ls.set(k, String(v)), removeItem: (k) => ls.delete(k) };
@@ -57,10 +57,10 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     pane.click = () => files.push([pane.download, pane.href]);   // (every element made is the pane: a file saved, too)
     const fields = paper(pane.querySelector('.sd-blocks'), document), sheet = pane.querySelector('.sd-sheet');
     host.querySelector = () => null;
-    const { open } = await loadPart(new URL(dir, import.meta.url), 'sidedraft.js', { ...D, readKept: D.readAll, ...M, ...await import(new URL(dir + 'docmodel.js', import.meta.url)), M, brief, fileCite: () => '', localStorage, CSS: { escape: String }, document, URL: { createObjectURL: (b) => b, revokeObjectURL: noop },
+    const { open } = await loadPart(new URL(dir, import.meta.url), 'sidedraft.js', { ...memos, ...D, readKept: D.readAll, ...M, ...await import(new URL(dir + 'docmodel.js', import.meta.url)), M, brief, fileCite: () => '', kindOf: (r) => r.kind, localStorage, CSS: { escape: String }, document, URL: { createObjectURL: (b) => b, revokeObjectURL: noop },
       ResizeObserver: class { constructor(f) { document.sized = f; } observe() {} disconnect() { document.sized = noop; } },
       addEventListener: (t, f) => { win[t] = f; }, removeEventListener: noop });
-    const beside = () => open({ rd: { root, host, dead: false, o: { confirm: async (...words) => { sure.words = words; return sure.answer(); } } }, room, store, toast: (...x) => said.push(x) });
+    const beside = () => open({ rd: { root, host, dead: false, o: { backCloses: (shut) => { sure.back = shut; return () => { sure.back = null; }; }, confirm: async (...words) => { sure.words = words; return sure.answer(); } } }, room, store, cards: async () => cards, toast: (...x) => said.push(x) });
     const opening = beside(); if (!reading) await opening;
     const title = pane.querySelector('.sd-title'), pick = pane.querySelector('.sd-pick');
     title.focus = () => { document.activeElement = title; }; title.setSelectionRange = noop;
@@ -94,6 +94,23 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     await fn(t);
   });
 
+  onDesk('각주 넣기 and 내보내기 go with the phone’s back, the 원고 under them stays; closed otherwise, no back waits', async () => {
+    const p = await open([draft('a', '글', 1)]); p.fields()[0].focus();
+    for (const what of ['cite', 'out']) {
+      await p.press(what, p.fields()[0]); assert.equal(p.sheet.hidden, false); p.sure.back(); assert.deepEqual([p.sheet.hidden, p.sure.back, !!D.desk.pane], [true, null, true]);
+      await p.press(what, p.fields()[0]); p.key('Escape'); assert.deepEqual([p.sheet.hidden, p.sure.back], [true, null]);
+    }
+  });
+  onDesk('각주 넣기 without a paper: every memo with a source, a paper’s own among them, is there to be cited; one with none is not', async () => {
+    const memo = (id) => ({ ...memos.newMemo('선거', '내 생각', id)[0].after, id }), book = { id: 'f', topics: ['선거'], p: 2, end: 2, y: 0, rect: [0, 0, 1, 1], rev: 'q', updated: 1, category: '생각', quote: '논문의 대목', body: '' };
+    const cards = memos.readCards({ docs: [{ fileId: 'f', fileTitle: '논문', notes: [book] }], rows: [memo('own'), { issue: '선거', kind: '판결', identity: '1', cite: '대법원 2030. 1. 1. 2029도1', title: '판결', memo: '', rev: 'z', at: 1 }] },
+      (c) => (c.kind === 'PDF' ? { title: '논문', cite: '홍길동, "논문", 3면', work: '홍길동, "논문"', where: '3면', there: true } : {}));
+    const p = await open([{ ...draft('a', '글', 1), blocks: [M.block('body', '문단')] }], null, null, cards); p.fields()[0].focus();
+    await p.press('cite', p.fields()[0]); assert.equal((p.sheet.innerHTML.match(/data-pick/g) || []).length, 2); assert.doesNotMatch(p.sheet.innerHTML, /내 생각/);
+    const at = [...p.sheet.innerHTML.matchAll(/data-pick="(\d+)"><b>(.*?)</g)].find((m) => m[2].includes('홍길동'))[1];
+    await p.sheet.onclick({ target: { closest: () => ({ dataset: { pick: at } }) } }); mock.timers.tick(5000); for (let i = 0; i < 20; i++) await null;
+    const [link] = [...p.kv.values()].flatMap((d) => d.blocks || []).flatMap((b) => b.links); assert.deepEqual([link.cite, link.pin, link.from.type, link.from.file, link.from.ref], ['홍길동, "논문"', '3면', 'memo', 'f', 'f']);
+  });
   onDesk('a new device opens the draft written last, whatever the order they come in, and never over words typed meanwhile', async () => {
     const p = await open();
     for (const d of three()) { await p.arrive(d); assert.equal(p.title.value, '', 'none is chosen before all are here'); }

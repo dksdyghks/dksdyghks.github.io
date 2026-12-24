@@ -7,7 +7,6 @@ import { FV, favPush } from './app-favs.js';
 import { KH, kciHiddenReady, kciPush } from './app-kci.js';
 import { asIcons, setFolderView } from './app-folders.js';
 import { exportAllMarks } from './app-marks.js';
-import { showEvidence } from './app-memos.js';
 import { openFile } from './app-reading.js';
 import { afterSheet, confirmBox, hideToast, sheet, toast } from './app-ui.js';
 
@@ -55,18 +54,24 @@ async function otherWindow() {
   return answered;
 }
 
-// the 근거함: rows changed since the last round agreed with the server, and rows deleted here that the server still has
+// the memos the server does not have as they are here (changed, new or deleted since), by name: those written in a paper, and
+// those kept under an issue — one memo may be both, and is one name
+const nameOf = (k) => { const id = JSON.parse(k)[2]; try { return store.placeOf(id)[4] || id; } catch (e) { return id; } };
 async function evidenceLeft() {
   const prefix = 'evidence:v1:' + JSON.stringify([ROOM]).slice(0, -1) + ',';
   const base = (await store.get('kv', 'evidence-sync:' + ROOM))?.base || {}, rows = new Map((await store.entries('kv', prefix)).map(([k, r]) => [k.slice(prefix.length), r]));
-  return [...rows].filter(([k, r]) => base[k] !== r.rev).length + Object.keys(base).filter((k) => !rows.has(k)).length;
+  return [...[...rows].filter(([k, r]) => base[k] !== r.rev).map(([k]) => k), ...Object.keys(base).filter((k) => !rows.has(k))].map(nameOf);
 }
-async function memosLeft() {   // (changed, new or deleted here since the server had them; all of them when their sync is off)
+async function memosLeft() {   // (all of them when their sync is off)
   const st = await store.get('kv', store.notebookKey(ROOM)), now = store.notebookRevisions(await store.readingMemoRecords(ROOM, { strict: true }));
-  if (!st?.enabled) return now.length;
-  const base = new Map((st.base || []).map(([f, id, rev]) => [f + id, rev]));
-  return now.filter(([f, id, rev]) => { const was = base.get(f + id); base.delete(f + id); return was !== rev; }).length + base.size || (st.pending ? 1 : 0);
+  if (!st?.enabled) return now.map(([, id]) => id);
+  const base = new Map((st.base || []).map(([f, id, rev]) => [f + id, [rev, id]]));
+  const left = now.filter(([f, id, rev]) => { const was = base.get(f + id); base.delete(f + id); return was?.[0] !== rev; }).map(([, id]) => id);
+  left.push(...[...base.values()].map(([, id]) => id));
+  return left.length || !st.pending ? left : ['pending'];
 }
+// words of the 메모 screen that could not be stored (app-memo-store.js)
+const memoWords = () => { try { return JSON.parse(localStorage.getItem('memo-late:' + ROOM)).map((x, i) => 'late' + i); } catch (e) { return []; } };
 // the papers with a memo being written and not saved (its window comes back when the paper is opened)
 function memoDrafts() {
   const head = 'memo-draft:reading-memos:', ids = [];
@@ -90,14 +95,14 @@ async function sendAll() {
   await uiPush();
   await kciHiddenReady().catch(() => {}); await kciPush();   // (its queue is read from the device by the first of the two)
   for (let n = Infinity; Object.keys(FV.q).length < n;) { n = Object.keys(FV.q).length; await favPush(); }   // (a hundred at a time)
-  let evidence = 0;
-  for (let i = 0; i < 3; i++) { await syncEvidenceNow(); if (!(evidence = await evidenceLeft())) break; }
-  const writing = memoDrafts();
+  let evidence = [];
+  for (let i = 0; i < 3; i++) { await syncEvidenceNow(); evidence = await evidenceLeft(); if (!evidence.length) break; }
+  const writing = memoDrafts(), memos = new Set([...await memosLeft(), ...evidence, ...memoWords()]).size;
   return {
     orphans: sent.keys.filter((k) => /^hwp:draft:/.test(k) && !fileById(k.slice(10))).length,
-    rows: [...sent.rows, ...counted([['memos', await memosLeft(), '연구 메모 #개' + (notebookState?.enabled ? '' : ' (동기화 꺼짐)')], ['evidence', evidence, '근거함 자료 #개'],
+    rows: [...sent.rows, ...counted([['memos', memos, '메모 #개' + (notebookState?.enabled ? '' : ' (동기화 꺼짐)')],
       ['queues', queues(), '즐겨찾기와 설정 변경 #건'], ['shared', await sharedIn(), '공유받은 파일 #개'], ['writing', writing.length, '쓰던 메모가 있는 논문 #편']])],
-    ways: { marks: ['파일로 받기', exportAllMarks], memos: ['메모 열기', () => $('[data-view="memos"]').click()], evidence: ['근거함 열기', () => showEvidence()],
+    ways: { marks: ['파일로 받기', exportAllMarks], memos: ['메모 열기', () => $('[data-view="memos"]').click()],
       docs: ['열기', () => openFile(sent.docs[0])], writing: ['열기', () => openFile(writing[0])] },
   };
 }

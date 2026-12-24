@@ -80,8 +80,8 @@ function open(e) {
 function toBox(e) {
   if (S.reader) S.reader.action('search'); else if (S.hwp) S.hwp.openFind();
   else {
-    const box = [...document.querySelectorAll('.content .law-find input, .mn-search input, .find input')].find((x) => x.offsetParent);
-    if (!box) return;
+    const box = [...document.querySelectorAll('.content .law-find input, .mm-find input, .find input')].find((x) => x.offsetParent);
+    if (!box) { $('.mm-look')?.click(); e.preventDefault(); return; }
     box.focus({ preventScroll: true }); box.select();
   }
   e.preventDefault();

@@ -60,63 +60,30 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const copy = row(null, 'm2'); await got.openPDF({ ...copy, identity: copy.identity + ' 사본 1' }); assert.equal(opened.y, 0.6);
   });
 
-  test(dir + ' 원고 in 근거함: the writing pane beside the paper read last, one this device can open; none before a paper is read', async () => {
-    let got; const asked = [], hwp = { id: 'h', name: '한글 문서.hwpx' }, files = {}, cached = new Set(['a']), navigator = { onLine: true };
-    const door = await loadShelf(new URL(dir + '/', import.meta.url), ['app-memos.js'], {
-      ROOM: 'r', S: { ...S, state: { files }, cached }, naming, navigator, syncEvidenceNow: async () => {}, lockShown: false, api: { hasToken: () => true }, $: () => ({}), noteScroll() {}, toast() {}, liveFiles: () => [file, bare, hwp],
-      isDoc: (f) => f === hwp, labnext: (...x) => asked.push(x), store: { mendEvidence() {} }, './evidence.js': { openEvidence: async (o) => { got = o.openDraft; } },
-    });
-    await door.showEvidence(); assert.ok(!got);
-    Object.assign(files, { a: { at: 1 }, b: { at: 2 }, h: { at: 3 } });
-    await door.showEvidence({ kind: '판결', cite: '시험 1' }); assert.ok(!got, 'not while something is being kept');
-    await door.showEvidence(); got(); navigator.onLine = false; await door.showEvidence(); got();
-    assert.deepEqual(asked, [['draft', 'b'], ['draft', 'a']]);
-  });
-
-  test(dir + ' 근거함 closed: its close event passes while the window is on the page (the round with the server), and only then it goes', async () => {
+  test(dir + ' 근거 담기 closed: its close event passes while the window is on the page (the round with the server), and only then it goes', async () => {
     const was = globalThis.document, seen = [];
     class Win extends EventTarget {
       up = false; get open() { return this.up; } setAttribute() {} showModal() { this.up = true; }
       close() { this.up = false; setTimeout(() => { seen.push(this.on); this.dispatchEvent(new Event('close')); }); }   // (the browser sends the event later)
       remove() { this.on = false; }
-      querySelector() { return { classList: { toggle() {} }, replaceChildren() {}, querySelector() {}, insertAdjacentHTML() {} }; }
+      querySelector() { return { value: '', focus() {} }; }
     }
     let win, lock = null; const later = () => new Promise((r) => setTimeout(r, 5));
     globalThis.document = { querySelector: (q) => (q === '.lock-wrap' ? lock : null), createElement: () => (win = new Win()), body: { append: (x) => { x.on = true; } } };
     try {
-      await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => [] }, live: () => true });
+      await ev.openEvidence({ room: 'r', source: { kind: '판결', cite: '시험 1' }, store: { evidenceRows: async () => [] }, live: () => true });
       lock = {}; win.close(); await later(); assert.deepEqual([win.on, win.up], [true, false]);   // (closed by the lock, which shows it again: kept, with what was written)
       lock = null; win.showModal();
       win.onclick({ target: { closest: () => ({ dataset: { ev: 'close' } }) } }); await later();
       assert.deepEqual([seen, win.on, win.up], [[true, true], false, false]);
       // (closed by the lock while something was on its way, then done with: it goes all the same, and does not come back)
-      await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => [] }, live: () => true });
+      await ev.openEvidence({ room: 'r', source: { kind: '판결', cite: '시험 1' }, store: { evidenceRows: async () => [] }, live: () => true });
       lock = {}; win.close(); await later(); assert.equal(win.on, true);
       win.onclick({ target: { closest: () => ({ dataset: { ev: 'close' } }) } }); await later(); assert.deepEqual([win.on, win.up], [false, false]); lock = null;
       // closed by the browser itself over a 'no' (Esc or the phone's back pressed once more): it stands again at once, never a dead window that lets none open
-      await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => [] }, live: () => true });
+      await ev.openEvidence({ room: 'r', source: { kind: '판결', cite: '시험 1' }, store: { evidenceRows: async () => [] }, live: () => true });
       win.close(); await later(); assert.deepEqual([win.on, win.up], [true, true]);
       win.onclick({ target: { closest: () => ({ dataset: { ev: 'close' } }) } }); await later(); assert.deepEqual([win.on, win.up], [false, false]);
-      // (원고: only where there is a paper to write beside; it takes the window's place)
-      assert.doesNotMatch(win.innerHTML, /data-ev="draft"/);
-      let on; await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => [] }, live: () => true, sync: async () => {}, openDraft: () => { on = win.up; } });
-      assert.match(win.innerHTML, /data-ev="draft">원고</);
-      win.onclick({ target: { closest: () => ({ dataset: { ev: 'draft' } }) } }); assert.equal(on, false);
-    } finally { globalThis.document = was; }
-  });
-
-  test(dir + ' 근거함: a syllable left open is looked for, and taken back to nothing the whole list is there again', async () => {
-    const was = globalThis.document, parts = {}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
-    class Win extends EventTarget { setAttribute() {} showModal() {} querySelector(q) { return parts[q] ||= { value: '', classList: { toggle() {} }, replaceChildren() {}, querySelector() {}, insertAdjacentHTML() {} }; } }
-    let win; globalThis.document = { querySelector: () => null, createElement: () => (win = new Win()), body: { append() {} } };
-    try {
-      const rows = ['입법 1', '선거 2', '선거 3'].map((cite, i) => ({ ...ev.entry({ kind: '판결', title: cite, cite }, '쟁점'), rev: 'r' + i, at: i }));
-      await ev.openEvidence({ room: 'r', store: { evidenceRows: async () => rows }, live: () => true });
-      const q = win.querySelector('[name="query"]'), said = () => parseInt(win.querySelector('.ev-summary span').textContent, 10); q.name = 'query';
-      const type = (v) => { q.value = v; win.oninput({ target: q, isComposing: true }); }, close = () => { const e = new Event('compositionend'); Object.defineProperty(e, 'target', { value: q }); win.dispatchEvent(e); };
-      assert.equal(said(), 3); type('ㅇ'); type('입'); await wait(700); assert.equal(said(), 1);
-      type('이'); type('ㅇ'); type(''); close(); await wait(200); assert.equal(said(), 3);
-      type('선'); type('선ㄱ'); await wait(700); assert.equal(said(), 3, 'not while the next is only begun'); type('선거'); close(); await wait(200); assert.equal(said(), 2);
     } finally { globalThis.document = was; }
   });
 
@@ -129,12 +96,12 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     }
   });
 
-  test(dir + ' 근거함 changed while a round with the server is on: another round follows at once, not in five minutes', async () => {
+  test(dir + ' the sources changed while a round with the server is on: another round follows at once, not in five minutes', async () => {
     const src = await (await import('node:fs/promises')).readFile(url('app.js'), 'utf8');
     const from = src.indexOf('let evidenceRun=null'), part = src.slice(from, src.indexOf("document.addEventListener('close'", from)).replace("import('./evidence.js')", 'evidence');
     const waits = []; let done, asked = 0;
-    const run = Function('api', 'ROOM', 'store', 'document', 'notebookAllowed', 'setTimeout', 'clearTimeout', 'evidence', 'WIPED', part + ';return syncEvidenceNow')(
-      { hasToken: () => true }, 'r', { get: async () => undefined }, { hidden: false, querySelector: () => null }, () => true, (f, ms) => waits.push(ms), () => {}, { syncEvidence: () => new Promise((r) => { asked++; done = () => r('complete'); }) }, 'w');
+    const run = Function('api', 'ROOM', 'store', 'document', 'notebookAllowed', 'setTimeout', 'clearTimeout', 'evidence', 'S', 'shared', '$', 'notifyNotebook', 'notebookLabel', 'WIPED', 'let notebookState=null,evidenceTrouble="";' + part + ';return syncEvidenceNow')(
+      { hasToken: () => true }, 'r', { get: async () => undefined }, { hidden: false, querySelector: () => null }, () => true, (f, ms) => waits.push(ms), () => {}, { syncEvidence: () => new Promise((r) => { asked++; done = () => r('complete'); }) }, { view: {} }, {}, () => null, () => {}, () => {}, 'w');
     const step = () => new Promise(setImmediate);
     const first = run(); await step();
     const again = run(); await step();
@@ -143,6 +110,23 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(asked, 2, 'what was kept meanwhile goes at once');
     done(); await again;
     assert.deepEqual(waits.slice(0, 1), [300000]);
+  });
+
+  test(dir + ' the sources the server will not take are told on the 메모 screen, and no more once it has them; no connection is no trouble', async () => {
+    const src = await (await import('node:fs/promises')).readFile(url('app.js'), 'utf8'), cut = (a, b) => { const i = src.indexOf(a); return src.slice(i, src.indexOf(b, i)); };
+    const span = {}, line = { hidden: true }; let answer;
+    const run = Function('api', 'ROOM', 'store', 'document', 'notebookAllowed', 'setTimeout', 'clearTimeout', 'evidence', 'S', '$', 'notifyNotebook', 'shared', 'WIPED', 'let notebookState={enabled:true},notebookBusy=false;' + cut('const notebookInfo=', '// ').replace(/\n[^]*$/, '') + cut("let evidenceTrouble=''", 'function notebookLabel') + cut('function notebookLabel', '\n}\n') + '\n}\n'
+      + cut('let evidenceRun=null', "document.addEventListener('close'").replace("import('./evidence.js')", 'evidence') + ';return syncEvidenceNow')(
+      { hasToken: () => true }, 'r', { get: async () => undefined }, { hidden: false, querySelector: () => null, querySelectorAll: () => [] }, () => true, () => 1, () => {}, { syncEvidence: async () => { if (answer) throw answer; return 'complete'; } }, { view: {} }, (q) => (q === '.mm-state' ? line : q === 'span' ? span : {}), () => {}, {}, 'w');
+    const told = async (e) => { answer = e; await run(); return line.hidden ? '' : span.textContent; }, no = (status) => Object.assign(new Error('x'), { status });
+    assert.deepEqual([await told(no(413)), await told(no(400)), await told(no(500)), await told(new Error('offline')), await told(null)], ['동기화 용량 초과 · 백업 필요', '동기화 미완료 · 5분 후 재시도', '동기화 미완료 · 5분 후 재시도', '동기화 미완료 · 5분 후 재시도', '']);
+  });
+
+  test(dir + ' a device whose sync was turned off says so on the 메모 screen, with the way to turn it on where the server is ready', async () => {
+    const src = await (await import('node:fs/promises')).readFile(url('app.js'), 'utf8'), at = src.indexOf('function notebookLabel'), span = {}, button = {}, line = {};
+    const told = (enabled, ready) => { Function('$', 'document', 'notebookState', 'notebookReady', 'notebookBusy', 'shared', 'evidenceTrouble', 'FULL', 'NOT_YET', 'notebookInfo', src.slice(at, src.indexOf('\n}\n', at) + 3) + 'notebookLabel()')(
+      (q) => (q === '.mm-state' ? line : q === 'span' ? span : button), { querySelectorAll: () => [] }, { enabled }, ready, false, {}, '', '가득', '아직', () => ''); return line.hidden ? '' : span.textContent + (button.hidden ? '' : ' ' + button.textContent); };
+    assert.deepEqual([told(false, true), told(false, false), told(true, true)], ['동기화 꺼짐 켜기', '동기화 꺼짐', '']);
   });
 
   test(dir + ' a long memo’s buttons stay in view in its window', async () => {
@@ -216,13 +200,6 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.deepEqual(M.notes(again).map((n) => n.text), ['홍길동, "선거제도와 대표성 - 비례대표제를 중심으로 -", 『공법연구』 제51집 제3호, 한국공법학회, 2023.', '위의 글, 54면.']);
   });
 
-  test(dir + ' a memo copied names its paper by the whole title; one whose paper is gone, by the title kept with it', async () => {
-    reset(); file.title = WHOLE; const src = /const memoPrint=(r=>\{[\s\S]*?\n {2}\});/.exec(await (await import('node:fs/promises')).readFile(url('app-memos.js'), 'utf8'))[1];
-    const print = Function('memoPage', 'memoSource', 'citeName', 'offs', 'return ' + src)(() => '3쪽', () => LINE, app.citeName);
-    assert.equal(print({ file, title: '홍길동, 선거제도와 대표성', note: { body: '메모' } }), `홍길동, ${WHOLE}\n3쪽\n${LINE}\n내 메모: 메모`);
-    assert.equal(print({ title: '지운 논문', note: { body: '메모' } }).split('\n')[0], '지운 논문');
-  });
-
   test(dir + ' a paper opened: its head shows the name, what is copied of it and the 원고 beside it get the whole title', async () => {
     reset(); const hooks = [], put = [], { document } = browserDefaults(); document.body.appendChild = () => {};
     class Reader { constructor(host, o) { this.o = o; } async start() {} focusPages() {} }
@@ -259,11 +236,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
 
   test(dir + ' 근거 담기: words longer than can be kept are refused, not cut, and the window stays with them', async () => {
-    const was = globalThis.document, fields = { issue: { value: '쟁점' }, stage: { value: '0' }, memo: {} }, status = { classList: { toggle() {} } }, form = {}, kept = [];
+    const was = globalThis.document, fields = { issue: { value: '쟁점' }, memo: {} }, status = { classList: { add() {} } }, form = {}, kept = [];
     const win = Object.assign(new EventTarget(), { setAttribute() {}, removeAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; }, remove() {},
-      querySelector: (q) => (q === 'form' ? form : q === '.ev-status' ? status : fields[/^\[name="(\w+)"\]$/.exec(q)?.[1]] || null) });
-    fields.issue.focus = fields.stage.focus = () => {};
-    globalThis.document = { querySelector: () => null, body: { append() {} }, createElement: () => win };
+      querySelector: (q) => (q === 'form' ? form : q === '.ev-status' ? status : q === '[type=submit]' ? { focus() {} } : fields[/^\[name=(\w+)\]$/.exec(q)?.[1]] || null) });
+        globalThis.document = { querySelector: () => null, body: { append() {} }, createElement: () => win };
     try {
       await ev.openEvidence({ room: 'r', live: () => true, toast() {}, source: { kind: '판결', cite: '시험 1' }, store: { evidenceRows: async () => [], changeEvidence: async (r, x) => { kept.push(x); return x; } } });
       const save = async (text) => { fields.memo.value = text; form.onsubmit({ preventDefault() {} }); await new Promise(setImmediate); };

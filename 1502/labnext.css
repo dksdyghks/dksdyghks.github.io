@@ -121,13 +121,13 @@
 .cm-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 40px; border-top: 1px solid var(--ln-rule2); font-size: calc(13.5px * var(--fs, 1)); }
 .cm-list small { font-size: max(12px, calc(12px * var(--fs, 1))); color: var(--ln-muted); }
 
-/* ---------- 내 원고 창 (beside the reader: the comparison pane's place) */
+/* ---------- 원고 창 (beside the reader: the comparison pane's place) */
 .rd-panel > .sd-open { margin: 6px 12px 12px; min-height: 44px; flex: none; font-size: calc(13px * var(--fs, 1)); }
 .rd-panel > .sd-open[aria-pressed="true"] { background: var(--n-acc-w, #EDF1F7); color: var(--n-acc-ink, #1C3254); }
 .rd.sd { display: flex; flex-direction: column; background: var(--ln-bg); color: var(--ln-ink); font-family: var(--f, system-ui, sans-serif); }
 .sd-head { padding-inline: 14px 6px; }
 .sd-head > b { flex: none; font-size: calc(15px * var(--fs, 1)); letter-spacing: -.01em; }
-.sd-pick { flex: 99 1 0; min-width: 78px; min-height: 40px; border: 0; border-radius: var(--ln-r2); background-color: var(--ln-card); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink); font: inherit; font-size: calc(13px * var(--fs, 1)); padding: 0 8px; }
+.sd-pick { flex: 99 1 0; min-width: 78px; min-height: 40px; border: 0; border-radius: var(--ln-r2); background-color: var(--ln-card); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink); font: inherit; font-size: calc(13px * var(--fs, 1)); }
 .sd-btn { flex: none; min-height: 40px; padding: 0 12px; border: 0; border-radius: var(--ln-r2); background: var(--ln-btn); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink2); font: inherit; font-size: calc(13px * var(--fs, 1)); font-weight: 500; cursor: pointer; white-space: nowrap; }
 .sd-head .sd-btn { padding: 0 10px; background: none; box-shadow: none; }
 .sd-x { flex: none; }
@@ -142,6 +142,7 @@
 .sd-b { margin: 0 0 8px; border-radius: var(--ln-r1); }
 .sd-b textarea { display: block; width: 100%; min-height: 64px; padding: 0; border: 0; color: var(--ln-paper-ink); font: inherit; font-family: var(--ln-serif); font-size: max(16px, calc(16px * var(--fs, 1))); line-height: 32px; resize: none; overflow: hidden; word-break: keep-all; overflow-wrap: anywhere; background: none; }
 .sd .sd-b textarea:focus-visible, .sd .sd-title:focus-visible { outline: none; }
+.sd-b.sd-here { --here: color-mix(in srgb, var(--ln-paper-ink) 7%, var(--ln-paper)); box-shadow: 0 0 0 6px var(--here); background: var(--here); }
 .sd-b.sd-h textarea { min-height: 32px; font-size: calc(17px * var(--fs, 1)); font-weight: 700; }
 .sd-links { margin: 0; padding: 0; list-style: none; }
 .sd-links li { display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: calc(12.5px * var(--fs, 1)); color: var(--ln-paper-mute); }
@@ -180,18 +181,40 @@ p.sd-r { text-indent: 1em; } h4.sd-r { margin-top: 32px; font-size: calc(17px * 
 .sd-sh-body .sd-danger b { color: var(--ln-danger); }
 /* 내보내기: the 서식 first, then 한글 — the file the owner opens — set apart in the accent's wash */
 .sd-type { display: flex; align-items: center; gap: 10px; margin: 10px 8px 2px; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; letter-spacing: .03em; color: var(--ln-muted); }
-.sd-type select { flex: 1 1 auto; min-width: 0; max-width: 320px; min-height: 40px; padding: 0 8px; border: 0; border-radius: var(--ln-r2); background-color: var(--ln-card); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink); font: inherit; font-size: calc(13px * var(--fs, 1)); font-weight: 400; letter-spacing: 0; }
+.sd-type select { flex: 1 1 auto; min-width: 0; max-width: 320px; min-height: 40px; border: 0; border-radius: var(--ln-r2); background-color: var(--ln-card); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink); font: inherit; font-size: calc(13px * var(--fs, 1)); font-weight: 400; letter-spacing: 0; }
 .sd-sh-body li button.sd-main-out { margin: 2px 0; background: var(--ln-acc-w); box-shadow: inset 0 0 0 1px var(--ln-acc); }
 .sd-sh-body li button.sd-main-out b { color: var(--ln-accent); font-weight: 600; }
 .sd-sh-body li button.sd-main-out span { color: var(--ln-accent); }
 .sd-own { display: flex; gap: 6px; padding: 0 2px; }
 .sd-own input { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 0 12px; border: 0; border-radius: var(--ln-r2); background: var(--ln-card); box-shadow: inset 0 0 0 1px var(--ln-rule), inset 0 2px 3px rgba(20,22,35,.04); color: var(--ln-ink); font: inherit; font-size: max(16px, calc(16px * var(--fs, 1))); }
 .sd-own input:focus { outline: 0; box-shadow: inset 0 0 0 1.5px var(--ln-acc), 0 0 0 4px var(--ln-acc-w); }
-@media (max-width: 699px) { .sd-head .sd-btn { padding: 0 8px; } .sd-body { padding: 10px 10px calc(24px + var(--safe-b, 0px)); } .sd-main { padding: 12px 16px 18px; } }
+@media (max-width: 699px) { .sd-stand .sd-head { padding-inline: 14px 4px; } .sd-head .sd-btn { padding: 0 8px; } .sd-body { padding: 10px 10px calc(24px + var(--safe-b, 0px)); } .sd-main { padding: 12px 16px 18px; } }
+
+/* 원고 without a paper (labnext.js writing): beside what is shown; under it on an upright tablet; alone on a phone, over all
+   but the menus. --kb: what a keyboard on the screen covers */
+.sd-stand { position: relative; z-index: 15; grid-column: 2; grid-row: 1; justify-self: end; box-sizing: border-box; width: 50%; height: calc(100% - var(--kb, 0px)); min-height: 0; background: var(--n-bg); }
+.sd-stand > .rd.rd-compare { position: absolute; inset: 0; }
+/* its head is the bar of the screen beside it */
+.sd-stand .sd-head { height: calc(var(--safe-t) + var(--bar-h)); align-items: center; padding-inline: 20px 8px; background: var(--n-bg); box-shadow: inset 0 -1px 0 var(--n-line); }
+.sd-stand .sd-head > b { font: 600 calc(15px * var(--fs, 1))/1.4 var(--n-head, var(--f)); }
+@media (prefers-color-scheme: light), (max-width: 699px) { .sd-stand .sd-head > b { font-size: calc(19px * var(--fs, 1)); letter-spacing: -.015em; } }
+.app.with-draft > .main { margin-right: 50%; }
+@media (max-width: 999px) and (orientation: portrait) {
+  .sd-stand { width: 100%; height: 50%; align-self: end; margin-bottom: var(--kb, 0px); }
+  .app.with-draft > .main { margin-right: 0; height: 50%; }
+  .sd-stand > .rd.rd-compare { --safe-t: 0px; }
+  .sd-stand .sd-head { box-shadow: inset 0 1px 0 var(--n-line), inset 0 -1px 0 var(--n-line); }
+}
+@media (max-width: 699px) {
+  .sd-stand { grid-column: 1; height: 100%; margin: 0; padding-bottom: max(var(--kb, 0px), calc(var(--tab-h) + var(--safe-b))); }
+  .sd-stand > .rd.rd-compare { position: relative; height: 100%; --safe-t: env(safe-area-inset-top, 0px); --safe-b: 0px; }
+  .app.with-draft > .main { height: 100%; visibility: hidden; }
+}
 
 /* ---------- 참고문헌 내보내기 */
 .rx-dialog { width: min(680px, calc(100vw - 24px)); max-height: min(86vh, 760px); padding: 0; border: 0; border-radius: var(--ln-r4); background: var(--ln-card); box-shadow: var(--ln-e3); color: var(--ln-ink); font-family: var(--f, system-ui, sans-serif); font-size: calc(13.5px * var(--fs, 1)); }
 .rx-dialog[open] { display: flex; flex-direction: column; }
+.rx-dialog:has(.rx-list) { height: min(86vh, 760px); }   /* (one size, whichever issue is shown) */
 .rx-dialog:focus-visible { outline: 0; }
 .rx-dialog::backdrop { background: var(--n-dim, rgba(24,26,36,.32)); }
 .rx-dialog > p[role=status] { margin: 24px; color: var(--ln-muted); }
@@ -203,7 +226,7 @@ p.sd-r { text-indent: 1em; } h4.sd-r { margin-top: 32px; font-size: calc(17px * 
 .rx-acts button:first-child:not(:disabled) { background: var(--ln-pri); color: #fff; font-weight: 600; box-shadow: var(--ln-pri-e); }
 .rx-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 4px 22px 10px; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; letter-spacing: .02em; color: var(--ln-muted); }
 .rx-opts label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
-.rx-opts select { min-height: 40px; max-width: 240px; border: 0; border-radius: var(--ln-r2); background-color: var(--ln-card); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink); font: inherit; font-size: calc(13px * var(--fs, 1)); font-weight: 400; letter-spacing: 0; padding: 0 8px; }
+.rx-opts select { min-height: 40px; max-width: 240px; border: 0; border-radius: var(--ln-r2); background-color: var(--ln-card); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink); font: inherit; font-size: calc(13px * var(--fs, 1)); font-weight: 400; letter-spacing: 0; }
 .rx-check { font-weight: 500; letter-spacing: 0; color: var(--ln-ink2); font-size: calc(13px * var(--fs, 1)); }
 .rx-check input { width: 20px; height: 20px; accent-color: var(--ln-acc); }
 .rx-list { flex: 1 1 auto; min-height: 80px; overflow-y: auto; margin: 0 22px; padding: 4px 16px 12px; border-radius: var(--ln-r3); background: var(--ln-sf1); box-shadow: inset 0 0 0 1px var(--ln-rule); }

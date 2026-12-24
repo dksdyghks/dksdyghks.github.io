@@ -38,14 +38,14 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const rd = Object.assign(Object.create(R.prototype), { o: { id: 'a', confirm: q.box, toast: noop }, memos: notes, $: () => null, renderMemos: noop, refreshMemos: noop, syncMemos: noop });
     return { rd, here: () => notes.map((n) => n.id) };
   }
-  async function ledger(q) {   // (근거함 with one line in it, open at the line)
-    let rows = [{ issue: '비례원칙', kind: '판례', title: '가상 결정', cite: '헌재 2099. 1. 1. 2099헌가1', identity: '2099헌가1', url: '', file: '', page: 0, stage: 0, memo: '다시 볼 것', rev: 'r1' }];
+  async function ledger(q) {   // (근거 담기, with words typed)
     const els = new Map(), on = {}, node = (sel) => ({ sel, value: '', dataset: {}, classList: { toggle: noop }, setAttribute: noop, focus: noop, addEventListener: noop, append: noop, querySelectorAll: () => [] });
     const dialog = { ...node('dialog'), open: false, isConnected: true, removeAttribute: noop, addEventListener: (t, f) => (on[t] ||= []).push(f), dispatchEvent: noop, showModal() { this.open = true; }, close() { this.open = false; }, remove: noop, querySelector: (s) => { if (!els.has(s)) els.set(s, node(s)); return els.get(s); } };
     const { openEvidence } = await loadPart(dir, 'evidence.js', { brief, document: { createElement: () => dialog, querySelector: () => null, body: { append: noop } } });
-    await openEvidence({ room: '1502', live: () => true, toast: noop, confirm: q.box, sync: async () => 'complete', store: { evidenceRows: async () => copy(rows), evidenceKey: (r, x) => x.identity, changeEvidence: async (r, x, gone) => { rows = gone ? rows.filter((y) => y.identity !== x.identity) : rows; return { ...x, rev: 'r2' }; } } });
-    const press = (ev, more) => { const b = { dataset: { ev, i: '0', row: '0', ...more }, closest: () => b, getAttribute: () => '0' }; return dialog.onclick({ target: b }); };
-    return { press, typed: () => { els.get('form').oninput(); }, here: () => [rows.length, dialog.open, dialog.innerHTML.includes('<form>')] };
+    await openEvidence({ room: '1502', live: () => true, toast: noop, confirm: q.box, source: { kind: '판결', title: '가상 결정', cite: '헌재 2099. 1. 1. 2099헌가1', url: '' }, store: { evidenceRows: async () => [] } });
+    const press = (ev) => { const b = { dataset: { ev }, closest: () => b }; return dialog.onclick({ target: b }); };
+    els.get('form').oninput();
+    return { press, here: () => dialog.open };
   }
   async function settings(q, kind) {
     let devs = [{ id: 'k', name: '가상 기기', seen: 1, kind }]; const { box, $, get } = fakeBox();
@@ -88,7 +88,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     ['학술지 정보 typed in by hand', '다시 읽기', '직접 적은 학술지 정보를', journal],
     ['학술지 정보 typed and not saved', '버리기', '저장하지 않은 내용을', (q) => journal(q, true)],
     ['a memo', '삭제', '‘심사강도를 비교할 것’ 메모를', on(memos, (w) => w.rd.memoPanelClick({ dataset: { memo: 'delete' }, closest: () => ({ dataset: { mid: 'n1' } }) }))],
-    ['a line of 근거함', '삭제', '근거와 개인 메모를', on(ledger, (w) => w.press('remove'))],
+    ['a source typed about and not kept', '버리기', '저장하지 않은 내용을', on(ledger, (w) => w.press('close'))],
     ['a device signed out', '로그아웃시키기', '‘가상 기기’ 기기는', (q) => settings(q, 'device')],
     ['the key of 공유', '끊기', '‘가상 기기’ 키로는', (q) => settings(q, 'inbox')],
     ['every recent search', '모두 지우기', '최근 검색 2개를', on(recents, (w) => w.go(null))],

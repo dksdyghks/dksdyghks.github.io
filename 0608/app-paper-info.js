@@ -117,7 +117,7 @@ function citeLine(f) {
   return line && naming.issuePartial(i) ? line + ' (권호 확인 필요)' : line;
 }
 /* ---------- 인용 복사 (a paper's menu: a footnote; the choice's bar: 참고문헌), written by the formatter of the 원고 and the
-   근거함. Only a paper whose journal is known and not refuted by its own text can be cited; one without its 권호 says so. */
+   메모. Only a paper whose journal is known and not refuted by its own text can be cited; one without its 권호 says so. */
 function citeOf(f) {
   const i = isDoc(f) ? null : infoOf(f);
   return i && i.journal && citeLine(f) ? citeFile(f) : '';

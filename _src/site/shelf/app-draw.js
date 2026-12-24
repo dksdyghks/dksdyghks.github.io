@@ -2,7 +2,9 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { cases, laws, write, $, S, ROOM, isSrc, noteSrc, lockShown, liveFiles, queueDrafts } from './app.js';
-import { showEvidence, renderMemoView } from './app-memos.js';
+import { showEvidence } from './app-memos.js';
+import { readMemos } from './app-memo-store.js';
+import { renderMemoView } from './app-memo-view.js';
 import { renderTabsBtn, renderTree, renderUsage, renderCrumbs, renderTools, renderFolder, renderTrash, atticLoad, atticPaint } from './app-shelf.js';
 import { renderSearch } from './app-search.js';
 import { paperKey, renderPapers } from './app-papers-find.js';
@@ -10,37 +12,7 @@ import { lawView, lawDrawn, syncFind, renderLaw } from './app-law-screens.js';
 import { copyText, textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { openFile, openFrom } from './app-reading.js';
-import { backCloses, toast } from './app-ui.js';
-// Keep the original controls and listeners. Arrange only the toolbar, once per mounted view.
-function layoutMemoTools(c) {
-  const view=c.querySelector(':scope > .mn-view');
-  if (!view || view.querySelector('.mn-controls')) return;
-  const head=view.querySelector('.mn-head'), bar=head.querySelector('.mn-transfer');
-  const manage=document.createElement('button'), tools=document.createElement('div');
-  manage.type='button';
-  manage.className='btn';
-  manage.textContent='관리';
-  manage.setAttribute('aria-expanded','false');
-  manage.setAttribute('aria-controls','mn-tools');
-  tools.className='mn-transfer mn-tools';
-  tools.id='mn-tools';
-  tools.hidden=true;
-  tools.append(...bar.querySelectorAll('[data-mn=refresh],[data-mn=backup],[data-mn=restore]'));
-  head.after(tools);
-  bar.append(manage);
-  const show=on=>{
-    tools.hidden=!on;
-    manage.setAttribute('aria-expanded',String(on));
-    manage.focus();   // (Safari does not focus a button it clicks: Esc would not reach it)
-  };
-  manage.onclick=()=>show(tools.hidden);
-  manage.onkeydown=tools.onkeydown=e=>{if(e.key==='Escape'&&!tools.hidden)show(false);};
-  const controls=document.createElement('div'), search=view.querySelector('.mn-search');
-  controls.className='mn-controls';
-  search.before(controls);
-  controls.append(search,view.querySelector('.mn-filters'));
-}
-
+import { backCloses, confirmBox, keyboardRoom, toast } from './app-ui.js';
 /* ---------- the stable-drawing contract ----------
    1. Only what changed is drawn: every region goes through paint (the same HTML again changes nothing), every list through
       patchList (a row whose HTML is the same stays the very node it was: its cover is not decoded again, the focus in it
@@ -133,11 +105,13 @@ function render() {
   // the bar at a phone's foot: 책장 is on in its folders and its search too (they are the shelf's)
   noteSrc(S.view.kind);
   for (const b of document.querySelectorAll('.tabbar [data-view]')) {
-    const on = b.dataset.view === S.view.kind || (b.dataset.view === 'find' && isSrc(S.view.kind));
+    const on = !(draftOver && narrow()) && (b.dataset.view === S.view.kind || (b.dataset.view === 'find' && isSrc(S.view.kind)));
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
     setAttr(b, 'aria-current', on ? 'page' : null);
   }
   const app = $('.app');
+  if (draftOver?.view !== S.view.kind) draftAway();
+  for (const b of document.querySelectorAll('[data-writing]')) { b.classList.toggle('on', !!draftOver && narrow()); setAttr(b, 'aria-expanded', String(!!draftOver)); }   // (beside a screen it is open, and the screen is the one that is on)
   setText($('.views .nv-c'), String(liveFiles().length || ''));
   setAttr(app, 'data-view', S.view.kind);
   if (app.classList.contains('phone') !== narrow()) app.classList.toggle('phone', narrow());
@@ -156,7 +130,7 @@ function render() {
     pickFree = S.select && backCloses(() => { S.select = null; render(); });
   }
   syncFind();
-  if (S.view.kind === 'memos') { renderMemoView(c); layoutMemoTools(c); return; }
+  if (S.view.kind === 'memos') { renderMemoView(c); return; }
   if (S.q) { renderSearch(c); return; }
   if (lawView()) { const b = c.querySelector(':scope > .law-cols:not(.is-stale):not([hidden]) > .law-body:not(.pp-body)') || c.querySelector(':scope > .law-cols:not(.is-stale) > .law-body:not(.pp-body)'); if (!b || !lawDrawn(b) || !b.querySelector('.law-home, .law-res')) renderLaw(c); else b.querySelector('.of-res .kci-list')?._refreshShelf?.(); return; }   // asked of servers: drawn again only for a new question
   if (S.view.kind === 'papers') {
@@ -170,8 +144,20 @@ function render() {
   else renderFolder(c, S.view.folder);
   lazyThumbs();
 }
-/* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 내 원고 창 · 참고문헌 내보내기): loaded when first used */
-const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, queueDrafts,
+// 원고 without a paper (labnext.js writing): a pane of the app itself — beside what is shown, under it on an upright tablet,
+// alone on a phone, where another screen asked for puts it away. close(): closes it; null once it is
+let draftOver = null, draftBack = null;
+const draftAway = () => { if (draftOver && narrow()) draftOver.close(); };
+function draftStands(host, close) {
+  if (draftBack) draftBack();
+  if (close) $('.app').append(host); else host.remove();
+  $('.app').classList.toggle('with-draft', !!close);
+  draftOver = close && { close, view: S.view.kind };
+  draftBack = close && narrow() ? backCloses(close) : null;
+  render();
+}
+/* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 원고 창 · 참고문헌 내보내기): loaded when first used */
+const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, queueDrafts, cards: async () => (await readMemos(() => {})).cards, narrow, draftStands, keyboardRoom, confirm: confirmBox, backCloses, menu: () => $('.app').classList.toggle('rail-open'),
   openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 
-export { renderBg, paint, setText, setAttr, patchList, narrow, render, labnext };
+export { renderBg, paint, setText, setAttr, patchList, narrow, render, draftAway, labnext };

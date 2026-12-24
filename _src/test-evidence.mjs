@@ -13,33 +13,19 @@ async function handler(room,name,env) {
 
 for (const room of ['site/shelf','../1502','../0608']) {
   const path=f=>new URL(room+'/'+f,import.meta.url);
-  const {entry,indexRows,matchRows,sourceURL}=await import(path('evidence.js'));
-  const {seal,unseal}=await import(path('evidence-backup.js'));
+  const {entry,sourceURL}=await import(path('evidence.js'));
+  const {seal,unseal,isSealed,validateRows}=await import(path('evidence-backup.js'));
   const {EVIDENCE_TEXT}=await import(path('store.js'));
   const review={...entry({kind:'판결',title:'검토 판결',cite:'시험 법원 2026가1'},' 행정  조사 '),
     stage:1,at:10,rev:'private-token',memo:'내부 검토 전용'};
-  const rows=[review,{...review,stage:2,cite:'재검토 대상',at:30},
-    {...review,stage:0,cite:'미확인',at:20},{...review,issue:'다른 쟁점',cite:'다른 자료',at:12}];
-
-  test(room+' filters by Korean search, topic and reviewer status without exposing private text',()=>{
-    const index=indexRows([...rows]);
+  test(room+' a source is kept under a tidy issue name, and only a known site is linked',()=>{
     assert.equal(review.issue,'행정 조사');
-    assert.deepEqual(matchRows(index,'행정 조사','1','행정조사 내부'),[review]);
-    assert.equal(matchRows(index,'','2','').length,1);
-    assert.equal(matchRows(index,'','0','확인'.normalize('NFD')).length,1);
     assert.throws(()=>entry({kind:'판결',cite:'  '},'쟁점'));
     assert.throws(()=>entry(review,' '));
     assert.equal(sourceURL('javascript:alert(1)'),'');
     assert.equal(sourceURL('https://www.law.go.kr.example.org/a'),'');
     assert.equal(sourceURL('https://user@www.law.go.kr/a'),'');
     assert.ok(sourceURL('https://www.law.go.kr/법령/헌법'));
-  });
-
-  test(room+' a large notebook keeps the latest results first and finds the oldest entry',()=>{
-    const all=Array.from({length:5000},(_,i)=>({...review,at:i,cite:'사건 '+i,memo:i?'':'첫 자료'}));
-    const index=indexRows(all);
-    assert.equal(matchRows(index,'','','')[0].at,4999);
-    assert.equal(matchRows(index,'','1','첫자료')[0].at,0);
   });
 
   test(room+' working judicial and bill capture uses existing citations, no case text or summary',async()=>{
@@ -96,44 +82,23 @@ for (const room of ['site/shelf','../1502','../0608']) {
 
   test(room+' encrypted backup is randomized, authenticated, room-bound and schema checked',async()=>{
     const password='fixture-only';
-    const a=await seal(room,[review],password), b=await seal(room,[review],password);
+    const part=rows=>({format:'0128-reading-memos',version:1,room,documents:[],evidence:rows});
+    const a=await seal(room,[part([review])],password), b=await seal(room,[part([review])],password);
     const bytes=Buffer.from(await a.arrayBuffer());
     assert.ok(!bytes.includes(Buffer.from(review.memo)));
     assert.ok(!bytes.equals(Buffer.from(await b.arrayBuffer())));
-    const [saved]=await unseal(room,a,password);
-    assert.equal(saved.memo,review.memo);
-    assert.equal(saved.rev,undefined);
+    assert.deepEqual([await isSealed(a),await isSealed(new Blob(['{}']))],[true,false]);
+    assert.deepEqual(await unseal(room,a,password),[JSON.parse(JSON.stringify(part([review])))]);
     await assert.rejects(unseal('other-room',a,password));
     await assert.rejects(unseal(room,a,'invalid'));
     bytes[bytes.length-1]^=1;
     await assert.rejects(unseal(room,new Blob([bytes]),password));
-    await assert.rejects(seal(room,[review,review],password));
-    await assert.rejects(seal(room,[{...review,stage:7}],password));
+    assert.equal(validateRows([review])[0].rev,undefined);
+    assert.throws(()=>validateRows([review,review]));
+    assert.throws(()=>validateRows([{...review,stage:7}]));
     // the longest text, a memo of no source and a copy come back whole; a text too long is refused, not cut
     const kinds=[{...review,memo:'가'.repeat(EVIDENCE_TEXT)},{...review,kind:'메모',cite:'출처 없는 메모',identity:'m1'},{...review,identity:review.identity+' 사본 1'}];
-    assert.deepEqual((await unseal(room,await seal(room,kinds,password),password)).map(r=>[r.kind,r.identity,r.memo]),kinds.map(r=>[r.kind,r.identity,r.memo]));
-    await assert.rejects(seal(room,[{...review,memo:'가'.repeat(EVIDENCE_TEXT+1)}],password));
-  });
-}
-
-for (const room of ['site/shelf','../1502','../0608']) {
-  const {memoSearch}=await import('./'+room+'/store.js');
-  test(room+' memo snapshot indexes text on demand and preserves ties across sorts',()=>{
-    let reads=0;
-    const row=(title,topic,body)=>({title,note:{
-      updated:1,p:1,y:0,topics:[topic],category:'핵심',quote:'영장 주의',
-      get body(){reads++;return body;}
-    }});
-    const a=row('하','법학','행정 조사'), b=row('가','헌법','헌법 제12조');
-    const items=[a,b], search=memoSearch(items);
-    assert.deepEqual(search({sort:'paper'}),[b,a]);
-    assert.deepEqual(search({topic:'헌법'}),[b]);
-    assert.equal(reads,0);
-    assert.deepEqual(search({query:'행정조사 영장주의'}),[a]);
-    assert.deepEqual(search({query:'제１２조'}),[b]);
-    assert.deepEqual(search({query:'영장주의'}),[a,b]);
-    assert.equal(reads,2);
-    assert.deepEqual(items,[a,b]);
-    assert.deepEqual(memoSearch([b])({query:'행정'}),[]);
+    assert.deepEqual(validateRows(kinds).map(r=>[r.kind,r.identity,r.memo]),kinds.map(r=>[r.kind,r.identity,r.memo]));
+    assert.throws(()=>validateRows([{...review,memo:'가'.repeat(EVIDENCE_TEXT+1)}]));
   });
 }

@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
+let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -63,6 +63,7 @@ function loadRest() {
     import('./app-move.js'),
     import('./app-find-all.js'),
     import('./hjq.js'),
+    import('./app-memo-store.js'),
   ]).then((m) => {
     pdfkit = m[0];
     A = m[1];
@@ -87,6 +88,7 @@ function loadRest() {
     write = m[19];
     ({ UI, uiLoad, uiPull, watchSoon } = m[20]);
     ({ renderShell } = m[21]);
+    ({ keepWords, lateWords } = m[47]);
     ({ renderBg, render } = m[22]);
     ({ tabInfo, renderUsage, noteLastN } = m[24]);
     ({ favLoad } = m[28]);
@@ -261,14 +263,14 @@ async function notebookSettled() {
 }
 // of [kind, how many, words]: those there are, as [kind, words with their number]
 const counted = (list) => list.filter(([, n]) => n).map(([kind, n, words]) => [kind, words.replace('#', n)]);
-// what a sign-out leaves on this device: the 연구 메모 and the 근거함, with where their sync stands (they are kept on the
+// what a sign-out leaves on this device: the memos (both stores), with where their sync stands (they are kept on the
 // room's server too, and come back with the next sign-in here — the owner's choice, 2026-12)
-const KEPT_AT_SIGNOUT = /^(?:reading-memos|notebook-sync|evidence:v1|evidence-sync):/;
+const KEPT_AT_SIGNOUT = /^(?:reading-memos|memo-late|notebook-sync|evidence:v1|evidence-sync):/;
 // everything that waits here sent, then what could not go, counted (null: it could not be read). docs: the 한글 documents written in
 // and not saved (the owner's to finish); keys: what this device's kv holds
 async function sendWaiting() {
   await syncMarksAll(); await pushState(); await flushOps();
-  await notebookSettled();   // (연구 메모: a sign-out leaves here what could not go)
+  await keepWords(); await notebookSettled();   // (연구 메모: a sign-out leaves here what could not go)
   await syncDraftsNow(true);
   try {
     const left = await store.unsent(), drafts = await draftsLeft(), keys = await store.keys('kv');
@@ -293,7 +295,7 @@ async function leaveDevice(all) {
 }
 async function signOutHere() {
   if (signingOut) return;
-  if (!(await confirmBox('로그아웃', '이 기기에 받아 둔 파일과 표시, 원고 사본이 지워집니다. 연구 메모와 근거함은 남습니다.', '로그아웃', true))) return;
+  if (!(await confirmBox('로그아웃', '이 기기에 받아 둔 파일과 표시, 원고 사본이 지워집니다. 메모는 남습니다.', '로그아웃', true))) return;
   if (signingOut) return;
   signingOut = true;
   try {
@@ -694,6 +696,7 @@ async function startLibrary(opened) {   // (opened: the lock stands, and is told
     renderBg();
   }
   shared.lastDepth = history.state?.depth || 0;
+  lateWords();
   notebookInit();
   queueEvidence(4000);
   queueDrafts(5000);
@@ -940,21 +943,21 @@ let notebookBus=null, notebookTimer, notebookBusy=false, notebookAgain=false, no
 const notebookAddr=()=>String(globalThis.SHELF_CONFIG?.api||'').replace(/\/+$/,'');
 const notebookAllowed=()=>!!ROOM&&!!notebookAddr()&&api.hasToken()&&!lockShown&&!!$('.app')&&api.base()===notebookAddr()&&navigator.onLine!==false;
 const notebookInfo=()=> notebookState?.enabled ? (shared.notebookStatus||'동기화 대기 중') : '이 브라우저에만 저장';
+// (said on the 메모 screen only when something is wrong; what is in both stores goes by one switch, and is told in one line)
+let evidenceTrouble='';
+const FULL='동기화 용량 초과 · 백업 필요', NOT_YET='동기화 미완료 · ';
 function notebookLabel(){
-  const label=$('.mn-status'),btn=$('[data-mn="sync"]');
-  if(label)label.textContent=notebookInfo();
-  const retry=$('[data-mn="retry-sync"]');
-  if(retry){
-    retry.hidden=!notebookState?.enabled || shared.notebookStatus==='동기화 완료';
-    retry.disabled=notebookBusy;
-    retry.textContent=notebookBusy?'동기화 중…':'지금 다시 시도';
+  const line=$('.mm-state'), off=notebookState?.enabled===false, trouble=off?'동기화 꺼짐':[evidenceTrouble,shared.notebookStatus].find(t=>t===FULL||t?.startsWith(NOT_YET))||'';
+  if(line){
+    line.hidden=!trouble;
+    $('span',line).textContent=trouble;
+    Object.assign($('button',line),{textContent:off?'켜기':'지금 다시 시도',disabled:notebookBusy,hidden:off&&!notebookReady});
   }
   for(const span of document.querySelectorAll('[data-notebook-status]'))span.textContent=notebookInfo();
-  if(btn){btn.hidden=!notebookReady&&!notebookState?.enabled;btn.textContent=notebookState?.enabled?'동기화 끄기':'동기화 켜기';}
 }
 function reloadNotebook(){
   shared.memoSnapshotDirty=true;
-  if(S.view.kind==='memos'&&!S.readerId) $('.mn-view')?._reload?.();
+  if(S.view.kind==='memos'&&!S.readerId) $('.mm')?._reload?.();
   const rd=S.reader;
   if(rd&&!rd.dead){
     const read=()=>{if(rd.dead)return;rd.memoReady=false;rd.loadMemos();};
@@ -1021,7 +1024,7 @@ async function toggleNotebook(){
   try{
     const state={enabled:on,epoch:rid(18),tag:'',base:[]};
     await store.put('kv',key,state);notebookState=state;shared.notebookStatus='';clearTimeout(notebookTimer);
-    notebookLabel();notifyNotebook('settings');if(on)queueNotebook(1);
+    notebookLabel();notifyNotebook('settings');if(on){queueNotebook(1);queueEvidence(1);}
   }catch{toast('동기화 설정을 저장하지 못했습니다');}
 }
 async function syncNotebook(){
@@ -1051,8 +1054,8 @@ async function syncNotebook(){
     }
   }catch(e){
     if(e.status===409)wait=3500;
-    shared.notebookStatus=e.status===413?'동기화 용량 초과 · 백업 필요':
-      e.status===409?'다른 기기에서 변경됨 · 잠시 후 재시도':'동기화 미완료 · 2분 후 재시도';
+    shared.notebookStatus=e.status===413?FULL:
+      e.status===409?'다른 기기에서 변경됨 · 잠시 후 재시도':NOT_YET+'2분 후 재시도';
   }finally{
     notebookBusy=false;notebookLabel();
     if(notebookState?.enabled&&api.hasToken()){
@@ -1062,9 +1065,9 @@ async function syncNotebook(){
   }
 }
 
-// 근거함 on the room's server too (evidence.js syncEvidence): a round a few seconds after the shelf opens, after the 근거함
-// is closed, when the app comes back or the connection does, and every 5 minutes; while it is open only the one it asks for
-// itself as its list opens; never while locked.
+// 근거함 on the room's server too (evidence.js syncEvidence): a round a few seconds after the shelf opens, after 근거 담기
+// is closed, when the app comes back or the connection does, and every 5 minutes; never while its window is open or locked, nor
+// where 동기화 is turned off.
 let evidenceRun=null;
 // a round asked for: of two times, the sooner
 const soonest=(run)=>{
@@ -1081,9 +1084,8 @@ const roomRequest=(name)=>async(path='',data)=>{
   return response.json();
 };
 const evidenceRequest=roomRequest('evidence');
-// idle: the 근거함 itself asks as its list opens — the round goes on while nothing there is being edited
-async function syncEvidenceNow(idle){
-  const live=()=>notebookAllowed()&&!document.hidden&&(idle?idle():!document.querySelector('.ev-dialog'));
+async function syncEvidenceNow(){
+  const live=()=>notebookAllowed()&&!document.hidden&&notebookState?.enabled!==false&&!document.querySelector('.ev-dialog');
   while(evidenceRun)await evidenceRun;
   if(!api.hasToken())return;
   if(!live()){queueEvidence(300000);return;}
@@ -1091,13 +1093,17 @@ async function syncEvidenceNow(idle){
     let wait=300000;
     try{
       const {syncEvidence}=await import('./evidence.js');
-      const wiped=await store.get('kv',WIPED), end=await syncEvidence({room:ROOM,store,request:evidenceRequest,active:live});
+      const onMerge=()=>{ shared.memoSnapshotDirty=true; if(S.view.kind==='memos')$('.mm')?._reload?.(); notifyNotebook('merged'); };
+      const wiped=await store.get('kv',WIPED), end=await syncEvidence({room:ROOM,store,request:evidenceRequest,active:live,onMerge});
       if(end==='retry')wait=3000;
       if(wiped&&end==='complete')await store.del('kv',WIPED);
+      evidenceTrouble='';
     }catch(e){
       // (409: written meanwhile elsewhere — again soon; 404: a server without the 근거함 yet — again in a while)
       wait=e&&e.status===409?3500:e&&e.status===404?1800000:300000;
-    }finally{evidenceRun=null;queueEvidence(wait);}
+      if(e?.status===413)evidenceTrouble=FULL;
+      else if(wait===300000)evidenceTrouble=NOT_YET+'5분 후 재시도';
+    }finally{evidenceRun=null;notebookLabel();queueEvidence(wait);}
   })();
 }
 document.addEventListener('close',(e)=>{ if(e.target?.classList?.contains('ev-dialog'))queueEvidence(800); },true);
@@ -1108,7 +1114,8 @@ window.addEventListener('online',()=>{ if($('.app'))queueEvidence(2000); });
 // stay on this device and it is asked again in half an hour.
 let draftsRun=null, draftsNone=0, draftsSaved=false;
 const draftsRequest=roomRequest('drafts'), draftsLater=soonest(()=>syncDraftsNow());
-function queueDrafts(delay,saved){ if(saved)draftsSaved=true; draftsLater(Math.max(delay,draftsNone-Date.now())); }
+function queueDrafts(delay,saved){ if(saved){ draftsSaved=true; if(S.view.kind==='memos')$('.mm')?._reload?.(); }   // (쓴 곳)
+  draftsLater(Math.max(delay,draftsNone-Date.now())); }
 async function syncDraftsNow(now){   // (now: at a sign-out, whatever was found before)
   while(draftsRun)await draftsRun;
   if(!api.hasToken())return;
@@ -1134,6 +1141,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, syncEvidenceNow, queueDrafts };
+export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

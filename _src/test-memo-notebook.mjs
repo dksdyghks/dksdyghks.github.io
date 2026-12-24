@@ -1,8 +1,5 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
-import { appText } from './lib-app-source.mjs';
-import { loadShelf } from './lib-module-harness.mjs';
 
 for(const dir of ['site/shelf','../1502','../0608']){
   const s=await import(new URL(dir+'/store.js',import.meta.url));
@@ -41,30 +38,6 @@ for(const dir of ['site/shelf','../1502','../0608']){
     const two=s.mergeMemoBackup(one.list,[changed,b],id);
     assert.deepEqual([two.added,two.conflicts,two.skipped],[0,0,2]);assert.deepEqual(two.list,one.list);
   });
-  test(dir+' multi-document search includes title, original quote, own argument, and independent topic filters',()=>{
-    const rows=[{fileId:'p1',title:'선거관리의 독립성',note:note('a','헌법적 정당성',['선거관리','A B'])},
-      {fileId:'p2',title:'행정쟁송',note:{...note('b','영장주의',['AB'],0),category:'핵심',quote:'선거관리 판례'}}];
-    assert.deepEqual(s.memoSearch(rows)({query:'선거관리'}).map(x=>x.fileId),['p2','p1']);
-    assert.deepEqual(s.memoSearch(rows)({query:'선거 관리 영장'}).map(x=>x.fileId),['p2']);
-    assert.deepEqual(s.memoSearch(rows)({query:'핵심'}),[]);
-    assert.deepEqual(s.memoSearch(rows)({query:'비판·반론'}),[]);
-    assert.deepEqual(s.memoSearch(rows)({topic:'A B'}).map(x=>x.fileId),['p1']);
-    assert.deepEqual(s.memoSearch(rows)({query:'원문'}).map(x=>x.fileId),['p1']);
-  });
-  test(dir+' global notebook has a normal navigation entry and only reads room-scoped memo records',()=>{
-    const app=appText(new URL(dir+'/app.js',import.meta.url));
-    assert.match(app,/\['memos','memo','메모'\]/);
-    assert.match(app,/n\.kind === 'memos' \? '#memos'/);
-    const memos=readFileSync(new URL(dir+'/app-memos.js',import.meta.url),'utf8');
-    const view=memos.slice(memos.indexOf('function renderMemoView('),memos.indexOf('\nexport {'));
-    assert.match(view,/store\.readingMemoRecords\(ROOM\)/);
-    assert.match(view,/store\.importMemoBackup\(data,ROOM\)/);
-    assert.match(view,/memoRect:m\.rect/);
-    assert.doesNotMatch(view,/data-mfilt="category"|mn-kind|m\.category/);
-    assert.match(view,/data-mfilt="topic"/);
-    assert.match(view,/data-mfilt="sort"/);
-    assert.doesNotMatch(view,/api\.|fetch\(|store\.entries\(/);
-  });
 }
 for (const dir of ['site/shelf','../1502','../0608']) {
   const s=await import(new URL(dir+'/store.js',import.meta.url));
@@ -80,41 +53,5 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       for(const d of parsed)for(const m of d.notes)actual.push([d.fileId,m.id,m.body.length]);
     }
     assert.deepEqual(actual,data.documents.flatMap(d=>d.notes.map(m=>[d.fileId,m.id,m.body.length])));
-  });
-}
-for (const dir of ['site/shelf/','../1502/','../0608/']) {
-  const here=new URL(dir,import.meta.url), noop=()=>{};
-  test(dir+' 메모 without a memo has no number and nothing to copy; a card shows its passage at once',async()=>{
-    const bar={hidden:true},parts={},part=q=>parts[q]||={parentElement:bar,dataset:{},addEventListener:noop},root={isConnected:true,addEventListener:noop};
-    let docs=[];
-    const {renderMemoView}=await loadShelf(here,'app-memos.js',{S:{view:{kind:'memos'},index:{},state:{files:{}}},ROOM:'1502',I:{},shared:{},esc:String,el:()=>root,$:part,setAttr:noop,liveFiles:()=>[],notebookInfo:()=>'',checkNotebook:noop,
-      printedOf:()=>null,printedOffsets:async()=>new Map(),store:{mendEvidence:noop,readingMemoRecords:async()=>docs,memoSearch:rows=>()=>rows,memoTopics:()=>[]}});
-    renderMemoView({querySelector:()=>null,replaceChildren:noop});
-    await new Promise(setImmediate);assert.equal(bar.hidden,true);assert.match(parts['.mn-results'].innerHTML,/메모가 없습니다/);
-    docs=[{fileId:'p1',notes:[{id:'n',p:0,end:0,body:'내 기록',quote:'고른 구절'}]}];
-    await root._reload();assert.equal(bar.hidden,false);assert.equal(parts['.mn-count'].textContent,'1개 메모 · 1편');
-    assert.match(parts['.mn-results'].innerHTML,/고른 구절/);assert.doesNotMatch(parts['.mn-results'].innerHTML,/<details/);
-  });
-  test(dir+' a word whose last syllable is still open is looked for in 메모 once it is whole',async()=>{
-    const {imeWhole,IME_PAUSE}=await import(new URL('naming.js',here)),parts={},made=()=>({parentElement:{},dataset:{},on:{},addEventListener(t,f){this.on[t]=f;}}),part=q=>parts[q]||=made(),asked=[],root={...made(),isConnected:true},sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
-    const {renderMemoView}=await loadShelf(here,'app-memos.js',{imeWhole,IME_PAUSE,S:{view:{kind:'memos'},index:{},state:{files:{}}},ROOM:'1502',I:{},shared:{},esc:String,el:()=>root,$:part,setAttr:noop,liveFiles:()=>[],notebookInfo:()=>'',checkNotebook:noop,
-      printedOf:()=>null,printedOffsets:async()=>new Map(),store:{mendEvidence:noop,readingMemoRecords:async()=>[],memoSearch:rows=>q=>{asked.push(q);return rows;},memoTopics:()=>[]}});
-    renderMemoView({querySelector:()=>null,replaceChildren:noop});await new Promise(setImmediate);asked.length=0;
-    const q=Object.values(parts).find(x=>x.on.compositionstart),type=v=>{q.value=v;q.on.input({isComposing:true});};
-    q.on.compositionstart({});type('입ㅂ');await sleep(750);assert.equal(asked.length,0);type('입법');await sleep(750);assert.equal(asked.length,1);assert.match(JSON.stringify(asked),/입법/);
-  });
-  test(dir+' 관리 opens on a press and closes on Esc, from its button or a tool of it, the focus back on the button',async()=>{
-    const made=[],node=()=>({append:noop,before:noop,after:noop,querySelectorAll:()=>[],querySelector:()=>node(),setAttribute(k,v){this[k]=v;},focus(){focused=this;}});
-    let focused=null;
-    const {layoutMemoTools}=await loadShelf(here,'app-draw.js',{document:{createElement:()=>{const x=node();made.push(x);return x;}}},{expose:['layoutMemoTools']});
-    layoutMemoTools({querySelector:()=>({querySelector:q=>q==='.mn-controls'?null:node()})});
-    const manage=made.find(x=>x.textContent==='관리'),tools=made.find(x=>x.id==='mn-tools'),open=()=>[tools.hidden===false,manage['aria-expanded']];
-    assert.equal(tools.hidden,true);
-    for(const from of [manage,tools]){
-      manage.onclick();assert.deepEqual(open(),[true,'true']);focused=null;
-      from.onkeydown({key:'Tab'});assert.deepEqual(open(),[true,'true']);
-      from.onkeydown({key:'Escape'});assert.deepEqual(open(),[false,'false']);assert.equal(focused,manage);
-    }
-    focused=null;manage.onkeydown({key:'Escape'});assert.equal(focused,null,'closed already: Esc is not taken');
   });
 }

@@ -91,7 +91,7 @@ function syncFind() {
   paintSwitch();
   // (while 판례 or 법령 is made beside the screen shown, that screen keeps its own frame: changed when the new one is put in)
   const c = $('.content'); if (c && c._staged) return;
-  const main = $('.main'), src = lawView() || S.view.kind === 'papers', on = src || S.view.kind === 'write' || S.view.kind === 'memos';
+  const main = $('.main'), src = lawView() || S.view.kind === 'papers', on = src || S.view.kind === 'write';
   if (on && lawView() && c && c.children.length && !c.querySelector(':scope > .law-top:not(.pp-top):not([hidden]):not(.is-stale)')) return;   // (not on screen yet: swap sets it)
   if (!main) return;
   if (main.classList.contains('law-mode') !== on) main.classList.toggle('law-mode', on);

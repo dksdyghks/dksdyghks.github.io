@@ -100,7 +100,7 @@ const THESIS = /^(.*?)\s*((?:[가-힣]+학)?(?:박사|석사))?\s*학위\s*논�
 const EDITION = '[가-힣]{0,4}\\s*\\d+\\s*[가-힣]{0,6}판|[가-힣]*(?:개정|증보|전정|신정|수정)[가-힣\\s]*판|\\d+(?:st|nd|rd|th) ed\\.?';   // 제24판, 신9판, 제21전정신판, 개정판, 2nd ed.
 const PIN = /^(?:\d|pp?\.|S\.|§|각주|주\s*\d|제\s*\d+\s*[장절])/i;   // what may stand after the year: a page, or a place that is no plain page
 
-// kind: what the app said it is when it kept the line (근거함's 판결 · 헌재결정 · 법령 · 의안 · 논문 · PDF); '' to tell from the line
+// kind: what the app said it is when it kept the line (메모's 판결 · 헌재결정 · 법령 · 의안 · 논문 · PDF); '' to tell from the line
 export function parse(line, kind = '') {
   const raw = clean(line);
   const base = { type: 'misc', authors: [], title: raw, raw };

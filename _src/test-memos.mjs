@@ -1,0 +1,321 @@
+// 메모: 두 저장소의 글이 한 목록의 카드로 하나도 빠짐없이 읽히는지, 고치고 옮기고 지운 것이 그 일만 바꾸고 그 일만 되돌려지는지.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { loadShelf } from './lib-module-harness.mjs';
+
+const DIRS = ['site/shelf/', '../1502/', '../0608/'].filter((d) => existsSync(new URL(d + 'memos.js', import.meta.url)));
+const note = (id, quote, body, topics = [], more = {}) => ({ id, rev: 'r' + id, p: 2, end: 2, y: 0.3, rect: [0.1, 0.3, 0.4, 0.02], quote, body, category: '생각', topics, created: 1, updated: 10, ...more });
+const row = (issue, kind, identity, memo, more = {}) => ({ issue, kind, identity, memo, title: identity, cite: identity, url: '', file: '', page: 0, stage: 0, rev: 'v' + issue + identity, at: 5, ...more });
+const twin = (issue, id, memo, more) => row(issue, 'PDF', JSON.stringify(['p1', 2, 2, [0.1, 0.3, 0.4, 0.02], id]), memo, { file: 'p1', page: 2, ...more });
+const docs = (...notes) => [{ fileId: 'p1', notes }];
+const stamp = () => { let n = 0; return { rev: 'new', at: 99, makeId: () => 'copy' + ++n }; };
+// what is stored after the changes, the revisions left out (they are new with every save)
+function after(M, snap, changes) {
+  const r = M.apply(snap, changes, stamp()), rowId = (x) => JSON.stringify([x.issue, x.kind, x.identity]);
+  const list = new Map(snap.docs.flatMap((d) => d.notes.map((n) => [d.fileId + n.id, [d.fileId, n]]))), rows = new Map(snap.rows.map((x) => [rowId(x), x]));
+  for (const [f, was, x] of r.notes) if (x) list.set(f + x.id, [f, x]); else list.delete(f + was.id);
+  for (const [was, x] of r.rows) if (x) rows.set(rowId(x), x); else rows.delete(rowId(was));
+  const files = [...new Set([...list.values()].map(([f]) => f))];
+  return { ...r, snap: { docs: files.map((f) => ({ fileId: f, notes: [...list.values()].filter(([g]) => g === f).map(([, n]) => n) })), rows: [...rows.values()] } };
+}
+const plain = (snap) => JSON.stringify([snap.docs.flatMap((d) => d.notes.map(({ rev, ...n }) => [d.fileId, n])), snap.rows.map(({ rev, ...r }) => r)].map((l) => l.map((x) => JSON.stringify(x)).sort()));
+
+for (const dir of DIRS) {
+  const M = await import(new URL(dir + 'memos.js', import.meta.url));
+  const read = (snap) => M.readCards(snap), one = (snap, part) => read(snap).find((c) => c.id.includes(part));
+
+  test(dir + ' 대목과 내 말로 나눈 글은 도로 붙이면 글자 하나까지 같다', () => {
+    for (const memo of ['', '내 말', '“대목”', '“대목”\n\n내 말', '“그는 “아니다”라고 했다.”\n\n둘째 줄\n\n셋째', '“닫지 않은 대목\n\n내 말', '“대목” 이어 쓴 말', '“”\n\n말', '”거꾸로“']) {
+      const { quote, words } = M.splitText(memo);
+      assert.equal(M.joinText(quote, words), memo);
+    }
+    assert.deepEqual(M.splitText('“그는 “아니다”라고 했다.”\n\n말'), { quote: '그는 “아니다”라고 했다.', words: '말' });
+    assert.deepEqual(M.splitText('“대목” 이어 쓴 말'), { quote: '', words: '“대목” 이어 쓴 말' });
+  });
+
+  test(dir + ' 같은 문장의 메모와 근거는 한 장, 글이 다르면 둘 다 보인다', () => {
+    const snap = { docs: docs(note('a', '대목', '내 말', ['비례원칙']), note('b', '둘', '글')), rows: [twin('선거', 'a', '“대목”\n\n내 말'), twin('선거', 'b', '“둘”\n\n다른 글'), row('선거', '헌재결정', '2020헌마1', '')] };
+    const cards = read(snap);
+    assert.equal(cards.length, 3);
+    assert.deepEqual([one(snap, ':a').issues, one(snap, ':a').apart], [['비례원칙', '선거'], '']);
+    assert.deepEqual([one(snap, ':b').body, one(snap, ':b').apart, M.wordsOf(one(snap, ':b'))], ['글', '다른 글', '글\n\n다른 글']);
+    // a row of another passage, a copy, or of a memo that is gone is a card of its own
+    const apart = { docs: docs(note('a', '고친 대목', '')), rows: [twin('가', 'a', '“대목”'), { ...twin('나', 'a', '“고친 대목”'), identity: twin('나', 'a', '').identity + ' 사본 1' }, twin('다', 'gone', '“없는 것”')] };
+    assert.equal(read(apart).length, 4);
+    assert.equal(read(apart).filter((c) => c.conflict).length, 1);
+  });
+
+  test(dir + ' 이름을 적기 전에 담은 근거도 그 메모와 한 장이 된다', () => {
+    const snap = { docs: docs(note('a', '대목', '말')), rows: [{ ...twin('선거', '', '“대목”\n\n말'), identity: JSON.stringify(['p1', 2, 2]) }] };
+    assert.deepEqual(read(snap).map((c) => [c.id, c.issues]), [['n:p1:a', ['선거']]]);
+  });
+
+  test(dir + ' 한 근거를 여러 쟁점에 두면 한 장, 띄어쓰기만 다른 쟁점은 한 이름', () => {
+    const snap = { docs: docs(note('a', '대목', '', ['선거관리'])), rows: [row('선거 관리', '법령', '헌법 제41조', '말'), row('비례', '법령', '헌법 제41조', '말'), row('선거 관리', '판결', '2020도1', '')] };
+    assert.equal(read(snap).length, 3);
+    assert.deepEqual(M.issuesOf(read(snap)), ['비례', '선거 관리']);
+    assert.equal(M.byIssue(read(snap)).find((g) => g.name === '선거 관리').cards.length, 3);
+    // the same source with another text is another card
+    assert.equal(read({ docs: [], rows: [row('가', '법령', '제1조', '말'), row('나', '법령', '제1조', '다른 말')] }).length, 2);
+  });
+
+  test(dir + ' 검색은 대목, 내 말, 출처, 쟁점을 띄어쓰기와 상관없이 함께 찾고 맞은 곳을 보인다', () => {
+    const c = M.readCards({ docs: docs(note('a', '선거 관리의 독립', '제 생각', ['영장주의'])), rows: [] }, () => ({ title: '헌법 연구', cite: '홍가람, 헌법 연구, 88면' }))[0];
+    for (const q of ['선거관리', '선거 관리 영장', '제생각', '홍가람 88', '']) assert.ok(M.matches(c, M.termsOf(q)), q);
+    assert.ok(!M.matches(c, M.termsOf('선거 형법')));
+    assert.equal(M.marked('선거 관리의 <독립>', M.termsOf('거관'), (x) => x.replace('<', '&lt;')), '선<mark>거 관</mark>리의 &lt;독립>');
+  });
+
+  test(dir + ' 자료별은 논문마다 쪽 순서로, 출처 없는 메모는 맨 뒤에', () => {
+    const snap = { docs: docs(note('a', '뒤', '', [], { p: 5, end: 5, fileTitle: '나' }), note('b', '앞', '', [], { p: 1, end: 1, fileTitle: '나' })), rows: [...[M.newMemo('', '생각', 'x')[0].after].map((r) => ({ ...r, rev: 'q', at: 1 })), row('가', '법령', '헌법 제1조', '')] };
+    assert.deepEqual(M.bySource(read(snap)).map((g) => [g.name, g.cards.map((c) => c.quote || c.body)]), [['나', ['앞', '뒤']], ['헌법 제1조', ['']], [M.NO_SOURCE, ['생각']]]);
+  });
+
+  test(dir + ' 쓴 곳은 메모와 근거로 넣은 각주에서만 나온다', () => {
+    const link = (id, from) => ({ id, at: 0, from }), identity = twin('가', 'a', '').identity;
+    const drafts = [{ id: 'd', title: '글', blocks: [{ links: [link('1', { type: 'memo', file: 'p1', ref: 'a' }), link('2', { type: 'evidence', file: '', ref: '헌법 제1조' }), link('3', { type: 'evidence', file: 'p1', ref: identity }), link('4', { type: 'file', file: 'p1', page: 2, ref: '' })] }] }];
+    const map = M.usedIn(drafts, (d) => d.blocks[0].links.map((l, i) => ({ n: i + 1, id: l.id })));
+    const snap = { docs: docs(note('a', '대목', ''), note('b', '둘', '')), rows: [row('가', '법령', '헌법 제1조', '')] };
+    assert.deepEqual(M.usesOf(one(snap, ':a'), map).map((u) => u.n), [1, 3]);
+    assert.deepEqual(M.usesOf(one(snap, ':b'), map), []);
+    assert.deepEqual(M.usesOf(one(snap, '법령'), map).map((u) => u.n), [2]);
+  });
+
+  test(dir + ' 내 말을 고치면 두 글이 한 글로 모이고 옛 글은 같은 저장에서 비워진다', () => {
+    const snap = { docs: docs(note('b', '둘', '글')), rows: [twin('선거', 'b', '“둘”\n\n다른 글', { stage: 1 })] };
+    const c = one(snap, ':b'), r = after(M, snap, M.setWords(c, M.wordsOf(c) + '!'));
+    assert.equal(r.snap.docs[0].notes[0].body, '글\n\n다른 글!');
+    assert.deepEqual([r.snap.rows[0].memo, r.snap.rows[0].stage], ['“둘”', 1]);
+    assert.equal(read(r.snap).length, 1);
+    // no room for both in one: they stay apart, and neither is touched by an edit of the other
+    const long = { docs: docs(note('b', '둘', '가'.repeat(3000))), rows: [twin('선거', 'b', '“둘”\n\n' + '나'.repeat(3000))] };
+    assert.equal(M.besideOf(one(long, ':b')).length, 3000);
+    assert.equal(after(M, long, M.setWords(one(long, ':b'), '줄인 글')).snap.rows[0].memo.length, 3005);
+    // … and go on so in the open box, though the shortened one would now leave room
+    const box = M.boxed(one(long, ':b')), cut = after(M, long, M.setWords(box, '줄인 글')), on = after(M, cut.snap, M.setWords(M.follow(box, cut.done), '줄인 글!'));
+    assert.deepEqual([on.snap.docs[0].notes[0].body, on.snap.rows[0].memo.length], ['줄인 글!', 3005]);
+  });
+
+  test(dir + ' 쟁점 옮기기, 더하기, 빼기: 글은 그대로이고 되돌리면 전과 같다', () => {
+    const snap = { docs: docs(note('a', '대목', '말', ['가', '나'])), rows: [twin('가', 'a', '“대목”\n\n말', { stage: 2 }), row('가', '법령', '제1조', '글', { stage: 1 }), row('나', '법령', '제1조', '글'), row('다', '판결', '1', '글')] };
+    for (const [part, from, to, now] of [[':a', '가', '라', ['라', '나']], [':a', '가', '나', ['나']], [':a', '', '라', ['가', '나', '라']], [':a', '가', M.NONE, ['나']], ['법령', '가', '라', ['나', '라']], ['법령', '가', '나', ['나']], ['법령', '', '라', ['가', '나', '라']], ['판결', '다', M.NONE, []]]) {
+      const r = after(M, snap, M.move(one(snap, part), from, to)), c = one(r.snap, part);
+      assert.deepEqual([...c.issues].sort(), [...now].sort(), part + from + '→' + to);
+      assert.deepEqual([c.quote, c.body, read(r.snap).length], [one(snap, part).quote, one(snap, part).body, 3]);
+      assert.equal(plain(after(M, r.snap, M.invert(r.done)).snap), plain(snap), 'undone ' + part + from + '→' + to);
+    }
+  });
+
+  test(dir + ' 이름을 고치면 그 쟁점의 모든 메모가 따라가고, 있는 이름이면 합쳐지며, 되돌리면 갈라진다', () => {
+    const snap = { docs: docs(note('a', '하나', '', ['가', '나']), note('b', '둘', '', ['가'])), rows: [row('가', '법령', '제1조', '글'), row('나', '법령', '제1조', '다른 글')] };
+    for (const to of ['새 이름', '나', M.NONE]) {
+      const r = after(M, snap, M.rename(read(snap), '가', to));
+      assert.ok(!M.issuesOf(read(r.snap)).includes('가'));
+      assert.equal(read(r.snap).length, 4);
+      assert.deepEqual(read(r.snap).map((c) => c.quote + c.body).sort(), ['글', '다른 글', '둘', '하나']);
+      assert.equal(plain(after(M, r.snap, M.invert(r.done)).snap), plain(snap));
+    }
+  });
+
+  test(dir + ' 되돌리기는 그 일만: 그 사이에 쓴 글과 다른 쟁점은 남는다', () => {
+    const snap = { docs: docs(note('a', '대목', '말', ['가'])), rows: [row('가', '법령', '제1조', '글')] };
+    for (const part of [':a', '법령']) {
+      const moved = after(M, snap, M.move(one(snap, part), '가', '나'));
+      const wrote = after(M, moved.snap, M.setWords(one(moved.snap, part), '더 쓴 말'));
+      const more = after(M, wrote.snap, M.move(one(wrote.snap, part), '', '다'));
+      const c = one(after(M, more.snap, M.invert(moved.done)).snap, part);
+      assert.deepEqual([c.body, [...c.issues].sort()], ['더 쓴 말', ['가', '다']]);
+    }
+    const gone = after(M, snap, read(snap).flatMap(M.remove));
+    assert.equal(read(gone.snap).length, 0);
+    assert.equal(plain(after(M, gone.snap, M.invert(gone.done)).snap), plain(snap));
+    const cut = after(M, snap, M.setPassage(one(snap, ':a'), '고친 대목'));
+    assert.equal(one(cut.snap, ':a').quote, '고친 대목');
+    assert.equal(plain(after(M, cut.snap, M.invert(cut.done)).snap), plain(snap));
+  });
+
+  test(dir + ' 다른 기기에서 그사이 고친 글은 덮지 않는다', () => {
+    const snap = { docs: docs(note('a', '대목', '처음')), rows: [row('가', '법령', '제1조', '처음')] };
+    const moved = { docs: docs(note('a', '대목', '다른 기기의 글', ['나'], { rev: 'z' })), rows: [row('가', '법령', '제1조', '다른 기기의 글', { rev: 'z' })] };
+    for (const part of [':a', '법령']) {
+      const c = one(snap, part), r = after(M, moved, M.setWords(c, '여기서 쓴 글')), cards = read(r.snap);
+      assert.deepEqual(cards.filter((x) => x.kind === c.kind).map((x) => [x.body, x.conflict]).sort(), [['다른 기기의 글', false], ['여기서 쓴 글', true]]);
+      // the next words go on in the copy
+      const copy = cards.find((x) => x.conflict), on = after(M, r.snap, M.setWords(copy, '여기서 쓴 글 더'));
+      assert.equal(read(on.snap).length, cards.length);
+      // a card whose words changed meanwhile is not deleted unseen
+      assert.deepEqual([after(M, moved, M.remove(c)).missed, after(M, moved, M.remove(c)).done.length], [1, 0]);
+      // … nor what was kept from it, though that did not change
+      if (c.note) { const two = { docs: moved.docs, rows: [twin('나', 'a', '“대목”\n\n따로 적은 말')] }, r2 = after(M, two, M.remove(one({ docs: snap.docs, rows: two.rows }, ':a'))); assert.deepEqual([r2.missed, plain(r2.snap)], [1, plain(two)]); }
+      // one deleted elsewhere: the words come back, a mere move does not bring it back
+      const none = { docs: [], rows: [] };
+      assert.deepEqual(read(after(M, none, M.setWords(c, '여기서 쓴 글')).snap).map((x) => x.body), ['여기서 쓴 글']);
+      assert.equal(after(M, none, M.move(c, '', '다')).done.filter((x) => x.before).length, 0);
+    }
+    assert.deepEqual(after(M, moved, M.move(one(snap, ':a'), '', '다')).snap.docs[0].notes[0].topics, ['나', '다']);
+  });
+
+  test(dir + ' 가져오기는 없는 것만 더하고 다시 가져와도 늘지 않는다', () => {
+    const mine = { docs: docs(note('a', '대목', '내 글')), rows: [row('가', '법령', '제1조', '내 글')] };
+    const file = { docs: [{ fileId: 'p1', notes: [note('a', '대목', '백업의 글', [], { rev: 'o' }), note('c', '셋', '')] }], rows: [row('가', '법령', '제1조', '백업의 글'), row('가', '법령', '제1조', '내 글'), row('나', '법령', '제2조', '')] };
+    let n = 0;
+    const once = after(M, mine, M.incoming(mine, file, () => 'id' + ++n));
+    assert.deepEqual(read(once.snap).map((c) => c.body || c.quote || c.title).sort(), ['내 글', '내 글', '백업의 글', '백업의 글', '셋', '제2조'].sort());
+    assert.equal(M.incoming(once.snap, file, () => 'id' + ++n).length, 0);
+    assert.equal(plain(after(M, once.snap, M.invert(once.done)).snap), plain(mine));
+  });
+
+  test(dir + ' 어떤 순서로 고치고 되돌려도 글이 하나도 없어지지 않는다', () => {
+    let seed = 7; const pick = (n) => (seed = (seed * 48271) % 2147483647) % n;
+    const names = ['가', '나', '다 라', '다라', M.NONE];
+    for (let round = 0; round < 150; round++) {
+      let snap = { docs: docs(...['a', 'b', 'c'].map((id) => note(id, '대목' + id, '말' + id, names.slice(0, pick(4))))), rows: [twin(names[pick(4)], 'a', '“대목a”\n\n' + (pick(2) ? '말a' : '다른 말')), row('가', '법령', '제1조', '글1'), row('나', '법령', '제1조', pick(2) ? '글1' : '글2'), row(names[pick(5)], '판결', '1', '글3')] };
+      const words = (s) => [...new Set(read(s).flatMap((c) => [c.quote, c.body, ...c.apart.split('\n\n')]))].filter(Boolean).sort().join('|'), all = words(snap);
+      const acts = [];
+      for (let i = 0; i < 6; i++) {
+        const cards = read(snap), c = cards[pick(cards.length)], from = c.issues[pick(c.issues.length + 1)] || (c.issues.length ? '' : M.NONE), was = plain(snap);
+        const r = after(M, snap, pick(3) ? M.move(c, from, names[pick(from ? 5 : 4)]) : M.rename(cards, names[pick(4)], names[pick(5)]));
+        acts.push([was, r.done]); snap = r.snap;
+        assert.equal(words(snap), all);
+      }
+      for (const [was, done] of acts.reverse()) { snap = after(M, snap, M.invert(done)).snap; assert.equal(plain(snap), was); }
+    }
+  });
+
+  // the store part over two stores kept in memory; `race`: another window saves first, once
+  const desk = async (docs_, rows, env = {}) => {
+    const S0 = await import(new URL(dir + 'store.js', import.meta.url)), db = { docs: docs_, rows }, said = [], late = new Map(), me = { db, said, late, race: null };
+    const saveMemos = async (room, notes, list) => {
+      if (me.race) { me.race(db); me.race = null; return false; }
+      if (me.full) throw new Error('full');
+      const all = new Map(db.docs.map((d) => [d.fileId, d.notes]));
+      for (const [f, was, x] of notes) all.set(f, [...(all.get(f) || []).filter((n) => n.id !== (was || x).id), ...(x ? [x] : [])]);
+      const id = (r) => JSON.stringify([r.issue, r.kind, r.identity]), to = new Map(db.rows.map((r) => [id(r), r]));
+      for (const [was, x] of list) { to.delete(id(was)); if (x) to.set(id(x), x); }
+      db.docs = [...all].filter(([, n]) => n.length).map(([fileId, n]) => ({ fileId, notes: n })); db.rows = [...to.values()];
+      return true;
+    };
+    const flat = { ...S0, readingMemoRecords: async () => structuredClone(db.docs), evidenceRows: async () => structuredClone(db.rows), saveMemos };
+    return Object.assign(me, await loadShelf(new URL(dir, import.meta.url), ['app-memo-store.js', 'memos.js'], { ...flat, store: flat, S: { state: { files: {} } }, ROOM: '1502', fileById: () => null, liveFiles: () => [], notifyNotebook() {}, queueEvidence() {},
+      allMarks: async () => new Map(), printedOf: () => null, printedOffsets: async () => new Map(), citeFile: String, authorText: String, shownName: String, titleText: String, pinned: String, toast: (text, ms, undo) => said.push([text, undo?.fn]), setTimeout: (f, ms) => setTimeout(f, ms).unref(), addEventListener() {},
+      localStorage: { getItem: (k) => late.get(k) ?? null, setItem: (k, v) => late.set(k, v), removeItem: (k) => late.delete(k) }, './drafts.js': { readAll: async () => [] }, './draftmodel.js': { notes: () => [] }, ...env }));
+  };
+  const texts = async (d) => (await d.readMemos(() => {})).cards.map((c) => [c.quote, c.body, ...c.issues].join('|')).sort();
+
+  test(dir + ' 한 일은 저장된 뒤 다시 읽히고, 되돌리기는 그 일만 되돌린다. 그사이 다른 창이 저장했으면 그 위에 한다', async () => {
+    const d = await desk(docs(note('a', '대목', '말', ['가'])), [twin('가', 'a', '“대목”\n\n말'), row('나', '법령', '제1조', '글')]), first = await texts(d);
+    let read; const again = async () => { read = await texts(d); };   // (the redraw reads after the save: never waiting for itself)
+    const [a] = (await d.readMemos(() => {})).cards.filter((c) => c.note);
+    d.race = (db) => { db.rows = db.rows.map((r) => (r.kind === '법령' ? { ...r, memo: '다른 창의 글', rev: 'x' } : r)); };
+    await d.act(() => M.remove(a), '메모를 삭제했습니다', again);
+    assert.deepEqual(read, ['|다른 창의 글|나']); assert.equal(d.said.at(-1)[0], '메모를 삭제했습니다');
+    await d.said.at(-1)[1](); assert.deepEqual(read, [first.find((x) => x.startsWith('대목')), '|다른 창의 글|나'].sort());
+    d.full = true; await d.act(() => M.remove(a), '메모를 삭제했습니다', again);
+    assert.match(d.said.at(-1)[0], /저장하지 못했습니다/); assert.equal((await texts(d)).length, 2);
+  });
+  const cardIn = async (d, part) => (await d.readMemos(() => {})).cards.find((c) => c.id.includes(part)), LATE = 'memo-late:1502';
+  const write = async (d, text) => { d.writeWords(text); await d.keepWords(); }, elsewhere = (d, change) => { d.db.docs.forEach((x) => x.notes.forEach(change)); d.db.rows.forEach(change); };
+  test(dir + ' 쓰는 말은 스스로 저장되고, 창이 닫힐 때 못 다 저장한 말은 다음에 열 때 들어온다. 빈 새 메모는 남지 않는다', async () => {
+    const d = await desk(docs(note('a', '대목', '말')), []), c = await cardIn(d, ':a'); await d.lateWords();
+    d.openWords(c); await write(d, '고친 말'); assert.deepEqual(await texts(d), ['대목|고친 말']);
+    // the store is full: said, still on the screen with its card closed, and kept beside the store for the next time
+    const made = () => Object.assign(M.readCards({ docs: [], rows: [M.newMemo('쟁점', '', 'n' + Math.random())[0].after] })[0], { fresh: true });
+    d.full = true; await write(d, '더 쓴 말'); assert.match(d.said.at(-1)[0], /저장하지 못했습니다/); d.closeWords();
+    d.openWords(made()); await write(d, '새 생각'); d.closeWords(); assert.deepEqual(d.wordsNow().map((x) => x.text), ['더 쓴 말', '새 생각']);
+    const next = await desk(d.db.docs, d.db.rows); next.late.set(LATE, d.late.get(LATE)); next.forgetWords(); assert.equal(next.late.get(LATE), d.late.get(LATE), 'another act before they are taken in: still kept'); await next.lateWords(); await next.lateWords(); assert.deepEqual([await texts(next), next.late.size, next.wordsNow().length], [['|새 생각|쟁점', '대목|더 쓴 말'], 0, 0]);
+    next.openWords(made()); next.writeWords(' '); next.closeWords(); await next.keepWords(); assert.equal((await texts(next)).length, 2, 'an empty one');
+    d.full = false; d.openWords(await cardIn(d, ':a')); assert.equal(d.wordsNow().length, 2); await write(d, '마저 쓴 말'); assert.deepEqual([await texts(d), d.wordsNow().length], [['대목|마저 쓴 말'], 1]);
+  });
+  test(dir + ' 칸을 열어 둔 사이에 다른 기기가 고친 글은 덮지 않고, 삭제하거나 갈라 놓았어도 여기서 쓴 글은 저장된다', async () => {
+    const d = await desk(docs(note('a', '대목', '첫 말.')), [row('나', '판결', '1', '결정.'), row('다', '판결', '1', '결정.')]);
+    d.openWords(await cardIn(d, ':a')); elsewhere(d, (x) => { if (x.body) Object.assign(x, { body: '첫 말. PC의 긴 생각.', rev: 'z' }); });
+    await write(d, '첫 말. 폰.'); await write(d, '첫 말. 폰. 더.');
+    assert.deepEqual((await texts(d)).filter((x) => x.startsWith('대목')), ['대목|첫 말. PC의 긴 생각.', '대목|첫 말. 폰. 더.']); d.closeWords();
+    d.openWords(await cardIn(d, '판결')); elsewhere(d, (x) => { if (x.issue === '다') Object.assign(x, { memo: '결정. 옛 앱.', rev: 'z' }); });
+    await write(d, '결정. 여기.'); await write(d, '결정. 여기. 더.');
+    assert.deepEqual((await texts(d)).filter((x) => x.includes('결정')), ['|결정. 여기. 더.|나', '|결정. 여기. 더.|다', '|결정. 옛 앱.|다']); d.closeWords();
+    d.openWords(await cardIn(d, ':a')); d.db.docs = []; await write(d, '삭제된 뒤 쓴 말'); await write(d, '삭제된 뒤 쓴 말, 이어서'); assert.ok((await texts(d)).includes('대목|삭제된 뒤 쓴 말, 이어서'));
+  });
+  test(dir + ' 결정에 붙여 넣은 문장은 한 번만 적히고, 쟁점을 옮기거나 되돌린 뒤 이어 쓴 말은 같은 카드에 적힌다', async () => {
+    const d = await desk([], [row('가', '판결', '1', '')]);
+    d.openWords(await cardIn(d, '판결')); await write(d, '“결정문의 한 문장.”'); await write(d, '“결정문의 한 문장.” 내 생각.'); assert.deepEqual(await texts(d), ['|“결정문의 한 문장.” 내 생각.|가']);
+    await write(d, '“결정문의 한 문장.”\n\n내 생각.'); await write(d, '“결정문의 한 문장.”\n\n내 생각. 더.'); assert.deepEqual(await texts(d), ['결정문의 한 문장.|내 생각. 더.|가']); d.closeWords();
+    d.openWords(await cardIn(d, '판결')); const c = await cardIn(d, '판결');
+    await d.act(() => M.move(c, '가', '나'), '옮겼습니다', async () => {}); await write(d, '옮긴 뒤'); assert.deepEqual(await texts(d), ['결정문의 한 문장.|옮긴 뒤|나']);
+    await d.act(() => M.move(d.openCard(), '', '다'), '넣었습니다', async () => {}); await write(d, '하나 더'); assert.deepEqual(await texts(d), ['결정문의 한 문장.|하나 더|나|다']);
+    await d.said.at(-1)[1](); await write(d, '되돌린 뒤'); assert.deepEqual(await texts(d), ['결정문의 한 문장.|되돌린 뒤|나']);
+  });
+  test(dir + ' 대목 고치기: 고치지 않은 칸은 아무것도 바꾸지 않고, 고친 것은 그 뒤에 쓴 말과 함께 남으며, 앱이 닫혀도 남는다', async () => {
+    const d = await desk(docs(note('a', '대목 둘.', '말')), [row('가', '판결', '1', '“그는 “아니다.”\n\n말')]);
+    d.openWords(await cardIn(d, ':a')); elsewhere(d, (x) => { if (x.quote) Object.assign(x, { quote: '대목 둘. 이어지는 문장.', rev: 'z' }); });
+    assert.equal(await d.keepPassage(), false); d.writePassage('대목 둘.'); assert.equal(await d.keepPassage(), false); assert.deepEqual((await texts(d)).filter((x) => x.startsWith('대목')), ['대목 둘. 이어지는 문장.|말']); d.closeWords();
+    d.openWords(await cardIn(d, ':a')); d.writePassage('고친 대목'); assert.equal(await d.keepPassage(), true); await write(d, '이어 쓴 말'); assert.ok((await texts(d)).includes('고친 대목|이어 쓴 말'));
+    await d.said.at(-1)[1](); await write(d, '또 쓴 말'); assert.ok((await texts(d)).includes('대목 둘. 이어지는 문장.|또 쓴 말'));
+    // the page goes with the passage half written
+    await d.lateWords(); d.full = true; d.writePassage('닫으며 고친 대목'); assert.equal(await d.keepPassage(), false); const next = await desk(d.db.docs, d.db.rows); next.late.set(LATE, d.late.get(LATE)); await next.lateWords();
+    assert.ok((await texts(next)).includes('닫으며 고친 대목|또 쓴 말')); assert.equal(next.late.size, 0);
+    // a source's passage and words stand in one text: the one mended, and mended back, the other goes on whole
+    d.full = false; d.closeWords(); await d.keepWords(); d.db.rows = [row('가', '판결', '1', '“앞.”\n\n말')]; d.openWords(await cardIn(d, '판결')); d.writePassage('그는 “아니다'); await d.keepPassage(); await write(d, '더 쓴 말'); assert.equal(d.db.rows[0].memo, '“그는 “아니다”\n\n더 쓴 말');
+  });
+  test(dir + ' 글을 모두 지우고 닫으면 전의 글이 그대로 있다. 삭제한 메모는 쓰던 글이 있어도 돌아오지 않는다', async () => {
+    const d = await desk([], [M.newMemo('나', '조사할 것', 'x').map((x) => ({ ...x.after, at: 7, rev: 'q' }))[0]]);
+    d.openWords(await cardIn(d, '메모')); await write(d, '조'); d.writeWords(''); d.closeWords(); await d.keepWords(); assert.deepEqual([await texts(d), d.said.length], [['|조사할 것|나'], 0]);
+    d.openWords(await cardIn(d, '메모')); await write(d, '조'); d.writeWords(''); const c = await cardIn(d, '메모'); await d.act(() => M.remove(c), '메모를 삭제했습니다', async () => d.forgetWords()); d.closeWords(); await d.keepWords(); assert.deepEqual(await texts(d), []);
+  });
+  test(dir + ' 백업은 두 저장소를 한 파일에 담고, 비운 연구실에서 그대로 돌아온다. 두 번 가져와도 늘지 않는다', async () => {
+    const was = docs(note('a', '대목', '말', ['가'], { fileTitle: '가상의 논문' })), rows = [row('나', '법령', '제1조', '글'), M.newMemo('나', '생각', 'x').map((x) => ({ ...x.after, at: 7, rev: 'q' }))[0]];
+    const d = await desk(was, rows), first = await texts(d), [file] = await d.backupParts(), blank = await desk([], []);
+    for (const f of [file, await d.sealedBackup('fixture-only')]) {
+      blank.db.docs = []; blank.db.rows = [];
+      const secret = async () => 'fixture-only', changes = await blank.openBackup(f, secret); assert.equal(changes.length, 3);
+      await blank.act(() => changes, '', async () => {}); assert.deepEqual(await texts(blank), first); assert.equal((await blank.openBackup(f, secret)).length, 0);
+    }
+  });
+
+  // the screen, its elements played: what stands in the list and what the search asks for
+  const screen = async (cards) => {
+    const parts = {}, ears = {}, made = () => ({ dataset: {}, style: {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, querySelectorAll: () => [], addEventListener() {}, clientWidth: 384 }), $ = (q) => (parts[q] ||= made());
+    const root = { ...made(), isConnected: true, contains: () => false, addEventListener: (k, f) => { ears[k] = f; } }, naming = await import(new URL('naming.js', new URL(dir, import.meta.url))), watch = class { observe() {} };
+    const did = [], ask = { menu: [], confirm: true }, now = { cards, uses: new Map(), marks: new Map(), files: new Map() };
+    const c = Object.assign(made(), { replaceChildren() { root.parentElement = c; } });
+    const V = await loadShelf(new URL(dir, import.meta.url), ['app-memo-view.js', 'memos.js'], { ...(await import(new URL(dir + 'store.js', import.meta.url))), ...naming, shared: {}, S: { index: {} }, I: {}, $, el: () => root, esc: (s) => String(s ?? '').replace(/[<>&"]/g, ''), setAttr() {}, IntersectionObserver: watch, ResizeObserver: watch,
+      checkNotebook() {}, notebookLabel() {}, queueEvidence() {}, queueNotebook() {}, fetchAllMarks: async () => false, closeWords() {}, forgetWords() {}, openWords() {}, keepWords: async () => {}, lateWords: async () => {}, openCard: () => null, memosSeen: () => null, wordsNow: () => [], whenSaved() {}, promptBox: async () => ask.name, spanOf: () => '',
+      readMemos: async () => now, menu: async () => ask.menu.shift(), lit: (b, m) => m, confirmBox: async (...x) => { did.push(x); return ask.confirm; }, act: async (make, say) => did.push([say, make()]), toast() {}, backCloses: (shut) => { ask.back = shut; return () => { ask.back = null; }; } });
+    V.renderMemoView(c); await new Promise(setImmediate);
+    const html = () => parts['.mm-list'].innerHTML, press = (part, mm, data = {}, sec) => { const card = cards.find((x) => x.id.includes(part)), art = parts['.mm-c.open'] = { dataset: { id: card.id, is: card.issues[0] || M.NONE }, classList: { contains: () => /mm-c open/.test(html()) }, getBoundingClientRect: () => ({ top: 0 }) };
+      const b = { dataset: { mm, ...data }, closest: (q) => (q === '.mm-c' ? (sec ? null : art) : { dataset: { is: sec } }), getBoundingClientRect: () => ({}) }; ears.click({ target: { closest: () => b } }); return new Promise((ok) => setTimeout(ok, 5)); };
+    return { V, html, press, did, ask, find: parts['.mm-find input'], bar: (dataset) => V.onMemoBar({ target: { closest: () => ({ dataset }) } }) };
+  };
+  const shelfCards = (snap) => M.readCards(snap, (c) => (c.kind === 'PDF' ? { title: '가상의 논문', short: '홍길동 · 가상의 논문', cite: '홍길동, "가상의 논문"', where: '3면', there: true } : {}));
+  test(dir + ' 화면: 한 메모는 한 카드이고 대목 · 내 말 · 출처 한 줄, 출처 없는 메모는 줄이 없다. 쟁점마다 한 번씩 서고, 없으면 그 말만 있다', async () => {
+    const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '내 생각', ['가', '나'])), rows: [M.newMemo('', '출처 없는 생각', 'x')[0].after] })), html = s.html();
+    assert.equal((html.match(/<article/g) || []).length, 3); assert.ok(html.indexOf('고른 대목') < html.indexOf('내 생각') && html.indexOf('내 생각') < html.indexOf('홍길동 · 가상의 논문'));
+    assert.match(html, /3면 ›/); assert.equal((html.match(/class="mm-src"/g) || []).length, 2); assert.deepEqual([...html.matchAll(/<h2[^>]*><span>(.*?)</g)].map((m) => m[1]), ['쟁점 없음', '가', '나']);
+    s.bar({ by: 'recent' }); assert.equal((s.html().match(/<article/g) || []).length, 2);
+    assert.match((await screen([])).html(), /메모가 없습니다/);
+  });
+  test(dir + ' 화면: 검색은 띄어쓰기를 가리지 않고, 쓰다 만 글자는 다 써야 찾는다', async () => {
+    const s = await screen(shelfCards({ docs: docs(note('a', '선거 관리의 독립', ''), note('b', '입법 형성', '', [], { p: 4, end: 4 })), rows: [] })), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), n = () => (s.html().match(/<article/g) || []).length;
+    const type = async (v, isComposing) => { s.find.value = v; s.find.oninput({ isComposing }); await wait(isComposing ? 700 : 120); };
+    await type('선거관리'); assert.equal(n(), 1); await type('없는 말'); assert.match(s.html(), /맞는 메모가 없습니다/); await type(''); assert.equal(n(), 2);
+    s.find.oncompositionstart(); await type('입ㅂ', true); assert.equal(n(), 2); await type('입법', true); assert.equal(n(), 1);
+  });
+  test(dir + ' 화면: 폰의 뒤로는 펼친 카드를 먼저 접고, 손으로 접으면 기다리는 뒤로가 없다', async () => {
+    const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] })), tap = () => s.press(':a', 'card'), isOpen = () => /mm-c open/.test(s.html());
+    await tap(); assert.ok(isOpen()); s.ask.back(); assert.deepEqual([isOpen(), s.ask.back], [false, null]);
+    await tap(); await tap(); assert.deepEqual([isOpen(), s.ask.back], [false, null]);
+  });
+  test(dir + ' 화면: 삭제는 먼저 묻고, 아니라고 하면 그대로다. 쟁점을 고르면 그리로 옮긴다', async () => {
+    const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가']), note('b', '다른 대목', '', ['나'])), rows: [] }));
+    s.ask.confirm = false; await s.press(':a', 'drop'); assert.deepEqual([s.did.length, s.did[0][0]], [1, '메모 삭제']); assert.match(s.did[0][1], /고른 대목.*되돌릴 수 있습니다\.$/);
+    s.ask.confirm = true; await s.press(':a', 'drop'); assert.deepEqual([s.did.at(-1)[0], s.did.at(-1)[1][0].after], ['메모를 삭제했습니다', null]);
+    s.ask.menu = ['i2']; await s.press(':a', 'issue', { from: '가' }); assert.equal(s.did.at(-1)[0], '‘나’로 옮겼습니다'); assert.deepEqual(s.did.at(-1)[1][0].after.topics, ['나']);
+  });
+  test(dir + ' 화면: 쟁점 이름은 두 저장소가 받는 80자까지로 고치고, 띄어쓰기만 다르게도 고친다', async () => {
+    const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['선거관리'])), rows: [row('선거관리', '판결', '1', '')] }));
+    const rename = async (name) => { s.ask.menu = ['name']; s.ask.name = name; await s.press(':a', 'sec', {}, '선거관리'); return s.did.pop()?.[1].map((x) => (x.after.topics || [x.after.issue])[0]); };
+    const long = await rename('긴 쟁점 이름 '.repeat(12)); assert.equal(new Set(long).size, 1); assert.ok(long[0].length <= 80 && long[0] === long[0].trim());
+    assert.deepEqual([await rename('선거 관리'), await rename('선거관리')], [['선거 관리', '선거 관리'], undefined]);
+  });
+}

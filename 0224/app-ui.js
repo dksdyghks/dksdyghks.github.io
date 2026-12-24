@@ -297,6 +297,16 @@ function backCloses(fn) {
   return () => { removeEventListener('unlocked', wait); w.destroy(); };
 }
 
+// how much of the page a keyboard on the screen covers, as --kb on what must stay above it; gives back what ends it
+function keyboardRoom(host) {
+  const v = window.visualViewport;
+  if (!v) return () => {};
+  const fit = () => host.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)) + 'px');
+  for (const t of ['resize', 'scroll']) v.addEventListener(t, fit);
+  fit();
+  return () => { for (const t of ['resize', 'scroll']) v.removeEventListener(t, fit); };
+}
+
 // A sheet takes the focus (Tab stays in it), Escape closes it as ✕ does, and the focus goes back to what opened it. A sheet
 // that replaces another gives the focus back to what opened the first.
 // Over the library a sheet has its own place in the history, so the back button (or a swipe back) closes the sheet alone and
@@ -443,9 +453,9 @@ function placeMenu(m, r) {
 }
 // a menu asked by the menu key or Shift+F10 stands at what the keys are on, not where the mouse was left
 const menuAt = (e, byKey) => { const r = byKey ? e.target.getBoundingClientRect() : { left: e.clientX, top: e.clientY, bottom: e.clientY }; return { left: r.left, right: r.left, top: r.top, bottom: r.bottom }; };
-function promptBox(title, label, value, ok, orig) {
+function promptBox(title, label, value, ok, orig, most = 200) {
   return new Promise((resolve) => {
-    const box = sheet(`<h2>${esc(title)}</h2><label class="field"><span>${esc(label)}</span><input type="text" value="${esc(value)}" maxlength="200"></label>${orig ? `<p class="orig-name">처음 이름 · <span>${esc(orig)}</span> <button class="link restore" type="button">되돌리기</button></p>` : ''}<div class="row-btns"><button class="btn ghost cancel">취소</button><button class="btn primary ok">${esc(ok)}</button></div>`);
+    const box = sheet(`<h2>${esc(title)}</h2><label class="field"><span>${esc(label)}</span><input type="text" value="${esc(value)}" maxlength="${most}"></label>${orig ? `<p class="orig-name">처음 이름 · <span>${esc(orig)}</span> <button class="link restore" type="button">되돌리기</button></p>` : ''}<div class="row-btns"><button class="btn ghost cancel">취소</button><button class="btn primary ok">${esc(ok)}</button></div>`);
     const inp = $('input', box);
     if (orig) $('.restore', box).onclick = () => { inp.value = orig; inp.focus(); };
     setTimeout(() => { inp.focus(); inp.select(); }, 60);
@@ -636,6 +646,7 @@ function menu(rect, items, current, head, kind = '') {
       }
     };
     document.addEventListener('keydown', onKey, true);
+    $('.mi-b.on', m)?.scrollIntoView({ block: 'nearest' });
     m.focus({ preventScroll: true });
     w.addEventListener('click', (e) => { const b = e.target.closest('[data-k]'); if (b || !e.target.closest('.menu')) done(b ? b.dataset.k : null); });
     pressOn(w, done);
@@ -690,4 +701,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { pullDown, isStep, asAsked, answerTop, backCloses, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { pullDown, isStep, asAsked, answerTop, backCloses, keyboardRoom, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

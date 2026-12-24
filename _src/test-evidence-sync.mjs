@@ -33,6 +33,7 @@ function database() {
 let n = 0;
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const ev = await import(new URL(dir + '/evidence.js', import.meta.url));
+  const memos = await import(new URL(dir + '/memos.js', import.meta.url));
   const storeJs = readFileSync(new URL(dir + '/store.js', import.meta.url), 'utf8');
   const room = '1502';
   async function device(server) {
@@ -127,7 +128,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' one memo under two issues brought back from a backup is copied as one', async () => {
     const srv = server(), a = await device(srv), b = await device(srv), two = (memo) => ['가', '나'].map((issue) => row(issue, '2016두1', memo));
     await a.all(two('지금 글')); await a.sync();
-    await b.store.restoreEvidence(room, two('백업의 글').map((r) => ({ ...r, at: 5 })));
+    const snap = { docs: [], rows: await b.rows() }, id = () => 'x', back = memos.incoming(snap, { docs: [], rows: two('백업의 글').map((r) => ({ ...r, at: 5 })) }, id);
+    const { notes, rows } = memos.apply(snap, back, { rev: 'back', at: 9, makeId: id }); assert.equal(await b.store.saveMemos(room, notes, rows), true);
     await settle(b, a);
     for (const d of [a, b]) assert.deepEqual(await words(d), ['가|2016두1 사본 1|백업의 글', '가|2016두1|지금 글', '나|2016두1 사본 1|백업의 글', '나|2016두1|지금 글']);
   });

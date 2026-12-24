@@ -31,14 +31,14 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     };
     // the 연구 메모 sync (syncNotebook's outcome: 'complete' → 동기화 완료, 'retry' → another round, else not sent)
     const prelude = `const queueEvidence = { stop: () => log.push('evidence-off') }, draftsLater = { stop: () => log.push('drafts-off') }; let notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false; const shared = { notebookStatus: '' };
-      const clearTimeout = (t) => log.push('notebook-off');
+      const clearTimeout = (t) => log.push('notebook-off'); const keepWords = async () => { log.push('words'); };
       async function syncNotebook() { log.push('memos'); const r = memo.rounds.shift() || 'error';
         if (r === 'retry') notebookAgain = true; shared.notebookStatus = r === 'complete' ? '동기화 완료' : r === 'retry' ? '' : '동기화 미완료 · 2분 후 재시도'; }`;
     const run = Function('log', 'memo', ...Object.keys(env), prelude + code + ';return signOutHere')(log, memo, ...Object.values(env));
     return { run, log, asked, toasts, uploads: env.S };
   }
-  // this device's keys in IndexedDB 'kv': a sign-out leaves the 연구 메모 and the 근거함 (and where their sync stands), the rest goes
-  const KV = ['prefs', 'index', 'reading-memos:["1502","a"]', 'notebook-sync:1502', 'evidence:v1:["1502","쟁점","판례","x"]', 'evidence-sync:1502', 'lockv', 'side-draft:v1:["1502","d"]', 'side-draft-sync:1502'];
+  // this device's keys in IndexedDB 'kv': a sign-out leaves the memos in both stores, words not stored yet (and where their sync stands), the rest goes
+  const KV = ['prefs', 'index', 'memo-late:1502', 'reading-memos:["1502","a"]', 'notebook-sync:1502', 'evidence:v1:["1502","쟁점","판례","x"]', 'evidence-sync:1502', 'lockv', 'side-draft:v1:["1502","d"]', 'side-draft-sync:1502'];
   const WIPE = ['logout', 'notebook-off', 'evidence-off', 'drafts-off', 'del:prefs', 'del:index', 'del:lockv', 'del:side-draft:v1:["1502","d"]', 'del:side-draft-sync:1502', 'clear:files', 'clear:thumbs', 'clear:texts', 'clear:marks', 'web-storage', 'reload'];
 
   test(dir + ' unsentOf counts papers with waiting marks and queued shelf changes', () => {
@@ -49,7 +49,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const v = setup({ marks: [{ id: 'a', pending: true }], ops: [{ op: 'updateFile' }] });
     await v.run();
     assert.equal(v.asked.length, 1);
-    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'drafts', ...WIPE]);
+    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'words', 'drafts', ...WIPE]);
     assert.equal(v.toasts[0], '로그아웃 전에 서버에 올리지 않은 변경을 올리는 중입니다…');   // (said while it waits on the server)
   });
   test(dir + ' a second tap while the first sign-out is sending does nothing', async () => {
@@ -63,12 +63,12 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' reading places still waiting are named too; with memo sync on, a round is run to the end first', async () => {
     const v = setup({ places: 2, memoSync: true, memoRounds: ['retry', 'error'], answers: [true, false], online: false });
     await v.run();
-    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'notebook-off', 'memos', 'notebook-off', 'memos', 'drafts']);
+    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'words', 'notebook-off', 'memos', 'notebook-off', 'memos', 'drafts']);
     assert.match(v.asked[1].text, /^읽던 위치 2편: 서버에 올라가지 않아 이 기기에만 있습니다/);   // (연구 메모 are not named: they stay here)
     const ok = setup({ memoSync: true, memoRounds: ['complete'] });
     await ok.run();
     assert.equal(ok.asked.length, 1);
-    assert.deepEqual(ok.log, ['marks', 'state', 'ops', 'notebook-off', 'memos', 'drafts', ...WIPE]);
+    assert.deepEqual(ok.log, ['marks', 'state', 'ops', 'words', 'notebook-off', 'memos', 'drafts', ...WIPE]);
   });
   test(dir + ' when what is left cannot be read, the sign-out asks instead of wiping on a guess', async () => {
     const v = setup({ unreadable: true, answers: [true, false] });
@@ -112,11 +112,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(v.asked.length, 2);
     assert.match(v.asked[1].text, /논문 2편의 표시/); assert.match(v.asked[1].text, /책장 변경 1건/);
     assert.equal(v.asked[1].ok, '그래도 로그아웃');
-    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'drafts']);          // nothing wiped, not signed out, memo sync left running
+    assert.deepEqual(v.log, ['marks', 'state', 'ops', 'words', 'drafts']);          // nothing wiped, not signed out, memo sync left running
     const go = setup({ marks: [{ id: 'a', pending: true }], answers: [true, true], online: false });
     await go.run();
     assert.match(go.asked[1].text, /논문 1편의 표시/); assert.doesNotMatch(go.asked[1].text, /책장 변경/);
-    assert.deepEqual(go.log.slice(4), WIPE);
+    assert.deepEqual(go.log.slice(5), WIPE);
   });
   test(dir + ' signing out also forgets the app\'s localStorage and sessionStorage keys, and only those', () => {
     const fake = (o) => ({ get length() { return Object.keys(o).length; }, key: (i) => Object.keys(o)[i] ?? null, removeItem: (k) => { delete o[k]; } });

@@ -366,7 +366,7 @@ export class ReaderPanel {
     };
     this.notePlace();
   }
-  // 담기: a passage — chosen, marked or written about — to 근거함, with the memos written on it. With one memo it is
+  // 담기: a passage — chosen, marked or written about — to 메모, with the memos written on it. With one memo it is
   // that memo, whichever way it was reached, so it is kept once; a memo has its own entry even beside another on the place.
   async toEvidence(at) {
     await this.loadMemos();
