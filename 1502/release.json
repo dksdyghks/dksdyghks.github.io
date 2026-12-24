@@ -37,8 +37,8 @@
   "app-ui.js?v=7fdb4982aa": "7fdb4982aa",
   "app-upload.js?v=ddb0348d88": "ddb0348d88",
   "app-wip.js?v=ad69b68a50": "ad69b68a50",
-  "app.css?v=29b9c6fabd": "29b9c6fabd",
-  "app.js?v=9a16b1d8ef": "115a9b28ce",
+  "app.css?v=050d2e096f": "050d2e096f",
+  "app.js?v=7a23049e5c": "115a9b28ce",
   "apple-touch-icon.png": "b6491eddde",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=9135d095bf": "9135d095bf",
@@ -74,11 +74,11 @@
   "kci-view.js?v=1c3bc0852e": "1c3bc0852e",
   "kci.js?v=d575432ba0": "d575432ba0",
   "kciq.js?v=345d2b0239": "345d2b0239",
-  "labnext.css?v=cecee92661": "cecee92661",
+  "labnext.css?v=60ca0217cf": "60ca0217cf",
   "labnext.js?v=60182a2606": "60182a2606",
   "laws.js?v=179364a3f9": "179364a3f9",
   "lawtime.js?v=529cd99845": "529cd99845",
-  "manifest.webmanifest": "d0aa27b219",
+  "manifest.webmanifest": "b599218aab",
   "moleg.js?v=e4a47b5dd6": "e4a47b5dd6",
   "naming.js?v=7ee52a467c": "7ee52a467c",
   "nars.js?v=970d83995f": "970d83995f",
@@ -110,5 +110,5 @@
   "write.js?v=7028cf6f52": "7028cf6f52",
   "zipkit.js?v=1ad998af31": "1ad998af31"
  },
- "v": "9a16b1d8ef"
+ "v": "7a23049e5c"
 }
