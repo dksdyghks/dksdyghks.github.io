@@ -11,7 +11,7 @@ import { endSearch } from './app-search.js';
 import { finePointer } from './app-papers-find.js';
 import { fgWait } from './app-tables.js';
 import { onContentClick, startSelect, fileMenu, folderMenu } from './app-list.js';
-import { fileKinds, takeDrops, uploadBox, upload } from './app-upload.js';
+import { fileKinds, takeDrops, uploadBox, upload, renderUploads } from './app-upload.js';
 import { saveFile } from './app-share.js';
 import { settings } from './app-settings.js';
 import { namesOn } from './app-recent.js';
@@ -79,6 +79,7 @@ function renderShell() {
   </div>`);
   const app = $('.app');
   floatOn(app, $('.content'));
+  renderUploads();   // (signed in again in the middle of an upload: its rows, with 다시)
   $('.up-btn').onclick = () => uploadBox();
   $('.file-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); closeRail(); };
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF나 한글 파일이 없습니다'); closeRail(); };

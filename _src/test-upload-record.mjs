@@ -2,7 +2,7 @@
 // reached; what the owner set is left. (Papers and people here are invented.)
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {loadShelf,browserDefaults} from './lib-module-harness.mjs';
+import {loadShelf,loadPart,browserDefaults} from './lib-module-harness.mjs';
 import {indexWith} from './lib-kci-index.mjs';
 import * as naming from './site/shelf/naming.js';
 import * as biblio from './site/shelf/biblio.js';
@@ -34,10 +34,10 @@ async function shelf({rows=[row],reading=said(T,row.a),files=[],texts={},prefs={
     morePages:async()=>[],nameFromBand:async(d,p1,p2,r)=>r,getBytes:async()=>new Blob(['x']),
     store:{get:async(s,k)=>s==='kv'?kv[k]:s==='texts'?texts[k]:null,put:async(s,k,v)=>{if(s==='kv')kv[k]=structuredClone(v);if(s==='texts')texts[k]=v},del:async()=>{}},
     pdfkit:{sha256id:async b=>'f'+new TextDecoder().decode(b).length,openBytes:async()=>({numPages:1,destroy(){}}),pageItems:async()=>({page:{items:[]}}),thumbnail:async()=>null,textIndex:async()=>({pages:[FRONT]}),gzipJSON:async x=>x,gunzipJSON:async x=>x,picturePages:async()=>[]},
-    api:{ops,uploadFile:async()=>{},putMeta:async()=>{},getMeta:async id=>{if(!texts[id])throw Error('no text');return texts[id]},nlib:async()=>{throw Error('asked a library')}}};
+    api:{ops,serverDown:()=>false,opsTogether(o){return this.ops(o)},uploadFile:async()=>{},putMeta:async()=>{},getMeta:async id=>{if(!texts[id])throw Error('no text');return texts[id]},nlib:async()=>{throw Error('asked a library')}}};
   env.papers={...papers,ask:async()=>{env.asked=(env.asked||0)+1;return null},crossrefDoi:async()=>null};
   Object.assign(env,more);
-  const m=await loadShelf(dir,['app-upload.js','app-paper-info.js','kci-match.js'],env,{expose:['upload','libraryInfo','recordRound','checkSheet','offerOf'],importsFor:{'app-paper-info.js':{syncOn:true}}});
+  const m=await loadShelf(dir,['app-upload.js','app-paper-info.js','kci-match.js'],env,{expose:['upload','libraryInfo','recordRound','checkSheet','offerOf'],importsFor:{'app-paper-info.js':{syncOn:true},'app-upload.js':{syncOn:true}}});
   const put=async(name,known,kciOriginal='')=>{const n=S.index.files.length;await m.upload([new File(['%PDF-1.7 '+'x'.repeat(n+1)],name,{type:'application/pdf'})],kciOriginal,known);await until(()=>S.uploads.every(u=>['done','dup','error'].includes(u.status)));assert.equal(S.uploads.at(-1).msg,undefined);return S.index.files.at(-1)};
   return {m,S,kv,sent,kciq,env,put};
 }
@@ -316,6 +316,75 @@ test('a PDF the engine could not be had for is no broken file: its row offers �
   }
 });
 
+// a file's sending, held until it is let go: { env's uploadFile in its place, go(ok) }
+const held=env=>{const h={sent:0};env.api.uploadFile=()=>{h.sent++;return new Promise((ok,no)=>{h.go=(e)=>e?no(e):ok()})};return h};
+const row1=S=>S.uploads.at(-1), aPdf=(n,kb=0)=>new File(['%PDF-1.7 '+n,new Uint8Array(kb*1000)],n+'.pdf',{type:'application/pdf'});
+test('a file is on its way while its names, its picture and its pages are read, and is on the shelf only when it is all there',async()=>{
+  const {m,S,env,sent}=await shelf(), h=held(env), did=[];let read;
+  const named=new Promise(ok=>{read=()=>ok(new Set())}); let asked=0;env.kci.names=()=>{asked++;return named}; env.pdfkit.thumbnail=async()=>{did.push('picture');return new Blob(['p'])};
+  env.pdfkit.textIndex=async()=>{did.push('texts');return {pages:[FRONT]}}; env.api.putMeta=async(id,kind,b)=>{did.push(kind);if(kind==='text')did.push(b.paper)};
+  await m.upload([aPdf('download')]);
+  assert.ok(await until(()=>asked)); assert.deepEqual([h.sent,row1(S).status,did.includes('picture'),did.includes('texts')],[1,'up',true,false]);
+  read(); assert.ok(await until(()=>did.includes('texts')));
+  await new Promise(r=>setTimeout(r,20)); assert.deepEqual([sent.length,S.index.files.length,did.includes('text')],[0,0,false],'named and read, but not all there: nowhere yet');
+  h.go(); assert.ok(await until(()=>row1(S).status==='done'));
+  assert.deepEqual(sent.map(l=>l.map(o=>o.op)),[['addFile','updateFile'],['updateFile']]); assert.deepEqual([...brief(S.index.files[0]),S.index.files[0].thumb],[NAME,LINE,true]);
+  assert.deepEqual(did.slice(-2),['text',LINE],'its texts are sent with the line it has');
+});
+test('the paper chosen on its sheet is put in with one word to the library: row, name, line and locks',async()=>{
+  const {put,sent}=await shelf(), f=await put('받은 파일.pdf',{name:NAME,title:row.t,authors:row.a,doi:'',line:LINE});
+  assert.deepEqual([sent.length,sent[0].map(o=>o.op),f.nameLock,f.paperLock],[2,['addFile','updateFile'],true,true]);
+});
+test('a sending that breaks off leaves nothing on the shelf, lets go of the open file, and goes up whole the second time',async()=>{
+  const p=panel(), {m,S,env,sent}=await shelf({more:p.more}), h=held(env), press=u=>p.box.onclick({target:{closest:s=>s==='[data-retry]'?{dataset:{retry:u.key}}:null}});let open=0;
+  env.pdfkit.openBytes=async()=>{open++;return {numPages:1,destroy(){open--}}};
+  await m.upload([aPdf('download')]); assert.ok(await until(()=>h.go)); h.go(Error('lost'));
+  assert.ok(await until(()=>row1(S).status==='error')); assert.deepEqual([sent.length,S.index.files.length,S.cached.size,open],[0,0,0,0]);
+  h.go=null; press(row1(S)); assert.ok(await until(()=>h.go)); h.go(); assert.ok(await until(()=>row1(S).status==='done')); assert.deepEqual([h.sent,brief(S.index.files[0]),open],[2,[NAME,LINE],0]);
+});
+test('what is no PDF, locked, there already or too much for the shelf is never sent',async()=>{
+  const {m,S,env,put}=await shelf({rows:[]}); await put('있던 글.pdf'); const h=held(env), end=()=>until(()=>['error','dup'].includes(row1(S).status));
+  const there=()=>new File(['%PDF-1.7 x'],'a.pdf'), say=[];
+  for(const [file,set] of [[new File(['no pdf'],'a.pdf')],[there()],[aPdf('locked'),()=>{env.pdfkit.openBytes=async()=>{throw Object.assign(Error('x'),{name:'PasswordException'})}}],[aPdf('too much for it'),()=>{S.index.files.push({id:'big',size:1e9})}]]){set?.();await m.upload([file]);assert.ok(await end());say.push(row1(S).msg)}
+  assert.deepEqual([say,h.sent],[['PDF 파일이 아닙니다','이미 있습니다','암호가 걸린 PDF는 올릴 수 없습니다','자리가 없습니다'],0]);
+});
+test('two papers whose author line is only drawn, put in at once: the engine reading them is stopped by the last, not under the other',async()=>{
+  const waits=[], did=[], pg={getViewport:()=>({width:1,height:1}),cleanup(){}}, doc={getPage:async()=>pg};
+  const {nameFromBand}=await loadPart(dir,'app-ocr.js',{matchMedia:()=>({matches:false}),naming:{authorBand:()=>({}),withBand:p=>p,withFileName:r=>r,readFirstPages:()=>({name:NAME,title:T})},
+    './ocr.js':{readPage:()=>new Promise(ok=>waits.push(ok)),stop:()=>did.push('stopped')}});
+  const read=()=>nameFromBand(doc,{},null,{title:T},'a.pdf').then(r=>did.push(r.name)), a=read(), b=read(); await until(()=>waits.length===2);
+  waits[0]({lines:[]}); await a; assert.deepEqual(did,[NAME]); waits[1]({lines:[]}); await b; assert.deepEqual(did,[NAME,'stopped',NAME]);
+});
+test('four small files go up at once, big ones two; the others wait their turn, in the order they were given',async()=>{
+  for(const [kb,at] of [[[1,1,1,1,1],4],[[5000,5000,1],2],[[5000,1,1,1],3]]){
+    const {m,S,env}=await shelf({rows:[]}), go=[];let most=0;env.api.uploadFile=()=>new Promise(ok=>{go.push(ok)});
+    await m.upload(kb.map((k,i)=>aPdf('n'.repeat(i+1),k)));
+    await until(()=>go.length===at); await new Promise(r=>setTimeout(r,20)); assert.deepEqual(S.uploads.map(u=>u.status),kb.map((_,i)=>i<at?'up':'wait'));
+    while(!S.uploads.every(u=>u.status==='done')){most=Math.max(most,S.uploads.filter(u=>!['wait','done'].includes(u.status)).length);go.shift()?.();await new Promise(r=>setTimeout(r,2))}
+    assert.ok(most<=4); assert.equal(S.index.files.length,kb.length);
+  }
+});
+
+test('words and a picture that did not reach the server are sent again by themselves: soon after, once there is a line, or at the next start; for a paper given away nothing is sent',async()=>{
+  const waits=[], {m,S,env,put,sent}=await shelf({more:{offline:e=>e?.code==='offline',setTimeout:(f,ms)=>ms===5000||ms===30000?(waits.push([ms,f]),0):timer(f,ms)}}), real=env.api.putMeta, lost=async()=>{throw Object.assign(Error('offline'),{code:'offline',status:0})};let got=[];
+  env.pdfkit.thumbnail=async()=>new Blob(['p']); env.api.putMeta=lost;
+  const f=await put('download.pdf'); assert.deepEqual([!!f.text,!!f.thumb,waits.map(w=>w[0])],[false,false,[5000]]);
+  await waits.pop()[1](); assert.deepEqual([!!S.index.files[0].text,waits.map(w=>w[0])],[false,[30000]]);
+  env.api.serverDown=()=>true; await waits.pop()[1](); assert.deepEqual(waits.map(w=>w[0]),[30000],'no line: later');
+  env.api.serverDown=()=>false; env.api.putMeta=async(id,kind,b)=>{got.push([kind,b.paper])}; await waits.pop()[1]();
+  const now=S.index.files[0]; assert.deepEqual([now.text,now.thumb,...brief(now)],[true,true,NAME,LINE]); assert.deepEqual(got,[['text',LINE],['thumb',undefined]]);
+  const n=sent.length; await m.mendTexts(); assert.equal(sent.length,n);
+  // what cannot be read is tried once; in the trash or waiting for its first reading (공유): not touched
+  S.index.files.push({id:'bad',name:'a.pdf',thumb:true},{id:'gone',name:'b.pdf',trashed:1},{id:'new',name:'c.pdf',pending:true}); for(const i of ['bad','gone','new'])S.cached.add(i);
+  let tries=0; env.pdfkit.textIndex=async()=>{tries++;throw Error('broken')}; await m.mendTexts(); await m.mendTexts(); assert.deepEqual([tries,sent.length,waits.length],[1,n,0]);
+});
+test('the panel goes on counting where the reading of the pages stands when the file is in',async()=>{
+  const p=panel(), {m,S,env}=await shelf({more:p.more}), h=held(env); let end;
+  env.pdfkit.textIndex=(d,a,on)=>{on(.6);return new Promise(ok=>{end=()=>{on(.8);ok({pages:[FRONT]})}})};
+  await m.upload([aPdf('download')]); assert.ok(await until(()=>end&&h.go)); h.go();
+  assert.ok(await until(()=>row1(S).status==='index')); assert.match(p.rows[0],/본문 색인 중 60%/); end(); assert.ok(await until(()=>row1(S).status==='done'));
+});
+
 test('on a phone a word stands above the upload panel, with the menus at the foot and with the net off',async()=>{
   const css=(await (await import('node:fs/promises')).readFile(new URL('app.css',dir),'utf8')).replace(/\/\*[\s\S]*?\*\//g,'');
   const H=300,at={'--safe-b':0,'--tab-h':72,'--off-h':54,'--up-room':H+18}, off='.app:has(.offline:not([hidden])) ';
@@ -338,6 +407,11 @@ test('a whole issue brought back for one of its papers is named as the issue and
     const f=S.index.files[0];
     assert.deepEqual([f.name,places[0]??null],[name,place]);
     assert.deepEqual([f.paper||null,S.uploads[0]?.msg||''],place?[null,'권호 전체 · 누른 논문은 69쪽부터']:[LINE,'']);
+  }
+  { // (its sending broken off, and 다시: named so still, and opened there)
+    const p=panel(), {m,S,env}=await shelf({rows:[],reading:said('',null,''),more:{...more(pdfOf(143,whole)),...p.more}}), h=held(env); places.length=0;
+    await m.upload([new File(['%PDF-1.7 a'],'KU_2025_17_1.pdf',{type:'application/pdf'})],'',pressed); assert.ok(await until(()=>h.go)); h.go(Error('lost')); assert.ok(await until(()=>row1(S).status==='error')); assert.deepEqual([S.index.files.length,places.length],[0,0]);
+    h.go=null; p.box.onclick({target:{closest:s=>s==='[data-retry]'?{dataset:{retry:row1(S).key}}:null}}); assert.ok(await until(()=>h.go)); h.go(); assert.ok(await until(()=>row1(S).status==='done')); assert.deepEqual([S.index.files[0].name,places],['가상법학 제17권 제1호 전체.pdf',[74]]);
   }
   // (several files, one of them the issue; the same file put in by + is left as it was before)
   for (const pressedToo of [true,false]) {

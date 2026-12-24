@@ -30,7 +30,7 @@ async function getBytes(f, onProgress) {
   if (b) return b;
   const blob = await api.download('/files/' + f.id, onProgress);
   await store.put('files', f.id, blob); S.cached.add(f.id);
-  if (f.text && !(f.id in S.info)) { clearTimeout(getBytes.t); getBytes.t = setTimeout(fillPaperInfo, 3000); }   // now its first page can be read here
+  if (!f.text || !(f.id in S.info)) { clearTimeout(getBytes.t); getBytes.t = setTimeout(fillPaperInfo, 3000); }   // now its first page can be read here
   return blob;
 }
 

@@ -295,6 +295,15 @@ ok(x.body.folders.length === 14, `12 parallel folder adds all kept (have ${x.bod
 x = await ops([{ op: 'trashFolder', id: 'f_aaaaaaaaaa' }]);
 x = await ops([{ op: 'addFile', file: { id: hex(Buffer.from('q')), name: 'q.pdf', folder: 'f_bbbbbbbbbb' } }]);
 ok(x.body.results[0].error === 'no_folder', 'cannot add into a trashed folder (child of trashed)');
+{ // the PDF of a paper inside that folder, put in once more: back on the shelf, not lost with the folder when the trash is emptied
+  const u = hex(Buffer.from('under')), at = (y) => y.body.index.files.find((f) => f.id === u);
+  await ops([{ op: 'restoreFolder', id: 'f_aaaaaaaaaa' }, { op: 'addFile', file: { id: u, name: 'u.pdf', folder: 'f_bbbbbbbbbb', thumb: true, text: true } }, { op: 'updateFile', id: u, set: { stars: 2 } }, { op: 'trashFolder', id: 'f_aaaaaaaaaa' }]);
+  let y = await ops([{ op: 'addFile', file: { id: u, name: 'u.pdf', folder: null } }]);
+  ok(y.body.results[0].ok && at(y).folder === null && at(y).stars === 2, 'put in again out of a trashed folder: on the shelf, its ★ kept');
+  y = await ops([{ op: 'addFile', file: { id: u, name: 'u.pdf', folder: null } }]);
+  ok(y.body.results[0].error === 'exists', 'and there once');
+  await ops([{ op: 'trashFile', id: u }, { op: 'purgeFile', id: u }]);
+}
 x = await ops([{ op: 'restoreFolder', id: 'f_aaaaaaaaaa' }]);
 ok(!x.body.index.folders.find((f) => f.id === 'f_aaaaaaaaaa').trashed, 'folder restored');
 

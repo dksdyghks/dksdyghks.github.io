@@ -27,7 +27,7 @@ async function shelf({fine=true,picker,kv={},folders={}}={}){
     kci:{names:async()=>new Set()},offline:()=>false,noNet:()=>false,
     pdfkit:{sha256id:async b=>'id'+new TextDecoder().decode(b).length+new TextDecoder().decode(b).slice(-6),openBytes:async b=>({numPages:1,destroy(){},words:new TextDecoder().decode(b).slice(9).split('|').filter(Boolean)}),
       pageItems:async d=>({page:{items:d.words.map(s=>({s}))}}),thumbnail:async()=>null,textIndex:async()=>({pages:[]}),gzipJSON:async()=>'',picturePages:async()=>[]},
-    api:{uploadFile:async()=>{},putMeta:async()=>{},ops:async o=>{ops.push(...o);for(const x of o){if(x.op==='addFile')S.index.files.push({...x.file});else Object.assign(S.index.files.find(f=>f.id===x.id)||{},x.set)}return {index:S.index,results:o.map(()=>({ok:true}))}}}};
+    api:{uploadFile:async()=>{},putMeta:async()=>{},opsTogether(o){return this.ops(o)},ops:async o=>{ops.push(...o);for(const x of o){if(x.op==='addFile')S.index.files.push({...x.file});else Object.assign(S.index.files.find(f=>f.id===x.id)||{},x.set)}return {index:S.index,results:o.map(()=>({ok:true}))}}}};
   const m=await loadShelf(dir,['app-upload.js','kci-match.js'],env,{replace:{renderUploads(){}},expose:['receive','upload'],importsFor:{}});
   const drop=(files,over={})=>({dataTransfer:{types:['Files'],files,items:[],...over}});
   return {...m,window,document,sheets,toasts,ops,opened,S,kv,locked,drop,byOrig:n=>S.index.files.find(f=>f.orig===n)};

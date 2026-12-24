@@ -6,7 +6,7 @@ import { pdfkit, naming, papers, research, biblio, kci, kciq, LOCAL_KCI, verify,
 import { renderBg } from './app-draw.js';
 import { fgWait, copyText } from './app-tables.js';
 import { takeIndex, doOps } from './app-list.js';
-import { renderUploads } from './app-upload.js';
+import { renderUploads, mendTexts } from './app-upload.js';
 import { getBytes } from './app-reading.js';
 import { OCR, morePages, needsOcr, ocrSoon, ocrPageItems, ocrData } from './app-ocr.js';
 import { isDoc, toast, sheet, closeSheet, promptBox, pubEditSheet, stem, shownName } from './app-ui.js';
@@ -217,7 +217,7 @@ function recordSet(f, rec, free = nameFree(f)) {
 // (the whole title is taken from the record of the very issue the file's line names)
 const titleSet = (f, rec, name) => { const title = match.fullTitle(rec.row.t, name || f.name); return title === f.title ? null : { title }; };
 async function sendOps(ops) {
-  for (let i = 0; i < ops.length; i += 40) await takeIndex((await api.ops(ops.slice(i, i + 40))).index);
+  for (let i = 0; i < ops.length; i += 40) await takeIndex((await api.opsTogether(ops.slice(i, i + 40))).index);
 }
 // (borne out by the record: what its own text prints elsewhere — the issue of a work it cites — is not asked about: libraryInfo)
 async function borneOut(id) { verAsked ||= (await store.get('kv', 'verify1').catch(() => null)) || {}; verAsked[id] = Date.now(); store.put('kv', 'verify1', verAsked).catch(() => {}); }
@@ -507,6 +507,7 @@ async function fillPaperInfo() {
   if (filling || !syncOn) return;
   filling = true;
   try {
+    await mendTexts();
     // (a number or a bare title for a name is what the shelf shows worst: put right before anything else is read)
     if (livePapers().some(unnamed)) await recordRound().catch(() => {});
     for (const f of livePapers().filter((x) => x.text && !x.paper && !locked(x) && !askedInfo.has(x.id) && ((!(x.id in S.info) && Date.now() - (infoAsked[x.id] || 0) > 864e5) || askAgain(x.id)))) {   // (a line the index keeps needs no texts fetched)

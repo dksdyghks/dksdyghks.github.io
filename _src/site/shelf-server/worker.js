@@ -150,9 +150,10 @@ async function swap(env, key, change, read = () => env.BUCKET.get(key), wait = 3
   for (let i = 0; i < 8; i++) {
     const was = await read(i), kept = await change(was);
     if (!kept) return { kept };
-    const put = await putJ(env, key, kept, { onlyIf: onlyOver(was && was.etag) });
+    let soon = 0;   // (R2 takes one write a second of one object, and throws 10058 at the next: nothing was written)
+    const put = await putJ(env, key, kept, { onlyIf: onlyOver(was && was.etag) }).catch((e) => { if (i > 3 || !/10058/.test(e.message)) throw e; soon = 1000; return null; });
     if (put !== null) return { kept, tag: put.etag };
-    await pause(wait + Math.random() * wait * 3);
+    await pause(soon + wait + Math.random() * wait * 3);
   }
   throw fault('busy', 409);
 }
@@ -2493,7 +2494,7 @@ function apply(idx, ops, dev, now, inner = false) {
         const place = f.folder ?? null;
         if (!validFolder(place)) { r = { ok: false, error: 'no_folder' }; break; }
         const existing = file(f.id);
-        if (existing && !existing.trashed) { r = { ok: false, error: 'exists', file: existing }; break; }
+        if (existing && !existing.trashed && !isTrashedFolder(idx, existing.folder)) { r = { ok: false, error: 'exists', file: existing }; break; }
         const rec = {
           id: f.id, name: cleanName(f.name, 200) || '이름 없음.pdf', folder: place,
           size: Math.max(0, Number(f.size) || 0), pages: Math.max(0, Number(f.pages) || 0),
@@ -2503,7 +2504,7 @@ function apply(idx, ops, dev, now, inner = false) {
           ...(Number(f.scan) > 0 ? { scan: Math.min(100000, Math.floor(Number(f.scan))) } : {}),   // pages that are only a picture (a scan)
           ...(Number(op.v) >= 2 ? { v2: true } : {}),   // added by an app that writes a name or a line only when two witnesses bear it out
         };
-        if (existing) {   // the same PDF again, out of the trash: its old hand name's lock goes unless the name is that one, and an old suggestion with it
+        if (existing) {   // the same PDF again, out of the trash (or of a folder in it): its old hand name's lock goes unless the name is that one, and an old suggestion with it
           if (existing.nameLock && rec.name !== existing.name) delete existing.nameLock;
           delete existing.suggest;
           Object.assign(existing, rec);

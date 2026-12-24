@@ -112,7 +112,7 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
   let r;
   try {
     r = await fetch(base() + '/api' + path, {
-      method, signal: ctl.signal, cache: 'no-store',
+      method, signal: ctl.signal, ...(method === 'GET' ? { cache: 'no-store' } : {}),   // (no-store on a word to the library would have the browser ask leave, OPTIONS, before every one)
       headers: { ...authHeader(), ...(body !== undefined && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}), ...headers },
       body: body === undefined ? undefined : (body instanceof Blob ? body : json),
     });
@@ -239,6 +239,25 @@ export async function ops(list) {
   const r = await call('/lib/ops', { method: 'POST', body: { ops: list.slice(0, 500).map((o) => (o && (o.op === 'addFile' || o.op === 'updateFile') ? { ...o, v: 2 } : o)) } });
   if (list.length <= 500) return r;
   const rest = await ops(list.slice(500)); return { ...rest, results: [...r.results, ...rest.results] };
+}
+// the same for papers being put in: what is said while another word is on its way goes in the next one, a second after its answer
+// (R2 takes one write a second of the library, and every answer is the whole of it). Refused by the server's own trouble, it is
+// said once more: adding a paper and setting its fields can be said twice
+const waiting = []; let telling = false;
+export const opsTogether = (list) => new Promise((ok, no) => { waiting.push({ list, ok, no }); if (!telling) tellAll(); });
+async function tellAll() {
+  const rest = () => new Promise((r) => setTimeout(r, 1000));
+  telling = true;
+  while (waiting.length) {
+    const all = waiting.splice(0), list = all.flatMap((x) => x.list);
+    try {
+      const r = await ops(list).catch(async (e) => { if (!(e.status >= 500 || e.status === 409)) throw e; await rest(); return ops(list); });
+      let at = 0;
+      for (const x of all) x.ok({ ...r, results: r.results.slice(at, at += x.list.length) });
+    } catch (e) { for (const x of all) x.no(e); }
+    await rest();
+  }
+  telling = false;
 }
 // 보관고: papers deleted for good, kept 60 days on the server ({ items: [{ id, name, size, purgedAt, expires }], next }), and one
 // brought back onto the shelf (409 exists while a paper of the same id is on the shelf or in the trash)

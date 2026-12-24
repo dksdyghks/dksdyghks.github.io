@@ -37,10 +37,12 @@ async function morePages(doc, items = async (i) => { const r = await pdfkit.page
 }
 // An author line the text layer does not carry (drawn, not written: 임 지 봉 under the title, yet no text there): that strip of
 // page 1 is read like a scan, and the name read again with it. Only when the title is read but no author, and not on a phone.
+let bands = 0;   // being read now: the engine is stopped by the last to need it, a page half read in it being lost for good
 async function nameFromBand(doc, p1, p2, first, fileName) {
   if (!first || first.name || !first.title || isPhone()) return first;
   const band = naming.authorBand(p1); if (!band) return first;
   let mod = null, pg = null;
+  bands++;
   try {
     mod = await import('./ocr.js');
     pg = await doc.getPage(1);
@@ -49,7 +51,7 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
     const again = naming.withFileName(naming.readFirstPages(naming.withBand(p1, band, ocrPageItems(0, r.lines, vp.width, vp.height).items), p2), fileName);
     if (!again || !again.name) return first;
     return { ...again, journal: first.journal || again.journal, society: first.society || again.society, issue: first.issue || again.issue, date: first.date || again.date };
-  } catch (e) { return first; } finally { if (pg) pg.cleanup(); if (mod && !ocrRun) mod.stop(); }
+  } catch (e) { return first; } finally { bands--; if (pg) pg.cleanup(); if (mod && !bands && !ocrRun) mod.stop(); }
 }
 const isPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600 && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const needsOcr = (f) => !!f && f.scan > 0 && !f.ocr && !f.trashed && !f.pending && !folderTrashed(f.folder);
@@ -119,7 +121,7 @@ function ocrQueue() {
       }
     } finally {
       OCR.id = null;
-      if (mod) await mod.stop();
+      if (mod && !bands) await mod.stop();
       ocrRun = null; showOcrProgress();
     }
   })();

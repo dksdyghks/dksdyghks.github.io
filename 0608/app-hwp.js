@@ -975,15 +975,18 @@ const INKS = [['#000000', '검정'], ['#595959', '회색'], ['#c00000', '빨강'
 const SHADES = [['', '없음'], ['#fff2a8', '노랑'], ['#ffdcb8', '주황'], ['#d5efc8', '초록'], ['#cfe6ff', '파랑'], ['#ffd6de', '분홍'], ['#e6dbf7', '보라'], ['#e4e4e4', '회색']];
 const SYMS = [...'「」『』〈〉“”‘’·§※→–—…'], PAIRS = ['「」', '『』', '〈〉', '“”', '‘’'];
 
+export function hwpWords(doc) {   // its words, in the shape of a paper's page texts
+  const words = doc.text().map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
+  return { v: 1, pages: [words], labels: { offset: null, confident: false }, outline: [], chars: words.length };
+}
 // a 한글 file put on the shelf: its bytes, its words for 찾기, and its row (a name no reading of a paper's first page changes)
 export async function putHwp(bytes, name, folder, doc, onProgress) {
   const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), id = await pdfkit.sha256id(buf), blob = new Blob([buf], { type: 'application/octet-stream' });
-  const words = doc.text().map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n'), t = { v: 1, pages: [words], labels: { offset: null, confident: false }, outline: [], chars: words.length };
-  await api.uploadFile(id, blob, onProgress);
-  let text = false; try { await api.putMeta(id, 'text', await pdfkit.gzipJSON(t), 'application/gzip'); text = true; } catch (e) { /* 찾기 will not include it */ }
+  const t = hwpWords(doc);
+  const [text] = await Promise.all([pdfkit.gzipJSON(t).then((z) => api.putMeta(id, 'text', z, 'application/gzip')).then(() => true, () => false), api.uploadFile(id, blob, onProgress)]);   // (no text: mendTexts, later)
   const add = (f) => ({ op: 'addFile', v: 2, file: { id, name, orig: name, folder: f, size: buf.byteLength, pages: 0, thumb: false, text } }), lock = { op: 'updateFile', v: 2, id, set: { name, nameLock: true, paper: null, paperLock: true } };
-  let r = await api.ops([add(folder), lock]);
-  if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await api.ops([add(null), lock]);
+  let r = await api.opsTogether([add(folder), lock]);
+  if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await api.opsTogether([add(null), lock]);
   if (!r.results[0].ok && r.results[0].error !== 'exists') throw new Error(r.results[0].error);
   await takeIndex(r.index);   // it is on the shelf: what this device has no room to keep is only fetched again
   await store.put('files', id, blob).then(() => S.cached.add(id), () => {}); if (text) await store.put('texts', id, t).catch(() => {});

@@ -216,5 +216,19 @@ token = (await call('POST', '/login', { pin: PIN, device: 'steady' })).j.token;
   ok(noon === 0 && gone() === old.size && all.filter((f) => !old.has(f)).every((f) => left.includes(f)), `kept answers past 45 days let go at night, all within sixteen nights (${all.length} → ${left.length}, ${old.size} old)`);
   answer = null;
 }
+{ // 11. one object is written once a second at most (R2: 10058): two devices putting papers in at once both have them on the shelf
+  await settle();
+  const last = new Map(); let refused = 0, always = false;
+  env.BUCKET = new Proxy(bucket, { get: (t, k) => (k !== 'put' ? (typeof t[k] === 'function' ? t[k].bind(t) : t[k]) : async (key, ...a) => {
+    const now = Date.now(); if (key === 'lib/index.json' && (always || now - (last.get(key) || 0) < 1000)) { refused++; throw new Error('put: Reduce your concurrent request rate for the same object. (10058)'); }
+    const r = await t.put(key, ...a); if (r) last.set(key, now); return r; }) });
+  token = ''; token = (await call('POST', '/login', { pin: PIN, device: 'PC' })).j.token;
+  const id = (n) => String(n).padStart(24, 'a'), add = (n) => call('POST', '/lib/ops', { ops: [{ op: 'addFile', v: 2, file: { id: id(n), name: `가상의 글 ${n}.pdf`, size: 1 } }] });
+  const r = await Promise.all([add(1), add(2)]), have = (await bucket.get('lib/index.json').then((o) => o.json())).files.map((f) => f.id);
+  ok(r.every((x) => x.status === 200) && have.includes(id(1)) && have.includes(id(2)) && refused > 0, `both in (${r.map((x) => x.status)}, ${refused} refused by the store)`);
+  always = true; refused = 0; const no = await add(3);
+  ok(no.status === 500 && refused === 5, `a store that goes on refusing: told after ${refused} tries (${no.status})`);
+  env.BUCKET = bucket;
+}
 console.log(failures ? `${failures} FAILED` : 'all passed');
 process.exit(failures ? 1 : 0);

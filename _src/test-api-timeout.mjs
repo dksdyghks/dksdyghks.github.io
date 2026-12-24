@@ -194,6 +194,25 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       took.length = 0; assert.equal((await v.api.ops(list.slice(0, 500))).results.length, 500); assert.equal(rev, 4, 'no request more than it needs');
     } finally { globalThis.fetch = real; v.restore(); }
   });
+  test(dir + ' papers put in at once: what is said while a word is on its way goes in the next, a second after its answer, and each is given its own', async () => {
+    const v = await setup();
+    try {
+      const say = (...ids) => v.state(v.api.opsTogether(ids.map((id) => ({ op: 'updateFile', id, set: {} })))), went = (c) => JSON.parse(c.init.body).ops.map((o) => o.id);
+      const answer = async (i) => { v.calls[i].head(200, JSON.stringify({ index: { rev: i }, results: went(v.calls[i]).map((id) => ({ ok: id !== 'x', id })) })); await v.advance(0); };
+      const a = say('a'), b = say('b', 'x'), c = say('c'); await v.advance(0);
+      assert.deepEqual(v.calls.map(went), [['a']]); await v.advance(3000); assert.equal(v.calls.length, 1, 'one at a time, however long it takes');
+      await answer(0); assert.equal(a.value.index.rev, 0); await v.advance(999); assert.equal(v.calls.length, 1); await v.advance(1);
+      assert.deepEqual(went(v.calls[1]), ['b', 'x', 'c']); await answer(1);
+      assert.deepEqual([b.value.results.map((r) => [r.id, r.ok]), c.value.results.map((r) => r.id)], [[['b', true], ['x', false]], ['c']]);
+      // the server's own trouble: said once more; any other refusal, or a second one, is told to all it carried, and the next goes on
+      await v.advance(1000); const d = say('d'); await v.advance(0); v.calls[2].head(500, '{}'); await v.advance(0); await v.advance(999); assert.deepEqual([v.calls.length, d.done], [3, false]);
+      await v.advance(1); await answer(3); assert.equal(d.value.results[0].id, 'd');
+      await v.advance(1000); const e = say('e'), f = say('f'); await v.advance(0); v.calls[4].head(423, '{}'); await v.advance(0); await v.advance(1000); assert.equal(e.error.code, 'app_locked');
+      v.calls[5].head(500, '{}'); await v.advance(0); await v.advance(1000); v.calls[6].head(500, '{}'); await v.advance(0); assert.deepEqual([went(v.calls[6]), f.error.status, v.calls.length], [['f'], 500, 7]);
+      // a word by hand never waits for them
+      const g = say('g'); say('h'); v.state(v.api.ops([{ op: 'trashFile', id: 'z' }])); await v.advance(0); assert.deepEqual(went(v.calls.at(-1)), ['z']); assert.equal(g.done, false);
+    } finally { v.restore(); }
+  });
   test(dir + ' no connection at all is still "offline" and marks the server unreached; a refused token still signs out once', async () => {
     const v = await setup();
     try {
