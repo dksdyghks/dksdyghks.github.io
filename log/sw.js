@@ -1,5 +1,5 @@
 'use strict';
-const ROOT = new URL('./',self.location.href).href,RELEASE = 'log-19955f9a98';
+const ROOT = new URL('./',self.location.href).href,RELEASE = 'log-abfdace8bc';
 async function keep(url,hash){
 const r = await fetch(url),sum = hash && await crypto.subtle.digest('SHA-256',await r.clone().arrayBuffer());
 if(!r.ok ||(hash && !Array.from(new Uint8Array(sum),(b)=> b.toString(16).padStart(2,'0')).join('').startsWith(hash)))throw new Error(url);
@@ -7,7 +7,7 @@ return(await caches.open(RELEASE)).put(url,r);
 }
 self.addEventListener('install',(event)=> event.waitUntil((async()=>{
 const page = await fetch(ROOT,{cache: 'no-cache'}),html = await page.clone().text();
-if(!html.includes('data-v="19955f9a98"'))throw new Error('another release');
+if(!html.includes('data-v="abfdace8bc"'))throw new Error('another release');
 await Promise.all(Array.from(html.matchAll(/(?:src|href)="([^"]+\.(?:js|woff2)(?:\?v=(\w+))?)"/g),([,file,hash])=> keep(new URL(file,ROOT).href,hash)));
 await(await caches.open(RELEASE)).put(ROOT,page);
 await self.skipWaiting();

@@ -24,3 +24,10 @@ test('robots.txt: training may read the homepage and nothing else, search and th
   assert.equal(groups[1], 'User-agent: *\nDisallow:');
   assert.equal(groups[2], 'Sitemap: https://0128.kr/sitemap.xml');
 });
+
+test('no separate permission is ever given: said at the foot of the Log and in robots.txt, not in the 연구실', () => {
+  const said = '허락을 받았다는 말은 사실이 아닙니다.';
+  for (const f of ['../log/index.html', 'site/log/index.html']) assert.equal(read(f).split('AI를 이용한 수집·복제·학습은 허용하지 않으며, 이를 따로 허락하는 일은 없습니다. ' + said).length - 1, 1, f);
+  assert.ok(read('../robots.txt').startsWith('# AI 학습용 수집은 홈페이지만 허용합니다. 홈페이지를 제외한 곳을 따로 허락하는 일은 없습니다. ' + said));
+  assert.ok(!app.includes(said));   // (the owner's own assistant works in the 연구실)
+});

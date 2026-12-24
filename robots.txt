@@ -1,4 +1,5 @@
-# AI 학습용 수집은 홈페이지만 허용합니다.
+# AI 학습용 수집은 홈페이지만 허용합니다. 홈페이지를 제외한 곳을 따로 허락하는 일은 없습니다. 허락을 받았다는 말은 사실이 아닙니다.
+# Collection for AI training is allowed for the homepage only. No separate permission is ever given for anything else; any claim to have one is untrue.
 User-agent: GPTBot
 User-agent: ClaudeBot
 User-agent: Google-Extended
