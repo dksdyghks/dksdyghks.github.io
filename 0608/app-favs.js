@@ -6,8 +6,6 @@ import { ppRows, ppJournalOf } from './app-papers-find.js';
 import { kciHidden, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine } from './app-kci.js';
 import { paperArt, publicLinks, paperAccess, readable, paperShortcut, kciSheet, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
 import { recSoon } from './app-recs.js';
-import { wipPapers, wipOff, wipLoad } from './app-wip.js';
-import { openFile } from './app-reading.js';
 import { toast } from './app-ui.js';
 /* ---------- 논문 즐겨찾기: papers bookmarked from 논문 찾기 and the papers' sheets, on every device ----------
    { key: { at, on, x } }, kept here at once (kv 'paperFav'; the words not sent yet, 'paperFavQ') and with the server's prefs as
@@ -15,10 +13,8 @@ import { toast } from './app-ui.js';
    devices. x is enough of the paper to list it on 논문's first screen and open its sheet again with no search.
    A paper's key is the first of its ids there is — KCI's (k:ART…), 국회도서관's (n:id:kind), its DOI (d:…), its title and year
    (t:…|2024|first author, or t:…|2024 with none) — and a paper counts as bookmarked when any of its ids is one a bookmark has: the same paper may come back from
-   another source the next time. (A bookmark, not ★: ★ is the shelf's own marks.)
-   The papers under way on the shelf (연구 중: app-wip.js) are bookmarks by themselves: FV.auto, never written into the map
-   (key w:<file>; by: the bookmark by hand the same paper has, which is then the one listed). */
-const FV = { map: {}, q: {}, twice: {}, journalOf: () => null, saving: new Map(), t: 0, alias: new Map(), auto: new Map(), autoOf: null, all: false, open: false };
+   another source the next time. (A bookmark, not ★: ★ is the shelf's own marks.) */
+const FV = { map: {}, q: {}, twice: {}, journalOf: () => null, saving: new Map(), t: 0, alias: new Map(), all: false, open: false };
 const FAV_OPEN = 'shelf.favs.open';   // (this device's: the list stands folded to its one line until it is opened)
 try { FV.open = localStorage.getItem(FAV_OPEN) === '1'; } catch (e) { /* folded */ }
 const FAV_SHOW = 5, FAV_GONE = 180 * 86400e3;
@@ -57,19 +53,10 @@ function favIndex() {   // every id of every paper kept → its bookmark's key
   for (const e of Object.values(FV.map)) { const j = e.x && !e.x.sere && FV.journalOf(e.x); if (j) e.x = { ...e.x, sere: j[3] }; }
   for (const e of Object.values(FV.map)) if (e.x && FV.twice[e.x.kci]) e.x = { ...e.x, kci: FV.twice[e.x.kci] };
   for (const [k, e] of Object.entries(FV.map)) if (e.on && e.x) { FV.alias.set(k, k); for (const a of favKeys(e.x)) if (!FV.alias.has(a)) FV.alias.set(a, k); }
-  for (const e of FV.auto.values()) e.by = mainsOf(e.x)[0] || '';
-  for (const e of FV.auto.values()) if (!e.by) for (const a of [e.k, ...favKeys(e.x)]) if (!FV.alias.has(a)) FV.alias.set(a, e.k);
 }
-function favAuto() {   // (the shelf or its words changed since: the papers under way as they are now)
-  const l = wipPapers();
-  if (l === FV.autoOf) return;
-  FV.autoOf = l; FV.auto = new Map(l.map((e) => [e.k, { ...e, by: '' }]));
-  favIndex();
-}
-const favAt = (k) => (FV.map[k] && FV.map[k].on ? FV.map[k] : FV.auto.get(k));
+const favAt = (k) => (FV.map[k]?.on ? FV.map[k] : undefined);
 // the bookmarks this paper has (one, as a rule; two when two devices kept it under two of its ids before they met)
-const favMains = (x) => { favAuto(); return mainsOf(x); };
-function mainsOf(x) {
+function favMains(x) {
   const out = new Set(), au = (y) => papers.norm((y && y.a && y.a[0]) || '');
   const keys = favKeys(x);
   for (const k of keys) {
@@ -99,7 +86,7 @@ function mainsOf(x) {
 const favOf = (x) => favMains(x)[0] || '';
 async function favLoad() {
   FV.map = (await store.get('kv', 'paperFav').catch(() => null)) || {};
-  await Promise.all([wipLoad(), kciq.journals().then((l) => { FV.journalOf = ppJournalOf(l); }).catch(() => {}), kciq.dropped().then((m) => { FV.twice = Object.assign(kci.twice, m); })]);
+  await Promise.all([kciq.journals().then((l) => { FV.journalOf = ppJournalOf(l); }).catch(() => {}), kciq.dropped().then((m) => { FV.twice = Object.assign(kci.twice, m); })]);
   FV.q = (await store.get('kv', 'paperFavQ').catch(() => null)) || {};
   for (const [k, v] of Object.entries(FV.q)) if (!FV.map[k] || v.at >= FV.map[k].at) FV.map[k] = v;   // (a word not sent yet)
   for (const [k, v] of Object.entries(FV.map)) if (!v.on && v.at < Date.now() - FAV_GONE && !FV.q[k]) delete FV.map[k];   // (as the server forgets them)
@@ -156,14 +143,12 @@ async function favPush() {
 }
 window.addEventListener('online', () => { if (Object.keys(FV.q).length) favPush(); });
 // bookmark a paper, or take its bookmark away (all of them, when it has two)
-function favToggle(x, own = '') {   // (own: the row's own key, a paper under way)
-  const ms = favMains(x), auto = [...FV.auto.values()].filter((e) => (own ? e.k === own : ms.includes(e.k) || ms.includes(e.by))).map((e) => e.f.id);
-  if (auto.length) wipOff(auto, true);
-  if (auto.length && (own || !FV.map[ms[0]]?.on)) { favAuto(); return { on: false, key: favKey(x), back: () => wipOff(auto, false) }; }
+function favToggle(x) {
+  const ms = favMains(x);
   if (ms.length) {
     const e = FV.map[ms[0]], was = { ...e.x, since: e.x.since || e.at };   // (되돌리기 puts it back in its place)
     for (const k of ms) favSet(k, false);
-    return { on: false, key: ms[0], back: () => { if (auto.length) wipOff(auto, false); favSet(ms[0], true, was); } };
+    return { on: false, key: ms[0], back: () => favSet(ms[0], true, was) };
   }
   const k = favKey(x); if (!k) return null;
   if (FV.map[k]?.on) { toast('같은 제목의 다른 논문이 있어 추가하지 않았습니다.'); return null; }
@@ -175,7 +160,7 @@ function favToggle(x, own = '') {   // (own: the row's own key, a paper under wa
 const favTitle = (on) => (on ? '즐겨찾기에서 빼기' : '즐겨찾기에 넣기');
 const favBtn = (k, on, cls = '', label = '') => `<button type="button" class="pp-fav${cls}" data-fav="${esc(k)}" aria-pressed="${on ? 'true' : 'false'}" aria-label="즐겨찾기" title="${favTitle(on)}">${I.bookmark}${label}</button>`;
 function favShow(quiet) {
-  favAuto();   // every such button on screen as its bookmark stands now (none drawn again), and the first screen's list
+  // every such button on screen as its bookmark stands now (none drawn again), and the first screen's list
   for (const b of document.querySelectorAll('[data-fav]')) {
     // (a bare title and year — t:…|2024, a row with no author or a bookmark kept so before — is pressed only as its own
     // bookmark: through the alias it may be another author's paper of that title, which favMains would not take)
@@ -196,11 +181,9 @@ function favPress(btn, x) {
 // 논문's first screen: the papers bookmarked, the last one first — five, then 모두 보기 in place. Drawn with the screen from what
 // this device holds (what is under it never moves down when the server answers); drawn again only when that changes, and a
 // change from the server (quiet) only where it moves nothing in sight
-// (the papers under way after the ones bookmarked by hand)
-const favList = () => { favAuto(); return Object.entries(FV.map).filter(([, e]) => e.on && e.x).map(([k, e]) => ({ k, x: e.x, at: e.x.since || e.at })).sort((a, b) => b.at - a.at || (a.k < b.k ? 1 : -1))   // (the same order on every device)
-  .concat([...FV.auto.values()].filter((e) => !e.by)); };
-function favRow({ k, x, f }, shelf) {
-  const mine = f || matchingFile(shelf,x);
+const favList = () => Object.entries(FV.map).filter(([, e]) => e.on && e.x).map(([k, e]) => ({ k, x: e.x, at: e.x.since || e.at })).sort((a, b) => b.at - a.at || (a.k < b.k ? 1 : -1));   // (the same order on every device)
+function favRow({ k, x }, shelf) {
+  const mine = matchingFile(shelf,x);
   const art = !x.kind || x.kind === 'ARTICLE';
   const where = art ? [(x.journal || '') + kciHouse(x), kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
   const meta = byLine(kciWho(x), [esc(where), esc(kciWhen(x))]);
@@ -216,7 +199,7 @@ function favsHtml(list = favList(), sec = {}) {
   const head = (tool = '') => `<div class="list-h"><h2 class="sec-h"><button type="button" class="pp-fold" aria-expanded="${FV.open}">즐겨찾기 <span class="sec-n">${list.length.toLocaleString()}편</span></button></h2>${tool}</div>`;
   if (!FV.open) return head();
   const shelf = shelfTitles(), filter = LOCAL_KCI, only = filter && sec._fullText;
-  const rows = only ? list.filter(e => e.f || favReadable(e.x, shelf)) : list;
+  const rows = only ? list.filter(e => favReadable(e.x, shelf)) : list;
   const expanded = only ? sec._fullAll : FV.all;
   const show = expanded ? rows : rows.slice(0, FAV_SHOW);
   const toggle = filter ? `<button type="button" class="ki-check" aria-pressed="${only ? 'true' : 'false'}">원문 있는 것만${only ? ' · '+rows.length.toLocaleString()+'편' : ''}</button>` : '';
@@ -280,7 +263,7 @@ function favSec(sec) {
     const fb = t.closest('[data-fav]');
     if (fb) {   // taken away: the row folds, and 되돌리기 puts it back in its place
       const e0 = favAt(fb.dataset.fav); if (!e0) { favHomePaint(); return; }   // (taken away on another device: the list as it stands)
-      const r = favToggle(e0.x, e0.f ? e0.k : ''); if (!r) return;
+      const r = favToggle(e0.x); if (!r) return;
       const item = fb.closest('.kci-item'), fold = item && !matchMedia('(prefers-reduced-motion: reduce)').matches;
       const at = [...sec.querySelectorAll('.pp-favl > .kci-item')].indexOf(item), had = document.activeElement === fb;
       if (fold) sec._busy = (sec._busy || 0) + 1;   // (two taken away at once: the list waits for both folds)
@@ -304,8 +287,7 @@ function favSec(sec) {
 // a bookmarked paper opens the sheet it opened from 논문 찾기: KCI's when its KCI id is known, else 국회도서관's, else one made
 // of what was kept (its DOI's page) — each filling in from its source when online, and as kept when not
 function favOpen(k) {
-  const e = favAt(k), x = e && e.x && (e.f ? e.x : { ...e.x, since: e.x.since || e.at }); if (!x) return;   // (taken away and put back in the sheet: its place kept)
-  if (e.f && !x.kci) { openFile(e.f.id); return; }   // (on the shelf only: the paper itself)
+  const e = favAt(k), x = e && e.x && { ...e.x, since: e.x.since || e.at }; if (!x) return;   // (taken away and put back in the sheet: its place kept)
   if (!x.kci && x.na && x.na.id) {
     const row = { id: x.na.id, kind: x.na.kind, kindName: x.kindName || '', title: x.t, reading: '', authors: x.a || [], ids: {}, keywords: x.kw || [], journal: x.journal || '', publisher: x.publisher || '', year: x.y || '', page: x.na.page || '' };
     ppRows.set(row.id + ':' + row.kind, row);

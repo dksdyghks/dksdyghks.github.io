@@ -486,6 +486,15 @@ for(const room of ['0608','1502']){
    await paperLinks();
    assert.deepEqual(slots.map(s=>s.innerHTML),was);
  });
+ test(room+' a paper KCI lists as not open among issues that are is offered on KCI\'s own page, and is not said to be missing',async()=>{
+   const x={id:'ART000000037',t:'가상의 연구',a:[],open:false,o:'1',j:'가상법학',p:'가상법학회',y:'2021',m:'03'};
+   const {paperAccess:access,paperShortcut,paperLinks}=await fixture({...data,kciDoubt:[37]});
+   assert.equal(access(x).none,'KCI에 원문 없음');await paperLinks();
+   const a=access(x);assert.deepEqual([a.state,a.none,a.target.label],['page','','KCI에서 보기']);
+   assert.match(a.target.url,/artiId=ART000000037$/);assert.match(paperShortcut(x),/>KCI에서 보기</);
+   assert.equal(access({...x,id:'ART000000038'}).none,'KCI에 원문 없음');
+   assert.equal(access({...x,open:true}).state,'kci');
+ });
  test(room+' KCI previews use the society even when a stale search or favorite says open',async()=>{
    const x={id:'ART003360103',j:'헌법학연구',p:'한국헌법학회',t:'국민투표법',open:true};
    const y={...x,id:'ART003326822',t:'자유와 권리'};

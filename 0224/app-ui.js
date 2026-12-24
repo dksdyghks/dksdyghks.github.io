@@ -1,7 +1,7 @@
 // 책장 (app.js's part): going back (the history), small UI parts (toast, sheet, menus) and formats
 import * as api from './api.js';
 import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, fileById } from './app.js';
-import { markName } from './app-prefs.js';
+import { marksNamed, markName } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
 import { paintSteps } from './app-steps.js';
@@ -553,8 +553,8 @@ async function shareKeySheet() {
   $('.copy-url', box).onclick = (e) => copy(url, e.currentTarget);
 }
 function marksRow(v) {
-  // (each glyph with the owner's name for it under it — ★ 인용 후보, △ 보류 … — not a rating of 1 to 3 stars)
-  const b = (g, on, label) => `<button data-k="g:${g}" class="${on ? 'on' : ''}" aria-label="${label} · ${esc(markName(g))}" title="${esc(markName(g))}">${gradeSVG(g > 0 ? 1 : g)}<span class="mark-lbl">${esc(markName(g))}</span></button>`;
+  const named = marksNamed();
+  const b = (g, on, label) => { const t = named ? esc(markName(g)) : ''; return `<button data-k="g:${g}" class="${on ? 'on' : ''}" aria-label="${label}${t && ' · ' + t}" title="${t || label}">${gradeSVG(g > 0 ? 1 : g)}${t && `<span class="mark-lbl">${t}</span>`}</button>`; };
   return `<div class="menu-marks" role="group" aria-label="표지">${b(1, v >= 1, '별 1개')}${b(2, v >= 2, '별 2개')}${b(3, v >= 3, '별 3개')}<span class="sep"></span>${b(-3, v === -3, '체크')}${b(-2, v === -2, '세모')}${b(-1, v === -1, '엑스')}</div><hr>`;   // (pressed again, a mark comes off)
 }
 const MI = {

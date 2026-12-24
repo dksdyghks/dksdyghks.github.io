@@ -1,31 +1,23 @@
 // 책장 (app.js's part): 추천 — on 논문's first screen, the KCI papers alike to the owner's, beside 최신 (app-kci.js)
 import * as store from './store.js';
-import { papers, research, kciq, $, liveFiles, LOCAL_KCI } from './app.js';
+import { papers, research, kciq, $, LOCAL_KCI } from './app.js';
 import { favList, favKey, favXk, favOf, favBtn, favPress } from './app-favs.js';
 import { KH, kciHidden, kciHiddenReady, kciSetHidden, kciRow, kciNewSec } from './app-kci.js';
 import { matchingFile, shelfTitles } from './app-paper-sheet.js';
 import { ppChoose } from './app-papers-find.js';
-import { wipFile, wipTopics, wipFind, named } from './app-wip.js';
-import { isDoc, toast } from './app-ui.js';
+import { toast } from './app-ui.js';
 import { fgWait } from './app-tables.js';
 import { recommend } from './recommend.js';
-/* The papers under way, the topics their folders are named for, the bookmarks and the marked papers (recSeeds) → KCI papers alike
-   (recommend.js), worked out on this device from the index's own files while nothing else is asked, and kept here (kv 'paperRecs':
+/* The bookmarks (recSeeds) → KCI papers alike (recommend.js), worked out on this device from the index's own files while nothing else is asked, and kept here (kv 'paperRecs':
    { of, edition, seeds, rows, end }) for what they were made of. The list is drawn at once from what is kept; what is worked out
    meanwhile waits for the next visit, and 더 보기 goes on from the list in sight, with its own seeds. 최신 stands alone where there is no index, no bookmark, or no five good answers. */
 const RC = { ready: null, kept: null, busy: null, t: 0, turn: 0 };
 const RC_PAGE = 10, RC_FIRST = 14, RC_MOST = 50, RC_LEAST = 5, RC_WAIT = 4000, RC_VIEW = 'shelf.paperView';
 const recReady = () => (RC.ready ||= store.get('kv', 'paperRecs').catch(() => null).then((k) => { RC.kept = k && Array.isArray(k.rows) ? k : null; }));
 const recView = (v) => { try { if (v) localStorage.setItem(RC_VIEW, v); return localStorage.getItem(RC_VIEW); } catch (e) { return ''; } };
-// strongest first: the papers under way and their folders' topics, the bookmarks by hand, then two papers marked ★ or ✓
-function recSeeds() {
-  const favs = favList();
-  if (!favs.length) return [];
-  const under = favs.filter((e) => e.f), hand = favs.filter((e) => !e.f), topics = wipTopics().slice(0, 3);
-  const marked = liveFiles().filter((f) => (f.stars > 0 || f.stars === -3) && !isDoc(f) && !wipFile(f)).sort((a, b) => (b.starsAt || b.rated || 0) - (a.starsAt || a.rated || 0) || (a.id < b.id ? -1 : 1)).slice(0, 2);
-  return [...topics.map((t) => ({ x: { t }, w: 2 })), ...under.slice(0, hand.length ? 4 : 7).map((e) => ({ x: e.x, w: 2 })), ...hand.map((e, i) => ({ x: i < 80 ? e.x : { t: e.x.t, kci: e.x.kci } })), ...marked.map((f) => ({ x: named(f), w: 0.5, weak: true }))];
-}
-const recOf = (seeds) => JSON.stringify(seeds.map(({ x, w, weak }) => [weak ? 1 : 0, w || 1, x.kci || papers.norm(x.t)]));
+// the newest first; past the eightieth no more than its name
+const recSeeds = () => favList().map((e, i) => ({ x: i < 80 ? e.x : { t: e.x.t, kci: e.x.kci } }));
+const recOf = (seeds) => JSON.stringify(seeds.map(({ x }) => x.kci || papers.norm(x.t)));
 function recSkip() {   // what is not shown: set aside, bookmarked, on the shelf, or the owner's own
   const shelf = shelfTitles(), me = papers.norm(research.ME);
   return (x) => kciHidden(x.id) || !!favOf(favXk(x)) || !!matchingFile(shelf, x) || (!!me && (x.a || []).some((a) => papers.norm(a) === me));
@@ -38,7 +30,6 @@ async function recWork() {
   await Promise.all([recReady(), KH.local]);
   await idle();
   if (navigator.connection?.saveData) return;
-  await wipFind(idle);
   const seeds = recSeeds(), of = recOf(seeds);
   if (!seeds.length) return;
   await kciq.reading(async (ix) => {

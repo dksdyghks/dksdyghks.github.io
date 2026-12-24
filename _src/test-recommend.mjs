@@ -56,13 +56,6 @@ test('the same bookmarks give the same list, and asking for more keeps what was 
   assert.deepEqual(ids(more).slice(0, 10), ids(ten));
   assert.equal(new Set(ids(more)).size, 20);
 });
-test('papers marked on the shelf that the index does not have change nothing; one it has counts, with its keywords', async () => {
-  const ix = index([...many(20, '우주자원 채굴과 우주조약', ['우주자원', '우주조약']), ...many(9, '영장주의와 압수수색', ['영장주의', '압수수색'], 40), paper(90, '드론 채증의 한계', ['영장주의', '압수수색'], { a: ['김시험'] })]);
-  const weak = (t, a) => ({ x: { t, a: [a], kci: '' }, w: 0.5, weak: true }), ask = (s) => recommend(ix, s, { year: 2026, want: 14 });
-  assert.deepEqual(await ask([space, weak('가상도로의 통행료', '김시험'), weak('수목원의 입장 제한', '이검토'), weak('드론 채증의 한계', '이검토')]), await ask([space]));
-  const got = await ask([space, weak('드론 채증의 한계', '김시험')]);
-  assert.ok(got.some((x) => x.t.startsWith('영장주의')) && !got.some((x) => x.id === 'ART100000090'));
-});
 test('it says there are no more only when there are none: asked again it goes on to the last one', async () => {
   const rows = [...many(33, '우주자원 채굴과 우주조약', ['우주자원', '우주조약']), ...many(30, '토론문: 우주자원', ['우주자원', '우주조약'], 50)], ix = index(rows);
   let l = { rows: [], end: false }, taps = 0;
@@ -97,13 +90,13 @@ for (const dir of ['site/shelf', '../1502']) {
     const m = await loadPart(new URL(dir, import.meta.url), 'app-recs.js', {
       LOCAL_KCI: local, papers: { norm: (s) => s }, research: { ME: '홍길동' }, navigator: { onLine: true }, window: {}, localStorage: { getItem: (k) => (/cited/.test(k) ? cited : view), setItem: (k, v) => { if (/cited/.test(k)) cited = v; else view = v; } },
       ppChoose: (nk, label, opts, now) => `<select data-nk="${nk}" data-now="${now}"></select>`,
-      $: (s, el) => (s === '.pp-recs' ? sec : s === '.kci-new' ? news : null), liveFiles: () => [], isDoc: () => false, toast() {},
+      $: (s, el) => (s === '.pp-recs' ? sec : s === '.kci-new' ? news : null), toast() {},
       store: { get: async () => kept, put: async (...a) => { put.push(a); } },
       kciq: { reading: async (use) => { seen.asked++; return use({ edition: 'e1' }); }, search: async (q, o) => { seen.cited.push(o); if (seen.fail) throw new Error('offline'); return { total: 60, rows: Array.from({ length: 25 }, (_, i) => ({ id: 'ART2000' + String(o.page * 100 + i).padStart(5, '0'), t: '많이 인용된 글', c: 40 - i })) }; } },
       recommend: async (ix, seeds, o) => { const given = new Set((o.have || []).map((x) => x.id)), l = [...(o.have || []), ...many(rows, '관습헌법', []).filter((x) => !given.has(x.id) && !o.skip(x))]; seen.seeds.push(seeds.length); return { rows: l.slice(0, o.want), end: l.length <= o.want }; },
       favList: () => list, favKey: () => 'k', favXk: (x) => x, favOf: () => '', favBtn: () => '<i data-fav></i>', favPress() {},
       KH: { local: null }, kciHidden: (id) => hidden.has(id), kciHiddenReady: async () => {}, kciSetHidden: (l, on) => { for (const id of l) hidden[on ? 'add' : 'delete'](id); }, kciRow: (x) => `<div class="lrow">${x.id}</div>`,
-      kciNewSec: async (el) => { seen.new++; el.hidden = false; }, matchingFile: () => null, shelfTitles: () => new Map(), wipFile: () => false, wipTopics: () => [], wipFind: async () => {}, named: () => ({}), fgWait: async () => {},
+      kciNewSec: async (el) => { seen.new++; el.hidden = false; }, matchingFile: () => null, shelfTitles: () => new Map(), fgWait: async () => {},
     });
     const home = { closest: () => c, querySelectorAll: () => [] };
     await m.recSec(home, () => true);

@@ -1,6 +1,7 @@
 """Refresh links only, using public KCI catalogue rows. Never store documents.
 Daily, bounded and independent of the success of the KCI collection itself.
 """
+import collections
 import datetime
 from html import unescape
 from html.parser import HTMLParser
@@ -760,6 +761,25 @@ def refresh_kci(src,docs,data,day,get,start):
     refresh_details(rows,data,candidates,day,get,start)
 
 
+def doubts(docs):
+    """The papers KCI's list says are not open (orte-open-yn N) in the midst of issues that are: nine in ten of the papers of
+    the three issues before and after. 사법 제55호 was one: its papers open on KCI's own page all the same (the owner, 2026-12-24).
+    KCI's pages are not read by machine, so the app offers the page instead of saying there is none. → [the number of each ART id]"""
+    issues=collections.defaultdict(lambda: collections.defaultdict(list))
+    for d in docs:
+        if d.get('o') and d.get('open') in (True,False) and re.fullmatch(r'ART\d{9}',d.get('id','')):
+            key=(str(d.get('y','')),str(d.get('m','')).zfill(2),str(d.get('v','')),str(d.get('i','')))
+            issues[(d.get('j'),d.get('p'))][key].append(d)
+    out=[]
+    for of in issues.values():
+        keys=sorted(of)
+        for k,key in enumerate(keys):
+            near=[d['open'] for n in keys[max(0,k-3):k]+keys[k+1:k+4] for d in of[n]]
+            if len(near)>=8 and sum(near)>=.9*len(near):
+                out+=[int(d['id'][3:]) for d in of[key] if not d['open']]
+    return sorted(out)
+
+
 def refresh(src, docs, get=None, today=None):
     day=today or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()
     path=Path(src)/'sources.json'
@@ -864,6 +884,7 @@ def refresh(src, docs, get=None, today=None):
             failures+=1
             deferred.add(site)
             attempted[art]=str(day)
+    data['kciDoubt']=doubts(docs)
     data['day']=str(day)
     tmp=path.with_suffix('.tmp')
     try:

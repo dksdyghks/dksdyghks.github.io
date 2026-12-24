@@ -14,7 +14,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       $, esc: (s) => String(s), S: { index: { files: [] }, cached: new Set(), prefs: {} }, liveFiles: () => [],
       store: { filesSize: async () => 0, estimate: async () => null },
       api: { devices: async () => [{ id: 'dev1', name: '다른 기기', seen: 1 }], dropDevice: async (id) => { dropped.push(id); if (fail) throw fail; } },
-      sheet: () => box, size: () => '', ago: () => '', keepMode: () => 'opened', uiGet: () => ({}), MARKS: [], MARK_DEF: {}, markName: (k) => k,
+      sheet: () => box, size: () => '', ago: () => '', keepMode: () => 'opened', uiGet: () => ({}), MARKS: [], ownName: () => '',
       errList: () => [], LOCK_OPTS: [], lockAfter: () => '1', SIZE_OPTS: [], textSize: () => 'm', sizeText: () => {}, laws: {}, pfind: {}, currentLawRows: () => [],
       confirmBox: async () => answer, resetSection: () => {},
       toast: (m) => toasts.push(m),

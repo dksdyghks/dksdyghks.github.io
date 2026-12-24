@@ -57,24 +57,12 @@ function chosen(seeds) {
   }
   return [...first, ...rest].slice(0, SEEDS).map(({ s }) => s);
 }
-// a weak seed as the index has it (its keywords come with it), or null: the shelf's name of it alone is no ground for anything
-async function inIndex(ix, s) {
-  const q = terms(s.x, 2).map((t) => t.q).join(' '), key = titleKey(s.x), au = people(s.x);
-  if (!q) return null;
-  const { ids, lvl } = await ix.hits(q), near = ids.filter((p, k) => !lvl[k]);
-  if (near.length > 12) return null;
-  const x = (await Promise.all([...near].map((p) => ix.row(p)))).find((r) => titleKey(r) === key && (!au.size || [...people(r)].some((a) => au.has(a))));
-  return x ? { ...s, x: { ...x, kci: x.id } } : null;
-}
-/* seeds: [{ x, w, weak }], the strongest first (w: its weight, 1 when not said; weak: one that counts only when the index has
-   it); skip(row): one not to be shown; year: this year; have: the rows given before, for the same seeds — the answer starts with
+/* seeds: [{ x }], the strongest first; skip(row): one not to be shown; year: this year; have: the rows given before, for the same seeds — the answer starts with
    them. → { rows, end }: `want` rows of the index at most, best first and varied, each with `why` and the seed it is for (`of`);
    end: there are no more. */
 export async function recommend(ix, seeds, { skip = () => false, year, want = 10, have = [], pause = async () => {} }) {
-  const own = seeds.filter((s) => !s.weak), found = [];
-  for (const s of seeds) if (s.weak) { await pause(); const x = await inIndex(ix, s); if (x) found.push(x); }
-  const all = [...own, ...found], each = Math.max(3, Math.min(8, Math.floor(TERMS / all.length)));
-  const used = chosen(all).map(({ x, w = 1 }, i) => ({ x, i, w: w * 0.95 ** i, terms: terms(x, each), cases: dockets(x).slice(0, 2), au: people(x) }));
+  const each = Math.max(3, Math.min(8, Math.floor(TERMS / seeds.length)));
+  const used = chosen(seeds).map(({ x }, i) => ({ x, i, w: 0.95 ** i, terms: terms(x, each), cases: dockets(x).slice(0, 2), au: people(x) }));
   const at = new Map();   // what is asked of the index → the places holding it, and what that is worth
   for (const s of used) {   // (one bookmark's words at a time: a search asked meanwhile is not kept waiting behind them)
     await pause();
@@ -99,7 +87,7 @@ export async function recommend(ix, seeds, { skip = () => false, year, want = 10
   });
   const places = new Set();
   for (let k = 0; tops.some((t) => k < t.length); k++) for (const t of tops) if (k < t.length) places.add(t[k][0]);
-  const list = [...places], given = new Set([...have.map((x) => x.id), ...seeds.map((s) => s.x.kci), ...found.map((s) => s.x.id)]), titles = new Set(seeds.map((s) => titleKey(s.x)));   // (every bookmark, also those not asked with)
+  const list = [...places], given = new Set([...have.map((x) => x.id), ...seeds.map((s) => s.x.kci)]), titles = new Set(seeds.map((s) => titleKey(s.x)));   // (every bookmark, also those not asked with)
   const alike = [], several = used.length > 1, before = have.map((x) => ({ x, key: titleKey(x), au: people(x), s: used[x.of], why: x.why }));
   let rows = before, read = 0;
   for (let to = Math.round(want * 2.4); read < list.length && rows.length <= want; to = read + 24) {   // (one row more than wanted: it is known whether 더 보기 has any)

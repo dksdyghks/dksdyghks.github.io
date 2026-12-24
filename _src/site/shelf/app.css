@@ -1019,8 +1019,9 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .tz b { font-weight: 600; }
 .tz-m span { font-size: calc(19px * 1); } .tz-l span { font-size: calc(22px * 1); } .tz-x span { font-size: calc(25px * 1); }
 .signout { margin-left: -12px; }
+.sheet.set-sheet { height: calc(100% - 20px); }   /* (one size from the start: the devices and the checks come in later) */
 @media (min-width: 1000px) {
-  .sheet.set-sheet { width: min(860px, 100%); padding: 24px 28px 20px; }
+  .sheet.set-sheet { width: min(860px, 100%); padding: 24px 28px 20px; scrollbar-gutter: stable; }
   .set-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 44px; align-items: start; }
   .set-col > section:first-child > h3 { margin-top: 0; }
 }
@@ -1403,9 +1404,9 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .vb-tag.vb-un { color: var(--danger); }
 /* 헌법재판소 and 법원 (판례 first screen, ccnews.js and court.js): a card each, a quiet line when nothing can be shown. Side by
    side where there is room; else (.cn-one) their two names are the switch and the one chosen stands under them */
-.cn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; align-items: start; margin: 18px 0 22px; }
+.cn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 24px; margin: 18px 0 22px; }
 .cn.cn-one { grid-template-columns: auto auto minmax(0, 1fr); column-gap: 20px; align-items: center; }
-.cn-side { min-width: 0; }
+.cn-side { display: flex; flex-direction: column; min-width: 0; }
 .cn-one > .cn-side, .cn-one .cn-head { display: contents; }
 .cn-one .cn-head > .sec-h { grid-row: 1; }
 .cn-one .cn-tabs { grid-area: 1 / 3; justify-self: end; }
@@ -1421,6 +1422,12 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cn-tabs button[aria-selected="true"] { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px #0F1A2B22; }
 .cn-card { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 4px 18px 8px; }
 .cn-off .cn-card { background: none; box-shadow: none; }
+/* one size whatever stands in it — either court, any of the tabs, still loading — with the way to the rest at its foot: what is
+   under the card stays where it is. It grows only with what is opened in it */
+.cn-side:not(.cn-off) > .cn-card { --cn-h: 564px; flex: 1; min-height: var(--cn-h); box-sizing: border-box; }
+.cn-side:not(.cn-off) > .cn-card, .cn-card > [data-cn-for], .cn-card .cn-dayp { display: flex; flex-direction: column; }
+.cn-card > [data-cn-for], .cn-card .cn-dayp { flex: 1; }
+.cn-card .cn-more { margin-top: auto; }
 .cn-quiet, .cn-wait, .cn-none, .cn-old { margin: 12px 0; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
 .cn-none { color: var(--faint); }
 .cn-old { font-size: 12.5px; color: var(--faint); margin: 6px 0 8px; }
@@ -1464,8 +1471,9 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cn-res { font-style: normal; font-weight: 700; color: var(--n-ink); }
 .cn-res.cn-hot { color: var(--danger); }
 .cn-more { display: block; width: 100%; min-height: 44px; padding: 10px; border-top: 1px solid var(--rule); color: var(--accent); font-weight: 600; font-size: 13.5px; }
-/* 법원: what was at issue in up to three lines; 민사 · 형사 · 특별 at the right of the day */
-.ct-row b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 500; }
+/* 법원: what was at issue in up to two lines, as the titles of 헌법재판소; 민사 · 형사 · 특별 at the right of the day */
+.cn-list > .cn-row:not([data-cn-hearing]) b, .cn-item > .cn-row:not([data-cn-hearing]) b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.ct-row b { font-weight: 500; }
 .ct-areas { display: flex; gap: 2px; margin: -8px -8px -8px auto; }
 .ct-areas button { min-height: 36px; padding: 0 8px; font-size: 13px; font-weight: 500; color: var(--muted); }
 .ct-areas button[aria-pressed="true"] { font-weight: 700; color: var(--ink); }
@@ -1500,6 +1508,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cn-go { display: inline-flex; align-items: center; min-height: 40px; margin-top: 6px; color: var(--accent); font-weight: 600; font-size: 13.5px; }
 @media (max-width: 699px) {
   .cn-card { padding: 2px 14px 6px; }
+  .cn-side:not(.cn-off) > .cn-card { --cn-h: 612px; }
   .cn { margin-top: 16px; }
   .cn-tabs { width: 100%; }
   .cn-one .cn-tabs { grid-area: 2 / 1 / 3 / -1; justify-self: stretch; box-sizing: border-box; }
@@ -1558,7 +1567,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .set-fold > summary { display: flex; align-items: center; gap: 9px; min-height: 40px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); }
 .set-fold[open] > summary { margin-bottom: 6px; }
 .set-fold h3 { margin: 0; }
-.set-fold .mk-name + .mk-name { margin-top: 10px; }
+.set-fold .mk-name { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 0; margin: 0; }
+.set-fold .mk-name + .mk-name { margin-top: 8px; }
 .rs-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; width: 100%; min-height: 52px; padding: 8px 4px 8px 0; border-bottom: 1px solid var(--rule); text-align: left; }
 .rs-row b { font-size: 14px; font-weight: 600; }
 .rs-row small { grid-row: 2; font-size: 12.5px; color: var(--muted); }
@@ -3329,6 +3339,11 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
 .drop-veil svg { width: 26px; height: 26px; margin-bottom: 8px; color: var(--n-gilt); }
 .drop-veil b { font: 600 18px/1.5 var(--n-head); letter-spacing: -.02em; word-break: keep-all; }
 .drop-veil span { font-size: 13.5px; line-height: 1.55; color: var(--muted); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; word-break: keep-all; }
+/* (over the shelf: the folders stay in sight to be aimed at, and one line at the foot says where it goes) */
+.drop-veil.on-shelf { place-items: end center; padding-bottom: 28px; background: none; backdrop-filter: none; box-shadow: inset 0 0 0 2px var(--n-acc); }
+.drop-veil.on-shelf > div { display: flex; align-items: center; gap: 10px; width: auto; max-width: 100%; padding: 13px 20px; border-radius: 16px; outline: 0; }
+.drop-veil.on-shelf svg { flex: none; width: 20px; height: 20px; margin: 0; }
+.drop-veil.on-shelf b { font-family: inherit; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @keyframes veil { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .drop-veil { animation: none; } }
 
@@ -3357,10 +3372,10 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
 .app .row.carried > * { opacity: .45; }
 .app.carrying .row.file:not(.sel, .cur, .dim):hover { background-color: transparent; }
 .app.carrying:not(.picking) .row:not(.sel) .ck, .app.carrying .fgrid .row.folder .more { opacity: 0; }
-.app.carrying .into:is(button, .row.folder.folder) { background: var(--n-acc-w); box-shadow: inset 0 0 0 1.5px var(--n-acc); color: var(--n-ink); }
-.app.carrying .row.folder.into { border-radius: 12px; }
-.app.carrying .fgrid .row.folder.into { border-radius: 14px; }
-.app.carrying .fgrid .row.folder.into .ficon.ficon { scale: 1.06; }
+.app:is(.carrying, .filing) .into:is(button, .row.folder.folder) { background: var(--n-acc-w); box-shadow: inset 0 0 0 1.5px var(--n-acc); color: var(--n-ink); }
+.app:is(.carrying, .filing) .row.folder.into { border-radius: 12px; }
+.app:is(.carrying, .filing) .fgrid .row.folder.into { border-radius: 14px; }
+.app:is(.carrying, .filing) .fgrid .row.folder.into .ficon.ficon { scale: 1.06; }
 
 /* ---------- 자료 검색 (12.23): the four kinds stand in the bar and the box under them; what is told of the answer and what
    narrows it, then the answer. On a wide screen two columns: the kinds and what narrows on the left, the box and the answer

@@ -9,20 +9,20 @@ import * as biblio from './site/shelf/biblio.js';
 const dir=new URL('./site/shelf/',import.meta.url), tick=(ms=0)=>new Promise(r=>setTimeout(r,ms));
 const until=async f=>{for(let i=0;i<200;i++){if(await f())return true;await tick(5)}return false};
 const listeners=()=>{const L={};return {L,addEventListener(t,f){(L[t]||=[]).push(f)},removeEventListener(){},dispatchEvent(){},fire(t,e={}){const ev={type:t,defaultPrevented:false,preventDefault(){this.defaultPrevented=true},...e};for(const f of L[t]||[])f(ev);return ev}}};
-const node=()=>({dataset:{},classList:{add(){},remove(){},replace(){}},style:{},appendChild(){},remove(){},append(){},click(){},addEventListener(){}});
+const node=()=>({dataset:{},classList:{add(){},remove(){},replace(){},toggle(){}},style:{},appendChild(){},remove(){},append(){},click(){},addEventListener(){}});
 const rec=(title,...authors)=>({name:authors[0]+'_'+title+'.pdf',title,authors,doi:'',line:{journal:'모의법학',society:'모의학회',issue:'제1권 제1호',date:'2020-01'}});
 // (an upload's word on names waits a minute: the test does not)
 const timer=(f,ms)=>{const t=setTimeout(f,ms);if(ms>5000)t.unref();return t};
 const pdf=(name,...words)=>Object.assign(new File(['%PDF-1.7 '+words.join('|')],name,{type:'application/pdf'}),{words});
 
 // app-upload.js with a PDF reader that reads the words the test wrote into the file
-async function shelf({fine=true,picker,kv={}}={}){
+async function shelf({fine=true,picker,kv={},folders={}}={}){
   const window=Object.assign(listeners(),picker?{showOpenFilePicker:picker}:{}), sheets={}, toasts=[], ops=[], opened=[], locked=live(false);
   const document={body:node(),querySelector:s=>sheets[s]||null,querySelectorAll:()=>[]};
   const S={view:{kind:'home',folder:null},uploads:[],prefs:{},index:{files:[]},info:{},cached:new Set(),readerId:null};
   const env={setTimeout:timer,window,document,S,I:{up:''},A:{},naming,papers,biblio,liveFiles:()=>S.index.files,stem:n=>n.replace(/\.pdf$/,''),esc:s=>s,el:node,$:s=>s==='.app'?node():s==='.sheet-wrap .drop-zone'?null:null,matchMedia:()=>({matches:fine}),
     lockShown:locked,isDoc:x=>/\.hwpx?$/i.test(x.name||''),toast:(m,ms,act)=>toasts.push({m,act}),closeSheet(){},openFile:id=>opened.push(id),CAP:1e9,rid:()=>String(Math.random()),
-    fileById:id=>S.index.files.find(f=>f.id===id)||null,folderById:()=>null,folderPath:()=>[],folderTrashed:()=>false,readings:new Map(),upNew:new Set(),upCheck(){},confirmLater:async()=>{},libSoon(){},takeIndex:async i=>{S.index=i},renderBg(){},paint(){},notePaper(){},stampPaper(){},paperOf:()=>null,
+    fileById:id=>S.index.files.find(f=>f.id===id)||null,folderById:id=>folders[id]||null,INTO:'[data-fid]',shelfBare:()=>!sheets['.sheet-wrap .paper-sheet'],folderPath:()=>[],folderTrashed:()=>false,readings:new Map(),upNew:new Set(),upCheck(){},confirmLater:async()=>{},libSoon(){},takeIndex:async i=>{S.index=i},renderBg(){},paint(){},notePaper(){},stampPaper(){},paperOf:()=>null,
     store:{get:async(_,k)=>kv[k],put:async(_,k,v)=>{kv[k]=v}},morePages:async()=>[],nameFromBand:async(d,p1,p2,r)=>r,confirmOf:async()=>null,
     kci:{names:async()=>new Set()},offline:()=>false,noNet:()=>false,
     pdfkit:{sha256id:async b=>'id'+new TextDecoder().decode(b).length+new TextDecoder().decode(b).slice(-6),openBytes:async b=>({numPages:1,destroy(){},words:new TextDecoder().decode(b).slice(9).split('|').filter(Boolean)}),
@@ -43,6 +43,19 @@ test('a file let go anywhere on the window is taken in, never opened in place of
   // a picture of the page itself, dragged, is no file from outside
   m.window.fire('dragstart');assert.equal(m.window.fire('dragover',m.drop([])).defaultPrevented,false);
   m.window.fire('dragend');assert.equal(m.window.fire('dragover',m.drop([])).defaultPrevented,true);
+});
+test('a file let go over a folder goes into that folder, over the path’s 책장 out of the one shown, and anywhere else into the one shown',async()=>{
+  const folders={f1:{id:'f1',name:'선거법'},f2:{id:'f2',name:'헌법재판'}},m=await shelf({folders}),lit=[];m.takeDrops();m.S.view.folder='f2';
+  const over=dataset=>{const n={dataset,classList:{add:c=>lit.push('+'+c),remove:c=>lit.push('-'+c)}};return {closest:q=>q.startsWith('input')?null:n}},none={closest:()=>null};
+  for(const [target,folder] of [[over({fid:'f1'}),'f1'],[over({folder:''}),null],[none,'f2']]){
+    const name=Math.random()+'.pdf';m.window.fire('dragover',{...m.drop([]),target});
+    m.window.fire('drop',{...m.drop([pdf(name,'모의 글')]),target});
+    assert.ok(await until(()=>m.S.uploads.some(u=>u.name===name)));assert.equal(m.S.uploads.find(u=>u.name===name).folder,folder);
+  }
+  assert.deepEqual(lit,['+into','-into','+into','-into']);   // (lit while it is held there, and not after)
+  // on a paper's own sheet the shelf behind it takes nothing
+  const put=[];m.sheets['.sheet-wrap .paper-sheet']={_put:f=>put.push(f.name)};m.window.fire('drop',{...m.drop([pdf('one.pdf','모의 글')]),target:over({fid:'f1'})});
+  assert.ok(await until(()=>put.length));assert.deepEqual(put,['one.pdf']);
 });
 test('leaving while a file is on its way: the browser asks; with nothing on its way, or the file on the shelf, it does not',async()=>{
   const m=await shelf(), asks=()=>m.window.fire('beforeunload').defaultPrevented;m.takeDrops();

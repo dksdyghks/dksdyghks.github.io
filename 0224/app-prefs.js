@@ -5,7 +5,7 @@ import { cases, laws, bills, precq, kciq, $, esc, S, I, liveFiles, folderById } 
 import { renderBg, paint, render } from './app-draw.js';
 import { KH, kciHidden, kciMerge, kciNew, kciRow } from './app-kci.js';
 import { newOn } from './fresh.js';
-import { FV, favMerge, favPush, favShow } from './app-favs.js';
+import { FV, favMerge, favPush } from './app-favs.js';
 import { wipFile, wipJoin } from './app-wip.js';
 import { colorJoin } from './app-folders.js';
 import { shelfTitles } from './app-paper-sheet.js';
@@ -74,15 +74,16 @@ async function uiPull() {
   if (Object.keys(FV.q).length) favPush();
 }
 
-/* ---------- the marks' names (★ 인용 후보 · ★★ 중요 · ★★★ 핵심 · △ 보류 · ✕ 안 씀), the owner's own words, set in 설정 ---------- */
+/* ---------- the marks' names: the owner's own words, set in 설정; a mark without one is called by its own sign ---------- */
 const MARKS = [[1, '★'], [2, '★★'], [3, '★★★'], [-3, '✓'], [-2, '△'], [-1, '✕']];
-const MARK_DEF = { 1: '인용 후보', 2: '중요', 3: '핵심', '-3': '끝남', '-2': '보류', '-1': '안 씀' };   // ✓: done with (a talk given), set by hand
-const markName = (g) => { const v = (uiGet('markNames', {}) || {})[g]; return (typeof v === 'string' && v.trim()) ? v.trim().slice(0, 12) : MARK_DEF[g]; };
+const ownName = (g) => { const v = (uiGet('markNames', {}) || {})[g]; return typeof v === 'string' ? v.trim().slice(0, 12) : ''; };
+const marksNamed = () => MARKS.some(([g]) => ownName(g));   // (the names stand under the marks once there is one)
+const markName = (g) => ownName(g) || MARKS.find(([k]) => k === Number(g))[1];
 // 책장 by mark: 전체 · ★ (any star) · △ · ✕ · 연구 중 — the shelf's papers with that mark, from this folder down, as one list (kept per device)
 const MF = 'shelf.markFilter';
 const MFS = { star: { glyph: '★', test: (f) => f.stars > 0, name: () => `${markName(1)} 이상` }, ok: { glyph: '✓', test: (f) => f.stars === -3, name: () => markName(-3) }, tri: { glyph: '△', test: (f) => f.stars === -2, name: () => markName(-2) }, x: { glyph: '✕', test: (f) => f.stars === -1, name: () => markName(-1) }, wip: { glyph: '', test: (f) => wipFile(f), name: () => '연구 중' } };
 let markFilter = (() => { try { const v = localStorage.getItem(MF) || ''; return MFS[v] ? v : ''; } catch (e) { return ''; } })();
-const mfLabel = (m) => [m.glyph, m.name()].filter(Boolean).join(' ');
+const mfLabel = (m) => (m.name().startsWith(m.glyph) ? m.name() : `${m.glyph} ${m.name()}`);
 const anyMarked = () => liveFiles().some((f) => f.stars || wipFile(f));
 const mfOn = () => (markFilter && S.view.kind === 'home' && !S.q && anyMarked() ? MFS[markFilter] : null);
 function setMarkFilter(v) {
@@ -103,8 +104,7 @@ function mfHtml() {
   return `<div class="pp-sort mk-f" role="group" aria-label="표지로 거르기" style="margin:-1px 0 -1px auto"><button type="button" data-mf="" class="${on ? '' : 'on'}" aria-pressed="${on ? 'false' : 'true'}">전체</button>${here.map(([k, m, n]) => `<button type="button" data-mf="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k ? 'true' : 'false'}" title="${esc(m.name())} · ${n}편">${m.glyph || esc(m.name())}<small style="margin-left:3px;font-weight:500">${n}</small></button>`).join('')}</div>`;
 }
 
-for (const k of ['markNames', 'folderColor', 'folderGlyph', 'folderView']) uiWhen(k, () => { if ($('.app') && !S.reader) renderBg(); });
-uiWhen('wip', () => { if ($('.app') && !S.reader) renderBg(); favShow(true); });
+for (const k of ['markNames', 'wip', 'folderColor', 'folderGlyph', 'folderView']) uiWhen(k, () => { if ($('.app') && !S.reader) renderBg(); });
 
 /* ---------- 조문 지켜보기 (A19) ----------
    An article watched (its card's 지켜보기): how many 헌재 decisions, court judgments and pending bills it had when last seen,
@@ -273,4 +273,4 @@ function paintWatch() {
   for (const at of document.querySelectorAll('.lw-fresh')) if (at._calm) freshShow(at);
 }
 
-export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, MARK_DEF, markName, markFilter, anyMarked, mfOn, mfLabel, setMarkFilter, inSubtree, mfHere, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml, freshInto };
+export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, ownName, marksNamed, markName, markFilter, anyMarked, mfOn, mfLabel, setMarkFilter, inSubtree, mfHere, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml, freshInto };

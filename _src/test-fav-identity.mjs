@@ -2,14 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
-const NONE=[];   // (no paper under way: test-wip.mjs has them)
 for (const dir of ['site/shelf','../1502','../0608']) {
   const path=file=>new URL(dir+'/'+file,import.meta.url);
   const papers=await import(path('papers.js'));
   // The shipped bookmark identity and toggle (app-favs.js), each test with a module of its own: storage always succeeds.
   async function setup(){
     const notes=[];
-    const f=await loadPart(new URL(dir,import.meta.url),'app-favs.js',{papers,wipPapers:()=>NONE,wipLoad:async()=>{},recSoon(){},toast:t=>notes.push(t),kciHidden:()=>false,
+    const f=await loadPart(new URL(dir,import.meta.url),'app-favs.js',{papers,recSoon(){},toast:t=>notes.push(t),kciHidden:()=>false,
       store:{updateFavorites:async()=>{}},setTimeout:()=>0,clearTimeout(){}},{expose:['favToggle','favIndex','favMains','favOf']});
     return {...f,notes};
   }
@@ -55,7 +54,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   test(dir+' a bookmark in a journal whose name several share is told by its publisher which one it is, one from another device too',async()=>{
     const x={...a,journal:'법학연구',publisher:'가상대학교 법학연구소'}, kv={paperFav:{'k:ART003071202':{at:Date.now(),on:true,x}}}, say=()=>{};
     const {ppJournalOf}=await loadShelf(new URL(dir,import.meta.url),'app-papers-find.js',{papers,pfind:{jkey:s=>s}});
-    const f=await loadPart(new URL(dir,import.meta.url),'app-favs.js',{papers,ppJournalOf,wipPapers:()=>NONE,wipLoad:async()=>{},kci:{twice:{}},store:{get:async(_,k)=>kv[k],updateFavorites:async()=>{}},document:{querySelectorAll:()=>NONE,querySelector:say},
+    const f=await loadPart(new URL(dir,import.meta.url),'app-favs.js',{papers,ppJournalOf,kci:{twice:{}},store:{get:async(_,k)=>kv[k],updateFavorites:async()=>{}},document:{querySelectorAll:()=>[],querySelector:say},
       kciq:{dropped:async()=>({}),journals:async()=>[['법학연구','가상대학교 법학연구소',9,'SER1'],['법학연구','다른대학교 법학연구소',8,'SER2']]}});
     await f.favLoad(); f.favMerge({'k:ART003071201':{at:Date.now()+1,on:true,x:{...b,journal:'법학연구',publisher:'다른대학교 법학연구소'}},'k:ART003071203':{at:Date.now(),on:true,x:{...b,kci:'ART003071203',journal:'법학연구',publisher:'법학연구소'}}});
     assert.deepEqual(['ART003071202','ART003071201','ART003071203'].map(k=>f.FV.map['k:'+k].x.sere),['SER1','SER2',undefined]);
@@ -68,7 +67,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const kciq=await loadPart(new URL(dir,import.meta.url),['kciq.js','paperonly.js'],{store,naming,terms:{},fetch:async()=>({ok:false})});
     const ui={campus:{[old]:{at:day,x:{...x,kci:'',id:old}},[other]:{at:day,x:{...b,kci:'',id:other}}}}, put=[], said=[];
     const f=await loadShelf(new URL(dir,import.meta.url),['app-favs.js','app-kci.js','app-paper-sheet.js'],{papers,naming,kci,kciq,store,uiGet:(k,d)=>ui[k]??d,uiSet:(k,v)=>{ui[k]=v;},upload:(files,orig)=>put.push(orig),unbidi:s=>s,api:{hasToken:()=>false,getPrefs:async()=>({hidden:kv.kciHidden}),putPrefs:async()=>({})},navigator:{onLine:true},
-      wipPapers:()=>NONE,wipLoad:async()=>{},uiMerge(){},toast:t=>said.push(t),recSoon(){},setTimeout:()=>0,clearTimeout(){},isDoc:()=>false,stem:n=>n.replace(/\.pdf$/,''),hasAuthor:n=>n.includes('_'),liveFiles:()=>[{id:'f1',name:'이상덕_다른 이름.pdf',orig:'KCI_FI'+old.slice(3)+'.pdf'}]},
+      uiMerge(){},toast:t=>said.push(t),recSoon(){},setTimeout:()=>0,clearTimeout(){},isDoc:()=>false,stem:n=>n.replace(/\.pdf$/,''),hasAuthor:n=>n.includes('_'),liveFiles:()=>[{id:'f1',name:'이상덕_다른 이름.pdf',orig:'KCI_FI'+old.slice(3)+'.pdf'}]},
       {expose:['favToggle','campusList','campusOf','campusToggle','shelvePaper']});
     await f.favLoad();
     assert.equal(f.favOf(x),'k:'+old);assert.equal(f.favToggle(x).on,false);assert.equal(f.favOf(x),'');

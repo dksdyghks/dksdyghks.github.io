@@ -824,22 +824,26 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
 // KCI answers seen this session: articles whose own record said the original is open.
 const confirmedKci=new Set();
 const accessDate=value=>/^\d{4}-\d\d-\d\d$/.test(value)?value:'';
-/* What KCI says of a paper's original: 'open', 'preview' (its page shows only a preview), 'closed', or '' for not known.
+/* What KCI says of a paper's original: 'open', 'preview' (its page shows only a preview), 'closed', 'doubt', or '' for not known.
    A preview seen on the paper's own page stands over an open flag; only a download seen there on a later day supersedes it.
    "Not open" is an answer only in KCI's OAI record (orte-open-yn N), which leaves its number o on the row. A row without o
-   comes from the yearly list, a journal's list or 공공데이터포털, which do not say: its open is false for want of an answer. */
+   comes from the yearly list, a journal's list or 공공데이터포털, which do not say: its open is false for want of an answer.
+   'doubt': said not to be open in the midst of issues that are (kciDoubt, kci_sources.py). KCI's list has been seen wrong there:
+   nothing is said to be missing, and KCI's own page is offered. */
+let doubtOf=null, doubtIds=new Set();
+const doubted=data=>{ if (doubtOf!==data) { doubtOf=data;doubtIds=new Set((data.kciDoubt || []).map(n=>'ART'+String(n).padStart(9,'0'))); } return doubtIds; };
 function kciWord(x,data=publicLinks) {
   const id=paperArt(x);
   if (!id) return '';
   const full=accessDate(data.kci?.[id]), preview=accessDate(data.kciPreview?.[id]);
   if (preview && preview>=full) return 'preview';
   if (full || x.open===true || confirmedKci.has(id)) return 'open';
-  return x.open===false && x.o ? 'closed' : '';
+  return x.open===false && x.o ? doubted(data).has(id) ? 'doubt' : 'closed' : '';
 }
 function kciRoute(id,word) {
   if (!id) return;
   const text=word==='open'?'KCI 원문 내려받기':'';
-  return {type:'kci',word,label:text || 'KCI 논문 정보',
+  return {type:'kci',word,label:text || (word==='doubt' ? 'KCI에서 보기' : 'KCI 논문 정보'),
     url:kciRecordUrl(id)+(text?'#:~:text='+encodeURIComponent(text):'')};
 }
 /* Whether a paper can be read free: the one answer every screen draws from. state is
@@ -856,10 +860,10 @@ function paperAccess(x,data=publicLinks,now=Date.now()) {
   // A verified, individual edition with stable print pagination can be read
   // without a catalogue hop. Keep KCI preferred over alternate pagination,
   // less reliable attachments, a whole issue, HWP and searches.
-  const target=!route || (word==='open' && !route.directFirst) ? kciRoute(id,word) : type==='search' ? null : route;
+  const target=!route || (word==='open' && !route.directFirst) || (word==='doubt' && type==='search') ? kciRoute(id,word) : type==='search' ? null : route;
   const state=route?.directFirst ? 'file' : word==='open' ? 'kci'
     : type==='pdf' || type==='issue' || route?.format ? 'file'
-    : route?.free || type==='article' ? 'page' : !word ? 'unknown' : paidOnly.has(String(kciJn(x)).replace(/\s/g,'')+'|'+String(kciPub(x)).replace(/\s/g,'')) ? 'closed' : 'notkci';
+    : route?.free || type==='article' || word==='doubt' ? 'page' : !word ? 'unknown' : paidOnly.has(String(kciJn(x)).replace(/\s/g,'')+'|'+String(kciPub(x)).replace(/\s/g,'')) ? 'closed' : 'notkci';
   const none=state!=='closed' && state!=='notkci' ? '' : youngPaper(x,now) ? '아직 원문 없음' : state==='closed' ? '무료 원문 없음' : 'KCI에 원문 없음';
   return {state,word,route,target,none};
 }
@@ -926,7 +930,7 @@ function paperLinks() {
       refreshShortcuts();
     }).catch(()=>{linkTime=Date.now()-3540000;});
 }
-const sourceLabel=route=>route.service?route.service:route.type==='pdf'?'PDF':route.type==='issue'?'권호 PDF':route.format==='hwp'?'학회 HWP':route.format==='pdf'?'학회 페이지':route.type==='article'?'학회 상세':route.word==='open'?'KCI 원문':'KCI 논문 정보';
+const sourceLabel=route=>route.service?route.service:route.type==='pdf'?'PDF':route.type==='issue'?'권호 PDF':route.format==='hwp'?'학회 HWP':route.format==='pdf'?'학회 페이지':route.type==='article'?'학회 상세':route.word==='open'?'KCI 원문':route.label;
 function sourceButton(route) {
   const description=route.type==='pdf' && route.directFirst?route.label+' · 직접 내려받기':
     route.type==='article' && !route.service && route.format?route.label+' · 첨부 페이지':route.label;
@@ -1064,7 +1068,7 @@ function paperActions(box,x,mine) {
     const key=entry && entry.url+'|'+primary;
     if (entry && kciAt.dataset.kciAvailability!==key) {
       kciAt.dataset.kciAvailability=key;
-      kciAt.innerHTML=`<a class="btn ${primary?'primary':open?'ghost':'ghost rec'} small" href="${safeHref(entry.url)}" target="_blank" rel="noopener noreferrer">${open?'KCI 원문':'KCI 논문 정보'}</a>`;
+      kciAt.innerHTML=`<a class="btn ${primary?'primary':open?'ghost':'ghost rec'} small" href="${safeHref(entry.url)}" target="_blank" rel="noopener noreferrer">${open?'KCI 원문':entry.label}</a>`;
     }
     if ((open && !ready) || (placed() && /^(자동으로|공개 PDF (조회 실패|확인 중))/.test(status.textContent||''))) status.textContent='';
     // Repeated detail callbacks must not replace an unchanged (possibly focused) link.

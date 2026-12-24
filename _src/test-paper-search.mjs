@@ -556,7 +556,7 @@ test('the papers on a decision write a subtitle as every list does', async () =>
 test('추천 is worked out only once the search under way has been answered', async () => {
   let answering = true, asked = 0; const tick = () => new Promise((ok) => setTimeout(ok, 5));
   const { recFresh } = await loadShelf(shelf, 'app-recs.js', { papers, research: { ME: '' }, LOCAL_KCI: true, liveFiles: () => [], favList: () => [{ x: { t: '가명정보의 처리' } }], KH: { local: Promise.resolve() }, store: { get: async () => null }, navigator: {},
-    wipTopics: () => [], wipFind: async () => {}, window: {}, kciq: { reading: async () => { asked++; } }, fgWait: async () => { while (answering) await tick(); } }, { expose: ['recFresh'] });
+    window: {}, kciq: { reading: async () => { asked++; } }, fgWait: async () => { while (answering) await tick(); } }, { expose: ['recFresh'] });
   const work = recFresh();
   await new Promise((ok) => setTimeout(ok, 120)); assert.equal(asked, 0);
   answering = false; await work; assert.equal(asked, 1);

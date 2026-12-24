@@ -6,6 +6,7 @@ import { pdfkit, A, naming, papers, kci, kciq, LOCAL_KCI, $, esc, el, noNet, off
 import { renderBg, paint, patchList } from './app-draw.js';
 import { CAP } from './app-shelf.js';
 import { takeIndex } from './app-list.js';
+import { INTO, shelfBare } from './app-desk.js';
 import { openFile } from './app-reading.js';
 import { morePages, nameFromBand, ocrSoon } from './app-ocr.js';
 import { notePaper, paperOf, stampPaper, refuted, readings, confirmOf, offerOf, confirmLater, upNew, upCheck, checkSheet, libSoon } from './app-paper-info.js';
@@ -35,26 +36,34 @@ function filesFromDrop(dt) {
 /* ---------- a file dropped, or pasted, anywhere on the window ----------
    The browser opens a dropped PDF in place of the app wherever nobody takes it: over a sheet, the menu, a paper being read.
    So the window takes every one. On a paper's sheet a single file is that paper's (box._put, app-paper-sheet.js); anywhere
-   else they go to the shelf, into the folder shown. */
+   else they go to the shelf: into the folder they are let go over, or else the one shown. */
 const hasFiles = (dt) => [...(dt?.types || [])].includes('Files');
 const paperBox = () => { const b = document.querySelector('.sheet-wrap .paper-sheet'); return b && b._put ? b : null; };
-function receive(files) {
+function receive(files, to) {   // to: the folder they were let go over ('' the shelf itself), or undefined: the one shown
   if (!files.length) return;
   const b = paperBox();
   if (b && files.length === 1) { b._put(files[0]); return; }
   if ($('.sheet-wrap .drop-zone')) closeSheet();
-  upload(files, '', null, { tell: true });
+  upload(files, '', null, { tell: true, ...(to === undefined ? {} : { to: to || null }) });
 }
-let dropT = 0, dropOn = false;
-function dropVeil(on) {
-  clearTimeout(dropT); dropT = 0;
+const shownFolder = () => (S.view.kind === 'home' && S.view.folder) || null;
+let dropT = 0, dropOn = false, dropLit = null;
+// the folder under a file held over the shelf: a folder of it, of the tree at the left or of the path at the top
+const folderUnder = (n) => (shelfBare() ? n?.closest?.(INTO) || null : null), folderOf = (n) => (n ? n.dataset.fid || n.dataset.folder || '' : undefined);
+function light(n) {
+  if (n !== dropLit) { dropLit?.classList.remove('into'); n?.classList.add('into'); dropLit = n; }
+  $('.app')?.classList.toggle('filing', !!n);
+}
+function dropVeil(on, at = null) {   // at: the folder it is held over
+  clearTimeout(dropT); dropT = 0; light(on ? at : null);
   let v = document.querySelector('.drop-veil');
   if (!on) { v?.remove(); return; }
   dropT = setTimeout(() => dropVeil(false), 900);   // (a drag let go outside the window says nothing: the veil goes by itself)
-  const b = paperBox(), word = b ? '놓으면 이 논문의 원문으로 넣습니다' : '여기에 놓으면 올립니다';
+  const b = paperBox(), shelf = !b && shelfBare(), into = shelf && folderById(at ? folderOf(at) : shownFolder());
+  const word = b ? '놓으면 이 논문의 원문으로 넣습니다' : into ? `놓으면 ‘${into.name}’에 올립니다` : shelf ? '놓으면 책장에 올립니다' : '여기에 놓으면 올립니다';
   if (v && v._word === word) return;
   v?.remove();
-  v = el('div', 'drop-veil', `<div>${I.up}<b>${word}</b>${b ? `<span>${esc(b._name || '')}</span>` : ''}</div>`); v._word = word;
+  v = el('div', shelf ? 'drop-veil on-shelf' : 'drop-veil', `<div>${I.up}<b>${esc(word)}</b>${b ? `<span>${esc(b._name || '')}</span>` : ''}</div>`); v._word = word;
   document.body.appendChild(v);
 }
 function takeDrops() {
@@ -68,13 +77,14 @@ function takeDrops() {
     if (!ours(e)) return;
     e.preventDefault();
     if (shut()) { e.dataTransfer.dropEffect = 'none'; return; }
-    dropVeil(true);
+    dropVeil(true, folderUnder(e.target));
   });
   window.addEventListener('dragleave', (e) => { if (!e.relatedTarget && dropT) { clearTimeout(dropT); dropT = setTimeout(() => dropVeil(false), 250); } });   // (out of the window — or, in Safari, only over the next element)
   window.addEventListener('drop', (e) => {
     if (!ours(e)) return;
+    const to = folderOf(folderUnder(e.target));
     e.preventDefault(); dropVeil(false);
-    if (!shut()) filesFromDrop(e.dataTransfer).then(receive);
+    if (!shut()) filesFromDrop(e.dataTransfer).then((fs) => receive(fs, to));
   });
   // (files copied in the computer's file window: Ctrl+V puts them in as a drop does)
   window.addEventListener('paste', (e) => {
@@ -159,7 +169,7 @@ async function upload(fileList,kciOriginal='',known=null,how={}) {
   if (skipped) toast(`PDF나 한글 파일이 아닌 ${skipped}개는 건너뛰었습니다`);
   if (!pdfs.length) { if (how.taken) how.taken(); return; }
   if (LOCAL_KCI) kciq.ready().catch(() => {});   // (its small files on the way while the PDF is read)
-  const folder = S.view.kind === 'home' ? (S.view.folder || null) : null;
+  const folder = how.to !== undefined ? how.to : shownFolder();
   // Keep the KCI identifier for bibliography checks even with a readable display name.
   const orig=pdfs.length===1 && /^KCI_FI\d{9}\.pdf$/.test(kciOriginal)?kciOriginal:'';
   const kn = pdfs.length === 1 && known && known.line ? known : null;

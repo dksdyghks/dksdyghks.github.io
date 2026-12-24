@@ -2,7 +2,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, WRITE_ON, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockOffSheet, liveFiles } from './app.js';
-import { uiGet, uiSet, MARKS, MARK_DEF, markName } from './app-prefs.js';
+import { uiGet, uiSet, MARKS, ownName } from './app-prefs.js';
 import { render } from './app-draw.js';
 import { copyText } from './app-tables.js';
 import { exportAllMarks, importMarks } from './app-marks.js';
@@ -194,7 +194,7 @@ async function settings() {
       <div class="opts" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
     <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리</span></label></section>
     <section class="mk-names"><details class="set-fold"><summary><h3>표지 이름</h3></summary>
-      ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(markName(g))}" placeholder="${esc(MARK_DEF[g])}" maxlength="12" enterkeyhint="done"></label>`).join('')}</details></section>
+      ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(ownName(g))}" placeholder="${glyph}" maxlength="12" enterkeyhint="done"></label>`).join('')}</details></section>
     </div><div class="set-col">${isIOS() ? '<section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><button class="btn share-key">공유 키 만들기</button></section>' : ''}
     <section><h3>백업</h3><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
     <section class="dg"><h3>점검 결과</h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div></section>
@@ -222,13 +222,13 @@ async function settings() {
   $('.import-marks', box).onclick = () => $('.import-in', box).click();
   $('.import-in', box).onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { closeSheet(); importMarks(f); } };
   $('.an', box).onchange = (e) => { S.prefs.autoName = e.target.checked; store.put('kv', 'prefs', S.prefs); };
-  // (each name kept as it is typed, a moment after the last letter; an empty box goes back to the plain name)
+  // (each name kept as it is typed, a moment after the last letter; an empty box: the mark's own sign)
   let mkT = 0;
   $('.mk-names', box).addEventListener('input', (e) => {
     if (!e.target.dataset.mk || e.isComposing) return;
     clearTimeout(mkT);
     mkT = setTimeout(() => {
-      const v = {}; for (const i of box.querySelectorAll('[data-mk]')) { const t = i.value.trim(); if (t && t !== MARK_DEF[i.dataset.mk]) v[i.dataset.mk] = t.slice(0, 12); }
+      const v = {}; for (const i of box.querySelectorAll('[data-mk]')) { const t = i.value.trim(); if (t && t !== i.placeholder) v[i.dataset.mk] = t.slice(0, 12); }
       if (JSON.stringify(v) !== JSON.stringify(uiGet('markNames', {}) || {})) uiSet('markNames', v);
     }, 500);
   });

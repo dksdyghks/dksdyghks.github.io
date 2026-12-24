@@ -11,6 +11,17 @@ HTML="""<a href="javascript:fncGoList('INS000000900','SJ0000000001','SER00000000
   <span>1.</span> 가상 논문 ― 기초 </a><div>홍길동 (법학과)</div>
   헌법학연구 32 권 2 호 pp.9~48 2026.06"""
 class SourceTests(unittest.TestCase):
+    def test_papers_shut_among_open_issues_are_doubted(self):
+        from kci_sources import doubts
+        def issue(no,opens,j='가상법학'):
+            return [dict(id=f'ART{no:03d}{len(j):03d}{k:03d}',o='1',j=j,p='학회',y='2020',m=f'{no:02d}',v='1',i=str(no),open=x) for k,x in enumerate(opens)]
+        open_=[True]*4
+        docs=[d for n in range(1,8) for d in issue(n,[False,True,False] if n==4 else open_)]
+        self.assertEqual(doubts(docs),[4004000,4004002])
+        docs+=[d for n in range(1,8) for d in issue(n,[False,True],'닫힌 법학지')]     # a journal that gives some only
+        docs+=issue(1,[False],'하나뿐인 학술지')+[dict(id='ART999999999',j='가상법학',p='학회',y='2020',m='04',v='1',i='4',open=False)]
+        self.assertEqual(doubts(docs),[4004000,4004002])                               # (no record number: KCI has not said)
+
     def test_jams_incomplete_metadata_does_not_stop_following_papers(self):
         import runpy
         mod=runpy.run_path(str(Path(__file__).parent/'kci-harvest'/'check_jams.py'))

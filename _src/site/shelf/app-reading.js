@@ -2,7 +2,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { shared, pdfkit, A, Reader, cases, laws, moleg, precq, pfind, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
-import { markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
+import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { render, labnext } from './app-draw.js';
 // LOG1502-BEGIN
@@ -507,7 +507,7 @@ async function openFile(id, at = {}) {
       onPosition: (pos) => savePosition(id, pos, doc.numPages),
       onShare: () => shareSheet(f),
       stars: f.stars || 0,
-      markName,
+      markName: (n) => (marksNamed() ? markName(n) : ''),
       onRate: (v) => rate(id, v),
       onClearAll: () => clearAllMarks(fileById(id) || f),
       confirm: (t, x, ok) => confirmBox(t, x, ok, true),

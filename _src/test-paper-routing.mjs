@@ -29,8 +29,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(match(shelf,{t:t+' : 제1부',a}),saved);
   });
   test(dir+' resolver tracking and labels do not create duplicate favorites',async()=>{
-    const none=[];
-    const {FV,favKeys,favOf,favIndex}=await loadShelf(at,'app-favs.js',{papers,wipPapers:()=>none},{expose:['favKeys','favOf','favIndex']});
+    const {FV,favKeys,favOf,favIndex}=await loadShelf(at,'app-favs.js',{papers},{expose:['favKeys','favOf','favIndex']});
     const saved={doi,t:t+' : 제1부',a};
     FV.map.legacy={on:true,x:saved};
     favIndex();

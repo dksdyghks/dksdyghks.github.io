@@ -217,7 +217,7 @@ async function rate(id, n) {
   justRated = n ? { id, at } : null;
   if (S.reader && S.readerId === id) S.reader.setStars(n);
   render();
-  if (n === -3 && was !== -3) toast(`‘${markName(-3)}’으로 표시했습니다`, 5000, { label: '되돌리기', fn: () => rate(id, was) });
+  if (n === -3 && was !== -3) toast(`‘${markName(-3)}’ 표시했습니다`, 5000, { label: '되돌리기', fn: () => rate(id, was) });
   await queueOp(op, (x) => x.op === 'updateFile' && x.id === id && 'stars' in x.set);
 }
 // a change kept here and sent when it can be, in the place of the one it replaces (same); where this device keeps nothing (its

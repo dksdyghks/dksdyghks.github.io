@@ -200,4 +200,4 @@ addEventListener('keydown', (e) => { if (carrying()) { e.stopPropagation(); if (
 addEventListener('contextmenu', (e) => { if (carrying()) { e.preventDefault(); e.stopPropagation(); } }, true);   // (the other button in mid-carry)
 addEventListener('blur', putDown);
 
-export { pickClick, shelfMenu, paperDrag };
+export { INTO, bare as shelfBare, pickClick, shelfMenu, paperDrag };

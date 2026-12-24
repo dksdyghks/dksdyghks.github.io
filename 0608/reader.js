@@ -326,8 +326,7 @@ export class Reader {
 
   buildEnd() {
     this.endEl = el('div', 'rd-end');
-    // (each mark with the name the owner gave it — 인용 후보, 중요, 핵심, 끝남, 보류, 안 씀 — as in the file menu: a closing card says
-    // what a mark means, not a bare 3-star rating)
+    // (the names the owner gave the marks stand under them, as in the file menu)
     const nm = (n) => { try { const v = this.o.markName && this.o.markName(n); return v ? String(v) : ''; } catch (e) { return ''; } };
     const gb = (n, label, g) => { const t = nm(n); return `<button type="button" data-star="${n}" aria-label="${label}${t ? ' · ' + esc(t) : ''}" aria-pressed="false">${gradeSVG(g)}${t ? `<span class="mark-lbl">${esc(t)}</span>` : ''}</button>`; };
     this.endEl.innerHTML = `<div class="end-cover" aria-hidden="true"><i class="es s3"></i><i class="es s2"></i><span class="ec-pg"><img alt="" decoding="async" hidden></span><span class="end-mark"></span></div>
