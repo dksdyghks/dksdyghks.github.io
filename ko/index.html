@@ -305,19 +305,19 @@ background: radial-gradient(70% 60% at 50% 105%, rgba(226, 170, 72, .16), rgba(2
 .foot::before { content: ""; position: absolute; left: 50%; top: -30%; width: min(900px, 110%); padding-bottom: min(520px, 64%); transform: translateX(-50%); background: radial-gradient(closest-side, rgba(255, 236, 200, .07), rgba(255, 236, 200, 0)); pointer-events: none; }
 .foot-acts { position: relative; z-index: 3; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; padding: 0 16px; }
 .foot-acts > a { max-width: 100%; }
-@media (max-width: 420px) { .foot-acts { gap: 8px; padding: 0 8px; } .mail-foot:not(.shown), .log-foot { padding: 0 13px; } }
+@media (max-width: 420px) { .foot-acts { gap: 8px; padding: 0 8px; } .mail-foot:not(.shown) { padding: 0 13px; } }
 .top-foot { justify-content: center; width: 40px; padding: 0; cursor: pointer; }
-.mail-foot, .log-foot, .top-foot { position: relative; z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 40px; max-width: calc(100% - 32px); padding: 0 16px; border-radius: 99px; font: 500 14px/1 var(--f); letter-spacing: 0; text-decoration: none; white-space: nowrap; overflow: hidden; color: #FBF8F0;
+.mail-foot, .top-foot { position: relative; z-index: 3; display: inline-flex; align-items: center; gap: 8px; height: 40px; max-width: calc(100% - 32px); padding: 0 16px; border-radius: 99px; font: 500 14px/1 var(--f); letter-spacing: 0; text-decoration: none; white-space: nowrap; overflow: hidden; color: #FBF8F0;
 border: 1px solid transparent; background: radial-gradient(120% 140% at 50% 120%, rgba(241, 196, 110, .22), rgba(241, 196, 110, 0) 60%) padding-box, linear-gradient(180deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .04)) padding-box, linear-gradient(#191815, #191815) padding-box, linear-gradient(135deg, rgba(255, 255, 255, .7), rgba(255, 255, 255, .1) 40%, rgba(255, 255, 255, .06) 60%, rgba(241, 208, 138, .55)) border-box;
 box-shadow: inset 0 12px 16px -12px rgba(255, 255, 255, .35), 0 1px 0 rgba(0, 0, 0, .6), 4px 18px 34px -12px rgba(0, 0, 0, .9), 0 0 46px -8px rgba(255, 226, 170, .25); transform: translateY(-3px); transition: transform .16s var(--ease), box-shadow .2s, background .2s, color .2s; }
-.mail-foot svg, .log-foot svg, .top-foot svg { flex: none; width: 15px; height: 15px; }
-.mail-foot:active, .log-foot:active, .top-foot:active { transform: translateY(-1px); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .3), 1px 4px 10px -4px rgba(0, 0, 0, .7); }
-.mail-foot:focus-visible, .log-foot:focus-visible, .top-foot:focus-visible { outline-offset: 5px; border-radius: 99px; }
+.mail-foot svg, .top-foot svg { flex: none; width: 15px; height: 15px; }
+.mail-foot:active, .top-foot:active { transform: translateY(-1px); box-shadow: inset 0 2px 6px rgba(0, 0, 0, .3), 1px 4px 10px -4px rgba(0, 0, 0, .7); }
+.mail-foot:focus-visible, .top-foot:focus-visible { outline-offset: 5px; border-radius: 99px; }
 .mail-foot.shown { font-size: 14px; padding: 0 16px; }
 @media (max-width: 420px) { .mail-foot.shown { gap: 6px; font-size: 13px; padding: 0 12px; } }
 .mail-foot.shown .mf-t { animation: mf-in .42s ease-out both; }
 @keyframes mf-in { from { opacity: 0; transform: translateY(6px); } }
-@media (hover: hover) { .mail-foot:hover, .log-foot:hover, .top-foot:hover { color: var(--bk); background: linear-gradient(180deg, var(--gold-l), var(--gold)) padding-box, linear-gradient(135deg, #FFF3D0, var(--gold-d)) border-box; box-shadow: inset 0 12px 16px -12px rgba(255, 255, 255, .6), 0 1px 0 rgba(0, 0, 0, .6), 4px 18px 34px -12px rgba(0, 0, 0, .9), 0 0 50px -4px rgba(241, 196, 110, .5); } }
+@media (hover: hover) { .mail-foot:hover, .top-foot:hover { color: var(--bk); background: linear-gradient(180deg, var(--gold-l), var(--gold)) padding-box, linear-gradient(135deg, #FFF3D0, var(--gold-d)) border-box; box-shadow: inset 0 12px 16px -12px rgba(255, 255, 255, .6), 0 1px 0 rgba(0, 0, 0, .6), 4px 18px 34px -12px rgba(0, 0, 0, .9), 0 0 50px -4px rgba(241, 196, 110, .5); } }
 .scene { --wf: clamp(120px, 10vw, 150px); --sh: 236px; --up: 200px; position: relative; height: calc(var(--up) + 24px + var(--wf) * .74); margin-top: clamp(26px, 5vw, 60px); -webkit-user-select: none; user-select: none; }
 .scene::before, .scene::after { content: ""; position: absolute; left: 0; right: 0; height: 12px;
 background: linear-gradient(180deg, #E9D3AE 0, #E9D3AE 1px, #C9A26C 2px, #A87D47 55%, #7A5630 100%); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, .35), 0 1px 0 rgba(0, 0, 0, .6), 0 18px 24px -10px rgba(0, 0, 0, .7), 0 -1px 18px rgba(255, 220, 160, .06); }
@@ -475,7 +475,7 @@ box-shadow: 0 0 0 1px rgba(255, 255, 255, .1), 0 0 0 5px rgba(255, 255, 255, .03
 .courses-head { font-size: 16px; font-weight: 650; }
 .ri li, .ri li:hover { color: #EDEDEA; }
 @media (prefers-color-scheme: dark) { :root { --page: #0B0B0C; } .card { --bg: #F4F4F2; } }
-.lang-btn, .mail-foot, .log-foot, .top-foot, .links a { overflow: hidden; isolation: isolate; }
+.lang-btn, .mail-foot, .top-foot, .links a { overflow: hidden; isolation: isolate; }
 .lang-btn { position: relative; }
 .rpl { position: absolute; z-index: -1; border-radius: 50%; pointer-events: none; background: radial-gradient(closest-side, rgba(217, 180, 110, .45), rgba(217, 180, 110, 0)); transform: scale(0); animation: rpl .7s cubic-bezier(.2, .8, .2, 1) forwards; }
 @keyframes rpl { 60% { opacity: 1; } to { transform: scale(1); opacity: 0; } }
@@ -604,11 +604,11 @@ box-shadow: inset 0 .5px 0 rgba(29, 27, 24, .12); }
 .ft-wm i { color: var(--gold); }
 .scene { height: auto; margin-top: clamp(30px, 4vw, 56px); padding-bottom: clamp(56px, 7vw, 104px); text-align: center; }
 .scene::before, .scene::after { display: none; }
-.ft-wm { position: relative; left: auto; right: auto; bottom: auto; display: inline-block; padding: 0 .06em .1em; pointer-events: auto; cursor: default; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
-.mail-foot, .log-foot, .top-foot { color: var(--ink); border: 0; background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .22), 0 10px 24px -16px rgba(70, 52, 24, .35); transform: none; }
-.mail-foot:not(.shown), .log-foot { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
-.mail-foot:active, .log-foot:active, .top-foot:active { transform: scale(.97); box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .3); }
-@media (hover: hover) { .mail-foot:hover, .log-foot:hover, .top-foot:hover { color: #fff; background: var(--ink); box-shadow: inset 0 0 0 .5px var(--ink), 0 14px 28px -16px rgba(29, 27, 24, .5); } }
+.ft-wm { position: relative; left: auto; right: auto; bottom: auto; display: inline-block; padding: 0 .06em .1em; pointer-events: auto; cursor: default; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.mail-foot, .top-foot { color: var(--ink); border: 0; background: rgba(255, 255, 255, .7); box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .22), 0 10px 24px -16px rgba(70, 52, 24, .35); transform: none; }
+.mail-foot:not(.shown) { font-size: 12px; letter-spacing: .14em; text-transform: uppercase; }
+.mail-foot:active, .top-foot:active { transform: scale(.97); box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .3); }
+@media (hover: hover) { .mail-foot:hover, .top-foot:hover { color: #fff; background: var(--ink); box-shadow: inset 0 0 0 .5px var(--ink), 0 14px 28px -16px rgba(29, 27, 24, .5); } }
 @media (max-width: 720px) { [lang=en] .links a { font-size: 11.5px; letter-spacing: .08em; } }
 @media (max-width: 560px) {
 .hero { --pw: max(calc(var(--nf) * 1.74), min(38vw, 300px)); padding-bottom: calc(30px + clamp(48px, 13vw, 80px)); }
@@ -662,8 +662,8 @@ mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox=
 .inst-logo:active { transform: none; }
 @media (hover: hover) { .inst-logo:hover { transform: none; box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .4); } }
 .foot { background: none; box-shadow: inset 0 1px 0 rgba(29, 27, 24, .14); margin-top: 0; }
-.mail-foot, .log-foot, .top-foot { background: transparent; box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .28); }
-@media (hover: hover) { .mail-foot:hover, .log-foot:hover, .top-foot:hover { box-shadow: inset 0 0 0 .5px var(--ink); } }
+.mail-foot, .top-foot { background: transparent; box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .28); }
+@media (hover: hover) { .mail-foot:hover, .top-foot:hover { box-shadow: inset 0 0 0 .5px var(--ink); } }
 }
 @supports (animation-timeline: view()) {
 @media screen and (prefers-reduced-motion: no-preference) {
@@ -1155,7 +1155,7 @@ ol, ul { margin: 0 !important; padding: 0 !important; list-style: none; }
 <span class="anchor" id="talks"></span><section class="card c-talks" data-id="talks" aria-labelledby="talks-h"><div class="c-h"><span class="ix" aria-hidden="true"></span><div class="c-t"><span class="h-en" aria-hidden="true">Talks</span><h2 class="h" id="talks-h">발표·<wbr>토론</h2></div></div><div class="c-b"><ol class="rows"><li class="bd"><span class="wh"><span class="when">2026. 12. 14.</span><span class="sub-line bm" aria-hidden="true"><span class="badge">발표</span></span></span><div><p class="ttl sm">위험책임의 법리와「우주손해배상법」</p><p class="sub-line"><span class="u">국회 법제실 전문가 간담회</span> <span class="badge aside">발표</span></p></div></li><li class="bd"><span class="wh"><span class="when">2026. 11. 20.</span><span class="sub-line bm" aria-hidden="true"><span class="badge">발표</span></span></span><div><p class="ttl sm">민간투자법상 감독명령 관련 판례에 대한 고찰</p><p class="sub-line"><span class="u">한국공공계약법학회</span> <span class="u">제11회 세미나</span> <span class="badge aside">발표</span></p></div></li><li class="bd"><span class="wh"><span class="when">2025. 8. 28.</span><span class="sub-line bm" aria-hidden="true"><span class="badge">발표</span></span></span><div><p class="ttl sm">우주법제의 헌법적 쟁점</p><p class="sub-line"><span class="u">제7회 한국헌법학자대회</span> <span class="badge aside">발표</span></p></div></li><li class="bd"><span class="wh"><span class="when">2025. 4. 19.</span><span class="sub-line bm" aria-hidden="true"><span class="badge">발표</span></span></span><div><p class="ttl sm">위헌법률심판의 적법요건 판단에 관한 일고찰</p><p class="sub-line"><span class="u">한국헌법판례연구학회</span> <span class="u">제149회 월례발표회</span> <span class="badge aside">발표</span></p></div></li><li class="bd"><span class="wh"><span class="when">2024. 8. 30.</span><span class="sub-line bm" aria-hidden="true"><span class="badge">발표</span></span></span><div><p class="ttl sm">선거범죄로 인한 당선무효의 존립방안</p><p class="sub-line"><span class="u">제6회 한국헌법학자대회</span> <span class="badge aside">발표</span></p></div></li><li class="bd"><span class="wh"><span class="when">2023. 6. 16.</span><span class="sub-line bm" aria-hidden="true"><span class="badge">토론</span></span></span><div><p class="ttl sm">중대재해처벌법의 적용에서 항공분야의 특수성과 관련 법적 쟁점</p><p class="sub-line"><span class="u">한국항공우주정책·법학회</span> <span class="u">제70회 학술대회</span> <span class="badge aside">토론</span></p></div></li></ol></div></section>
 <span class="anchor" id="awards"></span><section class="card c-awards" data-id="awards" aria-labelledby="awards-h"><div class="c-h"><span class="ix" aria-hidden="true"></span><div class="c-t"><span class="h-en" aria-hidden="true">Awards</span><h2 class="h" id="awards-h">수상</h2></div></div><div class="c-b"><ol class="rows"><li><span class="when">2024. 5. 16.</span><div class="aw"><p class="ttl sm">최우수 논문상</p><p class="sub-line">이화여자대학교 법학전문대학원</p></div></li></ol></div></section>
 </main>
-<footer class="foot"><div class="foot-acts"><a class="log-foot" href="/log/" aria-label="로그"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11.5"/><path d="M9 8.5h6"/></svg><span>Log</span></a><a class="mail-foot" data-mail="yhahn0128@sogang.ac.kr" href="mailto:yhahn0128@sogang.ac.kr" aria-label="Contact · 이메일 보내기: yhahn0128@sogang.ac.kr"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg><span class="mf-t">Contact</span></a><button class="top-foot" type="button" aria-label="맨 위로"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5.5 11.5 6.5-6.5 6.5 6.5"/></svg></button></div><div class="scene"><div class="ft-wm" aria-hidden="true">0128<i>.</i></div></div></footer>
+<footer class="foot"><div class="foot-acts"><a class="mail-foot" data-mail="yhahn0128@sogang.ac.kr" href="mailto:yhahn0128@sogang.ac.kr" aria-label="Contact · 이메일 보내기: yhahn0128@sogang.ac.kr"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg><span class="mf-t">Contact</span></a><button class="top-foot" type="button" aria-label="맨 위로"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5.5 11.5 6.5-6.5 6.5 6.5"/></svg></button></div><div class="scene"><div class="ft-wm" aria-hidden="true"><span data-door="log">0</span><span>12</span><span data-door="find">8</span><i data-door="ai">.</i></div></div></footer>
 </div>
 <div class="view" id="view-en" lang="en" data-title="0128" hidden>
 <a class="skip" href="#en-main">Skip to content</a>
@@ -1187,7 +1187,7 @@ ol, ul { margin: 0 !important; padding: 0 !important; list-style: none; }
 <span class="anchor" id="en-talks"></span><section class="card c-talks" data-id="en-talks" aria-labelledby="en-talks-h"><div class="c-h"><span class="ix" aria-hidden="true"></span><div class="c-t"><h2 class="h" id="en-talks-h">Talks</h2></div></div><div class="c-b"><ol class="rows"><li class="bd"><span class="wh"><span class="when">Dec 14, 2026</span><span class="sub-line bm" aria-hidden="true"><span class="badge">Speaker</span></span></span><div><p class="ttl sm"><span class="nh">Risk–Liability</span> Theory and the Space Liability Act</p><p class="sub-line"><span class="u">National Assembly (Legislative Counsel Office)</span> <span class="badge aside">Speaker</span></p></div></li><li class="bd"><span class="wh"><span class="when">Nov 20, 2026</span><span class="sub-line bm" aria-hidden="true"><span class="badge">Speaker</span></span></span><div><p class="ttl sm">Case Law on Supervisory Orders under the PPP Act</p><p class="sub-line"><span class="u">Korean Society of Public Contract Law</span> <span class="badge aside">Speaker</span></p></div></li><li class="bd"><span class="wh"><span class="when">Aug 28, 2025</span><span class="sub-line bm" aria-hidden="true"><span class="badge">Speaker</span></span></span><div><p class="ttl sm">Constitutional Issues in Space Legislation of Korea</p><p class="sub-line"><span class="u">Korean Constitutional Law Association</span> <span class="badge aside">Speaker</span></p></div></li><li class="bd"><span class="wh"><span class="when">Apr 19, 2025</span><span class="sub-line bm" aria-hidden="true"><span class="badge">Speaker</span></span></span><div><p class="ttl sm">Rethinking Admissibility in Constitutional Review</p><p class="sub-line"><span class="u">Korean Society of Constitutional Case Law</span> <span class="badge aside">Speaker</span></p></div></li><li class="bd"><span class="wh"><span class="when">Aug 30, 2024</span><span class="sub-line bm" aria-hidden="true"><span class="badge">Speaker</span></span></span><div><p class="ttl sm">Invalidating Elected Seats for Electoral Crimes</p><p class="sub-line"><span class="u">Korean Constitutional Law Association</span> <span class="badge aside">Speaker</span></p></div></li><li class="bd"><span class="wh"><span class="when">Jun 16, 2023</span><span class="sub-line bm" aria-hidden="true"><span class="badge">Discussant</span></span></span><div><p class="ttl sm">Aviation Under the Serious Accidents Punishment Act</p><p class="sub-line"><span class="u">Korean Society of Air &amp; Space Law and Policy</span> <span class="badge aside">Discussant</span></p></div></li></ol></div></section>
 <span class="anchor" id="en-awards"></span><section class="card c-awards" data-id="en-awards" aria-labelledby="en-awards-h"><div class="c-h"><span class="ix" aria-hidden="true"></span><div class="c-t"><h2 class="h" id="en-awards-h">Awards</h2></div></div><div class="c-b"><ol class="rows"><li><span class="when">May 16, 2024</span><div class="aw"><p class="ttl sm">Best Paper Award</p><p class="sub-line">Ewha Womans University School of Law</p></div></li></ol></div></section>
 </main>
-<footer class="foot"><div class="foot-acts"><a class="log-foot" href="/log/" aria-label="Log"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h11.5a2 2 0 0 1 2 2V20H7a2 2 0 0 1-2-2z"/><path d="M5 18a2 2 0 0 1 2-2h11.5"/><path d="M9 8.5h6"/></svg><span>Log</span></a><a class="mail-foot" data-mail="yhahn0128@sogang.ac.kr" href="mailto:yhahn0128@sogang.ac.kr" aria-label="Contact · Send an email: yhahn0128@sogang.ac.kr"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg><span class="mf-t">Contact</span></a><button class="top-foot" type="button" aria-label="Back to top"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5.5 11.5 6.5-6.5 6.5 6.5"/></svg></button></div><div class="scene"><div class="ft-wm" aria-hidden="true">0128<i>.</i></div></div></footer>
+<footer class="foot"><div class="foot-acts"><a class="mail-foot" data-mail="yhahn0128@sogang.ac.kr" href="mailto:yhahn0128@sogang.ac.kr" aria-label="Contact · Send an email: yhahn0128@sogang.ac.kr"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></svg><span class="mf-t">Contact</span></a><button class="top-foot" type="button" aria-label="Back to top"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5.5 11.5 6.5-6.5 6.5 6.5"/></svg></button></div><div class="scene"><div class="ft-wm" aria-hidden="true"><span data-door="log">0</span><span>12</span><span data-door="find">8</span><i data-door="ai">.</i></div></div></footer>
 </div>
 <script>
 (function () {
@@ -1625,7 +1625,7 @@ name.addEventListener('pointerleave', function () { if (chs) chs.forEach(functio
 });
 })();
 if (!calm()) document.addEventListener('pointerdown', function (e) {
-var b = e.target.closest && e.target.closest('.lang-btn, .mail-foot, .log-foot, .top-foot, .links a'); if (!b) return;
+var b = e.target.closest && e.target.closest('.lang-btn, .mail-foot, .top-foot, .links a'); if (!b) return;
 var r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2, s = document.createElement('span');
 s.className = 'rpl'; s.setAttribute('aria-hidden', 'true');
 s.style.width = s.style.height = d + 'px'; s.style.left = (e.clientX - r.left - d / 2) + 'px'; s.style.top = (e.clientY - r.top - d / 2) + 'px';
@@ -1652,7 +1652,9 @@ layout(true); resync();
 'use strict';
 var DOORS = {
 songgong: { path: '/psat/' },
-log: { path: '/log/', mark: 'log:tools' }
+log: { path: '/log/', mark: 'log:tools' },
+find: { path: '/1502/#find' },
+ai: { path: '/ai/' }
 };
 var ORIGIN = 'https://0128.kr';
 var onSite = /(^|\.)0128\.kr$|github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
@@ -1673,15 +1675,20 @@ times = times.filter(function (t) { return now - t < 1200; }); times.push(now);
 if (times.length >= 3) { times = []; openApp(n); }
 });
 }
-function footDoor(e) {
-var t = e.target;
-return t && t.closest && t.closest('.ft-wm') ? 'log' : null;
+function footDoor(e, el) {
+var m = el.querySelector('.ft-wm'), b = m.getBoundingClientRect(), x = e.clientX, name = null;
+if (e.clientY < b.top || e.clientY > b.bottom) return null;
+Array.prototype.forEach.call(m.children, function (c) {
+var r = c.getBoundingClientRect();
+if (x >= r.left && x < Math.max(r.right, r.left + 48)) name = c.getAttribute('data-door');
+});
+return name;
 }
 function wire() {
 Array.prototype.forEach.call(document.querySelectorAll('.profile-logo'), function (el) { door(el, 'songgong'); });
 Array.prototype.forEach.call(document.querySelectorAll('.view .scene'), function (el) { door(el, footDoor); });
 var h = location.hash.slice(1);
-if (Object.prototype.hasOwnProperty.call(DOORS, h) && !DOORS[h].mark) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {   } openApp(h); }
+if (h === 'songgong') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {   } openApp(h); }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 })();

@@ -1,11 +1,14 @@
-/* Three taps on the 0128. mark in the menu retain the existing shortcut. (12.19, the owner) three presses on the large
-   0128. at the foot open the Log's own tools; 책장 has no door on this page (its address opens it). */
+/* Three taps on the 0128. mark in the menu retain the existing shortcut. (12.24, the owner) the large 0128. at the foot
+   holds four doors, three presses each: 0 the Log's own tools, 12 the page of all 연구실 (closed until that page
+   is there), 8 the search, the dot 더에이아이. */
 (function () {
   'use strict';
   // Every app owns its own access checks. Never put a PIN verifier on the landing page.
   var DOORS = {
     songgong: { path: '/psat/' },
-    log: { path: '/log/', mark: 'log:tools' }
+    log: { path: '/log/', mark: 'log:tools' },
+    find: { path: '/1502/#find' },
+    ai: { path: '/ai/' }
   };
   var ORIGIN = 'https://0128.kr';
   var onSite = /(^|\.)0128\.kr$|github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
@@ -28,17 +31,22 @@
       if (times.length >= 3) { times = []; openApp(n); }
     });
   }
-  // the foot: only the mark itself answers
-  function footDoor(e) {
-    var t = e.target;
-    return t && t.closest && t.closest('.ft-wm') ? 'log' : null;
+  // the foot: the glyph under the press (the dot is small: its door reaches 48px to the right)
+  function footDoor(e, el) {
+    var m = el.querySelector('.ft-wm'), b = m.getBoundingClientRect(), x = e.clientX, name = null;
+    if (e.clientY < b.top || e.clientY > b.bottom) return null;
+    Array.prototype.forEach.call(m.children, function (c) {
+      var r = c.getBoundingClientRect();
+      if (x >= r.left && x < Math.max(r.right, r.left + 48)) name = c.getAttribute('data-door');
+    });
+    return name;
   }
   function wire() {
     Array.prototype.forEach.call(document.querySelectorAll('.profile-logo'), function (el) { door(el, 'songgong'); });
     Array.prototype.forEach.call(document.querySelectorAll('.view .scene'), function (el) { door(el, footDoor); });
     var h = location.hash.slice(1);
     // an older bookmark or home-screen icon that points at the app on this page (#songgong) still leads into the app
-    if (Object.prototype.hasOwnProperty.call(DOORS, h) && !DOORS[h].mark) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ } openApp(h); }
+    if (h === 'songgong') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ } openApp(h); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 })();

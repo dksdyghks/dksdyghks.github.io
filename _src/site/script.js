@@ -512,7 +512,7 @@
   })();
   // (12.19) the ripple: one short-lived circle under the press on a round button
   if (!calm()) document.addEventListener('pointerdown', function (e) {
-    var b = e.target.closest && e.target.closest('.lang-btn, .mail-foot, .log-foot, .top-foot, .links a'); if (!b) return;
+    var b = e.target.closest && e.target.closest('.lang-btn, .mail-foot, .top-foot, .links a'); if (!b) return;
     var r = b.getBoundingClientRect(), d = Math.max(r.width, r.height) * 2.2, s = document.createElement('span');
     s.className = 'rpl'; s.setAttribute('aria-hidden', 'true');
     s.style.width = s.style.height = d + 'px'; s.style.left = (e.clientX - r.left - d / 2) + 'px'; s.style.top = (e.clientY - r.top - d / 2) + 'px';
