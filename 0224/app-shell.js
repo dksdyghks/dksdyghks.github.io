@@ -1,5 +1,5 @@
 // 책장 (app.js's part): the app's frame (renderShell) — the rail, the bars, the menus
-import { shared, bulk, $, esc, noNet, unreached, offline, S, I, APP_NAME, VIEWS, isSrc, srcLast, liveFiles, folderById, childFolders } from './app.js';
+import { shared, bulk, $, esc, noNet, unreached, offline, S, I, APP_NAME, VIEWS, isSrc, srcLast, srcSwitch, liveFiles, folderById, childFolders } from './app.js';
 import { inSubtree } from './app-prefs.js';
 import { folderDrag, eatClick } from './app-folders.js';
 import { shelfMenu, paperDrag } from './app-desk.js';
@@ -12,6 +12,7 @@ import { takeDrops, uploadBox, upload } from './app-upload.js';
 import { saveFile } from './app-share.js';
 import { settings } from './app-settings.js';
 import { stepsHtml, onStep } from './app-steps.js';
+import { onSwitch } from './app-bills.js';
 import { scrollBackTo, secScroll, secKey, nav, noteScroll, backCloses, toast, confirmBox, size } from './app-ui.js';
 function renderShell() {
   document.body.innerHTML = `
@@ -35,6 +36,7 @@ function renderShell() {
       <header class="bar">
         <button class="ib menu-btn" aria-label="폴더 · 휴지통 · 설정">${I.menu}</button>
         <nav class="crumbs" aria-label="지금 보는 곳"></nav>
+        ${srcSwitch()}
         ${stepsHtml()}
         <button class="tabs-btn" hidden></button>
       </header>
@@ -59,6 +61,7 @@ function renderShell() {
   $('.views').onclick = $('.tabbar').onclick = (e) => { if (e.target.closest('[data-evidence]')) { closeRail(); showEvidence(); return; } const b = e.target.closest('[data-view]'); if (!b) return; if (b.dataset.view === 'find' && isSrc(S.view.kind) && !S.q) { closeRail(); $('.content').scrollTop = 0; } else goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };   // (자료 검색 again: up to its box and its switch)
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
+  $('.src-sw').onclick = onSwitch;
   $('.pagers').onclick = onStep;
   $('.tabs-btn').onclick = (e) => tabsPanel(e.currentTarget);
   $('.trash-btn').onclick = () => goView('trash');

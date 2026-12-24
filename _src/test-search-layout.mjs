@@ -10,15 +10,34 @@ const node = (cls = '') => {
 };
 for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const at = new URL(dir + '/', import.meta.url), read = (f) => readFileSync(new URL(f, at), 'utf8');
-  test(dir + ' one frame for the four kinds: the box first, then the switch, the question and its answer', async () => {
-    const {frameHtml} = await loadShelf(at, 'app-law-screens.js', {I: {back: '<', close: 'x', search: 'o'}, srcSwitch: (m) => `<div class="src-sw">${m}</div>`}, {expose: ['frameHtml']});
+  test(dir + ' one frame for the four kinds: the box first, then the question and its answer', async () => {
+    const {frameHtml} = await loadShelf(at, 'app-law-screens.js', {I: {back: '<', close: 'x', search: 'o'}}, {expose: ['frameHtml']});
     const law = frameHtml('law', '힌트', '이름', '<div class="law-sugg"></div>'), pp = frameHtml('papers', '힌트', '이름', '', 'pp');
     for (const h of [law, pp]) {
-      const order = ['law-hero', 'law-find', 'law-cols', 'law-side', 'src-sw', 'law-q', 'law-told', 'law-body'].map((c) => h.search(new RegExp(`class="${c}[ "]`)));
+      const order = ['law-hero', 'law-find', 'law-cols', 'law-side', 'law-q', 'law-told', 'law-body'].map((c) => h.search(new RegExp(`class="${c}[ "]`)));
       assert.ok(order.every((x, i) => x > (i ? order[i - 1] : -1)), order.join());
-      assert.equal(h.match(/<h1/g).length, 1); assert.match(h, /class="law-hero" aria-hidden="true"/);
+      assert.equal(h.match(/<h1/g).length, 1); assert.doesNotMatch(h, /src-sw/); assert.match(h, /class="law-hero" aria-hidden="true"/);
     }
     assert.match(law, /aria-controls="law-sugg"/); assert.doesNotMatch(pp, /law-sugg/); assert.match(pp, /class="law-top pp-top"[^]*class="law-body pp-body"/);
+  });
+  /* On an iPhone what is written in the scrolling answers and only placed over the bar is cut off as soon as they are long
+     enough to scroll (12.24: 전체 showed 논문 · 판례 · 법령, the long list of 논문 lost them). So there is one switch, in the bar itself. */
+  test(dir + ' the four kinds are one switch in the bar, not in the answers that scroll', () => {
+    const shell = read('app-shell.js'), bar = shell.slice(shell.indexOf('<header class="bar">'), shell.indexOf('</header>')), css = read('app.css');
+    assert.equal(bar.split('${srcSwitch()}').length, 2);
+    for (const f of readdirSync(at).filter((x) => /^app.*\.js$/.test(x) && x !== 'app-shell.js' && x !== 'app.js')) assert.doesNotMatch(read(f), /srcSwitch|class="src-sw/, f);
+    assert.match(css, /\n  \.src-sw \{ display: none; \}\n  \.src-mode > \.bar > \.src-sw \{[^}]*display: flex/);
+  });
+  test(dir + ' the kind asked for is marked, and pressing another takes the words of the box on screen with it', async () => {
+    const b = (k) => { const n = node(), at2 = {}; return Object.assign(n, {dataset: {src: k}, at2, setAttribute: (x, v) => { at2[x] = v; }, removeAttribute: (x) => { delete at2[x]; }}); };
+    const all = ['all', 'papers', 'cases', 'law'].map(b), S = {view: {kind: 'all'}}, document = {querySelectorAll: () => all};
+    const {paintSwitch} = await loadShelf(at, 'app-law-screens.js', {S, document}, {expose: ['paintSwitch']});
+    paintSwitch(); S.view.kind = 'papers'; paintSwitch();
+    assert.deepEqual(all.map((x) => [x.on.has('on'), x.at2['aria-current']]), [[false, undefined], [true, 'true'], [false, undefined], [false, undefined]]);
+    const gone = [], inp = {value: '집회의 자유', blur: () => gone.push('blur')}, press = (k) => onSwitch({target: {closest: () => (k ? {dataset: {src: k}} : null)}});
+    const {onSwitch} = await loadShelf(at, 'app-bills.js', {S, $: (s) => (s === '.content > .law-top:not([hidden]) .law-find input' ? inp : null)}, {expose: ['onSwitch'], replace: {srcGo: (...a) => gone.push(a)}});
+    press(null); press('papers'); assert.deepEqual(gone, []);
+    press('all'); assert.deepEqual(gone, ['blur', ['all', '집회의 자유', true]]);
   });
   test(dir + ' the question is set beside its answer once, dimmed on its way out, and gone on a first screen', async () => {
     const h = node(), told = node(), top = node('law-top'), cols = Object.assign(node('law-cols'), {previousElementSibling: top, querySelectorAll: () => [h, told]});

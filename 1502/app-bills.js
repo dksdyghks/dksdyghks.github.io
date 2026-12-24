@@ -437,24 +437,21 @@ function sheetLinks(box, again, self, back, decision) {
 // question (S.lold, and in the history with it), so its card says the text shown is today's — any other question drops it
 // 전체 | 논문 | 판례 | 법령 over a search box: the other screen, asked what the box holds now (typed and not yet asked too);
 // an empty box opens its first page, as does a paper's address asked of 판례 or 법령. A new place in the history, so ‹ comes back here
-function srcGo(kind, v, btn = null) {
+function srcGo(kind, v, bySwitch = false) {
   const q = (kind === 'cases' || kind === 'law') && paperLinkText(v) ? '' : String(v || '').replace(/\s+/g, ' ').trim();
-  // the button tapped is the one marked at once (the screen asked for can take a few seconds to come, the last one dimmed
-  // under it meanwhile); a switch worked from the keyboard keeps the focus, on the new screen's switch once it is shown
-  const sw = btn && btn.closest('.src-sw'), kept = !!sw && sw.contains(document.activeElement);
-  if (sw) for (const x of sw.querySelectorAll('[data-src]')) { const on = x === btn; x.classList.toggle('on', on); if (on) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); }
-  if (kept) setTimeout(() => swFocus(kind, Date.now()), 0);   // (after the screen is asked for: the last one's switch is dimmed by then)
   clearTimeout(S.pqT);
   // (a question asked by a pause in the typing is a passing place, which the next one takes over: made a place of its own
   // here, so ‹ comes back to the answer that was on screen, not to the screen before it)
   const st = history.state; if (st && st.nav && st.typed && !st.sheet) history.replaceState({ ...st, typed: false }, '');
-  if (kind === 'papers') { noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; S.select = null; if (!btn || q !== S.pq) { S.pjv = ''; S.pj = ''; } S.pq = q; $('.find input').value = ''; render(); $('.content').scrollTop = 0; nav(); return; }   // (the same words by the switch: the journal chosen there still is)
+  if (kind === 'papers') { noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; S.select = null; if (!bySwitch || q !== S.pq) { S.pjv = ''; S.pj = ''; } S.pq = q; $('.find input').value = ''; render(); $('.content').scrollTop = 0; nav(); return; }   // (the same words by the switch: the journal chosen there still is)
   lawGo(q, kind);
 }
-function swFocus(kind, t0) {
-  const b = [...document.querySelectorAll(`.law-side .src-sw [data-src="${kind}"]`)].find((x) => x.isConnected && !x.closest('.is-stale, [hidden]') && x.offsetParent);
-  if (b) { if (document.activeElement === document.body || !document.activeElement || document.activeElement.closest('.src-sw')) b.focus({ preventScroll: true }); return; }
-  if (Date.now() - t0 < 6000 && S.view.kind === kind) setTimeout(() => swFocus(kind, t0), 120);
+// one of the four pressed: against the screen asked for, not the one still shown dimmed while another comes (its own kind takes it back)
+function onSwitch(e) {
+  const b = e.target.closest('[data-src]'), inp = $('.content > .law-top:not([hidden]) .law-find input');
+  if (!b || b.dataset.src === S.view.kind) return;
+  if (inp) inp.blur();
+  srcGo(b.dataset.src, inp ? inp.value : '', true);
 }
 function lawGo(q, kind = 'law', old = null) {   // to 법령 (or 판례, or 전체), asking q
   noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT);
@@ -532,4 +529,4 @@ function caseSheet(no, trail = [], hint = {}) {
     if (e.target.closest('.cs-back')) trailBack(trail)();
   });
 }
-export { billRows, billLine, billSheet, courtCard, lawLinkCard, citedPassage, appendShelfCites, courtSheet, courtPost, ruleSheet, srcGo, lawGo, oldOf, holdingSheet, caseSheet };
+export { billRows, billLine, billSheet, courtCard, lawLinkCard, citedPassage, appendShelfCites, courtSheet, courtPost, ruleSheet, srcGo, onSwitch, lawGo, oldOf, holdingSheet, caseSheet };

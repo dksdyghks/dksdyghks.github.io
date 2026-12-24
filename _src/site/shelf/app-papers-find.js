@@ -144,8 +144,6 @@ function paperFrame(c) {
   inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; ask('typing'); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
   if (matchMedia('(hover: hover) and (pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
   $('.lf-x', c).onclick = () => { asAsked(); inp.value = ''; if (S.view.kind === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; } ask(); if (finePointer()) inp.focus({ preventScroll: true }); };   // (started over: the first screen)
-  // (against the screen asked for, not this frame's own: on the dimmed frame left while another comes, its own kind takes it back)
-  $('.src-sw', c).onclick = (e) => { const b = e.target.closest('[data-src]'); if (b && b.dataset.src !== S.view.kind) { clearTimeout(S.pqT); inp.blur(); srcGo(b.dataset.src, inp.value, b); } };
   paintBack();
 }
 let ppSeq = 0;   // each drawing of 논문 찾기 (an older one still waiting for its answer gives way to the newer)

@@ -236,7 +236,8 @@ const SRC = [['all', '전체'], ['papers', '논문'], ['cases', '판례'], ['law
 const isSrc = (k) => SRC.some(([x]) => x === k);
 let srcLast = (() => { try { const k = localStorage.getItem('shelf.srcTab'); return isSrc(k) ? k : 'all'; } catch (e) { return 'all'; } })();
 const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.srcTab', k); } catch (e) { /* this visit only */ } };
-const srcSwitch = (mode) => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}"${k === mode ? ' class="on" aria-current="true"' : ''}>${t}</button>`).join('')}</div>`;
+// (one, in the bar above every answer: set inside the answers' scroller and placed over the bar from there, an iPhone cut it off as soon as they were long enough to scroll)
+const srcSwitch = () => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}">${t}</button>`).join('')}</div>`;
 
 // Signing out wipes what this device keeps. What has not reached the server yet is sent first (marks, reading places, shelf
 // changes, and the 연구 메모 when their sync is on); whatever still could not go (no connection, a server not answering) is

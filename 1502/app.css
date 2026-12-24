@@ -3465,12 +3465,13 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .src-mode > .bar > .crumbs { visibility: hidden; }
   .main.src-mode > .content { padding-left: var(--side); padding-right: var(--side); }
 
-  /* the four kinds, where the bar says the place elsewhere (.main is what they are set in: the answer scrolls under them) */
-  .src-sw { position: absolute; z-index: 2; top: var(--safe-t); left: calc(var(--side) - 10px); display: flex; height: var(--bar-h); }
+  /* the four kinds, in the bar where it says the place elsewhere */
+  .src-sw { display: none; }
+  .src-mode > .bar > .src-sw { position: absolute; z-index: 2; top: var(--safe-t); left: calc(var(--side) - 10px); display: flex; height: var(--bar-h); }
   .src-sw button { position: relative; height: 100%; padding: 0 10px; font-size: calc(15px * var(--fs, 1)); font-weight: 500; color: var(--n-mute); white-space: nowrap; -webkit-tap-highlight-color: transparent; }
   .src-sw button.on { color: var(--n-ink); font-weight: 600; }
   .src-sw button.on::after { content: ""; position: absolute; left: 50%; bottom: 7px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--dot); }
-  @media (max-width: 699px) { .src-sw { left: 46px; } }
+  @media (max-width: 699px) { .src-mode > .bar > .src-sw { left: 46px; } }
   /* 이전 페이지 · 다음 페이지 · 새로고침: at the bar's end, and beside the box where the box stands in the bar's place */
   .pagers { display: none; }
   .src-mode > .bar > .pagers { display: flex; flex: none; margin: 0 -4px 0 auto; }
@@ -3679,9 +3680,9 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     .src-mode .law-top:not(.at-home[data-mode="all"]) .law-sugg { left: calc(var(--col) + var(--gut) + var(--steps) - 8px); }
     .law-cols { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0 var(--gut); max-width: 1200px; margin: 0 auto; }
     .law-body { padding-top: 72px; }
-    .law-side { position: sticky; top: var(--band); align-self: start; max-height: calc(100vh - var(--safe-t) - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+    .law-side { position: sticky; top: calc(var(--band) + 76px); align-self: start; max-height: calc(100vh - var(--safe-t) - 92px); margin-top: 76px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     .law-side::-webkit-scrollbar { display: none; }
-    .src-sw { position: relative; top: 0; left: 0; height: 52px; margin: 0 0 24px -10px; }
+    .src-mode > .bar > .src-sw { top: var(--band); left: calc(max(40px, (100% - 1200px) / 2) - 10px); height: 52px; }
     .src-sw button { font-size: calc(14.5px * var(--fs, 1)); }
     .law-told { display: block; margin-top: 14px; }
     .pp-n { font-size: calc(14.5px * var(--fs, 1)); } .law-told .pp-scope { display: block; margin-top: 2px; }
@@ -3691,7 +3692,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     .law-idx button, .pp-fc, .pp-fall { height: 32px; max-width: 100%; }
     /* 전체: the kinds and the box, and under them the papers in the wide column, the other two beside them */
     .law-cols[data-mode="all"] { display: block; }
-    .law-cols[data-mode="all"] > .law-side { z-index: 6; width: var(--col); height: 52px; overflow: visible; }
+    .law-cols[data-mode="all"] > .law-side { z-index: 6; width: var(--col); height: 52px; margin-top: 0; overflow: visible; }
     .law-cols:is([data-mode="all"], [data-mode="law"]) > .law-side > .law-q { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     .law-cols[data-mode="all"] > .law-body { padding-top: 20px; }
     .src-mode .law-top.pin[data-mode="all"]::before { left: 0; }
@@ -3708,7 +3709,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     .src-mode .of-res .kci-item > .pp-fav { width: 32px; margin-right: -9px; }
     .src-mode .of-res .pp-row > b, .src-mode .law-res.of-res .law-list > .lrow > b { font-size: calc(15px * var(--fs, 1)); }
     /* the first screens: what was asked lately, or one's own, on the left */
-    .law-cols.at-home > .law-side { grid-area: 1 / 1; z-index: 1; height: 52px; overflow: visible; }
+    .law-cols.at-home > .law-side { grid-area: 1 / 1; z-index: 1; height: 52px; margin-top: 0; overflow: visible; }
     .law-cols.at-home > .law-body { grid-area: 1 / 1 / 2 / 3; }
     .at-home :is(.law-home, .pp-home) { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); column-gap: var(--gut); align-items: start; max-width: none; margin: 0; }
     .at-home :is(.law-home, .pp-home) > * { grid-column: 2; min-width: 0; }
@@ -3726,7 +3727,6 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     .src-mode .law-top.at-home[data-mode="all"] .law-find { height: 60px; padding: 0 9px 0 26px; }
     .law-cols.at-home[data-mode="all"] { position: static; max-width: 640px; margin-top: 30px; }
     .law-cols.at-home[data-mode="all"] > .law-side { position: static; height: 0; width: auto; }
-    .law-cols.at-home[data-mode="all"] > .law-side > .src-sw { position: absolute; top: var(--band); left: calc(max(40px, (100% - 1200px) / 2) - 10px); margin: 0; }
     .law-cols.at-home[data-mode="all"] > .law-body { padding: 0; }
     .at-home[data-mode="all"] .law-home { display: block; }
     .at-home[data-mode="all"] .rc-sec .rc-list { flex-direction: row; gap: 8px; }
