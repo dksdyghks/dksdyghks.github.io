@@ -62,6 +62,24 @@ export function textDoc(title, blocks, style = {}) {
   }
   return { title: safeText(title || ''), paragraphs, notes, style: styleOf(style) };
 }
+/* 메모 as a text to write on from: groups = [{ name, items: [{ quote, words, note }] }], a blank line under the title and
+   between two memos. The passage in quotation marks with its source as the footnote, then one's own words, each line a paragraph;
+   without a passage the footnote stands after the words, and a source kept with neither is its own line */
+export function memoDoc(title, groups, style = {}) {
+  const blocks = [], gap = () => blocks.push({ parts: [] });
+  const memo = ({ quote, words, note }) => {
+    const lines = String(words || '').split(/\r\n?|\n/).filter((x) => x.trim()).map((x) => ({ parts: [x] }));
+    if (quote) lines.unshift({ parts: ['“' + quote.replace(/\r\n?/g, '\n') + '”'] });
+    if (!lines.length) return [{ parts: [note] }];
+    if (note) lines[quote ? 0 : lines.length - 1].parts.push({ note });
+    return lines;
+  };
+  for (const g of groups) {
+    if (g.name) { gap(); blocks.push({ kind: 'heading', parts: [g.name] }); }
+    g.items.forEach((x, i) => { if (i || !g.name) gap(); blocks.push(...memo(x)); });
+  }
+  return textDoc(title, blocks, style);
+}
 /* the text as plain lines, each paragraph one line, a note's place as [n] and the notes at the end: what 복사 puts on the
    clipboard for 한글, and the package's preview text (the same lines the earlier writer had) */
 export function plainText(doc) {

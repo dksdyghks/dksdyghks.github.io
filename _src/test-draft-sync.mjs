@@ -2,7 +2,7 @@
 // a change goes to the others, a deletion too, and what two devices wrote at once is kept on both, the second as a 충돌 사본.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
@@ -55,6 +55,26 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const n = a.sent.length + b.sent.length;
     await a.sync(); await b.sync();
     assert.equal(a.sent.length + b.sent.length, n, 'a settled round writes nothing');
+  });
+
+  test(dir + ' whether anything is written here: not with no draft or an empty one, yes with one on this device, one the server alone had after a round, words kept late or a record this app cannot read; no more once it is deleted', async (t) => {
+    const { device } = await setup(t), a = device(), b = device(), is = (d) => D.written(d.store, room);
+    await a.save(D.create()); assert.equal(await is(a), false);
+    await a.save(draft('', '한 줄')); assert.equal(await is(a), true);
+    assert.equal(await is(b), false); await a.sync(); await b.sync(); assert.equal(await is(b), true, 'brought by the round');
+    for (const d of await D.readAll(b.store, room)) await D.remove(b.store, room, d);
+    assert.equal(await is(b), false); await b.sync(); await a.sync(); assert.equal(await is(a), false, 'deleted everywhere');
+    b.kv.set(D.keyOf(room, 'later'), { v: 99, id: 'later' }); assert.equal(await is(b), true);
+    const kept = new Map(); globalThis.localStorage = { get length() { return kept.size; }, key: (i) => [...kept.keys()][i], getItem: (k) => kept.get(k), setItem: (k, v) => kept.set(k, v) };
+    try { D.stash(room, draft('', '마지막 말'), ['']); assert.equal(await is(a), true); } finally { delete globalThis.localStorage; }
+  });
+
+  test(dir + ' whether anything is written here is asked before the round with the server, not held up by it, and again after it', async () => {
+    const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8'), did = []; let answer;
+    const code = app.slice(app.indexOf('async function syncDraftsNow('), app.indexOf('async function draftsLeft(')).replace("import('./drafts.js')", 'load()');
+    const run = Function('did', 'load', `let draftsRun=null,draftsNone=0,draftsSaved=false; const ROOM='1502',store={},api={hasToken:()=>true},document={},navigator={},draftsRequest=0,notebookAllowed=()=>true,toast=()=>{},queueDrafts=()=>{},noteDrafts=()=>did.push('asked'); ${code};return syncDraftsNow`)(did, async () => ({ syncDrafts: () => { did.push('round'); return new Promise((ok) => { answer = ok; }); } }));
+    const done = run(); await new Promise(setImmediate); assert.deepEqual(did, ['asked', 'round']);
+    answer({ status: 'complete', copies: 0 }); await done; assert.deepEqual(did, ['asked', 'round', 'asked']);
   });
 
   test(dir + ' both sides changed: both are kept on both devices, the second as a 충돌 사본, once', async (t) => {

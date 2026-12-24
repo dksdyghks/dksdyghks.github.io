@@ -25,7 +25,6 @@ function renderShell() {
       <button class="btn primary up-btn" title="파일 올리기">${I.up}<span>파일 올리기</span></button>
       <nav class="views" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `
         <button data-view="${k}" title="${t}">${I[ico]}<span>${t}</span>${k === 'home' ? '<em class="nv-c" aria-hidden="true"></em>' : ''}</button>`).join('')}
-        <button type="button" data-writing title="원고">${I.polish}<span>원고</span></button>
       </nav>
       <div class="tree-h">폴더</div>
       <div class="tree"></div>
@@ -47,7 +46,7 @@ function renderShell() {
       <div class="offline" hidden></div>
       <section class="content"></section>
     </main>
-    <nav class="tabbar" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}<button type="button" data-writing>${I.polish}<span>원고</span></button></nav>
+    <nav class="tabbar" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `<button type="button" data-view="${k}">${I[ico]}<span>${t}</span></button>`).join('')}</nav>
     <div class="uploads" hidden></div>
     <div class="bulk" hidden></div>
     <div class="toast" hidden></div>
@@ -61,7 +60,7 @@ function renderShell() {
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF나 한글 파일이 없습니다'); closeRail(); };
   // a menu (책장 · 자료 검색 · 메모, or 휴지통): each comes back scrolled where it was left
   const goView = (kind) => { if(kind==='memos')shared.memoSnapshotDirty=true; noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
-  // (원고 is a pane beside what is shown, not a screen: app-draw.js draftStands)
+  // (원고, where there is one: a pane beside what is shown, not a screen — app-draw.js hasDrafts, draftStands)
   $('.views').onclick = $('.tabbar').onclick = (e) => { if (e.target.closest('[data-writing]')) { closeRail(); labnext('writing'); return; } const b = e.target.closest('[data-view]'); if (!b) return; draftAway(); const c = $('.content'), v = b.dataset.view, here = !S.q && !S.view.folder && (v === 'find' ? isSrc(S.view.kind) : S.view.kind === v); if (here && (c.scrollTop >= 4 || v === 'find')) { closeRail(); if (c.scrollTop < 4) $('.law-find input', c)?.focus(); else spotTo(c, 0); } else goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };   // (the menu one is in, again: up to its top, 이전 comes back down; 검색 at its top: into its box)
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; draftAway(); noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
   $('.tree').addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-folder]'); if (!b || !/mouse|key/.test(lastPointer)) return; e.preventDefault(); folderMenu(b.dataset.folder, menuAt(e, lastPointer === 'key')); });

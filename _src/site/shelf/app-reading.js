@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { shared, pdfkit, A, Reader, cases, laws, moleg, precq, pfind, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
-import { render, labnext } from './app-draw.js';
+import { render, hasDrafts, labnext } from './app-draw.js';
 // LOG1502-BEGIN
 import { pdfSource, showEvidence, sendResearchDraft } from './app-memos.js';
 // LOG1502-END
@@ -524,7 +524,7 @@ async function openFile(id, at = {}) {
     // drawn: shown in one frame, and what was on screen goes
     if (old) { try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy(); }
     S.reader = rd; S.readerId = id; shared.readerTabsSig = JSON.stringify(tabInfo());
-    labnext('reader', rd, { id, get title() { return citeStem(fileById(id) || f); } });   // LABNEXT-HOOK 4/4 (내 원고 창)
+    if (hasDrafts()) labnext('reader', rd, { id, get title() { return citeStem(fileById(id) || f); } });   // LABNEXT-HOOK 4/4 (내 원고 창)
     host.classList.remove('rh-next'); host.style.visibility = ''; host._shown = true; host._reader = null;
     rd.focusPages();   // (only now: the reader's own focus at start fell on a hidden host)
     drop();

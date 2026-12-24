@@ -27,7 +27,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       api: { logout: async () => { log.push('logout'); } },
       location: { reload: () => log.push('reload') },
       toast: (m) => toasts.push(m), hideToast: () => toasts.push('-'),
-      setTimeout: (fn) => fn(), ROOM: '1502',
+      setTimeout: (fn) => fn(), ROOM: '1502', hasDrafts: () => !!drafts,
     };
     // the 연구 메모 sync (syncNotebook's outcome: 'complete' → 동기화 완료, 'retry' → another round, else not sent)
     const prelude = `const queueEvidence = { stop: () => log.push('evidence-off') }, draftsLater = { stop: () => log.push('drafts-off') }; let notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false; const shared = { notebookStatus: '' };
@@ -48,7 +48,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' with a connection everything is sent, then wiped, with one question', async () => {
     const v = setup({ marks: [{ id: 'a', pending: true }], ops: [{ op: 'updateFile' }] });
     await v.run();
-    assert.equal(v.asked.length, 1);
+    assert.deepEqual(v.asked.map((x) => x.text), ['이 기기에 받아 둔 파일과 표시가 지워집니다. 메모는 남습니다.']);
     assert.deepEqual(v.log, ['marks', 'state', 'ops', 'words', 'drafts', ...WIPE]);
     assert.equal(v.toasts[0], '로그아웃 전에 서버에 올리지 않은 변경을 올리는 중입니다…');   // (said while it waits on the server)
   });
@@ -92,6 +92,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' drafts not on the server are named and may be kept; a count that cannot be read asks too', async () => {
     const v = setup({ drafts: 2, answers: [true, false], online: false });
     await v.run();
+    assert.equal(v.asked[0].text, '이 기기에 받아 둔 파일과 표시, 원고 사본이 지워집니다. 메모는 남습니다.');
     assert.match(v.asked[1].text, /^원고 2편: 서버에 올라가지 않아/);
     assert.ok(!v.log.includes('logout'));
     const ok = setup({ drafts: 2 });

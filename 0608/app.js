@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
+let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -89,7 +89,7 @@ function loadRest() {
     ({ UI, uiLoad, uiPull, watchSoon } = m[20]);
     ({ renderShell } = m[21]);
     ({ keepWords, lateWords } = m[47]);
-    ({ renderBg, render } = m[22]);
+    ({ renderBg, render, hasDrafts, noteDrafts } = m[22]);
     ({ tabInfo, renderUsage, noteLastN } = m[24]);
     ({ favLoad } = m[28]);
     ({ caseLike, unhash } = m[30]);
@@ -188,7 +188,7 @@ const S = {
 
 const I = {
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
-  home: '<svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-5v-6h-4v6H5a1 1 0 0 1-1-1z"/></svg>',
+  home: '<svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="16.5" rx="2"/><path d="M3.5 12.2h17M7.5 7v5.2M10.5 6.4v5.8M16.5 15.2v5.3M13.5 14.8v5.7"/></svg>',
   memo: '<svg viewBox="0 0 24 24"><path d="M5 4h14v12l-5 5H5zM14 21v-5h5M8 9h8M8 13h5"/></svg>',
   clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l3 2"/></svg>',
   tabs: '<svg viewBox="0 0 24 24"><rect x="3.5" y="7" width="13" height="13" rx="2"/><path d="M7.5 4h11a2 2 0 0 1 2 2v11"/></svg>',
@@ -295,7 +295,7 @@ async function leaveDevice(all) {
 }
 async function signOutHere() {
   if (signingOut) return;
-  if (!(await confirmBox('로그아웃', '이 기기에 받아 둔 파일과 표시, 원고 사본이 지워집니다. 메모는 남습니다.', '로그아웃', true))) return;
+  if (!(await confirmBox('로그아웃', `이 기기에 받아 둔 파일과 표시${hasDrafts() ? ', 원고 사본이' : '가'} 지워집니다. 메모는 남습니다.`, '로그아웃', true))) return;
   if (signingOut) return;
   signingOut = true;
   try {
@@ -1119,6 +1119,7 @@ function queueDrafts(delay,saved){ if(saved){ draftsSaved=true; if(S.view.kind==
 async function syncDraftsNow(now){   // (now: at a sign-out, whatever was found before)
   while(draftsRun)await draftsRun;
   if(!api.hasToken())return;
+  noteDrafts();   // (what this device holds is known without the server)
   if(!now&&(!notebookAllowed()||(document.hidden&&!draftsSaved))){queueDrafts(300000);return;}
   return draftsRun=(async()=>{
     let wait=300000;
@@ -1132,7 +1133,7 @@ async function syncDraftsNow(now){   // (now: at a sign-out, whatever was found 
       if(r.copies)toast(`동시에 고친 원고 ${r.copies}편 · 충돌 사본으로 보존`,6000);
       draftsNone=0;
     }catch(e){ if(e&&e.status===404)draftsNone=Date.now()+1800000; }
-    finally{draftsRun=null;queueDrafts(wait);}
+    finally{draftsRun=null;noteDrafts();queueDrafts(wait);}
   })();
 }
 async function draftsLeft(){ const {unsentDrafts}=await import('./drafts.js'); return unsentDrafts(store,ROOM); }

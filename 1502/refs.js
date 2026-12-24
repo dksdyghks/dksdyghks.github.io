@@ -313,6 +313,14 @@ export function footnotes(cites, opt = {}) {
   return out;
 }
 
+// one source as a footnote that stands by itself: in full, closed with a period (pin: the page, where the line has none).
+// An article that is not the one in force goes on saying so: without that it would read as today's
+export function footnote(cite, kind, pin = '') {
+  const rec = parse(cite, kind), when = /전부개정 전|폐지된|시행 예정/.test(rec.appNote) ? ` (${rec.appNote})` : '';
+  const text = full(rec, { pin: rec.pin || pin }) + when;
+  return /[.?!。…][”"’']*$/.test(text) ? text : text + '.';
+}
+
 /* ---------------- 참고문헌 ---------------- */
 // The list a paper ends with: each source once; books, then papers (theses among them), then the rest of the literature;
 // within each, works in Korean by 가나다 then the others by alphabet — by author, then year, then title. Judgments,

@@ -5,7 +5,7 @@
 import * as refs from './refs.js';
 import { textDoc, plainText, formattedHtml } from './docmodel.js';
 import { VERSION, FORMAT, LIMITS, uid, oneLine, link, check } from './drafts.js';
-export { VERSION, FORMAT, LIMITS, KINDS, prefix, keyOf, oneLine, block, create, link, check } from './drafts.js';
+export { VERSION, FORMAT, LIMITS, KINDS, prefix, keyOf, oneLine, block, create, link, check, isEmpty } from './drafts.js';
 
 /* the text of a paragraph changed: links keep their place. What lies before the change stays, what lies after moves by the
    difference, and a link inside what was replaced comes to rest at the end of the replacement. caret: where the change ended —
@@ -174,7 +174,6 @@ export const count = (draft) => ({
   chars: draft.blocks.reduce((n, b) => n + b.text.replace(/\s/g, '').length, 0),
   notes: draft.blocks.reduce((n, b) => n + (b.kind === 'body' ? b.links.length : 0), 0),
 });
-export const isEmpty = (draft) => !draft.title && draft.blocks.every((b) => !b.text.trim() && !b.links.length);
 
 export function exportFile(drafts, room, now = Date.now()) {
   return JSON.stringify({ format: FORMAT, version: VERSION, room: String(room), at: now, drafts: drafts.map((d) => ({ ...d, rev: '' })) });

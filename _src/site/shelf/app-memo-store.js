@@ -3,6 +3,7 @@
 import * as store from './store.js';
 import { S, ROOM, fileById, liveFiles, notifyNotebook, queueEvidence } from './app.js';
 import { allMarks, printedOf, printedOffsets } from './app-marks.js';
+import { hasDrafts } from './app-draw.js';
 import { citeFile } from './app-paper-info.js';
 import { authorText, shownName, titleText, toast } from './app-ui.js';
 import { pinned } from './app-memos.js';
@@ -20,7 +21,7 @@ function about(c) {
   if (c.kind !== 'PDF') return {};
   const f = liveFiles().find((x) => x.id === c.file), off = printedOf(c.file, extras.offs.get(c.file));
   const title = f ? shownName(f) : c.title || '제목을 확인할 수 없는 논문';
-  return { title, there: !!f, work: f ? citeFile(f) : '', short: f ? [authorText(f), titleText(f)].filter(Boolean).join(' · ') : title, where: spanOf(c, off), cite: c.cite || (f ? pinned(citeFile(f), c.page, c.end, off) : title) };
+  return { title, there: !!f, work: f ? citeFile(f) : '', short: f ? [authorText(f), titleText(f)].filter(Boolean).join(' · ') : title, where: spanOf(c, off), cite: c.cite || (f ? pinned(citeFile(f), c.page, c.end, off) : c.rows[0]?.cite || title) };
 }
 async function readExtras(snap) {
   const ids = new Set(snap.docs.map((d) => d.fileId));
@@ -29,8 +30,8 @@ async function readExtras(snap) {
   for (const id of marks.keys()) ids.add(id);
   const [offs, uses] = await Promise.all([
     printedOffsets([...ids].filter((id) => !Number.isInteger(S.state.files[id]?.o))).catch(() => new Map()),
-    Promise.all([import('./drafts.js'), import('./draftmodel.js')]).then(async ([D, M]) => usedIn(await D.readAll(store, ROOM), M.notes)).catch(() => new Map())]);
-  return { offs, uses, marks };
+    hasDrafts() && Promise.all([import('./drafts.js'), import('./draftmodel.js')]).then(async ([D, M]) => usedIn(await D.readAll(store, ROOM), M.notes)).catch(() => null)]);
+  return { offs, uses: uses || new Map(), marks };
 }
 const marked = () => new Map(liveFiles().filter((f) => extras.marks.has(f.id)).map((f) => [f.id, { title: shownName(f), off: printedOf(f.id, extras.offs.get(f.id)) }]));
 // → { cards, uses, marks, files: the papers of the shelf marked in }; soon(d): the cards alone, when the rest takes longer than a moment

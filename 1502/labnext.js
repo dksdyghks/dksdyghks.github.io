@@ -1,5 +1,5 @@
 /* labnext — the one door from the app to the features prepared after N1: 그때 조문 (lawtime.js), 인용 관계 지도 (citemap.js),
-   내 원고 창 (sidedraft.js), 참고문헌 내보내기 (refs.js · refexport.js · docxkit.js · hwpxkit.js).
+   내 원고 창 (sidedraft.js), 참고문헌 내보내기 (refs.js · refexport.js · docxkit.js · hwpxkit.js), 메모의 한글 파일 (docmodel.js · hwpxkit.js).
    app-draw.js calls it through one small helper — labnext(fn, …) — and nothing here runs until a screen that uses it is shown:
    each feature's module is imported when first needed. A feature that fails leaves the screen as it was.
    env: { room, store, laws, cases, toast, copyText, showEvidence, queueDrafts(ms, saved), narrow(), draftStands(host, close), keyboardRoom(host),
@@ -204,4 +204,27 @@ export async function refsDialog(env, rows) {
     if (what === 'close') return close();
     await exportRefs(what, { R, recs: picked(), cases, name: '참고문헌' + (issue ? '-' + issue.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) : '') + '-' + env.store.localDay(), say: (x) => { status.textContent = x; } });
   };
+}
+
+/* ---------- 메모 → 한글: the cards in sight (app-memo-view.js hwpxList) as an .hwpx, each source a footnote, as the card has it (a page
+   known only in the PDF is said to be that). Every one is written in full: the passages are carried from here into another
+   text, where 앞의 글(주 3) would point at the wrong note. → true once it is made */
+export async function memoFile(env, groups, only) {
+  const [D, K, R, M, Z] = await Promise.all([import('./docmodel.js'), import('./hwpxkit.js'), import('./refs.js'), import('./memos.js'), import('./zipkit.js')]);
+  const source = (c) => R.footnote(c.cite || c.title, c.kind, c.kind === 'PDF' ? c.where : '');
+  const item = (c) => ({ quote: c.quote, words: [c.body, c.apart].filter(Boolean).join('\n'), note: M.sourced(c) ? source(c) : '' });
+  const doc = D.memoDoc(only || '메모', groups.map((g) => ({ name: g.name === only ? '' : g.name, items: g.cards.map(item) })));
+  await hand(env, K.hwpx(doc), (only ? Z.safeName(only, 130) + '-' : '') + '메모.hwpx');
+  return true;
+}
+// a phone or a tablet: its own window to send the file on or keep it. Shut there, no more is said; where the file is not taken
+// (Android knows no .hwpx, and says so only when asked to send one) and with a mouse, a download
+async function hand(env, blob, name) {
+  const files = [new File([blob], name, { type: blob.type })];
+  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files })) {
+    const sent = await navigator.share({ files }).then(() => true, (e) => e.name === 'AbortError');
+    if (sent) return;
+  }
+  save(blob, name);
+  env.toast('한글 파일을 만들었습니다');
 }

@@ -58,6 +58,8 @@ export function check(value) {
   return { v: VERSION, id: value.id, title: str(value.title, LIMITS.title), blocks, rev: typeof value.rev === 'string' ? value.rev.slice(0, 80) : '', at: Number.isFinite(value.at) ? value.at : 0 };
 }
 
+export const isEmpty = (draft) => !draft.title && draft.blocks.every((b) => !b.text.trim() && !b.links.length);
+
 /* ---------- on this device */
 export const newRev = () => uid().replace(/[^\w-]/g, '');
 export async function records(store, room) {   // id → the draft, or null for a record this app cannot read (left as it is)
@@ -117,6 +119,8 @@ async function putLate(store, room, hold) {
     if (localStorage.getItem(k) === raw) localStorage.removeItem(k);
   }
 }
+// whether anything is written here: a draft with words in it, one this app cannot read, or last words not in the store yet
+export const written = async (store, room) => lateOnes(room).length > 0 || [...(await records(store, room)).values()].some((d) => !d || !isEmpty(d));
 let putting = Promise.resolve();   // (one at a time: the pane and a round may both ask)
 export const recover = (store, room, hold = () => false) => (putting = putting.then(() => desk.leaving).then(() => putLate(store, room, hold)).catch(() => {}));
 

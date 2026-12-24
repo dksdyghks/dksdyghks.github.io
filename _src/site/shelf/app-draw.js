@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the stable-drawing contract, render(), and the one door to labnext.js
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, write, $, S, ROOM, isSrc, noteSrc, lockShown, liveFiles, queueDrafts } from './app.js';
+import { cases, laws, write, $, S, I, ROOM, isSrc, noteSrc, lockShown, liveFiles, queueDrafts } from './app.js';
 import { showEvidence } from './app-memos.js';
 import { readMemos } from './app-memo-store.js';
 import { renderMemoView } from './app-memo-view.js';
@@ -111,6 +111,7 @@ function render() {
   }
   const app = $('.app');
   if (draftOver?.view !== S.view.kind) draftAway();
+  placeWriting();
   for (const b of document.querySelectorAll('[data-writing]')) { b.classList.toggle('on', !!draftOver && narrow()); setAttr(b, 'aria-expanded', String(!!draftOver)); }   // (beside a screen it is open, and the screen is the one that is on)
   setText($('.views .nv-c'), String(liveFiles().length || ''));
   setAttr(app, 'data-view', S.view.kind);
@@ -156,8 +157,30 @@ function draftStands(host, close) {
   draftBack = close && narrow() ? backCloses(close) : null;
   render();
 }
+// 원고 is seen only where something is written in it: its places in the menus stand while hasDrafts(). What is known is kept, so
+// that the next menu is drawn with it at once; asked again after each round with the server, which brings the drafts of the
+// other devices here (app.js syncDraftsNow)
+const DRAFTS = 'shelf.drafts:' + ROOM;
+let drafts = false;
+try { drafts = localStorage.getItem(DRAFTS) === '1'; } catch (e) { /* asked after the first round */ }
+const hasDrafts = () => drafts;
+async function noteDrafts() {
+  const D = await import('./drafts.js').catch(() => null), now = await D?.written(store, ROOM).catch(() => drafts);
+  if (!D || now === drafts || (!now && (D.desk.pane || draftOver)) || !$('.app')) return;   // (never from under an open pane)
+  drafts = now;
+  try { if (now) localStorage.setItem(DRAFTS, '1'); else localStorage.removeItem(DRAFTS); } catch (e) { /* for this window alone */ }
+  renderBg();
+  if (S.view.kind === 'memos') $('.mm')?._reload?.();   // (쓴 곳, 안 쓴 것)
+}
+function placeWriting() {
+  for (const nav of document.querySelectorAll('.views, .tabbar')) {
+    const b = nav.querySelector('[data-writing]');
+    if (b && !drafts) b.remove();
+    if (!b && drafts) nav.insertAdjacentHTML('beforeend', `<button type="button" data-writing title="원고">${I.polish}<span>원고</span></button>`);
+  }
+}
 /* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 원고 창 · 참고문헌 내보내기): loaded when first used */
 const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, queueDrafts, cards: async () => (await readMemos(() => {})).cards, narrow, draftStands, keyboardRoom, confirm: confirmBox, backCloses, menu: () => $('.app').classList.toggle('rail-open'),
   openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 
-export { renderBg, paint, setText, setAttr, patchList, narrow, render, draftAway, labnext };
+export { renderBg, paint, setText, setAttr, patchList, narrow, render, draftAway, hasDrafts, noteDrafts, labnext };

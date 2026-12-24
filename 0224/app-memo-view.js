@@ -2,7 +2,7 @@
 // written, moved and taken away in its place. What it reads and saves is app-memo-store.js's, what a card is memos.js's.
 import { shared, $, esc, el, S, I, checkNotebook, notebookLabel, notebookReady, notebookState, queueEvidence, queueNotebook, syncNotebook, toggleNotebook } from './app.js';
 import { imeWhole, IME_PAUSE } from './naming.js';
-import { labnext, setAttr } from './app-draw.js';
+import { hasDrafts, labnext, setAttr } from './app-draw.js';
 import { fetchAllMarks } from './app-marks.js';
 import { copyText } from './app-tables.js';
 import { openFile } from './app-reading.js';
@@ -18,7 +18,7 @@ const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/
 // the head of the screen, in the app's bar (app-shelf.js renderTools)
 const MEMO_BAR = `<div class="mm-by" role="group" aria-label="보는 방법">${WAYS.map(([k, t]) => `<button type="button" data-by="${k}">${t}</button>`).join('')}<button type="button" class="mm-pick" data-mm="pick"><span></span>${DOWN}</button></div>
   <label class="mm-find">${I.search}<input type="search" aria-label="메모 검색" placeholder="메모 검색" enterkeyhint="search" autocomplete="off"><button type="button" class="ib" data-mm="shut" aria-label="검색 닫기">${I.close}</button></label>
-  <button type="button" class="btn mm-off" data-mm="unused">안 쓴 것</button><button type="button" class="ib mm-look" data-mm="find" aria-label="검색">${I.search}</button><button type="button" class="ib mm-add" data-mm="new" aria-label="새 메모">${I.plus}</button><button type="button" class="ib" data-mm="more" aria-label="더 보기">${I.more}</button>`;
+  <button type="button" class="btn mm-off" data-mm="unused" hidden>안 쓴 것</button><button type="button" class="ib mm-look" data-mm="find" aria-label="검색">${I.search}</button><button type="button" class="ib mm-add" data-mm="new" aria-label="새 메모">${I.plus}</button><button type="button" class="ib" data-mm="more" aria-label="더 보기">${I.more}</button>`;
 const wide = () => $('.main').classList.contains('mm-wide');
 
 /* ---------- one card */
@@ -88,7 +88,7 @@ function draw(from, to) {   // → [the rest of the section already begun, the s
   let at = 0;
   for (let i = from; i < to; i++) {
     const { g, c, first, last } = plan[i], named = ui.by === 'issue';
-    if (first) { at = 1; out[1] += (g.name ? `<h2 class="mm-sec"${named ? ` data-is="${esc(g.name)}"` : ''}><span>${esc(g.name)}</span> <em>${g.cards.length || ''}</em>${named && g.name !== NONE ? `<button type="button" class="ib" data-mm="sec" aria-label="${esc(g.name)} 메뉴">${I.more}</button>` : ''}</h2>` : '') + '<div class="mm-sheet">'; }
+    if (first) { at = 1; out[1] += (g.name ? `<h2 class="mm-sec" data-is="${esc(g.key)}"><span>${esc(g.name)}</span> <em>${g.cards.length || ''}</em>${g.key && g.key !== NONE && g.cards.length ? `<button type="button" class="ib" data-mm="sec" aria-label="${esc(g.name)} 메뉴">${I.more}</button>` : ''}</h2>` : '') + '<div class="mm-sheet">'; }
     out[at] += c ? cardHtml(c, named ? g.name : '') : marksHtml(g);
     if (at && (last || i === to - 1)) out[1] += '</div>';
   }
@@ -111,7 +111,7 @@ function paintBar() {
   const bar = $('.tools');
   for (const b of bar.querySelectorAll('[data-by]')) { const on = b.dataset.by === ui.by; b.classList.toggle('on', on); setAttr(b, 'aria-pressed', String(on)); }
   $('.mm-pick span', bar).textContent = (ui.only || '모든 쟁점') + (ui.unused ? ' · 안 쓴 것' : '');
-  setAttr($('.mm-off', bar), 'aria-pressed', String(ui.unused));
+  const off = $('.mm-off', bar); off.hidden = !hasDrafts(); setAttr(off, 'aria-pressed', String(ui.unused));
 }
 // what is typed and not stored yet is ahead of what was last read, and stands on the screen though its card is not stored at all
 function wordsIn() {
@@ -124,6 +124,7 @@ function wordsIn() {
 function paint() {
   if (!data || !root?.isConnected) return;
   wordsIn();
+  if (!hasDrafts()) ui.unused = false;
   if (ui.only && ui.only !== NONE && !issuesOf(data.cards).includes(ui.only)) ui.only = '';
   const held = ui.open && openCard(), c = cardOf(ui.open) || (held && data.cards.find((x) => isIt(x, held)));
   const places = !c ? [] : ui.by !== 'issue' ? [''] : c.issues.length ? c.issues : [NONE];
@@ -237,10 +238,21 @@ async function renameIssue(x) {
 /* ---------- copying */
 const citeOf = (c) => c.cite + (c.where?.startsWith('PDF') ? ' (' + c.where + ')' : '');
 const asText = (c) => [c.quote && '“' + c.quote + '”', c.body, c.apart, sourced(c) && citeOf(c)].filter(Boolean).join('\n');
-function copyList(name) {
-  const groups = groupsNow().filter((g) => g.cards.length && (!name || g.name === name)), n = new Set(groups.flatMap((g) => g.cards)).size;
+// the sections in sight, or one of them, with what is typed and not stored yet
+function sections(key) {
+  wordsIn();
+  return groupsNow().filter((g) => !key || g.key === key).map((g) => ({ ...g, cards: g.cards.filter((c) => c.quote || c.body || c.apart || sourced(c)) })).filter((g) => g.cards.length);
+}
+function copyList(key) {
+  const groups = sections(key), n = new Set(groups.flatMap((g) => g.cards)).size;
   if (n) copyText(groups.map((g) => [g.name, ...g.cards.map(asText)].filter(Boolean).join('\n\n')).join('\n\n\n'), '메모 ' + n + '개');
   else toast('메모가 없습니다');
+}
+// 한글 파일로: the same, each source a footnote (labnext.js memoFile)
+async function hwpxList(key) {
+  const groups = sections(key), one = key ? groups[0]?.name : ui.only !== NONE && ui.only;
+  if (!groups.length) toast('메모가 없습니다');
+  else if (!await labnext('memoFile', groups, one || '')) toast('만들지 못했습니다. 다시 시도해 주세요.');
 }
 
 /* ---------- the head: the ways of looking, the search, the menu */
@@ -249,12 +261,13 @@ function finding(on) { $('.bar').classList.toggle('mm-finding', on); over('find'
 function shutFind() { finding(false); $('.mm-find input').value = ui.query = ''; }
 async function pickOnly(b) {
   const names = ['', ...(data.cards.some((c) => !c.issues.length) ? [NONE] : []), ...issuesOf(data.cards)];
-  const k = await lit(b, menu(b.getBoundingClientRect(), [...names.map((x, i) => ['i' + i, x || '모든 쟁점']), ['-'], ['unused', '안 쓴 것만']], ['i' + names.indexOf(ui.only), ui.unused && 'unused']));
+  const k = await lit(b, menu(b.getBoundingClientRect(), [...names.map((x, i) => ['i' + i, x || '모든 쟁점']), ...(hasDrafts() ? [['-'], ['unused', '안 쓴 것만']] : [])], ['i' + names.indexOf(ui.only), ui.unused && 'unused']));
   if (k) look(k === 'unused' ? { unused: !ui.unused } : { only: names[k.slice(1)] });
 }
 async function moreMenu(b) {
-  const k = await lit(b, menu(b.getBoundingClientRect(), [['copy', '목록 복사'], ['refs', '참고문헌'], ['backup', '백업'], ['import', '가져오기'], ...(notebookReady || notebookState?.enabled ? [['sync', notebookState?.enabled ? '동기화 끄기' : '동기화 켜기']] : [])]));
+  const k = await lit(b, menu(b.getBoundingClientRect(), [['copy', '목록 복사'], ['hwpx', '한글 파일로'], ['refs', '참고문헌'], ['backup', '백업'], ['import', '가져오기'], ...(notebookReady || notebookState?.enabled ? [['sync', notebookState?.enabled ? '동기화 끄기' : '동기화 켜기']] : [])]));
   if (k === 'copy') copyList();
+  if (k === 'hwpx') hwpxList();
   if (k === 'refs') { await keepWords(); labnext('refsDialog', data.cards.filter(sourced).flatMap((c) => (c.issues.length ? c.issues : [NONE]).map((issue) => ({ issue, cite: c.cite, kind: c.kind })))); }
   if (k === 'backup') { await keepWords(); backupSheet(); }
   if (k === 'import') $('.mm-file', root).click();
@@ -283,8 +296,9 @@ function wireFind() {
 
 /* ---------- presses, keys and the mouse's drag in the list */
 async function onSecMenu(x, b) {
-  const k = await lit(b, menu(b.getBoundingClientRect(), [['name', '쟁점 이름 고치기'], ['copy', '목록 복사']]));
+  const k = await lit(b, menu(b.getBoundingClientRect(), [...(ui.by === 'issue' ? [['name', '쟁점 이름 고치기']] : []), ['copy', '목록 복사'], ['hwpx', '한글 파일로']]));
   if (k === 'copy') copyList(x);
+  if (k === 'hwpx') hwpxList(x);
   if (k === 'name') renameIssue(x);
 }
 function openAt(file, at) { noteScroll(); keepWords(); openFile(file, at); }
@@ -368,7 +382,7 @@ function renderMemoView(c) {
   root._reload = load;
   c.replaceChildren(root); c._html = null; c._first = undefined; setAttr(c, 'aria-busy', null);
   data ||= memosSeen();
-  wire(c); wireFind(); paint(); load(); notebookLabel();
+  wire(c); wireFind(); paintBar(); paint(); load(); notebookLabel();
   checkNotebook(); queueNotebook(1); queueEvidence(300);   // (this device's memos at once, another's as soon as the round brings them)
   fetchAllMarks().then((changed) => { if (changed && root?.isConnected) load(); });
 }
