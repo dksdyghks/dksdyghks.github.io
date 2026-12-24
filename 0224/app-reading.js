@@ -1,25 +1,26 @@
 // 책장 (app.js's part): reading — opening a paper over the shelf, related papers
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, pdfkit, A, Reader, cases, laws, moleg, precq, pfind, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
+import { shared, pdfkit, A, Reader, cases, laws, moleg, precq, pfind, papers, naming, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { render, hasDrafts, labnext } from './app-draw.js';
 import { stopAsking } from './app-head.js';
 import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel } from './app-shelf.js';
 import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './app-papers-find.js';
-import { paperLinks, readableMark, matchingFile, shelfTitles } from './app-paper-sheet.js';
+import { paperLinks, readableMark, matchingFile, shelfTitles, kciSheet } from './app-paper-sheet.js';
+import * as match from './kci-match.js';
 import { citedCase, lawRow } from './app-law-screens.js';
 import { appendShelfCites, courtSheet, lawGo, caseSheet } from './app-bills.js';
 import { textOf } from './app-tables.js';
 import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
 import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
-import { ocrData } from './app-ocr.js';
+import { ocrData, scanOf } from './app-ocr.js';
 import { infoOf, citeLine, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
 import { stepOver, paintSteps } from './app-steps.js';
-import { isDoc, nav, navNow, navHash, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
+import { isDoc, nav, navNow, navHash, stepBack, toShelf, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 async function getBytes(f, onProgress) {
   const b = await store.get('files', f.id);
@@ -415,15 +416,17 @@ async function openFile(id, at = {}) {
     if (!at.noRemember) rememberTab();
     savePosition(old.id, old.reader.place(), old.reader.N, true, old.reader.movedAt);
   }
-  document.querySelectorAll('.reader-host.rh-next, .reader-host.rh-wait').forEach((h) => { if (h._reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });   // (an open still on its way: given up)
+  dropNext();
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; S.readerId = null; }
   const tab = isDoc(f) ? {} : addTab(id);
   if (at.tab && tab.page != null) at = { ...at, page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom, resume: true };
   // (from a sheet that can be opened again from the history — a decision, a judgment: after it; another sheet: in its place)
   leaveBeside();
   const hs = history.state, own = at.replace || (hs && hs.sheet && !hs.rec), depth = (hs?.depth || 0) + (own ? 0 : 1);
+  const over = hs?.r ? (hs.over || 0) + (own ? 0 : 1) : 0, place = (r) => ({ r, depth, ...(over ? { over } : {}) });   // (over: the papers under this one, toShelf)
+  if (old && !own && hs?.r) history.replaceState({ ...hs, find: old.reader.findState() }, '');   // (what was looked for in the paper read: there again when it comes back)
   stepOver(own);
-  if (own) history.replaceState({ r: id, depth }, '', '#r=' + id); else history.pushState({ r: id, depth }, '', '#r=' + id);
+  if (own) history.replaceState(place(id), '', '#r=' + id); else history.pushState(place(id), '', '#r=' + id);
   shared.lastDepth = depth;
   const host = el('div', 'reader-host rh-next');
   host.style.visibility = 'hidden';
@@ -471,6 +474,7 @@ async function openFile(id, at = {}) {
         appendShelfCites(box,term,'내 책장 인용 논문','이 사건번호를');
       },
       onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
+      onCited: openCited, onShelf: (work) => !!shelfCopy(work),
       doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,
       citeTitle: () => citeName(fileById(id) || f), sourceLine: () => citeLine(fileById(id) || f),
       // 담기: the passage chosen, cited as this paper is, with the memo written on it
@@ -482,16 +486,16 @@ async function openFile(id, at = {}) {
         toast(!kept ? '인쇄 쪽수를 저장하지 못했습니다' : po == null ? '인쇄 쪽수를 자동으로 바꿨습니다' : '인쇄 쪽수를 저장했습니다');
         return kept;
       },
-      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, mark: at.mark, memoRect:at.memoRect } : (s && !s.done ? { page: s.page, y: s.y } : {}),
+      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, mark: at.mark, memoRect:at.memoRect, find: at.find } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
-      id, tabs: tabInfo(),
+      id, tabs: tabInfo(), scan: () => scanOf(id),
       onTab: (t) => switchTab(t),
       onTabClose: (t) => closeTab(t),
       onTabList: (at) => (at ? tabsPanel(at) : tabsSheet()),   // (at: the reader's ▯▯ beside its tabs, 12.13: a menu under it)
       onTabMove: (ids) => moveTabs(ids),
       prefs: S.prefs,
       onMemos: () => queueNotebook(1),   // (another device's memos, while its list is looked at)
-      onClose: () => history.back(), backCloses,
+      onClose: toShelf, backCloses,
       onNotebookChange:notifyNotebook, notebookInfo,
       onMarks: (list) => {
         const persist = () => saveMarks(id, list).catch(() => toast('이 기기에 표시를 저장하지 못했습니다', 9000, { label:'다시 시도', fn:persist }));
@@ -541,13 +545,35 @@ async function openFile(id, at = {}) {
     if (host._reader) { try { host._reader.destroy(); } catch (x) { /* gone */ } }
     doc?.destroy(); host.remove();
     if (old && S.reader === old.reader) {   // (a switch that failed: the paper on screen stays the one read)
-      if (at.replace) history.replaceState({ r: old.id, depth }, '', '#r=' + old.id); else unplace(at);
+      if (at.replace) history.replaceState(place(old.id), '', '#r=' + old.id); else stepBack(() => {});
     } else {
       S.reader = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at);
     }
     toast(e.engine ? 'PDF 보기를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.' : e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
       : api.serverDown() && !S.cached.has(id) ? '서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
+}
+// (an open still on its way: given up. stopOpening: by Back, the paper read staying on screen)
+function dropNext() { document.querySelectorAll('.reader-host.rh-next, .reader-host.rh-wait').forEach((h) => { if (h._reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); }); }
+export function stopOpening() {
+  if (!S.reader || !document.querySelector('.reader-host.rh-next')) return false;
+  openSeq++; dropNext(); S.reader._host?.classList.remove('rd-busy');
+  return true;
+}
+// a work a footnote cites ({ title, by, y }): its file on the shelf, or null when the title (Ⅱ and (하) told apart) or the name is
+// another's, or either gives no name
+function shelfCopy({ title, by }) {
+  const f = matchingFile(shelfTitles(), { t: title }); if (!f) return null;
+  const name = (n) => papers.norm(naming.personName(n.trim()) || n), [who, own] = naming.filedBy(f.name), names = who.replace(/ 외$/, '').split(/[·,]/).map(name);
+  return by.some((n) => names.includes(name(n))) && (match.bears({ t: own }, title) || match.bears({ t: title }, own)) ? f : null;
+}
+// … pressed: opened as a tab when it is here, else its record's sheet, else its title searched. live: the footnote still open
+async function openCited(work, live) {
+  const f = shelfCopy(work);
+  if (f) { openFile(f.id, { tab: true }); return; }
+  const row = await match.cited(work).catch(() => null);
+  if (!live()) return;
+  if (row) kciSheet(row); else relatedSheet(work.title, true);
 }
 // a paper that could not be opened: its place in the history goes, or is the screen's where it took the place of another
 function unplace(at) { if (!location.hash.startsWith('#r=')) return; if (at.replace) nav(); else history.back(); }

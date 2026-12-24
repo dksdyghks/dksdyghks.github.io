@@ -126,7 +126,7 @@ export class ReaderPanel {
     // shows the hit being looked at
     if (a === 'findlist') {
       const list = this.$('.rd-find-list');
-      if (!this.hits || !this.hits.length) return;
+      if (!this.hits || !this.hits.length) { this.o.scan?.()?.read(); return; }
       list.hidden = !list.hidden; this.findN();
       if (!list.hidden) { const cur = list.querySelector(`[data-hit="${this.hitI}"]`); if (cur) cur.scrollIntoView({ block: 'nearest' }); }
       return;

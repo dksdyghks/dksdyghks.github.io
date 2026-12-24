@@ -1015,6 +1015,7 @@ export function unwrap(s) {
 // 'decision'), so the article opened from it — today's — says so (oldBand)
 // vers: what the version notes elsewhere in the same decision or judgment say of each law (versOf), for "구 …법 제N조" here
 // caseDate: the date of the court record itself, not the dates of the conduct, an amendment or the law the court applied.
+// more: links the caller found itself ({ i, len, attr })
 const isCaseSource = (by) => by === 'judgment' || by === 'decision';
 export function caseLawDay(date) {
   const t = String(date || '').trim();
@@ -1054,7 +1055,7 @@ function addenda(t) {
     return a && a.i + a.len === upTo.length && !a.oldcon ? [{ i: m.index, len: m[0].length, attr: `data-art="${esc(a.law)}"` }] : [];
   });
 }
-export function linkCases(text, by = '', vers = null, caseDate = '', law = '') {
+export function linkCases(text, by = '', vers = null, caseDate = '', law = '', more = []) {
   if (!text) return '';
   const t = corners(text), day = isCaseSource(by) ? caseLawDay(caseDate) : '';
   const refs = [
@@ -1064,6 +1065,7 @@ export function linkCases(text, by = '', vers = null, caseDate = '', law = '') {
     ...(isCaseSource(by) ? addenda(t) : []),
   ];
   if (law) refs.push(...ownArticles(t, law, refs));
+  refs.push(...more);
   refs.sort((a, b) => a.i - b.i);
   let out = '', last = 0;
   for (const r of refs) {

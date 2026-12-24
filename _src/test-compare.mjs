@@ -67,7 +67,7 @@ async function setup({remote,texts=null,column=col(11,400)}={}){
   const env={document,window,lib:async()=>({AnnotationMode:{ENABLE:1}}),
     ResizeObserver:class {constructor(f){this.fire=f}observe(){}disconnect(){this.done=true}},
     requestAnimationFrame:f=>setTimeout(f,0),localStorage:{getItem:()=>JSON.stringify(column)},
-    pageItems:async()=>({page:{},textContent:{}}),linkCases:t=>t};
+    pageItems:async()=>({page:{},textContent:{}}),linkCases:t=>t,corners:t=>t};
   const {Reader,el}=await loadPart(shelf,['reader.js',...READER_PARTS],env,{expose:['el'],replace:{upright:(_,r)=>r.page}});
   Reader.prototype.snapshot=()=>{};
   const main=Object.assign(Object.create(Reader.prototype),{

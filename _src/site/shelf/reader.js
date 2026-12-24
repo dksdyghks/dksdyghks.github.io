@@ -111,7 +111,7 @@ const FIT_PX = 19;         // 여백 맞춤 on a wide screen: the body text no l
 // deeper; nothing is sharpened, so letters keep their shapes
 export const PAPER = '#F6F0E3';
 const CONTRAST_K = 0.6;
-const FIT_WAIT = 1200;     // 여백 맞춤: how long a first open waits for the column's edges (else the whole page, this time)
+const FIT_WAIT = 4000;     // 여백 맞춤: how long a first open waits, unseen, for the column's edges (else the whole page, this time)
 const COLS = new Map();    // the text column of each paper read this session (analyze.textColumn; null: none sure)
 
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -375,6 +375,7 @@ export class Reader {
     this.drawAllMarks(true);
     if (!this.o.comparison) this.markCount();
     const to = this.o.at || {};
+    if (to.find) this.findAgain(to.find);   // (before the place: its bar takes some of the height the place is measured by)
     this.scrollToPage(clamp(to.page || 0, 0, this.N - 1), to.y || 0, false, to.memoRect);
     this.restoreColumn(to.page, to.x);
     this.lastW = this.scroller.clientWidth;
@@ -915,12 +916,15 @@ export class Reader {
   // (reading on where a jump landed — three pages turned by hand, not by a jump — makes that the place: the way back goes)
   // (kept by the top of the view, a fraction of its page — a bar opening above the pages, the 찾기 bar, moves the reading line
   // but not that — and by the reading line too, to name it and to keep it as the place)
-  leave() {
+  // (foot: a footnote's glance goes back to the line read now, not to an older place left; that one is offered again after it)
+  leave(foot) {
     clearTimeout(this.hitTimer);
+    const before = this.ret;
+    if (before && (!foot || this.retWalk)) before.foot = false;   // (a jump chosen from a note, or pages turned there by hand: read on there, and kept as the place)
     this.jumpT = performance.now(); this.retWalk = 0;
-    if (this.ret || !this.pages.length) return;
+    if (before && (!foot || before.foot) || !this.pages.length) return;
     const s = this.scroller, i = this.pageAtY(s.scrollTop), p = this.pages[i], r = this.readingAt();
-    this.ret = { page: i, t: (s.scrollTop - p.top) / p.ch, rp: r.page, rf: r.f };
+    this.ret = { page: i, t: (s.scrollTop - p.top) / p.ch, rp: r.page, rf: r.f, ...(foot ? { foot, before } : {}) };
     // A note may be read at a different scale. Keep the line in sight on
     // return, except at the very start or when the line falls in a page gap.
     if (s.scrollTop <= 0) this.ret.start = true;
@@ -960,7 +964,7 @@ export class Reader {
     this.clearFlash(); this.refMarkAnchor = null;
     if (this.noteView) this.hideNote();   // keep a deliberately docked law
     const top = this.retTop(), left = this.retLeft();
-    this.ret = null; this.retFit();
+    this.ret = this.ret.before || null; this.retWalk = 0; this.retFit();
     this.scroller.scrollTo({ top: Math.max(0, top), ...(left == null ? {} : { left }), behavior: 'auto' });
     if (this.o?.comparison && this.refMarkList?.length) this.refMarkPaint();
   }
@@ -1624,6 +1628,7 @@ export class Reader {
       p.tl.remove(); p.tl = null; p.tlScale = 0;
       if (p.cScale) this.textLayer(p, this.scale);
     }
+    if (index && this.findQ && !this.hits.length) this.find(this.findQ, null, true);   // (what was looked for in the scan before it was read)
   }
   release(p, current, words) {   // (words: the letters laid on it stay)
     this.stopPreview(p);
@@ -2377,7 +2382,7 @@ export class Reader {
     const lp = this.press; this.press = null; this.resumeFit();
     if (!lp || this.two || this.drag) { if (!this.drag) this.loupeOff(); return; }
     // the word under the finger where it rests now (it may have crept a little since it came down): the one the loupe shows
-    const c = this.caretAt(lp.cx, lp.cy, { near: NEAR, capture: lp }); if (!c) { this.loupeOff(); return; }   // (not a stray word far off)
+    const c = this.caretAt(lp.cx, lp.cy, { near: NEAR, capture: lp }); if (!c) { this.loupeOff(); this.askScan(); return; }   // (not a stray word far off)
     const w = this.wordAt(c);
     this.sel = { a: w.a, b: w.b, word: w, loose: true };
     if (!this.drawSel()) { this.clearSel(); this.loupeOff(); return; }
@@ -2977,7 +2982,7 @@ export class Reader {
     if (this.onDetachedCaptureLoss) document.removeEventListener('lostpointercapture', this.onDetachedCaptureLoss, true);
     for (const t of ['pointerup','pointercancel']) document.removeEventListener(t, this.onLift, true);
     for (const t of ['blur','pagehide']) window.removeEventListener(t, this.onBlur);
-    this.endCompare?.(); this.panelFree?.();
+    this.endCompare?.(); this.panelFree?.(); this.noteFree?.();
     clearTimeout(this.findT); clearTimeout(this.hitTimer); this.findRequest = null;
     clearTimeout(this.posT); clearTimeout(this.fadeT); clearTimeout(this.cjT); clearTimeout(this.pairTimer);
     try { this.coverTask?.cancel(); } catch {}

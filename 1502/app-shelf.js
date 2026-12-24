@@ -14,9 +14,9 @@ import { goTo } from './app-shell.js';
 import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
 import { memoHead } from './app-memo-view.js';
-import { OCR, needsOcr, isScan } from './app-ocr.js';
+import { isScan, scanLine } from './app-ocr.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
-import { pullDown, isDoc, backCloses, toast, MI, placeMenu, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
+import { pullDown, isDoc, backCloses, toShelf, toast, MI, placeMenu, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
 function renderTabsBtn() {
   pruneTabs();
   const b = $('.tabs-btn'); if (!b) return;
@@ -64,12 +64,12 @@ function moveTabs(ids) {
 function switchTab(id) { if (id && id !== S.readerId) openFile(id, { tab: true, replace: true }); }
 function closeTab(id) {
   const i = S.tabs.findIndex((x) => x.id === id);
-  if (i < 0) { if (id === S.readerId) history.back(); return; }
+  if (i < 0) { if (id === S.readerId) toShelf(); return; }
   S.tabs.splice(i, 1); saveTabs();
   if (id !== S.readerId) { if (S.reader) S.reader.setTabs(tabInfo()); return; }
   const next = S.tabs[i] || S.tabs[i - 1];
   if (next) openFile(next.id, { tab: true, replace: true, noRemember: true });
-  else history.back();   // the last tab: back to the shelf
+  else toShelf();   // the last tab: back to the shelf
 }
 // the papers left open, newest first: a tap goes back to one, × closes it, 모두 닫기 closes them all (undone from the toast)
 function tabsSheet() { tabsPanel(null); }
@@ -120,7 +120,7 @@ function closeAllTabs() {
   if (S.reader) rememberTab();
   const kept = S.tabs.map((t) => ({ ...t }));
   S.tabs = []; saveTabs();
-  if (S.readerId) history.back(); else render();
+  if (S.readerId) toShelf(); else render();
   toast(`열린 문서 ${kept.length}개를 닫았습니다`, 6000, { label: '되돌리기', fn: () => { S.tabs = kept; saveTabs(); if (S.reader) S.reader.setTabs(tabInfo()); render(); } });
 }
 
@@ -353,7 +353,7 @@ function fileRow(f, extra = '', showFolder = !!S.q) {
   const where = showFolder && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
   return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''} ${extra ? 'hits' : ''}" data-file="${f.id}">
     <span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
-    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${f.stars === -3 && ownName(-3) ? `<span class="mk-done">${gradeSVG(-3)}${esc(ownName(-3))}</span>` : ''}${wipTag(f)}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
+    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${f.stars === -3 && ownName(-3) ? `<span class="mk-done">${gradeSVG(-3)}${esc(ownName(-3))}</span>` : ''}${wipTag(f)}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? scanLine(f) : ''}</span></span>${extra}</span>
     <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>
     ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="${esc(titleText(f))} 메뉴">${I.more}</button>`}</div>`;
 }

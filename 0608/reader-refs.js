@@ -4,6 +4,8 @@
 import { ICON, clamp, readOrder } from './reader.js';
 import { pageItems } from './pdfkit.js';
 
+// how a whole note ends: a full stop, a page, a decision, 앞의 책, (2014)
+const ENDED = /(?:[.。]|\d\s*(?:[면쪽頁]|ff?)|이하|참조|참고|판결|결정|(?:앞의|위의|같은)\s*(?:책|글|논문)|\((?:19|20)\d{2})[)\]”’"']*$/;
 export class ReaderRefs {
   // Compare a saved passage in one tap without disturbing the primary paper.
   // Keep an explicit last mark index for multiple highlights on the same line
@@ -75,7 +77,7 @@ export class ReaderRefs {
     if (!m) return;
     this.cancelFoot(); this.noteTouch=null;
     this.hideNote(true);
-    this.leave(); if (this.ret) this.ret.foot=true;
+    this.leave(true);
     this.scrollToPage(m.p,m.rects[0][1],false,m.rects[0]);
     this.refMarkAnchor={i,top:this.scroller.scrollTop,scale:this.scale};
     this.update(); this.flash(m.id);
@@ -252,10 +254,12 @@ export class ReaderRefs {
       if (!live()) return;
       const n = this.localFoot(p,a,b,pad);
       if (n) {
+        const text = await this.wholeNote(p,n);
+        if (!live()) return;
         this.hideNote(true);
         this.noteTrail=[]; this.noteFrom={x,y}; this.noteSide=null;
         const rect=Number.isFinite(n.x0) && n.x1>n.x0 ? [n.x0/p.items.W, n.y0/p.items.H, (n.x1-n.x0)/p.items.W] : null;
-        this.noteShow({kind:'footnote',no:n.no,text:n.text,page:p.n,y:n.y0/p.items.H,...(rect ? {rect} : {})});
+        this.noteShow({kind:'footnote',no:n.no,text,page:p.n,y:n.y0/p.items.H,...(rect ? {rect} : {})});
         return;
       }
       let to;
@@ -274,6 +278,19 @@ export class ReaderRefs {
     if (hits.length!==1 || refs.filter(r=>r.no===hits[0].no).length!==1) return;
     const found = notes.filter(n=>n.no===hits[0].no);
     if (found.length===1 && found[0].text && Number.isFinite(found[0].y0)) return found[0];
+  }
+  // The last note of a page may run on at the foot of the next: the lines there before its first note, when that note's
+  // number follows on. (A note that ends in a full stop, or as a citation does, is probably whole: its rest must then stand set in as well.)
+  async wholeNote(p,n) {
+    const next = this.pages[p.n+1];
+    if (n.whole || !next || p.footData?.notes.at(-1) !== n) return n.whole || n.text;
+    try {
+      const page = next.items || (await pageItems(this.doc,next.n,next.pdfPage)).page;
+      const {inWord} = this.lineEnds?.() || {}, ended = ENDED.test(n.text);
+      const [rest,after] = this.A.footnotes(page,this.stats || undefined,{inWord,...(ended ? {} : {prevLastNo:n.no})}).notes;
+      n.whole = rest?.cont && after?.no === n.no+1 && !/^(?:출처|자료)\s*[:：]/.test(rest.text) ? n.text+(inWord?.(n.text,rest.text) ? '' : ' ')+rest.text : n.text;
+    } catch { /* the next page cannot be read: the note as far as this one has it */ }
+    return n.whole || n.text;
   }
   async linkedFoot(p,x,y,live) {
     const pg = p.pdfPage;
@@ -302,8 +319,7 @@ export class ReaderRefs {
     if (Number.isFinite(f)) return {page,y:clamp(f,0,1),...(hasX && xf>=0 && xf<=1 ? {rect:[xf,f,1/view.width]} : {})};
   }
   jumpFoot(to) {
-    this.leave();
-    if (this.ret) this.ret.foot = true;
+    this.leave(true);
     this.scrollToPage(to.page,to.y,false,to.rect);
     this.retFit();
   }

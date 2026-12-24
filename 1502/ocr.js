@@ -1,5 +1,6 @@
 // 스캔본 글자 읽기 (OCR): a page that is only a picture is read here, in this browser, with Tesseract.
-// Korean first; a page that comes out mostly in Latin letters is read again as English, and the rest of that paper with it.
+// Korean first; a page that comes out mostly in Latin letters is read again as English, and the rest of that paper with it;
+// one with many words the engine is unsure of (Hanja, which the Korean data has none of) is read for its Hanja too, likewise.
 // The engine and its language data come from this site (vendor/tesseract-7.0.0) and are kept for use without internet.
 const TESS = new URL('./vendor/tesseract-7.0.0/', import.meta.url).href;
 const workers = {};
@@ -17,8 +18,8 @@ async function engine(lang) {
   workers[lang] = w;
   return w;
 }
-export async function stop() {
-  for (const k of Object.keys(workers)) { try { await workers[k].terminate(); } catch (e) { /* gone */ } delete workers[k]; }
+export async function stop(one) {
+  for (const k of one ? [one].filter((x) => workers[x]) : Object.keys(workers)) { try { await workers[k].terminate(); } catch (e) { /* gone */ } delete workers[k]; }
 }
 
 const r4 = (v) => Math.round(v * 1e4) / 1e4;
@@ -64,28 +65,88 @@ function lineWords(ln) {
 }
 const conf = (w) => (typeof w.confidence === 'number' ? Math.round(w.confidence) : 0);   // how sure the engine is of a piece (0–100)
 
-async function recognize(c, lang, sure = false) {   // sure: each word also carries how sure the engine was of it
-  const w = await engine(lang);
+async function recognize(c, w) {   // the engine's own lines
   const r = await w.recognize(c, {}, { blocks: true, text: false });
   if (failed) throw new Error('engine');
-  const W = c.width, H = c.height, lines = [];
-  for (const b of r.data.blocks || []) for (const pa of b.paragraphs || []) for (const ln of pa.lines || []) {
-    if (!ln.bbox) continue;
-    const words = lineWords(ln);
-    if (!words.length) continue;
-    const L = ln.bbox;
-    lines.push([r4(L.x0 / W), r4(L.y0 / H), r4(L.x1 / W), r4(L.y1 / H), words.map(([a, z, t, cf]) => (sure ? [r4(a / W), r4(z / W), t, cf] : [r4(a / W), r4(z / W), t]))]);
-  }
-  return lines;
+  return (r.data.blocks || []).flatMap((b) => b.paragraphs || []).flatMap((pa) => pa.lines || []).filter((ln) => ln.bbox);
 }
+const laid = (found, { width: W, height: H }) => found.map((ln) => [ln.bbox, ln.mixed || lineWords(ln)]).filter(([, words]) => words.length)
+  .map(([L, words]) => [r4(L.x0 / W), r4(L.y0 / H), r4(L.x1 / W), r4(L.y1 / H), words.map(([a, z, t, cf]) => [r4(a / W), r4(z / W), t, cf])]);
 
-// one page -> { lines: [[x0, y0, x1, y1, [[x0, x1, word], …]], …] (places as parts of the page, 0..1), lang }
-export async function readPage(pdfPage, lang = 'kor') {
+/* ---------- Hanja among Hangul ----------
+   The engine's Korean data has no Hanja, its Chinese no Hangul, and with both it takes a whole word from one of them
+   (憲法裁判所는 → 憲法裁判所三). So the page is read with each, and every line put together letter by letter: the Hanja that
+   the Chinese reading is sure of, in the places where the Korean one is not; all else, and the spaces, from the Korean. */
+const BOTH = 'kor+chi_tra', SURE = 94, HAN = /[\u3400-\u9fff\uf900-\ufaff]/;
+const letters = (words) => words.flatMap((w, n) => (w.symbols || []).map((s) => ({ t: s.text, cf: conf(s), a: s.bbox.x0, z: s.bbox.x1, n })));
+function mixed(ln, han) {   // ln: the Korean line, han: the letters the Chinese reading has there → its words, as lineWords gives them
+  const kor = letters(ln.words || []), h = Math.max(1, ln.bbox.y1 - ln.bbox.y0), mid = (x) => (x.a + x.z) / 2;
+  const tokens = String(ln.text || '').split(/\s+/).filter(Boolean);
+  if (tokens.join('') === kor.map((x) => x.t).join('')) { let k = 0, left = tokens[0]?.length; for (const x of kor) { if (left <= 0) left = tokens[++k].length; x.n = k; left -= x.t.length; } }
+  // the two rows of letters laid side by side: each with the one nearest to it, or (0.8 of a letter's height apart) alone
+  const cost = [], from = [];
+  for (let i = 0; i <= kor.length; i++) {
+    cost.push([]); from.push([]);
+    for (let j = 0; j <= han.length; j++) {
+      const ways = [i && j ? cost[i - 1][j - 1] + Math.abs(mid(kor[i - 1]) - mid(han[j - 1])) / h : Infinity, i ? cost[i - 1][j] + 0.8 : Infinity, j ? cost[i][j - 1] + 0.8 : Infinity];
+      const best = i || j ? Math.min(...ways) : 0;
+      cost[i].push(best); from[i].push(ways.indexOf(best));
+    }
+  }
+  const row = [];
+  for (let i = kor.length, j = han.length; i || j;) {
+    const way = from[i][j], k = kor[i - 1], c = han[j - 1], sure = way !== 1 && HAN.test(c.t) && c.cf >= SURE;
+    if (way !== 2) i--;
+    if (way !== 1) j--;
+    if (sure && (way === 2 || c.cf > k.cf || !/[가-힣]/.test(k.t))) row.unshift({ ...c, n: k ? k.n : 0 });
+    else if (way !== 2) row.unshift({ ...k, alone: way === 1 });
+  }
+  // (what the Korean reading made of a Hanja besides: a piece alone beside one, that it was not sure of)
+  const beside = (x) => !!x && HAN.test(x.t), words = [];
+  row.forEach((x, i) => {
+    if (x.alone && x.cf < 98 && (beside(row[i - 1]) || beside(row[i + 1]))) return;
+    const w = words.at(-1);
+    if (w && w.n === x.n) { w[1] = Math.max(w[1], x.z); w[2] += x.t; w[3] = Math.min(w[3], x.cf); }
+    else words.push(Object.assign([x.a, x.z, x.t, x.cf], { n: x.n }));
+  });
+  return words;
+}
+async function withHanja(c, found) {   // found: the page's Korean lines, if read already
+  const w = await engine(BOTH);   // (one engine turned from one to the other, in some 40 ms: two hold half as much memory again)
+  if (!found) { await w.reinitialize('kor', 1); found = await recognize(c, w); }
+  await w.reinitialize('chi_tra', 1);
+  const chi = await recognize(c, w);
+  for (const ln of found) {
+    const L = ln.bbox, y = (L.y0 + L.y1) / 2;
+    ln.mixed = mixed(ln, letters(chi.filter((o) => o.bbox.y0 < y && o.bbox.y1 > y && o.bbox.x0 < L.x1 && o.bbox.x1 > L.x0).flatMap((o) => o.words || [])));
+  }
+  return laid(found, c);
+}
+// Hangul alone leaves 0–2 words in 100 unsure (a worn print too), a page with Hanja 9 and more
+const unsure = (lines) => {
+  const w = lines.flatMap((l) => l[4]).filter((x) => /[가-힣]/.test(x[2]));
+  return w.filter((x) => x[3] < 50).length > 1 + w.length * 0.05;
+};
+const hanjaIn = (lines) => [...textOf(lines)].filter((ch) => HAN.test(ch)).length;
+
+// one page -> { lines: [[x0, y0, x1, y1, [[x0, x1, word], …]], …] (places as parts of the page, 0..1), lang, tried }
+// (look: Hanja may be looked for, at the price of a second reading, tried; lean: never two engines at once, for a phone)
+export async function readPage(pdfPage, lang = 'kor', { look = false, lean = false } = {}) {
   const c = await draw(pdfPage);
   try {
-    let lines = await recognize(c, lang), used = lang;
-    if (lang === 'kor' && lines.length && hangulShare(textOf(lines)) < 0.15) { lines = await recognize(c, 'eng'); used = 'eng'; }
-    return { lines, lang: used };
+    let used = lang, tried = false;
+    const found = lang === BOTH ? null : await recognize(c, await engine(lang));
+    let lines = found ? laid(found, c) : await withHanja(c);
+    if (lang === 'kor' && lines.length && hangulShare(textOf(lines)) < 0.15) {
+      if (lean) await stop(lang);
+      lines = laid(await recognize(c, await engine('eng')), c); used = 'eng';
+    } else if (look && lang === 'kor' && unsure(lines)) {
+      if (lean) await stop(lang);
+      const both = await withHanja(c, found); tried = true;
+      if (hanjaIn(both) >= 10) { lines = both; used = BOTH; } else if (lean) await stop(BOTH);
+    }
+    for (const l of lines) for (const w of l[4]) w.length = 3;
+    return { lines, lang: used, tried };
   } finally { c.width = c.height = 0; }
 }
 

@@ -99,6 +99,7 @@ async function textOf(f) {
     textAsking.set(f.id, (async () => {
       const s = await pdfkit.gunzipJSON(await api.getMeta(f.id, 'text'));
       await store.put('texts', f.id, s); texted.add(f.id);
+      if (t?.ocr) await store.del('texts', f.id + ':ocr');   // (read again: its words on the pages too)
       notePaper(f.id, s);
       return s;
     })().finally(() => textAsking.delete(f.id)));

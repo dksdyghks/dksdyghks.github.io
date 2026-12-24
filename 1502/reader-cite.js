@@ -2,11 +2,74 @@
 // a law opened over the page — its text, history, related bills and reasoning, one box leading to another — and what is
 // copied of a passage, with its citation.
 import { ICON, citeWords, clamp, el, esc, unreached, wholeOld } from './reader.js';
+import { pageItems } from './pdfkit.js';
+import { isSurnameStart, personName } from './naming.js';
 import * as hjq from './hjq.js';
 import { COPY_NO, caseLawNote, caseView, cite, citeCopy, judgmentView, linkCases, missingCites, missingView, oldBand, scanCases, struck, wireCase } from './cases.js';
 import * as bills from './bills.js';
 import * as lawsMod from './laws.js';
-import { artLabel, articleQuery, courtCite, courtQuery, dateText, lawGoKr, paras, pendingArt, pendingParas, scanCourtCases } from './laws.js';
+import { artLabel, articleQuery, corners, courtCite, courtQuery, dateText, lawGoKr, paras, pendingArt, pendingParas, scanCourtCases } from './laws.js';
+
+// What a footnote points to besides cases and articles, for linkCases: the title of a paper it cites → { i, len, attr, cited:
+// { title, by: [names], y, book } }, and an earlier note of this paper (앞의 글(주 31), 위의 글) → { i, len, attr, note: { no, by, y, book } }
+// (no: 0 where none is given: by's last book, or paper, of the year y before this note, or with no by the note just before). By their form alone: nothing is looked up.
+const HAN = '\\u3400-\\u9FFF\\uF900-\\uFAFF', NAME = `(?:[가-힣]{2,4}|[가-힣](?: [가-힣]){1,2}|[${HAN}]{2,4})`;
+const NAMES = `${NAME}(?:\\s*[·ㆍ・,/]\\s*${NAME})*`, MORE = '(?:\\s*외\\s*(?:\\d*\\s*[인명])?)?(?:\\s+(?:저|편|역|교수|박사))?';
+const BY = new RegExp(`(?<![가-힣${HAN}])(${NAMES})${MORE}\\s*(?:\\([^()]{0,14}\\))?\\s*[,:]?\\s*$`);
+// (제30집 제1호 · 第30輯 · 30(1): the journal's issue after its name; not 법률 제1234호)
+const ISSUE = '(?:제|第)?\\s*\\d{1,4}\\s*(?:[-–]\\d+\\s*)?(?:권|집|호|卷|輯|號|\\(\\d)', VENUE = `(?!(?:법률|대통령령|[^,;]*(?:령|규칙|조례|고시|훈령|예규|의안|의안번호)) ?(?:제|第))[^,;“”"「」『』\\d]{2,40}?`;
+const IN_JOURNAL = new RegExp(`^\\s*[,.]?\\s*(?:[『「《〈<][^』」》〉>]{2,40}[』」》〉>]|${VENUE})\\s*,?\\s*${ISSUE}`), THESIS = /^\s*,?\s*[^,;]{0,30}학위\s*논문/;
+const PRINTED = /\d\s*(?:권|집|호|면|쪽|卷|輯|號|頁|面)|학위\s*논문|\bpp?\.\s*\d|(?:19|20)\d{2}/, PRESS = /신문|일보|뉴스|https?:|www\./;
+const BARE = new RegExp(`(?:^|[;.:]\\s+|[은는여로]\\s+)(${NAMES}${MORE}(?:\\([^()]{0,14}\\))?,\\s*)((?:(?!\\d\\s*[면쪽]|,\\s*(?:19|20)\\d{2})[^;“”"「」『』]){6,120}?),\\s*(?=(?:${VENUE}|[『「《〈<][^』」》〉>]{2,40}[』」》〉>])\\s*${ISSUE})`, 'g');
+const NOT_NOTE = '(?!\\s*(?:\\d|시간|일|회|차|년|개|명|주|면|쪽|장|편))';
+const BACK = new RegExp(`(?:(?:앞의|앞|위의|위|전게|상게|같은|前揭|上揭)\\s*(글|논문|책|저서|서|書|論文)(?![가-힣])\\s*(?:,?\\s*[(（]?\\s*(?:앞의\\s*|위\\s*)?(?:각주|주|註|脚註)\\s*(\\d{1,4})\\s*\\)?${NOT_NOTE}[)）]?)?)|(?<![가-힣\\d])(?:각주|주|註|脚註|supra note)\\s*(\\d{1,4})${NOT_NOTE}(?:\\)(?![가-힣]))?`, 'gi');
+const ownScript = (t) => new RegExp(`[가-힣${HAN}]`).test(t) && !/[\u3040-\u30FF]/.test(t) && t.replace(/[^\p{L}]/gu, '').length > 2;
+// (대법원은 “…”: said by a court, no title. 판결의 각주 4, 304 U.S. 144, 각주 4: a note of the work cited, not of this paper)
+const SAID = /(?:헌재|헌법재판소|대법원|법원|재판부|판례|학설|통설|견해)(?:은|는|이|가)?\s*$/, OF_WORK = /(?:[면쪽]\s*,?\s*(?:의\s*)?|(?:판결|결정|논문|글|책)의\s*|[A-Za-z]{3}[^가-힣]*)$/;
+const namesOf = (t) => ((BY.exec(t) || [])[1] || '').split(/\s*[·ㆍ・,/]\s*/).filter(Boolean);
+export function noteLinks(raw, no) {
+  const t = corners(raw), out = [];
+  const add = (i, len, more) => { if (!out.some((x) => i < x.i + x.len && i + len > x.i)) out.push({ i, len, attr: `data-cited="${out.length}"`, ...more }); };
+  const work = (i, title, before, after, book = false) => {
+    title = title.replace(/[\s,.]+$/, '');
+    if (SAID.test(before)) return;
+    const part = before.slice(before.search(/[^;]*$/)), y = (/(?<!\d)(?:19|20)\d{2}(?!\d)/.exec(after.split(';')[0]) || [''])[0];
+    if (ownScript(title)) add(i, title.length, { cited: { title: title.replace(/\s+/g, ' '), by: namesOf(part), y, book } });
+  };
+  for (const m of t.matchAll(/“((?:[^“”]|“[^“”]*”){4,200})”|"([^“”"]{4,200})"/g)) {
+    const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length), next = after.split(/[;“"]/)[0].slice(0, 160);
+    if ((!before.trim() || /[,:;.)]\s*$/.test(before) || namesOf(before).length) && (/^\s*(?:[,.(『「<〈《]|$)/.test(after) || /[,.]\s*$/.test(m[1] || m[2])) && PRINTED.test(next) && !PRESS.test(next)) work(m.index + 1, m[1] || m[2], before, after);
+  }
+  for (const m of t.matchAll(/「((?:[^「」]|「[^「」]*」){2,200})」|『([^『』]{2,200})』/g)) {
+    const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length), paper = IN_JOURNAL.test(after) && !new RegExp(`^\\s*${ISSUE}`).test(after) || THESIS.test(after);
+    // (after a paper's title the same signs hold its journal)
+    if (out.some((x) => x.i < m.index && x.i + x.len > m.index - 6)) continue;
+    if (paper) work(m.index + 1, m[1] || m[2], before, after);
+    else if (namesOf(before).length && /^\s*[,(]/.test(after)) work(m.index + 1, m[1] || m[2], before, after, true);
+  }
+  for (const m of t.matchAll(BARE)) if (isSurnameStart(personName(namesOf(m[1])[0]) || '')) work(m.index + m[0].indexOf(m[1]) + m[1].length, m[2], m[1], t.slice(m.index + m[0].length));
+  for (const m of t.matchAll(BACK)) {
+    const n = +(m[2] || m[3] || 0), before = t.slice(0, m.index), here = before.slice(before.search(/[^;]*$/));
+    // (45면 각주 12: a note of the work cited, not of this paper; so is any number this note has not come after)
+    if (n && (n >= no || (m[3] && !/^supra/i.test(m[0]) && OF_WORK.test(before)))) continue;
+    const near = /^(?:위|상게|같은|上揭)/.test(m[0]);
+    if (!n && near && (/[^\s;]/.test(here) ? out.some((x) => x.i < m.index) : out.length)) continue;   // (the work meant stands in this note)
+    const by = n || near ? [] : namesOf(here);
+    const y = (/^\s*[(（]\s*((?:19|20)\d{2})\s*[)）]/.exec(t.slice(m.index + m[0].length)) || /\(((?:19|20)\d{2})\)\s*,?\s*$/.exec(here) || [])[1] || '';
+    if (n || near || by.length) add(m.index, m[0].trimEnd().length, { note: { no: n, by, y, book: /[책서書]$/.test(m[1] || '') } });
+  }
+  return out;
+}
+
+// whether a note cites a work of these authors: a book for 앞의 책, a paper for 앞의 글, of that year where one is given
+function namesWork({ no, text }, { by, y, book }) {
+  const t = corners(text), plain = (n) => n.replace(/\s/g, ''), wanted = by.map(plain);
+  if (noteLinks(text, no).some(({ i, cited: c }) => c && (book ? c.book : !c.book || t[i - 1] === '「') && (!y || c.y === y) && wanted.every((n) => c.by.map(plain).includes(n)))) return true;
+  if (!book) return false;
+  // (a book named without its signs: 홍길동, 헌법학원론, 법문사, 2014)
+  const m = new RegExp(`(?<![가-힣${HAN}])${wanted.at(-1)}${MORE}\\s*(?:\\([^()]{0,14}\\))?\\s*,\\s*(?!${BACK.source})([^;“”"「『]*)$`).exec(t.split(';').find((x) => x.includes(wanted.at(-1))) || '');
+  return !!m && /(?:19|20)\d{2}/.test(m.at(-1)) && !new RegExp(ISSUE).test(m.at(-1)) && (!y || m.at(-1).includes(y));
+}
 
 export class ReaderCite {
   // the box over the page for a cited 헌재 decision, court judgment or article; a case number in it opens that one, ‹ goes back
@@ -73,7 +136,8 @@ export class ReaderCite {
       head.textContent='각주 '+v.no; v.copy=v.text;
       // Citations in a local footnote open in the same pane. Keep the
       // original text for copying, including its historic qualifiers.
-      body.innerHTML=linkCases(v.text,'paper');
+      v.links=noteLinks(v.text,v.no);
+      body.innerHTML=linkCases(v.text,'paper',null,'','',v.links.filter(({cited:c})=>!c || (this.o.onCited && (!c.book || this.o.onShelf(c)))));
       if (this.o.comparison || this.endCompare) {
         const close=el('button','note-return'); close.type='button';
         close.textContent='본문으로 돌아가기';close.dataset.act='x';n.append(close);
@@ -94,14 +158,20 @@ export class ReaderCite {
       citing.onclick = () => this.o.onCiting(v.kind,v.no);
       n.append(citing);
     }
+    n.onpointerdown = (e) => { this.noteDown = [e.clientX, e.clientY]; };
     n.onclick = (e) => {
-      const go = (to) => this.noteForward(to, e.target.closest('[data-case],[data-court],[data-art]'));
+      // (the mouse drawn along its words, to choose them, and let go on it: not a press)
+      const link = e.target.closest('[data-case],[data-court],[data-art],[data-cited]'), [x, y] = this.noteDown || [];
+      if (link && e.detail && Math.hypot(e.clientX - x, e.clientY - y) > 10) return;
+      const go = (to) => this.noteForward(to, link);
       const ln = e.target.closest('[data-case]');
       if (ln) { if (!(v.kind === 'case' && v.no === ln.dataset.case)) go({ kind: 'case', no: ln.dataset.case }); return; }
       const lc = e.target.closest('[data-court]');
       if (lc) { if (!(v.kind === 'court' && v.no === lc.dataset.court)) go({ kind: 'court', no: lc.dataset.court }); return; }
       const la = e.target.closest('[data-art]');
       if (la) { const r = articleQuery(la.dataset.art); if (r) go({ kind: 'art', ref: { ...r, old: la.dataset.old || '', by: la.dataset.by || '', caseDate: la.dataset.caseDate || '' } }); return; }
+      const lw = e.target.closest('[data-cited]');
+      if (lw) { this.citedGo(v, lw); return; }
       // (the court's search: the number copied on the way, to paste there; the link opens as it is)
       const cn = e.target.closest('[data-copy-no]'); if (cn) { this.copy(cn.dataset.copyNo, COPY_NO); return; }
       const b = e.target.closest('[data-act]'); if (!b) return;
@@ -119,6 +189,40 @@ export class ReaderCite {
       this.hideNote(b.dataset.act === 'x');
     };
     this.notePlace();
+  }
+  // a paper the footnote cites, or the earlier note it points to
+  async citedGo(v, link) {
+    const { cited, note } = v.links[link.dataset.cited], live = () => this.noteView === v && !this.dead;
+    if (link.ariaBusy) return;
+    link.ariaBusy = 'true';
+    try {
+      if (cited) { await this.o.onCited(cited, live); return; }
+      const to = await this.earlierNote(v, note, live);
+      if (!live()) return;
+      link.ariaBusy = null;
+      if (to) this.noteForward(to, link); else this.o.toast?.(note.no ? `각주 ${note.no}번을 확인하지 못했습니다` : '앞의 각주를 확인하지 못했습니다');
+    } finally { link.ariaBusy = null; }
+  }
+  // the note meant, read page by page towards the front. The numbers fall on the way: once they pass the one asked, or rise
+  // again (another chapter), there is none
+  async earlierNote(v, ask, live) {
+    const { no, by } = ask;
+    const meant = (n) => (no ? n.no === no : by.length ? namesWork(n, ask) : !/^\s*(?:위|같은|상게|上揭)/.test(n.text));
+    let last = v.no;
+    for (let q = v.page; q >= 0; q--) {
+      let p = this.pages[q];
+      if (!p.items) { const r = await pageItems(this.doc, q, p.pdfPage); if (!live()) return null; p = { n: q, items: r.page }; }
+      this.localFoot(p, -1e4, -1e4, 0);   // (reads the page's notes, touching none)
+      const all = (p.footData?.notes || []).filter((n) => n.no), notes = all.filter((n) => n.no < last), n = notes.findLast(meant);
+      if (n) {
+        const { W, H } = p.items;
+        return { kind: 'footnote', no: n.no, text: await this.wholeNote(p, n), page: q, y: n.y0 / H, rect: [n.x0 / W, n.y0 / H, (n.x1 - n.x0) / W] };
+      }
+      if (all.length && !notes.length && q < v.page) return null;
+      if (notes.length) last = Math.min(...notes.map((x) => x.no));
+      if (no && last <= no) return null;
+    }
+    return null;
   }
   async caseFill(v, head, body) {
     const show = (d) => {
@@ -448,8 +552,12 @@ export class ReaderCite {
       }
     };
   }
+  // the phone's back takes the note away before the paper, or goes back to the one it was opened from; one docked beside the pages stays
+  noteHeld(on) { if (on !== !!this.noteFree) { this.noteFree?.(); this.noteFree = on ? this.o?.backCloses?.(() => this.noteStep()) : null; } }
+  noteStep() { this.noteHeld(false); if (this.noteTrail.length) this.noteBack(); else this.hideNote(true); }
   notePlace() {
     const n = this.$('.rd-note'), { x, y } = this.noteFrom || { x: 0, y: 0 };
+    this.noteHeld(!this.root.classList.contains('legal-side'));
     n.hidden = false;
     const W = this.root.clientWidth, H = this.root.clientHeight, wide = n.classList.contains('case');
     const w = Math.min(wide ? 560 : 460, W - 24);
@@ -472,7 +580,7 @@ export class ReaderCite {
     this.root.classList.remove('legal-side'); n.hidden = true;
     if (['footnote','mark','memo'].includes(this.noteView?.kind)) n.classList.remove('foot-view');
     if (this.noteView) { n.onclick = null; n.replaceChildren(); }
-    this.noteView = null; this.noteTrail = [];
+    this.noteView = null; this.noteTrail = []; this.noteHeld(false);
   }
   showPop(kind, rect, above) {
     const pop = this.$('.rd-pop');

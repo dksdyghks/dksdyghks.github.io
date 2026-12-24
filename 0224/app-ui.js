@@ -12,7 +12,7 @@ import { courtSheet, courtPost, ruleSheet, holdingSheet, caseSheet } from './app
 import { doOps } from './app-list.js';
 import { lastPointer } from './app-move.js';
 import { floatOn } from './app-outline.js';
-import { openFile, closeReader } from './app-reading.js';
+import { openFile, stopOpening, closeReader } from './app-reading.js';
 import { locked, infoOf, pubText, suggestLess, askedInfo, fillPaperInfo, hasAuthor } from './app-paper-info.js';
 let menuPop = null;   // (a menu whose pages have places in the history, app-move.js: it goes back a page itself)
 const onMenuPop = (f) => { menuPop = f; };
@@ -20,6 +20,12 @@ const closeMenus = () => document.querySelectorAll('.menu-wrap').forEach((m) => 
 let popThen = null;   // (a step back the app itself took: what it goes on with)
 const stepBack = (fn) => { popThen = fn; history.back(); };
 const stepping = () => !!popThen;
+// (from a paper, and those it was opened from; what lies over it goes first, or the step back would take that alone: onPop)
+const toShelf = () => {
+  const rd = S.reader;
+  closeSheet(true); if (rd?.noteFree) rd.hideNote(true); if (rd?.panelFree) rd.setPanel(false);
+  history.go(-1 - (history.state?.over || 0));
+};
 // (Back or Forward pressed on the lock: what is under it stays, and once the lock is open the history goes to its place again)
 const stay = () => { const at = shared.lastDepth, n = at - (history.state?.depth ?? at); if (n) { popThen = () => { shared.lastDepth = at; }; history.go(n); } };
 addEventListener('unlocked', stay);
@@ -49,17 +55,29 @@ function onPop(e) {
   if (lockShown && !popThen && !sheetBack) return;
   const asked = $('.ask');
   if (asked && !popThen && !menuPop && !sheetBack) { asked.close(); stay(); return; }   // (back on a question is its 취소: what is under it stays)
-  if (S.readerId && !popThen && S.reader?.panelFree) { S.reader.setPanel(false); stay(); return; }   // (back takes the reader's panel away first: an iPhone has no CloseWatcher)
+  const over = S.readerId && !popThen && [...document.querySelectorAll('.sheet-wrap')].find((w) => w._free);
+  if (over) { (over._leave || closeSheet)(); stay(); return; }   // (… and before it a sheet over the paper)
+  // (back takes the reader's note or panel away first: an iPhone has no CloseWatcher. A paper on its way is given up before them)
+  const rd = S.readerId && !popThen && !document.querySelector('.reader-host.rh-next') && S.reader;
+  if (rd?.noteFree || rd?.panelFree) { if (rd.noteFree) rd.noteStep(); else rd.setPanel(false); stay(); return; }
   if (spotBack(e && e.state)) return;
   const st = stepTo(e && e.state);
   if (popThen) { const fn = popThen; popThen = null; shared.lastDepth = (history.state && history.state.depth) || 0; fn(); return; }
   if (menuPop) { shared.lastDepth = (history.state && history.state.depth) || 0; paintSteps(); menuPop(); return; }
   if (sheetBack) { sheetBack = false; shared.lastDepth = (history.state && history.state.depth) || 0; paintSteps(); return; }   // (a sheet closed by its ✕, Esc or a button took its own place in the history away)
+  const back = ((st && st.depth) || 0) < shared.lastDepth;
   shared.lastDepth = (st && st.depth) || 0;
   if (S.readerId && !/#r=/.test(location.hash)) {
     // (the screen under the paper is the one the history goes back to — after 다듬기로 보내기 it was not the one left)
     if (st && st.nav && !sameNav(st.nav, navNow())) { closeReader(true); stopAsking(); applyNav(st); } else closeReader();
     if (st && st.sheet && st.rec) reopenSheet(st.rec);
+    return;
+  }
+  // a paper opened from the one read (a work its footnote cites): back at the first; one still on its way is given up; a place
+  // whose paper is on screen already, or closed since, is passed over
+  if (S.readerId && st && st.r) {
+    if (st.r === S.readerId && stopOpening()) return;
+    if (st.r !== S.readerId && S.tabs.some((t) => t.id === st.r)) openFile(st.r, { tab: true, replace: true, find: st.find }); else if (back) history.back();
     return;
   }
   // a paper's place reached by going back (from 다듬기, where its passage was sent): the paper again, at the page it was left
@@ -680,4 +698,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { pullDown, applyNav, isStep, asAsked, backCloses, keyboardRoom, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { pullDown, applyNav, isStep, asAsked, backCloses, keyboardRoom, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

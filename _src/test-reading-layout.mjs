@@ -46,6 +46,17 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const none = open({ column: async () => ({ col: null, sizes: [] }) }); await tick(); assert.equal(none.fits, 0, 'a paper without a column stays as it is');
   });
 
+  test(dir + ' a first opening on a slow device is laid out once, at the size the margins give, before it is seen', async (t) => {
+    const part = () => ({ ...node(), dataset: {}, appendChild: noop });
+    const Reader = await readerWith(here, { document: { createElement: part, createDocumentFragment: part } }), col = { W: 600, H: 800, odd: { l: 60, r: 540 }, even: { l: 60, r: 540 } };
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const rd = Object.assign(Object.create(Reader.prototype), { N: 1, pages: [], o: {}, fitText: true, col: null, dead: false, pagesEl: part(), buildEnd: noop,
+      doc: { getPage: async () => ({ getViewport: () => ({ width: 600, height: 800 }) }) }, column: () => new Promise((ok) => setTimeout(() => ok({ col, sizes: [] }), 3000)), layout() { throw this.col; } });
+    const laid = rd.start().catch((c) => c);
+    for (let i = 0; i < 6; i++) { for (let k = 0; k < 9; k++) await Promise.resolve(); t.mock.timers.tick(500); }
+    assert.deepEqual(await laid, col);
+  });
+
   test(dir + ' a 한글 file opens larger on a wide screen, as printed on a phone, and at the size chosen before on both; only a choice is kept', async () => {
     const kept = new Map(), part = () => ({ ...node(), addEventListener: noop, querySelector: part });
     const { HwpView } = await loadPart(here, 'app-hwp.js', { keyboardRoom: () => noop, navigator: { userAgent: '', maxTouchPoints: 0 }, ResizeObserver: class { observe() {} }, I: {}, $: (q, root) => root.querySelector(q),

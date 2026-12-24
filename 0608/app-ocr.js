@@ -9,12 +9,12 @@ import { takeIndex } from './app-list.js';
 import { getBytes } from './app-reading.js';
 import { whenReaderIdle } from './app-marks.js';
 import { notePaper, paperOf, stampPaper, stamped, readings, nameFree, confirmOf, confirmLater, settleRecord, libSoon } from './app-paper-info.js';
-import { toast } from './app-ui.js';
+import { confirmBox, toast } from './app-ui.js';
 /* ---------- 스캔본 글자 읽기 (OCR) ----------
    A paper whose pages are pictures gets its words read on this device (ocr.js; nothing leaves it but the result).
-   An iPad or a computer does it on its own, one paper at a time; on a phone it waits for the file menu. The words
-   go to the server, so every device can then search them, select them and mark them. */
-const OCR = { id: null, done: 0, total: 0 };
+   An iPad or a computer does it on its own, one paper at a time; on a phone it waits to be asked (the file menu, or a search
+   or a long press in the paper). The words go to the server, so every device can then search them, select them and mark them. */
+const OCR = { id: null, done: 0, total: 0, stop: false };
 let ocrRun = null;
 // pages 3 to 6, for where the paper says it was published (a cover, a notice, a title page alone or a blank page can come
 // before its first page): until two that carry text are in. items(i): page i as naming.js reads it (a read scan's words)
@@ -54,34 +54,73 @@ async function nameFromBand(doc, p1, p2, first, fileName) {
 const isPhone = () => matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) < 600 && !(navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const needsOcr = (f) => !!f && f.scan > 0 && !f.ocr && !f.trashed && !f.pending && !folderTrashed(f.folder);
 const isScan = (f) => !!f && f.scan > 0 && (!f.pages || f.scan * 2 >= f.pages);   // most of its pages are pictures
+// the scans asked for on this device (each with the reading it had then: 0, none): read first, whatever their length, on a phone
+// too, and gone on with when the app is opened again
+const ASKED = 'shelf:ocr-asked';
+const askedAll = () => { try { return JSON.parse(localStorage.getItem(ASKED)) || {}; } catch (e) { return {}; } };
+const isAsked = (f) => !!f && askedAll()[f.id] === (f.ocr || 0);
+function noteAsked(id, had) { const all = askedAll(); all[id] = had; try { localStorage.setItem(ASKED, JSON.stringify(all)); } catch (e) { /* asked again next time */ } }
+async function ocrAsk(id) {
+  const f = fileById(id); if (!isScan(f) || ocrNow(f)) return;
+  if (!navigator.onLine) { toast(unreached('할 수 있습니다')); return; }
+  if (f.scan > OCR_AUTO_MAX && !await confirmBox('글자 읽기', `${f.scan}쪽이라 시간이 걸립니다. 앱을 닫으면 멈췄다가 다음에 이어 읽습니다.`, '읽기')) return;
+  noteAsked(id, f.ocr || 0); ocrSkip.delete(id);
+  if (OCR.id === id) { OCR.stop = false; showOcrProgress(); return; }   // (stopped, and asked for again with its page still in hand)
+  toast(OCR.id ? '다른 스캔본을 읽는 중입니다. 끝나면 이어서 읽습니다' : '글자를 읽기 시작했습니다');
+  ocrQueue(); showOcrProgress();
+}
+// 글자 읽기 멈추기: a reading asked for or going on. The page in hand is finished, those read are kept, and it does not begin again
+const ocrNow = (f) => OCR.id === f.id && !OCR.stop, ocrGoing = (f) => ocrNow(f) || (!!ocrRun && isAsked(f));
+const scanLine = (f) => (ocrNow(f) ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : ocrGoing(f) ? ' · 곧 읽습니다' : needsOcr(f) ? ' · 스캔본' : '');   // (in the paper's row)
+function ocrStop(id) {
+  noteAsked(id); ocrSkip.add(id);
+  if (OCR.id === id) OCR.stop = true;
+  toast('글자 읽기를 멈췄습니다'); showOcrProgress();
+}
+// an open paper that is a scan not yet read, for its reader: how far its reading is, and the way to ask for it. Else null
+function scanOf(id) {
+  const f = fileById(id); if (!needsOcr(f) || !isScan(f)) return null;
+  const doing = ocrNow(f) ? `읽는 중 ${OCR.done}/${OCR.total}쪽` : !ocrGoing(f) ? '' : OCR.id ? '곧 읽습니다' : '읽는 중';
+  return { doing, read: () => ocrAsk(id) };
+}
 function ocrSoon(ms = 3000) {
-  if (isPhone()) return;
+  if (isPhone() && !liveFiles().some(isAsked)) return;
   clearTimeout(ocrSoon.t); ocrSoon.t = setTimeout(() => ocrQueue(), ms);
 }
-// a device reads a scan on its own only up to this many pages (a longer one waits for 글자 읽기 in its menu), and never a PDF
+window.addEventListener('online', () => { if (syncOn) ocrSoon(); });
+// a device reads a scan on its own only up to this many pages (a longer one waits to be asked for), and never a PDF
 // that turns out to have its text after all (taken for a scan by an older check: it is then marked as no scan)
 const OCR_AUTO_MAX = 60;
 const ocrSkip = new Set();
-function ocrQueue(only) {
+function ocrQueue() {
   if (ocrRun) return ocrRun;
   ocrRun = (async () => {
     let mod = null;
+    await null;   // (with nothing to read this ends at once: not before ocrRun holds it, or it stood there for good and no scan was read)
     try {
       for (;;) {
-        const f = only ? fileById(only) : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id));
-        if (!needsOcr(f) || !syncOn || !navigator.onLine) break;
-        mod = mod || await import('./ocr.js');
+        const own = liveFiles().find(isAsked);
+        const f = own || (isPhone() ? null : liveFiles().find((x) => needsOcr(x) && x.scan <= OCR_AUTO_MAX && !ocrSkip.has(x.id)));
+        if (!f || !syncOn || !navigator.onLine) break;
         let r;
-        try { r = await ocrFile(f, mod, !only); }
-        catch (e) { if (only) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다'); break; }
-        if (r === 'none' && only) toast('글자가 이미 들어 있는 PDF입니다. 따로 읽을 쪽이 없습니다');
+        try {
+          mod = mod || await import('./ocr.js').catch(() => { throw Object.assign(new Error('offline'), { code: 'offline' }); });
+          r = await ocrFile(f, mod, !own);
+        }
+        catch (e) {
+          if (e.code === 'auth') break;   // (signed out: one asked for goes on after the sign-in)
+          if (own) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다');
+          if (own && !offline(e)) noteAsked(f.id);   // (one that fails is not tried at every start)
+          break;
+        }
+        if (own) noteAsked(f.id);
+        if (own && r !== 'gone') toast(r === 'none' ? '글자가 이미 들어 있는 PDF입니다. 따로 읽을 쪽이 없습니다' : '글자를 다 읽었습니다');
         if (r) ocrSkip.add(f.id);
-        if (only) break;
       }
     } finally {
-      OCR.id = null; showOcrProgress();
+      OCR.id = null;
       if (mod) await mod.stop();
-      ocrRun = null;
+      ocrRun = null; showOcrProgress();
     }
   })();
   return ocrRun;
@@ -93,7 +132,9 @@ async function ocrFile(f, mod, auto) {
   const doc = await pdfkit.openBytes(await (await getBytes(f)).arrayBuffer());
   try {
     const t = (await textOf(f).catch(() => null)) || await pdfkit.textIndex(doc, A);
-    const todo = await pdfkit.picturePages(doc, t.pages);
+    const had = f.ocr ? await ocrData(f) : null;   // (read before: the same pages again)
+    if (f.ocr && !had) throw Object.assign(new Error('offline'), { code: 'offline' });
+    const todo = had ? Object.keys(had.pages).map(Number) : await pdfkit.picturePages(doc, t.pages);
     if (!todo.length) {   // no page is a picture: not a scan after all
       await takeIndex((await api.ops([{ op: 'updateFile', id: f.id, set: { scan: 0 } }])).index);
       if (S.reader) { renderUsage(); readerSync(); } else renderBg();
@@ -104,12 +145,14 @@ async function ocrFile(f, mod, auto) {
     const key = (i) => 'ocr:' + f.id + ':' + i;
     const saved = { pages: {}, lang: ((await store.get('kv', 'ocr:' + f.id)) || {}).lang || 'kor' };
     for (const i of todo) { const l = await store.get('kv', key(i)); if (l) saved.pages[i] = l; }
-    Object.assign(OCR, { id: f.id, total: todo.length, done: Object.keys(saved.pages).length }); showOcrProgress();
+    Object.assign(OCR, { id: f.id, stop: !auto && !isAsked(f), total: todo.length, done: Object.keys(saved.pages).length }); showOcrProgress();
+    let looks = 2;   // (Hanja looked for on two pages at most: a poor print without it is not read twice all through)
     for (const i of todo) {
       if (saved.pages[i]) continue;
-      if (!fileById(f.id) || fileById(f.id).trashed) return;   // thrown away meanwhile
+      if (OCR.stop || !fileById(f.id) || fileById(f.id).trashed) return 'gone';   // stopped, or thrown away meanwhile
+      if (!api.hasToken()) throw Object.assign(new Error('auth'), { code: 'auth' });
       const pg = await doc.getPage(i + 1);
-      try { const r = await mod.readPage(pg, saved.lang); saved.pages[i] = r.lines; if (r.lang !== saved.lang) { saved.lang = r.lang; await store.put('kv', 'ocr:' + f.id, { lang: r.lang }); } }
+      try { const r = await mod.readPage(pg, saved.lang, { look: looks > 0, lean: isPhone() }); if (r.tried) looks--; saved.pages[i] = r.lines; if (r.lang !== saved.lang) { saved.lang = r.lang; await store.put('kv', 'ocr:' + f.id, { lang: r.lang }); } }
       finally { pg.cleanup(); }
       await store.put('kv', key(i), saved.pages[i]);
       OCR.done++; showOcrProgress();
@@ -151,10 +194,10 @@ async function ocrFile(f, mod, auto) {
 }
 function showOcrProgress() {   // just the line under the paper's name, not the whole list
   for (const s of document.querySelectorAll('.row.file .ocr-p')) {
-    const id = s.closest('.row').dataset.file;
-    const f = fileById(id);
-    s.textContent = !isScan(f) ? '' : OCR.id === id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '';
+    const f = fileById(s.closest('.row').dataset.file);
+    s.textContent = isScan(f) ? scanLine(f) : '';
   }
+  S.reader?.findN();
 }
 async function ocrData(f) {   // a read paper's words for the reader: kept here, else fetched once
   let d = await store.get('texts', f.id + ':ocr').catch(() => null);
@@ -163,4 +206,4 @@ async function ocrData(f) {   // a read paper's words for the reader: kept here,
   return d;
 }
 
-export { OCR, ocrRun, morePages, nameFromBand, needsOcr, isScan, ocrSoon, ocrQueue, ocrPageItems, ocrData };
+export { OCR, morePages, nameFromBand, needsOcr, isScan, scanLine, ocrSoon, ocrAsk, ocrGoing, ocrStop, scanOf, ocrPageItems, ocrData };

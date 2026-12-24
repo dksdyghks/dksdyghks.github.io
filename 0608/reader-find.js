@@ -80,7 +80,7 @@ export class ReaderFind {
     this.$('.rd-find-list').hidden = true; this.$('.rd-find-n').textContent = '';
     this.findN();
   }
-  async find(q, preferPage) {
+  async find(q, preferPage, stay) {   // stay: only counted, the pages where they are
     if (this.dead) return;
     this.resetFind();
     q = (q || '').trim();
@@ -116,7 +116,7 @@ export class ReaderFind {
     if (hits.length > 200) list.insertAdjacentHTML('beforeend', `<p class="rd-find-more" style="padding:10px 14px;font-size:13px;color:var(--faint)">${more ? `${FIND_MAX}곳이 넘어` : `${hits.length}곳 가운데`} 앞 200곳만 보입니다</p>`);
     // An asynchronous scan can finish in the middle of a Pencil stroke.
     // Keep the hits available without moving or covering the active page.
-    const editing = this.drag || this.press || this.two;
+    const editing = stay || this.drag || this.press || this.two;
     list.hidden = !hits.length || !!editing;
     this.findN();
     for (const p of this.pages) { if (p.tl) this.paintHits(p); else if (this.o.comparison && p.canvas) this.textLayerSoon(p, this.scale); }
@@ -137,19 +137,37 @@ export class ReaderFind {
   }
   findN() {   // the count's name for a screen reader, and whether it can open the list
     const n = this.$('.rd-find-n'), list = this.$('.rd-find-list'), k = (this.hits || []).length;
-    n.disabled = !k;
+    const scan = !k && n.textContent && !this.findRequest && this.o?.scan?.();   // (a scan not read yet has its words still to come: '없음' is not known)
+    if (scan) n.textContent = scan.doing || '글자 읽기';
+    n.disabled = !k && !(scan && !scan.doing);
     if (k) { n.setAttribute('aria-label', `검색 결과 ${this.hitsMore ? k + '곳 넘게' : k + '곳'} ${list.hidden ? '보기' : '닫기'}`); n.setAttribute('aria-expanded', String(!list.hidden)); }
     else { n.removeAttribute('aria-label'); n.removeAttribute('aria-expanded'); }
   }
-  gotoHit(i, keepList) {
-    const h = this.hits[i]; if (!h) return;
-    this.leave();
-    this.cancelFoot();
+  // pressed long on such a scan: nothing to choose, so its reading is offered
+  askScan() {
+    const scan = this.o.scan?.(); if (!scan) return;
+    if (scan.doing) this.o.toast(scan.doing); else this.o.toast('아직 글자를 읽지 않은 스캔본입니다', 6000, { label: '글자 읽기', fn: scan.read });
+  }
+  // what is looked for here and the hit stood at; and both again, the pages where they are (back from a paper this one cites)
+  findState() { return this.findQ && !this.$('.rd-find').hidden ? { q: this.findQ, i: this.hitI } : null; }
+  async findAgain({ q, i }) {
+    this.$('.rd-find').hidden = false; this.$('.rd-find input').value = q;
+    await this.find(q, null, true);
+    if (this.dead || this.findQ !== q || this.hitI != null || !this.hits[i]) return;
+    this.atHit(i); this.markCur(this.pages[this.hits[i].page], i);
+  }
+  atHit(i, keepList) {
     this.hitI = i;
     this.$('.rd-find-n').textContent = `${i + 1} / ${this.hits.length}${this.hitsMore ? '+' : ''}`;
     if (!keepList || innerWidth < 1000) this.$('.rd-find-list').hidden = true;
     this.$('.rd-find-list').querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) === i) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
     this.findN();
+  }
+  gotoHit(i, keepList) {
+    const h = this.hits[i]; if (!h) return;
+    this.leave();
+    this.cancelFoot();
+    this.atHit(i, keepList);
     this.scrollToPage(h.page, 0, false);
     this.root.querySelectorAll('.hit.cur').forEach((x) => x.classList.remove('cur'));
     const sc = this.scroller, top = sc.scrollTop, left = sc.scrollLeft, scale = this.scale;

@@ -200,6 +200,16 @@ async function titled(title, { who = '', y = 0 } = {}) {
   }
   return out;
 }
+// the paper of the index a footnote cites ({ title, by: [names], y }): its title, whole or without its subtitle, and one of the
+// names — without a name, its year. Of several the one of its year, its title whole before one with a subtitle more; one of
+// another year only when it is alone, and with a subtitle more or less only when near. Else null
+export async function cited({ title, by = [], y = '' }) {
+  const names = by.map((n) => letters(asNames(n))), rows = await titled(title, { who: (by[0] && naming.personName(by[0])) || '', y: +y });
+  const own = [...new Map(rows.map((r) => [keyOf(r), r])).values()].filter((r) => (bears(r, title) || bears({ t: title }, r.t))
+    && (names.length ? (authorsOf(r) || r.a || []).some((a) => names.includes(letters(asNames(a)))) : y && r.y === y));
+  const exact = own.filter((r) => bears(r, title) && bears({ t: title }, r.t)), same = (l) => l.filter((r) => r.y === y), only = (l) => (l.length === 1 ? l[0] : null);
+  return same(exact)[0] || only(same(own)) || only(exact) || (!exact.length && (!y || Math.abs(own[0]?.y - y) < 3) ? only(own) : null);
+}
 // one of several records of one paper (registered twice, or printed again elsewhere): the one whose journal and issue the file
 // prints; null when they cannot be told apart
 function oneOf(rows, heads, line) {

@@ -43,4 +43,29 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     r.jumpFoot({page:5,y:.4});r.pages[0].ch*=3;r.goBack();
     assert.equal(r.scroller.scrollTop,0);
   });
+  test(dir+' a note opened long after a jump leads back to the line read then, which is the place kept; the older way back comes after it',()=>{
+    const r=pane(false), first=r.readingAt();
+    r.leave();r.scrollToPage(6,.1,false);r.scroller.scrollTop+=900;   // (a search hit, and read on from there)
+    const line=r.readingAt();
+    r.jumpFoot({page:9,y:.2});r.jumpFoot({page:8,y:.2});
+    assert.deepEqual([r.place().page,r.place().y],[line.page,line.f]);
+    r.goBack();
+    assert.deepEqual(r.readingAt(),line);assert.equal(r.place().page,line.page);
+    r.goBack();
+    assert.deepEqual(r.readingAt(),first);assert.equal(r.ret,null);
+  });
+  test(dir+' read on by hand from a note, then another note: back to the line read then, the older place after it',()=>{
+    const r=pane(false), first=r.readingAt();
+    r.jumpFoot({page:5,y:.4});r.scroller.scrollTop+=1212;r.retWalk=1;
+    const line=r.readingAt();
+    r.jumpFoot({page:8,y:.2});assert.equal(r.place().page,line.page);
+    r.goBack();assert.deepEqual(r.readingAt(),line);assert.equal(r.place().page,line.page);
+    r.goBack();assert.deepEqual(r.readingAt(),first);
+  });
+  test(dir+' a jump chosen from a note is where the reading goes on',()=>{
+    const r=pane(false), line=r.readingAt();
+    r.jumpFoot({page:5,y:.4});r.leave();r.scrollToPage(8,.1,false);
+    assert.equal(r.place().page,8);
+    r.goBack();assert.deepEqual(r.readingAt().page,line.page);
+  });
 }
