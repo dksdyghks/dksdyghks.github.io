@@ -612,7 +612,7 @@ def year_month(r):
 
 
 def author(a):
-    return a.replace(' ', '') if re.fullmatch('[가-힣](?: [가-힣]){1,3}', a) else a   # '홍 길 동', as a journal prints it: no search for the name finds it
+    return a.replace(' ', '') if re.fullmatch('[가-힣](?: [가-힣]){1,3}|[㐀-鿿豈-﫿](?: [㐀-鿿豈-﫿]){1,3}', a) else a   # '홍 길 동', '洪 吉 童', as a journal prints it: no search for the name finds it
 
 
 def row_of(r, journal):

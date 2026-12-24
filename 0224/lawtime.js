@@ -340,7 +340,7 @@ export function mount(host, ctx) {
   };
   host.addEventListener('click', (ev) => {
     const v = ev.target.closest('.lt-v'); if (v) { sel = Number(v.dataset.i); draw(); return; }
-    const m = ev.target.closest('[data-mode]'); if (m) { mode = m.dataset.mode; drawView(); return; }
+    const m = ev.target.closest('.lt-tab'); if (m) { mode = m.dataset.mode; drawView(); return; }
     const d = ev.target.closest('.lt-dot'); if (d) { sel = Number(d.dataset.i); draw(); return; }
     const a = ev.target.closest('[data-act]'); if (!a) return;
     const e = h && h.list[sel];

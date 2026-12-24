@@ -6,7 +6,7 @@ import { showEvidence } from './app-memos.js';
 import { snipsHtml, pageHits } from './app-search.js';
 import { openPaper, paperLinkText } from './app-papers-find.js';
 import { kciIssue, kciWhen, titleHtml } from './app-kci.js';
-import { paperLinks, readableMark, returnFromCitation, paperGo, matchingFile, shelfTitles } from './app-paper-sheet.js';
+import { paperLinks, readableMark, keepOrigin, returnFromCitation, paperGo, matchingFile, shelfTitles } from './app-paper-sheet.js';
 import { hintOf, lawErr, goneText } from './app-law-screens.js';
 import { linkByl, copyText } from './app-tables.js';
 import { compareFile, openFile } from './app-reading.js';
@@ -41,14 +41,14 @@ function billLine(at, law, a, live) {
     if (rows.length) say(`${here ? '이 조문을 고치는 계류 법안' : '국회 계류 법안'} <b>${rows.length}건</b>`, reading ? `주요내용 살피는 중 ${d.total - d.missing}/${d.total}` : when);
     else if (reading) say(here ? '이 조문을 고치는 계류 법안 검색 중' : '국회 계류 법안 검색 중', `${d.total - d.missing}/${d.total}`);
     else if (!d.total) say(constitution ? '국회에 계류 중인 헌법 개정안 없음' : `국회에 계류 중인 ${esc(name)} 개정안 없음`, when);
-    else say(here ? '이 조문을 고치는 계류 법안 없음' : '국회 계류 법안 없음', `${name} 개정안 ${d.total}건 중`);
+    else { say(`${esc(name)} 계류 법안 <b>${d.total}건</b>`, when); btn.dataset.lq = name; btn.removeAttribute('aria-expanded'); open = false; sec.hidden = true; }   // (none names the article's number — which is not to say none would change it: to the law's own list)
   };
   const panel = (d) => {
     const rows = rowsOf(d), reading = d.missing > 0 && !d.stale && !d.stalled;
     const when = d.at ? `${bills.dateText(new Date(d.at + 9 * 3600e3).toISOString().slice(0, 10))} 기준` : '';
     if (!rows.length && !reading) {
       sec.className = 'bill-sec bill-none';
-      sec.innerHTML = `<p class="law-note">${!d.total ? `국회에 계류 중인 ${esc(name)} 개정안이 없습니다` : `국회에 계류 중인 ${esc(name)} 개정안 ${d.total}건 가운데 이 조문을 고치는 법안은 없습니다 · ${whole()}`}${when ? ` <span class="bill-when">(${when})</span>` : ''}</p>`;
+      sec.innerHTML = `<p class="law-note">국회에 계류 중인 ${esc(name)} 개정안이 없습니다${when ? ` <span class="bill-when">(${when})</span>` : ''}</p>`;
       return;
     }
     sec.className = 'bill-sec';
@@ -58,6 +58,7 @@ function billLine(at, law, a, live) {
     const mb = $('.bill-more', sec); if (mb) mb.onclick = () => { more += 20; panel(d); };
   };
   btn.onclick = () => {
+    if (btn.dataset.lq) return;   // (goes to the law: app-list.js)
     open = !open; btn.setAttribute('aria-expanded', String(open)); sec.hidden = !open;
     if (open) { if (d0) panel(d0); else sec.innerHTML = '<p class="law-note">국회 의안정보를 불러오는 중…</p>'; }
   };
@@ -271,7 +272,7 @@ function appendShelfCites(box, term, label, what = '이 결정을', onDone = nul
    one tap away in 논문 찾기. Its head is there from the start and stays ('찾지 못했습니다' when none); it is asked once the
    section comes into view (a sheet opened and closed asks the library nothing). */
 let aboutIO = null;
-function aboutSec(box, no) {
+function aboutSec(box, no, d, here) {   // (here: the sheet's place, for the ‹ of a paper opened over it)
   if (!no || box.dataset.about || typeof pfind.aboutCase !== 'function') return;
   box.dataset.about = '1';
   const body = $('.cs-body', box); if (!body) return;
@@ -283,9 +284,10 @@ function aboutSec(box, no) {
   const go = () => {
     setText(n, '검색 중');
     const shelf = shelfTitles();
-    const onShelf = (r) => matchingFile(shelf, r);
-    pfind.caseResults(no, { shelf: (r) => !!onShelf(r) }).then(({rows,failed,limited}) => {
+    const onShelf = (r) => matchingFile(shelf, r), more = d ? [...new Set([...cases.scanCases(String(d.info || '').replace(/[‧⋅•]/g, '·')).map((c) => c.no), d.filed, d.no])].filter((x) => x && x !== no) : [];   // (numbers decided with it: a paper may name one of those)
+    pfind.caseResults(no, { shelf: (r) => !!onShelf(r), more }).then(({rows,failed,limited,no: named}) => {
       if (!sec.isConnected) return;
+      if (named && named !== no) { no = named; setText($('.cs-about-more', sec), `논문에서 ‘${no}’ 검색 ›`); }
       const shown = rows.slice(0, 8);
       recs.push(...shown);
       setText(n,rows.length ? rows.length+'편'+(limited||failed?' 확인':'') : '');
@@ -311,7 +313,8 @@ function aboutSec(box, no) {
     if (e.target.closest('.cs-about-more')) { leaveSheet(); paperGo(no); return; }
     const b = e.target.closest('[data-about]'); if (!b) return;
     if (b.dataset.aboutFile) { leaveSheet(); openFile(b.dataset.aboutFile); return; }
-    const r = recs[Number(b.dataset.about)]; if (r) openPaper(r);
+    const r = recs[Number(b.dataset.about)], at = here(), open = () => openPaper(r, trailBack(at));
+    if (r) sheetRec({ kind: 'paper', key: keepOrigin(open), trail: at }, open);
   });
 }
 function courtSheet(no, trail = []) {
@@ -324,7 +327,7 @@ function courtSheet(no, trail = []) {
     body.innerHTML = courtMissHtml(no, bare, why, '');
     courtDayLine(body, no, null);
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을', (rs) => { if (box.isConnected) courtDayLine(body, no, rs); });
-    aboutSec(box, bare);
+    aboutSec(box, bare, null, here);
   };
   // 대법원's judgments of these weeks stand in its own news alone (court.js): drawn from there at once; an older one is looked for
   // there when the collections do not have it
@@ -337,12 +340,12 @@ function courtSheet(no, trail = []) {
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); cases.wireCase(body, d);
     if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 2/4 (인용 관계 지도: 판결)
     linkByl(body, '', d.date || '');
-    cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d));
+    cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d), d.date ? '' : '선고일 없음');
     const add=$('.ev-add',box);
     add.hidden=false;
     add.onclick=()=>showEvidence({kind:'판결',title:d.name||no,cite:laws.courtCite(d),url:laws.lawGoKr.case(bare)});
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을');
-    aboutSec(box, bare);
+    aboutSec(box, bare, null, here);
   }, (e) => orNews(lawErr(e)));
   const here = () => [...trail, { kind: 'court', no, ...placeOf(box) }];
   sheetLinks(box, (to) => courtSheet(to, here()), no, trailBack(trail), (to) => caseSheet(to, here()));
@@ -492,6 +495,7 @@ function caseSheet(no, trail = [], hint = {}) {
   const box = sheetRec({ kind: 'case', no, trail, hint }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>헌재 ${esc(no)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button><button type="button" class="btn ghost ev-add" hidden>근거 담기</button></div>`);
   box.classList.add('case-sheet', 'cs-tall');
   const body = $('.cs-body', box), h = $('h2', box), cp = $('.cs-copy', box);
+  const here = () => [...trail, { kind: 'case', no, hint, ...placeOf(box) }];
   const show = (d) => {
     if (!box.isConnected) return;
     h.textContent = cases.cite(d); body.innerHTML = cases.caseView(d); linkByl(body, '');
@@ -500,7 +504,7 @@ function caseSheet(no, trail = [], hint = {}) {
     add.onclick=()=>showEvidence({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)});
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { h.textContent = cases.cite(d); cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
     if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/4 (인용 관계 지도: 헌재 결정)
-    if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no); }   // (after the preview: its body is replaced)
+    if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, d, here); }   // (after the preview: its body is replaced)
   };
   cases.decision(no, show, hint).then((d) => {
     if (!box.isConnected) return;
@@ -509,7 +513,7 @@ function caseSheet(no, trail = [], hint = {}) {
     const mc = cases.missingCites(no, hint);
     h.textContent = mc.short; body.innerHTML = cases.missingView(no, hint, undefined, { holdings: true });
     cp.hidden = !mc.dated; cp.onclick = () => copyText(mc.full);
-    appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no);   // (the shelf's papers name it all the same)
+    appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, null, here);   // (the shelf's papers name it all the same)
   }, (e) => {
     // the court's service did not answer: what the line opened knows (name, day, field) and the ways to read it elsewhere stay
     if (!box.isConnected) return;
@@ -517,11 +521,10 @@ function caseSheet(no, trail = [], hint = {}) {
     h.textContent = mc.short;
     body.innerHTML = cases.missingView(no, hint, was, { failed: offline(e) ? unreached('결정 내용을 볼 수 있습니다', '열어 보세요') : '지금은 헌법재판소 판례정보에서 결정을 불러오지 못했습니다. 잠시 뒤 다시 열어 보세요.' });
     cp.hidden = !mc.dated; cp.onclick = () => copyText(mc.full);
-    appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no);   // (this device's papers answer without the court)
+    appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, null, here);   // (this device's papers answer without the court)
   });
   box.addEventListener('click', (e) => {
     const cn = e.target.closest('[data-copy-no]'); if (cn) { copyText(cn.dataset.copyNo, cases.COPY_NO); return; }   // (and the link opens)
-    const here = () => [...trail, { kind: 'case', no, hint, ...placeOf(box) }];
     const ho = e.target.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q, here()); return; }   // (its holdings, when the decision is missing)
     const ln = e.target.closest('[data-case]');
     if (ln) { if (ln.dataset.case !== no) caseSheet(ln.dataset.case, here(), hintOf(ln)); return; }

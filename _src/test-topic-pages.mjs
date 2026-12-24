@@ -23,7 +23,7 @@ async function open(dir, months, options={}) {
     kciMonth:async k=>{requested.push(k);return options.failed===k?[]:months[k]},
     kciNew:async()=>options.fallback, navigator:{onLine:!!options.fallback},
     './kci-view.js':{topicSettings:async()=>{assert.equal(env.ROOM,'1502');return settings}},
-    shelfTitles:()=>new Map(), kciRow:x=>'<b data-kci="'+x.id+'"></b>',
+    shelfTitles:()=>new Map(), recRow:x=>'<b data-kci="'+x.id+'"></b>', kciRow:x=>'<b data-kci="'+x.id+'"></b>',
     kciJn:x=>x.j, kciPub:()=>'', esc:s=>s,
     $:sel=>sel==='.kci-more'&&sec.innerHTML.includes('kci-more')?Object.assign(more,{disabled:false}):null
   };
@@ -64,6 +64,16 @@ for(const dir of ['site/shelf','../1502']) {
     h.month.value='2026-12';await h.month.onchange();
     assert.match(h.sec.innerHTML,/표시할 수집 논문이 없습니다/);
     assert.doesNotMatch(h.sec.innerHTML,/표시할 관심 논문이 없습니다/);
+  });
+  test(dir+' 더 보기 goes on past the months with none, a few at a time, and a word of the reader is sought in the abstract too',async()=>{
+    const months=Object.fromEntries(Array.from({length:10},(_,i)=>['2026-'+String(11-i).padStart(2,'0'),papers(2,11-i)]));
+    months['2026-08'][1].ab='이 글은 항공 우주 산업을 다룬다.';
+    const h=await open(dir,months,{prefs:{labels:[],terms:'항공우주'}});
+    assert.deepEqual(h.requested,['2026-11']);
+    await h.more.onclick();
+    assert.deepEqual([h.ids(),h.requested.at(-1)],[[months['2026-08'][1].id],'2026-08']);
+    await h.more.onclick();
+    assert.equal(h.requested.at(-1),'2026-02');assert.match(h.sec.innerHTML,/2월에 표시할 관심 논문이 없습니다/);
   });
   test(dir+' a paper KCI registered twice stands once, under the number the index keeps',async()=>{
     const [a,b,c]=papers(3), h=await open(dir,{'2026-11':[a,b,c]},{twice:{[a.id]:b.id}});

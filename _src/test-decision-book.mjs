@@ -9,7 +9,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     for (const pair of [', 566(병합)',', 2004헌마566(병합)', '·2004헌마566 등']) {
       for (const vol of ['16-2하','16-2(하)']) {
         const t=lead+pair+' 전원재판부 결정, 판례집 '+vol+', 1, 50';
-        assert.deepEqual(citesIn(t),[{no:'2004헌마554',date:'2004. 10. 21.',day:'20041021',joined:true,book}], t);
+        assert.deepEqual(citesIn(t),[{no:'2004헌마554',date:'2004. 10. 21.',day:'20041021',joined:true,nos:['2004헌마566'],book}], t);
         assert.equal(caseQuery(t),'2004헌마554',t);
         assert.equal(linkCases(t).replace(/<[^>]*>/g,''),t);
       }

@@ -11,7 +11,7 @@ for(const room of ['../1502','../0608','site/shelf']){
  const papers=await import(new URL(room+'/papers.js',import.meta.url));
  const naming=await import(new URL(room+'/naming.js',import.meta.url));
  const empty=()=>'', full='https://example.org/paper.pdf', title='선거의 완전성과 선거 행정 오류 대응에 관한 비교법적 연구 -미국과 호주의 사례를 중심으로-';
- const env={journalPage,naming,fileKinds:empty,favOf:empty,favKey:empty,favXn:()=>({}),favXk:empty,kciJn:empty,kciPub:empty,kciIssue:empty,kciWhen:empty,
+ const env={journalPage,naming,fileKinds:empty,favOf:empty,favKey:empty,favXn:()=>({}),favXk:empty,kciJn:empty,kciPub:empty,kciIssue:empty,kciHouse:empty,kciWhen:empty,
    S:{index:{files:[]}},liveFiles:()=>[],kci:{artiIdOf:()=>'',oaiRecord:async()=>null},I:{},store:{get:async()=>null,put:async()=>{}},
    pfind:{kciParse:()=>({rows:[]})},api:{kciSearch:async()=>({})},copyText:empty,titleHtml:t=>t,rid:()=>'r',uiGet:(k,d)=>d,uiSet:()=>{},uiWhen:()=>{}};
  async function open(row){
@@ -41,6 +41,13 @@ for(const room of ['../1502','../0608','site/shelf']){
    const put=[],{box,$}=fakeBox(); Object.assign(box,{isConnected:true}); $('.cs-src').insertAdjacentHTML=(where,x)=>put.push([where,x.includes('늦은어')]);
    const {kciSheet}=await loadShelf(dir,'app-paper-sheet.js',{...env,papers,$,sheet:()=>box},{replace:{supplementKci:async()=>({kw:['늦은어']})}});
    kciSheet({id:'ART123456789',t:title,ab:'공개 초록'}); await tick(); await tick(); assert.deepEqual(put,[['afterend',true]]);
+ });
+ test(room+' where the authors are stands with their names, over the abstract, and the count of citations opens what KCI has of the paper',async()=>{
+   const html=await open({a:['홍길동'],affs:['가상대학교'],c:8}), top=html.split('공개 초록')[0];
+   assert.match(top,/홍길동<\/button><\/div>\s*<div class="cs-aff">가상대학교<\/div>/);
+   assert.match(top,/<a href="https:\/\/www\.kci\.go\.kr\/[^"]*ART123456789" target="_blank" rel="noopener">피인용 8<\/a><\/p>/);
+   assert.doesNotMatch(await open({}),/피인용/);
+   assert.match((await open({a:['홍길동']})).split('공개 초록')[0],/<div class="cs-aff"><\/div>/);   // (still asked of KCI: its line is kept, so what stands under it does not move)
  });
  test(room+' citation metadata comes from one Crossref lookup and never claims full text',async()=>{
    const calls=[];

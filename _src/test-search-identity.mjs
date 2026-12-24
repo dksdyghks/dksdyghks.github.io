@@ -42,9 +42,13 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     both(idx(),idx({journal:'Public Law'}),1);
   });
   test(dir+' a journal link cannot lead to a different university with the same journal name',async()=>{
-    const build=(await loadShelf(new URL(dir,import.meta.url),'app-papers-find.js',{papers,pfind:{jkey:papers.norm}},{expose:['ppJournalOf']})).ppJournalOf;
+    const build=(await loadShelf(new URL(dir,import.meta.url),'app-papers-find.js',{papers,naming,pfind:{jkey:papers.norm}},{expose:['ppJournalOf']})).ppJournalOf;
     const entry=['법학연구','가대학교 법학연구소'], lookup=build([entry]);
     assert.equal(lookup({journal:entry[0],publisher:'나대학교 법학연구소'}),null);
     assert.equal(lookup({journal:entry[0],publisher:'가대학교 법학연구소'}),entry);
+    // (a name two universities print, held by its house alone: 법학논집 is 이화's or 청주's)
+    const ewha=['법학논집','법학연구소'], of=build([ewha]);
+    assert.equal(of({journal:ewha[0],publisher:'청주대학교 법학연구소'}),null);
+    assert.equal(of({journal:ewha[0],publisher:'이화여자대학교 법학연구소'}),ewha);
   });
 }

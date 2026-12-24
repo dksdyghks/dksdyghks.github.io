@@ -65,6 +65,12 @@ def refs(text):
     return out
 
 
+def applied(text):
+    """a criminal judgment's own 【법령의 적용】: the articles it punished by, for one with no 참조조문"""
+    m = re.search(r'【\s*법\s*령\s*의\s*적\s*용\s*】([^【]*)', text or '')
+    return m.group(1) if m else ''
+
+
 def cites(text):
     """the judgments 참조판례 names, as 'court|number' ('대법원|2006두330'), and those of them it calls 전원합의체"""
     out, eb = set(), set()
@@ -211,7 +217,7 @@ def read(src):
                                  written=written if NO.match(written) and written != first else '', cat=cat,
                                  title=re.sub(r'\s+', ' ', head.get('사건명', '')).strip(),
                                  texts=(head.get('사건명', ''), secs.get('판시사항', ''), secs.get('판결요지', '')),
-                                 refs=refs(secs.get('참조조문', '')), named=named, eb=eb,
+                                 refs=refs(secs.get('참조조문', '') or applied(secs.get('판례내용', ''))), named=named, eb=eb,
                                  self_eb=enbanc(secs.get('판례내용', '') or text, secs.get('판시사항', '') + '\n' + secs.get('판결요지', ''),
                                                 int(day[:4]) if day else year_of(first)) if seg[0] == '대법원' else None))
     return docs

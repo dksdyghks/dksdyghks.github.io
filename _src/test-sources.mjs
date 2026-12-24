@@ -192,7 +192,7 @@ for(const room of ['0608','1502']){
      assert.notEqual(route({...x,p:'다른 기관'},at)?.type,'article');assert.notEqual(route({...x,j:'가상법학'},at)?.type,'article');
      // a link that has to say where it is followed from gives the address of this site and nothing of the paper; the others say nothing
      slots.length=0;data.official[x.id]=good;await paperLinks();const link=action(x);delete data.official[x.id];assert.match(link,from?/rel="noopener" referrerpolicy="origin"/:/rel="noopener noreferrer"/,j);assert.equal(/referrerpolicy/.test(link),from);
-     assert.match(link,/>학회 PDF</);
+     assert.match(link,/>학회 페이지</);
    }
    // (DBpia's society pages carry 인하대학교's 법학연구 alone of the journals of that name)
    const inhaAt={official:{ART000000045:['dbps','12345678','1']}}, law={...visible,id:'ART000000045',j:'법학연구',p:'법학연구소',open:false,o:'1'};
@@ -249,7 +249,7 @@ for(const room of ['0608','1502']){
      assert.equal(access(x,at).state,'file');assert.match(route(x,{official:{[x.id]:['kcopy','90637',part+'-90637']}}).url,/51b-90637&accessType=VIEW$/);
      for(const bad of [['kcopy','90637',part+'&x=1'],['kcopy','90637',part+'-90638'],['kcopy','9/7',part],['kyobo','90637',part]])assert.equal(route(x,{official:{[x.id]:bad}}).type,'search');
      slots.length=0;data.official[x.id]=at.official[x.id];await paperLinks();const link=action(x);delete data.official[x.id];
-     assert.match(link,/class="to-file".*aria-label="한국저작권위원회 원문 보기">원문 보기</);
+     assert.match(link,/class="to-page".*aria-label="한국저작권위원회 원문 보기">원문 보기</);
    }
    assert.equal(route({...visible,id:'ART000000043',j:'행정법학',p:'한국행정법학회'},{official:{ART000000043:['kyobo','4010070433082','16453548']}}).type,'pdf');
    // Where a database sells the journal the paper's page there is a page: named after the database, and never called free nor counted as readable.
@@ -368,7 +368,7 @@ for(const room of ['0608','1502']){
      const action=f.paperShortcut({...r,open:true});
      if(record[0]==='knu'){assert.match(action,/download_pdf/);n++;}
      else if(['skku','skkuf','konkuk'].includes(record[0]))assert.match(action,/직접 내려받기/);
-     else if(['kacl','kela','dbps','mojlaw','sglaw','cbnu','kpri','kassl','kapps','kipla','kolex','korcla','ysl','yiil','klea','caulaw','wkulaw'].includes(record[0]))assert.match(action,/학회 (?:PDF|HWP)|권호 PDF|PDF|KCI 원문/);   // (put in only where KCI has none: its word, once given, goes before the row's)
+     else if(['kacl','kela','dbps','mojlaw','sglaw','cbnu','kpri','kassl','kapps','kipla','kolex','korcla','ysl','yiil','klea','caulaw','wkulaw'].includes(record[0]))assert.match(action,/학회 (?:페이지|HWP)|권호 PDF|PDF|KCI 원문/);   // (put in only where KCI has none: its word, once given, goes before the row's)
      else assert.match(action,/KCI 원문/);
    }
    assert.ok(n>0);
@@ -416,8 +416,8 @@ for(const room of ['0608','1502']){
    assert.match(paperShortcut(x),/data-find-title/);
    await paperLinks();
    assert.match(paperShortcut(x),/bmode=view&idx=19671640/);
-   assert.match(paperShortcut(x),/학회 PDF/);
-   assert.match(paperShortcut({...x,open:true}),/학회 PDF/);
+   assert.match(paperShortcut(x),/학회 페이지/);
+   assert.match(paperShortcut({...x,open:true}),/학회 페이지/);
    const released=await fixture({...data,kciPreview:{}});await released.paperLinks();
    assert.match(released.paperShortcut({...x,open:true}),/KCI 원문/);
    assert.equal(publisherRoute({...x,p:'다른 학회'}),undefined);
@@ -499,7 +499,7 @@ for(const room of ['0608','1502']){
    await f.paperLinks();await tick();
    assert.match(slot.innerHTML,/학회에서 검색/);assert.match(slot.innerHTML,/data-find-title="민주주의와 헌법재판"/);
    update({id:x.id,open:true});
-   assert.match(f.paperShortcut(x),/>학회 PDF</);
+   assert.match(f.paperShortcut(x),/>학회 페이지</);
    assert.match(f.paperShortcut({...y,id:'favorite',kci:y.id}),/>학회 HWP</);
    assert.match(f.paperShortcut(z),/>학회에서 검색</);
    assert.match(f.$('.cs-kci').innerHTML,/>KCI 논문 정보</);

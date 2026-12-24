@@ -168,6 +168,9 @@ test('a statement is told by its sentence only when the piece is short and has n
   assert.equal(aside({ t: '학문의 자유를 위한 공동선언문', journal: '민주법학', fp: '11', lp: '18' }), true);
   assert.equal(aside({ t: '공론화위원회의 실험', journal: '공법연구', fp: '9', lp: '9' }), false);   // (a page range KCI cut short)
   assert.equal(aside({ t: '무거운 걸음에 즈음하여', journal: '민주법학', fp: '9', lp: '11' }), true);
+  // (its '자료:' is a study once others have cited it, and only then)
+  for (const [c, out] of [[0, true], ['', true], [9, false]]) assert.equal(aside({ t: '자료: 위헌심판사건 참고인 의견서', journal: '민주법학', fp: '297', lp: '332', c }), out);
+  assert.equal(aside({ t: '자료집의 자료: 공동선언문', journal: '민주법학', c: 9 }), true);
 });
 
 test("the index's list is what the rule gives, row by row", (t) => {
@@ -176,7 +179,7 @@ test("the index's list is what the rule gives, row by row", (t) => {
   assert.ok(upto <= manifest.slots && rows.length > 400);
   for (let b = 0; b * manifest.block < upto; b++) published(`m/${b}.tsv`).toString().split('\n').slice(0, -1).forEach((line, k) => {
     const r = line.split('\t'), id = b * manifest.block + k;
-    if (id < upto && aside({ t: r[12], journal: manifest.journals[Number(r[2])][0], fp: r[6], lp: r[7], ab: r[13], kw: r[14] ? [r[14]] : [] })) want.push(id);
+    if (id < upto && aside({ t: r[12], journal: manifest.journals[Number(r[2])][0], fp: r[6], lp: r[7], ab: r[13], kw: r[14] ? [r[14]] : [], c: Number(r[9]) })) want.push(id);
   });
   assert.deepEqual(rows, want, 'run _src/site/shelf/_tools/kci_aside.mjs');
 });

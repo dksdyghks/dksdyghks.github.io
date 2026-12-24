@@ -28,7 +28,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       toast:(message,ms,action)=>{undo=action.fn},
       setTimeout:(fn,ms)=>{if(ms===230)folds.push(fn)},clearTimeout(){},
       esc:s=>s,shelfTitles:()=>new Map(),matchingFile:()=>null,
-      kciWhen:()=>'',kciWho:()=>'',kciIssue:()=>'',titleHtml:(t,m)=>t+(m||''),byLine:()=>'',paperShortcut:()=>''
+      kciHouse:()=>'',kciWhen:()=>'',kciWho:()=>'',kciIssue:()=>'',titleHtml:(t,m)=>t+(m||''),byLine:()=>'',paperShortcut:()=>''
     };
     const {favSet,favSec,FV}=await load(ctx); FV.open=true;
     const keys=['k:ART003012345','k:ART003012346'];

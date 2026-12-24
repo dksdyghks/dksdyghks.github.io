@@ -26,6 +26,39 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(await say({panreTitle: '가상법 제1조 위헌소원\n[2018. 5. 31. 2013헌바322]\n'}), [plain, false, 2]);
     assert.deepEqual(await say({panreTitle: '가상법 제1조·제2조(변론의 병합) 위헌소원\n[2018. 5. 31. 2013헌바322]'}), [plain, false, 2]);
   });
+  test(dir + ' … also in round brackets after the title, and where the court says only that it was joined', async () => {
+    const say = async (no, more, group = () => []) => { const c = await court({getKorPrcdntList: () => [row(no)], getKorPrcdntDetail: () => [record(more)], getMergedCase: group}); return c.cite(await c.decision(no)); };
+    assert.equal(await say('95헌마990', {panreTitle: '가상법 제1조 위헌확인\n(1995.12.27. 95헌마990·991·992(병합) 全員裁判部)'}), '헌재 2018. 5. 31. 95헌마990등');
+    assert.equal(await say('95헌마990', {panreTitle: '가상법 제1조(1995. 1. 1. 개정) 위헌확인\n(1995.12.27. 95헌마990 全員裁判部)'}), '헌재 2018. 5. 31. 95헌마990');
+    assert.equal(await say('2013헌바990', {}, () => [{eventNo: '2013헌바990', mrgNms: '(병합)'}]), '헌재 2018. 5. 31. 2013헌바990등');
+    assert.equal(await say('2013헌바990', {}, () => [{eventNo: '2013헌바990', mrgNms: ''}]), '헌재 2018. 5. 31. 2013헌바990');
+  });
+  test(dir + ' the result is what the 주문 says: none before it is read, whatever the lists file it under', async () => {
+    const order = '1. 가상법 별표1의 “가나구” 부분은 헌법에 위반된다.\n2. 나머지 청구를 기각한다.', c = await court({getKorPrcdntList: () => [row('95헌마990', {rstaRsta: '기각'})], getKorPrcdntDetail: () => [record({textOfDecision: order})]});
+    assert.deepEqual([(await c.byName('가상')).rows[0].result, (await c.brief('95헌마990')).result], ['', '']);
+    const first = [], d = await c.decision('95헌마990', (x) => first.push(x.result)); assert.deepEqual([d.result, first.filter(Boolean)], ['위헌, 기각', []]);
+    assert.equal(c.orderLine(d.order), '1. 가상법 별표1의 “가나구” 부분은 헌법에 위반된다.');
+    assert.equal(c.orderLine('1. 청구인 갑의 청구를 각하한다.\n2. 가상법 제1조는 헌법에 합치되지 아니한다.'), '2. 가상법 제1조는 헌법에 합치되지 아니한다.');
+    assert.equal(c.orderLine('심판청구를 모두 각하한다.'), '심판청구를 모두 각하한다.');
+    assert.equal(c.orderLine('1. 가상법 제1조는 헌법에 합치되지 아니함을 확인한다.\n2. 가상법 제2조는 헌법에 위반되지 아니한다.'), '1. 가상법 제1조는 헌법에 합치되지 아니함을 확인한다.');
+    assert.equal(c.orderLine('1. 청구인 갑의 청구를 각하한다.\n2. 나머지 청구를 기각한다.'), '2. 나머지 청구를 기각한다.');
+    // every outcome the 주문 says, though the lists file one; a 합헌 of one reading alone is the 한정합헌 it is filed as
+    assert.deepEqual([c.resultOf('합헌', '1. 가상법 제1조는 헌법에 위반되지 아니한다.\n2. 갑의 청구를 각하한다.'), c.resultOf('기각', '1. 갑의 청구를 기각한다.\n2. 가상법 제1조는 헌법에 위반되지 아니한다.'), c.resultOf('합헌', '제1조에 대한 청구는 각하하고, 제2조는 헌법에 위반되지 아니한다.'),
+      c.resultOf('한정합헌', '가상법 제1조는 이를 좁게 해석하는 한 헌법에 위반되지 아니한다.')], ['합헌, 각하', '합헌, 기각', '합헌, 각하', '한정합헌']);
+  });
+  test(dir + ' filed with no 주문 to read, only a 각하 with its ground is taken as it is', async () => {
+    const say = async (rstaRsta) => { const c = await court({getKorPrcdntList: () => [row('2020헌마990', {rstaRsta})]}); return [(await c.byName('가상')).rows[0].result, (await c.brief('2020헌마990')).result]; };
+    assert.deepEqual([await say('각하(2호),각하(4호)'), await say('각하(1호후단)'), await say('각하'), await say('합헌,각하(4호)')], [['각하(2호), 각하(4호)', '각하(2호), 각하(4호)'], ['각하(1호후단)', '각하(1호후단)'], ['', ''], ['', '']]);
+  });
+  test(dir + ' a holding comes from the decision it is signed with, not from one its text mentions', async () => {
+    const holding = (title, content) => ({title, cntntpth: '가상 > 길', content, eventNo: '', seqNo: '7'});
+    const c = await court({getOcprOutlineDetail: () => [holding('가', '우리 재판소는 헌재 2001. 1. 18. 99헌바990 결정에서 달리 보았으나 이를 바꾼다.\n헌재 2010. 2. 25. 2008헌가990등, 판례집 22-1상, 1, 5'), holding('나', '글이다. 헌재 2005. 3. 31. 2003헌바990, 판례집 17-1, 2, 3')]});
+    const from = async (t) => (await c.holding('7', t)).same[0].cites.map((x) => x.no); assert.deepEqual([await from('가'), await from('나')], [['2008헌가990'], ['2003헌바990']]);
+  });
+  test(dir + ' the line over an opinion stays its own, however many judges sign it', async () => {
+    const c = await court({}), head = '5. 재판관 가나다, 재판관 라마바, 재판관 사아자, 재판관 차카타, 재판관 파하가의 반대의견', text = '우리는 이 조항이 헌법에 위반된다고 생각하므로, 다음과 같이 의\n견을 밝힌다.';
+    assert.equal(c.unwrap(`${head}\n${text}`), `${head}\n${text.replace('\n', '')}`);
+  });
   test(dir + ' a record without a heading: the court is asked who was decided with it', async () => {
     const bare = record({volumeInfo: null, seriesInfo: null, pages: null});
     const say = async (group) => { const c = await court({getKorPrcdntList: () => [row('2024헌마990', {panreType: '결정문', rstaDate: '20261022'})], getKorPrcdntDetail: () => [bare], getMergedCase: group}); const d = await c.decision('2024헌마990'); await c.decision('2024헌마990'); return [c.cite(d), c.asked.filter((x) => x === 'getMergedCase').length]; };
@@ -45,7 +78,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal((await off.decision('2013헌바322')).reason, '기기에 남은 글'); assert.equal(off.asked.length, 0);
   });
   test(dir + ' … and is there at once though the court is slow: its 등 comes into the same decision', async () => {
-    const kv = {'case:2013헌바322': {v: 1, at: 1, d: {no: '2013헌바322', name: '가상 사건', date: '2018. 5. 31.', result: '합헌', joined: false, info: '', src: '판례집', vol: '30', ser: '1', pages: '88~113', reason: '기기에 남은 글'}}};
+    const kv = {'case:2013헌바322': {v: 1, at: 1, d: {no: '2013헌바322', name: '가상 사건', date: '2018. 5. 31.', result: '합헌', order: '가상법 제1조는 헌법에 위반되지 아니한다.', joined: false, info: '', src: '판례집', vol: '30', ser: '1', pages: '88~113', reason: '기기에 남은 글'}}};
     // (opened from a line that carries 등: known at once, nothing asked)
     const l = await court({}, structuredClone(kv)), known = await l.decision('2013헌바322', null, {joined: true}); assert.deepEqual([l.cite(known), l.asked.length], ['헌재 2018. 5. 31. 2013헌바322등', 0]);
     let answer; const slow = new Promise((r) => { answer = r; });
@@ -107,8 +140,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       line('2013헌바322', '20180531', '헌법불합치', a, not), line('2016헌바354', '20180531', '헌법불합치', a), line('2018헌가3', '20180531', '헌법불합치', a), line('2018헌가9', '20180531', '헌법불합치', '가상법 제11조 제2호'),
       // (two decisions of a day, and one that may be of either)
       line('2006헌바20', '20091229', '합헌', a, '이 조항은 헌법에 위반되지 아니한다.'), line('2006헌바13', '20091229', '합헌', a, '이 조항은 헌법에 위반되지 아니한다.'), line('2006헌바59', '20091229', '합헌', a)], ['가상법', 11]);
-    assert.deepEqual(r.rows.map((x) => [x.no + (x.joined ? '등' : ''), x.result]), [['2020헌가4등', '위헌, 헌법불합치, 합헌, 각하'], ['2023헌마7', '기각'], ['2023헌마8', '각하(4호)'],
-      ['2013헌바322등', '헌법불합치'], ['2018헌가9', '헌법불합치'], ['2006헌바20', '합헌'], ['2006헌바13', '합헌'], ['2006헌바59', '합헌']]);
+    assert.deepEqual(r.rows.map((x) => [x.no + (x.joined ? '등' : ''), x.result]), [['2020헌가4등', '위헌, 헌법불합치, 합헌, 각하'], ['2023헌마7', ''], ['2023헌마8', '각하(4호)'],
+      ['2013헌바322등', '헌법불합치'], ['2018헌가9', ''], ['2006헌바20', '합헌'], ['2006헌바13', '합헌'], ['2006헌바59', '']]);   // (no 주문 in its line: no result, but for a 각하 with its ground)
     assert.deepEqual([r.total, r.now], [8, 8]);
   });
   test(dir + ' what the court decided these weeks stands on its article and by its name before the lists have it, once', async () => {
@@ -121,7 +154,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     c.takeNews(async () => news);
     const all = await c.byLawAll('가상법', 11); assert.deepEqual(say(all), [3, [['2025헌바9', '', '심리중'], ['2024헌가1등', '2026. 12. 23.', '위헌'], ['2020헌바5', '2026. 12. 23.', '합헌']]]); assert.equal(all.rows[1].target, '가상법 제11조 제3항');
     assert.deepEqual(say(await c.byLawAll('가상법', 11, 0, 1, false, 2)), [1, [['2025헌마3', '2026. 12. 23.', '기각, 각하']]]);
-    assert.deepEqual(say(await c.byName('가상법 제11조')), [3, [['2024헌가1등', '2026. 12. 23.', '위헌'], ['2025헌마3', '2026. 12. 23.', '기각, 각하'], ['2020헌바5', '2018. 5. 31.', '합헌']]]);
+    assert.deepEqual(say(await c.byName('가상법 제11조')), [3, [['2024헌가1등', '2026. 12. 23.', '위헌'], ['2025헌마3', '2026. 12. 23.', '기각, 각하'], ['2020헌바5', '2018. 5. 31.', '']]]);
     assert.equal((await c.byName('가상법 제11조', 1, '지정재판부')).total, 1);
   });
   // the service knows an article by its number alone: 제11조, 제11조의2 and 부칙 제11조 come for 11

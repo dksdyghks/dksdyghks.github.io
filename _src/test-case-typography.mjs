@@ -10,7 +10,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const text='📖 ﬀ '+source;
     assert.deepEqual(hits(text),[['2004헌마554',printed],['2004헌마566','５６６']]);
     assert.equal(caseQuery(source),'2004헌마554');
-    assert.deepEqual(citesIn(text),[{no:'2004헌마554',date:'2004. 10. 21.',day:'20041021',joined:true,book:{vs:'16-2',h:'하',p:1}}]);
+    assert.deepEqual(citesIn(text),[{no:'2004헌마554',date:'2004. 10. 21.',day:'20041021',joined:true,nos:['2004헌마566'],book:{vs:'16-2',h:'하',p:1}}]);
     const html=linkCases(text);
     assert.equal(html.replace(/<[^>]+>/g,''),text);
     assert.ok(html.includes('data-case="2004헌마554">'+printed+'</span>'));

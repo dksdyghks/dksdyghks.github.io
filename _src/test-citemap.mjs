@@ -35,6 +35,14 @@ for (const dir of dirs) {
     assert.deepEqual(g.all.map((n) => `${n.court} ${n.no} ${n.src}`).sort(), ['대법원 89도1 ref', '서울고등법원 2000노15 text', '헌법재판소 2000헌바67 text', '헌법재판소 2009헌마1 text', ' 92도14 text'].sort());
     assert.match(M.sectionHtml(g), /인용한 결정·판결 5건/);
   });
+  test(dir + ' numbers joined under one day are one decision, 등; the judgment under appeal is not cited', () => {
+    const j = { no: '2021도9999', court: true, courtName: '대법원', date: '2022. 3. 17.', cites: '헌법재판소 2018. 6. 28. 선고 2011헌바379, 383, 2012헌가17, 2012헌바15, 32 전원재판부 결정, 대법원 2011. 12. 22. 선고 2008도11847 판결',
+      reason: '【원심판결】\n가상지방법원 2021. 8. 27. 선고 2021노860, 861 판결\n【제1심판결】 가상지방법원 2021. 1. 7. 선고 2020고단5 판결\n【주 문】 상고를 기각한다. 【이 유】 헌재 2012헌가17 결정과 대법원 2015. 7. 23. 선고 2015도3260 판결을 본다.' };
+    const g = M.build(j, read), html = M.sectionHtml(g);
+    assert.deepEqual(g.all.map((n) => [n.no, n.day]).sort(), [['2008도11847', '2011-12-22'], ['2011헌바379', '2018-06-28'], ['2015도3260', '2015-07-23']]);
+    assert.match(html, /인용한 결정·판결 3건/); assert.match(html, /헌재 2018\. 6\. 28\. 2011헌바379등/); assert.match(html, /data-case="2011헌바379"/);
+    assert.equal(M.build({ ...j, cites: '', reason: j.reason.split('【주 문】')[0] }, read), null);
+  });
   test(dir + ' nothing named, nothing drawn', () => {
     assert.equal(M.build({ no: '2018헌바223', date: '2021. 2. 25.', reason: '청구를 기각한다. 이 사건(2018헌바223)의 청구는 이유 없다.' }, read), null);
     assert.equal(M.build({ no: '2018헌바223' }, read), null);

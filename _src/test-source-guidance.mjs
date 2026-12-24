@@ -102,7 +102,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
      [{id:N(21),j:'법학논고',p:'법학연구원',open:true,o},'file','PDF'],
      [{id:N(22),j:'고려법학',p:'법학연구원',open:false,o},'file','권호 PDF'],
      [{id:N(22),j:'고려법학',p:'법학연구원',open:true,o},'kci','KCI 원문'],
-     [{id:N(23),...soc,open:false,o},'file','학회 PDF'],
+     [{id:N(23),...soc,open:false,o},'file','학회 페이지'],
      [{id:N(24),...soc,open:false,o},'file','PDF'],
      [{id:N(25),j:'미국헌법연구',p:'미국헌법학회',open:false,o},'page','학회 상세'],
      [{id:N(30)},'kci','KCI 원문'],
@@ -117,6 +117,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
      await f.paperLinks();
      assert.equal(f.paperAccess(x).state,state,say);
      assert.equal((/>([^<>]+)<\/a>/.exec(f.paperShortcut(x))||['',''])[1],button,say);
+     if (button) assert.equal(/class="to-(\w+)"/.exec(f.paperShortcut(x))[1],/PDF$/.test(button)?'file':'page',say);   // (a file's mark only on what comes as a file)
      assert.equal((/pp-none">([^<]+)</.exec(f.paperShortcut(x))||['',''])[1],button?'':none,say);
      const read=state==='file'||state==='kci';
      assert.equal(f.readable(f.paperAccess(x)),read,say);

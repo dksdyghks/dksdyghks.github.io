@@ -129,6 +129,18 @@ for (const dir of dirs) {
     assert.equal(T.dots('20151224'), '2015. 12. 24.'); assert.equal(T.dash('2015. 12. 24.'), '2015-12-24');
     assert.equal(T.validDay('2021. 2. 25.'), '2021-02-25'); assert.equal(T.validDay(), '');
   });
+  test(dir + ' the buttons of the versions do their work inside a page that has a mode of its own', async () => {
+    const nodes = {}, node = () => ({dataset: {}, classList: {add() {}, remove() {}, toggle() {}}, addEventListener() {}, innerHTML: '', querySelector: () => null}); let click;
+    const host = {...node(), isConnected: true, clientWidth: 600, closest: () => null, querySelector: (q) => (nodes[q] ||= node()), addEventListener: (t, f) => { click = f; }}, asked = [], copied = [];
+    globalThis.requestAnimationFrame ||= () => 0;
+    const laws = {artHistory: async (l, x, o) => { asked.push(!!o.live); return o.live ? {done: true, list: [{d: '2024-01-02', eff: '20240102', text: '새 글', no: '2'}, {d: '2020-01-02', eff: '20200102', text: '옛 글', no: '1'}]} : {idle: true, list: []}; }};
+    T.mount(host, {law: {full: '가상법'}, x: {art: 3, text: '새 글'}, laws, copy: (t) => copied.push(t)});
+    // (the frame round every answer of 검색 says which it is: data-mode="law")
+    const tap = async (at, dataset) => { click({target: {closest: (q) => (q === at ? {dataset} : q === '[data-mode]' ? {dataset: {mode: 'law'}} : null)}}); await new Promise((r) => setTimeout(r, 5)); };
+    await new Promise((r) => setTimeout(r, 5)); await tap('[data-act]', {act: 'search'}); assert.deepEqual(asked, [false, true]);
+    await tap('.lt-v', {i: '1'}); await tap('[data-act]', {act: 'text'}); assert.match(copied[0], /가상법[\s\S]*\n옛 글$/);
+    await tap('.lt-tab', {mode: 'now'}); assert.match(nodes['.lt-view'].innerHTML, /lt-tab on"[^>]*data-mode="now"|data-mode="now"[^>]*lt-tab on"/);
+  });
   test(dir + ' drawing: the table escapes the law\'s text, the line of time has a dot a version', () => {
     const html = T.diffHtml(T.structDiff('① <개정 2010. 1. 25.> A & B', '① <개정 2010. 1. 25.> A & C'));
     assert.ok(!/<개정/.test(html)); assert.ok(html.includes('&lt;개정 2010. 1. 25.&gt;')); assert.ok(html.includes('A &amp; '));

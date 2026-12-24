@@ -134,9 +134,8 @@ async function recSec(home, live) {
       kciSetHidden([id], true); draw();
       toast('숨겼습니다', 5000, { label: '되돌리기', fn: () => { kciSetHidden([id], false); rows.splice(at, 0, x); if (alive() && view === now) draw(); } });
     } else if (b?.dataset.fav) {   // (the row stays under the finger, its bookmark pressed, while 즐겨찾기 above takes it in)
-      const x = l.rows.find((r) => r.id === b.closest('.kci-item').querySelector('[data-kci]').dataset.kci), y = b.getBoundingClientRect().top;
+      const x = l.rows.find((r) => r.id === b.closest('.kci-item').querySelector('[data-kci]').dataset.kci);
       favPress(b, favXk(x));
-      c.scrollTop += b.getBoundingClientRect().top - y;
     }
   };
   kciHiddenReady().catch(() => {});

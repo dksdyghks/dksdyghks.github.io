@@ -47,6 +47,12 @@ const load = async (files) => { const dev = device(files); return { dev, ...awai
 const ids = (r) => r.rows.map((x) => Number(x.id.slice(3)));
 const found = async (k, q, o) => ids(await k.search(q, { size: 100, ...o })).sort((a, b) => a - b);
 
+test('a law\'s whole name of several words brings the papers that write it short, also while the index lacks its list', async () => {
+  const files = build([paper(1, '집시법의 위헌성'), paper(2, '집회 및 시위에 관한 법률의 위헌성'), paper(3, '집회와 시위의 자유'), paper(4, '중대재해처벌법의 위헌성'), paper(5, '「중대재해 처벌 등에 관한 법률」의 위헌성'), paper(6, '중대재해와 형법')]);
+  const older = (name) => { const b = files(name); if (name !== 'x/abbr.json') return b; const d = JSON.parse(b); for (const n of Object.keys(d)) if (n.startsWith('중대재해')) delete d[n]; return Buffer.from(JSON.stringify(d)); };
+  for (const f of [files, older]) { const k = await load(f);
+    for (const [q, want] of [['집회 및 시위에 관한 법률 위헌성', [1, 2]], ['집시법 위헌성', [1, 2]], ['중대재해 처벌 등에 관한 법률 위헌성', [4, 5]], ['중대재해처벌법', [4, 5]]]) assert.deepEqual(await found(k, q), want, q); }
+});
 for (const [name, files] of [['in the shards', whole], ['partly newer than them', half]]) test('papers ' + name + ' are found however their words are written', async () => {
   const k = await load(files), v = JSON.parse(files('index.json'));
   assert.equal(v.base, files === whole ? 20 : 10);

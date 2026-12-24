@@ -53,9 +53,14 @@ export function matcher(value) {
   const {labels,terms}=preferences(value);
   const patterns=focusTopics.filter(([k])=>labels.includes(k)).map(([,re])=>re);
   const words=terms.split(',').map(clean).filter(Boolean);
+  // (in an abstract as written, or its letters set apart from a word's start: two words that only meet there are not one)
+  const written=words.length && new RegExp(words.map(w=>{
+    const l=[...w].map(c=>c.replace(/[^가-힣a-z0-9]/,'\\$&'));
+    return (/^[a-z]/.test(w)?'':l.join('')+'|')+'(?<![가-힣a-z])'+l.join('\\s*')+(/[a-z]$/.test(w)?'(?![a-z])':'');
+  }).join('|'));
   return row=>{
     const t=clean(row.t);
-    return patterns.some(re=>re.test(t)) || words.some(w=>t.includes(w));
+    return patterns.some(re=>re.test(t)) || words.some(w=>t.includes(w)) || !!written && written.test(String(row.ab||'').normalize('NFKC').toLowerCase());
   };
 }
 export function chooseTopics(value,{sheet,esc,apply}) {

@@ -78,7 +78,7 @@
 .lt-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
 .lt-acts .btn { min-height: 40px; height: auto; }
 /* the card's own text is the law as it stands now: said so while an older version is shown under it */
-.law-card.lt-old .lc-t::before { content: "현행 조문"; display: block; width: max-content; margin-bottom: 4px; padding: 0 8px; border-radius: 999px; background: var(--n-acc-w, #EDF1F7); color: var(--n-acc-ink, #1C3254); font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; line-height: 20px; }
+.law-card.lt-old > .lc-t::before { content: "현행 조문"; display: block; width: max-content; margin-bottom: 4px; padding: 0 8px; border-radius: 999px; background: var(--n-acc-w, #EDF1F7); color: var(--n-acc-ink, #1C3254); font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; line-height: 20px; }
 @media (max-width: 699px) {   /* one column on a phone: each unit once, with what was cut and put in */
   .lt-row { display: block; }
   .lt-row > .lt-a, .lt-row > .lt-b { display: none; }

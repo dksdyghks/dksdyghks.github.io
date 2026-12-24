@@ -507,6 +507,28 @@ const JOURNALS = [
   ['법학논집', null], ['법학연구', null], ['법학논총', null],
 ];
 const squash = (s) => s.replace(/\s+/g, '');
+// a title without the footnote marks it was taken with ('문제점47) –배상요건', '중심으로*', '판결*을'), and with the middle dots an old
+// record lost ('국가배상？손실보상'). Letters lost the same way ('中？司法', '李？의 法經', '위？어 조각사유') and brackets
+// ('？재판의 거부？의') cannot be told: such a title stays as it came.
+const NOTE_NO = /(?<=[가-힣\u3400-\u9FFF」』”’])\s?\d{1,2}\)/g, STARS = /(?<=[^\s:：])\s?[*＊†‡∗※]+(?:\s[*＊†‡∗※]+)*(?=$|[^\p{L}\p{N}]|[을를이가은는의에와과로])/gu;
+export function plainTitle(title) {
+  let t = String(title || '');
+  if (!/[*＊†‡∗※]\p{Script=Han}/u.test(t)) t = t.replace(STARS, '');
+  if (t.match(NOTE_NO)?.length === 1) t = t.replace(NOTE_NO, (m, i, all) => (all.lastIndexOf('(', i) > all.lastIndexOf(')', i) ? m : ''));   // (two are a list: 1) 및 2))
+  // (not before a particle, nor in two letters standing alone but for those of countries: 한·미)
+  const lost = /(?<=[가-힣\u3400-\u9FFF])(?<![股中]|(?<=\s|^)[^한미일중남북韓美日中南北](?=？\S(?:\s|$)))？(?=[가-힣\u3400-\u9FFF])(?![의을를은는이가]\s)/g;
+  return /[가-힣]/.test(t) && !t.replace(lost, '').includes('？') ? t.replace(lost, '·') : t;
+}
+// a name as a journal spaces it out ('홍 길 동', '洪 吉 童')
+export const closeName = (a) => (/^(?:[가-힣](?: [가-힣]){1,3}|[\u3400-\u9FFF\uF900-\uFAFF](?: [\u3400-\u9FFF\uF900-\uFAFF]){1,3})$/.test(a) ? a.replace(/ /g, '') : a);
+// names several universities or societies print a journal under: whose it is ('' when it is another journal, or its record does not say)
+export const isShared = (journal) => /^(?:법학(?:연구|논총|논집)|판례연구|비교법학|논문집|사회과학(?:연구|논총|논집))$/.test(squash(hangulize(String(journal || ''))));
+export const houseOf = (journal, publisher) => { const p = isShared(journal) ? publisherOf(journal, publisher) : ''; return nameless(p) ? '' : p; };
+// (KCI's monthly rows name the institute alone, 법학연구소, and its ISSN: KCI journal pages, as VENUES in _tools/kci_index.py)
+const HOUSES = { '1225-2689': '부산대학교 법학연구소', '1226-8879': '연세대학교 법학연구원', '1975-2784': '경상국립대학교 법학연구소', '1598-8937': '전북대학교 부설법학연구소', '1229-2699': '충남대학교 법학연구소',
+  '1225-2832': '충북대학교 법학연구소', '1229-6910': '인하대학교 법학연구소', '1225-228X': '한양대학교 법학연구소', '1738-6233': '전남대학교 법학연구소', '1738-1363': '조선대학교 법학연구원',
+  '1225-9969': '국민대학교 법학연구소', '1738-3242': '단국대학교 법학연구소', '1975-0005': '숭실대학교 법학연구소' };
+export const housed = (row) => (isShared(row.j) && nameless(row.p) && HOUSES[row.sn] ? { ...row, p: HOUSES[row.sn] } : row);
 // a journal's name as a page misprints or a reading misreads it: '…범학' (범 for 법: 민주범학) is no word in Korean; the
 // halfwidth/katakana middle dots become '·'
 // A label, a page number, a rule or a month read with it (Source: Harvard Law Review, APRIL · 2494_ 인문사회21 · ❚ 입법과 혁신)

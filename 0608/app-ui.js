@@ -111,14 +111,14 @@ function scrollBackTo(y) {
 // how far each menu's screen was scrolled when it was left (책장 and each folder on its own), for coming back to it
 const secScroll = new Map();
 const secKey = () => S.view.kind + ':' + (S.view.kind === 'home' ? S.view.folder || '' : '');
-// what the question on screen is narrowed to: { q, years, open, raw } — its years, only papers whose text is open, and the words
-// kept as typed (never asked as they were meant). It belongs to its question: another one asked, it is let go
+// what the question on screen is narrowed to: { q, years, open, raw, near } — its years, only papers whose text is open, the words
+// kept as typed (never asked as they were meant), and the paper a name was pressed on (pfind.pressedOn). It belongs to its question: another one asked, it is let go
 const narrowedTo = () => (S.nar && S.nar.q === (S.pq || '').trim() ? S.nar : {});
 // the screen one is on, as history keeps it
 const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', aq: S.view.kind === 'all' ? S.aq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '', nar: S.view.kind === 'papers' && narrowedTo().q ? { ...S.nar } : null,
   lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
 const navHash = (n) => (n.kind === 'all' ? '#find' + (n.aq ? '=' + encodeURIComponent(n.aq) : '') : n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
-const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw && JSON.stringify(a.lo || null) === JSON.stringify(b.lo || null);
+const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw && String(a.nar?.near || '') === String(b.nar?.near || '') && JSON.stringify(a.lo || null) === JSON.stringify(b.lo || null);
 // what the papers on screen are narrowed to: the first narrowing takes a place of its own, so going back undoes it
 const narrowIn = (n) => (n.kind === 'papers' ? [n.pk ?? 'ARTICLE', n.pj || '', n.nar?.years || '', !!n.nar?.open] : []);
 const sameChoice = (a, b) => narrowIn(a).join('|') === narrowIn(b).join('|');
@@ -282,7 +282,7 @@ function sheetRec(rec, html) {
   sheetChain = !S.readerId && !!(st0 && st0.nav && st0.sheet && st0.rec && document.querySelector('.sheet-wrap'))
     && (rec.trail || []).length > (st0.rec.trail || []).length;
   let box;
-  try { box = sheet(html); } finally { sheetChain = false; }
+  try { box = typeof html === 'function' ? html() : sheet(html); } finally { sheetChain = false; }
   const st = history.state;
   if (!S.readerId && st && st.sheet && st.nav) {
     const h = navHash(st.nav), open = rec.no && /^#(?:find|cases|law)/.test(h) ? '&open=' + encodeURIComponent(rec.no) : '';
@@ -343,7 +343,11 @@ function sheet(html) {
   if (h) { h.id = h.id || 'sh-' + rid(6); box.setAttribute('aria-labelledby', h.id); }
   requestAnimationFrame(() => w.classList.add('in'));
   box.focus({ preventScroll: true });
-  w.addEventListener('click', (e) => { if (e.target === w || e.target.closest('.sheet-x')) (w._leave || closeSheet)(); });   // (_leave: asks first)
+  w.addEventListener('click', (e) => {
+    // (이전 · 다음 · 새로고침 stand under the backdrop: a tap there is theirs, not one beside the sheet)
+    const step = e.target === w && document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.matches('[data-step]'));
+    if (step && !w._leave) step.click(); else if (e.target === w || e.target.closest('.sheet-x')) (w._leave || closeSheet)();   // (_leave: asks first)
+  });
   return box;
 }
 function closeSheet(keepFocus) {

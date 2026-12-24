@@ -97,7 +97,7 @@ export const nameOf = (authors, title) => (authors && authors.length && title ? 
 // the whole title for its citation, as the search writes it, where a file's name has less of it (no subtitle, no quotation
 // marks); '' where the name says all of it
 export function fullTitle(title, name) {
-  const t = papers.tidyTitle(bare(title)).replace(/\s*[*†‡∗※]+$/, '').normalize('NFC');
+  const t = papers.tidyTitle(bare(title)).normalize('NFC');
   return t.length > 300 || t === naming.filedBy(name)[1] ? '' : t;
 }
 // KCI's own number in a file's name: KCI_FI003343883.pdf, ART003343883.pdf

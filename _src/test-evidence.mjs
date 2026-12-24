@@ -63,6 +63,21 @@ for (const room of ['site/shelf','../1502','../0608']) {
     assert.ok(!JSON.stringify(captured).includes('private'));
   });
 
+  test(room+' the bills under an article: none that names it is not said to be none, and leads to the law\'s own',async()=>{
+    const nodes={'.bill-line':{attrs:{},setAttribute(k,v){this.attrs[k]=v},removeAttribute(k){delete this.attrs[k]},dataset:{}},'.bill-sec':{hidden:true}}, at={isConnected:true}, $=q=>nodes[q];
+    const line=async d=>{ const {billLine}=await loadShelf(new URL(room,import.meta.url),['app-bills.js'],{$,esc:String,bills:{byAssembly:()=>true,artKey:n=>String(n),dateText:()=>'2026. 1. 2.',pending:async()=>d,touching:()=>[]}},{expose:['billLine']}); billLine(at,{full:'가상법'},{art:3},()=>true); await new Promise(r=>setImmediate(r)); return nodes['.bill-line']; };
+    const b=await line({total:63,missing:0,at:1,rows:[]}); assert.match(b.innerHTML,/가상법 계류 법안 <b>63건<\/b>/); assert.equal(b.dataset.lq,'가상법');
+    b.onclick(); assert.equal(nodes['.bill-sec'].hidden,true);
+    b.dataset={}; await line({total:0,missing:0,at:1,rows:[]}); assert.match(b.innerHTML,/개정안 없음/); assert.equal(b.dataset.lq,undefined);
+  });
+
+  test(room+' a judgment whose day is not known says so as its citation is copied',async()=>{
+    const nodes={}, $=k=>nodes[k]??={}, said=[], open=async date=>{ const env={sheetRec:()=>box,sheet:()=>box,sheetLinks:noop,chainBack:noop,esc:String,$,linkByl:noop,copyText:(...a)=>said.push(a),appendShelfCites:noop,aboutSec:noop,
+      laws:{courtQuery:no=>({no}),courtCase:async()=>({date}),courtCite:()=>'가상법원 1'},cases:{judgmentView:noop,wireCase:noop},ccnews:{known:()=>null,recent:()=>false,find:async()=>null}}, box={isConnected:true,classList:{add:noop},addEventListener:noop};
+      (await handler(room,'courtSheet',env))('1',[]); await new Promise(r=>setImmediate(r)); nodes['.cs-copy'].onclick(); };
+    await open(''); await open('2026. 1. 2.'); assert.deepEqual(said,[['가상법원 1','선고일 없음'],['가상법원 1','']]);
+  });
+
   test(room+' statute capture keeps the selected paragraph and version, without copying its full text',async()=>{
     let captured;
     const nodes={}, $=sel=>nodes[sel]??={};

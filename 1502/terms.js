@@ -4,6 +4,7 @@
 //   expand(w)        → [w, ...the other ways of saying it]  (w itself first, as typed; [] for an empty w)
 //   isLegalTerm(w)   → true when w is a word of the law (a common one, or one of a group below)
 //   shortOf(w)       → its short and whole name (SHORT), [] when it has none
+//   shorten(q)       → the question with such a whole name written short
 //   groupOf(w)       → the group w is in ([] when none)
 //   concepts(words)  → the words of a question read as ideas: adjacent words that together are one term of a group
 //                      ('정당 보조금', '재량권 일탈 남용') are one idea, each other word an idea of its own:
@@ -47,6 +48,7 @@ const GROUPS = [
   ['1인 1표', '1인1표제', '1인 1표제'],
   // 형사법
   ['경영판단', '경영상의 판단', '경영상 판단'],
+  ['위법수집증거배제법칙', '위법수집증거 배제', '위법수집증거'],
 ];
 // a short name and the whole name of one institution or act, each a word that means nothing else: a question with either is
 // asked with both from the start (kciq.js), and the index lists the papers that write the short one (_tools/kci_words.py
@@ -55,6 +57,7 @@ export const SHORT = [
   ['공수처', '고위공직자범죄수사처'], ['중수청', '중대범죄수사청'], ['선관위', '선거관리위원회'], ['국참재판', '국민참여재판'],
   ['집시법', '집회 및 시위에 관한 법률'], ['형소법', '형사소송법'], ['민소법', '민사소송법'], ['행소법', '행정소송법'],
   ['국보법', '국가보안법'], ['국배법', '국가배상법'], ['개보법', '개인정보보호법'], ['공선법', '공직선거법'], ['김영란법', '청탁금지법'],
+  ['중대재해처벌법', '중대재해 처벌 등에 관한 법률'],
 ];
 // words of the law that are never a person's name (two to three letters mostly: the ones a name test could mistake — many
 // begin with a letter that is also a family name: 정당, 이익, 조례, 임용, 장관, 최저 …)
@@ -84,6 +87,12 @@ const MAX_SPAN = Math.max(...GROUPS.flat().map((w) => w.split(/\s+/).length), 3)
 
 export function groupOf(w) { return byWord.get(tight(w)) || []; }
 export function shortOf(w) { return byShort.get(tight(w)) || []; }   // the pair of SHORT w is in ([] when none)
+// a whole name of several words said the short way: '집회 및 시위에 관한 법률 명확성' asks as '집시법 명확성' does (shortOf has both)
+const LONG = SHORT.filter((p) => p[1].includes(' ')).map(([short, name]) => [short, new RegExp(name.replace(/ /g, '\\s*'), 'g')]);
+export const shorten = (q) => LONG.reduce((s, [short, name]) => s.replace(name, short), String(q || ''));
+// words of one issue that are no other name of each other: they only put one similar paper before another (pfind.js)
+const NEAR = [['위헌', '위헌성', '합헌', '헌법적'], ['명확성', '명확성원칙', '죄형법정주의'], ['비례성', '비례원칙', '과잉금지']];
+export const nearOf = (w) => (NEAR.find((l) => l.includes(tight(w))) || []).filter((x) => x !== tight(w));
 export function areasOf(w) { const g = groupOf(w); return (g.length && AREAS.get(g[0])) || []; }
 export function expand(w) {
   const s = String(w ?? '').trim();

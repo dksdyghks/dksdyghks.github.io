@@ -46,7 +46,7 @@ export function titleParts(title) {
 // database doubled (''관습헌법'', ''''관습헌법'''') as one pair — so a paper's sheet, its row and its citation read the same.
 // (' = ' before a title in another script, English, is that title in the other tongue, and stays.)
 export function tidyTitle(t) {
-  const s = String(t == null ? '' : t).replace(/\s+/g, ' ').trim().replace(/'{2,}([^']{1,80}?)'{2,}/g, '‘$1’').replace(/'{2,}/g, "'");
+  const s = naming.plainTitle(t).replace(/\s+/g, ' ').trim().replace(/'{2,}([^']{1,80}?)'{2,}/g, '‘$1’').replace(/'{2,}/g, "'");
   for (const m of s.matchAll(/\s+[:=]\s*/g)) {
     const main = s.slice(0, m.index), sub = s.slice(m.index + m[0].length);
     if (!/[가-힣]/.test(main) || naming.inside(main)) continue;

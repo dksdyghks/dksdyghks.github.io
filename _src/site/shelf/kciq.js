@@ -30,7 +30,8 @@ const JOINS = /^(?:대한|대하여|관한|관하여|의한|의하여|위한|위
 // '특허를 받을 수 있는 권리' asks nothing)
 const ASKS = /(?:(?!(?:인정|허용|적용|성립|해당|행사)[할될])(\S{2,})[할될]|\S+) 수 [있없](?:는[가지]|을까)(?!\S)|(?:(?!(?:인정|허용|적용|성립|해당)[하되])(\S{2,})|\S+)[하되]는[가지](?!\S)/g;
 const nouns = (q) => { const all = words(q), some = words(all.join(' ').replace(ASKS, '$1$2')); return some.length ? some : all; };
-export const asked = (q) => { const all = nouns(q), some = all.filter((w) => !JOINS.test(w)); return some.length > 1 ? some : all; };
+const keyed = (q) => { const all = nouns(q), some = all.filter((w) => !JOINS.test(w)); return some.length > 1 ? some : all; };
+export const asked = (q) => keyed(terms.shorten(q));
 const piecesOf = (w) => { const out = []; for (let i = 0; i + 1 < w.length; i++) { const p = w.slice(i, i + 2); if (!/\d/.test(p) && !out.includes(p)) out.push(p); } return out; };
 // (Latin words of two letters or more, by three: ' ai' the beginning of one. asksOf asks for the beginning of a short word
 // alone: 'ai' is not in 'fair', but a Bundesverfassungsgericht is a Verfassungsgericht)
@@ -244,9 +245,9 @@ const asides = (v) => once(v, 'asides', async () => {
   return out;
 });
 // what was found, each as hit(place, level) → the places, newest first, and their levels
-// (level: 0 the words side by side in the title, 1 in the title, 2 in the abstract or the keywords)
+// (level: 0 the words side by side in the title, 1 in the title, 2 in the abstract or the keywords, 3 one word's letters in pieces)
 const hit = (place, level) => place * 4 + level;
-const AT = ['title', 'title', 'abstract'];
+const AT = ['title', 'title', 'abstract', 'pieces'];
 function found(hits, more) {
   const both = Uint32Array.from(hits).sort();
   return { ids: both.map((x) => x >>> 2), lvl: Uint8Array.from(both, (x) => x & 3), common: false, left: [], ...more };
@@ -311,6 +312,11 @@ export function recordScope(input) {
     ahead = (span = years(m)) ? m : /^((?:19|20)\d{2})\s+(?=[^\s-]\S*(?:\s+\S+)?$)/.exec(q);
     if (ahead) { q = q.slice(ahead[0].length); if (!span) year = ahead[1]; }
   }
+  // (between a journal's name and the words: '공법연구 2010 손실보상')
+  if (!year && !span) {
+    const at = new RegExp('^(\\D+?)\\s+(?:' + SPAN + '|' + YEAR + ')(?:년도?)?\\s+(?=[^\\d제\\s-])').exec(q);
+    if (at && journalLike(at[1])) { q = at[1] + ' ' + q.slice(at[0].length); if (at[4]) year = at[4]; else span = years([, at[2], at[3]]); }
+  }
   q = q.replace(/\s*\(\s*통권\s*제?\s*\d{1,4}\s*호\s*\)$/, '');
   const pair = /\s+제?\s*(\d{1,3})\s*권?\s*(?:\(\s*제?\s*(\d{1,3})\s*호?\s*\)|-\s*(\d{1,3}))$/.exec(q);
   if (pair && journalLike(q.slice(0, pair.index))) { q = q.slice(0, pair.index); vol = pair[1]; iss = pair[2] || pair[3]; }
@@ -336,7 +342,7 @@ const ofIssue = ({ vol, iss }, { journal, v, i }) => {
   if (naming.issueUnit(journal) === '호') return asked === (i && !(+v > +i) ? String(i).split('-')[0] : String(v));
   return (!vol || String(v || '') === vol) && (!iss || String(i || '') === iss);
 };
-export const inScope = (s, row) => (s.lead || (s.y0 ? !row.y || (+row.y >= s.y0 && +row.y <= s.y1) : !s.year || String(row.y) === s.year || String(row.t || '').includes(s.year))) && ofIssue(s, row);
+export const inScope = (s, row) => (s.lead || (s.y0 ? +row.y >= s.y0 && +row.y <= s.y1 : !s.year || String(row.y) === s.year || String(row.t || '').includes(s.year))) && ofIssue(s, row);
 
 // A footnote pasted whole: '저자, “제목”, 학술지 제31권 제3호, 학회, 2025, 137면', with 「제목」, or with no marks at all → its title,
 // author and year. Asked only when the line itself finds nothing (some titles name another paper this way).
@@ -607,9 +613,10 @@ async function docketHits(v,no) {
 //   as typed; its hanja read (理論 이론, 行政立法 행정립법 · 행정입법); a short name's whole one, and the other way round
 // A piece: { p } two letters within a word, { p, far } across a space too (a word of four letters or more), { name, whole } a name.
 function asksOf(v, q) {
+  if (v.files['x/abbr.json']) q = terms.shorten(q);
   const plain = v.x.h && naming.HAS_HAN.test(q) ? naming.hangulize(q) : q, read = nouns(plain), said = words(q), heard = words(plain);
   let at = 0;   // (each word read, and the same letters as typed: one syllable for each hanja)
-  const typed = read.map((w) => { while (!heard[at].startsWith(w)) at++; return said[at++].slice(0, w.length); }), keep = new Set(asked(read.join(' ')));
+  const typed = read.map((w) => { while (!heard[at].startsWith(w)) at++; return said[at++].slice(0, w.length); }), keep = new Set(keyed(read.join(' ')));
   const pieces = (w) => { const b = bare(w), far = !!v.x.j && b.length > 3;
     return [...piecesOf(b).filter((p) => !v.stopSet.has(p) && !(v.x.l && /^[a-z]+$/.test(p))), ...(v.x.l ? latinOf(b).filter((p) => p[0] !== ' ' || new RegExp('(?:^|[^a-z])' + p.slice(1) + '[a-z]?(?![a-z])').test(b)) : [])].map((p) => ({ p, far: far && p.length === 2 })); };
   return read.flatMap((w, i) => {
@@ -628,9 +635,9 @@ function asksOf(v, q) {
 const pieceKey = (p) => (p.length === 3 ? String.fromCharCode(p.charCodeAt(0) | p.charCodeAt(1) << 8, p.charCodeAt(2)) : p);
 // the rows (of the first `base`) that hold a piece
 async function heldRows(v, { p, far, name, whole }, told) {
-  if (name) {   // (its rows are listed: short questions fetch one small file for them)
+  if (name) {   // (its rows are listed: short questions fetch one small file for them; a name put in since is asked by its letters)
     const all = await extra(v, 'x/abbr.json', json, told), [title, rest] = all?.[name] || [[], []];
-    if (!all) return intersect(await Promise.all((whole ? asked(name) : [name]).flatMap((w) => piecesOf(bare(w))).filter((p) => !v.stopSet.has(p)).map((p) => heldRows(v, { p }, told))));
+    if (!all?.[name] && (!all || name.length > 5)) return intersect(await Promise.all((whole ? keyed(name) : [name]).flatMap((w) => piecesOf(bare(w))).filter((p) => !v.stopSet.has(p)).map((p) => heldRows(v, { p }, told))));
     const at = [...title.map((id) => [id, 0]), ...rest.map((id) => [id, 1])].sort((a, b) => a[0] - b[0]);
     return { ids: Uint32Array.from(at, (x) => x[0]), lvl: Uint8Array.from(at, (x) => x[1]) };
   }
@@ -673,17 +680,18 @@ async function wordHits(v,q) {
   const pairs = said.map((x) => (x.before ? jointOf(bare(x.before), x.w) : '')).filter(Boolean).map((p) => ({ p, far: true }));
   const beside = v.x.j && pairs.length && both.ids.length ? intersect(await Promise.all(pairs.map(held))) : { ids: [], lvl: [] };
   const close = new Set(); beside.ids.forEach((id, k) => { if (!beside.lvl[k]) close.add(id); });
-  // (few papers, and pieces across a space among what they were found by: each is read, for the word itself to stand there)
-  const loose = new Set(), long = said.filter((x) => x.ways.length === 1 && x.ways[0].some((y) => y.far)).map((x) => bare(x.w));
+  // (few papers, and pieces across a space among what they were found by: each is read, for the word itself to stand there. One
+  // word asked alone, whatever its pieces: 한국제강 is not 일제강점기 한국의 국제법. Those stay as what they are, level 3)
+  const one = said.length < 2, loose = new Set(), pieces = new Set(), long = said.filter((x) => x.ways.length === 1 && x.ways[0].some((y) => y.far)).map((x) => bare(x.w));
   if (long.length && both.ids.length && both.ids.length <= 20) {
     const near = (xs) => every(xs.map((x) => ({ ...x, far: false }))), sure = new Set(intersect(await Promise.all([...(all.length ? [near(all)] : []), ...either.map(async (ways) => (await Promise.all(ways.map(near))).reduce(union))])).ids);
-    await Promise.all([...both.ids].filter((id) => !sure.has(id) && v.at[id] >= 0).map(async (id) => {
-      const x = await rowOf(v, v.at[id]), text = words(naming.hangulize([x.t, ...x.a, x.journal, x.ab, ...(x.kw || [])].join(' '))).join('');
-      if (!long.every((w) => text.includes(w))) loose.add(id);
+    await Promise.all([...both.ids].filter((id) => (one || !sure.has(id)) && v.at[id] >= 0).map(async (id) => {
+      const x = await rowOf(v, v.at[id]), text = naming.soft(words(naming.hangulize([x.t, ...x.a, x.journal, x.ab, ...(x.kw || [])].join(' '))).join(''));
+      if (!long.every((w) => text.includes(naming.soft(w)))) (one && sure.has(id) ? pieces : loose).add(id);
     }));
   }
   const hits = [];
-  both.ids.forEach((id, k) => { if (v.at[id] >= 0 && !loose.has(id)) hits.push(hit(v.at[id], both.lvl[k] ? 2 : close.has(id) ? 0 : 1)); });
+  both.ids.forEach((id, k) => { if (v.at[id] >= 0 && !loose.has(id)) hits.push(hit(v.at[id], pieces.has(id) ? 3 : both.lvl[k] ? 2 : close.has(id) ? 0 : 1)); });
   for (const x of v.tail) {
     const at = (xs) => { let worst = 0; for (const y of xs) if ((worst = Math.max(worst, tailHolds(v, x, y))) > 1) break; return worst; };
     let level = at(all);
@@ -710,7 +718,7 @@ function rowFrom(v, row) {
   const kw = (keywordOnly ? ab.slice(5) : annual || '').split(/,\s*/).filter(Boolean);
   return { id: kid, o, journal: jn[0], publisher: jn[1], ...(jn[3] ? {sere:jn[3]} : {}), y: ym ? ym.slice(0, 4) : '', m: ym && Number(ym.slice(4, 6)) ? String(Number(ym.slice(4, 6))) : '',
     v: vol || '', i: naming.issueNo(jn[0], vol, iss), fp: fp || '', lp: lp || '', open: open === '1', c: Number(cites) || 0, doi: doi || '',
-    a: authors ? authors.split('·') : [], t: legible(title || ''), ab: keywordOnly ? '' : legible(ab || ''), kw: kw.map(legible) };
+    a: authors ? authors.split('·').map(naming.closeName) : [], t: naming.plainTitle(legible(title || '')), ab: keywordOnly ? '' : legible(ab || ''), kw: kw.map(legible) };
 }
 // A DOI is an identifier, not a bag of words. Keep punctuation (even a
 // terminal period can be registered) until after the exact lookup.
@@ -797,7 +805,7 @@ async function doiAt(v,doi) {
 //   open      { also, not, journal }: only papers whose text is open — the index's own mark, with the KCI numbers in `also`,
 //             without those in `not` (Sets), and every numbered paper of the journals `journal` says yes to; the totals and the journals' tallies are of these
 //   papers    only papers: not an issue's own pieces (발간사, 목차, 토론문 …)
-//   → { total, rows: [{…, at: 'title'|'abstract'}], common, left, journals: v.journals, n: v.n }
+//   → { total (without those that have the word's letters in pieces), rows: [{…, at: 'title'|'abstract'|'pieces'}], common, left, journals: v.journals, n: v.n }
 export async function search(q, options) {
   return withIndex(v=>searchAt(v,q,options));
 }
@@ -817,7 +825,7 @@ async function openHits(v, q) {
   const open = spacedOut(q);
   if (open === String(q).trim()) return matches(v, q);
   const [a, b] = await Promise.all([matches(v, q), matches(v, open)]), level = new Map();
-  for (const m of [b, a]) m.ids.forEach((id, k) => level.set(id, Math.min(m.lvl[k], level.get(id) ?? 2)));
+  for (const m of [b, a]) m.ids.forEach((id, k) => level.set(id, Math.min(m.lvl[k], level.get(id) ?? 3)));
   return a.common || b.common ? (b.ids.length > a.ids.length ? b : a) : found([...level].map(([id, l]) => hit(id, l)));
 }
 // ('A OR B': the word between two terms is not one to look for)
@@ -857,7 +865,7 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss =
     for (let i = 0; i < v.n; i++) if (venues.has(f.j[i])) { if (!have.has(i)) ids.push(i); lvl[i] = 0; }
   }
   const lo = y0 * 13, hi = y1 * 13 + 12;   // ym = year*13 + month (0 when the month is unknown), so Dec and an unknown month of the next year never collide
-  ids = ids.filter((i) => !f.ym[i] || (f.ym[i] >= lo && f.ym[i] <= hi));   // the year first, so the journal tally covers the whole answer
+  if (y0 || y1 < 9999) ids = ids.filter((i) => f.ym[i] >= lo && f.ym[i] <= hi);   // the year first, so the journal tally covers the whole answer (a paper of no known year is of none asked)
   if (papers && !doi) { const out = await asides(v); ids = ids.filter((i) => !out.has(i)); }
   if (open) { const is = await openPlaces(v, open); ids = ids.filter((i) => is[i]); }
   let jsel = -1;   // journal may be an index, or "name\u0001publisher" (as a journal's name is tapped)
@@ -865,7 +873,7 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss =
   else if (typeof journal === 'number') jsel = journal;
   if (typeof journal === 'string' && journal && jsel < 0) ids = [];
   let jFacet = [];
-  if (facets) { const t = new Map(); for (const i of ids) t.set(f.j[i], (t.get(f.j[i]) || 0) + 1); jFacet = [...t.entries()].sort((a, b) => b[1] - a[1] || v.journals[b[0]][2] - v.journals[a[0]][2] || a[0] - b[0]); }
+  if (facets) { const t = new Map(); for (const i of ids) if (lvl[i] < 3) t.set(f.j[i], (t.get(f.j[i]) || 0) + 1); jFacet = [...t.entries()].sort((a, b) => b[1] - a[1] || v.journals[b[0]][2] - v.journals[a[0]][2] || a[0] - b[0]); }
   if (jsel >= 0) ids = ids.filter((i) => f.j[i] === jsel);
   if (vol || iss) {
     const kept = await Promise.all(ids.map((i) => rowOf(v, i)));
@@ -876,7 +884,7 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss =
   ids.sort(of ? (a, b) => (lvl[a] > 1) - (lvl[b] > 1) || of[b] - of[a] || lvl[a] - lvl[b] || a - b : sort === 'cited' ? (a, b) => f.c[b] - f.c[a] || a - b : hasQ && sort === 'rel' ? (a, b) => lvl[a] - lvl[b] || a - b : (a, b) => a - b);
   if (sort === 'issue' && jsel >= 0) { const nth = await once(v, 'issues:' + jsel, () => byIssue(v, f.j, jsel)); ids.sort((a, b) => nth.get(a) - nth.get(b)); }
   const rows = await Promise.all(ids.slice((page - 1) * size, page * size).map(async (i) => ({ ...await rowOf(v, i), at: AT[lvl[i]] }))).then((l) => (papers && !doi ? l.filter((x) => !paperonly.aside(x)) : l));   // (a row the list does not reach yet)
-  return { total: ids.length, rows, common: common && !venues, left, journals: v.journals, jFacet, n: v.n };
+  return { total: ids.filter((i) => lvl[i] < 3).length, rows, common: common && !venues, left, journals: v.journals, jFacet, n: v.n };
 }
 // the journals, as [name, publisher, count], most papers first (for the 골라 보기 list)
 export async function journals() { const v = await version(); return v ? v.journals.filter((j) => j[2]).sort((a, b) => b[2] - a[2]) : []; }

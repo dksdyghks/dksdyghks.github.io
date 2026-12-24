@@ -77,6 +77,9 @@ test('1502 topic filter uses titles across all journals, with editable literal t
   assert.ok(custom(row(4,'특허출원의 법적 요건')));
   assert.ok(custom(row(4,'C++')));
   assert.ok(!custom(row(3,'선거 관리')));
+  const said=ab=>custom(row(3,'선거 관리',{ab}));   // (in the abstract, as written)
+  assert.deepEqual(['이 글은 특허  출원을 본다','C++ 코드','이 특허출원인','그 기특허 및 출원','C'].map(said),[true,true,true,false,false]);
+  const ai=matcher({labels:[],terms:'AI'}); assert.deepEqual([ai(row(3,'소송',{ab:'AI법을'})),ai(row(3,'소송',{ab:'he said'}))],[true,false]);
   assert.deepEqual(preferences({labels:['unknown']}),preferences());
 });
 test('only 1502 ships the topic controls and the versioned comparison module',()=>{

@@ -5,7 +5,7 @@ import { setText } from './app-draw.js';
 import { paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, ppSearchHidden, ppWhyNone, syncPaperShelf } from './app-papers-find.js';
 import { shelfTitles, paperLinks } from './app-paper-sheet.js';
 import { recBest } from './app-recs.js';
-import { articleAsk, countOf, caseLike, caseCard, oneCase, caseAsks, theArticle, lawNameRow, defRow, officialLaws, secTrouble, lawSec, lawRow, slotState, slotFold, keepAnchor, refOf, courtSnips, holdingCites, recentRow } from './app-law-screens.js';
+import { articleAsk, countOf, caseLike, caseCard, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, lawRow, slotState, slotFold, keepAnchor, refOf, courtSnips, holdingCites, recentRow } from './app-law-screens.js';
 import { courtCard, srcGo } from './app-bills.js';
 /* One page with a section for each kind, its best five rows as the kind's own screen draws them, how many there are, and 모두
    보기 to that screen with the same question. Every section asks what its screen asks, by the same functions, so going there
@@ -142,6 +142,7 @@ async function lawsInto(at, q, { live, named, said = '' }) {
   const own = named && named.name;
   const [names, defs] = await Promise.all([laws.lawNames(q, 30, research.PREFER).catch(() => []), own ? [] : Promise.race([laws.defines(q).catch(() => []), wait(1200).then(() => [])])]);
   if (own) { const i = names.findIndex((x) => laws.sameLaw(x.name, own)); names.unshift(...(i < 0 ? [{ name: own }] : names.splice(i, 1))); }   // (the law asked for heads the laws whose names hold its own)
+  if (!own && !names.length && !defs.length) { const { on, arts } = await titled(q); defs.push(...arts); if (on) names.push(on); }
   let miss = null;   // (법제처, asked for a name the index does not hold, not reached: said, never 'none')
   const found = names.length || defs.length ? [] : await officialLaws(q).catch((e) => { miss = e; return []; });
   const rows = found.length ? found : blend(defs.map(defRow), names.map(lawNameRow), 2), n = found.length || names.length + defs.length;

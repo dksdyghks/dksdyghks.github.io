@@ -72,11 +72,11 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
 
   test(dir + ' until when the text before a 전부개정 stood: its 시행일 where it is known, else a year on; not reached is no none', async () => {
-    const now = new Date(Date.now() + 9 * 36e5).getUTCFullYear(), day = (y) => `${y}-02-29`, files = {'lawidx.json': {가상법: ['가상법', ''], 가정법: ['가정법', ''], 가령법: ['가령법', ''], 새법: ['새법', ''], 온법: ['온법', '']},
+    const now = new Date(Date.now() + 9 * 36e5).getUTCFullYear(), day = (y) => `${y}-02-29`, files = {'lawidx.json': {가상법: ['가상법', ''], 가정법: ['가정법', ''], 가령법: ['가령법', ''], 새법: ['새법', ''], 온법: ['온법', ''], 첫법: ['첫법', ''], 감염병의예방및관리에관한법률: ['감염병의 예방 및 관리에 관한 법률', '']},
       'lawhist/index.json': {laws: {가상법: ['법률'], 온법: ['법률']}, head: 'h', built: '20260101'},
       'lawhist/가상법/법률/2.json': {arts: {20: [{how: 'whole', d: '2021-01-12', eff: '20220113', text: 'x'}, {how: 'part', d: '2015-01-01', eff: '20150101'}]}},
       'lawhist/온법/법률/2.json': {arts: {20: [{how: 'whole', d: day(now), eff: `${now + 1}0301`}]}}};
-    const whole = {files: {'가상법/법률': [['2021-01-12', 'x', ''], ['2007-05-11', 'y', '']], '가정법/법률': [['2020-12-29', 'z', '']], '새법/법률': [[day(now), 'z', '']], '온법/법률': [[day(now), 'z', ''], ['1999-01-05', 'z', '']]}};
+    const whole = {files: {'가상법/법률': [['2021-01-12', 'x', ''], ['2007-05-11', 'y', '']], '가정법/법률': [['2020-12-29', 'z', '']], '새법/법률': [[day(now), 'z', '']], '온법/법률': [[day(now), 'z', ''], ['1999-01-05', 'z', '']], '첫법/법률': [['2002-02-04', '', '']], '감염병의예방및관리에관한법률/법률': [['2009-12-29', '', '']]}};
     let down = false; const of = async () => loadPart(at, 'laws.js', {api: {isOffline: () => false}, store: {get: async () => null, put: async () => {}}, navigator: {onLine: true},
       fetch: async (u) => { const f = decodeURIComponent(String(u)).replace(/^.*?(?=lawidx|lawhist)/, '').replace(/[?].*$/, ''), x = /whole/.test(f) ? !down && whole : files[f]; return {ok: !!x, status: x ? 200 : 504, json: async () => x}; }});
     const {wholeOf, stoodUntil} = await of(), unknown = {code: 'unavailable'};
@@ -84,6 +84,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     down = false; assert.deepEqual(await wholeOf('가정법', 19), {days: ['2020-12-29'], ends: ['2020-12-29'], by: ['2021-12-29']});   // (asked again)
     assert.deepEqual(await wholeOf('가상법', 22), {days: ['2021-01-12', '2007-05-11'], ends: ['2022-01-13', '2007-05-11'], by: ['2022-01-13', '2008-05-11']});
     assert.equal(await wholeOf('가령법', 1), null);
+    // the day a law was made is no 전부개정 of it, unless that day gave a law of another name its new one
+    assert.equal(await wholeOf('첫법', 70), null); assert.deepEqual((await wholeOf('감염병의 예방 및 관리에 관한 법률', 1)).days, ['2009-12-29']);
     // one of this year: in force or not? where the record says it is not yet, only those before it count
     await assert.rejects(wholeOf('새법', 1), unknown); assert.deepEqual((await wholeOf('온법', 20)).days, ['1999-01-05']);
     // a case of the year between is on the old text; a version note is held against the 공포일 (one after it names the new text)
@@ -181,6 +183,11 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal((html.match(/data-tl=/g) || html.match(/2024헌바\d/g) || []).length > 0, true); assert.doesNotMatch(html, /2015헌바/); assert.doesNotMatch(html, /위헌·헌법불합치 [1-9]/);
     // (a decision of joined cases is named as it is cited; its dot leads to its row by the bare number)
     const j = {total: 2, now: 2, rows: [{...all[0], joined: true}, all[1]]}, one = await csTimeline(j, async () => j); assert.match(one, /title="2024년 · 2024헌바1등 합헌, 2024헌바2 합헌"/); assert.match(one, /data-tln="2024헌바1"/);
+  });
+  test(dir + ' the flow by year has a dot only for a decision whose result was read, says how many were not, and none is drawn of cases still pending', async () => {
+    const {csTimeline} = await screens(), flow = (...rows) => { const r = {total: rows.length, now: rows.length, rows}; return csTimeline(r, async () => r); }, wait = (n) => ({no: `2025헌바${n}`, name: '가상 사건', date: '', result: '심리중', target: ''});
+    assert.equal(await flow(wait(1), wait(2)), '');
+    const [a, b, c] = rowsOf(3), html = await flow(wait(1), a, b, {...c, result: ''}); assert.match(html, /연도별 결정 4건: 합헌·기각 등 2건 · 심리중 1건 · 결론 미확인 1건/); assert.doesNotMatch(html, /2024헌바3/);
   });
   test(dir + ' 구 …법 제N조: its lists ask for the old ones only; no holdings filed under today\'s 헌법', async () => {
     const asked = [], none = {total: 0, now: 0, rows: []}, byLawAll = async (law, art, para, page, old, sub) => { asked.push(['hj', old, sub]); return none; }, citingAll = async (law, art, sub, page, size, old) => { asked.push(['ct', old, sub]); return none; };

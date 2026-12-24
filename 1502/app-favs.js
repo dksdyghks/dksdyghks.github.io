@@ -2,8 +2,8 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { papers, kci, kciq, $, esc, I, LOCAL_KCI } from './app.js';
-import { ppRows } from './app-papers-find.js';
-import { kciHidden, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub, titleHtml, byLine } from './app-kci.js';
+import { ppRows, ppJournalOf } from './app-papers-find.js';
+import { kciHidden, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine } from './app-kci.js';
 import { paperArt, publicLinks, paperAccess, readable, paperShortcut, kciSheet, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
 import { recSoon } from './app-recs.js';
 import { wipPapers, wipOff, wipLoad } from './app-wip.js';
@@ -18,7 +18,7 @@ import { toast } from './app-ui.js';
    another source the next time. (A bookmark, not ★: ★ is the shelf's own marks.)
    The papers under way on the shelf (연구 중: app-wip.js) are bookmarks by themselves: FV.auto, never written into the map
    (key w:<file>; by: the bookmark by hand the same paper has, which is then the one listed). */
-const FV = { map: {}, q: {}, twice: {}, saving: new Map(), t: 0, alias: new Map(), auto: new Map(), autoOf: null, all: false, open: false };
+const FV = { map: {}, q: {}, twice: {}, journalOf: () => null, saving: new Map(), t: 0, alias: new Map(), auto: new Map(), autoOf: null, all: false, open: false };
 const FAV_OPEN = 'shelf.favs.open';   // (this device's: the list stands folded to its one line until it is opened)
 try { FV.open = localStorage.getItem(FAV_OPEN) === '1'; } catch (e) { /* folded */ }
 const FAV_SHOW = 5, FAV_GONE = 180 * 86400e3;
@@ -53,6 +53,8 @@ const favXn = (p) => ({ t: cutS(p.title, 300), a: cutL(p.authors, 6), kind: p.ki
   y: cutS(p.year, 8), na: { id: p.id, kind: p.kind, page: p.page || '' }, kw: cutL(p.keywords, 12) });
 function favIndex() {   // every id of every paper kept → its bookmark's key
   FV.alias.clear();
+  // (which of the journals of one name, by its publisher: only so is the file of its paper known)
+  for (const e of Object.values(FV.map)) { const j = e.x && !e.x.sere && FV.journalOf(e.x); if (j) e.x = { ...e.x, sere: j[3] }; }
   for (const e of Object.values(FV.map)) if (e.x && FV.twice[e.x.kci]) e.x = { ...e.x, kci: FV.twice[e.x.kci] };
   for (const [k, e] of Object.entries(FV.map)) if (e.on && e.x) { FV.alias.set(k, k); for (const a of favKeys(e.x)) if (!FV.alias.has(a)) FV.alias.set(a, k); }
   for (const e of FV.auto.values()) e.by = mainsOf(e.x)[0] || '';
@@ -97,7 +99,7 @@ function mainsOf(x) {
 const favOf = (x) => favMains(x)[0] || '';
 async function favLoad() {
   FV.map = (await store.get('kv', 'paperFav').catch(() => null)) || {};
-  await Promise.all([wipLoad(), kciq.dropped().then((m) => { FV.twice = Object.assign(kci.twice, m); })]);
+  await Promise.all([wipLoad(), kciq.journals().then((l) => { FV.journalOf = ppJournalOf(l); }).catch(() => {}), kciq.dropped().then((m) => { FV.twice = Object.assign(kci.twice, m); })]);
   FV.q = (await store.get('kv', 'paperFavQ').catch(() => null)) || {};
   for (const [k, v] of Object.entries(FV.q)) if (!FV.map[k] || v.at >= FV.map[k].at) FV.map[k] = v;   // (a word not sent yet)
   for (const [k, v] of Object.entries(FV.map)) if (!v.on && v.at < Date.now() - FAV_GONE && !FV.q[k]) delete FV.map[k];   // (as the server forgets them)
@@ -184,8 +186,10 @@ function favShow(quiet) {
 }
 function favPress(btn, x) {
   const r = favToggle(x); if (!r) return;
+  const c = btn.closest('.content'), y = c && btn.getBoundingClientRect().top;
   btn.dataset.fav = r.key;
   favShow();
+  if (c) c.scrollTop += btn.getBoundingClientRect().top - y;   // (it stays under the finger while 즐겨찾기 above takes the paper in)
   if (r.on) r.saved.then(ok => { if (ok) toast('즐겨찾기에 넣었습니다'); });
   else toast('즐겨찾기 해제', 5000, { label: '되돌리기', fn: () => { r.back(); favShow(); } });
 }
@@ -198,7 +202,7 @@ const favList = () => { favAuto(); return Object.entries(FV.map).filter(([, e]) 
 function favRow({ k, x, f }, shelf) {
   const mine = f || matchingFile(shelf,x);
   const art = !x.kind || x.kind === 'ARTICLE';
-  const where = art ? [x.journal || '', kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
+  const where = art ? [(x.journal || '') + kciHouse(x), kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
   const meta = byLine(kciWho(x), [esc(where), esc(kciWhen(x))]);
   return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${titleHtml(x.t, mine ? ' <em class="pp-mine">내 책장</em>' : '')}</b><span>${meta}</span></button>${art && (x.kci || (LOCAL_KCI && mine)) ? paperShortcut(x,mine) : ""}${favBtn(k, true)}</div>`;
 }
@@ -308,7 +312,7 @@ function favOpen(k) {
     paperSheet(row, null, x);
     return;
   }
-  kciSheet({ id: x.kci || '', o: x.o || '', t: x.t, a: x.a || [], journal: x.journal || '', publisher: x.publisher || '', y: x.y || '', m: x.m || '', v: x.v || '', i: x.i || '', fp: x.fp || '', lp: x.lp || '',
+  kciSheet({ id: x.kci || '', o: x.o || '', t: x.t, a: x.a || [], journal: x.journal || '', publisher: x.publisher || '', sere: x.sere || '', y: x.y || '', m: x.m || '', v: x.v || '', i: x.i || '', fp: x.fp || '', lp: x.lp || '',
     open: !!x.open, c: 0, doi: x.doi || '', ab: x.ab || '', affs: [], affOf: null, kw: x.kw || [], nanet: (x.na && x.na.page) || '',
     links: [], fx: x });
 }

@@ -2,6 +2,7 @@ import { journalPage } from './site/shelf/journal-pages.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
+import * as naming from './site/shelf/naming.js';
 
 // 즐겨찾기 on 논문's first screen as shipped: app-favs.js with the KCI and paper-sheet parts it draws with (app-kci.js,
 // app-paper-sheet.js), linked as in the browser. The screen's section, the shelf's files and the catalogue are played here.
@@ -11,7 +12,7 @@ async function setup(dir,room='1502') {
   let catalogue=null;
   const sec={contains:()=>false,closest:()=>null,querySelectorAll:()=>[],_h:'',hidden:false};
   const document={querySelector:()=>sec,querySelectorAll:()=>[]};
-  const ctx={wipPapers:()=>NONE,wipLoad:async()=>{},recSoon(){},recSwitch:()=>'',isDoc:()=>false,journalPage,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
+  const ctx={wipPapers:()=>NONE,wipLoad:async()=>{},recSoon(){},recSwitch:()=>'',isDoc:()=>false,journalPage,naming,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
     kci:{artiIdOf:x=>x?.match(/ART\d{9}/)?.[0]},papers:{norm:s=>s,mainTitle:s=>s,titleParts:t=>({main:t,sub:'',sign:''})},stem:s=>s.split('.')[0],hasAuthor:()=>false,
     // (the only request: the public catalogue of full texts, when the test hands it over)
     fetch:async(url)=>{assert.ok(catalogue,'no network request for bookmarks');assert.match(String(url),/kci\/sources\.json$/);return {ok:true,json:async()=>catalogue};}};

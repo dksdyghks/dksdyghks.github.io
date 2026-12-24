@@ -1,11 +1,11 @@
 // 책장 (app.js's part): KCI law papers — the index, the new papers, the papers set aside
 import * as api from './api.js';
 import * as store from './store.js';
-import { papers, kci, kciq, $, esc, I, LOCAL_KCI } from './app.js';
+import { papers, naming, kci, kciq, $, esc, I, LOCAL_KCI } from './app.js';
 import { uiMerge } from './app-prefs.js';
-import { FV, favMerge, favPush } from './app-favs.js';
-import { paperShortcut, matchingFile, shelfTitles } from './app-paper-sheet.js';
-import { recSwitch } from './app-recs.js';
+import { FV, favMerge, favPush, favPress, favXk } from './app-favs.js';
+import { kciPg, paperShortcut, matchingFile, shelfTitles } from './app-paper-sheet.js';
+import { recSwitch, recRow } from './app-recs.js';
 import { toast } from './app-ui.js';
 /* KCI law papers. Month files are partial and dated by publication. */
 const kciUrl = (path) => new URL('../1502/kci/' + path, location.href);
@@ -47,7 +47,9 @@ function kciIndex() {
   request.then(d=>{ if ((!d || d.cached) && kciIdxP===request) kciIdxP=null; });
   return request;
 }
-const kciNew = () => (kciNewP ||= fetch(kciUrl('new.json'), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).then((d) => (Array.isArray(d) ? d : [])).catch(() => { kciNewP = null; return []; }));
+// a row of the monthly files as every screen shows it: its title, its authors and its publisher put right
+const kciTidy = (rows) => rows.map((x) => ({ ...naming.housed(x), t: naming.plainTitle(x.t), a: (x.a || []).map(naming.closeName) }));
+const kciNew = () => (kciNewP ||= fetch(kciUrl('new.json'), { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : [])).then((d) => kciTidy(Array.isArray(d) ? d : [])).catch(() => { kciNewP = null; return []; }));
 const kciMonthP = new Map();
 // a month's papers, a journal's together (its newest issue first, each issue in page order)
 const kciOrder = (a, b) => (a.j || '').localeCompare(b.j || '', 'ko') || (Number(b.v) || 0) - (Number(a.v) || 0) || (Number(b.i) || 0) - (Number(a.i) || 0) || (Number(a.fp) || 0) - (Number(b.fp) || 0);
@@ -68,7 +70,7 @@ const kciMonth = (key,idx) => {
       if (check) store.put('kv',id,{check,rows}).catch(()=>{});
       return rows;
     })();
-    kciMonthP.set(rev,task.catch(()=>{kciMonthP.delete(rev);return [];}));
+    kciMonthP.set(rev,task.then(kciTidy).catch(()=>{kciMonthP.delete(rev);return [];}));
     while (kciMonthP.size>12) kciMonthP.delete(kciMonthP.keys().next().value);
   }
   return kciMonthP.get(rev);
@@ -128,6 +130,8 @@ const kciWho = (x) => ((x.a || []).length > 3 ? x.a.slice(0, 3).join('·') + ' �
 const kciWhen = (x) => (x.y ? `${x.y}.${x.m ? ` ${Number(x.m)}.` : ''}` : '');
 const kciJn = (x) => x.journal || x.j || '';
 const kciPub = (x) => x.publisher || x.p || '';
+// (whose 법학연구 or 법학논총 it is, after its name: ' · 전남대학교 법학연구소')
+const kciHouse = (x) => { const h = naming.houseOf(kciJn(x), kciPub(x)); return h && ' · ' + h; };
 // a title, its own subtitle after it in a lighter hand, and what is marked on it (html); say: how a part of it is written
 function titleHtml(t, marks = '', say = esc) {
   const { main, sub, sign } = papers.titleParts(t);
@@ -142,13 +146,15 @@ function kciRow(x, shelf, opts = {}) {
   const mine = opts.exactId ? shelf.articles?.get(x.id) : matchingFile(shelf,x);
   const j = kciJn(x), iss = kciIssue(x), when = kciWhen(x), who = kciWho(x), cites = x.c || 0;
   const jn = opts.jtap && j ? `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(j)}" data-jp="${esc(kciPub(x))}">${esc(j)}</i>` : esc(j);
-  const meta = byLine(who, [j ? `${jn}${iss ? ' ' + esc(iss) : ''}` : esc(iss), esc(when)]);
+  const meta = byLine(who, opts.issue ? [kciPg(x)] : [j ? `${jn}${esc(kciHouse(x))}${iss ? ' ' + esc(iss) : ''}` : esc(iss), esc(when)]);
   const badges = `${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${cites ? ` <em class="pp-cited">피인용 ${cites}</em>` : ''}`;
   const ab = opts.snip && x.ab ? `<span class="pp-ab">${esc(x.ab.length > 118 ? x.ab.slice(0, 117) + '…' : x.ab)}</span>` : '';
   // (관심 없음: an eye shut — set aside, not deleted; ✕ means 닫기 everywhere else)
   const xBtn = opts.x ? `<button type="button" class="kci-x" data-kci-x="${esc(x.id)}" aria-label="관심 없음 · 숨기기" title="관심 없음 · 숨기기">${I.eyeOff}</button>` : '';
   return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(rowKey)}"><b>${titleHtml(x.t, badges)}</b><span>${meta}</span>${ab}</button>${paperShortcut(x,mine)}${opts.fav || ''}${xBtn}</div>`;
 }
+// (a row's bookmark pressed)
+const kciFav = (e) => { const b = e.target.closest('[data-fav]'); if (b) favPress(b, favXk(kciRows.get(b.closest('.kci-item').querySelector('[data-kci]').dataset.kci))); };
 // OAI is a change feed, not an issue catalogue: a month here is what has been gathered of it.
 const kciMonthKey = x => x.y + '-' + String(+x.m || 0).padStart(2, '0');
 function kciMonthRows(list, preferred, hidden, match) {
@@ -187,15 +193,14 @@ async function kciNewSec(sec, live) {
   const loaded = new Map();
   const listOf = () => filter ? [filter] : [...new Set([...months,...fallback.map(kciMonthKey)])].sort().reverse();
   const rows = key => kciMonthRows(loaded.get(key)||[],preferred,out,focus?.match);
-  async function draw() {
+  async function draw(had = -1) {   // (had: how many stood there when 더 보기 was pressed; a few months with none are passed by)
     if (!alive()) return;
-    if (!noTopics) kciSeen={preferred,filter,want,span};
     const gen = ++generation, keys = listOf(), visible = [], seen = new Set(), byMonth = new Map();
     const focused = preferred && focus;
     let more = false, failed = false, older = '';
     for (const key of keys) {
       // A rare term must never cause a silent scan of the entire archive.
-      if (focused && byMonth.size >= span) { older = key; more = true; break; }
+      if (focused && byMonth.size >= span && (visible.length > had || byMonth.size >= span + 5)) { older = key; more = true; break; }
       if (visible.length >= want) { more = true; break; }
       if (!loaded.has(key)) {
         const local = !months.length ? fallback.filter(x=>kciMonthKey(x)===key) : months.includes(key) ? await kciMonth(key,idx) : [];
@@ -213,6 +218,8 @@ async function kciNewSec(sec, live) {
       if (more) break;
     }
     if (!alive() || gen !== generation) return;
+    span = Math.max(span,byMonth.size);
+    if (!noTopics) kciSeen={preferred,filter,want,span};
     // Finishing a background lookup must not discard a topic edit or analysis.
     const dialog = sec.querySelector('dialog[open]');
     if (dialog) {
@@ -230,7 +237,7 @@ async function kciNewSec(sec, live) {
         const count=!focused && a.length<full.length ? '관심 '+a.length+'편 / 수집 '+full.length+'편' : a.length+'편';
         html += '<div class="kci-month">'+monthName(key)+' · '+count+'</div>'; last = key;
       }
-      html += kciRow(x, shelf, {x:true,jtap:true});
+      html += recRow(x, shelf, {x:true,jtap:true});
     }
     const through = /^\d{4}-\d\d-\d\d$/.test(idx?.through) ? ' · '+idx.through+' 수집 기준' : '';
     const status = failed ? (navigator.onLine?'발행월 목록을 불러오지 못했습니다.':'이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요.') :
@@ -260,7 +267,7 @@ async function kciNewSec(sec, live) {
       mb.disabled = true;
       if (!idx && !more) { generation++; kciIdxP = null; kciNewP = null; return kciNewSec(sec,live); }
       if (!failed) { want = visible.length + 20; if (older) span++; }
-      return draw();
+      return draw(visible.length);
     };
   }
   // If another device just hid a paper, update this list after sync.
@@ -268,7 +275,7 @@ async function kciNewSec(sec, live) {
   synced.then(()=>{ if (alive() && JSON.stringify(KH.map)!==snapshot) draw(); });
   let batch = [], batchTill = 0;
   sec.onclick = e => {
-    const b = e.target.closest('[data-kci-x]');
+    const b = e.target.closest('[data-kci-x]'); kciFav(e);
     if (!b || !sec.contains(b)) return;
     const id = b.dataset.kciX;
     if (kciHidden(id)) return;
@@ -281,4 +288,4 @@ async function kciNewSec(sec, live) {
   await draw();
 }
 
-export { KH, kciAnew, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, titleHtml, byLine, kciRow, kciNew, kciNewSec };
+export { KH, kciAnew, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine, kciRow, kciFav, kciNew, kciNewSec };

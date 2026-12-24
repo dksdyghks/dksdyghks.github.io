@@ -57,9 +57,9 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const page = (k, n) => ({total: n, rows: Array.from({length: Math.min(n, 5)}, (_, i) => row(k, i + 1))});
   const screens = (env = {}, opts = {}) => loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {setTimeout: (f, ms) => setTimeout(f, ms / 10), cases, naming, precq: {words: () => []}, laws: lawsOf(), api: {isOffline: () => false}, setText: (x, t) => { x.textContent = t; }, setAttr() {}, paperLinks() {}, isStep: () => false, worded: (q) => /[\p{L}\p{N}]/u.test(q), ...env}, {...opts, expose: [...(opts.replace?.casesInto ? [] : ['casesInto']), 'lawish', ...(opts.expose || [])]});
 
-  const index = (js, reach = () => true, more = {}) => {
+  const index = (js, reach = () => true, more = {}, env = {}) => {
     const files = {...indexOf(js), ...more}, fetch = async (u) => { const name = String(u).replace(/^.*\/precq\//, '').replace(/\?.*$/, ''), x = files[name]; if (!reach(name)) throw new TypeError('Failed to fetch'); return {ok: x !== undefined, json: async () => structuredClone(x), text: async () => x, arrayBuffer: async () => x}; };
-    return loadPart(at, 'precq.js', {...real, terms, fetch, store: {get: async () => null, put: async () => {}, keys: async () => []}, navigator: {onLine: true}});
+    return loadPart(at, 'precq.js', {...real, terms, fetch, store: {get: async () => null, put: async () => {}, keys: async () => []}, navigator: {onLine: true}, ...env});
   };
   const search = async (js, q) => (await index(js)).search(q);
   const others = Array.from({length: 40}, () => ['대법원', 0, 0, '가상 사건', '하하하하', '']);
@@ -81,6 +81,55 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' a term said another way is found, and says so', async () => {
     const js = [['대법원', 0, 0, '가상 사건', '수용유사적 침해의 요건', ''], ['대법원', 0, 0, '가상 사건', '', '경영상의 판단에 이른 경위와 배임'], ['대법원', 0, 0, '가상 사건', '개성공업지구 안 건물의 인도', ''], ...others];
     for (const [q, no, syn] of [['수용유사침해', '2015다1', '수용유사적 침해'], ['배임 경영판단', '2015다2', '경영상의 판단'], ['개성공단', '2015다3', '개성공업지구']]) assert.deepEqual((await search(js, q)).rows.filter((x) => !x.near).map((x) => [x.no, x.syn]), [[no, [syn]]], q);
+  });
+  test(dir + ' of few judgments on a term said several ways, one cited often stands with those whose 판시사항 holds it, though its 판결요지 alone does; on another word, after them', async () => {
+    const of = async (w) => (await search([['대법원', 1, 29, '가상 사건', '', w], ['대법원', 1, 2, '가상 사건', '', w], ['대법원', 0, 0, '가상 사건', w, ''], ...others], w)).rows.map((x) => [x.no, x.at]);
+    assert.deepEqual([await of('위법수집증거'), await of('가나다라')], [[['2015다1', 'summary'], ['2015다3', 'points'], ['2015다2', 'summary']], [['2015다3', 'points'], ['2015다1', 'summary'], ['2015다2', 'summary']]]);
+  });
+  test(dir + ' 위법수집증거, however its name is written, brings the leading judgment', async () => {
+    const js = [['대법원', 1, 29, '가상 사건', '', '위법하게 모은 위법수집증거를 배제하는 한계'], ['가상지방법원', 0, 0, '가상 사건', '위법수집증거배제법칙', ''], ...others];
+    for (const q of ['위법수집증거배제법칙', '위법수집증거 배제', '위법수집증거']) assert.ok((await search(js, q)).rows.filter((x) => !x.near).some((x) => x.no === '2015다1'), q);
+  });
+  test(dir + ' a question that names a law: only judgments on it are like it — naming it, whole or short, or an article of it in their 참조조문', async () => {
+    const js = [['대법원', 0, 0, '가상 사건', '가상재해처벌법 하하', ''], ['대법원', 0, 0, '가상 사건', '가상재해 처벌 등에 관한 법률', ''], ['대법원', 0, 0, '가상 사건', '조세범처벌법 가상 경영', ''], ...others];
+    const names = {lawIn: async (q) => (q.startsWith('가상재해처벌법') ? {name: '가상재해 처벌 등에 관한 법률', rest: ''} : null), lawAliases: () => ['가상재해처벌등에관한법률', '가상재해처벌법'], lawText: async () => { throw new Error('none'); }};
+    const near = async (q) => (await (await index(js, undefined, {}, names)).search(q)).rows.map((x) => x.no).sort();
+    assert.deepEqual(await near('가상재해처벌법 경영'), ['2015다1', '2015다2']); assert.ok((await near('조세범처벌법 가상 재해')).includes('2015다3'));
+    // (its articles at hand: one that cites it without its name is like it, and its name read out of a long text is not enough)
+    const cite = await index([...js.slice(0, 3), ['대법원', 0, 0, '가상재해처벌법위반', '', ''], ['대법원', 0, 0, '가상 사건', '경영 재해', ''], ...others], undefined, {'a/0.json': {'가상재해처벌등에관한법률|4': [4]}}, {...names, lawText: async () => ({arts: [{art: 4, sub: 0, title: '경영', text: ''}]})});
+    assert.deepEqual((await cite.search('가상재해처벌법 경영')).rows.map((x) => x.no).sort(), ['2015다4', '2015다5']);
+  });
+  test(dir + ' an article with words: of the judgments on it, those that hold the words', async () => {
+    const m = await index([['대법원', 0, 0, '가상 사건', '이웃주민의 이익', ''], ['대법원', 0, 0, '가상 사건', '이웃주민', ''], ['대법원', 0, 0, '가상 사건', '다른 말', ''], ...others]);
+    const r = await m.search('이웃주민', 1, 20, [{id: 1}, {id: 2}]); assert.deepEqual([r.total, r.exact, r.rows.map((x) => x.no)], [1, 1, ['2015다2']]);
+    const asked = [], {caseAsks} = await screens({precq: {words: () => [], citingAll: async (...a) => { asked.push(a.slice(0, 3)); return {total: 9, rows: [], parted: {list: [{id: 7}]}}; }, search: async (...a) => { asked.push(a); return {total: 1, rows: []}; }}});
+    const {art, way, secs} = await caseAsks('가상진흥법 제12조 이웃 주민'), court = secs.find((s) => s[0] === 'court');
+    await court[2](1); assert.deepEqual([art.art, asked], [12, [['가상진흥법', 12, 0], ['이웃 주민', 1, 20, [{id: 7}]]]]);
+    assert.match(way, /data-lq="가상진흥법 제12조"/); assert.match(court[1], /이웃 주민/);
+  });
+  test(dir + ' a question that begins with a law\'s name: what 헌재 has on the law first; words that name none, as before', async () => {
+    const asked = [], lawIn = async (q) => (q.startsWith('가상진흥법 ') ? {name: '가상진흥법', rest: q.slice(6)} : null);
+    const {caseAsks} = await screens({laws: lawsOf({lawIn}), cases: {...cases, byLaw: async (n) => { asked.push(n); return {total: 1, rows: []}; }}}), {secs} = await caseAsks('가상진흥법 책임자');
+    assert.deepEqual(secs.slice(0, 2).map((s) => s[0]), ['law', 'leading']); await secs[0][2](1); assert.deepEqual(asked, ['가상진흥법']);
+    assert.ok(!(await caseAsks('가상의 책임자')).secs.some((s) => s[0] === 'law'));
+  });
+  test(dir + ' the law a question names: its longest run of words, and the rest', async () => {
+    const {lawIn} = await loadPart(at, 'laws.js', {api: {isOffline: () => false}, store: {}, navigator: {onLine: true}, fetch: async () => ({ok: true, json: async () => ({가상법: ['가상법', ''], 가상및시험에관한법률: ['가상 및 시험에 관한 법률', '']})})});
+    const of = async (...a) => { const r = await lawIn(...a); return r && [r.name, r.rest]; };
+    assert.deepEqual([await of('가상 및 시험에 관한 법률 부칙 제1조', true), await of('위헌 가상법', true), await of('위헌 가상법'), await of('가상의 자유')], [['가상 및 시험에 관한 법률', '부칙 제1조'], null, ['가상법', '위헌'], null]);
+  });
+  test(dir + ' 법령: words after a law\'s name open the article of that title; several are listed; none, the law', async () => {
+    const LAW = {full: '가상진흥법 시행령', arts: [{art: 5, sub: 0, title: '비례의 원칙'}, {art: 7, sub: 0, title: '구역획정위원회'}, {art: 7, sub: 2, title: '지방구역획정위원회'}, {art: 8, sub: 0, title: ''}]};
+    const lawIn = async (q) => (q.startsWith('가상진흥법 ') ? {name: '가상진흥법', rest: q.slice(6)} : null), more = {lawIn, lawNames: async () => [], lawText: async () => LAW};
+    const run = async (q) => {
+      const went = [], node = {querySelector: () => null, dataset: {}}, box = {html: '', classList: {add() {}, remove() {}, toggle() {}}, set innerHTML(h) { this.html = h; }, querySelector: () => node, insertAdjacentHTML() {}};
+      const {lawsView} = await screens({laws: lawsOf(more), billLine() {}, el: () => node, lawWhole: async (b, name) => { went.push(name); return LAW; }}, {expose: ['lawsView'], replace: {theArticle: async (b, a) => { went.push(`${a.law} ${a.art}`); return null; }, mineSec() {}, casesLink() {}, ruleSecs() {}, lawNamesSec: async () => { went.push('names'); }}});
+      await lawsView(box, q, () => true); await wait(5); return [went, [...box.html.matchAll(/data-lq="([^"]*)/g)].map((m) => m[1])];
+    };
+    assert.deepEqual(await run('가상진흥법 비례의 원칙'), [['가상진흥법 5'], []]);
+    assert.deepEqual(await run('가상진흥법 구역획정'), [['가상진흥법'], ['가상진흥법 제7조', '가상진흥법 제7조의2']]);
+    assert.deepEqual(await run('가상진흥법 부칙 제1조'), [['가상진흥법'], []]);
+    assert.deepEqual(await run('비례의 원칙'), [['names'], []]);
   });
   test(dir + ' one word asked: its rows say which, as its pieces may lie apart', async () => {
     const js = [['대법원', 0, 0, '가상 사건', '공소제기와 소청심사', ''], ['대법원', 0, 0, '가상 사건', '공소청', ''], ...others], of = async (q) => (await search(js, q)).rows.map((x) => x.word || '');
@@ -171,6 +220,14 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const [off, down, none] = [await run(false, async () => []), await run(true, async () => { throw new Error('502'); }), await run(true, async () => [])];
     assert.equal(none, '‘가상의 낱말’ — 이 낱말이 이름에 든 법령은 없습니다'); assert.equal(down, '지금은 법제처 자료에 닿지 않습니다'); assert.match(off, /검색할 수 있습니다/); assert.doesNotMatch(off, /없습니다/);
   });
+  test(dir + ' what 헌재 announced these weeks stands among the names that have the word, and nowhere it was not asked by name', async () => {
+    const publicData = async () => ({header: {resultCode: '00'}, body: {totalCount: 0, items: ''}});
+    const c = await loadPart(at, 'cases.js', {...real, terms, api: {isOffline: () => false, publicData}, store: {get: async () => null, put: async () => {}}, navigator: {onLine: true}});
+    c.takeNews(async () => [{no: '2090헌바1', nos: ['2090헌바1'], name: '가상진흥법 제3조 위헌소원', date: '2090-01-02', result: '합헌'}]);
+    const of = async (kind, q) => (await c.byWords(kind, q)).rows.map((x) => x.no);
+    for (const kind of ['leading', 'name', 'holding']) assert.deepEqual(await of(kind, '가나 다라'), [], kind);
+    assert.deepEqual(await of('name', '가상진흥법'), ['2090헌바1']);
+  });
   // 헌재's service, played: decisions by the words their text holds
   const decided = async (texts) => {
     const ok = (rows) => ({header: {resultCode: '00'}, body: {totalCount: rows.length, items: rows.length ? {item: rows} : ''}});
@@ -187,6 +244,15 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(await (await decided([...two, ...common]))('가나 다라 마바'), [true, 1, [2], true]);
     const many = await decided(Array.from({length: 7}, () => ['가상 사건', '가나 다라']));
     assert.deepEqual([await many('가나 다라 마바'), (await many('가나 다라 마바', 2)).slice(0, 3)], [[true, 7, [7, 6, 5, 4, 3], true], [true, 7, [2, 1]]]);
+  });
+  test(dir + ' no case name says 가나의 다라: those on 가나, the newest first, said to be so', async () => {
+    const ok = (rows) => ({header: {resultCode: '00'}, body: {totalCount: rows.length, items: rows.length ? {item: rows} : ''}}), names = [['2015헌바1', '가나 및 마바에 관한 법률 위헌소원', '20150101'], ['2020헌바2', '가나에 관한 법률 위헌소원', '20200101'], ['2016헌바3', '다라법 위헌소원', '20160101']];
+    const publicData = async (path, q) => ok(/getKorPrcdntList$/.test(path) ? names.filter((x) => x[1].includes(q.eventNm)).map(([eventNo, eventNm, rstaDate]) => ({eventNo, eventNm, rstaDate, rstaRsta: '합헌', jgdmtCort: '전원재판부'})) : []);
+    const c = await loadPart(at, 'cases.js', {...real, terms, api: {isOffline: () => false, publicData}, store: {get: async () => null, put: async () => {}}, navigator: {onLine: true}});
+    const r = await c.byWords('name', '가나의 다라'); assert.deepEqual([r.total, r.words, !!r.near, r.rows.map((x) => x.no)], [2, ['가나'], false, ['2020헌바2', '2015헌바1']]);
+    const {fillSec} = await screens({}, {expose: ['fillSec']}), s = sectionOf(); let html = '';
+    s.list.insertAdjacentHTML = (w, x) => { html += x; }; await fillSec(s.box, 'name', async () => r, () => true); assert.match(html, /가나가 든 결정/);
+    assert.equal((await c.byWords('name', '사아 자차')).total, 0);
   });
   test(dir + ' 헌재\'s similar decisions stand only where none of its sections holds every word', async () => {
     const list = (near, n) => ({total: n, near, via: 'split', words: ['가나', '다라', '마바'], loose: [], rows: Array.from({length: n}, (_, i) => ({...row('hj', i + 1), near}))});
@@ -424,7 +490,7 @@ test('the nightly part takes in only what the mirror has got since: found by its
   const root = fileURLToPath(new URL('../', import.meta.url)), dir = mkdtempSync(path.join(tmpdir(), 'court-index-')), src = path.join(dir, 'mirror'), at = (f) => path.join(dir, f);
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-C', src, ...a], {encoding: 'utf8'});
-  const put = (level, court, day, no, points, laws) => { const d = path.join(src, '민사', level); mkdirSync(d, {recursive: true}); writeFileSync(path.join(d, `${court}_${day}_${no}.md`), `---\n사건명: 가상 사건\n사건번호: '${no}'\n---\n## 판시사항\n${points}\n\n## 참조조문\n${laws}\n`); };
+  const put = (level, court, day, no, points, laws, text = '') => { const d = path.join(src, '민사', level); mkdirSync(d, {recursive: true}); writeFileSync(path.join(d, `${court}_${day}_${no}.md`), `---\n사건명: 가상 사건\n사건번호: '${no}'\n---\n## 판시사항\n${points}\n\n## 참조조문\n${laws}\n\n## 판례내용\n${text}\n`); };
   const save = (m) => { git('add', '-A'); git('commit', '-qm', m); return git('rev-parse', 'HEAD').trim(); };
   mkdirSync(src); git('init', '-q'); git('config', 'uploadpack.allowFilter', 'true');
   for (let i = 1; i <= 1000; i++) put(i % 2 ? '대법원' : '하급심', i % 2 ? '대법원' : '가상지방법원', `2025-0${1 + i % 9}-1${i % 9}`, `2025다${i}`, '옛 다툼', '가상법 제5조');
@@ -435,7 +501,7 @@ test('the nightly part takes in only what the mirror has got since: found by its
   const night = () => execFileSync('bash', [path.join(root, '_src/kci-harvest/court-index.sh')], {cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], env: {...process.env, PREC_MIRROR: 'file://' + src}});
   const late = () => JSON.parse(readFileSync(at('1502/precq/late.json'), 'utf8'));
   night(); assert.deepEqual([late().docs.length, late().src], [0, first]);
-  put('대법원', '대법원', '2026-10-08', '2026다77', '가로등 설치의 하자', '가상법 제5조, 아동ㆍ청소년 가상법 제3조의2'); put('하급심', '가상지방법원', '2026-10-01', '2026가합5', '가로등 설치의 하자', ''); save('second');
+  put('대법원', '대법원', '2026-10-08', '2026다77', '가로등 설치의 하자', '가상법 제5조, 아동ㆍ청소년 가상법 제3조의2'); put('하급심', '가상지방법원', '2026-10-01', '2026가합5', '가로등 설치의 하자', '', '【이 유】 가상법 제6조\n【법령의 적용】\n1. 해당법조：가상벌칙법 제9조 제1항\n【양형의 이유】 가상법 제7조'); save('second');
   const base = statSync(at('1502/precq/v.json')).mtimeMs; night();
   assert.deepEqual([late().docs.map((d) => d[1]), statSync(at('1502/precq/v.json')).mtimeMs], [['2026다77', '2026가합5'], base]);
   assert.match(readFileSync(at('1502/prec/2026.json'), 'utf8'), /"2026다77":"민사\|대법원_2026-10-08_2026다77"/);
@@ -447,4 +513,6 @@ test('the nightly part takes in only what the mirror has got since: found by its
   assert.deepEqual((await q.search('가로등 하자')).rows.map((r) => [r.no, r.court, r.date]), [['2026다77', '대법원', '2026. 10. 8.'], ['2026가합5', '가상지방법원', '2026. 10. 1.']]);
   const on = await q.citingAll('가상법', 5, 0); assert.deepEqual([on.total, on.rows[0].no], [1001, '2026다77']);
   assert.equal((await q.citingAll('아동ㆍ청소년 가상법', 3, 2)).total, 1);
+  // (one with no 참조조문: the articles it punished by, and those alone)
+  assert.deepEqual([(await q.citingAll('가상벌칙법', 9, 0)).rows.map((r) => r.no), (await q.citingAll('가상법', 7, 0)).total], [['2026가합5'], 0]);
 });

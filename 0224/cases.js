@@ -131,13 +131,13 @@ async function ask(no, onRow, hint) {
   if (!navigator.onLine) { if (k) return k.d; throw fail('offline'); }
   if (!k || !k.d) return askNew(no, onRow, hint);
   if (!headAsk.has(no)) headAsk.set(no, askNew(no, null, hint, k.d).catch(() => k.d).finally(() => headAsk.delete(no)));
-  const told = headAsk.get(no).then((d) => Object.assign(k.d, { joined: d.joined, info: d.info, alone: d.alone }));
+  const told = headAsk.get(no).then((d) => Object.assign(k.d, { joined: d.joined, info: d.info, single: d.single }));
   return Promise.race([told, new Promise((ok) => setTimeout(() => ok(k.d), HEAD_WAIT))]);
 }
-// neither a heading nor the court's record of joined cases (alone: the day it named none) says whether others were decided
+// neither a heading nor the court's record of joined cases (single: the day it named none) says whether others were decided
 // with it: it would be cited without its 등, so one kept so is asked once more — and stands as it is when that fails, or takes
 // longer than HEAD_WAIT: what the court then says is put into the decision shown, and headingOf tells when
-const headless = (d) => !d.joined && !d.info && !(Date.now() - d.alone < 30 * 864e5);
+const headless = (d) => !d.joined && !d.info && !(Date.now() - d.single < 30 * 864e5);
 const HEAD_WAIT = 1500, headAsk = new Map();
 export const headingOf = (no) => headAsk.get(no);
 async function askNew(no, onRow, hint, was) {
@@ -166,7 +166,7 @@ async function askNew(no, onRow, hint, was) {
   if (miss) miss.digest = await digestOf(no).catch(() => null);
   if (row) d = await detailed(no, row, onRow, filed, group);
   if (d && hint && hint.joined) d.joined = true;
-  if (d && was) d = { ...was, joined: d.joined, info: d.info, alone: d.alone };   // (its text stays the one kept)
+  if (d && was) d = { ...was, joined: d.joined, info: d.info, single: d.single };   // (its text stays the one kept)
   // (a decision whose record has no 판례집 page: how the digest cites it is asked before it is shown — a moment, PJ_WAIT at most
   // — so its cite and its line are drawn once, complete, and nothing grows under the reader afterwards)
   if (d && !where(d) && pjDue(d)) await Promise.race([pjFill(d), new Promise((r) => setTimeout(r, PJ_WAIT))]);
@@ -193,8 +193,8 @@ async function detailed(no, row, onRow, filed, group) {
   if (asked) d.asked = asked;
   if (filed) d.filed = filed;                       // (its record is under another number of its group: said so)
   if (!group && headless(d)) group = await (look || mergedGroup(no).catch(() => undefined));
-  if (group && group.length > 1) d.joined = true;   // cited with 등 whatever its heading says
-  else if (group !== undefined && headless(d)) d.alone = Date.now();
+  if (joinedIn(group)) d.joined = true;   // cited with 등 whatever its heading says
+  else if (group !== undefined && headless(d)) d.single = Date.now();
   learn(d.cites); learn(d.reason);                  // the 판례집 books of what it cites
   return d;
 }
@@ -216,12 +216,13 @@ async function byNo(q, no = q) {
   return rowFor(items(await get('getKorPrcdntList', { type: 'json', numOfRows: '20', pageNo: '1', eventNo: q })), no);
 }
 // the numbers decided together with this one ("2004헌마554,2004헌마566(병합)"), the first being the one decided under; null when
-// it was never joined to another
+// it was never joined to another. Most of the court's records say only '(병합)': joined, the others not named (bare)
 async function mergedGroup(no) {
   const r = items(await get('getMergedCase', { type: 'json', numOfRows: '5', pageNo: '1', eventNo: no }, CASES))[0];
   const all = r ? [...new Set(scanCases(String(r.mrgNms || '')).map((c) => c.no))] : [];
-  return all.length && all.includes(no) ? all : null;
+  return all.includes(no) ? all : r && bareNo(r) === no && /병합/.test(r.mrgNms || '') ? Object.assign([no], { bare: true }) : null;
 }
+const joinedIn = (g) => !!g && (g.length > 1 || !!g.bare);
 // the decision by its name and day (a line of 주요 결정 or a list gives them): a line that carries its number, or another
 // number of its group. A line of the same name and day under a number outside the group may be another decision: offered
 // (cands), never taken for this one. The name as written, then its law and article alone (the court's records space names
@@ -264,10 +265,10 @@ const pendingLine = (x) => !one(x.endRsta) || /심리\s*중/.test(one(x.endRsta)
 async function withNews(op, params, page, size) {
   const byLaws = op === 'getLawCaseList', [got, come] = await Promise.all([list(byLaws ? CASES : SVC, op, params, page, size), news()]);
   const of = new Map(come.flatMap((n) => n.nos.map((no) => [no, n]))), there = new Set();
-  const line = (n, target) => { const day = n.date.replace(/-/g, ''); return { eventNo: n.no, joined: n.nos.length > 1, eventNm: n.name, refreeePrvsn: target, endDate: day, endRsta: n.result, rstaDate: day, rstaRsta: n.result, jgdmtCort: '전원재판부' }; };
+  const line = (n, target) => { const day = n.date.replace(/-/g, ''); return { eventNo: n.no, joined: n.nos.length > 1, eventNm: n.name, refreeePrvsn: target, endDate: day, endRsta: n.result, rstaDate: day, rstaRsta: n.result, said: true, jgdmtCort: '전원재판부' }; };
   const rows = got.rows.map((x) => { const n = of.get((scanCases(String(x.eventNo || ''))[0] || {}).no); if (n) there.add(n); return n && byLaws && pendingLine(x) ? line(n, x.refreeePrvsn) : x; });
   const asked = (n) => {
-    if (!byLaws) return params.jgdmtCort !== '지정재판부' && tightName(n.name).includes(tightName(params.eventNm));
+    if (!byLaws) return !!params.eventNm && params.jgdmtCort !== '지정재판부' && tightName(n.name).includes(tightName(params.eventNm));
     const m = /^(?:구 )?(.+?)\s*제(\d+)조(?:의\d+)?(?: 제(\d+)항)?/.exec(n.name);
     return !!m && sameLaw(m[1], params.lawNm) && (!params.provision || m[2] === params.provision) && (!params.clause || !m[3] || m[3] === params.clause);
   };
@@ -281,7 +282,7 @@ export async function byName(q, page = 1, panel = '전원재판부') {
   // (a line's number as the court writes it may carry others: '2012헌마190 등' is 2012헌마190)
   return { total: r.total, rows: r.rows.map(nameRow) };
 }
-const nameRow = (x) => ({ no: (scanCases(String(x.eventNo || ''))[0] || {}).no || bareNo(x), name: nameOf(x.eventNm), date: ymd(x.rstaDate), result: resultOf(one(x.rstaRsta)), court: one(x.jgdmtCort), joined: x.joined || joinedNo(x.eventNo) });
+const nameRow = (x) => ({ no: (scanCases(String(x.eventNo || ''))[0] || {}).no || bareNo(x), name: nameOf(x.eventNm), date: ymd(x.rstaDate), result: x.said ? resultOf(one(x.rstaRsta)) : sure(x.rstaRsta), court: one(x.jgdmtCort), joined: x.joined || joinedNo(x.eventNo) });
 // a line's number that carries others — '2012헌마190 등', '2012헌마190등(병합)', '2004헌마554·566' — is a joined decision's
 const joinedNo = (s) => /등|병합|\d\s*[,·ㆍ․‧⋅•]\s*\d/.test(clean(s));
 // the court's digest of holdings (판례요지집): entries whose text has the words, each placed under the article it concerns.
@@ -312,7 +313,7 @@ export async function byHolding(q, page = 1) {
    decision on a provision under that provision): the words the list was asked tell them apart, and when they do not, all
    of them are shown, each with the decision it comes from. A title the heading does not have (the digest changed since the
    list was read) shows the heading's titles instead — never another holding in its place. Kept here by (heading, title). */
-const HSHAPE = 2, HAGAIN = 30 * 864e5;   // (2: citedAs; and what shape 1 kept of blank answers is dropped with it)
+const HSHAPE = 3, HAGAIN = 30 * 864e5;   // (3: cites is where a holding comes from, not every decision its text mentions)
 const holds = new Map();
 const tightQ = (s) => String(s || '').replace(/\s+/g, '');
 export async function holding(seq, title, q = '') {
@@ -331,7 +332,7 @@ export async function holding(seq, title, q = '') {
       titles: same.length ? [] : all.map((x) => x.title),                                          // (a title not found: the heading's)
       others: [...new Set(all.flatMap((x) => x.nos))].filter((no) => !own.has(no)),               // the heading's other decisions
       // (and how the heading's texts cite them — day, 등, book: '헌재 2004. 10. 21. 2004헌마554등', not a bare number)
-      citedAs: Object.fromEntries(ownCites(all.flatMap((x) => x.cites)).map((c) => [c.no, c])) };
+      citedAs: Object.fromEntries(ownCites(all.flatMap((x) => citesIn(x.text))).map((c) => [c.no, c])) };
     for (const x of all) learn(x.text);
     // kept only what can be trusted later: the title found, in a heading read to its end. A blank answer (the portal sometimes
     // answers a heading with nothing) or a heading cut short is asked again the next time it is opened — kept, it would say
@@ -354,14 +355,16 @@ async function heading(seq, most = 10) {
   }
   return { total: first.total, rows };
 }
-// a holding as shown: its title, heading, text (its line breaks are the court's own: kept as they are), the decisions its text
-// cites with their day and book ('헌재 2004. 10. 21. 2004헌마554등, 판례집 16-2하, 1, 50'), and the numbers the service lists
-// with it (for the heading as a whole: the same number again for each holding — once here)
+// a holding as shown: its title, heading, text (its line breaks are the court's own: kept as they are), the decisions it comes
+// from with their day and book — a cite with nothing else on its line ('헌재 2004. 10. 21. 2004헌마554등, 판례집 16-2하, 1, 50'), or
+// after its last sentence; one the text only mentions is not its source — and the numbers the service lists with it (for the
+// heading as a whole: the same number again for each holding — once here)
+const SOURCE = /^\s*(?:헌재|헌법재판소)(?:판례집|공보|헌공|병합|참조|헌[가-힣]|[등제상하]|[^가-힣])*(?:[⇒(].*)?$/;
 let listed = { line: '', nos: [] };   // (every holding of a heading carries the same line of numbers, up to 3,000 letters: read once)
 function held(r) {
-  const text = clean(r.content), line = String(r.eventNo || '');
+  const text = clean(r.content), line = String(r.eventNo || ''), own = text.replace(/다\.\s*(?=헌재\s*\d{4}\s*\.)/g, '$&\n').split('\n').filter((l) => SOURCE.test(l)).join('\n');
   if (line !== listed.line) listed = { line, nos: [...new Set(scanCases(line).map((c) => c.no))] };
-  return { title: one(r.title), path: one(r.cntntpth), text, cites: citesIn(text), nos: listed.nos };
+  return { title: one(r.title), path: one(r.cntntpth), text, cites: citesIn(own), nos: listed.nos };
 }
 // the court's own selection of leading decisions (주요판례), searched in their full text and, on the first page, by the common
 // name they go by too (별칭: '관습헌법 사건'); each has its common name
@@ -406,7 +409,7 @@ export async function byLaw(law, art, para, page = 1, sub = 0) {
   if (!art) return onWhole(law, page);
   const r = await withNews('getLawCaseList', lawAsk(law, art, para), page);
   const own = onArticle(r.rows, await lawName(law), art, sub);
-  return { total: r.total - (r.rows.length - own.length), rows: lawRows(own).map(hoTarget) };
+  return { total: r.total - (r.rows.length - own.length), rows: lawRows(own).map(hoTarget).map(readOnly) };
 }
 // … or a whole law, by its name as written and written together (byLawAll). The service's lines are a case and an article each: as
 // many are read as the page asked needs, a case a row. cut: more of them than a first round brings — how many decisions is not known
@@ -418,7 +421,7 @@ async function onWhole(law, page) {
   let rows = [];
   for (const [n, p] of asks) { if (cut && rows.length > page * ALL_PAGE) break; lawRows((await of(n, p)).rows.filter((x) => ofLaw(x, name)), at, rows); }
   if (!cut) rows = joinRows(rows);
-  return { total: rows.length, rows: rows.slice((page - 1) * ALL_PAGE, page * ALL_PAGE).map(hoTarget), cut, miss: first.includes(null) ? 'part' : '' };
+  return { total: rows.length, rows: rows.slice((page - 1) * ALL_PAGE, page * ALL_PAGE).map(hoTarget).map(readOnly), cut, miss: first.includes(null) ? 'part' : '' };
 }
 // the service knows an article by its number alone, so its lines for 308 are those on 제308조, on 제308조의2 and on 부칙 제308조:
 // only the ones on the article asked (and one that names none)
@@ -445,19 +448,27 @@ export const orderText = (t) => String(t || '').replace(PARTY, '').replace(/^\s+
 // the result the court's records give, against its 주문: 2000헌마91 is filed '한정위헌', but its 주문 1 holds two provisions
 // unconstitutional outright (2 is the 한정위헌). A 단순위헌 or 헌법불합치 the 주문 says and the record leaves out is put first:
 // '위헌, 한정위헌'. (A 주문 that says it only of a reading or a reach — '해석하는 한', '범위에서', '…하는 것은' — is 한정위헌.)
-const simpleUnconst = (t) => /(?:은|는)\s*(?:모두\s*)?헌법에\s*위반된다/.test(t) && !/해석하는\s*한|범위\s*(?:내\s*)?에서|것은\s*(?:모두\s*)?헌법에|경우에\s*(?:한하여\s*)?|한정/.test(t);
+// So are 합헌, 기각 and 각하 when it says them and the record does not (2016헌바55, filed '합헌': its 주문 2 dismisses a part)
+const partly = (t) => /해석하는\s*한|범위\s*(?:내\s*)?에서|것은\s*(?:모두\s*)?헌법에|경우에\s*(?:한하여\s*)?|한정/.test(t);
+const simpleUnconst = (t) => /(?:은|는)\s*(?:모두\s*)?헌법에\s*위반된다/.test(t) && !partly(t);
 // (the court's records write several results bare, '기각,각하' · '헌법불합치,합헌': written here as a list is, '기각, 각하')
 export function resultOf(result, order) {
   const r = String(result || '').trim().split(/\s*,\s*/).filter(Boolean).join(', ');
   if (!order || /심리\s*중/.test(r)) return r;
   const parts = r ? r.split(/\s*,\s*/).filter(Boolean) : [], items = String(order).split(/\n(?=\s*\d{1,2}\s*\.)/);
-  const add = [];
-  if (!parts.includes('위헌') && items.some(simpleUnconst)) add.push('위헌');
-  if (!parts.includes('헌법불합치') && items.some((t) => /헌법에\s*합치되지\s*아니한다/.test(t))) add.push('헌법불합치');
-  return add.length ? [...add, ...parts].join(', ') : r;
+  const says = { ...ORDERS, 위헌: { test: simpleUnconst }, 합헌: { test: (t) => ORDERS.합헌.test(t) && !partly(t) } }, turn = Object.keys(ORDERS);
+  const add = turn.filter((k) => says[k] && !parts.includes(k) && items.some((t) => says[k].test(t)));
+  return add.length ? [...add, ...parts].sort((a, b) => turn.indexOf(a) - turn.indexOf(b)).join(', ') : r;
+}
+// what is certain of a filed result with no 주문 read: 심리중, 취하, and a 지정재판부's 각하 with its ground ('각하(4호)')
+const sure = (filed) => { const r = resultOf(one(filed)); return /심리\s*중|^(?:취하|각하\(\d호[^)]*\))(?:, (?:취하|각하\(\d호[^)]*\)))*$/.test(r) ? r : ''; };
+// the line of a 주문 of several that says the conclusion, not the 각하 it may begin with ('' of an empty one)
+export function orderLine(order) {
+  const items = String(order || '').split(/\n(?=\s*\d{1,2}\s*\.)/), of = (re) => items.find((t) => re.test(t));
+  return unwrap(of(ORDERS.위헌) || of(ORDERS.헌법불합치) || of(ORDERS.합헌) || items.find((t) => !ORDERS.각하.test(t)) || items[0]).replace(/\n+/g, ' ');
 }
 function lawRows(raw, at = new Map(), rows = [], extra = null) {
-  for (const x of raw.map((x) => { const order = orderText(clean(x.lawArtiClent)); return { no: one(x.eventNo).replace(/\s+/g, ''), name: one(x.eventNm), target: fixTarget(one(x.refreeePrvsn)), date: ymd(x.endDate), result: resultOf(one(x.endRsta), order), order, ...(x.joined ? { joined: true } : {}), ...(extra || {}) }; })) {
+  for (const x of raw.map((x) => { const order = orderText(dropHead(clean(x.lawArtiClent), '주문')); return { no: one(x.eventNo).replace(/\s+/g, ''), name: one(x.eventNm), target: fixTarget(one(x.refreeePrvsn)), date: ymd(x.endDate), result: resultOf(one(x.endRsta), order), order, ...(x.joined ? { joined: true } : {}), ...(x.said ? { said: true } : {}), ...(extra || {}) }; })) {
     const y = at.get(x.no);
     if (!y) { at.set(x.no, x); rows.push(x); continue; }
     const t = x.target && lawOfT(x.target) === lawOfT(y.target) ? x.target.slice(lawOfT(x.target).length).trim() : x.target;
@@ -465,6 +476,8 @@ function lawRows(raw, at = new Map(), rows = [], extra = null) {
   }
   return rows;
 }
+// (as shown: of a line whose 주문 is not in it only what is sure, or what the court has just announced: said)
+const readOnly = (x) => { if (!x.order && !x.said) x.result = sure(x.result); return x; };
 // the records write some 호 as 항 ('제11조 제2항', '제11조 제1항 제1호' where the 주문 has '제11조 제2호', '제11조 제1호'): put right
 // when the case's own name and 주문 name a 호 of that article and never a 항 of it
 function hoTarget(x) {
@@ -475,7 +488,7 @@ function hoTarget(x) {
 // cases decided as one: the records give the 주문 at one number only, so a line without it goes in with the line of the same day and
 // article that has it ('2013헌바322등'), when that 주문 gives its result too — 2020헌가4 alone stands for 47 numbers, 위헌 · 헌법불합치 ·
 // 합헌 · 각하 among them. Where two lines have a 주문 (2006헌바13, 2006헌바20) it stays a line of its own
-const ORDERS = { 위헌: /위반된다/, 헌법불합치: /합치되지\s*아니한다/, 한정위헌: null, 한정합헌: null, 합헌: /위반되지\s*아니한다/, 기각: /기각한다/, 각하: /각하한다/ };
+const ORDERS = { 위헌: /위반된다/, 헌법불합치: /합치되지\s*아니/, 한정위헌: null, 한정합헌: null, 합헌: /위반되지\s*아니한다/, 기각: /기각한다/, 각하: /각하(?:한다|하고|하며)/ };
 const resultsOf = (x) => x.result.split(/\s*,\s*/).filter(Boolean);
 function joinRows(rows) {
   const key = (x) => `${x.date}|${x.target}`, heads = new Map(), turn = Object.keys(ORDERS);
@@ -580,7 +593,7 @@ export async function byLawAll(law, art, para, page = 1, old = false, sub = 0) {
       if (whole) rows = partRows(rows, [...were].map(([p, raw]) => [p, joinRows(lawRows(raw)).map(hoTarget)]), now, whole).filter((x) => !old || x.was);
       const pending = (x) => (!x.result || /심리\s*중/.test(x.result) ? 0 : 1), turn = (x) => x.turn || 0;
       rows.sort((a, b) => turn(a) - turn(b) || pending(a) - pending(b) || dayNo(b.date) - dayNo(a.date));
-      return { come: got[0].come, rows, names, cut, miss: got.some((g) => !g || g.miss) ? 'part' : whole === undefined && got.some((g) => g.rows.length) ? 'whole' : '' };
+      return { come: got[0].come, rows: rows.map(readOnly), names, cut, miss: got.some((g) => !g || g.miss) ? 'part' : whole === undefined && got.some((g) => g.rows.length) ? 'whole' : '' };
     })();
     asAll.set(key, p);
     p.then((r) => { p.miss = r.miss; p.come = r.come; }, () => asAll.delete(key));
@@ -719,6 +732,9 @@ async function split(kind, typed, phrase = []) {
   const telling = per.filter((x) => x.total <= (kind === 'leading' ? TELLS : WORDS_MOST)), like = !out.length && per.length > 2;
   if (like) keep(telling.flatMap((x) => x.rows), (r) => telling.filter((x) => holds(r, x)).length >= per.length - 1);
   const near = like && out.length > 0;
+  // (no name says '집회의 자유': those on 집회, the word its particle was taken off)
+  const stem = kind === 'name' && !out.length && per.find((x) => x.whole && !typed.includes(x.w));
+  if (stem) keep(stem.rows, () => true);
   // those that name more of the words — in their name or common name, a holding in its title — first ('선거운동의 기간 및
   // 방법 제한 사건' above a 후원회 decision whose text merely has the three words somewhere; '감사원의 선거관리위원회 … 직무감찰'
   // above two 탄핵 decisions that mention the commission); within each, newest first (a decision), the digest's own order
@@ -730,7 +746,7 @@ async function split(kind, typed, phrase = []) {
     ? out.map((x, i) => ({ x, i, n: named(x), k: [digestPart(x.path), Number(x.seq) || 0] })).sort((p, q) => q.n - p.n || p.k[0] - q.k[0] || p.k[1] - q.k[1] || p.i - q.i).map((e) => ({ ...e.x, q: said.has(k.id(e.x)) ? e.x.q : (rare.find((x) => x.ids.has(k.id(e.x))) || base).w }))
     : out.map((r) => ({ r, n: named(r) })).sort((p, q) => q.n - p.n || dayNo(q.r.date) - dayNo(p.r.date)).map((e) => (kind === 'leading' ? leadDone(e.r) : e.r));
   // (the words as asked, in the order typed — '감사원', not '감사원과'; '간의' left out — for the line that says what was asked)
-  const asked = per.map((x) => x.w), shown = typed.map((t) => asked.find((w) => w === t || (t.replace(JOSA, '') === w && !asked.includes(t)))).filter(Boolean);
+  const asked = (stem ? [stem] : per).map((x) => x.w), shown = typed.map((t) => asked.find((w) => w === t || (t.replace(JOSA, '') === w && !asked.includes(t)))).filter(Boolean);
   return { rows: near ? rows.map((r) => ({ ...r, near })) : rows, loose: loosely, words: [...new Set(shown)], near };
 }
 function items(data) {
@@ -773,17 +789,18 @@ export const midDot = (s) => String(s || '').replace(/([가-힣])[ \t]*[？?][ \
 const ymd = (s) => { const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(s || '').trim()); return m ? `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.` : ''; };
 const nameOf = (s) => one(s).replace(/(\d조(?:의\d+)?|\d항|\d호)\s+(의|에)(?=\s)/g, '$1$2');   // 제241조 의 → 제241조의
 // what a decision says, read as it should be: its 주문 without the parties' lines, its result as the 주문 gives it (resultOf).
-// Kept decisions are mended as they are read, so one kept before reads the same
+// Kept decisions are mended as they are read, so one kept before reads the same. No 주문 read, no result: 95헌마224, 위헌 in
+// its 주문 1, is filed '기각'
 function mend(d) {
   if (!d || typeof d !== 'object') return d;
   if (d.order) d.order = orderText(dropHead(d.order, '주문'));
-  if (d.order && !d.pending) d.result = resultOf(d.result, d.order);
+  d.result = d.order ? resultOf(d.result, d.order) : sure(d.result);
   return d;
 }
 function shape(no, row, det, code) {
   const g = (k) => (det ? clean(det[k]) : '');
-  // (2004. 10. 21. 2004헌마554·566(병합) 전원재판부) — or, in later records, after the title: [2018. 5. 31. 2013헌바322, …(병합)]
-  const info = g('panreInfo') || (/\[\s*\d{4}\s*\.[^\]]*\]\s*$/.exec(g('panreTitle')) || [''])[0];
+  // (2004. 10. 21. 2004헌마554·566(병합) 전원재판부) — or after the title: [2018. 5. 31. 2013헌바322, …(병합)], (1995.12.27. 95헌마224·…)
+  const info = g('panreInfo') || (/[[(]\s*\d{4}\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?\s*\d{2,4}\s*헌[\s\S]*[\])]\s*$/.exec(g('panreTitle')) || [''])[0];
   let reason = g('reason');
   if (!reason && det) reason = ['eventSummary', 'abjObt', 'caseRelatedOpinion', 'judgement', 'conclusion', 'otherOpinions'].map(g).filter(Boolean).join('\n\n');
   return {
@@ -879,17 +896,19 @@ export function citesIn(text) {
     const day = caseLawDay(m[1]);
     if (!day) continue;
     const [year, month, date] = day.split('-');
-    const rest = s.slice(CITED.lastIndex, CITED.lastIndex + 100), refs = scanCases(rest), c = refs[0];
+    const rest = s.slice(CITED.lastIndex, CITED.lastIndex + 300), refs = scanCases(rest), c = refs[0];
     if (!c || c.i !== 0 || !filedBy(c.no, year)) continue;
     // Walk only adjacent docket numbers. Commas between full dockets
     // require a joinder marker to attach the reporter to the lead case.
     let end = c.len, comma = false, shorthand = false, later = false;
+    const nos = [];   // (those joined with it: '2011헌바379, 383, 2012헌가17')
     for (const ref of refs.slice(1)) {
       const gap = rest.slice(end, ref.i);
       if (!/^\s*[,·ㆍ]\s*$/.test(gap)) break;
       comma ||= gap.includes(',');
       if (end === c.len) shorthand = !comma || /^\d+$/.test(rest.slice(ref.i, ref.i + ref.len));
       later ||= !filedBy(ref.no, year);
+      nos.push(ref.no);
       end = ref.i + ref.len;
     }
     const suffix = rest.slice(end), sep = suffix.indexOf(',');
@@ -900,7 +919,7 @@ export function citesIn(text) {
     const ready = /^(?:등)?(?:\(병합\)|병합)?(?:결정)?$/.test(tag.replace(decisionSuffix, '결정'));
     const b = ready && sep >= 0 && (!comma || marked) && BOOK.exec(suffix.slice(sep));
     out.push({ no: c.no, date: `${year}. ${Number(month)}. ${Number(date)}.`, day: day.replace(/-/g, ''),
-      joined, book: b ? { vs: b[1] + (b[2] ? '-' + b[2] : ''), h: b[3] || b[4] || '', p: Number(b[5]) } : null });
+      joined, ...(nos.length ? { nos } : {}), book: b ? { vs: b[1] + (b[2] ? '-' + b[2] : ''), h: b[3] || b[4] || '', p: Number(b[5]) } : null });
   }
   return out;
 }
@@ -973,10 +992,10 @@ async function digestOf(no) {
     for (const x of (await heading(seq, 2)).rows) {
       const h = held(x), k = one(x.seqNo || seq) + '\n' + h.title;
       learn(h.text);
-      const mine = h.cites.filter((c) => c.no === no);
+      const mine = citesIn(h.text).filter((c) => c.no === no);
       if (!mine.length) continue;
       for (const c of mine) cited = !cited || (!cited.book && c.book) ? { ...c, joined: c.joined || !!(cited && cited.joined) } : { ...cited, joined: cited.joined || c.joined };   // (the fullest cite)
-      if (want.has(k) && !seen.has(k)) { seen.add(k); holds.push({ seq: one(x.seqNo || seq), title: h.title, path: h.path }); }
+      if (want.has(k) && !seen.has(k) && h.cites.some((c) => c.no === no)) { seen.add(k); holds.push({ seq: one(x.seqNo || seq), title: h.title, path: h.path }); }
     }
   }
   return holds.length || cited ? { holds: holds.slice(0, 12), cite: cited } : null;
@@ -1076,7 +1095,7 @@ export function missingView(no, hint = {}, miss = missOf(no) || {}, opts = {}) {
 // citation needs its day — without one, only the number is known
 export function missingCites(no, hint = {}, miss = missOf(no) || {}) {
   const g = miss.group, dc = (miss.digest || {}).cite || null;
-  const joined = !!(g && g.length > 1 && g[0] === no) || !!(dc && dc.joined) || !!hint.joined, date = hint.date || (dc && dc.date) || '';
+  const joined = !!(joinedIn(g) && g[0] === no) || !!(dc && dc.joined) || !!hint.joined, date = hint.date || (dc && dc.date) || '';
   const short = cite({ no, date, joined });
   const full = dc && dc.book && (!hint.date || dc.date === hint.date) ? citeLine({ ...dc, no, joined }) : short;
   return { short, full, joined, dated: !!date };
@@ -1088,15 +1107,15 @@ const briefs = new Map();
 export function brief(no) {
   if (!briefs.has(no)) {
     briefs.set(no, (async () => {
-      const k = await kept(no), d = k && k.d && (headless(k.d) ? await decision(no) : k.d);
+      const k = await kept(no), d = k && k.d && (headless(k.d) ? await decision(no) : mend(k.d));
       if (d) return { no, name: d.name, date: d.date, result: d.result, joined: !!d.joined };
       if (!navigator.onLine) return null;
       const r = await byNo(no);
       if (!r) return null;
       // joined: the list's line carries other numbers ('2012헌마190 등'), else the court's record of joined cases says so
       // (the line of 2004헌마554 is the bare number: its group 2004헌마554·566 is only in getMergedCase)
-      const joined = joinedNo(r.eventNo) || ((await mergedGroup(no).catch(() => null)) || []).length > 1;
-      return { no, name: nameOf(r.eventNm), date: ymd(r.rstaDate), result: one(r.rstaRsta), joined };
+      const joined = joinedNo(r.eventNo) || joinedIn(await mergedGroup(no).catch(() => null));
+      return { no, name: nameOf(r.eventNm), date: ymd(r.rstaDate), result: sure(r.rstaRsta), joined };
     })().catch(() => null));
   }
   return briefs.get(no);
@@ -1170,6 +1189,7 @@ const HPOINT = /^\s*[가나다라마바사아자차카타파하]\s*\.\s/;   // �
 const ENDS = /(?:[다음함것임됨요까]\.|[?!。])\s*$/;
 // (a line that is only its point's number — '[1]', '［2］' — goes on with the point's text, after a space; a line that ends
 // in an opening quote — ‘ “ 「 『 — goes on with what it quotes: 판시사항 are printed so)
+const WHOSE = /^\s*(?:(?:\d{1,2}|[가-하])\s*\.\s*|\(\s*(?:\d{1,2}|[가-하])\s*\)\s*)*재판관\s.*의견\s*$/;   // (the line over an opinion, of however many judges)
 const LONE_NO = /^\s*[[［]\s*\d{1,2}\s*[\]］]\s*$/, OPEN_Q = /[‘“「『]\s*$/;
 // 판시사항 as the court lists them, an item a line ('다. … 침해 여부⏎라. …' — items that end without a period, which unwrap would
 // run together: '여부라.'): only those two joins, every other line as it was
@@ -1191,7 +1211,7 @@ export function unwrap(s) {
     const a = ls[i - 1], b = ls[i];
     if (b.trim() && LONE_NO.test(a)) { out = out.replace(/\s+$/, '') + ' ' + b.trim(); continue; }
     if (b.trim() && OPEN_Q.test(a)) { out = out.replace(/\s+$/, '') + b.trim(); continue; }
-    const heading = (POINT.test(a) || HPOINT.test(a)) && a.trim().length <= 40 && !/[.。]\s*$/.test(a);
+    const heading = WHOSE.test(a) || ((POINT.test(a) || HPOINT.test(a)) && a.trim().length <= 40 && !/[.。]\s*$/.test(a));
     const keep = !a.trim() || !b.trim() || POINT.test(b) || (HPOINT.test(b) && (ENDS.test(a) || /[.)]\s*$/.test(a) || heading)) || heading || ENDS.test(a) || /^\S{1,10}\s?:\s/.test(b);
     out += (keep ? '\n' : /[.,;:]$/.test(a) && /^[\p{L}\p{N}]/u.test(b) ? ' ' : '') + b;   // 2004. 10. | 21. → 2004. 10. 21.
   }
@@ -1218,14 +1238,41 @@ export function caseLawNote(by, date) {
   return dt ? `판례 날짜 ${dt[0]}. ${dt[1]}. ${dt[2]}. (참고일) · 이 날짜만으로 적용 법령을 확정할 수 없습니다.`
     : '판례에서 인용한 조문 · 적용 법령은 판례와 연혁에서 확인하세요.';
 }
-export function linkCases(text, by = '', vers = null, caseDate = '') {
+// (law: the text is an article of it, which names the law's others by number alone — '제6조제1항, 제11조': links to them. Not one
+// that another law's name comes before ('「…법」 제2조', '「…법」 중 제4조', '종전의 규정 제3조', '동 제39조'), nor one joined to such: '「형법」 제261조(특수폭행)ㆍ제284조')
+const OWN_ART = /제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3})(?!\d))?(?:\s*제\s*(\d{1,3})\s*항)?(?:\s*제\s*(\d{1,3})\s*호)?/g;
+const OTHERS = /(?:[법률령영칙」)]|규정|조례|협약|협정|조약|의정서|정관|고시|종전의?|(?<![가-힣])동)(?:\s*[중상의])?$/, THIS = /(?<![가-힣])이\s*[법영](?:\s*[중상의])?$/, JOINED = /^(?!.*(?:이\s*조|다\.\s)).*(?:[,·ㆍ]|및|와|과|또는|내지)$/;
+function ownArticles(t, law, refs) {
+  const out = [];
+  let end = 0, ours = true;
+  for (const m of t.matchAll(OWN_ART)) {
+    let gap = t.slice(end, m.index).trimEnd();
+    for (let was = ''; was !== gap;) { was = gap; gap = gap.replace(/\([^()]*\)/g, '').trimEnd(); }   // (titles, and what a bracket adds)
+    if (!/^(?:제\d+[항호](?:의\d+)?|[가-하]목|본문|단서|부터|까지|\s)*$/.test(gap) && !(JOINED.test(gap) && !ours)) ours = THIS.test(gap) || !OTHERS.test(gap);
+    end = m.index + m[0].length;
+    if (refs.some((r) => m.index < r.i + r.len && end > r.i)) ours = false;
+    if (ours) out.push({ i: m.index, len: m[0].length, attr: `data-art="${esc(`${law} ${artLabel({ art: Number(m[1]), sub: Number(m[2]) || 0 })}${m[3] ? ` 제${Number(m[3])}항` : ''}${m[4] ? ` 제${Number(m[4])}호` : ''}`)}"` });
+  }
+  return out;
+}
+// '…법 제10조 제1항, 부칙(2021. 1. 26.) 제1조' in a judgment: 부칙 opens the law it is of (read as the next article of the list is)
+function addenda(t) {
+  return [...t.matchAll(/부칙(?:\s*\([^()\n]{4,40}\))?(?:\s*제\s*\d+\s*조(?:\s*제\s*\d+\s*항)?)?/g)].flatMap((m) => {
+    const upTo = t.slice(Math.max(0, m.index - 300), m.index) + '제1조', a = scanArticles(upTo).pop();
+    return a && a.i + a.len === upTo.length && !a.oldcon ? [{ i: m.index, len: m[0].length, attr: `data-art="${esc(a.law)}"` }] : [];
+  });
+}
+export function linkCases(text, by = '', vers = null, caseDate = '', law = '') {
   if (!text) return '';
   const t = corners(text), day = isCaseSource(by) ? caseLawDay(caseDate) : '';
   const refs = [
     ...scanCases(t).map((c) => ({ ...c, attr: `data-case="${esc(c.no)}"` })),
     ...scanCourtCases(t).map((c) => ({ ...c, attr: `data-court="${esc(c.ref)}"` })),
     ...scanArticles(t, vers && vers.length ? { vers } : null).map((a) => ({ ...a, attr: `data-art="${esc(`${a.law} ${artLabel(a)}${a.para ? ` 제${a.para}항` : ''}${a.item ? ` 제${a.item}호` : ''}`)}"${a.old ? ` data-old="${esc(a.old)}"` : ''}${(a.old || isCaseSource(by)) && by ? ` data-by="${esc(by)}"` : ''}${day ? ` data-case-date="${day}"` : ''}` })),
-  ].sort((a, b) => a.i - b.i);
+    ...(isCaseSource(by) ? addenda(t) : []),
+  ];
+  if (law) refs.push(...ownArticles(t, law, refs));
+  refs.sort((a, b) => a.i - b.i);
   let out = '', last = 0;
   for (const r of refs) {
     if (r.i < last) continue;   // overlapping finds: the first wins
@@ -1276,7 +1323,7 @@ const lines = (s) => String(s || '').split('\n').filter((l) => l.trim()).length;
 // 판결(…), 대법원 2006. 6. 27. …' — seven said '1'), a decision's one a line, some cited twice at other pages (2000헌마92등 three
 // times in 2012헌마190's). Its lines when it names none that can be read
 function citedCount(s) {
-  const t = String(s || ''), seen = new Set([...scanCases(t).map((c) => c.no), ...scanCourtCases(t).map((c) => String(c.ref || c.no || ''))].filter(Boolean));
+  const t = String(s || ''), joined = new Set(citesIn(t).flatMap((c) => c.nos || [])), seen = new Set([...scanCases(t).map((c) => c.no).filter((no) => !joined.has(no)), ...scanCourtCases(t).map((c) => String(c.ref || c.no || ''))].filter(Boolean));
   return seen.size || lines(t);
 }
 /* ---------------- 과잉금지 심사기준: where the decision weighs each step ----------------

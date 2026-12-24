@@ -52,6 +52,14 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.equal(f.FV.map[k],kept);assert.equal(f.FV.map[k].x.kind,'ARTICLE');assert.ok(f.FV.map[k].on);
     assert.equal(f.notes.length,1);
   });
+  test(dir+' a bookmark in a journal whose name several share is told by its publisher which one it is, one from another device too',async()=>{
+    const x={...a,journal:'법학연구',publisher:'가상대학교 법학연구소'}, kv={paperFav:{'k:ART003071202':{at:Date.now(),on:true,x}}}, say=()=>{};
+    const {ppJournalOf}=await loadShelf(new URL(dir,import.meta.url),'app-papers-find.js',{papers,pfind:{jkey:s=>s}});
+    const f=await loadPart(new URL(dir,import.meta.url),'app-favs.js',{papers,ppJournalOf,wipPapers:()=>NONE,wipLoad:async()=>{},kci:{twice:{}},store:{get:async(_,k)=>kv[k],updateFavorites:async()=>{}},document:{querySelectorAll:()=>NONE,querySelector:say},
+      kciq:{dropped:async()=>({}),journals:async()=>[['법학연구','가상대학교 법학연구소',9,'SER1'],['법학연구','다른대학교 법학연구소',8,'SER2']]}});
+    await f.favLoad(); f.favMerge({'k:ART003071201':{at:Date.now()+1,on:true,x:{...b,journal:'법학연구',publisher:'다른대학교 법학연구소'}},'k:ART003071203':{at:Date.now(),on:true,x:{...b,kci:'ART003071203',journal:'법학연구',publisher:'법학연구소'}}});
+    assert.deepEqual(['ART003071202','ART003071201','ART003071203'].map(k=>f.FV.map['k:'+k].x.sere),['SER1','SER2',undefined]);
+  });
   test(dir+' a paper kept under a number KCI has since given up is still known: bookmarked, set aside, on the shelf, to be had at school',async()=>{
     const [old,now,other]=['ART003071299',a.kci,b.kci], x={...a,journal:'경쟁법연구'}, day=Date.now()-86400e3;
     const kv={'kq:index':{moved:{[old]:now}},paperFav:{['k:'+old]:{at:day,on:true,x:{...x,t:x.t+' - 옛 제목 -',kci:old}}},kciHidden:{[old]:{at:day,on:true},[other]:{at:day,on:true}},kciHiddenQ:{}};

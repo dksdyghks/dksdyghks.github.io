@@ -200,6 +200,15 @@ test('case lookup rejects neighbouring digits, merges catalogues, reports partia
   assert.equal((await caseResults('2020헌마1743')).failed,0);assert.equal(count,2);
   assert.equal((await caseResults('비공개 텍스트')).rows.length,0);assert.equal(count,2);
 });
+test('papers on a case may name a number decided with it: found, and which number they name',async()=>{
+  const clean=x=>String(x||''),papers={clean,mainTitle:clean,tidyTitle:clean,norm:clean},asked=[];
+  const {ASK,caseResults}=await loadPart(shelf,['pfind.js','paperonly.js'],{papers,api:{},naming:{personName:clean,hangulize:clean},kciq:{},terms:{}},{expose:['ASK']});
+  ASK.idx=async q=>{asked.push(q);return {rows:q==='2012헌마2'?[{kci:'ART123456780',t:'2012헌마2 결정 평석',a:['가'],y:2015,src:'idx'}]:[],total:0};};
+  ASK.kci=async q=>{asked.push('kci '+q);return {rows:[],total:0};};ASK.nanet=async()=>({rows:[],total:0});
+  const r=await caseResults('2012헌마1',{more:['2012헌마2','2012헌마3']});
+  assert.deepEqual([r.rows.length,r.no,asked.sort()],[1,'2012헌마2',['2012헌마1','2012헌마2','2012헌마3','kci 2012헌마1']]);
+  assert.equal((await caseResults('2012헌마1')).no,'2012헌마1');
+});
 for (const room of ['1502','0608']) {
   test(room+' monthly archive survives offline reload and rejects corrupt or older snapshots',async()=>{
     const kv=new Map(),store={get:async(_,k)=>kv.get(k),put:async(_,k,v)=>kv.set(k,v)};
@@ -215,7 +224,7 @@ for (const room of ['1502','0608']) {
       return {ok:true,arrayBuffer:async()=>new TextEncoder().encode(malformed?data.replace('ART','AXT'):data).buffer};
     };
     // (kciIndex and kciMonth as shipped, app-kci.js: each load is the app opened again)
-    const load=()=>loadShelf(new URL('../'+room,import.meta.url),'app-kci.js',{store,fetch,location:{href:'https://0128.kr/'+room+'/'},navigator:{onLine:network}},{expose:['kciMonth','kciIndex']});
+    const load=()=>loadShelf(new URL('../'+room,import.meta.url),'app-kci.js',{store,fetch,naming,location:{href:'https://0128.kr/'+room+'/'},navigator:{onLine:network}},{expose:['kciMonth','kciIndex']});
     let api=await load(),idx=await api.kciIndex();
     malformed=true;
     assert.equal((await api.kciMonth(month,idx)).length,0);
@@ -234,6 +243,7 @@ for (const room of ['1502','0608']) {
 
 import * as cases from './site/shelf/cases.js';
 import * as laws from './site/shelf/laws.js';
+import * as naming from './site/shelf/naming.js';
 import { appText } from './lib-app-source.mjs';
 import { aside } from './site/shelf/paperonly.js';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';

@@ -45,8 +45,8 @@ class ReadingTests(unittest.TestCase):
 
 class RowTests(unittest.TestCase):
     def test_a_name_printed_with_its_letters_apart_is_one_word(self):
-        row = kci_index.row_of(dict(id='ART000000001', t='제목', y='2025', a=['홍 길 동', '홍 길', '남궁 길동', '마리 홍', 'Hong Gildong']), 0)
-        self.assertEqual(row.split('\t')[11], '홍길동·홍길·남궁 길동·마리 홍·Hong Gildong')
+        row = kci_index.row_of(dict(id='ART000000001', t='제목', y='2025', a=['홍 길 동', '洪 吉 童', '홍 길', '남궁 길동', '마리 홍', 'Hong Gildong']), 0)
+        self.assertEqual(row.split('\t')[11], '홍길동·洪吉童·홍길·남궁 길동·마리 홍·Hong Gildong')
 
 
 class OneRowTests(unittest.TestCase):

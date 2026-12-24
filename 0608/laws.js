@@ -374,6 +374,16 @@ export async function lawOf(q) {
   // (a name lawyers use — 선거법, 국토계획법: via 'abbr', so a screen can say '공직선거법으로 찾았습니다')
   return { name: (idx[d][0] || d) + (m ? ' ' + m[2] : ''), dir: d, ...(d !== base ? { via: 'abbr', asked: String(q).trim() } : {}) };
 }
+// the law a question names among its words, the longest run of them ('집회 및 시위에 관한 법률 명확성'): as lawOf gives it, and rest,
+// the other words. (first: only one it begins with)
+export async function lawIn(q, first = false) {
+  const ws = String(q || '').trim().split(/\s+/);
+  for (let i = 0; i < (first ? 1 : ws.length); i++) for (let n = Math.min(ws.length - i, 14); n > 0; n--) {
+    const law = /[법률령칙정]$/.test(ws[i + n - 1]) && await lawOf(ws.slice(i, i + n).join(' '));
+    if (law) return { ...law, rest: [...ws.slice(0, i), ...ws.slice(i + n)].join(' ') };
+  }
+  return null;
+}
 // '공직선거법으로 찾았습니다': what a screen says when a name lawyers use was read as a law's own (받침 decides 으로/로)
 export const foundAs = (name) => `${name}${josa(name, '으로', '로')} 검색했습니다`;
 // a particle after a word, by its last letter's 받침 (으로/로: ㄹ takes 로)
@@ -1777,6 +1787,7 @@ const ART_TAIL = /제\s*(\d{1,4})\s*조(?:\s*의\s*(\d{1,3})(?!\d|,\s*\d(?!\d*\s
 // A range names its two endpoints only. Never infer intervening articles.
 const ART_MORE = /\s*(?:(?:까지\s*)?(?:,|·|ㆍ|및|와|과|또는|내지)|부터)\s*제\s*(\d{1,4})\s*조(?!직|사|정|항)(?:\s*의\s*(\d{1,3})(?!\d|,\s*\d(?!\d*\s*(?:면|쪽|항|호)))|(?!\s*의\s*\d))(?:(?:\s*제\s*|[ \t]+)(\d{1,3})\s*항(?!목|공)|[ \t]*([①-⑳])(?![ \t]*\d))?/y;
 const HO_SKIP = /(?:\s*(?:(?:까지\s*)?(?:,|·|ㆍ|및|와|과|또는|내지)|부터))?\s*제\s*\d{1,3}\s*호(?:\s*의\s*\d{1,2})?(?:\s*[가-하]\s*목)?/y;
+const ART_NAME = /[ \t]*\[[^\]\n]{1,40}\](?=\s*[,·ㆍ]\s*제\s*\d)/y;   // (제1조[행정처분일반], 제27조)
 const PARA_MORE = /\s*(?:(?:까지\s*)?(?:,|·|ㆍ|및|와|과|또는|내지)|부터)(?:\s*제\s*(\d{1,3})\s*항(?!목|공)|[ \t]*([①-⑳])(?![ \t]*\d))/y;
 // 헌법 전문(前文), not 전문(專門): only before a standalone particle, a list or closing punctuation — "헌법 전문은", "헌법 전문과 제1조", "(헌법 전문)" —
 // never "헌법전문가", "헌법 전문성", "헌법소송을 전담할 헌법전문재판소"
@@ -1974,6 +1985,7 @@ function scan(textIn, scope, wantScope, all = false) {
         }
         at=HO_SKIP.lastIndex; continue;
       }   // (제2호, 제3호 가목: within the article, no link of its own)
+      ART_NAME.lastIndex = at; if (ART_NAME.test(textIn)) at = ART_NAME.lastIndex;
       PARA_MORE.lastIndex = at; const p = PARA_MORE.exec(textIn);
       ART_MORE.lastIndex = at; const a = ART_MORE.exec(textIn);
       if (p && (!a || p.index <= a.index)) { const k = p[0].search(/[제①-⑳]/); if (art && (!p[1] || Number(p[1])) && keep(art, sub)) out.push({ law, art, sub, para: p[1] ? Number(p[1]) : circ(p[2]), i: p.index + k, len: p[0].length - k, ...mark }); at = PARA_MORE.lastIndex; }
@@ -2387,11 +2399,12 @@ function wholePart(k, sub = 'whole') {
   }
   return wholeParts.get(id);
 }
-// a file's 전부개정 (and 폐지제정), newest first: [{ d, pre (the version before it), preD }] — [] when none or not known
+// a file's 전부개정 (and 폐지제정), newest first: [{ d, pre (the version before it), preD }] — [] when none or not known. A day with
+// no version before it is the law's own first ('2002. 2. 4.' of 토지보상법), but for a law known by an old name until that day
 async function wholeRevisions(dir, file) {
   const part = await wholePart(wholeShard(dir)).catch(() => null);
   const rows = (part && part.files && part.files[`${dir}/${file}`]) || [];
-  return rows.map(([d, pre, preD]) => ({ d, pre: /^[0-9a-f]{40}$/.test(pre || '') ? pre : '', preD: preD || '' }));
+  return rows.filter(([d, pre]) => pre || oldNamesOf(dir).some((o) => o.whole && dayOf(o.date) === d)).map(([d, pre, preD]) => ({ d, pre: /^[0-9a-f]{40}$/.test(pre || '') ? pre : '', preD: preD || '' }));
 }
 // (upto: of a law wholly revised under its own name, the 전부개정 the article stood until; the number is another article's since)
 const SUCC = {   // old article → today's, checked by hand (the old text, and the article that took over its subject)

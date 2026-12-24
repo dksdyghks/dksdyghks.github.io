@@ -63,13 +63,18 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' 전체 shows of an abstract one line, and only where it says what the title does not', async () => {
     const papers = await import(new URL('papers.js', at)), pfind = await import(new URL('pfind.js', at));
-    const {ppRow, saidBelow} = await loadShelf(at, 'app-papers-find.js', {esc, papers, pfind, matchingFile: () => null, kciIssue: () => '제1호', kciWhen: () => '2026. 1.', byLine: () => '', titleHtml: esc, favX: () => null, favOf: () => null, favKey: () => null, paperShortcut: () => ''},
+    const {ppRow, saidBelow} = await loadShelf(at, 'app-papers-find.js', {esc, papers, pfind, matchingFile: () => null, kciIssue: () => '제1호', kciWhen: () => '2026. 1.', kciHouse: () => '', byLine: () => '', titleHtml: esc, favX: () => null, favOf: () => null, favKey: () => null, paperShortcut: () => ''},
       {expose: ['ppRow', 'saidBelow']});
     const r = {n: 1, t: '집회의 자유와 그 제한', a: ['홍길동'], journal: '가상법학', kind: 'ARTICLE', ab: '이 글은 옥외집회 금지의 요건을 다룬다. 집회의 자유를 제한할 때에는 과잉금지원칙을 지켜야 한다.'};
     const row = (q, brief, x = r) => /<span class="pp-ab">(.*?)<\/span>/.exec(ppRow(x, new Map(), () => null, 'ARTICLE', q, brief))?.[1] ?? '';
     assert.deepEqual(saidBelow(r, '집회의 자유 과잉금지'), ['과잉금지']); assert.deepEqual(saidBelow({t: r.t}, '과잉금지'), []);
     assert.equal(row('집회의 자유', true), ''); assert.match(row('집회의 자유 과잉금지', true), /^…[^<]{0,12}<mark>과잉금지<\/mark>원칙/);   // (the word early in the line, where one line still shows it)
     assert.match(row('집회의 자유', false), /<mark>집회<\/mark>|<mark>집회의<\/mark>/); assert.equal(row('과잉금지', true, {...r, ab: ''}), '');
+    // (where the words stand together, else where the one said least stands; a keyword said nowhere else, by name)
+    const long = {...r, t: '가상의 제목', ab: '가상법은 넓게 적용된다. ' + '그 밖의 여러 사정을 살핀다. '.repeat(12) + '가상법의 명확성은 다투어진다. ' + '맺는다. '.repeat(20) + '가상법은 고쳐야 한다. 비례성도 본다.', kw: ['가상법', '죄형 균형성', '형평<b>']};
+    assert.match(row('가상법 명확성', false, long), /^….*<mark>가상법<\/mark>의 <mark>명확성<\/mark>은/); assert.match(row('가상법 비례성', false, long), /<mark>비례성<\/mark>도 본다\.$/);
+    assert.match(row('가상법 죄형균형성', false, long), /^주제어 죄형 균형성 · <mark>가상법<\/mark>은 넓게/); assert.equal(row('균형성', true, long), '주제어 죄형 <mark>균형성</mark>');
+    assert.equal(row('형평', false, {...long, ab: ''}), '주제어 <mark>형평</mark>&lt;b&gt;'); assert.equal(row('가상법', false, {...long, t: '가상법', ab: ''}), '');
     assert.doesNotMatch(row('과잉금지', true, {...r, ab: '과잉금지 <img src=x onerror=1>'}), /<img/);
   });
   test(dir + ' a title in two, however its subtitle is written; words with a dash of their own stay whole, and no letter is lost', async () => {
