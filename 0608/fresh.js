@@ -1,11 +1,12 @@
 // 책장 — 새 자료: what has come and stands in no collection yet — 대법원's judgments of the last three months as its 판례속보 gives
 // them, 헌재's decisions of this month and the last (court.js, ccnews.js: the server's kept answers) — given to the search by
-// words and to the articles (precq.js, cases.js) as soon as it is posted; and, of one article, all that is new on it: those,
+// words and to the articles (precq.js, hjq.js, cases.js) as soon as it is posted; and, of one article, all that is new on it: those,
 // the judgments the index has taken in since it was made, and the papers KCI took in these eight weeks (newOn).
 import * as cases from './cases.js';
 import * as ccnews from './ccnews.js';
 import * as laws from './laws.js';
 import * as precq from './precq.js';
+import * as hjq from './hjq.js';
 
 const AGAIN = 20 * 60e3, SOON = 2 * 60e3, WAIT = 700;
 const AREAS = { 민사: '민사', 형사: '형사' };   // (its 특별 is several of the index's kinds: none said)
@@ -40,6 +41,7 @@ const judgments = kept(async (put, missed) => {
 const decisions = kept(async (put, missed) => Promise.all((await ccnews.decided(missed)).map(async (x) => ({ ...x, refs: await articlesOf(x.name) }))));
 precq.takeNews(judgments);
 cases.takeNews(decisions);
+hjq.takeNews(decisions);
 // (asked for when the search is opened: there by the time a word is typed)
 export const start = () => { judgments(); decisions(); };
 export const anew = () => { judgments.anew(); decisions.anew(); papersP = null; };

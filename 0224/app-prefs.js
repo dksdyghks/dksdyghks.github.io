@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the choices kept across devices — the marks' names, 조문 지켜보기, 내 책장이 많이 인용한 결정
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, bills, precq, kciq, $, esc, S, I, liveFiles, folderById } from './app.js';
+import { laws, bills, precq, hjq, kciq, $, esc, S, I, liveFiles, folderById } from './app.js';
 import { renderBg, paint, render } from './app-draw.js';
 import { KH, kciHidden, kciMerge, kciNew, kciRow } from './app-kci.js';
 import { newOn } from './fresh.js';
@@ -115,7 +115,7 @@ for (const k of ['markNames', 'wip', 'folderColor', 'folderGlyph', 'folderView']
    there were when the article was first watched, and those opened from the list. */
 const WATCH_MAX = 30, WATCH_DAY = 20 * 3600e3, NEW_SHOW = 5;
 // (how cases are counted: 2, a decision of joined cases once, and those on what the article was before a 전부개정 with it)
-const WATCH_V = 2;
+const WATCH_V = 3;
 const watchKey = (a) => `${laws.lawId ? laws.lawId(a.law) : String(a.law).replace(/\s+/g, '')}|${a.art}|${a.sub || 0}|${a.para || 0}`;
 const watchList = () => { const l = uiGet('watch', []); return Array.isArray(l) ? l.filter((w) => w && w.k && w.law && typeof w.art === 'number') : []; };
 const watchOf = (a) => watchList().find((w) => w.k === watchKey(a)) || null;
@@ -147,11 +147,10 @@ const watchSave = (w) => uiSet('watch', watchJoin(uiGet('watch', []), [w]));
 const watchSay = (w) => watchSave({ ...w, at: Math.max(Date.now(), ...watchJoin(uiGet('watch', [])).map((x) => (x.at || 0) + 1)) });   // (watched, or let go: always the last word, two in one moment too)
 // how many there are now (asked as 판례 and the article's page ask them: kept answers, no second ask on the same day)
 async function watchCounts(a) {
-  const own = !!laws.LAWS[a.law], ref = `${a.law} ${laws.artLabel(a)}${a.para ? ` 제${a.para}항` : ''}`;
   const name = laws.oldLaw(a.law) ? a.law : a.law === '헌법' ? '헌법' : await laws.lawOf(a.law).then((x) => (x && x.name) || a.law, () => a.law);
   const tot = (p) => p.then((r) => (r && (!r.miss || r.miss === 'soon') && Number.isFinite(r.total) ? r.total : null), () => null);   // (a part not reached: not counted this time)
   const [hj, ct, bl] = await Promise.all([
-    tot(own ? cases.byHolding(ref, 1) : typeof cases.byLawAll === 'function' ? cases.byLawAll(name, a.art, a.para, 1, false, a.sub) : cases.byLaw(name, a.art, a.para, 1, a.sub)),
+    tot(hjq.byArticle({ law: name, art: a.art, sub: a.sub, para: a.para })),
     tot(typeof precq.citingAll === 'function' ? precq.citingAll(name, a.art, a.sub, 1) : precq.citing(name, a.art, a.sub, 1)),
     bills.byAssembly(name) ? bills.pending(name).then((d) => (d && !d.stale && !d.missing ? bills.touching(d, a.art, a.sub).length : null), () => null) : Promise.resolve(null),
   ]);

@@ -21,7 +21,7 @@ const FONTS = 'shelf0224-fonts';
 const WAIT = 4000;
 const ROOT = new URL('./', self.location.href).href;
 // the indexes 연구실 224호 reads from 연구실 1502호's folder (only these: the rest of /1502/ is never this worker's)
-const DATA = ["prec/", "precq/", "kci/", "kciq/", "lawhist/", "lawidx.json", "rulesidx.json"].map((p) => new URL('../1502/' + p, self.location.href).href);
+const DATA = ["prec/", "precq/", "hjq/", "kci/", "kciq/", "lawhist/", "lawidx.json", "rulesidx.json"].map((p) => new URL('../1502/' + p, self.location.href).href);
 // the name indexes refreshed every week outside the release: saved when valid, never required
 const INDEXES = ['../1502/lawidx.json', '../1502/rulesidx.json'];
 // what a page never asks for offline: 다듬기 while it is turned off (app.js WRITE_ON), and the icons the system takes

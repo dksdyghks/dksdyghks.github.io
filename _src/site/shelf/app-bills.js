@@ -1,6 +1,6 @@
 // 책장 (app.js's part): 국회 계류 법안
 import * as api from './api.js';
-import { cases, laws, bills, moleg, rules, pfind, precq, ccnews, $, esc, el, unreached, offline, S, I, fileById } from './app.js';
+import { cases, laws, bills, moleg, rules, pfind, precq, hjq, ccnews, $, esc, el, unreached, offline, S, I, fileById } from './app.js';
 import { setText, patchList, render, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { snipsHtml, pageHits } from './app-search.js';
@@ -496,8 +496,11 @@ function caseSheet(no, trail = [], hint = {}) {
   box.classList.add('case-sheet', 'cs-tall');
   const body = $('.cs-body', box), h = $('h2', box), cp = $('.cs-copy', box);
   const here = () => [...trail, { kind: 'case', no, hint, ...placeOf(box) }];
+  // (the index has its name, day and result, and what the digest quotes from it, at once — and still when the court does not answer)
+  let own = null, told = false;
   const show = (d) => {
     if (!box.isConnected) return;
+    if (own) d = { ...d, says: own.says };
     h.textContent = cases.cite(d); body.innerHTML = cases.caseView(d); linkByl(body, '');
     const add=$('.ev-add',box);
     add.hidden=!!d.pending;
@@ -506,9 +509,12 @@ function caseSheet(no, trail = [], hint = {}) {
     if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/4 (인용 관계 지도: 헌재 결정)
     if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, d, here); }   // (after the preview: its body is replaced)
   };
+  hjq.decision(no).then((r) => { own = r; if (r && !told) show({ ...r, court: '전원재판부', pending: true }); }, () => {});
   cases.decision(no, show, hint).then((d) => {
+    told = true;
     if (!box.isConnected) return;
     if (d) { show(d); return; }
+    hint = { ...own, ...hint };
     // (a citation needs its day: from the line opened, or as the digest cites it — with its book then: missingCites)
     const mc = cases.missingCites(no, hint);
     h.textContent = mc.short; body.innerHTML = cases.missingView(no, hint, undefined, { holdings: true });
@@ -517,9 +523,11 @@ function caseSheet(no, trail = [], hint = {}) {
   }, (e) => {
     // the court's service did not answer: what the line opened knows (name, day, field) and the ways to read it elsewhere stay
     if (!box.isConnected) return;
+    told = !!own; hint = { ...own, ...hint };
     const was = cases.missOf(no) || {}, mc = cases.missingCites(no, hint, was);   // (what an earlier answer told of it, if any)
-    h.textContent = mc.short;
-    body.innerHTML = cases.missingView(no, hint, was, { failed: offline(e) ? unreached('결정 내용을 볼 수 있습니다', '열어 보세요') : '지금은 헌법재판소 판례정보에서 결정을 불러오지 못했습니다. 잠시 뒤 다시 열어 보세요.' });
+    const failed = offline(e) ? unreached('결정 내용을 볼 수 있습니다', '열어 보세요') : '지금은 헌법재판소 판례정보에서 결정을 불러오지 못했습니다. 잠시 뒤 다시 열어 보세요.';
+    if (own) show({ ...own, court: '전원재판부', pending: true, failed });
+    else { h.textContent = mc.short; body.innerHTML = cases.missingView(no, hint, was, { failed }); }
     cp.hidden = !mc.dated; cp.onclick = () => copyText(mc.full);
     appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, null, here);   // (this device's papers answer without the court)
   });

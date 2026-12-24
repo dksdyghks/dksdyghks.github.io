@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 const DEFERRED = ['pdfkit', 'A', 'Reader', 'gradeSVG', 'penDraw', 'readOrder', 'isMark', 'migratePrefs', 'naming', 'cases', 'laws', 'papers',
-  'research', 'biblio', 'bills', 'kci', 'moleg', 'rules', 'precq', 'kciq', 'pfind', 'ccnews', 'verify', 'bulk', 'write'];
+  'research', 'biblio', 'bills', 'kci', 'moleg', 'rules', 'precq', 'hjq', 'kciq', 'pfind', 'ccnews', 'verify', 'bulk', 'write'];
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
   test(dir + ' the lock screen needs only notebook-sync, api and store', () => {

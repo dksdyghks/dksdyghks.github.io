@@ -120,10 +120,10 @@ for (const dir of DIRS) {
     assert.ok(!asked.some((u) => u.includes(at(soon))));
   });
   test(`${name}: a search waits a moment for the news and takes the days that have come, the newest; the rest when they are there`, async () => {
-    let court, rest; const slow = new Promise((ok) => { rest = ok; }), at = (n) => ({ no: `2026다${n}`, nos: `2026다${n}`, date: back(n), name: '손해배상', area: '민사', about: '', issue: '가상법 제5조' });
+    let court, hj, rest; const slow = new Promise((ok) => { rest = ok; }), at = (n) => ({ no: `2026다${n}`, nos: `2026다${n}`, date: back(n), name: '손해배상', area: '민사', about: '', issue: '가상법 제5조' });
     const ccnews = { decided: async () => [], async* posted(days, missed) { yield [at(1)]; await slow; yield [at(8)]; missed(); }, points: (s) => [s], dot: (d) => d };
-    const m = await loadPart(dir, 'fresh.js', { ccnews, cases: { takeNews() {} }, laws: { scanArticles: () => [{ law: '가상법', art: 5, sub: 0 }], lawOf: async (n) => ({ name: n }) }, precq: { NEW_DAYS: 91, citeKey: (l, a) => `${l}|${a}`, takeNews: (f) => { court = f; }, newOn: async () => ({ whole: true, rows: [{ no: '가', day: back(1).replace(/-/g, ''), name: '손해배상', points: '[1] 가상법의 다툼', about: '' }] }) }, setTimeout: (f, ms) => setTimeout(f, ms / 20) });
-    m.start(); assert.deepEqual((await court()).map((x) => [x.no, x.refs]), [['2026다1', ['가상법|5']]]);
+    const m = await loadPart(dir, 'fresh.js', { ccnews, cases: { takeNews() {} }, hjq: { takeNews: (f) => { hj = f; } }, laws: { scanArticles: () => [{ law: '가상법', art: 5, sub: 0 }], lawOf: async (n) => ({ name: n }) }, precq: { NEW_DAYS: 91, citeKey: (l, a) => `${l}|${a}`, takeNews: (f) => { court = f; }, newOn: async () => ({ whole: true, rows: [{ no: '가', day: back(1).replace(/-/g, ''), name: '손해배상', points: '[1] 가상법의 다툼', about: '' }] }) }, setTimeout: (f, ms) => setTimeout(f, ms / 20) });
+    m.start(); assert.deepEqual((await court()).map((x) => [x.no, x.refs]), [['2026다1', ['가상법|5']]]); assert.deepEqual(await hj(), []);
     const a = { law: '가상법', art: 5 }, papers = async () => [{ id: 'x', t: '가상법 제5조', d: back(1) }], early = await m.newOn(a, papers); assert.deepEqual([early.whole, early.list.map((n) => [n.id, n.x.name || n.x.t])], [false, [['c가', '가상법의 다툼'], ['px', '가상법 제5조']]]);   // (a judgment says what was at issue, not 손해배상 alone)
     rest(); assert.equal((await m.newOn(a, papers, true)).whole, false, 'most of the days were not reached'); assert.equal((await court()).length, 2);
   });

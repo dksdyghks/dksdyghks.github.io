@@ -2,7 +2,7 @@
 // a law opened over the page — its text, history, related bills and reasoning, one box leading to another — and what is
 // copied of a passage, with its citation.
 import { ICON, citeWords, clamp, el, esc, unreached, wholeOld } from './reader.js';
-import * as casesMod from './cases.js';
+import * as hjq from './hjq.js';
 import { COPY_NO, caseLawNote, caseView, cite, citeCopy, judgmentView, linkCases, missingCites, missingView, oldBand, scanCases, wireCase } from './cases.js';
 import * as bills from './bills.js';
 import * as lawsMod from './laws.js';
@@ -173,7 +173,7 @@ export class ReaderCite {
         + `<p><a class="btn ghost small" href="${lawGoKr.search('대한민국헌법')}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a></p>`;
       this.notePlace(); return;
     }
-    const reviewed = r.law === '헌법' ? (this.o.onHolding ? '<details class="cs-fold" data-reviewed><summary>이 조문이 나오는 헌재 결정요지</summary><p></p></details>' : '') : `<details class="cs-fold" data-reviewed><summary>이 조문을 심판한 헌재 결정</summary><p></p></details>`;
+    const reviewed = '<details class="cs-fold" data-reviewed><summary>이 조문을 다룬 헌재 결정</summary><p></p></details>';
     const wire = () => this.wireReviewed(body, r.law, r.art, r.para, r.sub);
     // (an article of a law cited by a name a 전부개정 replaced — 구 정치자금에관한법률 제30조 — or cited "전부 개정되기 전의 것":
     // today's article of that number is another article; it is never shown as this one's text — artWhole)
@@ -260,15 +260,11 @@ export class ReaderCite {
       } finally { busy = false; }
     });
   }
-  // The Constitution is a search in the official digest, not a list of
-  // statutes under review. Ask for results only on expanding the section.
+  // The decisions on the article, by the index (hjq.js), read when the section is opened
   wireReviewed(body, law, art, para, sub) {
     const fold = body.querySelector('[data-reviewed]');
-    const digest = law === '헌법';
-    const full = this.o.reviewedAll || casesMod.byLawAll;
-    if (!fold || (digest ? !this.o.onHolding : !full && !this.o.reviewed)) return;
+    if (!fold) return;
     const view = this.noteView;
-    const ref = law + ' ' + artLabel({ art, sub }) + (para ? ' 제' + para + '항' : '');
     const p = fold.querySelector('p');
     const rows = el('span'), status = el('span'), more = el('button', 'btn ghost small');
     more.type = 'button'; more.hidden = true;
@@ -278,37 +274,25 @@ export class ReaderCite {
     const current = () => !this.dead && this.noteView === view && fold.isConnected;
     let pending = false;
     const paint = () => {
-      rows.innerHTML = state.list.map((x, i) => digest
-        ? '<button type="button" class="case-ln" data-digest="' + i + '">' + esc(x.title || x.path || '결정요지') + '</button>'
-        : '<button type="button" class="case-ln" data-case="' + esc(x.no) + '">' + esc(x.no + (x.joined ? '등' : '')) + '</button> ' + esc(x.result || '')
+      rows.innerHTML = state.list.map((x) => '<button type="button" class="case-ln" data-case="' + esc(x.no) + '">' + esc(x.no + (x.joined ? '등' : '')) + '</button> ' + esc(x.result || '')
           + (x.date ? ' · ' + esc(x.date) : '') + (x.was ? ' · ' + esc(x.was) : x.oldName ? ' · 구 ' + esc(x.oldName) : '')
       ).join('<br>');
       if (state.list.length) rows.append(el('br'));
-      status.textContent = state.limited ? '일부 조회에 실패했습니다. ' : state.cut ? '조회 범위가 제한되어 일부 결정이 빠질 수 있습니다. '
-        : !state.list.length ? '조회된 결과가 없습니다.' : '';
-      more.hidden = !state.limited && state.list.length >= state.total;
-      more.textContent = state.limited ? '다시 조회' : '더 보기 · ' + state.list.length + ' / ' + state.total;
+      status.textContent = state.list.length ? '' : '조회된 결과가 없습니다.';
+      more.hidden = state.list.length >= state.total;
+      more.textContent = '더 보기 · ' + state.list.length + ' / ' + state.total;
     };
     const load = async () => {
       if (pending || !current()) return;
       pending = true; more.disabled = true;
-      const page = state.limited ? 1 : state.page + 1;
+      const page = state.page + 1;
       status.textContent = '검색 중… ';
       try {
-        let result, limited = false;
-        if (digest) result = await casesMod.byHolding(ref, page);
-        else {
-          try { result = await (full ? full(law, art, para, page, false, sub) : this.o.reviewed(law, art, para, page, sub)); }
-          catch (error) {
-            if (page !== 1 || !full || !this.o.reviewed) throw error;
-            result = await this.o.reviewed(law, art, para, 1, sub);
-            limited = true;
-          }
-        }
+        const result = await hjq.byArticle({ law, art, para, sub }, page);
         if (!current()) return;
-        if (!result?.rows?.length && (page > 1 || result?.total > 0)) throw new Error('Empty result page');
+        if (!result.rows.length && page > 1) throw new Error('Empty result page');
         state.list = page === 1 ? result.rows : state.list.concat(result.rows);
-        Object.assign(state, { page, limited, cut:result.cut || result.miss === 'part', total:result.total || state.list.length });
+        Object.assign(state, { page, total: result.total });
         paint();
         this.notePlace();
       } catch (error) {
@@ -318,14 +302,7 @@ export class ReaderCite {
       } finally { more.disabled = false; pending = false; }
     };
     more.addEventListener('click', load);
-    rows.addEventListener('click', e => {
-      state.top = body.scrollTop;
-      const b = e.target.closest('[data-digest]');
-      if (b) {
-        const x = state.list[Number(b.dataset.digest)];
-        if (x) this.o.onHolding(x.seq, x.title, ref);
-      }
-    });
+    rows.addEventListener('click', () => { state.top = body.scrollTop; });
     fold.addEventListener('toggle', () => {
       state.open = fold.open;
       if (state.open && !state.page) load();

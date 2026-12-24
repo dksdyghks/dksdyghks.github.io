@@ -19,16 +19,16 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     for (const q of ['비례원칙', '표현의 자유와 선거', '행정법']) assert.equal(first(q), 'papers', q);
     assert.deepEqual([...kindsFor('비례원칙')].sort(), ['cases', 'law', 'papers']);
   });
-  test(dir + ' five rows of two lists, each decision once', () => {
+  test(dir + ' five rows of two lists, and what each counts', () => {
     assert.deepEqual(blend([1, 2, 3, 4], ['a', 'b', 'c'], 3), [1, 2, 3, 'a', 'b']);
     assert.deepEqual(blend([1, 2, 3, 4, 5, 6], [], 3), [1, 2, 3, 4, 5]);
     assert.deepEqual(blend([1], ['a', 'b', 'c', 'd', 'e'], 3), [1, 'a', 'b', 'c', 'd']);
     const hj = (no) => ({no}), court = [{no: '2001다1'}, {no: '2001다2', near: true}];
-    const got = {leading: {total: 2, rows: [hj('2001헌가1'), hj('2002헌가2')]}, name: {total: 1, rows: [hj('2001헌가1')]}, court: {total: 9, exact: 1, rows: court}};
-    assert.deepEqual(bestCases(got).map(([k, r]) => k + r.no), ['leading2001헌가1', 'leading2002헌가2', 'court2001다1']);
-    assert.equal(casesCount(got), '헌재 주요 결정 2건 · 법원 판결 1건');
+    const got = {hj: {total: 2, exact: 2, rows: [hj('2001헌가1'), hj('2002헌가2')]}, court: {total: 9, exact: 1, rows: court}};
+    assert.deepEqual(bestCases(got).map(([k, r]) => k + r.no), ['hj2001헌가1', 'hj2002헌가2', 'court2001다1']);
+    assert.equal(casesCount(got), '헌재 결정 2건 · 법원 판결 1건');
     assert.deepEqual(bestCases({court: {total: 1, exact: 0, rows: [court[1]]}}).map(([, r]) => r.no), ['2001다2']);
-    assert.equal(casesCount({name: {err: 1}, court: {total: 3, rows: []}}), '헌재 미확인 · 법원 판결 3건');
+    assert.equal(casesCount({hj: {err: 1}, court: {total: 3, rows: []}}), '헌재 미확인 · 법원 판결 3건');
   });
   test(dir + ' two screens asking the same at once ask once; a failure is asked again', async () => {
     let n = 0, fail = false, blank = false;

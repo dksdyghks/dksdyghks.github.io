@@ -3,7 +3,6 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { scanArticles, articleScope, scanCourtCases, artLabel, lawGoKr, corners, lawOf, oldLaw, oldArticlesOf, successor, wasArticles, wholeOf, stoodUntil, oldLabel, sameLaw } from './laws.js';
-import * as terms from './terms.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -285,28 +284,6 @@ export async function byName(q, page = 1, panel = '전원재판부') {
 const nameRow = (x) => ({ no: (scanCases(String(x.eventNo || ''))[0] || {}).no || bareNo(x), name: nameOf(x.eventNm), date: ymd(x.rstaDate), result: x.said ? resultOf(one(x.rstaRsta)) : sure(x.rstaRsta), court: one(x.jgdmtCort), joined: x.joined || joinedNo(x.eventNo) });
 // a line's number that carries others — '2012헌마190 등', '2012헌마190등(병합)', '2004헌마554·566' — is a joined decision's
 const joinedNo = (s) => /등|병합|\d\s*[,·ㆍ․‧⋅•]\s*\d/.test(clean(s));
-// the court's digest of holdings (판례요지집): entries whose text has the words, each placed under the article it concerns.
-// A line names its heading (seq) and its own title; the words asked go with it (two holdings may share a title: holding)
-// The service lists them by heading, last first — 조례편, then 법령편 from <하> back to <가>, 헌법편 last: for '헌법 제37조 제2항'
-// (391) the first pages were all 기타 법령편 and its holdings on 제37조 itself came at the very end. Read whole (pages of 100,
-// up to 500) and shown in the digest's own order instead: 헌법편 first, by the constitution's order, then 법령편 (가나다), then
-// 조례편. (The list carries no decision number or day — only each heading's holdings do — so it cannot be ordered by those.)
-const HOLD_ALL = 500, HOLD_PAGE = 20;
-const digestPart = (path) => (/^헌법편/.test(path) ? 0 : /^기타 법령편\s*>\s*법령편/.test(path) ? 1 : /^기타 법령편\s*>\s*조례편/.test(path) ? 2 : 3);
-export async function byHolding(q, page = 1) {
-  const row = (x) => ({ seq: one(x.seqNo), title: one(x.title), path: one(x.cntntpth), q });
-  const first = await list(SVC, 'getOcprOutlineList', { content: q }, 1, 100);
-  if (first.total > HOLD_ALL || (first.total > first.rows.length && first.rows.length < 100)) {   // (too many, or pages smaller than asked: as the service orders them)
-    // (the page asked, from the first answer when it holds it: no second ask for what is here)
-    if (first.rows.length >= page * HOLD_PAGE) return { total: first.total, rows: first.rows.slice((page - 1) * HOLD_PAGE, page * HOLD_PAGE).map(row) };
-    const r = await list(SVC, 'getOcprOutlineList', { content: q }, page);
-    return { total: r.total, rows: r.rows.map(row) };
-  }
-  const rest = await Promise.all(Array.from({ length: Math.ceil(first.total / 100) - 1 }, (_, i) => list(SVC, 'getOcprOutlineList', { content: q }, i + 2, 100)));
-  const all = [first, ...rest].flatMap((r) => r.rows).map(row).map((x, i) => ({ x, i, k: [digestPart(x.path), Number(x.seq) || 0] }));
-  all.sort((a, b) => a.k[0] - b.k[0] || a.k[1] - b.k[1] || a.i - b.i);
-  return { total: Math.max(first.total, all.length), rows: all.slice((page - 1) * HOLD_PAGE, page * HOLD_PAGE).map((a) => a.x) };
-}
 /* One holding of the digest. Its seqNo names a heading — 【관습헌법】, 헌법 제130조 제2항, a law of 기타 법령편 — and asked by it
    the service answers every holding under that heading, in its own order: the holding tapped is the one with its title (five
    share 【관습헌법】; a law's heading has one for each provision reviewed). Two may share a title too (기타 법령편 files each
@@ -365,44 +342,6 @@ function held(r) {
   const text = clean(r.content), line = String(r.eventNo || ''), own = text.replace(/다\.\s*(?=헌재\s*\d{4}\s*\.)/g, '$&\n').split('\n').filter((l) => SOURCE.test(l)).join('\n');
   if (line !== listed.line) listed = { line, nos: [...new Set(scanCases(line).map((c) => c.no))] };
   return { title: one(r.title), path: one(r.cntntpth), text, cites: citesIn(own), nos: listed.nos };
-}
-// the court's own selection of leading decisions (주요판례), searched in their full text and, on the first page, by the common
-// name they go by too (별칭: '관습헌법 사건'); each has its common name
-export async function byLeading(q, page = 1) {
-  const ask = (p) => list(SVC, 'getRealmMainPrcdntList', { code: '0', decisionNm: q }, p);
-  const [nick, ...pages] = await Promise.all([list(SVC, 'getRealmMainPrcdntList', { code: '0', eventNm: q }, 1).catch(() => ({ total: 0, rows: [] })),
-    ...Array.from({ length: page }, (_, i) => (i + 1 < page ? ask(i + 1).catch(() => ({ total: 0, rows: [] })) : ask(i + 1)))]);
-  // the court lists a decision once for each field it is filed under, and the common-name search finds it again: one line a
-  // decision, its common names and fields together (the lines of the pages before count: they were shown already)
-  // (the court's selection also holds a few judgments of 대법원 and the 헌법위원회 — '대법원 70다1010' under 정당해산 — that no
-  // 헌재 number opens: left out, and out of the count, which said '5건' over four lines and a 더 보기 that brought nothing)
-  const at = new Map(), mine = [];
-  let dup = 0;
-  pages.forEach((p, i) => {
-    for (const x of [...(i === 0 ? nick.rows : []), ...p.rows].map(leadRow)) {
-      if (!x.no) { dup++; continue; }
-      const y = at.get(x.no);
-      if (!y) { at.set(x.no, x); if (i === page - 1) mine.push(x); continue; }
-      dup++;
-      leadMerge(y, x);
-    }
-  });
-  return { total: Math.max(mine.length, pages[page - 1].total + nick.rows.length - dup), rows: mine.map(leadDone) };
-}
-// a line of 주요 결정: its common names and fields kept as lists while lines of one decision are merged (a field's own name
-// may hold ' · ': '정치 · 선거관계에 관한 결정'), each once; a common name that is only its name again is no common name
-function leadRow(x) {
-  const name = one(x.title), nick = one(x.nick), area = one(x.classNm);
-  return { no: (scanCases(String(x.eventNo || ''))[0] || {}).no || '', nick, name, date: ymd(x.adjudgeDt), area, seq: one(x.seq), joined: joinedNo(x.eventNo),
-    nicks: nick && loose(nick) !== loose(name) ? [nick] : [], areas: area ? [area] : [] };
-}
-function leadMerge(y, x) {
-  y.joined = y.joined || x.joined;
-  for (const k of ['nicks', 'areas']) for (const v of x[k]) if (!y[k].some((w) => loose(w) === loose(v))) y[k].push(v);
-}
-function leadDone(y) {
-  const { nicks, areas, ...r } = y;
-  return { ...r, nick: nicks.join(' · '), area: areas.join(' · ') };
 }
 // decisions that reviewed a law (or one article of it): 형법 제269조 제1항
 export async function byLaw(law, art, para, page = 1, sub = 0) {
@@ -601,154 +540,7 @@ export async function byLawAll(law, art, para, page = 1, old = false, sub = 0) {
   const { rows, names, cut, miss } = await p;
   return { total: rows.length, now: old ? rows.length : rows.filter((x) => !x.was).length, rows: rows.slice((page - 1) * ALL_PAGE, page * ALL_PAGE), page, names, cut, miss };
 }
-// 헌재 결정 for a question of several words ('과잉금지 선거운동'). The court's services hold a phrase only as written, so
-// when the phrase finds nothing each word is asked on its own — in the decisions' full text (주요 결정), their names
-// (사건명) or the digest's holdings (판례요지집), as the kind asks — and the decisions every word found are kept: an AND the
-// services do not do. A word is also asked the other ways of saying it (terms.expand: '과잉금지' as '비례원칙'), and words
-// that together are one term ('정당 보조금') the other ways of saying that. Each word read up to WORDS_MOST lines; a word
-// with more than that (a word in very many decisions) sifts nothing and is said so (loose). One word: as today.
-//   byWords(kind, q, page)  kind 'leading' (주요 결정) | 'name' (사건명) | 'holding' (결정요지)  — also byWords(q, page, kind)
-//   → { total, rows, via: 'phrase' | 'split', words, loose, near }   (rows: those of byLeading / byName / byHolding, as they
-//   are; near: none holds every word of three or more, and the rows — each near — hold all but one)
-// (600 lines a word: '선거운동' has 514 holdings in the digest and '제한' 519 주요 결정 — read to their end, they sift; at 300
-// both were cut, and '과잉금지 선거운동' sifted by neither word: 294 holdings that merely held one of them, said to hold both.)
-// A phrase the services hold FEW times or less ('선거운동 기간 제한': one holding, where the court writes '선거운동기간') is
-// not all there is: its lines go in with those the words find one by one, ranked with them (split)
-const WORDS_MOST = 600, WORDS_MAX = 4, FORMS = 2, FEW = 5;   // (lines a word, words a question, other ways a word)
-const TELLS = 100;   // (of some 800 주요 결정 a word in more tells little: '범위' is in 421, '한계' in 193)
-const JOSA = /(?:과|와|의|은|는|이|가|을|를|에|에서|으로|로)$/;   // (a particle a word may end in, as typed: split)
-const KINDS = { leading: (q, p) => byLeading(q, p), name: (q, p) => byName(q, p), holding: (q, p) => byHolding(q, p) };
-const loose = (s) => String(s || '').normalize('NFKC').replace(/[\s·ㆍ.,'"‘’“”「」『』()[\]<>]/g, '');
-// how each kind is read word by word: its service and question, its lines, what names a line (one decision; one holding)
-const SPLIT = {
-  leading: { op: 'getRealmMainPrcdntList', ask: (w) => ({ code: '0', decisionNm: w }), also: (w) => ({ code: '0', eventNm: w }), row: leadRow, id: (r) => r.no },
-  name: { op: 'getKorPrcdntList', ask: (w) => ({ eventNm: w, jgdmtCort: '전원재판부' }), row: nameRow, id: (r) => r.no },
-  holding: { op: 'getOcprOutlineList', ask: (w) => ({ content: w }), row: (x) => ({ seq: one(x.seqNo), title: one(x.title), path: one(x.cntntpth), q: '' }), id: (r) => r.seq + '|' + r.title },
-};
-async function readWord(op, params, most, firstOnly) {
-  const first = await withNews(op, params, 1, 100);
-  const per = first.rows.length && first.rows.length < 100 && first.total > first.rows.length ? first.rows.length : 100;
-  // (a word with more lines than `most` cannot sift — split says so, loose — and its lines serve only when it is the rarest
-  // word of all: its first page then, not six pages asked for nothing)
-  const pages = firstOnly || first.total > most ? 1 : Math.ceil(first.total / per);
-  const rest = pages > 1 ? await Promise.all(Array.from({ length: pages - 1 }, (_, i) => list(SVC, op, params, i + 2, per).then((r) => r.rows, () => []))) : [];
-  const rows = [first.rows, ...rest].flat();
-  return { rows, total: first.total, whole: rows.length >= first.total };
-}
-const asWords = new Map();
-export function anew() { for (const m of [found, asAll, asWords, misses]) m.clear(); }   // (새로고침: the lists; a decision's own text does not change)
-export async function byWords(a, b, c) {
-  const [kind, q, page] = typeof a === 'string' && KINDS[a] && typeof b === 'string' ? [a, b, Number(c) || 1] : [KINDS[c] ? c : 'leading', String(a || ''), Number(b) || 1];
-  const ask = KINDS[kind], words = String(q).trim().split(/\s+/).filter(Boolean);
-  if (words.length < 2) return { ...(await ask(q.trim(), page)), via: 'phrase', words, loose: [] };
-  const whole = await ask(words.join(' '), page);   // (the service's own trouble is said as today: never taken for 'none')
-  if (whole.total > FEW) return { ...whole, via: 'phrase', words, loose: [] };
-  const key = kind + '|' + words.join(' ');
-  let p = asWords.get(key);
-  if (!p) {
-    p = (async () => {
-      // (the phrase's few lines go in with what every word finds, once each, and are ranked with them — a line that holds the
-      // phrase only somewhere in its text does not come above one that names the words: '정당 보조금' found as typed in two
-      // holdings on a 정당's offices, above '정당보조금 배분에 …' — and ahead of a line that names as many words: phrase)
-      const first = whole.total ? (page === 1 ? whole : await ask(words.join(' '), 1)) : null;
-      return split(kind, words, first ? first.rows : []).catch((e) => { if (first) return { rows: first.rows, loose: [] }; throw e; });   // (what the phrase found stands)
-    })();
-    asWords.set(key, p);
-    p.catch(() => asWords.delete(key));
-  }
-  const r = await p;
-  const to = (p) => p * 20 - (r.near ? 15 : 0);   // (those merely like it: five, the rest by 더 보기)
-  return { total: r.rows.length, rows: r.rows.slice(page > 1 ? to(page - 1) : 0, to(page)), via: 'split', words: r.words || words, loose: r.loose, near: !!r.near };
-}
-async function split(kind, typed, phrase = []) {
-  const k = SPLIT[kind], said = new Set(phrase.map(k.id));
-  // (the longest words first, at most WORDS_MAX: the shortest of a long question are the least telling)
-  const words = [...new Set(typed)].sort((x, y) => y.length - x.length).slice(0, WORDS_MAX);
-  // each word with the other ways of saying it that are not merely it written longer ('과잉금지원칙' holds '과잉금지')
-  const formsOf = (w) => terms.expand(w).slice(1).filter((v) => !loose(v).includes(loose(w))).slice(0, FORMS);
-  const read = async (w, firstOnly) => {
-    const [r, n] = await Promise.all([readWord(k.op, k.ask(w), WORDS_MOST, firstOnly), k.also ? list(SVC, k.op, k.also(w), 1, 100).catch(() => null) : null]);
-    if (n) r.rows = [...n.rows, ...r.rows];
-    return r;
-  };
-  // two words typed next to each other that the court writes as one ('선거운동 기간' → '선거운동기간', 89 holdings of the
-  // digest, where '선거운동 기간' has one): asked as one too, with the words — what holds them so is the more to the point
-  // and comes first (glued). Hangul words of two letters or more, at most WORDS_MAX - 1 such pairs
-  const pairs = typed.slice(0, -1).map((w, i) => w + typed[i + 1]).filter((w, i) => /^[가-힣]{2,}$/.test(typed[i]) && /^[가-힣]{2,}$/.test(typed[i + 1]) && !typed.includes(w)).slice(0, WORDS_MAX - 1);
-  const gluedP = Promise.all(pairs.map((w) => readWord(k.op, k.ask(w), WORDS_MOST, true).then((r) => new Set(r.rows.map(k.row).map(k.id)), () => new Set())));
-  gluedP.catch(() => {});
-  // (every word and its other ways asked at once: a question of two words waits about as long as one of them)
-  // (a word typed with its particle — '감사원과 중앙선거관리위원회 간의 권한쟁의' — that the services hold nowhere is asked again
-  // without it, '감사원'; one that is little more than its particle, '간의', is left out: as typed, either found nothing at all)
-  const ask1 = async (w) => {
-    const [own, ...more] = await Promise.all([read(w, false), ...formsOf(w).map((f) => read(f, true).catch(() => null))]);   // (a word's own trouble is the search's: thrown)
-    return [own, more.filter(Boolean)];
-  };
-  const per = (await Promise.all(words.map(async (w) => {
-    let [own, more] = await ask1(w);
-    const stem = w.replace(JOSA, '');
-    if (!own.total && !more.some((r) => r.total) && stem !== w) {
-      if (stem.length < 2 || words.includes(stem)) return null;
-      w = stem; [own, more] = await ask1(w);
-    }
-    const rows = [own, ...more].flatMap((r) => r.rows).map(k.row);
-    return { w, rows, ids: new Set(rows.map(k.id)), total: own.total, whole: own.whole, forms: [w, ...formsOf(w)].map(loose) };
-  }))).filter(Boolean);
-  if (!per.length) return { rows: phrase, loose: [] };
-  // words that together are one term: the decisions found by its other ways hold all of them
-  const joint = [];
-  for (const c of terms.concepts(typed)) {
-    if (c.words.length < 2 || !c.variants.length) continue;
-    const got = await Promise.all(c.variants.slice(0, FORMS).map((f) => read(f, true).catch(() => null)));
-    joint.push({ words: c.words, ids: new Set(got.filter(Boolean).flatMap((r) => r.rows).map(k.row).map(k.id)), rows: got.filter(Boolean).flatMap((r) => r.rows).map(k.row) });
-  }
-  // (a word with more lines than were read — a word in very many decisions — cannot say which lack it: it does not sift
-  // them, and is said so, loose. Sifting by a part of its lines would drop, unseen, the decisions beyond them)
-  const loosely = per.filter((x) => !x.whole).map((x) => x.w);
-  // the lines to keep come from the word that found the fewest, or from a term's other ways
-  const rare = per.slice().sort((x, y) => x.total - y.total), base = rare[0];
-  const text = (r) => loose([r.name, r.nick, r.area, r.title, r.path, ...(r.nicks || []), ...(r.areas || [])].filter(Boolean).join(' '));
-  const holds = (r, x) => x.ids.has(k.id(r)) || x.forms.some((f) => text(r).includes(f)) || joint.some((j) => j.words.includes(x.w) && j.ids.has(k.id(r)));
-  const at = new Map(), out = [];
-  const keep = (lines, fits) => {
-    for (const r of lines) {
-      const id = k.id(r);
-      if (!id) continue;
-      const y = at.get(id);
-      if (y) { if (kind === 'leading') leadMerge(y, r); continue; }
-      if (!fits(r)) continue;
-      at.set(id, r); out.push(r);
-    }
-  };
-  keep([...base.rows, ...joint.flatMap((j) => j.rows)], (r) => per.every((x) => holds(r, x) || !x.whole));
-  // (it holds every word as typed; a line of 주요 결정 as byLeading gave it, its names and fields made lists again for leadDone)
-  for (const x of phrase) {
-    const id = k.id(x);
-    if (!id || at.has(id)) continue;
-    const r = kind === 'leading' ? { ...x, nicks: x.nick ? [x.nick] : [], areas: x.area ? [x.area] : [] } : x;
-    at.set(id, r); out.push(r);
-  }
-  // (none holds them all: of three words or more, those that hold all but one, out of every word's lines — by words that tell)
-  const telling = per.filter((x) => x.total <= (kind === 'leading' ? TELLS : WORDS_MOST)), like = !out.length && per.length > 2;
-  if (like) keep(telling.flatMap((x) => x.rows), (r) => telling.filter((x) => holds(r, x)).length >= per.length - 1);
-  const near = like && out.length > 0;
-  // (no name says '집회의 자유': those on 집회, the word its particle was taken off)
-  const stem = kind === 'name' && !out.length && per.find((x) => x.whole && !typed.includes(x.w));
-  if (stem) keep(stem.rows, () => true);
-  // those that name more of the words — in their name or common name, a holding in its title — first ('선거운동의 기간 및
-  // 방법 제한 사건' above a 후원회 decision whose text merely has the three words somewhere; '감사원의 선거관리위원회 … 직무감찰'
-  // above two 탄핵 decisions that mention the commission); within each, newest first (a decision), the digest's own order
-  // (헌법편, then 법령편, then 조례편) for its holdings
-  // (and above them those that hold two words as the one the court writes: glued)
-  const glued = await gluedP;
-  const named = (r) => { const t = text(r), id = k.id(r); return glued.filter((g) => g.has(id)).length * 100 + per.filter((x) => x.forms.some((f) => t.includes(f))).length + (said.has(id) ? 0.5 : 0); };
-  const rows = kind === 'holding'
-    ? out.map((x, i) => ({ x, i, n: named(x), k: [digestPart(x.path), Number(x.seq) || 0] })).sort((p, q) => q.n - p.n || p.k[0] - q.k[0] || p.k[1] - q.k[1] || p.i - q.i).map((e) => ({ ...e.x, q: said.has(k.id(e.x)) ? e.x.q : (rare.find((x) => x.ids.has(k.id(e.x))) || base).w }))
-    : out.map((r) => ({ r, n: named(r) })).sort((p, q) => q.n - p.n || dayNo(q.r.date) - dayNo(p.r.date)).map((e) => (kind === 'leading' ? leadDone(e.r) : e.r));
-  // (the words as asked, in the order typed — '감사원', not '감사원과'; '간의' left out — for the line that says what was asked)
-  const asked = (stem ? [stem] : per).map((x) => x.w), shown = typed.map((t) => asked.find((w) => w === t || (t.replace(JOSA, '') === w && !asked.includes(t)))).filter(Boolean);
-  return { rows: near ? rows.map((r) => ({ ...r, near })) : rows, loose: loosely, words: [...new Set(shown)], near };
-}
+export function anew() { for (const m of [found, asAll, misses]) m.clear(); }   // (새로고침: the lists; a decision's own text does not change)
 function items(data) {
   const h = data && data.header;
   if (!h || !/^0+$/.test(String(h.resultCode))) throw fail('unavailable');
@@ -1455,7 +1247,7 @@ export function caseView(d) {
   const short = !d.points && !d.summary && d.reason && d.reason.length <= 1500;   // a short decision (각하 and the like): its reasons in full
   const bar = d.pending ? '' : testBar(d);
   if (bar) testStyle();
-  const noSum = !d.pending && !d.summary && !short && !!(d.order || d.reason);
+  const says = d.summary ? [] : d.says || [], noSum = !d.pending && !d.summary && !says.length && !short && !!(d.order || d.reason);
   return (d.asked && d.asked !== d.no ? `<p class="cs-wait">${esc(d.asked)} — 이 사건에 병합되어 함께 결정되었습니다.</p>` : '')
     + (d.filed ? `<p class="cs-wait">판례정보에는 함께 결정된 ${esc(d.filed)} 사건번호로 실려 있습니다.</p>` : '')
     + `<div class="cs-name">${esc(d.name || d.no)}</div>`
@@ -1466,7 +1258,9 @@ export function caseView(d) {
     + (noSum ? `<p class="cs-wait cs-nosum">이 결정의 결정요지는 공개 자료에 없습니다${d.reason ? ' · 아래 이유 전문에서 볼 수 있습니다' : ''}.</p>` : '')
     + bar
     + (short ? sec('이유', paras(linkCases(unwrap(d.reason), 'decision', vs, d.date)), ' cs-reason') : '')
-    + (d.pending ? '<p class="cs-wait">결정문을 불러오는 중…</p>' : !d.order && !d.summary && !d.reason ? '<p class="cs-wait">판례정보에 아직 결정문이 실리지 않았습니다.</p>' : '')
+    // (what the digest quotes from it, where its own 결정요지 is not at hand: hjq.js)
+    + (says.length ? `<section class="cs-sec cs-says"><h4>판례요지집의 이 결정 요지</h4>${says.map((x, i) => `<p>${i && says[i - 1].title === x.title ? '' : `<b>${esc(x.title)}</b><br>`}${linkCases(x.text, 'decision', vs, d.date)}</p>`).join('')}</section>` : '')
+    + (d.pending ? `<p class="cs-wait">${esc(d.failed || '결정문을 불러오는 중…')}</p>` : !d.order && !d.summary && !d.reason ? '<p class="cs-wait">판례정보에 아직 결정문이 실리지 않았습니다.</p>' : '')
     + fold('참조판례', 'cites', citedCount(d.cites))
     + fold('참조조문', 'laws')
     + (short ? '' : fold('이유 전문', 'reason'))

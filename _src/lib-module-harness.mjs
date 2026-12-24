@@ -72,6 +72,7 @@ export async function loadPart(dir, files, env = {}, { expose = [], replace = {}
   const key = '__part' + (++seq);
   const here = path.join(tmpRoot, String(seq));
   mkdirSync(here);
+  const shippedTerms = await import(new URL('terms.js', folder).href).catch(() => undefined);   // (plain lists that laws.js reads as it is loaded)
   const bindings = {};
   const globals = { ...browserDefaults(), ...env };
   // (modules listen on the window and the document when they are loaded: one played by the test that does not listen is
@@ -84,7 +85,7 @@ export async function loadPart(dir, files, env = {}, { expose = [], replace = {}
     let src = texts.get(url.href) ?? texts.set(url.href, readFileSync(url, 'utf8')).get(url.href);
     const imported = new Set();
     // (importsFor[f]: what this one file imports, ahead of env)
-    const own = { ...env, ...(importsFor[f] || {}) };
+    const own = { terms: shippedTerms, ...env, ...(importsFor[f] || {}) };
     const bind = (n) => {
       const k = f + ':' + n; bindings[k] = n in own ? own[n] : NARROW[n];
       // (a live(…) value is imported as a live binding: the test changes it with .set(v), as the exporting module would)

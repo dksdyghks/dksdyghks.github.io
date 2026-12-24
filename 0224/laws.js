@@ -3,6 +3,7 @@
 // on this device; how a search or a paper names an article or a court's case; and the 국가법령정보센터 pages beside them.
 import * as api from './api.js';
 import * as store from './store.js';
+import * as terms from './terms.js';
 
 const SVC = '9750000/LawInfoService/';
 // the two laws whose text the court publishes; 헌법 does not change, 헌법재판소법 is asked again after a month
@@ -221,15 +222,15 @@ const PREC = 'https://raw.githubusercontent.com/legalize-kr/precedent-kr/main/';
 const dirOf = (name) => String(name || '').replace(/\s+/g, '').replace(/·/g, 'ㆍ');
 // the names lawyers use for laws whose own names are long (법제처's list knows these too; these are never asked for)
 const ABBR = {
-  민간투자법: '사회기반시설에 대한 민간투자법', 중대재해처벌법: '중대재해 처벌 등에 관한 법률', 중처법: '중대재해 처벌 등에 관한 법률',
-  집시법: '집회 및 시위에 관한 법률', 국가계약법: '국가를 당사자로 하는 계약에 관한 법률', 정보공개법: '공공기관의 정보공개에 관한 법률',
-  우주항공청법: '우주항공청의 설치 및 운영에 관한 특별법', 군용기운용법: '군용항공기 운용 등에 관한 법률', 정보통신망법: '정보통신망 이용촉진 및 정보보호 등에 관한 법률',
-  특정범죄가중법: '특정범죄 가중처벌 등에 관한 법률', 특가법: '특정범죄 가중처벌 등에 관한 법률', 특정경제범죄법: '특정경제범죄 가중처벌 등에 관한 법률',
-  성폭력처벌법: '성폭력범죄의 처벌 등에 관한 특례법', 공수처법: '고위공직자범죄수사처 설치 및 운영에 관한 법률', 청탁금지법: '부정청탁 및 금품등 수수의 금지에 관한 법률',
+  민간투자법: '사회기반시설에 대한 민간투자법', 중처법: '중대재해 처벌 등에 관한 법률',
+  국가계약법: '국가를 당사자로 하는 계약에 관한 법률', 정보공개법: '공공기관의 정보공개에 관한 법률',
+  우주항공청법: '우주항공청의 설치 및 운영에 관한 특별법', 군용기운용법: '군용항공기 운용 등에 관한 법률', 정보통신망법: '정보통신망 이용촉진 및 정보보호 등에 관한 법률', 정통망법: '정보통신망 이용촉진 및 정보보호 등에 관한 법률',
+  특정범죄가중법: '특정범죄 가중처벌 등에 관한 법률', 특가법: '특정범죄 가중처벌 등에 관한 법률', 특정경제범죄법: '특정경제범죄 가중처벌 등에 관한 법률', 특경법: '특정경제범죄 가중처벌 등에 관한 법률',
+  성폭력처벌법: '성폭력범죄의 처벌 등에 관한 특례법', 성폭법: '성폭력범죄의 처벌 등에 관한 특례법', 교특법: '교통사고처리 특례법', 공수처법: '고위공직자범죄수사처 설치 및 운영에 관한 법률', 청탁금지법: '부정청탁 및 금품등 수수의 금지에 관한 법률',
   공공기관운영법: '공공기관의 운영에 관한 법률', 이해충돌방지법: '공직자의 이해충돌 방지법', 테러방지법: '국민보호와 공공안전을 위한 테러방지법',
-  선관위법: '선거관리위원회법', 공선법: '공직선거법', 정자법: '정치자금법', 통비법: '통신비밀보호법', 국정원법: '국가정보원법', 집회시위법: '집회 및 시위에 관한 법률',
-  행소법: '행정소송법', 행심법: '행정심판법', 행절법: '행정절차법', 민소법: '민사소송법', 형소법: '형사소송법', 민집법: '민사집행법',
-  근기법: '근로기준법', 산안법: '산업안전보건법', 국배법: '국가배상법', 개인정보보호법: '개인정보 보호법', 가정폭력처벌법: '가정폭력범죄의 처벌 등에 관한 특례법',
+  선관위법: '선거관리위원회법', 정자법: '정치자금법', 통비법: '통신비밀보호법', 국정원법: '국가정보원법', 집회시위법: '집회 및 시위에 관한 법률',
+  행심법: '행정심판법', 행절법: '행정절차법', 민집법: '민사집행법',
+  근기법: '근로기준법', 산안법: '산업안전보건법', 개인정보보호법: '개인정보 보호법', 가정폭력처벌법: '가정폭력범죄의 처벌 등에 관한 특례법',
   청소년성보호법: '아동ㆍ청소년의 성보호에 관한 법률', 아청법: '아동ㆍ청소년의 성보호에 관한 법률',
   // (public-law papers name these by their short names as often as by their own; each checked against lawidx.json)
   지방계약법: '지방자치단체를 당사자로 하는 계약에 관한 법률', 토지보상법: '공익사업을 위한 토지 등의 취득 및 보상에 관한 법률', 공익사업법: '공익사업을 위한 토지 등의 취득 및 보상에 관한 법률',
@@ -256,6 +257,7 @@ const ABBR = {
   // (선거법: what scholars and judgments call 공직선거법 — and 통합선거법, the 1994 law that joined the four election laws)
   선거법: '공직선거법', 통합선거법: '공직선거법',
 };
+for (const [short, name] of terms.SHORT) if (short.endsWith('법')) ABBR[short] = ABBR[name] || name;   // (those the paper index knows: terms.js)
 // known law names (·/spaces removed → canonical), so a cited article resolves to its filed law even when the name is long
 // and spaced ("국가를 당사자로 하는 계약에 관한 법률 제27조") or abbreviated. Seeded here; lawIndex() adds every filed law, so
 // a citation links only to a law that actually exists — an unknown or foreign name stays plain.

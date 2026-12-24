@@ -116,8 +116,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(told, ['헌재 2018. 5. 31. 2013헌바322', '헌재 2018. 5. 31. 2013헌바322등']); assert.match(at.innerHTML, /2013헌바322등/);
   });
   test(dir + ' the numbers of a line that carries others, by whatever mark parts them', async () => {
-    const c = await court({getRealmMainPrcdntList: (q) => (q.eventNm ? [] : ['2006헌바113&#8228;114', '2009헌라8&#8231;9', '96헌가4등', '2008헌가25'].map((eventNo) => ({eventNo, title: '가상', nick: '', classNm: '', adjudgeDt: '20090101'})))});
-    assert.deepEqual((await c.byLeading('가상')).rows.map((r) => [r.no, r.joined]), [['2006헌바113', true], ['2009헌라8', true], ['96헌가4', true], ['2008헌가25', false]]);
+    const c = await court({getKorPrcdntList: () => ['2006헌바113&#8228;114', '2009헌라8&#8231;9', '96헌가4등', '2008헌가25'].map((eventNo) => ({eventNo, eventNm: '가상', rstaDate: '20090101', rstaRsta: '합헌'}))});
+    assert.deepEqual((await c.byName('가상')).rows.map((r) => [r.no, r.joined]), [['2006헌바113', true], ['2009헌라8', true], ['96헌가4', true], ['2008헌가25', false]]);
   });
 
   test(dir + ' an opinion named beside the steps of the test opens the reasons at its first line', async () => {

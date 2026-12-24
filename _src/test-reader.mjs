@@ -210,23 +210,23 @@ test('a decision of joined cases and one on an old article are said so in the li
   assert.deepEqual(v.rows.innerHTML.split('<br>').map(x=>x.replace(/<[^>]*>/g,'').trim()),['2013헌바1등 합헌','2010헌바2  · 2007. 5. 11. 전부개정 전 제3조','2001헌바3  · 구 옛가상법']);
   assert.match(v.rows.innerHTML,/data-case="2013헌바1"/);
 });
-async function reviewed(ask, law='공직선거법') {
+async function reviewed(ask) {
   const create = () => Object.assign(target(), {
     setAttribute(){}, replaceChildren(...children){this.children=children;}, append(){}
   });
   const env = {
-    el:create, artLabel:({art})=>'제'+art+'조', casesMod:{byLawAll:ask,byHolding:ask},
+    el:create, artLabel:({art})=>'제'+art+'조', hjq:{byArticle:ask},
     esc:s=>String(s).replace(/</g,'&lt;'), unreached:()=>'', navigator:{onLine:true},
     requestAnimationFrame:fn=>fn()
   };
   const Reader = await readerWith(shelf, env);
-  const p=create(), f=create(), body=create(), opened=[];
+  const p=create(), f=create(), body=create();
   f.querySelector=()=>p;body.querySelector=()=>f;
-  const r=Object.assign(Object.create(Reader.prototype),{noteView:{},notePlace(){},o:{onHolding:(...args)=>opened.push(args)}});
-  const wire=()=>r.wireReviewed(body,law,37,2);
+  const r=Object.assign(Object.create(Reader.prototype),{noteView:{},notePlace(){},o:{}});
+  const wire=()=>r.wireReviewed(body,'공직선거법',37,2);
   wire();
   const [rows,status,more]=p.children;
-  return {r,body,opened,rows,status,more,wire,open(){f.open=true;f.emit('toggle');}};
+  return {r,body,rows,status,more,wire,open(){f.open=true;f.emit('toggle');}};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 test('the box of a decision cited learns the 등 the court names late: its title and what is copied',async()=>{
@@ -238,7 +238,7 @@ test('the box of a decision cited learns the 등 the court names late: its title
 });
 test('decisions are lazy, paged once and restored on back',async()=>{
   const pages=[];
-  const v=await reviewed(async(l,a,p,n)=>{pages.push(n);return {total:2,rows:[{no:String(n)+'헌바1'}]};});
+  const v=await reviewed(async(a,n)=>{pages.push(n);return {total:2,rows:[{no:String(n)+'헌바1'}]};});
   assert.deepEqual(pages,[]);
   v.open(); v.open(); await tick(); assert.equal(v.more.hidden,false);
   v.more.emit('click'); v.more.emit('click'); await tick();
@@ -250,16 +250,10 @@ test('decisions are lazy, paged once and restored on back',async()=>{
 });
 test('failure on page two leaves page one and retry intact',async()=>{
   let calls=0;
-  const v=await reviewed(async(l,a,p,n)=>{if(++calls===2)throw Error();return {total:2,rows:[{no:'n'+n}]};});
+  const v=await reviewed(async(a,n)=>{if(++calls===2)throw Error();return {total:2,rows:[{no:'n'+n}]};});
   v.open(); await tick();v.more.emit('click');await tick();
   assert.match(v.rows.innerHTML,/n1/);assert.equal(v.more.textContent,'다시 시도');
   v.more.emit('click');await tick();assert.match(v.rows.innerHTML,/n1.*n2/);
-});
-test('digest opens the exact heading for the cited paragraph',async()=>{
-  const v=await reviewed(async(ref,n)=>({total:1,rows:[{seq:'45',title:'<판례>',q:ref}]}),'헌법');
-  v.open();await tick();assert.match(v.rows.innerHTML,/&lt;판례/);
-  v.rows.emit('click',{target:{closest:()=>({dataset:{digest:'0'}})}});
-  assert.deepEqual(v.opened,[['45','<판례>','헌법 제37조 제2항']]);
 });
 test('a late API result cannot open an old note over the current one', async()=>{
   const v=await reviewed(async()=>({total:1,rows:[{no:'old'}]}));

@@ -5,7 +5,7 @@ import { setText } from './app-draw.js';
 import { paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, ppSearchHidden, ppWhyNone, syncPaperShelf } from './app-papers-find.js';
 import { shelfTitles, paperLinks } from './app-paper-sheet.js';
 import { recBest } from './app-recs.js';
-import { articleAsk, countOf, caseLike, caseCard, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, lawRow, slotState, slotFold, keepAnchor, refOf, courtSnips, holdingCites, recentRow } from './app-law-screens.js';
+import { articleAsk, countOf, caseLike, caseCard, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, lawRow, slotState, slotFold, keepAnchor, refOf, courtSnips, recentRow } from './app-law-screens.js';
 import { courtCard, srcGo } from './app-bills.js';
 /* One page with a section for each kind, its best five rows as the kind's own screen draws them, how many there are, and 모두
    보기 to that screen with the same question. Every section asks what its screen asks, by the same functions, so going there
@@ -27,20 +27,20 @@ function kindsFor(q, named) {
 }
 // five of two lists, the first giving `most` when both have enough, either filling what the other leaves
 const blend = (a, b, most) => { const x = a.slice(0, Math.max(most, FEW - b.length)); return [...x.slice(0, FEW), ...b.slice(0, FEW - Math.min(FEW, x.length))]; };
-// 판례's five: 헌재's (each decision once) and the courts'; judgments that hold only some of the words when there is nothing else
-const HJ = { law: '헌재 결정', leading: '헌재 주요 결정', name: '헌재 결정', holding: '헌재 결정요지', panel: '지정재판부 결정' };
+// 판례's five: 헌재's and the courts'; those that hold only some of the words when there is nothing else
 const rowsOf = (r) => (r && r.rows) || [];
 function bestCases(got) {
-  const seen = new Set(), hj = [];
-  for (const k of Object.keys(HJ)) for (const r of rowsOf(got[k])) { const id = r.no || r.seq + r.title; if (!seen.has(id)) { seen.add(id); hj.push([k, r]); } }
-  const all = rowsOf(got.court).map((r) => ['court', r]), of = (l, near) => l.filter(([, r]) => !!r.near === near), whole = blend(of(hj, false), of(all, false), 3);
+  const [hj, all] = ['hj', 'court'].map((k) => rowsOf(got[k]).map((r) => [k, r])), of = (l, near) => l.filter(([, r]) => !!r.near === near), whole = blend(of(hj, false), of(all, false), 3);
   return whole.length ? whole : blend(of(hj, true), of(all, true), 3);
 }
 // … and how many there are, as 판례's own headings count them
 function casesCount(got) {
-  const n = (x) => x.toLocaleString() + '건', of = (near) => Object.keys(HJ).find((x) => got[x] && got[x].total && !!got[x].near === near), k = of(false), c = got.court || {}, whole = c.exact ?? c.total, like = !k && !whole && of(true);
-  const down = (x) => got[x] && (got[x].err || got[x].miss);   // (said: a source not reached is no 'none')
-  return [k ? `${HJ[k]} ${countOf(got[k])}` : like ? `비슷한 결정 ${n(got[like].total)}` : Object.keys(HJ).some(down) ? '헌재 미확인' : '', whole ? `법원 판결 ${countOf(c)}` : !k && c.total ? `비슷한 판결 ${n(c.total)}` : down('court') ? '법원 미확인' : ''].filter(Boolean).join(' · ');
+  const whole = (r) => (r && (r.now ?? r.exact ?? r.total)) || 0, some = whole(got.hj) || whole(got.court);
+  const part = (k, own, what) => {
+    const r = got[k] || {};
+    return whole(r) ? `${own} ${countOf(r)}` : r.total && !some ? `비슷한 ${what} ${r.total.toLocaleString()}건` : r.err || r.miss ? `${own.slice(0, 2)} 미확인` : '';   // (said: a source not reached is no 'none')
+  };
+  return [part('hj', '헌재 결정', '결정'), part('court', '법원 판결', '판결')].filter(Boolean).join(' · ');
 }
 // a paper that has learned more drawn again in its row — unless the row is being read and its new height would move what is
 // under it (false: it stays as it was, and the next drawing shows the fuller one). bare: a title alone, filled in any case
@@ -106,17 +106,15 @@ async function casesInto(at, q, { live, count, seen, said = '' }) {
     await (one.cno ? caseCard(at, one.cno, live, q) : courtCard(at, one.court, live, null, q));
     return { n: 1 };
   }
-  const { art, secs } = await caseAsks(q), got = {};
-  const ask = (ks) => Promise.all(secs.filter(([k]) => ks.includes(k)).map(([k, , page]) => page(1).then((r) => { got[k] = r; }, (e) => { got[k] = { err: e }; })));
-  const any = (f = () => true) => Object.values(got).some((r) => r.total && f(r)), down = () => Object.entries(got).find(([, r]) => r.err), first = art ? secs.map((s) => s[0]) : secs[0][0] === 'law' ? ['law', 'leading', 'court'] : ['leading', 'name', 'court'];
-  // (헌재 and the courts answer apart: what has come within 2.5 s is shown, the other's count joins the head. Nothing by those
-  // that holds every word: the places 판례 looks further)
-  const all = ask(first).then(() => (any((r) => !r.near && r.exact !== 0) || down() ? null : ask(Object.keys(HJ).filter((k) => !first.includes(k)))));
+  const { secs } = await caseAsks(q), got = {};
+  const any = () => Object.values(got).some((r) => r.total), down = () => Object.entries(got).find(([, r]) => r.err);
+  // (헌재's and the courts' answer apart: what has come within 2.5 s is shown, the other's count joins the head)
+  const all = Promise.all(secs.filter(([k]) => k === 'hj' || k === 'court').map(([k, , page]) => page(1).then((r) => { got[k] = r; }, (e) => { got[k] = { err: e }; })));
   await Promise.race([all, wait(2500)]);
   if (!any()) await all;
   if (!live()) return { n: 0 };
   const miss = down(), came = Object.keys(got).length;
-  const draw = () => { const rows = bestCases(got); at.innerHTML = (rows.length ? said : '') + rows.map(([k, r]) => lawRow[k](r)).join(''); courtSnips(at, q, live, drop); holdingCites(at, live); return rows.length; };
+  const draw = () => { const rows = bestCases(got); at.innerHTML = (rows.length ? said : '') + rows.map(([k, r]) => lawRow[k](r)).join(''); courtSnips(at, q, live, drop); return rows.length; };
   // (judgments that turn out not to hold the word: the next ones in their place — of a page all gone, the next page's)
   let page = 1;
   const drop = async (xs) => {

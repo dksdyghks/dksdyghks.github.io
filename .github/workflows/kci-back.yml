@@ -39,6 +39,12 @@ jobs:
         continue-on-error: true
         timeout-minutes: 10
         run: bash _src/kci-harvest/court-index.sh
+      - name: 헌법재판소's new decisions (two calls)
+        continue-on-error: true
+        timeout-minutes: 6
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: python3 _src/site/shelf/_tools/hj_fetch.py --late 1502/hjq
       - name: Build the KCI law-paper word index
         run: |
           python3 _src/site/shelf/_tools/kci_backfill_pub.py 1502/kci
@@ -48,10 +54,10 @@ jobs:
           node-version: '24'
       - name: Verify the staged collection
         id: checks
-        run: bash _src/kci-harvest/check-index.sh 1502/prec 1502/precq 1502/kci 1502/kciq
+        run: bash _src/kci-harvest/check-index.sh 1502/prec 1502/precq 1502/hjq 1502/kci 1502/kciq
       - name: Publish one verified batch
         if: steps.checks.outputs.changed == 'true'
         env:
           CHECKED_TREE: ${{ steps.checks.outputs.tree }}
           GH_TOKEN: ${{ github.token }}
-        run: bash _src/kci-harvest/publish-index.sh "매일 갱신 · KCI 학술지와 법학 논문, 새 판결"
+        run: bash _src/kci-harvest/publish-index.sh "매일 갱신 · KCI 학술지와 법학 논문, 새 판결·헌재 결정"

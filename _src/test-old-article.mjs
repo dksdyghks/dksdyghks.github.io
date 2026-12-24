@@ -171,31 +171,31 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' a law\'s decisions, not all read yet: listed without a number, on every screen that counts them', async () => {
     const {fillSec, countOf, casesCount} = await screens({}, {parts: ['app-find-all.js']}), all = rowsOf(30), {box, list, n} = section(), r = {total: 30, rows: all.slice(0, 20), cut: true, miss: ''};
     await fillSec(box, 'law', async (p) => ({...r, rows: all.slice((p - 1) * 20, p * 20)}), () => true); assert.deepEqual([n.textContent, />([^<]*)<\/button>$/.exec(list.html)[1]], ['', '더 보기']);
-    assert.deepEqual([countOf(r), countOf({...r, miss: 'part'}), casesCount({law: r, court: {total: 7, exact: 7, rows: []}})], ['있음', '있음(일부 미확인)', '헌재 결정 있음 · 법원 판결 7건']);
+    assert.deepEqual([countOf(r), countOf({...r, miss: 'part'}), casesCount({hj: r, court: {total: 7, exact: 7, rows: []}})], ['있음', '있음(일부 미확인)', '헌재 결정 있음 · 법원 판결 7건']);
   });
   test(dir + ' a count of two parts is read whole on a phone: under its heading, or in two lines at the head of 전체\'s part', () => {
     const css = readFileSync(new URL(dir + '/app.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), rule = (s) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].trim() === s).map((m) => m[2]).join(' ');
     assert.match(rule('.src-mode .law-res:not(.of-res) .slot-h:has(> .sec-n:not(:empty)):not(:has(> small, > .slot-more))'), /flex-wrap: wrap/); assert.match(rule('.of-res .slot-h > .sec-n'), /white-space: normal/);
   });
   test(dir + ' the flow by year is of the article asked, not of the number\'s old ones', async () => {
-    const {csTimeline} = await screens(), all = rowsOf(3, [NEW + '제22조', 4, 2015]), page = async (p) => ({total: 7, now: 3, rows: all.slice((p - 1) * 2, p * 2)});
-    const html = await csTimeline(await page(1), page);
+    const {csTimeline} = await screens(), all = rowsOf(3, [NEW + '제22조', 4, 2015]), hjq = {byArticle: async () => ({total: 7, now: 3, rows: all, all: all.slice(0, 3)})}, {caseAsks} = await screens({hjq});
+    const html = (await (await caseAsks('가상진흥법 제22조')).secs[0][2](1, '')).timeline;
     assert.equal((html.match(/data-tl=/g) || html.match(/2024헌바\d/g) || []).length > 0, true); assert.doesNotMatch(html, /2015헌바/); assert.doesNotMatch(html, /위헌·헌법불합치 [1-9]/);
     // (a decision of joined cases is named as it is cited; its dot leads to its row by the bare number)
-    const j = {total: 2, now: 2, rows: [{...all[0], joined: true}, all[1]]}, one = await csTimeline(j, async () => j); assert.match(one, /title="2024년 · 2024헌바1등 합헌, 2024헌바2 합헌"/); assert.match(one, /data-tln="2024헌바1"/);
+    const one = csTimeline([{...all[0], joined: true}, all[1]]); assert.match(one, /title="2024년 · 2024헌바1등 합헌, 2024헌바2 합헌"/); assert.match(one, /data-tln="2024헌바1"/);
   });
   test(dir + ' the flow by year has a dot only for a decision whose result was read, says how many were not, and none is drawn of cases still pending', async () => {
-    const {csTimeline} = await screens(), flow = (...rows) => { const r = {total: rows.length, now: rows.length, rows}; return csTimeline(r, async () => r); }, wait = (n) => ({no: `2025헌바${n}`, name: '가상 사건', date: '', result: '심리중', target: ''});
+    const {csTimeline} = await screens(), flow = (...rows) => csTimeline(rows), wait = (n) => ({no: `2025헌바${n}`, name: '가상 사건', date: '', result: '심리중', target: ''});
     assert.equal(await flow(wait(1), wait(2)), '');
     const [a, b, c] = rowsOf(3), html = await flow(wait(1), a, b, {...c, result: ''}); assert.match(html, /연도별 결정 4건: 합헌·기각 등 2건 · 심리중 1건 · 결론 미확인 1건/); assert.doesNotMatch(html, /2024헌바3/);
   });
   test(dir + ' 구 …법 제N조: its lists ask for the old ones only; no holdings filed under today\'s 헌법', async () => {
     const asked = [], none = {total: 0, now: 0, rows: []}, byLawAll = async (law, art, para, page, old, sub) => { asked.push(['hj', old, sub]); return none; }, citingAll = async (law, art, sub, page, size, old) => { asked.push(['ct', old, sub]); return none; };
-    const {caseAsks} = await screens({cases: {...cases, byLawAll, byHolding: async () => { asked.push(['ho']); return {total: 0, rows: []}; }}, precq: {citingAll}});
-    const run = async (q) => { asked.length = 0; const a = await caseAsks(q); for (const [, , ask] of a.secs) await ask(1); return [a.way.includes('aria-label="구 '), a.secs.map((s) => s[0]), asked.slice()]; };
-    assert.deepEqual(await run('구 가상진흥법 제22조'), [true, ['law', 'court'], [['hj', true, 0], ['ct', true, 0]]]);
-    assert.deepEqual(await run('가상진흥법 제22조의3'), [false, ['law', 'court'], [['hj', false, 3], ['ct', false, 3]]]);
-    assert.deepEqual((await run('구 헌법 제9조')).slice(0, 2), [true, ['court']]); assert.deepEqual((await run('헌법 제10조'))[1], ['holding', 'court']);
+    const {caseAsks} = await screens({cases: {...cases, byLawAll}, hjq: {byArticle: async (a, n, o) => { asked.push(['ix', o.old, a.sub]); return {...none, all: [], nos: []}; }}, precq: {citingAll}});
+    const run = async (q) => { asked.length = 0; const a = await caseAsks(q); for (const [, , ask] of a.secs) await ask(1); return [a.way.includes('aria-label="구 '), a.secs.map((s) => s[0]), [...new Set(asked.map(String))]]; };
+    assert.deepEqual(await run('구 가상진흥법 제22조'), [true, ['hj', 'law', 'court'], ['ix,true,0', 'hj,true,0', 'ct,true,0']]);
+    assert.deepEqual(await run('가상진흥법 제22조의3'), [false, ['hj', 'law', 'court'], ['ix,false,3', 'hj,false,3', 'ct,false,3']]);
+    assert.deepEqual((await run('구 헌법 제9조')).slice(0, 2), [true, ['court']]); assert.deepEqual((await run('헌법 제10조'))[1], ['hj', 'court']);
   });
   // what took an old article's place. The law's record is played: its two 전부개정, two old articles of one number, today's text
   const successorOf = async (more = {}) => {
@@ -256,12 +256,12 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(['4건 · 전부개정 전 58건 · 전부개정 미확인', '4건(전부개정 전 58건 · 전부개정 미확인)', '3건 · 일부 미확인', '지금은 헌법재판소 자료에 닿지 않습니다'].map(of), [true, true, false, false]);
   });
   test(dir + ' a watched article counts its judgments whichever text they are on; a count that is not whole is not taken', async () => {
-    const count = async (r) => (await (await loadPart(at, 'app-prefs.js', {laws: {LAWS: {}, artLabel: () => '제22조', oldLaw: () => null, lawOf: async () => null}, bills: {byAssembly: () => false}, cases: {byLawAll: async () => ({total: 9, miss: 'whole'})}, precq: {citingAll: async () => r}})).watchCounts({law: '가상법', art: 22}));
+    const count = async (r) => (await (await loadPart(at, 'app-prefs.js', {laws: {LAWS: {}, artLabel: () => '제22조', oldLaw: () => null, lawOf: async () => null}, bills: {byAssembly: () => false}, hjq: {byArticle: async () => { throw new Error('unavailable'); }}, precq: {citingAll: async () => r}})).watchCounts({law: '가상법', art: 22}));
     assert.deepEqual([await count({total: 62, miss: ''}), await count({total: 62, miss: 'soon'}), await count({total: 58, miss: 'whole'}), await count({total: 58, miss: 'part'})], [62, 62, null, null].map((ct) => ({hj: null, ct, bl: null})));
   });
   test(dir + ' a watched article: the day after a blank answer, or an older list of the bills, nothing is said to be new', async () => {
-    let day; const kv = {uiPrefs: {v: {watch: [{k: '가상법|22|0|0', law: '가상법', art: 22, sub: 0, para: 0, label: '가상법 제22조', v: 2, chk: 0, at: 1, seen: {hj: 5, ct: 7, bl: 3}, now: {hj: 5, ct: 7, bl: 3}}]}, at: {}, q: {}}};
-    const p = await loadPart(at, 'app-prefs.js', {S: {}, laws: {LAWS: {}, artLabel: () => '제22조', oldLaw: () => null, lawOf: async () => null}, cases: {byLawAll: async () => ({total: day.hj, miss: ''})}, precq: {citingAll: async () => ({total: day.ct, miss: ''})},
+    let day; const kv = {uiPrefs: {v: {watch: [{k: '가상법|22|0|0', law: '가상법', art: 22, sub: 0, para: 0, label: '가상법 제22조', v: 3, chk: 0, at: 1, seen: {hj: 5, ct: 7, bl: 3}, now: {hj: 5, ct: 7, bl: 3}}]}, at: {}, q: {}}};
+    const p = await loadPart(at, 'app-prefs.js', {S: {}, laws: {LAWS: {}, artLabel: () => '제22조', oldLaw: () => null, lawOf: async () => null}, hjq: {byArticle: async () => ({total: day.hj})}, precq: {citingAll: async () => ({total: day.ct, miss: ''})},
       bills: {byAssembly: () => true, pending: async () => day, touching: (d) => d.rows}, document: {hidden: false, querySelectorAll: () => []}, navigator: {onLine: false}, api: {base: () => ''}, store: {get: async () => structuredClone(kv.uiPrefs), put: async () => {}}}, {expose: ['watchNow', 'watchNews', 'watchBase']});
     await p.uiLoad(); const news = [], bl = (n, more) => ({rows: Array(n).fill(0), missing: 0, ...more}), a = {law: '가상법', art: 22};
     // (opened on the day of the short answers: what was there before is still what was seen)
@@ -275,9 +275,9 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const w = (more) => ({k: 'x|22|0|0', law: '가상법', art: 22, sub: 0, para: 0, label: '가상법 제22조', chk: 0, seen: {hj: 10, ct: 57, bl: 1}, now: {hj: 11, ct: 57, bl: 3}, ...more});
     const {watchBase} = await loadPart(at, 'app-prefs.js', {S, store: {get: async () => null, put: async () => {}}}, {expose: ['watchBase']});
     assert.deepEqual(watchBase(w(), {...n, bl: 3}), {hj: 11, ct: 70, bl: 1});             // the one new decision already said stays; 13 judgments more are the new way's
-    assert.deepEqual(watchBase(w({v: 2}), {...n, bl: 3}), {hj: 10, ct: 57, bl: 1});        // counted this way before: news is news
+    assert.deepEqual(watchBase(w({v: 3}), {...n, bl: 3}), {hj: 10, ct: 57, bl: 1});        // counted this way before: news is news
     assert.deepEqual(watchBase(w({seen: null, now: null}), {...n, bl: 3}), {...n, bl: 3});
-    assert.deepEqual(watchBase(w({v: 2, seen: {hj: undefined, ct: 57, bl: 1}, now: {hj: undefined, ct: 57, bl: 1}}), {...n, bl: 3}), {hj: 12, ct: 57, bl: 1});   // (헌재 did not answer when it was first watched: what comes after is news)
-    assert.deepEqual(watchBase(w({v: 2, seen: {hj: 36, ct: 57, bl: 5}, now: {hj: 36, ct: 57, bl: 5}}), {...n, bl: 3}), {hj: 12, ct: 57, bl: 3});   // (fewer than were seen — those of another article let go, a bill settled: the next one is news)
+    assert.deepEqual(watchBase(w({v: 3, seen: {hj: undefined, ct: 57, bl: 1}, now: {hj: undefined, ct: 57, bl: 1}}), {...n, bl: 3}), {hj: 12, ct: 57, bl: 1});   // (헌재 did not answer when it was first watched: what comes after is news)
+    assert.deepEqual(watchBase(w({v: 3, seen: {hj: 36, ct: 57, bl: 5}, now: {hj: 36, ct: 57, bl: 5}}), {...n, bl: 3}), {hj: 12, ct: 57, bl: 3});   // (fewer than were seen — those of another article let go, a bill settled: the next one is news)
   });
 }

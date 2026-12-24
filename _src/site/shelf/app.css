@@ -3192,7 +3192,7 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
 .pp-fold::after { content: ""; width: 6px; height: 6px; margin: 0 4px 0 9px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform .15s; }
 .pp-fold[aria-expanded="true"]::after { transform: translateY(-2px) rotate(45deg); }
 @media (prefers-reduced-motion: reduce) { .pp-fold::after { transition: none; } }
-.list-h > .pp-kci select { height: 32px; font: inherit; font-size: 13px; font-weight: 600; }   /* (the years 피인용 looks at) */
+:is(.list-h, .slot-h) > .pp-kci select { height: 32px; font: 600 13px var(--f); }   /* (the years 피인용 looks at; 헌재 결정 by result) */
 
 /* ---------- 순서 바꾸기: the folders of one level, dragged by the grip (app-order.js) ---------- */
 .sheet.ord-sheet { display: flex; flex-direction: column; overflow: hidden; }
@@ -3507,7 +3507,6 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
   .src-mode .slot-h .slot-st:empty, .src-mode .slot.is-empty > .slot-h > small { display: none; }
   .src-mode .slot-h .slot-more { gap: 7px; font-family: var(--f); font-weight: 500; color: var(--n-ink); }
   .slot-more::after { content: ""; flex: none; width: 6px; height: 6px; margin-right: 2px; border-top: 1.5px solid var(--dot, currentColor); border-right: 1.5px solid var(--dot, currentColor); transform: rotate(45deg); }
-  .cq-words { align-items: center; } .cq-l { flex: none; margin-right: 4px; font-size: 13px; color: var(--n-mute); }
   .src-mode .law-res .slot:is(.is-empty, .is-wait) > .slot-h { color: var(--n-mute); }
   .src-mode .law-res .law-list { margin: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
   .src-mode .law-res :is(.slot:not(.is-empty), .names-sec, .mo-sec) > .law-list { border-top: 1px solid var(--hair); }
@@ -3561,7 +3560,6 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .law-cols[data-mode="papers"]:not(.at-home) > .law-body { padding-top: 0; }
   }
   @media (max-width: 699px) {
-    .cq-l { flex-basis: 100%; }
     /* (of a question's journals only the one chosen: the rest are behind 학술지 …) */
     .pp-fcs, .pp-bar { margin-top: -5px; }
     .pp-fc[data-jpick]:is([data-jpick=""], :not(.on)), .pp-fc[data-jpick] em { display: none; }

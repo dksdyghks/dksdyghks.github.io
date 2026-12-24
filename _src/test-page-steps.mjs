@@ -12,7 +12,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const did = [], buttons = Object.fromEntries(['back', 'next', 'anew'].map((k) => [k, { dataset: { step: k }, disabled: false, set: new Set(), classList: { contains: (c) => buttons[k].set.has(c), add: (c) => buttons[k].set.add(c), remove: (c) => buttons[k].set.delete(c) } }]));
     const content = { _staged: false, querySelector: () => null, getAttribute: () => null }, source = (name) => ({ anew: () => { did.push(name); } });
     const env = { S: { view: { kind: 'papers' } }, I: { back: '<svg></svg>' }, $: () => content, isSrc: (k) => SRC.includes(k), noNet: () => false, unreached: (can) => '인터넷에 연결되면 ' + can,
-      cases: source('cases'), laws: source('laws'), ccnews: source('ccnews'), precq: source('precq'), fresh: source('fresh'), pfind: source('pfind'), kciq: { anew: async () => { did.push('kciq'); } }, kciAnew: () => did.push('kci'), linksAnew: () => did.push('links'),
+      cases: source('cases'), laws: source('laws'), ccnews: source('ccnews'), precq: source('precq'), hjq: source('hjq'), fresh: source('fresh'), pfind: source('pfind'), kciq: { anew: async () => { did.push('kciq'); } }, kciAnew: () => did.push('kci'), linksAnew: () => did.push('links'),
       renderLaw: (c, again) => { assert.equal(c, content); assert.equal(again, true); did.push('law'); }, renderPapers: (c) => { assert.equal(c, content); did.push('papers'); }, toast: (t) => did.push(t),
       history: { state: null, back: () => did.push('‹'), forward: () => did.push('›') }, addEventListener: () => {}, setTimeout, Date,
       document: { querySelectorAll: (q) => [buttons[/data-step="(\w+)"/.exec(q)[1]]] }, ...more };
@@ -47,7 +47,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   test(dir + ' 새로고침 throws away what was kept of every source, asks again, and turns until the answer has come', async () => {
     const r = await room();
     r.content._staged = true; r.press('anew'); r.press('anew'); await tick(5);
-    assert.deepEqual(r.did, ['pfind', 'cases', 'laws', 'ccnews', 'precq', 'fresh', 'kci', 'links', 'kciq', 'papers'], 'once, though pressed twice');
+    assert.deepEqual(r.did, ['pfind', 'cases', 'laws', 'ccnews', 'precq', 'hjq', 'fresh', 'kci', 'links', 'kciq', 'papers'], 'once, though pressed twice');
     await tick(800); assert.equal(r.buttons.anew.set.has('is-on'), true);
     r.content._staged = false; await tick(200); assert.equal(r.buttons.anew.set.has('is-on'), false);
     r.did.length = 0; r.env.S.view.kind = 'cases'; r.press('anew'); await tick(5); assert.equal(r.did.at(-1), 'law');

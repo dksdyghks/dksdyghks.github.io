@@ -20,41 +20,81 @@ const BASE = new URL('../1502/precq/', import.meta.url);
 const LETTERS = /[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿\uF900-\uFAFF]+/g;
 const OPENS = /^(?:(?:19|20)\d{2}|42\d{2}|\d{2})[가-힣]{1,4}\d{1,7}/;   // the number that opens a judgment (of joined numbers the first, as shelf/prec/ keys it)
 export const words = (q) => String(q || '').normalize('NFKC').replace(LETTERS, ' ').toLowerCase().split(' ').filter(Boolean);
-const piecesOf = (w) => { const out = []; for (let i = 0; i + 1 < w.length; i++) { const p = w.slice(i, i + 2); if (!/\d/.test(p) && !out.includes(p)) out.push(p); } return out; };
+export const piecesOf = (w) => { const out = []; for (let i = 0; i + 1 < w.length; i++) { const p = w.slice(i, i + 2); if (!/\d/.test(p) && !out.includes(p)) out.push(p); } return out; };
 const shardOf = (p, n) => { let h = 0; for (let i = 0; i < p.length; i++) h = (Math.imul(h, 31) + p.charCodeAt(i)) >>> 0; return h % n; };
 const NONE = { ids: new Uint32Array(0), lvl: new Uint8Array(0) };
 
-let verP = null, verAt = 0;
+// An index beside the app (this one; hjq.js's), at `base`, kept here under `id`: its v.json — looked at each session, the last one
+// standing in offline, and completed by `more` — and its parts, each kept on this device until the index is made again
+const NET_WAIT = 1500, PART_WAIT = 20e3;   // (as long as the network is given where a copy kept here can answer; as a part is waited for)
 const VER_FOR = 6 * 3600e3;   // (an app left open for days: looked at again)
-export const anew = () => { verP = null; };
-function version() {
-  if (Date.now() - verAt > VER_FOR) { verP = null; verAt = Date.now(); }
-  return (verP ||= (async () => {
-    let v = null;
-    try { const r = await fetch(new URL('v.json', BASE), { cache: 'no-cache' }); if (r.ok) { v = await r.json(); if (v && v.n) store.put('kv', 'pq:v', v).catch(() => {}); } }
-    catch (e) { /* offline: the last v.json kept on this device stands in, so the index (its parts also kept) still answers */ }
-    if (!v || !v.n) v = await store.get('kv', 'pq:v').catch(() => null);
-    if (!v || !v.n) { verP = null; return null; }
-    v.stopSet = new Set(v.stop || []);
-    [v.late, v.now] = await Promise.all([late(v), changed(v)]);
-    forget(v.v);
-    return v;
-  })());
+export function openIndex(base, id, more) {
+  let verP = null, verAt = 0, forgot = false;
+  // (the parts of an index made before this one are let go, once a session)
+  async function forget(cur) {
+    if (forgot) return; forgot = true;
+    try { for (const k of await store.keys('kv')) if (typeof k === 'string' && k.startsWith(id + ':') && k !== id + ':v' && !k.startsWith(id + ':' + cur + ':')) store.del('kv', k).catch(() => {}); } catch (e) { /* kept */ }
+  }
+  // a small file as it is now; the network not answering in time, the copy kept here (what it answers later: the next question's)
+  async function fresh(name, key, ok) {
+    let late = false;
+    const had = await store.get('kv', key).catch(() => null), was = JSON.stringify(had);
+    const net = fetch(new URL(name, base), { cache: 'no-cache' }).then(async (r) => {
+      const d = r.ok && await r.json();
+      if (!d || !ok(d)) return null;
+      store.put('kv', key, d).catch(() => {});
+      if (late && JSON.stringify(d) !== was) verP = null;
+      return d;
+    }).catch(() => null);
+    if (had == null) return net;
+    return (await Promise.race([net, new Promise((go) => setTimeout(() => { late = true; go(null); }, NET_WAIT))])) || had;
+  }
+  function version() {
+    if (Date.now() - verAt > VER_FOR) { verP = null; verAt = Date.now(); }
+    return (verP ||= (async () => {
+      const v = await fresh('v.json', id + ':v', (d) => d.n);
+      if (!v) { verP = null; return null; }
+      await more(v);
+      forget(v.v);
+      return v;
+    })());
+  }
+  // a file added to between two makings of the index, read with it (ok: it is this index's)
+  const beside = (v, name, ok) => fresh(name + '.json', `${id}:${v.v}:${name}`, ok);
+  const kept = new Map();   // the parts read in this session
+  async function part(v, name, read) {
+    const key = `${id}:${v.v}:${name}`;
+    if (kept.has(key)) return kept.get(key);
+    const p = (async () => {
+      const have = await store.get('kv', key).catch(() => null);
+      if (have != null) return have;
+      if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
+      // (asked under the index's version, so a part of the index before, still in the browser's cache, is never taken for it)
+      const r = await fetch(new URL(`${name}?v=${encodeURIComponent(v.v)}`, base), { signal: AbortSignal.timeout(PART_WAIT) });
+      if (!r.ok) throw Object.assign(new Error('index'), { code: 'unavailable' });
+      const d = await read(r);
+      store.put('kv', key, d).catch(() => {});
+      return d;
+    })();
+    kept.set(key, p);
+    p.catch(() => kept.delete(key));
+    return p;
+  }
+  // where a piece's lists are: [the shard, its three lists], or null
+  async function listsOf(v, p) {
+    const buf = await part(v, `p/${shardOf(p, v.shards)}.bin`, (r) => r.arrayBuffer()), e = dirOf(buf).get(p);
+    return e ? [buf, e] : null;
+  }
+  const drop = (v, name) => { const key = `${id}:${v.v}:${name}`; kept.delete(key); store.del('kv', key).catch(() => {}); };
+  return { version, beside, part, drop, listsOf, anew: () => { verP = null; } };
 }
-async function late(v) {
-  const key = 'pq:' + v.v + ':late';
-  try { const r = await fetch(new URL('late.json', BASE), { cache: 'no-cache' }), d = r.ok && await r.json(); if (d && d.base === v.v) { store.put('kv', key, d).catch(() => {}); return d; } }
-  catch (e) { /* offline: the one kept */ }
-  return store.get('kv', key).catch(() => null);
-}
-// What later judgments say of an earlier one (_tools/prec_later.py; like late.json, added to every night). changed.json, read
-// with the index: those a later 전원합의체 changed or gave up, by number
-async function changed(v) {
-  const key = 'pq:' + v.v + ':changed';
-  try { const r = await fetch(new URL('changed.json', BASE), { cache: 'no-cache' }), d = r.ok && await r.json(); if (d) { store.put('kv', key, d).catch(() => {}); return d; } }
-  catch (e) { /* offline: the one kept */ }
-  return (await store.get('kv', key).catch(() => null)) || {};
-}
+const { version, beside, part, listsOf, anew } = openIndex(BASE, 'pq', async (v) => {
+  v.stopSet = new Set(v.stop || []);
+  // (changed.json, _tools/prec_later.py: the judgments a later 전원합의체 changed or gave up, by number)
+  [v.late, v.now] = await Promise.all([beside(v, 'late', (d) => d.base === v.v), beside(v, 'changed', () => true).then((d) => d || {})]);
+});
+export { anew };
+// What later judgments say of an earlier one (_tools/prec_later.py; like late.json, added to every night)
 const roTo = (no) => no + (/[036]$/.test(no) ? '으로' : '로');   // (영 · 삼 · 육)
 const sayNow = (rows) => (rows || []).map(([no, , how, partly]) => `${roTo(no)} ${partly ? '일부 ' : ''}${how}`).join(', ');
 const changesOf = (v, court, no) => (court === '대법원' && v && v.now && v.now[no]) || [];
@@ -106,31 +146,6 @@ function withDocs(v, x, lvlOf) {
 const newFirst = (v, ids) => [...ids.filter((id) => v.lately.has(id)).sort((a, b) => v.lately.get(b) - v.lately.get(a)), ...ids.filter((id) => !v.lately.has(id))];
 const dayOf = (d) => (/^\d{8}$/.test(d) && /[1-9]/.test(d) ? `${d.slice(0, 4)}. ${Number(d.slice(4, 6))}. ${Number(d.slice(6))}.` : '');
 const docRow = (x) => ({ no: x.no, court: x.court, date: dayOf(x.day), name: x.name, cat: x.cat, nos: x.nos || x.no, enbanc: !!x.eb, cited: 0, ...(x.news ? { text: x.points, about: x.about } : {}) });
-// the parts of an index made before this one are let go (once a session)
-let forgot = false;
-async function forget(cur) {
-  if (forgot) return; forgot = true;
-  try { for (const k of await store.keys('kv')) if (typeof k === 'string' && k.startsWith('pq:') && k !== 'pq:v' && !k.startsWith('pq:' + cur + ':')) store.del('kv', k).catch(() => {}); } catch (e) { /* kept */ }
-}
-const kept = new Map();   // the parts read in this session
-async function part(v, name, read) {
-  const key = 'pq:' + v.v + ':' + name;
-  if (kept.has(key)) return kept.get(key);
-  const p = (async () => {
-    const have = await store.get('kv', key).catch(() => null);
-    if (have != null) return have;
-    if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
-    // (asked under the index's version, so a part of the index before, still in the browser's cache, is never taken for it)
-    const r = await fetch(new URL(`${name}?v=${encodeURIComponent(v.v)}`, BASE));
-    if (!r.ok) throw Object.assign(new Error('precq'), { code: 'unavailable' });
-    const d = await read(r);
-    store.put('kv', key, d).catch(() => {});
-    return d;
-  })();
-  kept.set(key, p);
-  p.catch(() => kept.delete(key));
-  return p;
-}
 // one shard: its pieces and where each one's three lists are (사건명, 판시사항, 판결요지)
 const dirs = new WeakMap();
 function dirOf(buf) {
@@ -145,14 +160,14 @@ function dirOf(buf) {
   dirs.set(buf, dir);
   return dir;
 }
-// a piece's judgments, ascending, each with where it holds the piece (0 사건명, 1 판시사항, 2 판결요지)
-function heldBy(buf, lists) {
+// a piece's judgments, ascending, each with where it holds the piece (0 사건명, 1 판시사항, 2 판결요지: the list it is in)
+export function heldBy(buf, lists) {
   const parts = lists.map((e) => idsOf(buf, e));
-  const n = parts[0].length + parts[1].length + parts[2].length, ids = new Uint32Array(n), lvl = new Uint8Array(n);
-  const at = [0, 0, 0];
+  const n = parts.reduce((s, x) => s + x.length, 0), ids = new Uint32Array(n), lvl = new Uint8Array(n);
+  const at = parts.map(() => 0);
   for (let k = 0; k < n; k++) {
     let best = -1;
-    for (let f = 0; f < 3; f++) if (at[f] < parts[f].length && (best < 0 || parts[f][at[f]] < parts[best][at[best]])) best = f;
+    for (let f = 0; f < parts.length; f++) if (at[f] < parts[f].length && (best < 0 || parts[f][at[f]] < parts[best][at[best]])) best = f;
     ids[k] = parts[best][at[best]++]; lvl[k] = best;
   }
   return { ids, lvl };
@@ -168,12 +183,11 @@ function idsOf(buf, e) {
   return out;
 }
 async function heldOf(v, p) {
-  const buf = await part(v, `p/${shardOf(p, v.shards)}.bin`, (r) => r.arrayBuffer());
-  const e = dirOf(buf).get(p);
-  return withDocs(v, e ? heldBy(buf, e) : NONE, (x) => x.held.findIndex((t) => t.includes(p)));
+  const e = await listsOf(v, p);
+  return withDocs(v, e ? heldBy(...e) : NONE, (x) => x.held.findIndex((t) => t.includes(p)));
 }
 // the judgments every piece is held by, each with the furthest place any piece is held in (its tier)
-function intersect(lists) {
+export function intersect(lists) {
   lists.sort((a, b) => a.ids.length - b.ids.length);
   let ids = lists[0].ids, lvl = lists[0].lvl;
   for (let j = 1; j < lists.length && ids.length; j++) {
@@ -497,7 +511,7 @@ export async function citing(law, art, sub, page = 1, size = 20) {
 // repeal: the curated map), so '정치자금에관한법률 제30조' brings 정치자금법 제45조's judgments too. (The index already files
 // most renamed names under today's.) One row a judgment, in the index's order (대법원 first, then the leading ones, then
 // newest: an id's own order). A row only an old name gave carries oldName.
-async function todayOf(law, art, sub) {
+export async function todayOf(law, art, sub) {
   const o = oldLaw(law);
   if (!o || !o.now) return { name: law, art, sub };
   if (!o.whole && !o.gone) return { name: o.now, art, sub };

@@ -9,7 +9,7 @@ import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet,
 import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './app-papers-find.js';
 import { paperLinks, readableMark, matchingFile, shelfTitles } from './app-paper-sheet.js';
 import { citedCase, lawRow } from './app-law-screens.js';
-import { appendShelfCites, courtSheet, lawGo, holdingSheet, caseSheet } from './app-bills.js';
+import { appendShelfCites, courtSheet, lawGo, caseSheet } from './app-bills.js';
 import { textOf } from './app-tables.js';
 import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
@@ -503,8 +503,6 @@ async function openFile(id, at = {}) {
       decision: (no, onRow) => cases.decision(no, onRow),
       article: (r) => laws.lawText(r.law).then((law) => ({ law, a: laws.findArt(law, r.art, r.sub) })),
       courtCase: (no) => laws.courtCase(no),
-      reviewed: (law, art, para, page, sub) => cases.byLaw(law, art, para, page, sub),
-      onHolding: (seq, title, ref) => holdingSheet(seq, title, ref),
       // 다듬기로 보내기: the passage chosen goes to 다듬기's box, with where it was read (going back returns to that page)
       onPolish: WRITE_ON ? (text, at) => polishFrom(text, at || {}, id) : null,
       toast,
