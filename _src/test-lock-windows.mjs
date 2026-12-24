@@ -15,7 +15,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' the lock
   const win = () => { const field = () => { const f = { blur() { document.activeElement = null; }, focus() { document.activeElement = f; } }; return f; };
     const d = { open: false, first: field(), second: field(), contains: (x) => x === d.first || x === d.second, showModal: () => opened(d), close() { d.open = false; document.activeElement = null; } }; wins.push(d); return d; };
   const app = await loadShelf(new URL(dir, import.meta.url), [], { document, setTimeout: () => 0 }, { appEnv: { api: { setSignedOutHandler: noop, setReachHandler: noop, loadToken: () => new Promise(noop), hasToken: () => true, unlock: async () => {} } }, replace: { loadRest: async () => {}, keepVerifier: async () => {} }, expose: ['showLock'] });
-  const pin = async () => { for (const d of '123456') locked().querySelector('.pad').onclick({ target: { closest: () => ({ dataset: { d } }) } }); await tick(); };
+  const pin = async () => { for (const d of '123456') locked().querySelector('.pad').onclick({ target: { closest: () => ({ dataset: { d }, classList: { add: noop, remove: noop } }) } }); await tick(); };
   const memo = win(); memo.showModal(); memo.second.focus();
   app.showLock();
   assert.ok(locked()); assert.equal(memo.open, false);
@@ -38,7 +38,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' Back pre
     n = 2; wrap = null; at = null; ear = noop;
     await loadShelf(new URL(dir, import.meta.url), [], { document, history, setTimeout: () => 0, addEventListener: (t, f) => { if (t === 'popstate') ear = f; } }, { appEnv: { api: { setSignedOutHandler: noop, setReachHandler: noop, setLockedHandler: noop, base: () => 'x', loadToken: async () => {}, hasToken: () => true, unlock: async () => {} }, store: { get: async () => null, put: async () => {}, del: async () => {} } }, replace: { loadRest: async () => {}, keepVerifier: async () => {}, startLibrary: async () => { at = n; } } });
     await tick(); steps.forEach((k) => history.go(k));
-    for (const d of '123456') wrap.querySelector('.pad').onclick({ target: { closest: () => ({ dataset: { d } }) } }); await tick(); await tick();
+    for (const d of '123456') wrap.querySelector('.pad').onclick({ target: { closest: () => ({ dataset: { d }, classList: { add: noop, remove: noop } }) } }); await tick(); await tick();
     assert.equal(at, 2);
   }
 });

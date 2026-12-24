@@ -337,6 +337,24 @@ function showSetup() {
   document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">준비 중입니다</p></div></div>`;
 }
 
+/* ================= the pad of the PIN, the same wherever it is asked ================= */
+const padHtml = (cls = '') => `<div class="pad ${cls}">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>`;
+// A key shows that it is pressed from the first touch and a moment longer; so does one typed on a keyboard.
+// A digit counts when its finger is lifted or the next one comes down, not with the click: two thumbs typing fast overlap, and then
+// the browser gives no click. (the click itself is for a keyboard or a screen reader on a key.) Returns the listener for typed digits.
+function wirePad(pad, press) {
+  const keyOf = (e) => e.target.closest('[data-d]');
+  const down = (b) => b.classList.add('down'), up = (b) => setTimeout(() => b.classList.remove('down'), 120);
+  const hit = (b) => { down(b); up(b); press(b.dataset.d); };
+  let held = null, touched = false;
+  const release = () => { const b = held; held = null; if (b) hit(b); };
+  pad.onpointerdown = (e) => { if (e.button) return; release(); touched = true; held = keyOf(e); if (held) down(held); };
+  pad.onpointerup = (e) => { if (held && keyOf(e) === held) release(); };
+  pad.onpointerout = (e) => { const b = keyOf(e); if (b) up(b); if (b === held) held = null; };
+  pad.onclick = (e) => { const b = keyOf(e); if (b && !touched) hit(b); touched = false; };
+  return (e) => { const d = /^\d$/.test(e.key) ? e.key : e.key === 'Backspace' ? 'del' : ''; if (d) hit(pad.querySelector(`[data-d="${d}"]`)); };
+}
+
 /* ================= a 연구실 whose first visitor sets its PIN (config firstPin) =================
    Before the PIN is set, the server says so (/room: only whether one is set) and the first screen is 비밀번호 정하기: six
    digits, then the same six again; the server takes it only while none is set (two first visitors at once: one wins, the
@@ -357,7 +375,7 @@ function showPinSetup() {
     <h2 class="gate-k">비밀번호 정하기</h2>
     <p class="gate-s" role="status">비밀번호로 쓸 숫자 6자리를 넣어 주세요</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
-    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
+    ${padHtml()}
     <p class="gate-note gate-keep">이 비밀번호는 다시 찾을 수 없습니다</p></div></div>`;
   warmRest();
   const msg = $('.gate-s'), card = $('.gate-card');
@@ -391,8 +409,7 @@ function showPinSetup() {
       else again('지금은 정할 수 없습니다 · 잠시 뒤에 다시 해 주세요');
     }
   };
-  $('.pad').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) press(b.dataset.d); };
-  document.onkeydown = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); };
+  document.onkeydown = wirePad($('.pad'), press);
 }
 
 /* ================= sign-in ================= */
@@ -409,7 +426,7 @@ function showLogin(message) {
     <h1 class="brand-big">${esc(APP_NAME)}</h1>
     <p class="gate-s">${esc(message || '비밀번호 6자리를 넣어 주세요')}</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
-    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div></div></div>`;
+    ${padHtml()}</div></div>`;
   warmRest();
   const msg = $('.gate-s'), card = $('.gate-card');
   const draw = () => document.querySelectorAll('.dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
@@ -439,8 +456,7 @@ function showLogin(message) {
       else msg.textContent = '지금은 로그인할 수 없습니다. 잠시 뒤에 다시 해 주세요.';
     }
   };
-  $('.pad').onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) press(b.dataset.d); };
-  document.onkeydown = (e) => { if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); };
+  document.onkeydown = wirePad($('.pad'), press);
 }
 
 /* ================= 열 때마다 비밀번호 (this device) =================
@@ -534,7 +550,7 @@ function showLock(opts = {}) {
     <h1 class="brand-big">${esc(APP_NAME)}</h1>
     <p class="gate-s">${esc(opts.message || '비밀번호 6자리를 넣어 주세요')}</p>
     <div class="dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
-    <div class="pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>
+    ${padHtml()}
     </div></div>`);
   // (what is under it can be neither reached nor selected: Tab, ⌘A ⌘C, a screen reader)
   const under = [...document.body.children].filter((x) => !x.inert);
@@ -591,8 +607,8 @@ function showLock(opts = {}) {
       fail(navigator.onLine ? '서버에 연결할 수 없습니다 · 잠시 뒤 다시 넣어 주세요' : '인터넷에 연결되어 있지 않습니다 · 인터넷에 연결되어야 열 수 있습니다');
     } finally { clearTimeout(timer); }
   };
-  $('.pad', w).onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) press(b.dataset.d); };
-  const keys = (e) => { e.stopPropagation(); if (e.metaKey || e.ctrlKey || e.altKey) { if (/^[acfpsx]$/i.test(e.key)) e.preventDefault(); return; } e.preventDefault(); if (/^\d$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del'); };
+  const typed = wirePad($('.pad', w), press);
+  const keys = (e) => { e.stopPropagation(); if (e.metaKey || e.ctrlKey || e.altKey) { if (/^[acfpsx]$/i.test(e.key)) e.preventDefault(); return; } e.preventDefault(); typed(e); };
   window.addEventListener('keydown', keys, true);
 }
 // 설정: 잠금 끄기 asks the PIN (the server turns the mode off only with it); anything else is this device's own setting
@@ -600,7 +616,7 @@ function lockOffSheet(done) {
   let pin = '', busy = false;
   const box = sheet(`<h2>잠금 끄기</h2><p class="sheet-p">비밀번호를 넣어 주세요</p>
     <p class="gate-s lk-msg"></p><div class="dots lk-dots" aria-hidden="true">${'<i></i>'.repeat(6)}</div>
-    <div class="pad lk-pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button data-d="${n}">${n}</button>`).join('')}<span></span><button data-d="0">0</button><button data-d="del" aria-label="지우기">←</button></div>`);
+    ${padHtml('lk-pad')}`);
   const msg = $('.lk-msg', box);
   const draw = () => box.querySelectorAll('.lk-dots i').forEach((d, i) => d.classList.toggle('on', i < pin.length));
   let ok = false;
@@ -615,7 +631,7 @@ function lockOffSheet(done) {
       msg.textContent = e.code === 'pin' ? `비밀번호가 다릅니다${e.left != null ? ` · ${e.left}번 남음` : ''}` : e.code === 'locked' ? '여러 번 틀렸습니다 · 잠시 뒤 다시 해 주세요' : '인터넷에 연결되어 있어야 끌 수 있습니다';
     }
   };
-  $('.lk-pad', box).onclick = (e) => { const b = e.target.closest('[data-d]'); if (b) press(b.dataset.d); };
+  wirePad($('.lk-pad', box), press);
   const wrap = box.closest('.sheet-wrap');
   new MutationObserver((_, o) => { if (!wrap.isConnected) { o.disconnect(); done(ok); } }).observe(document.body, { childList: true });
 }

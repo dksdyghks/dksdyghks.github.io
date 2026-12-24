@@ -53,9 +53,9 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 .dots { display: flex; justify-content: center; gap: 12px; margin: 0 0 20px; }
 .dots i { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--ink-2); }
 .dots i.on { border-color: var(--ink); }
-.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.gate { touch-action: manipulation; }   /* (two quick touches are two digits, not a zoom) */
+.pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; touch-action: pan-y; }
 .pad button { height: 54px; border-radius: 14px; background: var(--chip); font-size: calc(20px * var(--fs, 1)); font-weight: 600; }
-.pad button:active { filter: brightness(.94); }
 .gate-card.shake { animation: shake .34s; }
 @keyframes shake { 20% { transform: translateX(-8px); } 40% { transform: translateX(7px); } 60% { transform: translateX(-5px); } 80% { transform: translateX(3px); } }
 
@@ -2674,9 +2674,9 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .pad { gap: 8px; }
   .pad button, .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { height: 54px; border-radius: var(--n-r3); background: var(--n-sf0); box-shadow: 0 0 0 1px rgba(29,27,24,.07), 0 1px 1px rgba(29,27,24,.05), 0 4px 10px -6px rgba(29,27,24,.22); font: 500 calc(20px * var(--fs, 1)) var(--f); font-variant-numeric: tabular-nums; color: var(--n-ink); }
   .pad button:not([data-d]) { background: none; box-shadow: none; color: var(--n-ink2); font-size: calc(14px * var(--fs, 1)); }
-  .pad button:active, .gate-card .pad button[data-d]:active, .sheet .lk-pad button[data-d]:active { filter: none; background: var(--n-hov); box-shadow: inset 0 0 0 1px var(--n-line); transform: translateY(1px); }
   @media (hover: hover) { .pad button[data-d]:hover { background: var(--n-sf0); box-shadow: var(--n-e2); } }
   @media (prefers-color-scheme: dark) { .pad button, .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { background: var(--n-hov); box-shadow: var(--n-e1); } }
+  :is(.gate-card, .sheet) .pad button[data-d].down { background: color-mix(in srgb, var(--n-ink) 20%, var(--n-sf0)); box-shadow: none; transform: scale(.95); transition: none; }
   .boot-shell { grid-template-columns: 236px minmax(0, 1fr); }
   .boot-bar { box-shadow: inset 0 -1px 0 var(--n-line); padding-left: 20px; padding-right: 20px; }
   .boot-bar b { font-size: calc(15px * var(--fs, 1)); font-weight: 600; }
