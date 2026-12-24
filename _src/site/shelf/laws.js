@@ -1364,7 +1364,7 @@ function precIndex(no) {
   return yearIdx[y];
 }
 const section = (body, name) => { const m = new RegExp(`^##\\s*${name}\\s*\\n([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, 'm').exec(body); return m ? m[1].trim() : ''; };
-const DECISION = /^(?:\d{2,4})(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/;   // 결정 by the kind of case, when the text does not say
+export const DECISION = /^(?:\d{2,4})(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/;   // 결정 by the kind of case, when the text does not say
 async function mirrorCourt(no, court, date) {
   const idx = await precIndex(no);
   if (!idx) throw fail('unavailable');

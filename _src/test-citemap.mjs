@@ -60,6 +60,17 @@ for (const dir of dirs) {
     assert.equal((M.sectionHtml(g).match(/<li>/g) || []).length, 31);
     assert.match(M.sectionHtml(g), /이 밖에 21건은 아래 목록에/);
   });
+  test(dir + ' hundreds that cite it: half the places at most, newest first, those it cites kept, every number of all of them', () => {
+    const j = { no: '2006두9', court: true, courtName: '대법원', date: '2006. 1. 2.', cites: Array.from({ length: 8 }, (_, i) => `대법원 200${i % 6}. 3. ${i + 1}. 선고 200${i % 6}두${100 + i} 판결`).join(', ') };
+    const later = Array.from({ length: 300 }, (_, i) => ({ no: `2010두${i + 1}`, court: '대법원', date: `20${10 + (i % 10)}. 5. ${i % 28 + 1}.` }));
+    const g = M.build(j, read, later, { max: 12 }), of = (dir) => g.nodes.filter((n) => n.dir === dir), text = M.sectionHtml(g).replace(/<[^>]+>/g, ' ');
+    assert.deepEqual([of('in').length, of('out').length], [6, 6]);
+    assert.ok(of('in').every((n) => n.day.startsWith('2019')));
+    assert.match(text, /인용한 결정·판결 8건 · 이 판결을 인용한 판결 300건/); assert.match(text, /새것부터 6건만/); assert.match(text, /이 밖에 2건은 아래 목록에/);
+    assert.equal(M.build({ ...j, cites: '' }, read, later, { max: 12 }).nodes.length, 12);
+    const undated = Array.from({ length: 30 }, (_, i) => ({ no: `${2007 + i % 16}누${i + 1}`, court: '서울고등법원', date: '' }));
+    assert.deepEqual(M.build({ ...j, cites: '' }, read, undated, { max: 2 }).nodes.map((n) => n.no), ['2022누16', '2021누15'], 'without a day: by the year in the number');
+  });
   test(dir + ' placing: by day, in its court\'s band, no two boxes over each other, all inside the picture', () => {
     const g = M.build(d, read, [{ no: '2021헌바97', court: '헌법재판소', date: '2023. 6. 29.' }]);
     for (const width of [720, 560]) {

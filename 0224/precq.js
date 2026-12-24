@@ -36,7 +36,7 @@ function version() {
     if (!v || !v.n) v = await store.get('kv', 'pq:v').catch(() => null);
     if (!v || !v.n) { verP = null; return null; }
     v.stopSet = new Set(v.stop || []);
-    v.late = await late(v);
+    [v.late, v.now] = await Promise.all([late(v), changed(v)]);
     forget(v.v);
     return v;
   })());
@@ -46,6 +46,32 @@ async function late(v) {
   try { const r = await fetch(new URL('late.json', BASE), { cache: 'no-cache' }), d = r.ok && await r.json(); if (d && d.base === v.v) { store.put('kv', key, d).catch(() => {}); return d; } }
   catch (e) { /* offline: the one kept */ }
   return store.get('kv', key).catch(() => null);
+}
+// What later judgments say of an earlier one (_tools/prec_later.py; like late.json, added to every night). changed.json, read
+// with the index: those a later 전원합의체 changed or gave up, by number
+async function changed(v) {
+  const key = 'pq:' + v.v + ':changed';
+  try { const r = await fetch(new URL('changed.json', BASE), { cache: 'no-cache' }), d = r.ok && await r.json(); if (d) { store.put('kv', key, d).catch(() => {}); return d; } }
+  catch (e) { /* offline: the one kept */ }
+  return (await store.get('kv', key).catch(() => null)) || {};
+}
+const roTo = (no) => no + (/[036]$/.test(no) ? '으로' : '로');   // (영 · 삼 · 육)
+const sayNow = (rows) => (rows || []).map(([no, , how, partly]) => `${roTo(no)} ${partly ? '일부 ' : ''}${how}`).join(', ');
+const changesOf = (v, court, no) => (court === '대법원' && v && v.now && v.now[no]) || [];
+export const nowOf = async (court, no) => sayNow(changesOf(await version(), court, no));   // '2016도10912로 일부 변경', '' for none
+// l/<k>.json: { now: [{ no, date, say, partly }] what changed it, by: [{ no, court, date, enbanc, now }] the judgments that cite it, those
+// of the whole court first, then the newest; up: [{ no, date, end }] its appeal, rep: its page in the reporter }
+const LATER_SHARDS = 512;
+export async function laterOf(court, no) {
+  const key = `${court}|${no}`, url = new URL(`l/${shardOf(key, LATER_SHARDS)}.json`, BASE);
+  const [v, r] = await Promise.all([version(), fetch(url, { cache: 'no-cache' }).catch(() => fetch(url, { cache: 'force-cache' })).catch(() => null)]);
+  const x = (r && r.ok && (await r.json())[key]) || {};
+  const by = (x.by || []).map((s) => { const [n, d, c = '', eb] = s.split('|'), at = c || '대법원'; return { no: n, court: at, date: dayOf(d || ''), enbanc: eb === '1', now: sayNow(changesOf(v, at, n)) }; });
+  return {
+    now: changesOf(v, court, no).map((row) => ({ no: row[0], date: dayOf(row[1]), say: sayNow([row]), partly: !!row[3] })),
+    by: [...by.filter((b) => b.enbanc), ...by.filter((b) => !b.enbanc)],
+    up: (x.up || []).map(([n, d, end]) => ({ no: n, date: dayOf(d), end })), rep: typeof x.rep === 'string' ? x.rep : '',
+  };
 }
 // the index with what came after it: docs, each before the line `at` of the index — so its number here is that and how many of
 // them stand before it, and a line's own goes up by as many (withDocs, rowOf). One object while neither has changed
@@ -388,6 +414,7 @@ async function rowOf(v, id) {
   return {
     no, court: v.courts[Number(c)] || '', date: dayOf(d), name: name || '', cat: v.cats[Number(k)] || '',
     nos: written || no, enbanc: eb === '1', cited: Number(cited) || 0,
+    now: sayNow(changesOf(v, v.courts[Number(c)], no)),   // (what changed it since)
   };
 }
 // a page of the judgments found: { total, exact, rows: [{ no, court, date, name, cat, at, nos, enbanc, cited, near }], common,

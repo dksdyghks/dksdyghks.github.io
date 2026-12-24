@@ -37,6 +37,7 @@ jobs:
           if python3 -c "import json,datetime,sys; v=json.load(open('1502/precq/v.json')); sys.exit(0 if (datetime.date.today()-datetime.date.fromisoformat(v['built'])).days >= 27 else 1)" 2>/dev/null || [ ! -f 1502/precq/v.json ]; then
             git clone -q --depth 1 https://github.com/legalize-kr/precedent-kr /tmp/prec-full
             python3 _src/site/shelf/_tools/prec_search.py /tmp/prec-full /tmp/precq-new "$(git -C /tmp/prec-full rev-parse HEAD)"
+            python3 _src/site/shelf/_tools/prec_later.py /tmp/prec-full /tmp/precq-new
             rm -rf 1502/precq && mv /tmp/precq-new 1502/precq
           else
             echo "made less than four weeks ago"

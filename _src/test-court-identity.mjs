@@ -25,7 +25,7 @@ for(const path of ['site/shelf','../1502','../0608']){
   const cases=await import(new URL(path+'/cases.js',import.meta.url));
   // courtCard as shipped (app-bills.js); what it draws for a miss (courtMissHtml, courtDayLine, COURT_NONE) is caught here
   const courtCardWith=async(courtCase,miss)=>(await loadShelf(new URL(path,import.meta.url),'app-bills.js',
-    {laws:{...laws,courtCase},esc:s=>s,courtMissHtml:miss,courtDayLine:()=>{},COURT_NONE:'none',lawErr:e=>{throw e}},{swapDeclared:true})).courtCard;
+    {laws:{...laws,courtCase},precq:{nowOf:async()=>''},esc:s=>s,courtMissHtml:miss,courtDayLine:()=>{},COURT_NONE:'none',lawErr:e=>{throw e}},{swapDeclared:true})).courtCard;
   const {citedCase}=await loadShelf(new URL(path,import.meta.url),'app-law-screens.js',{laws,cases});
   test(path+' search cards never substitute a lower court for an explicit Supreme Court query',async()=>{
     // Two courts share this number (부산고등법원, 수원고등법원): a bare number names neither, so no card may pick one.

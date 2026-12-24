@@ -1,6 +1,6 @@
 // 책장 (app.js's part): 국회 계류 법안
 import * as api from './api.js';
-import { cases, laws, bills, moleg, rules, pfind, ccnews, $, esc, el, unreached, offline, S, I, fileById } from './app.js';
+import { cases, laws, bills, moleg, rules, pfind, precq, ccnews, $, esc, el, unreached, offline, S, I, fileById } from './app.js';
 import { setText, patchList, render, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { snipsHtml, pageHits } from './app-search.js';
@@ -136,6 +136,7 @@ async function courtCard(box, q, live, mineP = null, asked = '') {
     const head = d && (d.points || d.summary || d.reason || '').split('\n').find((l) => l.trim()) || '';
     box.innerHTML = d ? `<h2 class="sec-h">법원 판결</h2><button type="button" class="case-card" data-court-open="${esc(ref)}"><b>${esc(d.name || d.no)}</b><span>${esc(laws.courtCite(d))}</span>${head ? `<em>${esc(head.length > 160 ? head.slice(0, 158) + '…' : head)}</em>` : ''}</button>`
       + (d.others && d.others.length ? `<p class="law-note court-also">같은 번호의 다른 법원 판결 ${d.others.map((c) => `<button type="button" class="law-eg" data-cq="${esc(c + ' ' + d.no)}">${esc(c)}</button>`).join(' · ')}</p>` : '') : plain(q.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE);
+    if (d) precq.nowOf(String(d.courtName || '').replace(/\s+/g, ''), d.no).then((now) => { if (now && live()) $('.case-card > span', box).insertAdjacentHTML('beforeend', ` · <span class="pq-now">${esc(now)}</span>`); }, () => {});
     if (!d) { courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }
   } catch (e) {
     if (live()) { box.innerHTML = plain(lawErr(e)); courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }

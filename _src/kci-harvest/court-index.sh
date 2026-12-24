@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The judgments the public mirror of 법제처's texts has taken in since yesterday: 1502/prec (by number) from the list of its
-# files, 1502/precq/late.json (by words and articles) from the new ones alone, some hundred. The index itself (1502/precq)
-# is made again once a month: shelf-indexes.yml. Nothing here is touched unless both came out whole.
+# files, 1502/precq/late.json (by words and articles) from the new ones alone, some hundred, and what those say of earlier
+# ones (1502/precq/changed.json, l/). The index itself (1502/precq) is made again once a month: shelf-indexes.yml. Nothing
+# here is touched unless both came out whole.
 set -euo pipefail
 mirror=${PREC_MIRROR:-https://github.com/legalize-kr/precedent-kr} tools=_src/site/shelf/_tools
 work=$(mktemp -d)
@@ -29,5 +30,6 @@ print('judgments', before, '->', after)
 if after < before * 0.9:
     sys.exit('much smaller than before: left as it was')
 PY
+if [[ -s $work/new ]]; then python3 "$tools/prec_later.py" "$work/src" 1502/precq "$work/new"; fi
 python3 "$tools/prec_late.py" "$work/src" 1502/precq "$head"
 rm -rf 1502/prec && mv "$work/prec" 1502/prec

@@ -107,7 +107,7 @@ function loadRest() {
 // addresses the import map gives): typing the PIN then waits for little more than the server's answer. Only once per page,
 // never with Data Saver on; loadRest itself is unchanged and takes them from the browser's module map.
 // (what only a later tap brings in is left out: the service worker saves it for offline use all the same)
-const LATER = /^\.\/(?:adjud|annot|citemap|docmodel|docxkit|draftmodel|evidence-backup|app-hwp|hwpfile|hwpxkit|labnext|lawtime|nars|ocr|refexport|refs|sidedraft)\.js$/;
+const LATER = /^\.\/(?:adjud|annot|citemap|docmodel|docxkit|draftmodel|evidence-backup|app-hwp|hwpfile|hwpxkit|labnext|later|lawtime|nars|ocr|refexport|refs|sidedraft)\.js$/;
 let warmed = false;
 function warmRest() {
   if (warmed || restP || !import.meta.resolve) return;
