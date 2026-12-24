@@ -511,6 +511,7 @@ export async function open(ctx) {
       return full ? dropped(what + '을 지웠습니다', b, next[at - 1]?.id ?? null) : null;
     }
   });
+  $('.sd-title').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('.sd-b textarea')?.focus(); } });
   $('.sd-title').addEventListener('input', (e) => {
     const v = e.target.value;
     typed(e, { id: '', at: e.target.selectionEnd ?? v.length }, d.title, v);

@@ -2,6 +2,7 @@
 import { shared, bulk, $, esc, noNet, unreached, offline, S, I, APP_NAME, VIEWS, isSrc, srcLast, srcSwitch, liveFiles, folderById, childFolders } from './app.js';
 import { imeWhole, IME_PAUSE } from './naming.js';
 import { inSubtree } from './app-prefs.js';
+import { lastPointer } from './app-move.js';
 import { folderDrag, eatClick } from './app-folders.js';
 import { shelfMenu, paperDrag } from './app-desk.js';
 import { paint, setText, setAttr, narrow, render } from './app-draw.js';
@@ -14,7 +15,7 @@ import { saveFile } from './app-share.js';
 import { settings } from './app-settings.js';
 import { stepsHtml, onStep } from './app-steps.js';
 import { onSwitch } from './app-bills.js';
-import { scrollBackTo, secScroll, secKey, nav, noteScroll, backCloses, toast, confirmBox, size } from './app-ui.js';
+import { scrollBackTo, secScroll, secKey, nav, noteScroll, backCloses, toast, confirmBox, menuAt, size } from './app-ui.js';
 function renderShell() {
   for (const x of [...document.body.children]) if (!x.matches('.lock-wrap')) x.remove();   // (the lock stays over what is drawn while the PIN is typed)
   document.body.insertAdjacentHTML('afterbegin', `
@@ -23,14 +24,14 @@ function renderShell() {
       <div class="brand"><span class="brand-mark"></span><b>${esc(APP_NAME)}</b><button type="button" class="ib rail-fold" aria-label="메뉴 접기" title="메뉴 접기">${FOLD_ICO}</button></div>
       <button class="btn primary up-btn" title="파일 올리기">${I.up}<span>파일 올리기</span></button>
       <nav class="views" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `
-        <button data-view="${k}">${I[ico]}<span>${t}</span>${k === 'home' ? '<em class="nv-c" aria-hidden="true"></em>' : ''}</button>`).join('')}
-        <button type="button" data-evidence>${EVID_ICO}<span>근거함</span></button>
+        <button data-view="${k}" title="${t}">${I[ico]}<span>${t}</span>${k === 'home' ? '<em class="nv-c" aria-hidden="true"></em>' : ''}</button>`).join('')}
+        <button type="button" data-evidence title="근거함">${EVID_ICO}<span>근거함</span></button>
       </nav>
       <div class="tree-h">폴더</div>
       <div class="tree"></div>
       <div class="rail-foot">
         <p class="usage" hidden></p>
-        <div class="foot-row"><button class="settings-btn">${I.gear}<span>설정</span></button><button class="trash-btn" aria-label="휴지통">${I.trash}<span>휴지통</span></button></div>
+        <div class="foot-row"><button class="settings-btn" title="설정">${I.gear}<span>설정</span></button><button class="trash-btn" aria-label="휴지통" title="휴지통">${I.trash}<span>휴지통</span></button></div>
       </div>
     </aside>
     <div class="scrim"></div>
@@ -62,6 +63,7 @@ function renderShell() {
   // (근거함 is a window over whatever is shown, not a screen)
   $('.views').onclick = $('.tabbar').onclick = (e) => { if (e.target.closest('[data-evidence]')) { closeRail(); showEvidence(); return; } const b = e.target.closest('[data-view]'); if (!b) return; if (b.dataset.view === 'find' && isSrc(S.view.kind) && !S.q) { closeRail(); $('.content').scrollTop = 0; } else goView(b.dataset.view === 'find' ? srcLast : b.dataset.view); };   // (자료 검색 again: up to its box and its switch)
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (!b) return; noteScroll(); S.view = { kind: 'home', folder: b.dataset.folder }; S.q = ''; $('.find input').value = ''; S.select = null; render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); };
+  $('.tree').addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-folder]'); if (!b || !/mouse|key/.test(lastPointer)) return; e.preventDefault(); folderMenu(b.dataset.folder, menuAt(e, lastPointer === 'key')); });
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
   $('.src-sw').onclick = onSwitch;
   $('.pagers').onclick = onStep;
@@ -89,7 +91,7 @@ function renderShell() {
   fin.addEventListener('compositionend', () => { finIme = false; finAsk(); });
   fin.addEventListener('blur', () => { if (finIme) { finIme = false; finAsk(); } });
   fin.addEventListener('input', (e) => { if (e.isComposing || finIme) { if (imeWhole(fin.value)) finAsk(IME_PAUSE); else clearTimeout(S.qT); return; } finAsk(); });
-  fin.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { clearTimeout(S.qT); fin.value = ''; if (S.q) { S.q = ''; render(); } } });
+  fin.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { if (!fin.value) fin.blur(); clearTimeout(S.qT); fin.value = ''; if (S.q) { S.q = ''; render(); } } });
   $('.content').addEventListener('click', onContentClick);
   $('.content').addEventListener('keydown', (e) => {   // a paper's (or folder's) name, reached with Tab: Enter or Space opens it
     const m = e.target.closest && (e.target.closest('.row .sub-chk[role="button"]') || e.target.closest('.row .meta[role="button"]'));   // (and 확인 필요 its sheet)
@@ -105,7 +107,7 @@ function renderShell() {
   let lp = null, rest = null, rested = false;   // a finger resting on a row picks it: after 550 ms, or once the browser asks for a menu (Android), which is not opened
   $('.content').addEventListener('pointerdown', (e) => { rested = false; const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row || e.pointerType === 'mouse' || row.closest('.fgrid') && !S.select) return; rest = () => { clearTimeout(lp); lp = null; rested = true; startSelect(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); }; lp = setTimeout(rest, 550); });
   for (const t of ['pointerup', 'pointercancel', 'pointermove']) $('.content').addEventListener(t, (e) => { if (rested && t === 'pointerup') eatClick(); if (lp && (t !== 'pointermove' || Math.abs(e.movementY) > 3)) { clearTimeout(lp); lp = null; } });
-  $('.content').addEventListener('contextmenu', (e) => { const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row) { shelfMenu(e); return; } e.preventDefault(); if (lp) rest(); if (rested) return; row.dataset.file ? fileMenu(row.dataset.file, e.clientX, e.clientY) : folderMenu(row.dataset.fid, e.clientX, e.clientY); });
+  $('.content').addEventListener('contextmenu', (e) => { const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row) { shelfMenu(e); return; } e.preventDefault(); if (lp) rest(); if (rested) return; const at = menuAt(e, lastPointer === 'key'); row.dataset.file ? fileMenu(row.dataset.file, at) : folderMenu(row.dataset.fid, at); });
 }
 const railWide = matchMedia('(min-width: 1280px)'), railMid = matchMedia('(min-width: 700px) and (max-width: 1279px)');
 let railFree = null;   // (the left menu out over the page: the phone's back puts it away)

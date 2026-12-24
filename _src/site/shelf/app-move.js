@@ -3,7 +3,7 @@
 import { shared, $, esc, el, S, I, fileById, folderById, childFolders } from './app.js';
 import { render } from './app-draw.js';
 import { doOps } from './app-list.js';
-import { MI, marksRow, closeMenus, onMenuPop, noteScroll, toast, promptBox, rid } from './app-ui.js';
+import { MI, marksRow, placeMenu, pressOn, closeMenus, onMenuPop, noteScroll, toast, promptBox, rid } from './app-ui.js';
 
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const CHEV = '<svg viewBox="0 0 24 24"><path d="M9.5 5.5l6.5 6.5-6.5 6.5"/></svg>';
@@ -20,11 +20,6 @@ const ask = (rect, o) => (lastPointer === 'touch' || lastPointer === 'pen' || in
 const rowHtml = (k, t, c, more, on) => `<button type="button" role="menuitem" tabindex="-1" class="mi-b ${c || ''}" data-k="${k}"${more ? ' data-sub="folders" aria-haspopup="menu" aria-expanded="false"' : ''}>${MI[k] ? `<i class="mi">${MI[k]}</i>` : ''}<span>${esc(t)}</span>${more ? `<i class="mi-go">${CHEV}</i>` : on ? `<i class="mi-on" role="img" aria-label="켜짐">${I.check}</i>` : ''}</button>`;
 const itemsHtml = (items) => items.map(([k, t, c, on]) => (k === '-' ? '<hr>' : k === 'marks' ? marksRow(t) : rowHtml(k, t, c, k === 'move', on))).join('');
 const headHtml = (h) => (h ? `<div class="menu-h"><b>${esc(h.title)}</b>${h.sub ? `<span>${esc(h.sub)}</span>` : ''}</div>` : '');
-function place(m, rect) {
-  const W = innerWidth, H = innerHeight, mw = m.offsetWidth, mh = m.offsetHeight, left = Math.max(8, Math.min(W - mw - 8, rect.right - mw)), below = rect.bottom + mh + 8 < H;
-  m.style.left = left + 'px'; m.style.top = (below ? rect.bottom + 6 : Math.max(8, rect.top - mh - 6)) + 'px';
-  m.style.transformOrigin = `${Math.round(Math.min(mw, Math.max(0, rect.right - left)))}px ${below ? 0 : mh}px`;
-}
 
 /* ---------- beside the menu (a mouse, the keyboard) ---------- */
 const AIM = { open: 70, pause: 130, step: 3, far: 10, back: 420, steep: 4.6, pad: 10, doubt: 90 };
@@ -137,11 +132,11 @@ function askSide(rect, o) {
     m0.setAttribute('role', 'menu'); m0.tabIndex = -1; m0.setAttribute('aria-label', o.only ? '옮길 곳' : o.head.title);
     w.append(m0); P[0] = { m: m0, side: 1 };
     if (o.only) { const sc = $('.sc-in', m0); sc.style.maxHeight = Math.max(100, Math.min(8.74 * 40, innerHeight - rect.bottom - 24 - (m0.offsetHeight - sc.offsetHeight))) + 'px'; m0.style.setProperty('--fx', '0px'); const f = shade(m0); sc.addEventListener('scroll', () => { f(); if (P[1]) closeFrom(1); }, { passive: true }); }
-    place(m0, rect); requestAnimationFrame(() => w.classList.add('in'));
+    placeMenu(m0, rect); requestAnimationFrame(() => w.classList.add('in'));
     m0.focus({ preventScroll: true });
     document.addEventListener('keydown', key, true); document.addEventListener('pointermove', move, true); addEventListener('resize', gone);
     w.addEventListener('click', (e) => { const b = e.target.closest('.mi-b, .menu-marks button'); if (b) choose(b); else if (!e.target.closest('.menu')) done(null); });
-    w.addEventListener('contextmenu', (e) => { e.preventDefault(); if (!e.target.closest('.menu')) done(null); });
+    pressOn(w, done);
   });
 }
 

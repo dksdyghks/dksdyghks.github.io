@@ -16,6 +16,7 @@ import { fileKinds, upload, pickPdf, seek } from './app-upload.js';
 import { openFile } from './app-reading.js';
 import { infoOf, hasAuthor } from './app-paper-info.js';
 import { uiGet, uiSet, uiWhen } from './app-prefs.js';
+import { beside, canBeside } from './app-beside.js';
 import { isDoc, nav, noteScroll, toast, reopenSheet, sheet, closeSheet, stem, rid } from './app-ui.js';
 // one KCI paper: who wrote it and from where, the abstract (its whole text fetched from KCI on open), the citation ready to
 // copy, and the ways to the full text — KCI's page (its PDF where 원문 공개), the journal's own list, 국회도서관
@@ -739,6 +740,7 @@ function checkedPdf(x, data=publicLinks) {
 // Open synchronously in the original tap. Keep the normal paper sheet in
 // this tab, including the citation, and as a fallback if a popup is blocked.
 function openCheckedPdf(x,button) {
+  if (canBeside()) return;   // (read beside the list: its original is the first button there)
   if (navigator.onLine===false || button?.closest('.kci-item')?.querySelector('[data-open]')) return;
   const link=checkedPdf(x);
   if (link) {
@@ -1040,7 +1042,7 @@ function paperActions(box,x,mine) {
   const placed=()=>{const a=paperAccess(x);return readable(a) || !!a.route?.free;};
   const showSource=()=>{
     const access=paperAccess(x),{none,word,route,target}=access,open=word==='open';
-    const entry=kciRoute(id,word),primary=open && target.type==='kci' && !returned;
+    const entry=kciRoute(id,word),primary=open && target.type==='kci' && !returned && !mine;
     // A publisher route may arrive after the KCI URL; update the button's
     // emphasis even when its destination stays the same.
     const key=entry && entry.url+'|'+primary;
@@ -1050,7 +1052,7 @@ function paperActions(box,x,mine) {
     }
     if ((open && !ready) || (placed() && /^(자동으로|공개 PDF (조회 실패|확인 중))/.test(status.textContent||''))) status.textContent='';
     // Repeated detail callbacks must not replace an unchanged (possibly focused) link.
-    const markup=societyButton(access,x,returned);
+    const markup=societyButton(access,x,returned || !!mine);
     if (source.dataset.route!==markup) { source.dataset.route=markup;source.innerHTML=markup; }
     const hint=$('.cs-source-note',box);
     const first=/^[1-9]\d{0,3}$/.test(x.fp)?` 이 논문은 인쇄면 ${x.fp}쪽부터입니다.`:'';
@@ -1121,8 +1123,8 @@ function paperActions(box,x,mine) {
     showSource();
   };
   if (mine) {
-    const b=el('button','btn small','책장에서 열기');b.type='button';
-    b.onclick=()=>{closeSheet();openFile(mine.id);};at.replaceChildren(b);
+    const b=el('button','btn primary small cs-own','책장에서 열기');b.type='button';
+    b.onclick=()=>{closeSheet();openFile(mine.id);};at.replaceChildren(b);$('.cs-orig',box)?.prepend(b);
     return updateKci;
   }
   function probe() {
@@ -1384,7 +1386,9 @@ function kciSheet(x, back) {
     ${x.ab ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${paperCaseText(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
     <div class="cs-sec cs-src"><h4>다른 원문 경로</h4><div class="cs-links">${sources.map(sourceLink).join('')}</div><p class="cs-search">다른 곳에서 ${searches.map(([t, u]) => `<span${t === '국회도서관' ? ' class="cs-search-nanet"' : ''}><a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a></span>`).join('')}</p></div>
     ${kwHtml(x.kw)}
-  </div><div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>${fk ? favBtn(favOf(fx) || fk, !!favOf(fx), ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`);
+  </div><div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>${fk ? favBtn(favOf(fx) || fk, !!favOf(fx), ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`, true);
+  // (beside its list the original stands in the foot, which does not scroll away; of a paper on the shelf, 책장에서 열기 alone)
+  if (beside()) { const o = el('div', 'cs-open cs-orig'); if (!mine) o.append($('.cs-kci', box), $('.cs-society', box)); $('.row-btns', box).prepend(o); }
   box.classList.add('case-sheet', 'paper-sheet');
   wirePaperCases(box,()=>kciSheet(x,back));
   $('.cs-copy', box).onclick = () => copyText(kciCite(x), lack);
@@ -1402,7 +1406,7 @@ function kciSheet(x, back) {
   };
   box.addEventListener('click', (e) => {
     if (back && e.target.closest('.cs-back')) { back(); return; }
-    if (e.target.closest('.cs-access a[href], .cs-src a[href]')) goneTo(x);
+    if (e.target.closest('.cs-access a[href], .cs-orig a[href], .cs-src a[href]')) goneTo(x);
     const au = e.target.closest('.pp-au[data-pq]'); if (au) { closeSheet(); paperGo(au.dataset.pq, pfind.pressedOn({ t: x.t, journal: j, kw: x.kw })); return; }
     const k = e.target.closest('[data-kw]'); if (k) { closeSheet(); paperGo(k.dataset.kw); return; }
     const jn = e.target.closest('.cs-jn'); if (jn) { closeSheet(); openJournal(jn.dataset.jn, jn.dataset.jp, jn.dataset.jy); }
@@ -1495,7 +1499,7 @@ function paperRow(x, shelf) {
 function paperSheet(row, back, fx = favXn(row)) {
   // (즐겨찾기 by the title: the body is drawn again as the details come, the head is not)
   const fk = favOf(fx) || favKey(fx);
-  const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2></h2>${fk ? favBtn(fk, !!favOf(fx), ' cs-fav') : ''}</div><div class="cs-body"></div>`);
+  const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2></h2>${fk ? favBtn(fk, !!favOf(fx), ' cs-fav') : ''}</div><div class="cs-body"></div>`, true);
   box.classList.add('case-sheet', 'paper-sheet');
   const h = $('h2', box), body = $('.cs-body', box);
   let shown = row, so = null;
@@ -1551,7 +1555,7 @@ function paperSheet(row, back, fx = favXn(row)) {
 // a researcher: where they are, how much they wrote each year, what they wrote (newest first), the researchers working on the
 // same things, their journals and their subjects — each a tap from the next
 function researcherSheet(name, id, back, ctx = {}) {
-  const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${esc(name)}</h2></div><div class="cs-body"><p class="cs-wait">연구자 정보를 불러오는 중…</p></div>`);
+  const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${esc(name)}</h2></div><div class="cs-body"><p class="cs-wait">연구자 정보를 불러오는 중…</p></div>`, true);
   box.classList.add('case-sheet', 'person-sheet');
   const body = $('.cs-body', box);
   const again = () => researcherSheet(name, id, back, ctx);

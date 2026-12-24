@@ -188,6 +188,16 @@ test('closing a loading PDF or losing the connection leaves one usable reader',a
   assert.ok(!b.main.root.classList.contains('rd-paired'));assert.ok(!b.main.dead);
 });
 
+test('Esc in a pair takes back the last thing first: the words chosen, then what stands beside',async()=>{
+  const {main,open,document}=await setup();
+  await open('other');document.querySelector=()=>null;
+  const esc=()=>main.key({key:'Escape',preventDefault(){},target:{closest:()=>null}});
+  main.root.isConnected=true;main.root.contains=()=>false;main.peer.root.contains=()=>false;
+  main.sel={text:'골라 둔 말'};main.popKind='sel';main.clearSel=()=>{main.sel=null};main.hidePop=()=>{main.popKind=''};
+  esc();assert.equal(main.sel,null);assert.equal(main.popKind,'');assert.ok(main.endCompare);
+  esc();assert.equal(main.endCompare,null);
+});
+
 test('a burst of trackpad zoom events lays out the document once per animation frame',async()=>{
   const {main,open}=await setup();
   await open('other');const ref=main.peer;

@@ -21,7 +21,7 @@ import { ocrData } from './app-ocr.js';
 import { infoOf, citeLine, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
 import { stepOver } from './app-steps.js';
-import { isDoc, nav, navNow, navHash, paintBack, backCloses, toast, sheet, closeSheet, confirmBox, stem, shownName } from './app-ui.js';
+import { isDoc, nav, navNow, navHash, paintBack, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 async function getBytes(f, onProgress) {
   const b = await store.get('files', f.id);
@@ -426,6 +426,7 @@ async function openFile(id, at = {}) {
   const tab = isDoc(f) ? {} : addTab(id);
   if (at.tab && tab.page != null) at = { ...at, page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom, resume: true };
   // (from a sheet that can be opened again from the history — a decision, a judgment: after it; another sheet: in its place)
+  leaveBeside();
   const hs = history.state, own = at.replace || (hs && hs.sheet && !hs.rec), depth = (hs?.depth || 0) + (own ? 0 : 1);
   stepOver(own);
   if (own) history.replaceState({ r: id, depth }, '', '#r=' + id); else history.pushState({ r: id, depth }, '', '#r=' + id);

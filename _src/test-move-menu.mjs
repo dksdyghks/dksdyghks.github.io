@@ -35,4 +35,29 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
     const n = sent.length; await moveTo(['f2'], [], null);
     assert.equal(sent.length, n);
   });
+  test(room + ' a menu asked at a point opens there, as in Windows; from a button under it; by the keys at what they are on', async () => {
+    const { placeMenu, menuAt } = await loadShelf(new URL(room, import.meta.url), 'app-ui.js', { innerWidth: 1536, innerHeight: 730 });
+    const at = (r, w = 240, h = 430) => { const m = { offsetWidth: w, offsetHeight: h, style: {} }; placeMenu(m, r); return [parseInt(m.style.left), parseInt(m.style.top), m.style.transformOrigin]; };
+    const click = (x, y) => menuAt({ clientX: x, clientY: y }, false);
+    assert.deepEqual(at(click(700, 200)), [700, 200, '0px 0px']);
+    assert.deepEqual(at(click(1530, 200)), [1288, 200, '240px 0px']);   // no room to the right: to the left, only as far as it must
+    assert.deepEqual(at(click(700, 640)), [700, 210, '0px 430px']);     // none below: over the point
+    assert.deepEqual(at(click(700, 400)), [700, 292, '0px 108px']);     // neither: moved up only as far as it must
+    assert.deepEqual(at(click(700, 292)), [700, 292, '0px 0px']);
+    assert.deepEqual(at({ left: 1400, right: 1440, top: 100, bottom: 140 }), [1200, 146, '240px 0px']);
+    assert.deepEqual(at({ left: 1400, right: 1440, top: 600, bottom: 640 }), [1200, 164, '240px 430px']);
+    const row = { getBoundingClientRect: () => ({ left: 260, right: 1200, top: 180, bottom: 250 }) };
+    assert.deepEqual(at(menuAt({ target: row, clientX: 0, clientY: 0 }, true)), [260, 250, '0px 0px']);
+  });
+  test(room + ' a right press beside an open menu goes on to what is under it; a finger only closes the menu', async () => {
+    for (const [lastPointer, inside, want] of [['mouse', false, ['shut', 'gone', 'asked 700 200']], ['touch', false, ['shut']], ['mouse', true, []]]) {
+      const log = [], heard = {}, w = { addEventListener: (k, f) => { heard[k] = f; }, remove: () => log.push('gone') };
+      const { pressOn } = await loadShelf(new URL(room, import.meta.url), 'app-ui.js', { lastPointer,
+        MouseEvent: class { constructor(type, o) { Object.assign(this, o, { type }); } },
+        document: { elementFromPoint: () => ({ dispatchEvent: (e) => log.push(`${e.type === 'contextmenu' && e.bubbles ? 'asked' : 'no'} ${e.clientX} ${e.clientY}`) }) } });
+      pressOn(w, () => log.push('shut')); let own = false;
+      heard.contextmenu({ clientX: 700, clientY: 200, preventDefault: () => { own = true; }, target: { closest: () => (inside ? {} : null) } });
+      assert.deepEqual(log, want); assert.equal(own, true);   // (never the browser's own menu over it)
+    }
+  });
 }

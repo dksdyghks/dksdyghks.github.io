@@ -11,7 +11,7 @@ const node = (cls = '') => {
 for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const at = new URL(dir + '/', import.meta.url), read = (f) => readFileSync(new URL(f, at), 'utf8');
   test(dir + ' one frame for the four kinds: the box first, then the question and its answer', async () => {
-    const {frameHtml} = await loadShelf(at, 'app-law-screens.js', {I: {back: '<', close: 'x', search: 'o'}}, {expose: ['frameHtml']});
+    const {frameHtml} = await loadShelf(at, 'app-law-screens.js', {I: {back: '<', close: 'x', search: 'o'}, finePointer: () => false}, {expose: ['frameHtml']});
     const law = frameHtml('law', '힌트', '이름', '<div class="law-sugg"></div>'), pp = frameHtml('papers', '힌트', '이름', '', 'pp');
     for (const h of [law, pp]) {
       const order = ['law-hero', 'law-find', 'law-cols', 'law-side', 'law-q', 'law-told', 'law-body'].map((c) => h.search(new RegExp(`class="${c}[ "]`)));

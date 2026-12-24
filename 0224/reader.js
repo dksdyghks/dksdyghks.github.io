@@ -195,7 +195,7 @@ export class Reader {
           <button data-walk aria-label="표시한 곳만 넘겨 보기">${ICON.walk}<span>넘겨 보기</span></button>
           <div class="rd-cj" role="group" aria-label="형광펜 색별로 건너가기" hidden></div>
           <button type="button" class="cj-pal" data-cjpal aria-label="색 점 펼치기" title="색 점 펼치기"><i class="pal"></i></button>
-          <button data-undo aria-label="되돌리기" title="되돌리기 (⌘Z)" hidden>${ICON.undo}<span>되돌리기</span></button>
+          <button data-undo aria-label="되돌리기" title="되돌리기 (${/Mac|iP/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z'})" hidden>${ICON.undo}<span>되돌리기</span></button>
           <button data-erase aria-label="표시 지우기" title="표시 지우기">${ICON.erase}<span>지우기</span></button>
           <button data-top aria-label="맨 위로" title="맨 위로">${ICON.top}<span>맨 위로</span></button>
           <button type="button" class="rd-tpg"></button>
@@ -256,6 +256,9 @@ export class Reader {
       const more = e.target.closest('.rd-tabmore'); if (more) this.o.onTabList && this.o.onTabList(more);   // (a menu under it)
       if (e.target.closest('.rd-mode [data-mode="read"]') && this.endCompare) this.endCompare();
     });
+    // (the middle button closes a tab, as in a browser)
+    this.$('.rd-title').addEventListener('mousedown', (e) => { if (e.button === 1) e.preventDefault(); });
+    this.$('.rd-title').addEventListener('auxclick', (e) => { const t = e.button === 1 && e.target.closest('[data-doc]'); if (t) this.o.onTabClose?.(t.dataset.doc); });
     // (the pair opened or closed: 읽기 | 나란히 says which, to a screen reader too)
     new MutationObserver(() => { const on = r.classList.contains('rd-paired'); if (this.tabsNarrow && on !== this.pairedShown) { this.pairedShown = on; this.renderTabs(); return; } this.pairedShown = on; for (const m of r.querySelectorAll('.rd-mode button')) { const v = String(m.dataset.mode === 'read' ? !on : on); if (m.getAttribute('aria-pressed') !== v) m.setAttribute('aria-pressed', v); } }).observe(r, { attributes: true, attributeFilter: ['class'] });
     this.$('.rd-back').onclick = () => this.o.onClose && this.o.onClose();
@@ -295,7 +298,7 @@ export class Reader {
       if (e.target.closest('[data-undo]')) { this.undo(); return; }
       const er = e.target.closest('[data-er]'); if (er) { this.$('.rd-erase').hidden = true; this.erase(er.dataset.er); return; }
       if (e.target.closest('[data-erase]')) { this.toggleErase(); return; }
-      if (e.target.closest('[data-top]')) { this.$('.rd-erase').hidden = true; this.clearSel(); this.scrollToPage(0, 0, false); }
+      if (e.target.closest('[data-top]')) { this.$('.rd-erase').hidden = true; this.clearSel(); this.leave(); this.scrollToPage(0, 0, false); }
       if (e.target.closest('.rd-tpg')) { this.$('.rd-erase').hidden = true; this.jump(); }   // (the page number, in the pill on phones)
     };
     this.$('.rd-cj').addEventListener('scroll', () => this.cjMore(), { passive: true });
@@ -310,6 +313,8 @@ export class Reader {
       else this.walkStop();
     };
     this.$('.rd-panel-in').onclick = (e) => this.panelClick(e);
+    // (as with the tools: a button pressed with the mouse gives the reading keys back to the pages)
+    this.$('.rd-panel').addEventListener('click', (e) => { const a = document.activeElement; if (e.detail && a?.matches('button') && this.$('.rd-panel').contains(a)) this.focusPages(); });
     this.$('.rd-panel-in').addEventListener('change', (e) => this.viewChange(e));
     r.classList.toggle('paper', this.paper); r.classList.toggle('contrast', this.contrast);
     this.$('.rd-scrim').onclick = () => this.setPanel(false);   // (a tap beside the panel, over the page, closes it)
@@ -2873,6 +2878,7 @@ export class Reader {
       const side=ref ? peer : this;
       if (side.noteView || !side.$('.rd-note').hidden) {side.hideNote(true);return;}
       if (peer && (peer.noteView || this.noteView)) return;
+      if (this.endCompare && (this.sel || this.popKind)) { this.clearSel(); this.hidePop(); return; }   // (the last thing first: the words chosen, then what stands beside)
       if (this.endCompare) {this.endCompare();return;}
     }
     if (ref) {

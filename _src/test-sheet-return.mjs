@@ -102,6 +102,18 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     r.tap({ at: '.cs-back' }); await wait(420);
     assert.deepEqual(r.place(), { top: 22000, open: ['reason'] });
   });
+  test(dir + ' papers read one after another beside their list are one place in the history, and what comes next takes it', async () => {
+    const past = [{ nav: { kind: 'papers', pq: '가상의 물음' }, key: 'a', depth: 3 }], S = { view: { kind: 'papers' }, pq: '가상의 물음' }; let n = 0, wrap = null;
+    const history = { get state() { return past[n]; }, pushState(s) { past.splice(++n, 9, structuredClone(s)); }, replaceState(s) { past[n] = structuredClone(s); }, back() { n--; } };
+    const el = () => { const w = { classList: { add: noop }, addEventListener: noop, contains: () => false, remove: () => { wrap = null; } }; w.box = { setAttribute: noop, focus() { assert.fail('the keys stay in the list'); } }; return w; };
+    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { S, el, $: (q, w) => (q === '.sheet' ? w.box : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, location: { hash: '', pathname: '/', search: '' }, I: {}, history, requestAnimationFrame: noop,
+      beside: () => wrap, canBeside: () => true, besideIn: (w) => { wrap = w; }, leaveBeside: undefined,
+      document: { activeElement: null, addEventListener: noop, querySelector: () => wrap, querySelectorAll: () => (wrap ? [wrap] : []), documentElement: { style: {} } } }, { replace: { paintBack: noop, closeMenus: noop, noteScroll: noop } });
+    ui.sheet('<h2>가상의 논문</h2>', true); ui.sheet('<h2>다른 논문</h2>', true); ui.sheet('<h2>또 다른 논문</h2>', true);
+    assert.deepEqual([past.length, past[1].sheet, past[1].depth, past[1].from], [2, true, 4, 'papers']);   // (from: 이전 of 검색 closes it)
+    S.view = { kind: 'cases' }; S.cq = '가상의 물음'; ui.nav();
+    assert.deepEqual([wrap, past.length, past[1].nav.kind, !!past[1].sheet], [null, 2, 'cases', false]);
+  });
   test(dir + ' a list put back as it was left is at its line at once; a screen drawn anew starts from its top', async () => {
     const c = { scrollTop: 300, scrollHeight: 9000, clientHeight: 700, isConnected: true, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [] }, steps = [];
     let left = true;

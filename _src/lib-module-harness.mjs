@@ -56,6 +56,8 @@ export function browserDefaults() {
 class Live { constructor(value) { this.value = value; this.setters = []; } set(x) { this.value = x; this.setters.forEach((f) => f(x)); } }
 export const live = (value) => new Live(value);
 let liveSeq = 0;
+// (app-beside.js as on a screen with no room for a sheet beside its list, unless the test plays or loads it)
+const NARROW = { beside: () => null, canBeside: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop };
 const texts = new Map();   // (each shipped file is read once)
 const DECL = /^(?:export\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([\w$]+)(\s*[=(])?/, LIST = /^(?:let|const|var)\s/;
 const tmpRoot = mkdtempSync(path.join(tmpdir(), 'shelf-parts-'));
@@ -83,7 +85,7 @@ export async function loadPart(dir, files, env = {}, { expose = [], replace = {}
     // (importsFor[f]: what this one file imports, ahead of env)
     const own = { ...env, ...(importsFor[f] || {}) };
     const bind = (n) => {
-      const k = f + ':' + n; bindings[k] = own[n];
+      const k = f + ':' + n; bindings[k] = n in own ? own[n] : NARROW[n];
       // (a live(…) value is imported as a live binding: the test changes it with .set(v), as the exporting module would)
       if (own[n] instanceof Live) {
         const mod = `__live${++liveSeq}.js`;

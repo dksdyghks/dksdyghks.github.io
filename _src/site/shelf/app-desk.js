@@ -9,7 +9,7 @@ import { VIEWS2, pickAll } from './app-shelf.js';
 import { renameFile } from './app-paper-info.js';
 import { moveTo, lastPointer } from './app-move.js';
 import { asIcons, setFolderView, held, inSight, eatClick } from './app-folders.js';
-import { MI, menu, closeMenus, titleText } from './app-ui.js';
+import { MI, menu, menuAt, titleText } from './app-ui.js';
 
 const OVER = '.sheet-wrap, .menu-wrap, .reader-host, dialog[open], .app.rail-open';
 const onShelf = () => S.view.kind === 'home' && !S.q;
@@ -131,11 +131,7 @@ async function shelfMenu(e) {
   e.preventDefault();
   const at = S.view.folder ?? null, own = folderOrder(at).length || folderCells(at), [v, words, art] = VIEWS2.find(([x]) => (x === 'icon') !== asIcons()), look = 'as-' + v;
   MI[look] = `<svg viewBox="0 0 24 24">${art}</svg>`;
-  const rect = { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY };
-  const said = menu(rect, [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ...(childFolders(at).length && !mfOn() ? [['-'], ...(own ? [['order', '이름순으로 정렬']] : []), [look, words]] : [])], null);
-  // (the right button again, beside it: it goes, as the menu of a row does)
-  $('.menu-wrap:not(.out)').addEventListener('contextmenu', (x) => { x.preventDefault(); if (!x.target.closest('.menu')) closeMenus(); });
-  const k = await said;
+  const k = await menu(menuAt(e), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ...(childFolders(at).length && !mfOn() ? [['-'], ...(own ? [['order', '이름순으로 정렬']] : []), [look, words]] : [])], null);
   if (k === 'order') orderFolders(at, []); else if (k === look) setFolderView(v); else if (k) toolDo(k);
 }
 

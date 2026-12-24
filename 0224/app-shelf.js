@@ -12,7 +12,7 @@ import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
 import { OCR, needsOcr, isScan } from './app-ocr.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
-import { isDoc, backCloses, toast, MI, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
+import { isDoc, backCloses, toast, MI, placeMenu, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
 function renderTabsBtn() {
   pruneTabs();
   const b = $('.tabs-btn'); if (!b) return;
@@ -87,12 +87,7 @@ function tabsPanel(anchor) {
     <ul class="tp-list">${list.map((t) => { const f = fileById(t.id); return `<li class="${t.id === S.readerId ? 'on' : ''}"><button type="button" class="tp-go" data-go="${t.id}"><span class="thumb" data-thumb="${f && f.thumb ? f.id : ''}">${coverMark(f && f.stars)}</span><span class="tp-m"><b>${f ? nameHtml(f) : ''}</b><small>${esc(where(t))}</small></span></button>${S.reader && t.id!==S.readerId ? `<button type="button" class="tp-compare" data-compare="${t.id}">비교</button>` : ''}<button type="button" class="ib tp-x" data-x="${t.id}" aria-label="닫기" title="닫기">${I.close}</button></li>`; }).join('')}</ul></div>`);
   document.body.appendChild(w);
   const m = $('.menu', w);
-  if (!sheetLike) {
-    const r = anchor.getBoundingClientRect(), mw = m.offsetWidth;
-    const left = Math.max(8, Math.min(innerWidth - mw - 8, r.right - mw));
-    m.style.left = left + 'px'; m.style.top = (r.bottom + 6) + 'px';
-    m.style.transformOrigin = `${Math.round(Math.min(mw, Math.max(0, r.right - left)))}px 0`;
-  }
+  if (!sheetLike) placeMenu(m, anchor.getBoundingClientRect());
   lazyThumbs();
   requestAnimationFrame(() => w.classList.add('in'));
   const close = w._close = () => { document.removeEventListener('keydown', onKey, true); free(); w.classList.remove('in'); w.classList.add('out'); setTimeout(() => w.remove(), 140); };

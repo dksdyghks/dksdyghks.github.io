@@ -229,7 +229,7 @@ function letGo(keep) {
   };
   if (keep && x.moved && out && !same(out, x.base.was, x.C)) { const now = record(out); orderFolders(x.parent, now.ids, now.cells, down); }
   else if (keep && x.moved && !out && ids.join() !== x.was) reorder(x.parent, ids, down);
-  else { slide(down); if (keep && !x.moved && x.touch) folderMenu(b.dataset.fid, x.x, x.y); }
+  else { slide(down); if (keep && !x.moved && x.touch) folderMenu(b.dataset.fid, { left: x.x, right: x.x, top: x.y, bottom: x.y }); }
 }
 function eatClick() {   // the click a browser makes of the press that has just ended
   const eat = (x) => x.stopPropagation(); addEventListener('click', eat, { capture: true, once: true }); setTimeout(() => removeEventListener('click', eat, true), 50);

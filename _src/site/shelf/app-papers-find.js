@@ -13,6 +13,7 @@ import { hasAuthor } from './app-paper-info.js';
 import { downNote } from './app-settings.js';
 import { remember, loadRecent, recentRow, frameHtml, setAsked, staleAsked } from './app-law-screens.js';
 import { render } from './app-draw.js';
+import { beside } from './app-beside.js';
 import { afterSheet, answerTop, asAsked, isDoc, isNarrow, nav, narrowedTo, navNow, noteScroll, paintBack, sheet, stepBack, stepping, toast } from './app-ui.js';
 /* ---------- 논문 찾기: 국회도서관 국가학술정보 (학술논문·학위논문·단행본) ----------
    Asked through the shelf's server (which holds the key). A paper already on this shelf is marked; a paper opens a sheet with its
@@ -146,7 +147,7 @@ function paperFrame(c) {
     if (e.inputType === 'insertFromPaste' && paperRef(inp.value)) { ask('typing'); return; }
     S.pqT = setTimeout(() => ask('typing'), open ? IME_PAUSE : inp.value.trim() ? 380 : 0);
   });
-  inp.addEventListener('keydown', (e) => { if (e.key === 'Escape') { inp.value = ''; ask('typing'); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
+  inp.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); clearTimeout(S.pqT); inp.value = S.pq || ''; inp.blur(); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
   if (matchMedia('(pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
   $('.lf-x', c).onclick = () => { asAsked(); inp.value = ''; if (S.view.kind === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; } ask(); if (finePointer()) inp.focus({ preventScroll: true }); };   // (started over: the first screen)
   paintBack();
@@ -241,6 +242,7 @@ const ppHidden = (r) => !!(r.kci && kciHidden(r.kci));   // 관심 없음 (KCI p
 const ppSearchHidden = LOCAL_KCI ? () => false : ppHidden;
 // what was chosen, drawn, and its place in the history
 function ppGo(cIn) {
+  if (beside()) { afterSheet(() => ppGo(cIn)); return; }
   if (stepping()) return;   // (a step back still on its way: it draws what is chosen by then)
   const st = history.state || {}, now = isNarrow(navNow());
   if (st.narrow && !now) { stepBack(() => ppGo(cIn)); return; }   // (as wide as before: the place kept for that)

@@ -370,6 +370,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .textLayer :is(span, br) { color: transparent; position: absolute; white-space: pre; cursor: text; transform-origin: 0% 0%; }
 .textLayer > :not(.markedContent), .textLayer .markedContent span:not(.markedContent) { z-index: 1; }
 .textLayer span.markedContent { top: 0; height: 0; }
+.hiddenCanvasElement { display: none; }   /* (pdf.js measures its words with it, at the end of the page: a line high, it gave the window a scroll bar of its own beside the paper) */
 .textLayer span[role="img"] { -webkit-user-select: none; user-select: none; cursor: default; }
 .textLayer ::selection { background: rgba(33, 60, 105, 0.28); }
 .textLayer br::selection { background: transparent; }
@@ -433,6 +434,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd:not(.tools-up) .rd-tools { position: absolute; left: var(--mid); bottom: calc(var(--safe-b) + 14px); transform: translateX(-50%); width: max-content; padding: 4px; color: var(--n-tool-ink); }
 .rd-tools > button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 11px; }
 .rd-tools > button svg { width: 17px; height: 17px; }
+.rd.tools-up .rd-tools > .rd-cj { order: -1; } .rd.tools-up .rd-tools > [data-undo] { order: -2; }   /* (what comes with the first mark comes at the far left: no tool moves under the hand) */
 .rd.tools-up .rd-tools > button { min-width: 40px; height: auto; }   /* (as high as the head's own buttons) */
 @media (pointer: fine) { .rd-tools > button:hover { background: color-mix(in srgb, currentColor 9%, transparent); } }
 .rd-tools > button:active { background: color-mix(in srgb, currentColor 14%, transparent); }
@@ -3766,6 +3768,40 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .at-home[data-mode="all"] .rc-sec .rc-list { flex-direction: row; gap: 8px; }
     .at-home[data-mode="all"] .rc-sec .rc-item { border-radius: 18px; background: var(--n-sf0); box-shadow: var(--shadow); }
     .at-home[data-mode="all"] .rc-sec .rc-item > button:first-child { height: 36px; padding: 0 4px 0 15px; }
+  }
+  /* a paper read beside its list (app-beside.js): the same sheet, set down the right under the box, its original in a foot that stays */
+  .pp-row { scroll-margin: 84px 0 20px; }
+  .paper-sheet > .row-btns > .cs-orig { flex: 1 0 100%; margin: 0; }
+  @media (min-width: 1000px) {
+    .src-mode { --pane: clamp(400px, 28.6vw, 440px); } .src-mode > .content { scrollbar-gutter: stable; }   /* (Windows: a bar that comes with a longer list moves nothing) */
+    .sheet-wrap.beside { position: absolute; z-index: 5; inset: calc(var(--band) + 72px) calc(var(--sb) + max(var(--side), (100% - var(--sb) - 1260px) / 2)) 0 auto; display: block; width: var(--pane); padding: 0; background: none; transition: none; }
+    .beside > .sheet.case-sheet { --pt: 24px; --px: 24px; --in: 10px; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; height: 100%; max-height: none; padding-bottom: 0; border-radius: 18px 18px 0 0; background: var(--card); box-shadow: 0 0 0 .5px color-mix(in srgb, var(--n-ink) 16%, transparent), 0 16px 40px -30px rgba(29,27,24,.4); animation: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; scrollbar-color: color-mix(in srgb, var(--n-ink) 22%, transparent) transparent; }
+    .beside > .sheet > * { flex: none; }
+    .beside > .sheet.case-sheet > .sheet-x { align-self: flex-end; }
+    .beside > .sheet > .cs-body { flex: 1 0 auto; padding-bottom: 20px; }
+    .beside > .sheet.case-sheet h2 { font-size: 17.5px; }
+    .beside .cs-body:has(> .pp-out) { display: flex; flex-direction: column; padding-bottom: 0; }
+    .beside .cs-body > .pp-out { order: 1; bottom: 0; margin: auto -24px 0; padding: 14px 24px calc(var(--safe-b) + 16px); background: linear-gradient(var(--hair), var(--hair)) 24px 0 / calc(100% - 48px) 1px no-repeat var(--card); }
+    .beside .cs-body > .pp-out > .btn:first-child { flex: 1 1 auto; justify-content: center; }
+    .beside .law-list > .none { margin: 16px; }
+    .beside .paper-sheet .cs-ab { max-height: none; overflow: visible; }
+    .beside .paper-sheet > .row-btns { bottom: 0; margin: 0 -24px; padding: 14px 24px calc(var(--safe-b) + 16px); background: linear-gradient(var(--hair), var(--hair)) 24px 0 / calc(100% - 48px) 1px no-repeat var(--card); }
+    .beside .paper-sheet .cs-orig .btn { height: 42px; white-space: nowrap; } .beside .paper-sheet .cs-orig .btn.primary { flex: 1 1 auto; }
+    .kci-item:has(> .is-on) { margin: 0 -12px; padding: 0 12px; border-radius: 10px; background: color-mix(in srgb, var(--n-ink) 6%, transparent); }
+    .kci-item > .is-on:focus-visible { outline: none; }   /* (the band says it) */
+    .main:has(> .beside) > .content .law-cols { box-sizing: border-box; padding-right: calc(var(--pane) + 28px); }
+    .main:has(> .beside) .kci-item { grid-template-columns: minmax(0, 1fr) 84px auto; }
+    .main:has(> .beside) .kci-item > .pp-row { padding-right: 14px; }
+    .main:has(> .beside) .of-res { display: block; } .main:has(> .beside) .of-res > .slot + .slot { margin-top: 18px; }
+  }
+  /* (narrower than that leaves a row to read: what narrows the list steps aside while a paper is open) */
+  @media (min-width: 1000px) and (max-width: 1439px) {
+    .main:has(> .beside) .law-cols { display: block; }
+    .main:has(> .beside) .law-side { z-index: 6; width: var(--col); height: 52px; overflow: visible; }
+    .main:has(> .beside) :is(.law-told, .dn-note, .pp-home > .rc-sec, .pp-home > .pp-self) { display: none; }
+    .main:has(> .beside) .law-body { padding-top: 20px; }
+    .main:has(> .beside) .pp-home { display: block; }
+    .main.src-mode:has(> .beside) .law-top.pin::before { left: 0; }
   }
   @media (pointer: coarse) {
     .src-mode { --tap: 4px; }   /* (44 px to press, the words where they are for a mouse) */
