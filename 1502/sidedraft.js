@@ -8,7 +8,7 @@ import * as M from './draftmodel.js';
 import { readAll as readKept, write, remove, copyOf, uid, newRev, stash, unstash, recover, arriving, desk } from './drafts.js';
 import { PRESETS } from './docmodel.js';
 import { fileCite } from './naming.js';
-import { kindOf } from './evidence.js';
+import { kindOf, sourced } from './evidence.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const SAVE_MS = 700, SAVE_MAX = 3000;   // after the last key; and at the longest, while the typing goes on
@@ -26,9 +26,9 @@ const pinOf = (rd, p, end = p) => { const at = rd.citationPage(p, end); return a
 export function memoCitations(rd, file, cite) {
   if (!rd.memoReady || !file || !cite || !Number.isInteger(rd.N)) return [];
   return (rd.memos || []).filter(m => m && Number.isInteger(m.p) && m.p >= 0 &&
-      Number.isInteger(m.end) && m.end >= m.p && m.end < rd.N && typeof m.body === 'string' && m.body.trim())
+      Number.isInteger(m.end) && m.end >= m.p && m.end < rd.N && (m.body || m.quote || '').trim())
     .sort((a,b) => a.p-b.p || a.y-b.y).map(m => ({
-      label: m.body.trim().slice(0,100), where: rd.citationPage(m.p, m.end).where,
+      label: (m.body || m.quote).trim().slice(0,100), where: rd.citationPage(m.p, m.end).where,
       source: { cite, kind: 'PDF', pin: pinOf(rd, m.p, m.end), from: { type: 'file', file, page: m.p } }
     }));
 }
@@ -280,7 +280,7 @@ export async function open(ctx) {
     const marks = (rd.allMarks || []).filter((m) => m && !m.del && typeof m.text === 'string' && m.text.trim()).sort((x, y) => x.p - y.p || (x.rects?.[0]?.[1] || 0) - (y.rects?.[0]?.[1] || 0)).slice(0, 200);
     const here = fileCite(ctx.title, ctx.sourceLine ? ctx.sourceLine() : '');
     let rows = [];
-    try { rows = await Promise.race([store.evidenceRows(room), new Promise((_, no) => setTimeout(() => no(new Error('t')), 4000))]); } catch (e) { rows = null; }
+    try { rows = (await Promise.race([store.evidenceRows(room), new Promise((_, no) => setTimeout(() => no(new Error('t')), 4000))])).filter(sourced); } catch (e) { rows = null; }
     if (gone || !blockOf(id)) return;
     const page = (p) => rd.citationPage(p).where;
     const opts = [];

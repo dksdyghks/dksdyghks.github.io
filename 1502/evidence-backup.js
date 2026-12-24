@@ -1,10 +1,11 @@
 // Explicit, local-only evidence export. The user-supplied key is never saved.
 // File layout: magic/version, random salt (16), IV (12), ciphertext with GCM tag.
+import { EVIDENCE_TEXT } from './store.js';
 const encoder=new TextEncoder();
 const magic=encoder.encode('0128-EV1\n');
 const limit=24*1024*1024;
 const maxRows=12000;
-const kindSet=new Set(['판결','헌재결정','법령','의안','논문','PDF']);
+const kindSet=new Set(['판결','헌재결정','법령','의안','논문','PDF','메모']);
 const invalid=()=>new Error('근거함 백업 파일의 형식이나 내용을 확인하세요.');
 
 async function fileKey(password,salt) {
@@ -20,7 +21,7 @@ function validateRows(rows) {
   return rows.map(row=>{
     if (!row || !kindSet.has(row.kind) || ![0,1,2].includes(row.stage)) throw invalid();
     const {issue,kind,title,cite,identity,url,file,page,stage,memo,at}=row;
-    for (const [value,max] of [[issue,80],[title,5000],[cite,3000],[identity,3200],[memo,2000],[url,5000],[file,200]]) {
+    for (const [value,max] of [[issue,80],[title,5000],[cite,3000],[identity,3200],[memo,EVIDENCE_TEXT],[url,5000],[file,200]]) {
       if (typeof value!=='string' || value.length>max) throw invalid();
     }
     if (!issue.trim() || !cite.trim() || !identity || !Number.isSafeInteger(page) || page<0 ||

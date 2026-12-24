@@ -9,5 +9,6 @@ for(const d of ['./site/shelf','../1502','../0608']){
   const index=indexRows(rows);
   assert.deepEqual(reviewedCitations(matchRows(index,'비공개 사건명','','개인')),['공개 출처']);
   assert.deepEqual(reviewedCitations(matchRows(index,'비공개 사건명','0','')),[]);
+  assert.deepEqual(reviewedCitations([{kind:'메모',cite:'출처 없는 메모',stage:1}]),[]);
  });
 }

@@ -3665,7 +3665,7 @@ function noteOk(n) {
   const coord = (x) => Number.isFinite(x) && x >= 0 && x <= 1, time = (x) => Number.isFinite(x) && x >= 0;
   return !!n && rid(n.id) && rid(n.rev) && Object.keys(n).every((k) => NOTE_FIELDS.has(k)) &&
     Number.isInteger(n.p) && n.p >= 0 && Number.isInteger(n.end) && n.end >= n.p && n.end < 1000000 && coord(n.y) &&
-    upTo(n.body, 4000) && !!n.body.trim() && upTo(n.quote, 6000) && NOTE_KINDS.includes(n.category) && time(n.created) && time(n.updated) &&
+    upTo(n.body, 4000) && upTo(n.quote, 6000) && !!(n.body + n.quote).trim() && NOTE_KINDS.includes(n.category) && time(n.created) && time(n.updated) &&
     Array.isArray(n.topics) && n.topics.length <= 5 && n.topics.every((t) => upTo(t, 80)) &&
     // (the rest as a note may have them: each checked when there)
     (n.rect === undefined || (Array.isArray(n.rect) && n.rect.length === 4 && n.rect.every(coord))) &&
@@ -3698,7 +3698,7 @@ function evidenceRowOk(r) {
     str(r.issue, 80, false) && str(r.kind, 40, false) && str(r.cite, 3000, false) && str(r.identity, 3000, false) &&
     str(r.rev, 100, false) && /^[A-Za-z0-9_-]+$/.test(r.rev) && Number.isFinite(r.at) && r.at >= 0 &&
     // (the rest as a row may have them: each checked when there)
-    (r.title === undefined || str(r.title, 3000)) && (r.memo === undefined || str(r.memo, 2000)) && (r.file === undefined || str(r.file, 100)) &&
+    (r.title === undefined || str(r.title, 3000)) && (r.memo === undefined || str(r.memo, 10010)) && (r.file === undefined || str(r.file, 100)) &&
     (r.url === undefined || r.url === '' || (str(r.url, 2000) && /^https:\/\/[^\s"'<>]+$/.test(r.url))) &&
     (r.page === undefined || (Number.isInteger(r.page) && r.page >= 0 && r.page < 1000000) || str(r.page, 40)) &&
     (r.stage === undefined || [0, 1, 2].includes(r.stage));

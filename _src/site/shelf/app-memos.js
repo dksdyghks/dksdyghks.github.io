@@ -38,7 +38,7 @@ async function showEvidence(source=null) {
   if (!live()) return;
   // a passage's place is in its identity: [file, from page, to page, its first line's box, the memo it is]. One of the pages
   // alone was saved from a memo before: the first on those pages
-  const partsOf=row=>{ try { const id=JSON.parse(row.identity||'null'); return Array.isArray(id) && id[0]===row.file ? id : null; } catch { return null; } };
+  const partsOf=row=>{ try { const id=store.placeOf(row.identity); return Array.isArray(id) && id[0]===row.file ? id : null; } catch { return null; } };
   const memoOf=async(file,id)=>(await store.readingMemoRecords(ROOM)).find(d=>d.fileId===file)?.notes
     .find(n=>id[4] ? n.id===id[4] : !id[3] && n.p===id[1] && n.end===id[2]);
   // that older entry is this very memo: not kept a second time under its new name
@@ -71,15 +71,13 @@ async function showEvidence(source=null) {
 }
 
 // A passage of a paper as 근거함 takes it: cited as its footnote would be, the page only where the printed one is known (the
-// PDF's own number is no page to cite; the row shows it apart). The sentence and the memo go to 개인 메모, the sentence cut
-// first where both are too long for it.
+// PDF's own number is no page to cite; the row shows it apart). The sentence and the memo go to 개인 메모, whole.
 const pinned=(cite,p,end,off)=>off!=null && p+1+off>0 ? cite+', '+(p+1+off)+(end>p?'-'+(end+1+off):'')+'면' : cite;
 function pdfSource(f,{p,end=p,rect,quote='',memo='',issue='',id=''},found) {
-  const room=2000-memo.length-(memo?4:2), q=quote.length>room ? quote.slice(0,Math.max(0,room-1))+'…' : quote;
   const box=Array.isArray(rect) ? rect.map(x=>Math.round(x*1000)/1000) : null;
   return {kind:'PDF',title:shownName(f),cite:pinned(citeFile(f),p,end,printedOf(f.id,found)),
     file:f.id,page:p,identity:JSON.stringify([f.id,p,end,...(id?[box,id]:box?[box]:[])]),memoId:id,issue,
-    memo:[q.length>1&&'“'+q+'”',memo].filter(Boolean).join('\n\n').slice(0,2000)};
+    memo:[quote&&'“'+quote+'”',memo].filter(Boolean).join('\n\n')};
 }
 // A PDF's citation kept in 근거함 or 내 원고, read again by what the shelf knows now. One written the old way ('저자, 제목, 학술지
 // · 학회 · 날짜, PDF 3쪽') takes the form of a citation, one written while only the main title was known takes the whole one (two
@@ -98,7 +96,7 @@ function mendCite(r) {
   if (!Number.isInteger(r.page)) return r;
   const cite=String(r.cite||'');
   let end=r.page;
-  try { const id=JSON.parse(r.identity||r.from?.ref||'null'); if (id?.[0]===f.id && id[1]===r.page && id[2]>=r.page) end=id[2]; } catch { /* one page */ }
+  try { const id=store.placeOf(r.identity||r.from?.ref); if (id?.[0]===f.id && id[1]===r.page && id[2]>=r.page) end=id[2]; } catch { /* one page */ }
   const set=Number.isInteger(f.po), now=pinned(base,r.page,end,printedOf(f.id));
   const old=/^(.+), (PDF )?(\d+)(?:–\d+)?쪽$/.exec(cite);
   if (old) {
@@ -164,7 +162,7 @@ function renderMemoView(c) {
       return `<article class="mn-card"><div class="mn-cardtop"><span class="mn-page">${page}</span>${m.conflict?'<span class="mn-conflict">충돌 사본</span>':''}</div>
         <button type="button" class="mn-title" data-mn-open="${i}" ${r.available?'':'disabled'}>${esc(r.title)}${r.available?' <span aria-hidden="true">›</span>':''}</button>
         ${!r.available?'<span class="mn-unavailable">책장에 없는 논문 · 메모는 보존됩니다</span>':''}
-        <div class="mn-body">${esc(m.body)}</div>
+        ${m.body?`<div class="mn-body">${esc(m.body)}</div>`:''}
         ${m.quote?`<div class="mn-quote${r.available?'':' whole'}"><blockquote>${esc(m.quote)}</blockquote></div>`:''}
         ${tags.length?`<div class="mn-tags">${tags.map(x=>`<button type="button" data-mn-topic="${esc(x)}">${esc(x)}</button>`).join('')}</div>`:''}
         <div class="mn-actions"><button data-mn-save="${i}">근거 담기</button><button data-mn-copy="${i}">복사</button><button data-mn-edit="${i}" ${r.available?'':'disabled'}>원문·메모 보기</button></div></article>`;
@@ -201,7 +199,7 @@ function renderMemoView(c) {
   root.addEventListener('change',e=>{const k=e.target.dataset.mfilt;if(k){memoUi[k]=e.target.value;memoUi.limit=40;reduce();}});
   const memoPrint=r=>{
     const m=r.note,p=memoPage(r,offs),src=memoSource(r);
-    return [r.file?citeName(r.file):r.title,p,...(src?[src]:[]),...(m.topics?.length?['주제: '+m.topics.join(', ')]:[]),'내 메모: '+m.body,...(m.quote?['원문: '+m.quote]:[])].join('\n');
+    return [r.file?citeName(r.file):r.title,p,...(src?[src]:[]),...(m.topics?.length?['주제: '+m.topics.join(', ')]:[]),...(m.body?['내 메모: '+m.body]:[]),...(m.quote?['원문: '+m.quote]:[])].join('\n');
   };
   const choose=async(r,show)=>{
     if(!r?.available)return;

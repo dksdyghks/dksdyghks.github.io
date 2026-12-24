@@ -36,6 +36,7 @@ for (const dir of dirs) {
     // (no printed page known: the picker names the PDF's, the footnote is left without one)
     const [pdf]=memoCitations({...rd,citationPage:()=>({where:'PDF 4–6쪽',printed:false})},'paper',A);
     assert.equal(pdf.where,'PDF 4–6쪽');assert.equal(pdf.source.pin,'');
+    assert.equal(memoCitations({...rd,memos:[{...memo,body:''}]},'paper',A)[0].label,memo.quote);   // (a passage alone)
     assert.deepEqual(memoCitations({...rd,memoReady:false},'paper',A),[]);
     assert.deepEqual(memoCitations(rd,'',A),[]);
   });

@@ -268,7 +268,7 @@ export function parseMemoBackup(data, room) {
       if (++total>10000 || !m || typeof m.id!=='string' || !/^[A-Za-z0-9_-]{1,100}$/.test(m.id) ||
           ids.has(m.id) || typeof m.rev!=='string' || !/^[A-Za-z0-9_-]{1,100}$/.test(m.rev) ||
           !memoAnchorOK(m.p) || !memoAnchorOK(m.end) || m.end<m.p || !(Number.isFinite(m.y)&&m.y>=0&&m.y<=1) ||
-          !MEMO_CATEGORIES.includes(m.category) || !memoString(m.body,4000)?.trim() || memoString(m.quote,6000)===null ||
+          !MEMO_CATEGORIES.includes(m.category) || memoString(m.body,4000)===null || memoString(m.quote,6000)===null || !(m.body+m.quote).trim() ||
           !Number.isFinite(m.created) || !Number.isFinite(m.updated) || m.created<0 || m.updated<0 ||
           (m.rect!=null && !(Array.isArray(m.rect)&&m.rect.length===4&&m.rect.every(x=>Number.isFinite(x)&&x>=0&&x<=1))))
         throw new Error('memo-backup-note');
@@ -499,7 +499,8 @@ export async function commitNotebook(room, expected, next, snapshot) {
 }
 
 // Evidence is outside the reading-memo sync keyspace. A unique row per
-// (room, issue, source) avoids rewriting whole projects on each review.
+// (room, issue, source) avoids rewriting whole projects on each review. A memo under several issues is one row an issue,
+// of the same identity, and all its rows are written in one save.
 const evidencePrefix = room => 'evidence:v1:' + JSON.stringify([room]).slice(0,-1) + ',';
 export const EVIDENCE_HELD = '이 쟁점에 이미 담긴 자료입니다. 근거함에서 수정할 수 있습니다.';
 const evidenceKey = (room,row) => evidencePrefix(room) + JSON.stringify([row.issue,row.kind,row.identity]);
@@ -508,35 +509,42 @@ const evidenceKey = (room,row) => evidencePrefix(room) + JSON.stringify([row.iss
 let mend = row => row;
 export const mendEvidence = fn => { mend = fn; };
 export const mended = row => mend(row);
+export const EVIDENCE_TEXT = 10010;   // a passage of 6,000 characters and words of 4,000, with the marks between them
+// where a PDF row's passage is: its identity, the number of a copy left out
+export const placeOf = identity => JSON.parse(String(identity || 'null').replace(/ 사본 \d+$/,''));
 export async function evidenceRows(room) {
   const prefix = evidencePrefix(room);
   return (await tx('kv','readonly',s=>s.getAll(IDBKeyRange.bound(prefix,prefix+'\uffff')))).map(mended);
 }
 
-// Revision tokens also detect a delete followed by recreation in a second tab.
-export async function changeEvidence(room,row,remove=false) {
-  const key = evidenceKey(room,row);
+// Rows written in one save, all or none: [the row as it was read (rev '' when there was none), what it becomes (null: taken away)].
+// more: [key, value] pairs written with them. Gives back the first row that had changed since it was read; then nothing is written.
+export async function replaceEvidence(room,changes,more=[]) {
   return begin('kv', 'readwrite', (t, resolve, reject) => {
     const kv=t.objectStore('kv');
-    const read=kv.get(key);
-    let result, error;
-    read.onsuccess=()=>{
-      try {
-        const current=read.result;
-        if (!row.rev && current) throw new Error(EVIDENCE_HELD);
-        if ((current?.rev || '') !== (row.rev || '') || (remove && !current))
-          throw new Error('다른 창에서 바뀐 자료입니다. 근거함을 다시 열어 주세요.');
-        if (remove) kv.delete(key);
-        else {
-          result={...row,rev:crypto.randomUUID(),at:Date.now()};
-          kv.put(result,key);
-        }
-      } catch(e) { error=e; t.abort(); }
-    };
-    t.oncomplete=()=>resolve(result);
-    t.onabort=()=>reject(error || new Error('저장 공간을 확인한 후 다시 시도해 주세요.'));
+    let stale;
+    for (const [row,next] of changes) {
+      const key=evidenceKey(room,row);
+      kv.get(key).onsuccess=({target:{result:now}})=>{
+        if (stale) return;
+        if ((now?.rev || '') !== (row.rev || '') || (!next && !now)) { stale=row; t.abort(); }
+        else if (next) kv.put(next,key);
+        else kv.delete(key);
+      };
+    }
+    for (const [key,value] of more) kv.put(value,key);
+    t.oncomplete=()=>resolve();
+    t.onabort=()=>stale ? resolve(stale) : reject(new Error('저장 공간을 확인한 후 다시 시도해 주세요.'));
   });
 }
+// Rows put and rows gone in one save, under one rev. Revision tokens also detect a delete followed by recreation in a second tab.
+export async function saveEvidence(room,put,gone=[]) {
+  const stamp={rev:crypto.randomUUID(),at:Date.now()}, saved=put.map(row=>({...row,...stamp}));
+  const stale=await replaceEvidence(room,[...gone.map(row=>[row,null]),...put.map((row,i)=>[row,saved[i]])]);
+  if (stale) throw new Error(stale.rev ? '다른 창에서 바뀐 자료입니다. 근거함을 다시 열어 주세요.' : EVIDENCE_HELD);
+  return saved;
+}
+export const changeEvidence = async (room,row,remove=false) => (await saveEvidence(room,remove ? [] : [row],remove ? [row] : []))[0];
 
 // A restore adds absent records in one transaction. No partial import or
 // overwrite of another tab's review, even on a late quota failure.

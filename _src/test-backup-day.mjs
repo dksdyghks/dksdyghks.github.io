@@ -31,5 +31,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await refsDialog({ room: 'r', store: { localDay, evidenceRows: async () => [{ issue: '', kind: '논문', cite: '홍가상, “가상의 논문”, 『가상법학』 제1권 제1호, 2020, 1면.' }] } });
     await dialog.onclick({ target: { closest: () => ({ dataset: { rx: 'ris' } }) } });
     assert.deepEqual(names, ['참고문헌-2026-12-24.ris']);
+    await refsDialog({ room: 'r', store: { localDay, evidenceRows: async () => [{ issue: '', kind: '메모', cite: '출처 없는 메모' }] } });
+    assert.doesNotMatch(dialog.innerHTML, /출처 없는 메모/); assert.match(dialog.innerHTML, /담은 자료가 없습니다/);
   });
 }

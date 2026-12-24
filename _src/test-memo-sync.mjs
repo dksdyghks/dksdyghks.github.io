@@ -32,5 +32,9 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.deepEqual(m.documents,docs(b,{...a,id:'copy',originId:'n',conflict:true}));
     assert.deepEqual(merge(docs(a),m.documents),{documents:m.documents,conflicts:0});
     assert.deepEqual(merge(docs(a),docs({...a,rev:'other'})).documents,docs({...a,rev:'other'}));
+    // (words written on one device to a memo of a passage alone, its passage changed on the other)
+    const bare={...note('n','','v4'),quote:'대목'},both=merge(docs(a),docs(bare)).documents;
+    assert.deepEqual(both,docs(bare,{...a,id:'copy',originId:'n',conflict:true}));
+    assert.deepEqual(s.parseMemoBackup({format:'0128-reading-memos',version:1,room:'1502',documents:both},'1502').length,1);
   });
 }

@@ -38,11 +38,19 @@ test('the evidence box of each room: a session, the version read, and checked ro
   assert.equal((await call(url,token,packet)).status,409);   // (written over a version not read: refused)
   assert.equal((await call(url+'?tag='+encodeURIComponent(tag),token)).data.unchanged,true);
   assert.deepEqual((await call(url,token)).data.rows,[row]);
-  for(const bad of [{issue:''},{issue:'x'.repeat(81)},{cite:''},{url:'javascript:alert(1)'},{stage:3},{memo:'x'.repeat(2001)},{rev:'a b'},{at:'now'},{extra:1}]){
+  for(const bad of [{issue:''},{issue:'x'.repeat(81)},{cite:''},{url:'javascript:alert(1)'},{stage:3},{memo:'x'.repeat(10011)},{rev:'a b'},{at:'now'},{extra:1}]){
     assert.equal((await call(url,token,{...packet,tag,rows:[{...row,...bad}]})).status,400,JSON.stringify(bad));
   }
   assert.equal((await call(url,token,{...packet,tag,rows:[row,{...row,rev:'other'}]})).status,400);   // (one row per issue and source)
   assert.equal((await call(url,token,{...packet,tag,room:'0608'})).status,400);
+  // the longest text, a memo of no source and a copy; more than 10 MB in all is refused whole, and what was kept stays
+  const more=[{...row,memo:'가'.repeat(10010)},{...row,kind:'메모',cite:'출처 없는 메모',identity:'m1'},{...row,identity:row.identity+' 사본 1'},{...row,issue:'다른 쟁점'}];
+  const kept=await call(url,token,{...packet,tag,rows:more});
+  assert.equal(kept.status,200);
+  assert.equal((await call(url,token,{...packet,tag:kept.data.tag,rows:Array.from({length:400},(_,i)=>({...more[0],identity:'i'+i}))})).status,413);
+  assert.deepEqual((await call(url,token)).data.rows,more);
+  const back=await call(url,token,{...packet,tag:kept.data.tag});
+  assert.equal(back.status,200);
   // a room's own: 1502's session does not open it, and its rows are not 1502's
   const room=await call('/r/0608/api/setup',null,{pin:'482957',device:'test'},'POST');
   assert.equal(room.status,200);
@@ -52,7 +60,7 @@ test('the evidence box of each room: a session, the version read, and checked ro
   assert.deepEqual([second.room,second.rows],['0608',[]]);
   assert.equal((await call(other,room.data.token,{...second,rows:[{...row,memo:''}]})).status,200);
   assert.deepEqual((await call(url,token)).data.rows,[row]);
-  assert.equal((await call(url,token,{...empty,tag})).status,200);
+  assert.equal((await call(url,token,{...empty,tag:back.data.tag})).status,200);
   assert.deepEqual((await call(url,token)).data.rows,[]);
   assert.equal((await call(other,room.data.token)).data.rows[0].memo,'');
 });

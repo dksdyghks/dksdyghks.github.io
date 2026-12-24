@@ -15,6 +15,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
   const path=f=>new URL(room+'/'+f,import.meta.url);
   const {entry,indexRows,matchRows,sourceURL}=await import(path('evidence.js'));
   const {seal,unseal}=await import(path('evidence-backup.js'));
+  const {EVIDENCE_TEXT}=await import(path('store.js'));
   const review={...entry({kind:'판결',title:'검토 판결',cite:'시험 법원 2026가1'},' 행정  조사 '),
     stage:1,at:10,rev:'private-token',memo:'내부 검토 전용'};
   const rows=[review,{...review,stage:2,cite:'재검토 대상',at:30},
@@ -92,6 +93,10 @@ for (const room of ['site/shelf','../1502','../0608']) {
     await assert.rejects(unseal(room,new Blob([bytes]),password));
     await assert.rejects(seal(room,[review,review],password));
     await assert.rejects(seal(room,[{...review,stage:7}],password));
+    // the longest text, a memo of no source and a copy come back whole; a text too long is refused, not cut
+    const kinds=[{...review,memo:'가'.repeat(EVIDENCE_TEXT)},{...review,kind:'메모',cite:'출처 없는 메모',identity:'m1'},{...review,identity:review.identity+' 사본 1'}];
+    assert.deepEqual((await unseal(room,await seal(room,kinds,password),password)).map(r=>[r.kind,r.identity,r.memo]),kinds.map(r=>[r.kind,r.identity,r.memo]));
+    await assert.rejects(seal(room,[{...review,memo:'가'.repeat(EVIDENCE_TEXT+1)}],password));
   });
 }
 

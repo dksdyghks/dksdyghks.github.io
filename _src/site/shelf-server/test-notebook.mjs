@@ -44,6 +44,10 @@ test('private notebooks require a room session, reject stale writes and validate
     Object.assign(invalid.documents[0].notes[0],bad);
     assert.equal((await call(url,token,{...invalid,tag})).status,400);
   }
+  const bare=await call(url,token,{...packet,tag,documents:[{...packet.documents[0],notes:[{...note,body:'',quote:'대목'}]}]});   // (a passage alone)
+  assert.equal(bare.status,200);
+  const back=await call(url,token,{...packet,tag:bare.data.tag});
+  assert.equal(back.status,200);
   const room=await call('/r/0608/api/setup',null,{pin:'482957',device:'test'},'POST');
   assert.equal(room.status,200);
   assert.equal((await call(other,token)).status,401);
@@ -53,7 +57,7 @@ test('private notebooks require a room session, reject stale writes and validate
   assert.deepEqual(second.documents,[]);
   assert.equal((await call(other,room.data.token,{...packet,room:'0608'})).status,200);
   assert.deepEqual((await call(url,token)).data.documents,packet.documents);
-  assert.equal((await call(url,token,{...empty,tag})).status,200);
+  assert.equal((await call(url,token,{...empty,tag:back.data.tag})).status,200);
   assert.deepEqual((await call(url,token)).data.documents,[]);
   assert.deepEqual((await call(other,room.data.token)).data.documents,packet.documents);
 });

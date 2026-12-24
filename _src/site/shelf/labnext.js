@@ -130,7 +130,9 @@ export async function refsDialog(env) {
   dialog.onkeydown = (e) => e.stopPropagation();
   let rows, R;
   try {
-    [rows, R] = await Promise.race([Promise.all([env.store.evidenceRows(env.room), import('./refs.js')]), new Promise((_, no) => setTimeout(() => no(new Error('t')), 8000))]);
+    let E;
+    [rows, R, E] = await Promise.race([Promise.all([env.store.evidenceRows(env.room), import('./refs.js'), import('./evidence.js')]), new Promise((_, no) => setTimeout(() => no(new Error('t')), 8000))]);
+    rows = rows.filter(E.sourced);
   } catch (e) {
     dialog.innerHTML = RX_HEAD + '<p class="rx-none">근거함을 읽지 못했습니다. 닫고 다시 열어 주세요.</p>';
     dialog.onclick = (ev) => { if (ev.target.closest('[data-rx="close"]')) close(); };

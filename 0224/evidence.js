@@ -1,5 +1,6 @@
 // Local source notebook. Import on demand, with no requests for a linked document.
 import { imeWhole, IME_PAUSE } from './naming.js';
+import { EVIDENCE_TEXT, placeOf } from './store.js';
 const escape = value => String(value ?? '').replace(/[&<>"']/g,
   c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
 const stages = ['미검토','확인 완료','재검토'];
@@ -24,7 +25,7 @@ export function entry(source,issue) {
   return {
     issue:topic, kind:source.kind, title:clean(source.title) || cite, cite,
     identity:source.identity || cite, url:sourceURL(source.url),
-    file:source.file || '', page:source.page ?? 0, stage:0, memo:String(source.memo ?? '').normalize('NFC').trim().slice(0,2000)
+    file:source.file || '', page:source.page ?? 0, stage:0, memo:String(source.memo ?? '').normalize('NFC').trim()
   };
 }
 export function indexRows(rows) {
@@ -38,11 +39,13 @@ export function matchRows(index,issue,stage,query) {
     && (stage==='' || String(row.stage)===stage) && terms.every(term=>hay.includes(term))).map(x=>x.row);
 }
 
+// a memo of no source ('출처 없는 메모' stands in its citation): in no list of citations
+export const sourced = row => row.kind!=='메모';
 // Only public citation text crosses the clipboard boundary.
 export function reviewedCitations(rows) {
   const unique=new Map();
   for (const row of rows) {
-    if (row.stage!==1 || typeof row.cite!=='string') continue;
+    if (row.stage!==1 || !sourced(row) || typeof row.cite!=='string') continue;
     const cite=clean(row.cite);
     if (!cite || (row.file && cite.includes(row.file))) continue;
     if (!unique.has(cite)) unique.set(cite,cite);
@@ -53,24 +56,51 @@ export function reviewedCitations(rows) {
 // 근거함 on the room's server (/api/evidence, one document of rows): a round reads it, merges it with this device's rows and
 // writes back only over the version it read (its tag). A row is the same on both sides when its rev is; base holds the revs
 // both sides had at the last round, so a row missing on one side was deleted there (its rev the agreed one) or is new on
-// the other. Two edits of one row since: the later one (at) stays. Rows go to the server with their own fields only.
+// the other. A row changed on both sides since: what only one side changed (its words, its 검토 상태) is that side's, and no words
+// give way to words; of two texts the server's stays, and this device's stands beside it as a row of its own (its identity +
+// ' 사본 1'), under every issue it is changed under. Rows go to the server with their own fields only.
 const SYNC_FIELDS = ['issue','kind','title','cite','identity','url','file','page','stage','memo','rev','at'];
 export const evidenceSyncKey = room => 'evidence-sync:' + room;
 const rowId = row => JSON.stringify([row.issue,row.kind,row.identity]);
-// the key store.js keeps a row under (evidenceKey there)
-const localKey = (room,row) => 'evidence:v1:' + JSON.stringify([room]).slice(0,-1) + ',' + rowId(row);
+const revsOf = rows => Object.fromEntries(rows.map(r=>[rowId(r),r.rev]));
+// what a row said at the rev both sides had: its 검토 상태 and a mark of its words (the words themselves would be kept twice)
+const markOf = text => { let a=0, b=0; for (let i=0;i<text.length;i++) { const c=text.charCodeAt(i); a=Math.imul(a,31)+c|0; b=Math.imul(b,33)^c; } return a+':'+b; };
+const saidOf = rows => Object.fromEntries(rows.map(r=>[rowId(r)+r.rev,[r.stage||0,markOf(r.memo||'')]]));
 const wire = row => Object.fromEntries(SYNC_FIELDS.filter(k=>row[k]!==undefined).map(k=>[k,row[k]]));
-export function mergeEvidence(local, remote, base={}) {
+// two changes of one row as one (rev: its new rev when it is neither side's as it stands); null: two texts, both to be kept
+function joined(l,r,[stage,mark]=[],rev) {
+  const [lm,rm,ls,rs]=[l.memo||'',r.memo||'',l.stage||0,r.stage||0], old=text=>markOf(text)===mark;
+  const memo=lm===rm || old(lm) ? rm : old(rm) || !rm ? lm : lm ? null : rm;
+  if (memo===null) return null;
+  const now=ls===stage ? rs : rs===stage || !((Number(r.at)||0) > (Number(l.at)||0)) ? ls : rs;
+  return memo===rm && now===rs ? r : memo===lm && now===ls ? l : {...r,memo,stage:now,rev,at:Math.max(Number(l.at)||0,Number(r.at)||0)};
+}
+export function mergeEvidence(local, remote, base={}, said={}) {
   const L=new Map(local.map(r=>[rowId(r),r])), R=new Map(remote.map(r=>[rowId(r),r])), out=new Map();
+  const names=new Set([...local,...remote].map(r=>r.identity)), copies=new Map(), one=new Map(), rev=crypto.randomUUID();
+  const text=l=>JSON.stringify([l.kind,l.identity,l.memo]);   // (one memo under several issues)
+  const apart=(l,r,b)=>b!==l.rev && (!r || (l.rev!==r.rev && b!==r.rev));   // (changed here, and not as the server has it)
+  for (const [id,l] of L) {
+    const r=R.get(id);
+    if (!r || !apart(l,r,base[id])) continue;
+    one.set(id,joined(l,r,said[id+base[id]],rev));
+    if (one.get(id) || copies.has(text(l))) continue;
+    const first=l.identity.replace(/ 사본 \d+$/,'').slice(0,2980)+' 사본 ';   // (the server takes 3,000)
+    let n=1; while (names.has(first+n)) n++;
+    names.add(first+n); copies.set(text(l),first+n);
+  }
   for (const id of new Set([...L.keys(),...R.keys()])) {
-    const l=L.get(id), r=R.get(id), b=base[id];
-    if (l && r) out.set(id, l.rev===r.rev || b===r.rev ? l : b===l.rev ? r : (Number(r.at)||0) > (Number(l.at)||0) ? r : l);
+    const l=L.get(id), r=R.get(id), b=base[id], copy=l && apart(l,r,b) && copies.get(text(l));
+    if (copy) {
+      const c={...l,identity:copy};
+      out.set(rowId(c),c); if (r) out.set(id,r);
+    } else if (l && r) out.set(id, one.get(id) || (l.rev===r.rev || b===r.rev ? l : r));
     else if (l) { if (b!==l.rev) out.set(id,l); }   // (gone from the server after this device had it: deleted elsewhere)
     else if (b!==r.rev) out.set(id,r);               // (gone from here after the server had it: deleted here)
   }
   const rows=[...out.values()];
   const revs=m=>JSON.stringify([...m].map(([id,r])=>[id,r.rev]).sort());
-  return { rows, local: revs(out)!==revs(L), upload: revs(out)!==revs(R), base: Object.fromEntries([...out].map(([id,r])=>[id,r.rev])) };
+  return { rows, local: revs(out)!==revs(L), upload: revs(out)!==revs(R), base: revsOf(rows) };
 }
 // One round. request(path, body) reads or writes the server's document; active() false: stop without writing anything.
 // Returns 'complete', 'stopped' or 'retry' (something changed here meanwhile, or the server's copy moved on).
@@ -82,26 +112,21 @@ export async function syncEvidence({room, store, request, active}) {
   if (read.format!=='0128-evidence' || read.version!==1 || read.room!==room || typeof read.tag!=='string') throw new Error('evidence-response');
   if (!active()) return 'stopped';
   const remote=read.rows;
-  let tag=read.tag;
   if (!Array.isArray(remote)) throw new Error('evidence-response');
-  const merged=mergeEvidence(before,remote,state.base);
-  if (merged.local) {
-    // each row put as merged, only over this device's copy as it was read (an edit meanwhile — the 근거함 may be open: the next round)
-    const now=new Map((await store.evidenceRows(room)).map(r=>[rowId(r),r]));
-    const was=new Map(before.map(r=>[rowId(r),r]));
-    for (const id of new Set([...now.keys(),...was.keys()])) if (now.get(id)?.rev!==was.get(id)?.rev) return 'retry';
-    if (!active()) return 'stopped';
-    const keep=new Map(merged.rows.map(r=>[rowId(r),r]));
-    for (const [id,r] of was) if (!keep.has(id) && !await store.swap('kv',localKey(room,r),r.rev,null)) return 'retry';
-    for (const [id,r] of keep) if (was.get(id)?.rev!==r.rev && !await store.swap('kv',localKey(room,r),was.get(id)?.rev||'',r)) return 'retry';
-  }
-  if (merged.upload) {
-    if (!active()) return 'stopped';
-    const sent=await request('',{format:'0128-evidence',version:1,room,tag,rows:merged.rows.map(wire)});
-    if (sent.room!==room || typeof sent.tag!=='string' || !sent.tag) throw new Error('evidence-response');
-    tag=sent.tag;
-  }
-  await store.put('kv',evidenceSyncKey(room),{tag,base:merged.base});
+  // (a row sent before whose answer never came is known to both when the server has it: no edit of another device)
+  const base={...state.base};
+  for (const r of remote) if (state.sent?.[rowId(r)]===r.rev) base[rowId(r)]=r.rev;
+  const merged=mergeEvidence(before,remote,base,state.said), was=new Map(before.map(r=>[rowId(r),r])), changes=[];
+  for (const r of merged.rows) { const l=was.get(rowId(r)); was.delete(rowId(r)); if (l?.rev!==r.rev) changes.push([l || {...r,rev:''},r]); }
+  for (const l of was.values()) changes.push([l,null]);
+  // in one save, and only over this device's rows as they were read (an edit meanwhile — the 근거함 may be open: the next round);
+  // with it what both sides have now, and what is about to be sent
+  if (await store.replaceEvidence(room,changes,[[evidenceSyncKey(room),{tag:read.tag,base:revsOf(remote),sent:merged.base,said:saidOf([...remote,...merged.rows])}]])) return 'retry';
+  if (!merged.upload) return 'complete';
+  if (!active()) return 'stopped';
+  const sent=await request('',{format:'0128-evidence',version:1,room,tag:read.tag,rows:merged.rows.map(wire)});
+  if (sent.room!==room || typeof sent.tag!=='string' || !sent.tag) throw new Error('evidence-response');
+  await store.put('kv',evidenceSyncKey(room),{tag:sent.tag,base:merged.base,said:saidOf(merged.rows)});
   return 'complete';
 }
 
@@ -111,7 +136,7 @@ export function kindOf(row) {
   if (row.kind!=='PDF' || !row.file || /\d[면쪽]$/.test(row.cite)) return row.kind;
   const from=row.page||0;
   let end=from;
-  try { const id=JSON.parse(row.identity); if (id[0]===row.file && id[1]===from && id[2]>from) end=id[2]; } catch { /* one page */ }
+  try { const id=placeOf(row.identity); if (id[0]===row.file && id[1]===from && id[2]>from) end=id[2]; } catch { /* one page */ }
   return 'PDF '+(from+1)+(end>from?'–'+(end+1):'')+'쪽';
 }
 function link(row) {
@@ -186,7 +211,7 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,op
           value="${escape(row.issue)}" ${row.rev?'readonly':''}></label>
         <datalist id="ev-topics">${topics.map(x=>option(x)).join('')}</datalist>
         <label>검토 상태<select name="stage">${stages.map((s,i)=>option(i,s)).join('')}</select></label>
-        <label>개인 메모<textarea name="memo" rows="3" maxlength="2000">${escape(row.memo)}</textarea></label>
+        <label>개인 메모<textarea name="memo" rows="3">${escape(row.memo)}</textarea></label>
         ${message}
         <div class="ev-actions">${row.rev?'<button type="button" data-ev="back">목록</button>':''}
         <button class="ev-primary" type="submit">${row.rev?'변경 저장':'근거 담기'}</button></div></form>`;
@@ -197,6 +222,7 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,op
       run(async()=>{
         const base=row.rev?row:entry(source,field('issue').value);
         const next={...base,stage:Number(field('stage').value),memo:field('memo').value.trim()};
+        if (next.memo.length>EVIDENCE_TEXT) throw new Error('글이 너무 깁니다.');
         if (!row.rev && held) for (const r of await store.evidenceRows(room))
           if (r.issue===next.issue && await held(r)) throw new Error(store.EVIDENCE_HELD);
         const saved=await store.changeEvidence(room,next);

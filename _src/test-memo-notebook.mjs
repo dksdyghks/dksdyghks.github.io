@@ -25,6 +25,9 @@ for(const dir of ['site/shelf','../1502','../0608']){
       assert.throws(()=>s.parseMemoBackup(backup('1502',[bad]),'1502'));
     }
     assert.throws(()=>s.parseMemoBackup(backup('1502',[old,old]),'1502'));
+    // a passage without words of one's own is a memo; neither is none
+    assert.equal(s.parseMemoBackup(backup('1502',[note('c','')]),'1502')[0].notes[0].quote,'원문');
+    assert.throws(()=>s.parseMemoBackup(backup('1502',[{...note('c',''),quote:' '}]),'1502'));
     assert.throws(()=>s.parseMemoBackup({...backup('1502',[old]),documents:[{fileId:'../token',notes:[old]}]},'1502'));
     const injected=s.parseMemoBackup(backup('1502',[{...old,token:'secret',__proto__:null}]),'1502');
     assert.equal(injected[0].notes[0].token,undefined);

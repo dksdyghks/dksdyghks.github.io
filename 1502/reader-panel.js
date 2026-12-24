@@ -349,7 +349,7 @@ export class ReaderPanel {
     const n = this.$('.rd-note');
     n.classList.add('case', 'foot-view');
     n.innerHTML = `<div class="note-h"><b>메모</b><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div>
-      <div class="note-t">${ms.map((m) => `<article data-mid="${esc(m.id)}"><div class="rm-body">${esc(m.body)}</div>${m.topics?.length ? `<div class="rm-tags">${m.topics.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}<div class="mm-acts"><button data-act="edit">수정</button><button data-act="copy">복사</button>${this.o.onEvidence ? '<button data-act="evidence">담기</button>' : ''}</div></article>`).join('')}</div>`;
+      <div class="note-t">${ms.map((m) => `<article data-mid="${esc(m.id)}"><div class="rm-body">${esc(m.body || m.quote)}</div>${m.topics?.length ? `<div class="rm-tags">${m.topics.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}<div class="mm-acts"><button data-act="edit">수정</button><button data-act="copy">복사</button>${this.o.onEvidence ? '<button data-act="evidence">담기</button>' : ''}</div></article>`).join('')}</div>`;
     n.onclick = (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
       const id = e.target.closest('[data-mid]')?.dataset.mid, m = [...(this.memos || []), ...ms].find((v) => v.id === id);   // (as it is now, should it have changed while the window was open)
@@ -364,7 +364,7 @@ export class ReaderPanel {
   // that memo, whichever way it was reached, so it is kept once; a memo has its own entry even beside another on the place.
   async toEvidence(at) {
     await this.loadMemos();
-    const on = at.body ? [at] : (this.memos || []).filter((m) => m.p === at.p && Array.isArray(m.rect) && m.rect.every((v, i) => Math.abs(v - at.rect[i]) < 0.004));
+    const on = 'body' in at ? [at] : (this.memos || []).filter((m) => m.p === at.p && Array.isArray(m.rect) && m.rect.every((v, i) => Math.abs(v - at.rect[i]) < 0.004));
     const one = on.length === 1 ? on[0] : null;
     if (!this.dead) this.o.onEvidence({ p: at.p, end: at.end, rect: one ? one.rect : at.rect, id: one?.id, quote: at.quote, memo: on.map((m) => m.body).join('\n\n'), issue: on.find((m) => m.topics?.length)?.topics[0] }, this.labelOff());
   }
@@ -379,7 +379,7 @@ export class ReaderPanel {
   }
   memoText(m) {
     const source = this.passage(m.quote || '',m.p,m.end).source;
-    return [...(m.topics?.length ? ['주제: '+m.topics.join(', ')] : []), '내 메모: '+m.body, ...(m.quote ? ['원문: '+m.quote] : []), '출처: '+source].join('\n');
+    return [...(m.topics?.length ? ['주제: '+m.topics.join(', ')] : []), ...(m.body ? ['내 메모: '+m.body] : []), ...(m.quote ? ['원문: '+m.quote] : []), '출처: '+source].join('\n');
   }
   renderMemos() {
     const box = this.$('.rd-panel-in');
@@ -389,7 +389,7 @@ export class ReaderPanel {
       <p><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span></p></div>
       ${!this.memoReady ? (this.memoError ? '<p class="empty">메모를 불러오지 못했습니다.</p><button class="btn ghost" data-memo="retry">다시 불러오기</button>' : '<p class="empty">메모를 불러오는 중…</p>') : ms.length ? `<div class="rm-list">${ms.map(m=>`<article class="rm-card" data-mid="${esc(m.id)}">
         <button type="button" class="rm-loc" data-memo="go" aria-label="원문 위치로 이동">${esc(this.citationPage(m.p,m.end).where)} ↗</button>
-        ${m.conflict?'<span class="rm-tags">충돌 사본</span>':''}<div class="rm-body">${esc(m.body)}</div>
+        ${m.conflict?'<span class="rm-tags">충돌 사본</span>':''}${m.body?`<div class="rm-body">${esc(m.body)}</div>`:''}
         ${m.topics?.length ? '<div class="rm-tags">'+m.topics.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>' : ''}
         ${m.quote ? `<blockquote class="rm-quote">${esc(m.quote)}</blockquote>` : ''}
         <div class="rm-actions"><button data-memo="edit">수정</button><button data-memo="copy">복사</button><button data-memo="delete">삭제</button></div></article>`).join('')}</div>

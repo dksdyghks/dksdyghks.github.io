@@ -61,6 +61,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     rd.labels.confident=false;
     assert.match(rd.memoText(m),/PDF 2–3쪽/);
     assert.doesNotMatch(rd.memoText({...m,quote:''}),/원문:/);
+    assert.doesNotMatch(rd.memoText({...m,body:''}),/내 메모:/);
   });
   test(dir+' a memo being written stays on this device, with its sentence, until it is saved or thrown away',async()=>{
     const was=globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG={room:'1502'};
