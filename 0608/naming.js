@@ -36,13 +36,13 @@ const tail = (syl) => { const c = syl.charCodeAt(0) - 0xAC00; return c >= 0 && c
 const OPENS = '(（[［〔「｢『〈《<', CLOSES = ')）]］〕」｣』〉》>';
 export const inside = (s) => { let n = 0; for (const c of s) { if (OPENS.includes(c)) n++; else if (n && CLOSES.includes(c)) n--; } return n > 0; };
 export function hangulize(s) {   // 公法學硏究 第18卷 → 공법학연구 제18권; one syllable for each hanja, so places in the text stay
-  const cs = [...String(s)], plain = cs.map((ch) => (IS_HAN.test(ch) ? ch.normalize('NFC') : ch));   // (不 is written with either of two codes)
+  s = String(s);
+  if (!IS_HAN.test(s)) return s;
+  const cs = [...s], plain = cs.map((ch) => (IS_HAN.test(ch) ? ch.normalize('NFC') : ch));   // (不 is written with either of two codes)
   const fixed = [];
-  if (cs.some((ch) => IS_HAN.test(ch))) {
-    for (const [w, r] of WORDS) {
-      const ws = [...w];
-      for (let i = 0; i + ws.length <= cs.length; i++) if (ws.every((x, k) => plain[i + k] === x)) [...r].forEach((y, k) => { fixed[i + k] = y; });
-    }
+  for (const [w, r] of WORDS) {
+    const ws = [...w];
+    for (let i = 0; i + ws.length <= cs.length; i++) if (ws.every((x, k) => plain[i + k] === x)) [...r].forEach((y, k) => { fixed[i + k] = y; });
   }
   const textRead = (ch) => TEXT_READ[ch] || readHan(ch);
   let out = '', prev = '';

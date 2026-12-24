@@ -57,6 +57,14 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal(await later, '헌재 2018. 5. 31. 2013헌바322등'); await new Promise((r) => setTimeout(r, 1));
     assert.deepEqual([c.headingOf('2013헌바322'), c.kv['case:2013헌바322'].d.joined, c.kv['case:2013헌바322'].d.reason], [undefined, true, '기기에 남은 글']);
   });
+  test(dir + ' a heading of a hundred holdings, each with the same long line of case numbers, is read in about the time of one', async () => {
+    const line = Array.from({length: 1500}, (_, i) => (i % 6 ? i + 100 : `20${10 + i % 9}헌마${i + 1}`)).join('·'), rows = (n) => Array.from({length: n}, (_, i) => ({title: `판시 ${i + 1}`, cntntpth: '가상의 제목', content: '판시의 글', eventNo: i === 1 ? '2001헌가7' : line}));
+    const c = await court({getOcprOutlineDetail: (q) => rows(q.seqNo % 2 ? 100 : 1)});
+    let seq = 0; const cost = async (odd) => { let least = Infinity; for (let i = 0; i < 4; i++) { seq += 2; const t = process.cpuUsage().user; await c.holding(seq + odd, '판시 1'); least = Math.min(least, process.cpuUsage().user - t); } return least; };
+    const one = await cost(0), all = await cost(1);
+    assert.ok(all < one * 25 + 2e4, `${all} against ${one}`);
+    const h = await c.holding(1, '판시 1'); assert.deepEqual([h.same.length, h.read, h.others.length, h.others.includes('2001헌가7'), h.others[0]], [1, 100, 1501, true, '2010헌마1']);
+  });
   test(dir + ' … and into the lines to cite it by, drawn before the court answered', async () => {
     const kv = {'case:2013헌바322': {v: 1, at: 1, d: {no: '2013헌바322', name: '가상 사건', date: '2018. 5. 31.', result: '합헌', joined: false, info: '', src: '판례집', vol: '30', ser: '1', pages: '88~113', book: {vs: '30-1', h: '상', sure: true}, reason: '기기에 남은 글'}}};
     let answer; const slow = new Promise((r) => { answer = r; }), c = await court({getKorPrcdntList: () => slow, getKorPrcdntDetail: () => [record({panreTitle: '가상 사건\n[2018. 5. 31. 2013헌바322, 2016헌바354(병합)]'})]}, kv, {setTimeout: (f, ms) => setTimeout(f, ms / 20)});

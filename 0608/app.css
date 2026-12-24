@@ -158,8 +158,8 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 @media (pointer: fine) { .ck { opacity: 0; } .row:hover .ck, .ck:focus-visible, .picking .ck, .sel .ck { opacity: 1; } }
 @media (pointer: coarse) { .content:not(.picking) .row .ck { display: none; } }   /* a finger picks by a long press (or 여러 개 고르기): no empty ring over every cover meanwhile */
 .snips { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
-.row:has(.snips) { align-items: flex-start; }   /* a paper with its places found: the cover beside its name, not in the middle of the list */
-.row:has(.snips) > .more { margin-top: 6px; }
+.row.hits { align-items: flex-start; }   /* a paper with its places found: the cover beside its name, not in the middle of the list */
+.row.hits > .more { margin-top: 6px; }
 .snip { text-align: left; font-size: calc(13px * var(--fs, 1)); color: var(--ink-2); line-height: 1.45; padding: 4px 8px; }
 .snip em { font-style: normal; font-weight: 700; color: var(--accent); margin-right: 6px; }
 mark { color: inherit; border-radius: 3px; padding: 0 1px; }
@@ -1638,7 +1638,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .main:not(.law-mode) > .toolrow > .tools > [data-t="sort"] { flex: 0 1 auto; min-width: 44px; }
 .main:not(.law-mode) > .toolrow > .tools > [data-t="sort"] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* choosing: the line is the choice's (n개 선택 · 옮기기 · 휴지통으로 · 선택 끝), the search box steps aside */
-.toolrow:has(.sel-n) .find { display: none; }
+.toolrow.picking .find { display: none; }
 /* the offline line floats over the list instead of pushing it down (and up again) */
 .offline { position: fixed; z-index: 16; left: 50%; bottom: calc(var(--safe-b) + var(--tab-h) + 16px); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100vw - 32px);
   padding: 8px 16px; border-radius: 999px; font-size: calc(13px * var(--fs, 1)); line-height: 1.4; text-align: center; pointer-events: none; color: var(--ink); box-shadow: 0 10px 28px -12px #0F1A2B80, 0 0 0 1px color-mix(in srgb, #E8A33D 40%, transparent); }
@@ -1663,8 +1663,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .toolrow .find { order: -1; flex: 1 1 auto; width: auto; min-width: 0; }
   .toolrow .tools { flex: none; flex-wrap: nowrap; gap: 2px; }
   .toolrow .tools .sp { display: none; }
-  .toolrow:has(.sel-n) .tools { flex: 1; min-width: 0; }
-  .toolrow:has(.sel-n) .tools .sp { display: block; flex: 1; }
+  .toolrow.picking .tools { flex: 1; min-width: 0; }
+  .toolrow.picking .tools .sp { display: block; flex: 1; }
   /* (a 44 px square only for a button that shows no words: ⇅ ＋, and the choice's buttons below 601 px, where their words
      hide; between 601 and 699 px they keep their words, and 휴지통 비우기 stays a red button with its words in it) */
   .toolrow .tools .btn { min-width: 44px; justify-content: center; }
@@ -1674,8 +1674,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .toolrow .tools .btn:not(.ghost):not(.danger) { background: transparent; box-shadow: none; color: var(--ink-2); }
   .toolrow .tools .btn.danger { flex: none; padding: 0 12px; white-space: nowrap; }
   /* 휴지통: its note in two short lines, no search box */
-  .toolrow:has(.tools .hint) .find { display: none; }
-  .toolrow:has(.tools .hint) .tools { flex: 1; min-width: 0; }
+  .toolrow.in-trash .find { display: none; }
+  .toolrow.in-trash .tools { flex: 1; min-width: 0; }
   .tools .hint { font-size: calc(12.5px * var(--fs, 1)); line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   /* the list from the top of the screen: '전체 · 전체 선택' only while choosing (a cover's round mark starts choosing) */
   .main:not(.law-mode) > .content:not(.picking) > .list-h:has(.sec-act) { display: none; }
@@ -1687,8 +1687,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .main:not(.law-mode) > .content > .list-h:has(.sec-act) .sec-act { display: inline-flex; align-items: center; height: 44px; margin: 0; padding: 0 10px; font-size: calc(13.5px * var(--fs, 1)); white-space: nowrap; }
   .main:not(.law-mode) > .content > .list-h:has(.sec-act) + .list { margin-top: 8px; }
   /* (the choice's buttons as icons up to 699 px, as below 601: their words kept for a screen reader, not drawn) */
-  .toolrow:has(.sel-n) .tools .btn > span { display: inline; position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .toolrow:has(.sel-n) .tools .btn:has(> span) { padding: 0; width: 44px; }
+  .toolrow.picking .tools .btn > span { display: inline; position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .toolrow.picking .tools .btn:has(> span) { padding: 0; width: 44px; }
 }
 /* (the narrowest phones: the choice's count without its words — 저장 · 옮기기 · 휴지통으로 and 전체 선택 then fit one line;
    the words stay for a screen reader) */
@@ -1814,7 +1814,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .rd-acts .ib, .rd-top .ib:not(.rd-back) { width: 44px; height: 44px; }
   .rd-back { height: 44px; white-space: nowrap; }
   .rd-tools > button { min-width: 44px; justify-content: center; }
-  @media (max-width: 640px) { .rd-tools:has(.rd-cj:not([hidden])) > button:not(.rd-tpg) { min-width: 40px; padding: 0 9px; } }
+  @media (max-width: 640px) { .rd-tools.cj-on > button:not(.rd-tpg) { min-width: 40px; padding: 0 9px; } }
   .rd-tools > button::after { content: ""; position: absolute; inset: -5px 0; }
   .rd-pg, .rd-zoom { position: relative; }
   .rd-pg::after, .rd-zoom::after { content: ""; position: absolute; inset: -5px 0; }
@@ -1889,14 +1889,14 @@ a[data-byl] { color: var(--accent); font-weight: 600; text-decoration: underline
 /* on a phone, the places found in a paper read across the whole card, under its cover (not in a 190 px column) */
 /* (the name and its line beside the cover, as in every row; the places found under both, the card's whole width) */
 @media (max-width: 699px) {
-  .row:has(.snips) { display: block; position: relative; padding-right: 12px; }
-  .row:has(.snips) > .thumb { float: left; margin: 0 11px 8px 0; }
-  .row:has(.snips) > .meta { display: block; min-width: 0; margin-right: 72px; }
-  .row:has(.snips) > .meta > .sub { display: flex; }
-  .row:has(.snips) .snips { clear: left; margin-right: -72px; padding-top: 2px; }
-  .row:has(.snips) > .here { position: absolute; right: 60px; top: 22px; }
-  .row:has(.snips) > .more { position: absolute; right: 8px; top: 10px; margin-top: 0; }
-  .row:has(.snips) .snip { font-size: calc(13.5px * var(--fs, 1)); }
+  .row.hits { display: block; position: relative; padding-right: 12px; }
+  .row.hits > .thumb { float: left; margin: 0 11px 8px 0; }
+  .row.hits > .meta { display: block; min-width: 0; margin-right: 72px; }
+  .row.hits > .meta > .sub { display: flex; }
+  .row.hits .snips { clear: left; margin-right: -72px; padding-top: 2px; }
+  .row.hits > .here { position: absolute; right: 60px; top: 22px; }
+  .row.hits > .more { position: absolute; right: 8px; top: 10px; margin-top: 0; }
+  .row.hits .snip { font-size: calc(13.5px * var(--fs, 1)); }
 }
 
 /* ---------- B7 · the first screen: the app's own frame, held until the app paints over it ---------- */

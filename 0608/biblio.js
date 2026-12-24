@@ -116,7 +116,11 @@ function sameTitle(a, b, loose = false) {
   const [s, l] = x.length <= y.length ? [x, y] : [y, x];
   return s.length >= 8 && l.startsWith(s) && (s.length / l.length >= 0.8 || loose === 'file');
 }
-const jkey = (s) => norm(String(s || '').replace(/\([^)]*\)/g, '').replace(/^the\s+/i, '').replace(/&/g, 'and'));
+const jkeys = new Map();   // (each paper's journal is held against all 2,723 of KCI's: a name is read once)
+function jkey(s) {
+  if (!jkeys.has(s)) jkeys.set(s, norm(String(s || '').replace(/\([^)]*\)/g, '').replace(/^the\s+/i, '').replace(/&/g, 'and')));
+  return jkeys.get(s);
+}
 const skey = (s) => norm(societyName(String(s || '').replace(/사단법인|\(사\)|（사）|재단법인/g, ' ')) || s);
 // an issue → { vol, no, ser, en } (제13권 제2호 (통권 제26호), 통권 제198호, Vol. 45, No. 2, 제513호)
 function issueParts(s0) {

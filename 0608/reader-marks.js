@@ -217,7 +217,7 @@ export class ReaderMarks {
       const pal = this.$('.rd-tools [data-cjpal]');
       pal.querySelector('.pal').innerHTML = cols.slice(0, 3).map((c) => `<i style="--c:${c}"></i>`).join('');
       pal.setAttribute('aria-label', `색 점 펼치기 (${cols.length}색)`); pal.title = `색 점 펼치기 (${cols.length}색)`;
-      box.hidden = !cols.length;
+      box.hidden = !cols.length; this.$('.rd-tools').classList.toggle('cj-on', !!cols.length);
       this.cjFit();
     }
     this.cjPaint();

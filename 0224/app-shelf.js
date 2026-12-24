@@ -158,7 +158,9 @@ const sortLabel = () => (SORTS.find((x) => x[0] === S.sort) || SORTS[0])[1];
 // the papers of the choice: those ticked, and those in a ticked folder
 const pickedFiles = () => liveFiles().filter((f) => S.select.files.has(f.id) || (f.folder && folderPath(f.folder).some((x) => S.select.folders.has(x.id))));
 function renderTools() {
-  const t = $('.tools');
+  const t = $('.tools'), bin = S.view.kind === 'trash' && !S.q && !S.select;
+  // (said by classes: a :has() on the line made every change anywhere — a word laid on a page of a paper — restyle the whole document)
+  t.parentElement.classList.toggle('picking', !!S.select); t.parentElement.classList.toggle('in-trash', bin);
   if (S.select) {
     const n = S.select.files.size + S.select.folders.size, cite = pickedFiles().some(citeOf);
     citeReady();
@@ -166,7 +168,7 @@ function renderTools() {
     paint(t, `<span class="sel-n" aria-live="polite"><b>${n}</b><span>개 선택</span></span><button class="btn" data-t="move" ${n ? '' : 'disabled'}>${MI.move}<span>옮기기</span></button><button class="btn" data-t="save" ${n ? '' : 'disabled'}>${MI.save}<span>저장</span></button><button class="btn" data-t="cite" title="인용 복사" ${cite ? '' : 'disabled'}>${MI.cite}<span>인용 복사</span></button><button class="btn" data-t="trash" ${n ? '' : 'disabled'}>${I.trash}<span>휴지통으로</span></button><span class="sp"></span><button class="btn ghost" data-t="endsel">${I.close}<span>선택 끝</span></button>`);
     return;
   }
-  if (S.view.kind === 'trash' && !S.q) {
+  if (bin) {
     const any = S.index.files.some((f) => f.trashed) || S.index.folders.some((f) => f.trashed);
     paint(t, `<span class="hint">7일 뒤 자동 삭제</span>${any ? '<button class="btn danger" data-t="empty">휴지통 비우기</button>' : ''}`);
     return;
@@ -354,7 +356,7 @@ function fileRow(f, extra = '', showFolder = !!S.q) {
   const s = S.state.files[f.id];
   const sel = S.select && S.select.files.has(f.id);
   const where = showFolder && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
-  return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''}" data-file="${f.id}">
+  return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''} ${extra ? 'hits' : ''}" data-file="${f.id}">
     <span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
     <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${f.stars === -3 ? `<span class="mk-done">${gradeSVG(-3)}${esc(markName(-3))}</span>` : ''}${wipTag(f)}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? (OCR.id === f.id ? ` · 글자 읽는 중 ${OCR.done}/${OCR.total}쪽` : needsOcr(f) ? ' · 스캔본' : '') : ''}</span></span>${extra}</span>
     <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>

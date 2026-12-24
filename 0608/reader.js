@@ -618,7 +618,8 @@ export class Reader {
   }
 
   /* ---------------- geometry ---------------- */
-  pad() { return this.scroller.clientWidth > 700 ? 28 : this.fitOn() ? FIT_GUTTER : 10; }
+  // (by the width the pages were last laid for, not asked of the screen again: asked between two pages being laid, each answer laid them all out anew)
+  pad() { return this.paneW > 700 ? 28 : this.fitOn() ? FIT_GUTTER : 10; }
   refreshFit() {
     clearTimeout(this.pairTimer);
     if (this.dead || !this.scale) return;
@@ -652,7 +653,8 @@ export class Reader {
   }
   widthSample() { return Math.min(20, this.pages.length); }
   ownFitScale() {
-    const cw = this.scroller.clientWidth - 2 * this.pad();
+    this.paneW = this.scroller.clientWidth;
+    const cw = this.paneW - 2 * this.pad();
     if (this.fitOn()) {   // the wider side's column across the width (and no wider than a page is ever drawn)
       const c = this.col, w = Math.max(c.odd.r - c.odd.l, c.even.r - c.even.l);
       // (the body text no larger than FIT_PX: on a phone the width is what limits, on an iPad or a PC this)
@@ -687,7 +689,7 @@ export class Reader {
       if (edge !== p.edge) { p.edge = edge; p.el.style.setProperty('--edge', (edge * 100).toFixed(2) + '%'); }
       // (a page of another size — a cover — has no column to fit: it is drawn small enough to be seen whole)
       const k = fit && !this.colOf(p) ? Math.min(1, (inner - 2 * pad) / (p.w * this.scale)) : 1;
-      if (k !== (p.k || 1)) { if (p.cScale) p.cScale = -1; p.tlScale = 0; }
+      if (k !== (p.k || 1) && p.cScale) p.cScale = -1;
       p.k = k;
       const sc = this.scale * k;
       p.cw = Math.round(p.w * sc); p.ch = Math.round(p.h * sc);
@@ -700,7 +702,8 @@ export class Reader {
       p.el.style.clipPath = c0 || c1 ? `inset(${c0}px -40px ${c1}px -40px)` : '';
       p.el.classList.toggle('cut', !!(c0 || c1));
       p.el.style.width = p.cw + 'px'; p.el.style.height = p.ch + 'px';
-      p.el.style.setProperty('--scale-factor', sc);
+      // (its words, as its picture, are stretched to the new size until they are laid again: resized one by one they held up every pinch)
+      if (p.tl) p.tl.style.transform = sc === p.tlScale ? '' : `scale(${sc / p.tlScale})`;
       if (fit) {
         const e = this.colOf(p);
         let ml = (inner - p.cw) / 2;   // (a page that fits: centred)
@@ -1513,7 +1516,8 @@ export class Reader {
   }
   async textLayer(p, scale) {
     if (this.o.comparison && (!this.fitOn() || p.cutChecked || !p.n)) return;
-    if (p.tl && p.tlScale === scale) return;
+    const size = scale * (p.k || 1);
+    if (p.tl && p.tlScale === size) return;
     const canvas = p.canvas;
     if (!canvas || this.dead || p.cScale !== scale || scale !== this.scale) return;
     // A released page may be reopened at the same zoom, with a different
@@ -1536,7 +1540,8 @@ export class Reader {
     if (lines && lines.length) div = this.ocrLayer(p, lines);   // a scanned page: its read words, laid where they are on the picture
     else {
       div = el('div', 'textLayer');
-      const tl = new pdfjs.TextLayer({ textContentSource: p.tc, container: div, viewport: p.pdfPage.getViewport({ scale: scale * (p.k || 1) }) });
+      div.style.setProperty('--scale-factor', size);   // (pdf.js sizes the words by it)
+      const tl = new pdfjs.TextLayer({ textContentSource: p.tc, container: div, viewport: p.pdfPage.getViewport({ scale: size }) });
       p.pendingTextLayer = tl;
       try { await tl.render(); }
       catch (e) { if (live()) throw e; return; }
@@ -1550,7 +1555,7 @@ export class Reader {
     const old = p.tl;
     if (old) old.remove();
     p.el.appendChild(div);
-    p.tl = div; p.tlScale = scale; p.spans = spans || null; p.bodySz = null;
+    p.tl = div; p.tlScale = size; p.spans = spans || null; p.bodySz = null;
     if (p.spans) this.hideCut(p);
     const moved = old && this.sel && this.moveSelection(old,div);   // (once the new words are cut as the old ones were: matched by their order)
     if (moved && this.drawSel() && this.popKind === 'sel' && !document.hidden) this.selPop(!!this.$('.rd-pop .pop-row.pal'));
@@ -1579,6 +1584,7 @@ export class Reader {
   ocrLayer(p, lines) {
     const div = el('div', 'textLayer ocr');
     const W = p.cw, H = p.ch;
+    div.style.width = W + 'px'; div.style.height = H + 'px';
     const ctx = ocrMeasure || (ocrMeasure = document.createElement('canvas').getContext('2d'));
     for (const [, y0, , y1, words] of lines) {
       const fs = Math.max(4, (y1 - y0) * H * 0.9);

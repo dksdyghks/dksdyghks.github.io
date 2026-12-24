@@ -201,15 +201,29 @@ test('a burst of trackpad zoom events lays out the document once per animation f
 
 test('tiny footnote double tap stays anchored and goes back to fitted zoom',async()=>{
   const {main,document}=await setup(), p=main.pages[3];
-  p.tl={};p.el.dataset.n=3;
+  const words=p.tl=target();p.tlScale=main.scale*p.k;p.el.dataset.n=3;
   const small={getBoundingClientRect(){return {height:10}}};
   const hits={closest:q=>q==='.pg'?p.el:q==='.textLayer span'?small:null};
   document.elementsFromPoint=()=>[hits];main.noteSpans=()=>new Set([small]);
   const y=400,at=()=>(main.scroller.scrollTop+y-p.top)/p.ch,initial=at();
   main.dblZoom(150,y);assert.equal(main.zoom,2);assert.ok(Math.abs(initial-at())<.0001);
+  assert.equal(p.tl,words);assert.equal(words.style.transform,'scale(2)','the words on the page stretch with it until they are laid again');
   main.dblZoom(150,y);assert.equal(main.zoom,1);assert.ok(Math.abs(initial-at())<.0001);
+  assert.equal(words.style.transform,'');
   main.noteSpans=()=>new Set();main.dblZoom(150,y);
   assert.ok(main.zoom<=1.5);
+});
+
+test('a zoom measures the screen before it moves the first page, never between two pages',async()=>{
+  const {main}=await setup();let moved=false;const late=[];
+  for(const p of main.pages){
+    Object.assign(p,{canvas:target(),cScale:main.scale,cbox:{x0:0,y0:0,x1:1,y1:1},tl:target(),tlScale:main.scale,spans:[],items:{items:[]}});
+    p.el.style=new Proxy(p.el.style,{set(o,k,v){moved=true;o[k]=v;return true}});
+  }
+  // (a width asked for after a page was moved makes the browser lay every page out there and then)
+  Object.defineProperty(main.scroller,'clientWidth',{get(){if(moved)late.push(1);return 590}});
+  main.zoom=1.5;main.layout();
+  assert.ok(moved);assert.equal(late.length,0);
 });
 
 test('repeated pans within one page avoid revisiting all 1,000 page objects',async()=>{

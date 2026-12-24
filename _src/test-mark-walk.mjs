@@ -15,6 +15,15 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     r.walkStart();
     return {r,moves,writes};
   }
+  test(dir+' the tools make room for the colour dots while the paper has a highlight, and take it back',()=>{
+    const {r}=fixture(),on=new Set();
+    delete r.cjBuild;
+    const box=r.$('.rd-cj'),pal={innerHTML:''};
+    Object.assign(r.$('.rd-tools'),{classList:{toggle:(c,x)=>x?on.add(c):on.delete(c)}});
+    Object.assign(r.$('.rd-tools [data-cjpal]'),{querySelector:()=>pal,setAttribute(){}});
+    r.cjBuild(); assert.deepEqual([box.hidden,on.has('cj-on')],[false,true]);
+    r.allMarks=[]; r.cjBuild(); assert.deepEqual([box.hidden,on.has('cj-on')],[true,false]);
+  });
   test(dir+' review includes the bottom of a visible page when the resume line is on the next one',()=>{
     const {r,moves}=fixture();
     delete r.current;

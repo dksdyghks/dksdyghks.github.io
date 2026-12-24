@@ -57,6 +57,20 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     // (each row's menu is named after its paper: heard one after another they would all be the same)
     S.select = null; assert.match(fileRow({ ...files[0], name: '가상의 논문' }), /aria-label="가상의 논문 메뉴"/);
   });
+  test(dir + ' the line over the shelf is the choice\'s while choosing and the trash\'s in the trash; a paper with places found is laid out for them', async () => {
+    const marks = new Set(), line = { classList: { toggle: (c, on) => (on ? marks.add(c) : marks.delete(c)) } }, tools = { parentElement: line };
+    const S = { view: { kind: 'home', folder: null }, q: '', select: null, index: { files: [], folders: [] }, state: { files: {} }, cached: new Set() };
+    const { renderTools, fileRow } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, $: () => tools, paint: (t, h) => { t.html = h; }, I: {}, MI: {}, esc: x => x, liveFiles: () => [], citeReady() {}, lawView: () => false, citeOf: () => null, narrow: () => false, drawNow() {}, coverMark: () => '', readBar: () => '', isScan: () => false, isDoc: () => false, titleText: f => f.name, wipTag: () => '', subBits: () => '', boxes: () => false }, { expose: ['renderTools', 'fileRow'], swapDeclared: true });
+    const say = () => { renderTools(); return [...marks].join(); };
+    assert.equal(say(), '');
+    S.select = { files: new Set(['a']), folders: new Set() }; assert.equal(say(), 'picking'); assert.match(tools.html, /<b>1<\/b>/);
+    S.select = null; assert.equal(say(), '');
+    S.view.kind = 'trash'; assert.equal(say(), 'in-trash'); assert.match(tools.html, /7일 뒤/);
+    S.q = '선거'; assert.equal(say(), '', 'a search from the trash is a search');
+    S.view.kind = 'home'; assert.equal(say(), '');
+    const f = { id: 'a', name: '가상의 논문' };
+    assert.match(fileRow(f, '<span class="snips"></span>'), /^<div class="row file [^"]*\bhits\b/); assert.doesNotMatch(fileRow(f), /\bhits\b/);
+  });
   test(dir + ' the row of a 한글 file says which of the two kinds it is', async () => {
     const { subBits } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q: '' }, esc: (x) => x, isDoc: (f) => /\.hwpx?$/i.test(f.name), paperBits: () => null, offerOf: () => null, authorText: () => '', narrow: () => false }, { expose: ['subBits'] });
     assert.deepEqual(['초안.hwp', '초안.hwpx', '초안.HWPX', '초안.pdf'].map((name) => subBits({ id: 'a', name }, '').replace(/<[^>]*>/g, '')), ['HWP', 'HWPX', 'HWPX', '']);

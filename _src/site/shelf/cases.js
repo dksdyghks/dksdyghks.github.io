@@ -357,9 +357,11 @@ async function heading(seq, most = 10) {
 // a holding as shown: its title, heading, text (its line breaks are the court's own: kept as they are), the decisions its text
 // cites with their day and book ('헌재 2004. 10. 21. 2004헌마554등, 판례집 16-2하, 1, 50'), and the numbers the service lists
 // with it (for the heading as a whole: the same number again for each holding — once here)
+let listed = { line: '', nos: [] };   // (every holding of a heading carries the same line of numbers, up to 3,000 letters: read once)
 function held(r) {
-  const text = clean(r.content);
-  return { title: one(r.title), path: one(r.cntntpth), text, cites: citesIn(text), nos: [...new Set(scanCases(String(r.eventNo || '')).map((c) => c.no))] };
+  const text = clean(r.content), line = String(r.eventNo || '');
+  if (line !== listed.line) listed = { line, nos: [...new Set(scanCases(line).map((c) => c.no))] };
+  return { title: one(r.title), path: one(r.cntntpth), text, cites: citesIn(text), nos: listed.nos };
 }
 // the court's own selection of leading decisions (주요판례), searched in their full text and, on the first page, by the common
 // name they go by too (별칭: '관습헌법 사건'); each has its common name

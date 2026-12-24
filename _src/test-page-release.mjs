@@ -11,7 +11,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const pdfPage={getViewport({scale}){return {width:600*scale,height:800*scale}},
       render(){const g=deferred();const job={...g,cancel(){g.reject(new Error('cancelled'))}};renders.push(job);return job},
       cleanup(){return true}};
-    const layer=()=>({remove(){},children:[],style:{}});
+    const layer=()=>({style:{setProperty(){}},remove(){},children:[]});
     const pdfjs={AnnotationMode:{ENABLE:1}, TextLayer:class {
       constructor({container}){this.div=container;this.textDivs=[{},{}];this.wait=deferred();texts.push(this)}
       render(){return this.wait.promise}
