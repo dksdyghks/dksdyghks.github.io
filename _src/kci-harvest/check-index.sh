@@ -12,7 +12,9 @@ if git diff --cached --quiet; then
   echo 'No collection changes'
   exit 0
 fi
-git diff --cached --check -- . ':!1502/kciq' ':!1502/kci'
+git diff --cached --check -- . ':!1502/kciq' ':!1502/kci' ':!1502/lead'
+# (추천's index not made tonight: the one before is not tried on tonight's papers — test-lead-index.mjs — and holds nothing back)
+[[ -n $(git diff --cached --name-only -- 1502/lead) ]] || export LEAD_KEPT=1
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 # Only inspect added lines. Never log a matching line.

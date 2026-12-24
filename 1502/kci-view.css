@@ -31,7 +31,6 @@
 .ki-all p { padding-bottom:9px; border-bottom:1px solid var(--rule); }
 
 
-.kci-new .list-h { flex-wrap:wrap; }
 .ki-tools { display:flex; margin-left:auto; }
 .ki-terms { display:block; margin:6px 0 12px; box-sizing:border-box; width:100%; border:1px solid var(--rule); border-radius:9px; padding:10px; font-size:max(16px, calc(16px * var(--fs, 1))); background:var(--card); color:var(--ink); }
 .ki-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,152px),1fr)); gap:0 8px; }

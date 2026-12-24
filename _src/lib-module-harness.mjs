@@ -57,7 +57,9 @@ class Live { constructor(value) { this.value = value; this.setters = []; } set(x
 export const live = (value) => new Live(value);
 let liveSeq = 0;
 // (app-beside.js as on a screen with no room for a sheet beside its list, unless the test plays or loads it)
-const NARROW = { beside: () => null, canBeside: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop };
+const QUIET = { beside: () => null, canBeside: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop };
+// (app-law-favs.js: rows and cards without their 즐겨찾기 button, likewise)
+Object.assign(QUIET, { caseRowFav: (row) => row, artRowFav: (row) => row, caseCardFav: (card) => card, artCardFav: () => '', caseSheetFav: noop, favSec: noop, dropRow: (x) => x.remove() });
 const texts = new Map();   // (each shipped file is read once)
 const DECL = /^(?:export\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([\w$]+)(\s*[=(])?/, LIST = /^(?:let|const|var)\s/;
 const tmpRoot = mkdtempSync(path.join(tmpdir(), 'shelf-parts-'));
@@ -87,7 +89,7 @@ export async function loadPart(dir, files, env = {}, { expose = [], replace = {}
     // (importsFor[f]: what this one file imports, ahead of env)
     const own = { terms: shippedTerms, ...env, ...(importsFor[f] || {}) };
     const bind = (n) => {
-      const k = f + ':' + n; bindings[k] = n in own ? own[n] : NARROW[n];
+      const k = f + ':' + n; bindings[k] = n in own ? own[n] : QUIET[n];
       // (a live(…) value is imported as a live binding: the test changes it with .set(v), as the exporting module would)
       if (own[n] instanceof Live) {
         const mod = `__live${++liveSeq}.js`;

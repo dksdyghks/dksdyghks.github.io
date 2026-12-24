@@ -905,7 +905,7 @@ function refreshShortcuts(id) {
     const ref=d.verified==='1' && checkedPapers[d.article];
     if (ref) Object.assign(x,{a:ref[9]||[discussionAuthors[d.article]],t:ref[3],y:ref[4],v:ref[5],i:ref[6],fp:ref[7],lp:ref[10]});
     const access=paperAccess(x),{route,target}=access;
-    const html=route?.free && !target && d.searchTitle?societySearch(route,d.searchTitle):sourceAt(access);
+    const html=route?.free && !target && d.searchTitle?societySearch(route,d.searchTitle):sourceAt(access,d.searchTitle);
     // A refreshed catalogue can withdraw a previous file link. Do not leave
     // the stale link visible; equally, preserve focus on an unchanged link.
     if (slot.innerHTML!==html) {
@@ -918,7 +918,7 @@ function refreshShortcuts(id) {
   }
   // A late result can belong to a row outside the first five, including
   // one omitted from the DOM while the full-text filter is active.
-  if (document.querySelector?.('.pp-home > .pp-favs')?._fullText) favHomePaint();
+  if (document.querySelector?.('.pp-home .pp-favs')?._fullText) favHomePaint();
 }
 const linksAnew = () => { linkTime = 0; };   // (새로고침: paperLinks asks again; what it has stays until then)
 function paperLinks() {
@@ -932,14 +932,15 @@ function paperLinks() {
     }).catch(()=>{linkTime=Date.now()-3540000;});
 }
 const sourceLabel=route=>route.service?route.service:route.type==='pdf'?'PDF':route.type==='issue'?'권호 PDF':route.format==='hwp'?'학회 HWP':route.format==='pdf'?'학회 페이지':route.type==='article'?'학회 상세':route.word==='open'?'KCI 원문':route.label;
-function sourceButton(route) {
+const whose=t=>t?': '+esc(t):'';   // (among the rows of a list the page read aloud says whose original it is)
+function sourceButton(route,of='') {
   const description=route.type==='pdf' && route.directFirst?route.label+' · 직접 내려받기':
     route.type==='article' && !route.service && route.format?route.label+' · 첨부 페이지':route.label;
   const file=route.type==='pdf' || route.type==='issue';
-  return `<a class="${file?'to-file':'to-page'}" href="${safeHref(route.url)}" ${away(route)} title="${esc(description)}" aria-label="${esc(description)}">${sourceLabel(route)}</a>`;
+  return `<a class="${file?'to-file':'to-page'}" href="${safeHref(route.url)}" ${away(route)} title="${esc(description)}" aria-label="${esc(description)}${whose(of)}">${sourceLabel(route)}</a>`;
 }
 // (no original to press: what is known is said, and a paper KCI has not answered for says nothing)
-const sourceAt=({none,target})=>none?`<span class="pp-none">${none}</span>`:!target || target.word==='' || target.word==='preview'?'':sourceButton(target);
+const sourceAt=({none,target},of)=>none?`<span class="pp-none">${none}</span>`:!target || target.word==='' || target.word==='preview'?'':sourceButton(target,of);
 // the same word as a mark, on lists whose rows have no button of their own
 function readableMark(x) {
   const access=paperAccess(x);
@@ -961,23 +962,23 @@ function boardSearch(url,title,on=boardTitles) {
 const findWord=label=>/학회|연구회/.test(label)?'학회에서 검색':'발행처에서 검색';
 // (only where the publisher's papers were seen free: a society that may hold nothing is no button)
 function societySearch(route,title) {
-  return `<a class="to-page" href="${safeHref(boardSearch(route.url,title))}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${findWord(route.label)}</a>`;
+  return `<a class="to-page" href="${safeHref(boardSearch(route.url,title))}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}${whose(title)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${findWord(route.label)}</a>`;
 }
 function paperShortcut(x,mine) {
-  if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}" aria-label="내 책장 파일 열기">열기</button>`;
+  if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}" aria-label="내 책장 파일 열기${whose(x.t && papers.mainTitle(x.t))}">열기</button>`;
   const id=paperArt(x), j=kciJn(x), access=paperAccess(x), {route,target}=access;
   const k=keyOf(x);
   rowPapers.delete(k); rowPapers.set(k,x); if (rowPapers.size>600) rowPapers.delete(rowPapers.keys().next().value);
   if (!id && x.t) early.load(refreshShortcuts);   // (asked for once)
   if (!route && !id) {
     const doi=x.doi && papers.catalogueDoi(x.doi);
-    return doi ? `<span class="pp-direct" data-k="${esc(k)}"><a class="to-page" href="${safeHref(doi)}" target="_blank" rel="noopener noreferrer" aria-label="DOI 페이지 열기 · 구독이 필요할 수 있음">DOI</a></span>` : '';
+    return doi ? `<span class="pp-direct" data-k="${esc(k)}"><a class="to-page" href="${safeHref(doi)}" target="_blank" rel="noopener noreferrer" aria-label="DOI 페이지 열기 · 구독이 필요할 수 있음${whose(x.t && papers.mainTitle(x.t))}">DOI</a></span>` : '';
   }
   // Keep the title even while the direct route exists: it is the safe
   // fallback if a later public catalogue refresh withdraws that route.
   const title=x.t ? papers.mainTitle(x.t) : '';
   const find=!target && route?.free && title ? societySearch(route,title) : '';
-  return `<span class="pp-direct" data-k="${esc(k)}" data-opened="${x.open===true?'1':''}" data-o="${x.o?1:''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${find || sourceAt(access)}</span>`;
+  return `<span class="pp-direct" data-k="${esc(k)}" data-opened="${x.open===true?'1':''}" data-o="${x.o?1:''}" data-article="${id}" data-sere="${esc(x.sere||'')}" data-verified="${route?.verified?'1':'0'}" data-journal="${esc(j)}" data-pub="${esc(kciPub(x))}"${title?' data-search-title="'+esc(title)+'"':''}>${find || sourceAt(access,title)}</span>`;
 }
 /* ---------- back from the original ----------
    A paper's link was pressed, and the owner is in the app again: its file is most likely on the computer now. Its sheet, still
@@ -1385,7 +1386,7 @@ async function supplementKci(x,hasFullText=x.open) {
   kciRequests.set(x.id,task);
   try { return await task; } finally { kciRequests.delete(x.id); }
 }
-const footHtml = (fk, on) => `<div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>${fk ? favBtn(fk, on, ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`;
+const footHtml = (fk, on) => `<div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>${fk ? favBtn(fk, on, '', ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`;
 function kciSheet(x, back) {
   const j = kciJn(x), pub = kciPub(x), fx = favXk(x), fk = favKey(fx);
   const house = kciHouse(x), lack = papers.lacking({ 저자: x.a?.length, 학술지: j, 권호: kciIssue(x), 연도: x.y, 면수: x.fp });
@@ -1477,7 +1478,8 @@ function savedKciId(f) {
 function matchingFile(shelf,x) {
   const id=paperArt(x);
   if (id && shelf.articles?.has(id)) return shelf.articles.get(id) || undefined;
-  const k=papers.norm(papers.mainTitle(x.t));
+  // (KCI often sets no space before the dash of a subtitle: … 비판적 고찰- 대법원 2017. 6. 15. 선고 …)
+  const k=[papers.mainTitle(x.t),/^(.{7,}?\S)[-―—–]\s+\S/.exec(x.t || '')?.[1] || ''].map(papers.norm).find(k=>k && shelf.has(k));
   const f=k && !shelf.duplicates?.has(k) && shelf.get(k);
   if (!f || (id && savedKciId(f) && savedKciId(f)!==id)) return;
   const name=stem(f.name);

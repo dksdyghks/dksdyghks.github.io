@@ -55,4 +55,13 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     check([file('plain','')],['이상덕'],'plain');
     check([],[]);
   });
+  test(dir+' a paper is known on the shelf where the catalogue sets no space before the dash of its subtitle',()=>{
+    const found=(name,t,who='이상덕')=>{ files=[{id:'a',name}]; return parts.matchingFile(parts.shelfTitles(),{t,a:[who]})?.id; };
+    const main='계약 취소의 처분성 인정에 관한 비판적 고찰', whole=main+'- 대법원 2017. 6. 15. 선고 2014두46843 판결 -';
+    assert.equal(found('이상덕_'+main+'.pdf',whole),'a');
+    assert.equal(found('이상덕_'+main+' - 대법원 2017. 6. 15. 선고 2014두46843 판결.pdf',whole),'a');
+    assert.equal(found('이상덕_'+main+' - 다른 판결을 중심으로.pdf',whole),undefined);
+    assert.equal(found('조순열_'+main+'.pdf',whole),undefined);
+    assert.equal(found('이상덕_직장 내에서의 수사.pdf','직장 내에서의 수사-기소 분리'),undefined);
+  });
 }

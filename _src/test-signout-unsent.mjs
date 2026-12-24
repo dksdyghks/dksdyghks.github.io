@@ -10,7 +10,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
   const { unsentOf, wipeLocal, localKeys } = await import(new URL(dir + '/store.js', import.meta.url));
   const code = app.slice(app.indexOf('let signingOut = false;'), app.indexOf('/* ================= start ================= */'));
-  function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, drafts = 0, memoSync = false, memoRounds = ['complete'], unreadable = false, hwp = [], uploads = [] } = {}) {
+  function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, drafts = 0, memoSync = false, memoRounds = ['complete'], unreadable = false, hwp = [], uploads = [], queued = 0 } = {}) {
     const log = [], asked = [], toasts = [];
     const state = { marks: marks.map((m) => [m.id, { ...m }]), ops: [...ops], places: new Set(Array.from({ length: places }, (_, i) => 'p' + i)) };
     const memo = { rounds: [...memoRounds] };
@@ -19,7 +19,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       // (what the real ones do: send what waits when there is a connection)
       syncMarksAll: async () => { log.push('marks'); if (online) for (const row of state.marks) row[1].pending = false; },
       pushState: async () => { log.push('state'); if (online) state.places.clear(); },
-      flushOps: async () => { log.push('ops'); if (online) state.ops.length = 0; },
+      flushOps: async () => { log.push('ops'); if (online) state.ops.length = 0; }, queuesSent: async () => { if (online) queued = 0; return queued; },
       syncDraftsNow: async (now) => { assert.equal(now, true); log.push('drafts'); if (online) drafts = 0; }, draftsLeft: async () => { if (drafts === null) throw new Error('blocked'); return drafts; },
       stateDirty: state.places, S: { uploads: uploads.map((u) => (u.status ? u : { status: u })) }, fileById: (id) => (id === 'gone' ? undefined : { id }),
       store: { unsent: async () => { if (unreadable) throw new Error('blocked'); return unsentOf(state.marks, state.ops); }, clear: async (s) => { log.push('clear:' + s); }, wipeLocal: () => { log.push('web-storage'); },
@@ -101,6 +101,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const blind = setup({ drafts: null, answers: [true, false], online: false });
     await blind.run();
     assert.match(blind.asked[1].text, /확인하지 못했습니다/);
+  });
+  test(dir + ' bookmarks and choices not on the server are named too', async () => {
+    const v = setup({ queued: 3, answers: [true, false], online: false }); await v.run();
+    assert.match(v.asked[1].text, /^즐겨찾기와 설정 변경 3건: 서버에 올라가지 않아/); assert.ok(!v.log.includes('logout'));
+    const ok = setup({ queued: 3 }); await ok.run(); assert.equal(ok.asked.length, 1); assert.equal(ok.log.at(-1), 'reload');
   });
   test(dir + ' declining the first question changes nothing', async () => {
     const v = setup({ answers: [false] });

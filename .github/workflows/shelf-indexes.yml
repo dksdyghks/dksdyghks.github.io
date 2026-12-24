@@ -4,6 +4,7 @@
 # every night: 1502/precq/late.json); and the law papers KCI took in
 # since the last run (1502/kci/, from KCI's OAI-PMH), for 논문 찾기; and where the mirrors keep each 행정규칙 and 자치법규
 # (1502/rulesidx.json, from admrule-kr and ordinance-kr), so 법제처's list opens their text in the app.
+# What 추천 판례 and 추천 법령 are chosen from (1502/lead) is made again of all of these.
 # Nothing is published when a mirror could not be read or an index comes out much smaller than the one it would replace;
 # KCI not answering leaves its list as it was and does not hold back the rest.
 name: 연구실 책장 색인 갱신
@@ -21,7 +22,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
         with:
@@ -90,9 +91,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: 추천 판례·법령 (made of all the above; not made, the one before stays)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash _src/kci-harvest/lead-index.sh
       - name: Verify the staged collection
         id: checks
-        run: bash _src/kci-harvest/check-index.sh 1502/prec 1502/precq 1502/lawidx.json 1502/rulesidx.json 1502/kci 1502/kciq
+        run: bash _src/kci-harvest/check-index.sh 1502/prec 1502/precq 1502/lawidx.json 1502/rulesidx.json 1502/kci 1502/kciq 1502/lead
       - name: Publish one verified batch
         if: steps.checks.outputs.changed == 'true'
         env:

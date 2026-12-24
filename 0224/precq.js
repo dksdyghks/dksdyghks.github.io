@@ -39,7 +39,7 @@ export function openIndex(base, id, more) {
   async function fresh(name, key, ok) {
     let late = false;
     const had = await store.get('kv', key).catch(() => null), was = JSON.stringify(had);
-    const net = fetch(new URL(name, base), { cache: 'no-cache' }).then(async (r) => {
+    const net = fetch(new URL(name, base), { cache: 'no-cache', signal: AbortSignal.timeout(PART_WAIT) }).then(async (r) => {
       const d = r.ok && await r.json();
       if (!d || !ok(d)) return null;
       store.put('kv', key, d).catch(() => {});

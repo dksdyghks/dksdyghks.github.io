@@ -113,6 +113,7 @@
 | `kci_jlist.py` | 학술지별 목록 |
 | `kci_index.py` | 기기 안 색인 `1502/kciq/` |
 | `prec_*`, `law_*` | 판례, 법령 색인 |
+| `make-lead.mjs` | 추천 판례·법령의 색인 `1502/lead/` (위 색인에서. 밤마다 `kci-harvest/lead-index.sh`) |
 
 ---
 
@@ -120,7 +121,7 @@
 
 1. `python3 -B _src/sync-research.py --write`를 실행한다. 옵션 없이 다시 실행해 종료 코드 0을 확인한다.
 2. `git add -A`
-3. `git diff --cached --check -- . ':!1502/kciq' ':!1502/kci'`로 공백 오류를 본다.
+3. `git diff --cached --check -- . ':!1502/kciq' ':!1502/kci' ':!1502/lead'`로 공백 오류를 본다.
 4. 비밀값 grep 결과가 0인지 확인한다.
 5. `sh _src/predeploy.sh`를 실행한다. 종료 코드가 0이어야 한다.
 6. 커밋한다. 메시지에는 무엇이 달라졌는지 쓴다.

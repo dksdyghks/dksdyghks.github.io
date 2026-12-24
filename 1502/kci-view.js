@@ -70,7 +70,7 @@ export async function topicSettings() {
   const settings = {
     match: matcher(value),
     attach(section, refresh) {
-      const head=section.querySelector(':scope > .list-h');
+      const head=section.querySelector(':scope > .kci-filter');
       if(!head || !window.HTMLDialogElement?.prototype.showModal)return;
       const tools=document.createElement('div');tools.className='ki-tools';head.append(tools);
       tools.append(button('주제 설정','ki-edit',()=>chooseTopics(value,{

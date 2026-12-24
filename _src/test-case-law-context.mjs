@@ -74,7 +74,7 @@ for (const dir of targets) {
     };
     // articleCard as shipped (app-law-screens.js); the history list it opens (oldHist) is caught here
     const {articleCard}=await loadShelf(new URL(dir,import.meta.url),'app-law-screens.js',{laws,cases,$,linkByl(){},copyText(){},watchBtn(){},
-      watchOf:()=>false,watchToggle(){},histSec(){return Promise.resolve();},lawLinkCard:()=>''},{replace:{oldHist(_,n){note=n;}}});
+      watchOf:()=>false,watchToggle(){},api:{isOffline:()=>true},artCardFav:a=>'<fav>'+a.law+a.art,histSec(){return Promise.resolve();},lawLinkCard:()=>''},{replace:{oldHist(_,n){note=n;}}});
     const ctx={old:'',by:'judgment',caseDate:'2024-07-11'};
     await articleCard(card,{law:law.full,art:93},()=>true,ctx);
     assert.match(card.innerHTML,/2024\. 7\. 11\. \(참고일\).*확정할 수 없습니다/);
@@ -88,6 +88,9 @@ for (const dir of targets) {
     assert.doesNotMatch(card.innerHTML,/아래는 현행 조회용 조문/);
     await articleCard(card,{law:law.full,art:99},()=>true,ctx);
     assert.match(card.innerHTML,/조문을 찾지 못했습니다/);
+    laws.lawText=async()=>{throw new Error('off');};   // (the text not to be had: the bookmark is there all the same)
+    const off={innerHTML:'',classList:{contains:()=>true}};await articleCard(off,{law:law.full,art:93},()=>true,ctx);assert.ok(off.innerHTML.includes('<fav>'+law.full+'93'),off.innerHTML);
+    laws.lawText=async()=>law;await articleCard(card,{law:law.full,art:99},()=>true,ctx);
     assert.match(card.innerHTML,/국가법령정보센터 신구법 비교/);
     assert.doesNotMatch(card.innerHTML,/구법 조문입니다/);
   });

@@ -512,21 +512,13 @@ test("a paper's address pasted in the box is asked at once, by the paper's own n
 });
 
 test('a quotation mark typed before its words asks nothing and leaves the first screen', async () => {
-  const S = { view: { kind: 'papers' }, nar: null }, seen = [], body = { dataset: {}, isConnected: true, replaceChildren(x) { this.innerHTML = x; } }, page = { querySelector: () => ({}) };
-  const { renderPapers, paperAsk } = await loadShelf(shelf, 'app-papers-find.js', { S, $: (sel) => (sel === '.pp-body' ? body : {}), el: (t, c, html) => `<div class="${c}">${html}</div>`, research: {}, store: { del: async () => {} }, document: {},
-    kciq: { journals: async () => { seen.push('asked'); return []; }, doiInput: () => '' }, kciHiddenReady: async () => { seen.push('asked'); }, downNote() {}, setAsked: (c, q) => seen.push('head ' + q), campusSec() {}, favSec() {}, recSec() {}, paperLinks() {}, narrowedTo: () => ({}), },
+  const S = { view: { kind: 'papers' }, nar: null }, seen = [], body = { dataset: {}, isConnected: true }, page = { querySelector: () => ({}) };
+  const { renderPapers, paperAsk } = await loadShelf(shelf, 'app-papers-find.js', { S, $: (sel) => (sel === '.pp-body' ? body : {}), research: {}, store: { del: async () => {} }, document: {},
+    kciq: { journals: async () => { seen.push('asked'); return []; }, doiInput: () => '' }, kciHiddenReady: async () => { seen.push('asked'); }, downNote() {}, setAsked: (c, q) => seen.push('head ' + q), searchHome: (c, kind) => { c.innerHTML = kind; }, paperLinks() {}, narrowedTo: () => ({}), },
   { expose: ['renderPapers'], replace: { paperResults: () => seen.push('listed') } });
-  for (const q of ['"', '…', '「', '']) { S.pq = q; await renderPapers(page); assert.match(body.innerHTML, /class="pp-home"/); assert.equal(await paperAsk(q, () => true), null); }
+  for (const q of ['"', '…', '「', '']) { S.pq = q; await renderPapers(page); assert.equal(body.innerHTML, 'papers'); assert.equal(await paperAsk(q, () => true), null); }
   assert.deepEqual(seen, ['head ', 'head ', 'head ', 'head ']);
   S.pq = '"형'; await renderPapers(page); assert.deepEqual(seen.slice(4), ['listed']);
-});
-
-test('↻ on the first screen: the lists there stay, and the place in them, until the new ones have come', async () => {
-  let came, live = true; const was = { on: true, after(x) { this.next = x; }, remove() { this.on = false; } }, page = { scrollTop: 480 }, body = { replaceChildren(x) { this.has = x; } }, made = () => ({ hidden: false, isConnected: true });
-  const { papersHome } = await loadShelf(shelf, 'app-papers-find.js', { S: {}, $: () => ({}), el: made, store: { del: async () => {} }, campusSec() {}, favSec() {}, recSec: () => new Promise((ok) => { came = ok; }) }, { expose: ['papersHome'] });
-  const rest = () => new Promise((ok) => setImmediate(ok)), first = papersHome(page, body, () => live, was); await rest(); assert.deepEqual([was.on, was.next.hidden, body.has], [true, true, undefined]);
-  was.remove = () => { was.on = false; page.scrollTop = 0; }; came(); await first; assert.deepEqual([was.on, was.next.hidden, page.scrollTop], [false, false, 480]);
-  papersHome(page, body, () => live, null); assert.equal(body.has.hidden, false, 'no screen to keep: drawn at once');
 });
 
 test('더 보기 shows the page this device has without waiting for KCI', async () => {
@@ -608,7 +600,7 @@ test('the papers on a decision write a subtitle as every list does', async () =>
 
 test('추천 is worked out only once the search under way has been answered', async () => {
   let answering = true, asked = 0; const tick = () => new Promise((ok) => setTimeout(ok, 5));
-  const { recFresh } = await loadShelf(shelf, 'app-recs.js', { papers, research: { ME: '' }, LOCAL_KCI: true, liveFiles: () => [], favList: () => [{ x: { t: '가명정보의 처리' } }], KH: { local: Promise.resolve() }, store: { get: async () => null }, navigator: {},
+  const { recFresh } = await loadShelf(shelf, 'app-recs.js', { papers, research: { ME: '' }, LOCAL_KCI: true, shelfTitles: () => new Map(), uiWhen() {}, anySeed: () => true, seeds: () => [{ x: { t: '가명정보의 처리' } }], seedsKey: () => 'k', seedsReady: async () => {}, recordsReady: async () => {}, lead: async () => null, KH: { local: Promise.resolve() }, store: { get: async () => null }, navigator: {},
     window: {}, kciq: { reading: async () => { asked++; } }, fgWait: async () => { while (answering) await tick(); } }, { expose: ['recFresh'] });
   const work = recFresh();
   await new Promise((ok) => setTimeout(ok, 120)); assert.equal(asked, 0);

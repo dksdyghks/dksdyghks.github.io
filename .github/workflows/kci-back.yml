@@ -1,5 +1,6 @@
 # Daily 20:41 KST. Collect both sources before building the dated index once. The courts' new judgments go with them, one
 # publication a night; the mirror not answering leaves them as they were and does not hold back the papers.
+# What is recommended (1502/lead) is made of all of them, last; it does not hold back the night either.
 # A partial day resumes from its saved cursor at the next batch.
 name: 연구실 책장 KCI 지난 논문 모으기
 on:
@@ -16,7 +17,7 @@ concurrency:
 jobs:
   back:
     runs-on: ubuntu-latest
-    timeout-minutes: 130
+    timeout-minutes: 140
     steps:
       - uses: actions/checkout@v4
         with:
@@ -52,9 +53,13 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
+      - name: 추천 판례·법령 (made of all the above; not made, the one before stays)
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash _src/kci-harvest/lead-index.sh
       - name: Verify the staged collection
         id: checks
-        run: bash _src/kci-harvest/check-index.sh 1502/prec 1502/precq 1502/hjq 1502/kci 1502/kciq
+        run: bash _src/kci-harvest/check-index.sh 1502/prec 1502/precq 1502/hjq 1502/kci 1502/kciq 1502/lead
       - name: Publish one verified batch
         if: steps.checks.outputs.changed == 'true'
         env:

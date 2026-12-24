@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {matcher} from './site/shelf/kci-insights.js';
 import { appText } from './lib-app-source.mjs';
-import { loadShelf } from './lib-module-harness.mjs';
+import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 const read = file => readFileSync(new URL(file,import.meta.url),'utf8');
 const papers = (n,m=11) => Array.from({length:n},(_,i)=>({
@@ -15,21 +15,21 @@ const papers = (n,m=11) => Array.from({length:n},(_,i)=>({
 async function open(dir, months, options={}) {
   const requested=[], hidden=options.hidden||new Set();
   const month={},field={},more={};
-  const sec={isConnected:true,querySelectorAll:()=>[month,field],querySelector:()=>null};
+  const sec={isConnected:true,querySelectorAll:()=>[month,field],querySelector:s=>s===':scope > .kci-filter'&&sec.innerHTML.startsWith('<div class="kci-filter">')?filter:null},filter={tools:[],append(...l){this.tools.push(...l)}};
   const settings={match:matcher(options.prefs),attach(_,fn){this.apply=fn}};
   const env={
     ROOM:options.room||'1502', LOCAL_KCI:(options.room||'1502')==='1502', KH:{map:{}}, kciHiddenReady:async()=>{}, kciHidden:id=>hidden.has(id), kciq:{dropped:async()=>options.twice||{}},
     kciIndex:async()=>options.fallback ? null : {months:Object.fromEntries(Object.entries(months).map(([k,v])=>[k,v.length]))},
     kciMonth:async k=>{requested.push(k);return options.failed===k?[]:months[k]},
     kciNew:async()=>options.fallback, navigator:{onLine:!!options.fallback},
-    './kci-view.js':{topicSettings:async()=>{assert.equal(env.ROOM,'1502');return settings}},
+    './kci-view.js':options.view||{topicSettings:async()=>{assert.equal(env.ROOM,'1502');return settings}},
     shelfTitles:()=>new Map(), recRow:x=>'<b data-kci="'+x.id+'"></b>', kciRow:x=>'<b data-kci="'+x.id+'"></b>',
     kciJn:x=>x.j, kciPub:()=>'', esc:s=>s,
     $:sel=>sel==='.kci-more'&&sec.innerHTML.includes('kci-more')?Object.assign(more,{disabled:false}):null
   };
   const {kciNewSec}=await loadShelf(new URL(dir,import.meta.url),'app-kci.js',{recSwitch:()=>'',...env},{swapDeclared:true});
   await kciNewSec(sec,()=>true);
-  return {sec,requested,settings,more,field,month,ids:()=>Array.from(sec.innerHTML.matchAll(/data-kci="(ART\d+)"/g),m=>m[1])};
+  return {sec,filter,requested,settings,more,field,month,ids:()=>Array.from(sec.innerHTML.matchAll(/data-kci="(ART\d+)"/g),m=>m[1])};
 }
 
 for(const dir of ['site/shelf','../1502']) {
@@ -38,11 +38,11 @@ for(const dir of ['site/shelf','../1502']) {
     for(const row of data.slice(1,21)){row.pub=1;row.t='특허 출원의 쟁점';}
     const h=await open(dir,{'2026-11':data},{hidden});
     assert.deepEqual(h.requested,['2026-11']);
-    assert.deepEqual(h.ids(),data.slice(21,41).map(x=>x.id));
+    assert.deepEqual(h.ids(),data.slice(21,31).map(x=>x.id));   // (ten first, twenty more a press)
     await h.more.onclick();
     assert.deepEqual(h.ids(),data.slice(21).map(x=>x.id));
     h.field.value='all'; await h.field.onchange();
-    assert.deepEqual(h.ids(),data.slice(1,21).map(x=>x.id));
+    assert.deepEqual(h.ids(),data.slice(1,11).map(x=>x.id));
     h.settings.match=matcher({labels:[],terms:'선거의 자유 42'}); await h.settings.apply();
     assert.deepEqual(h.ids(),[data[42].id]);
     assert.deepEqual(h.requested,['2026-11']);
@@ -80,9 +80,15 @@ for(const dir of ['site/shelf','../1502']) {
     assert.deepEqual(h.ids(),[b.id,c.id]);
     assert.match(h.sec.innerHTML,/11월 · 2편/);
   });
+  test(dir+' 주제 설정 and 숨김 분석 stand beside the months, in what the list really draws',async()=>{
+    const node=()=>({append(...l){(this.in||=[]).push(...l)}});
+    const view=await loadPart(new URL(dir,import.meta.url),'kci-view.js',{get:async()=>null,put:async()=>{},matcher,chooseTopics(){},mount(){},window:{HTMLDialogElement:class{showModal(){}}},document:{createElement:node}});
+    const h=await open(dir,{'2026-11':papers(3)},{view});
+    assert.deepEqual(h.filter.tools.map(t=>[t.className,t.in.map(b=>b.textContent)]),[['ki-tools',['주제 설정','숨김 분석']]]);
+  });
   test(dir+' fallback data can be paged before retrying the index',async()=>{
     const h=await open(dir,{}, {fallback:papers(25)});
-    assert.equal(h.ids().length,20);
+    assert.equal(h.ids().length,10);
     await h.more.onclick();assert.equal(h.ids().length,25);
     assert.match(h.sec.innerHTML,/목록 다시 불러오기/);
   });

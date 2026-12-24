@@ -1,9 +1,10 @@
-// 책장 (app.js's part): 논문 즐겨찾기
+// 책장 (app.js's part): 즐겨찾기
 import * as api from './api.js';
 import * as store from './store.js';
 import { papers, kci, kciq, $, esc, I, LOCAL_KCI } from './app.js';
 import { ppRows, ppJournalOf } from './app-papers-find.js';
-import { kciHidden, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine } from './app-kci.js';
+import { UI, uiPush } from './app-prefs.js';
+import { KH, kciHidden, kciHiddenReady, kciPush, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine } from './app-kci.js';
 import { paperArt, publicLinks, paperAccess, readable, paperShortcut, kciSheet, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
 import { recSoon } from './app-recs.js';
 import { toast } from './app-ui.js';
@@ -13,10 +14,10 @@ import { toast } from './app-ui.js';
    devices. x is enough of the paper to list it on 논문's first screen and open its sheet again with no search.
    A paper's key is the first of its ids there is — KCI's (k:ART…), 국회도서관's (n:id:kind), its DOI (d:…), its title and year
    (t:…|2024|first author, or t:…|2024 with none) — and a paper counts as bookmarked when any of its ids is one a bookmark has: the same paper may come back from
-   another source the next time. (A bookmark, not ★: ★ is the shelf's own marks.) */
-const FV = { map: {}, q: {}, twice: {}, journalOf: () => null, saving: new Map(), t: 0, alias: new Map(), all: false, open: false };
-const FAV_OPEN = 'shelf.favs.open';   // (this device's: the list stands folded to its one line until it is opened)
-try { FV.open = localStorage.getItem(FAV_OPEN) === '1'; } catch (e) { /* folded */ }
+   another source the next time. (A bookmark, not ★: ★ is the shelf's own marks.) Cases (c:…) and articles (l:…) are kept and
+   sent with them, each under the one key it has: app-law-favs.js. */
+const FV = { map: {}, q: {}, twice: {}, journalOf: () => null, saving: new Map(), t: 0, alias: new Map(), all: {}, open: {} };
+const isPaper = (k) => !/^[cl]:/.test(k);
 const FAV_SHOW = 5, FAV_GONE = 180 * 86400e3;
 const cutS = (v, n) => (v == null ? '' : String(v)).slice(0, n);
 const cutL = (l, k) => (Array.isArray(l) ? l : []).filter(Boolean).slice(0, k).map((s) => cutS(s, 60));
@@ -96,7 +97,7 @@ function favMerge(h, sent) {
   if (!h || typeof h !== 'object') return;
   const changes = Object.create(null);
   for (const [k, v] of Object.entries(h)) {
-    if (!v || !Number.isFinite(v.at) || (FV.map[k] && v.at <= FV.map[k].at) || (v.on && !(v.x && v.x.t))) continue;
+    if (!v || !Number.isFinite(v.at) || (FV.map[k] && v.at <= FV.map[k].at) || (v.on && !(v.x && (v.x.t || !isPaper(k))))) continue;
     FV.map[k] = v.on ? { at: v.at, on: true, x: v.x } : { at: v.at, on: false };
     changes[k] = FV.map[k];
   }
@@ -130,35 +131,45 @@ function favSet(k, on, x) {
   });
 }
 async function favPush() {
-  const ks = Object.keys(FV.q).slice(0, 100);   // (a long queue — a device long offline — goes in parts under the server's limit)
+  const ks = Object.keys(FV.q).sort((a, b) => isPaper(b) - isPaper(a)).slice(0, 100);   // (a long queue — a device long offline — goes in parts under the server's limit)
   if (!ks.length || !navigator.onLine || !api.hasToken()) return;
   const q = {}; for (const k of ks) q[k] = FV.q[k];
   try {
     const r = await api.putFavs(q);
     if (!r || !r.fav) return;   // (a server that does not keep them yet: they stay here, sent again later — never in a loop)
-    for (const k of ks) if (FV.q[k] === q[k]) delete FV.q[k];
+    // (a server from before cases and articles passes them by: those stay here until one keeps them)
+    for (const k of ks) if (!isPaper(k) && !(r.fav[k]?.at >= q[k].at) && (q[k].on || q[k].at > Date.now() - FAV_GONE)) delete q[k];
+    for (const k in q) if (FV.q[k] === q[k]) delete FV.q[k];
     favMerge(r.fav, q);
-    if (ks.length === 100 && Object.keys(FV.q).length) favPush();
+    if (ks.length === 100 && Object.keys(q).length && Object.keys(FV.q).length) favPush();
   } catch (e) { /* kept: sent with the next change, or the next time 논문 is drawn */ }
 }
 window.addEventListener('online', () => { if (Object.keys(FV.q).length) favPush(); });
-// bookmark a paper, or take its bookmark away (all of them, when it has two)
-function favToggle(x) {
-  const ms = favMains(x);
+// before this device's copies go (a sign-out, 이 기기 초기화): the choices, what is 관심 없음 and the bookmarks sent → how many still wait
+async function queuesSent() {
+  await uiPush();
+  await kciHiddenReady().catch(() => {}); await kciPush();   // (its queue is read from the device by the first of the two)
+  for (let n = Infinity; Object.keys(FV.q).length < n;) { n = Object.keys(FV.q).length; await favPush(); }   // (a hundred at a time)
+  return [UI.q, FV.q, KH.q].reduce((n, q) => n + Object.keys(q).length, 0);
+}
+// bookmark a paper, or take its bookmark away (all of them, when it has two); own: the one key of a case or an article
+function favToggle(x, own = '') {
+  const ms = own ? (favAt(own) ? [own] : []) : favMains(x);
   if (ms.length) {
     const e = FV.map[ms[0]], was = { ...e.x, since: e.x.since || e.at };   // (되돌리기 puts it back in its place)
     for (const k of ms) favSet(k, false);
     return { on: false, key: ms[0], back: () => favSet(ms[0], true, was) };
   }
-  const k = favKey(x); if (!k) return null;
+  const k = own || favKey(x); if (!k) return null;
   if (FV.map[k]?.on) { toast('같은 제목의 다른 논문이 있어 추가하지 않았습니다.'); return null; }
   const saved = favSet(k, true, x);
   if (x.kci && kciHidden(x.kci)) saved.then(ok => { if (ok) kciSetHidden([x.kci], false); });   // (a paper set aside as 관심 없음, bookmarked: no longer set aside)
   return { on: true, key: k, x, saved };
 }
-// its button, wherever a paper is (a row of 논문 찾기, the list on 논문's first screen, a paper's sheet): one name, pressed or not
+// its button, wherever a paper is (a row of 논문 찾기, the list on 논문's first screen, a paper's sheet): one name, pressed or not, and in a list whose it is (of)
+const named = (word, of) => `aria-label="${esc(word + (of ? ': ' + of : ''))}"`;
 const favTitle = (on) => (on ? '즐겨찾기에서 빼기' : '즐겨찾기에 넣기');
-const favBtn = (k, on, cls = '', label = '') => `<button type="button" class="pp-fav${cls}" data-fav="${esc(k)}" aria-pressed="${on ? 'true' : 'false'}" aria-label="즐겨찾기" title="${favTitle(on)}">${I.bookmark}${label}</button>`;
+const favBtn = (k, on, of = '', cls = '', label = '', data = '') => `<button type="button" class="pp-fav${cls}"${data} data-fav="${esc(k)}" aria-pressed="${on ? 'true' : 'false'}" ${named('즐겨찾기', of)} title="${favTitle(on)}">${I.bookmark}${label}</button>`;
 function favShow(quiet) {
   // every such button on screen as its bookmark stands now (none drawn again), and the first screen's list
   for (const b of document.querySelectorAll('[data-fav]')) {
@@ -169,8 +180,8 @@ function favShow(quiet) {
   }
   favHomePaint(quiet);
 }
-function favPress(btn, x) {
-  const r = favToggle(x); if (!r) return;
+function favPress(btn, x, own) {
+  const r = favToggle(x, own); if (!r) return;
   const c = btn.closest('.content'), y = c && btn.getBoundingClientRect().top;
   btn.dataset.fav = r.key;
   favShow();
@@ -178,40 +189,38 @@ function favPress(btn, x) {
   if (r.on) r.saved.then(ok => { if (ok) toast('즐겨찾기에 넣었습니다'); });
   else toast('즐겨찾기 해제', 5000, { label: '되돌리기', fn: () => { r.back(); favShow(); } });
 }
-// 논문's first screen: the papers bookmarked, the last one first — five, then 모두 보기 in place. Drawn with the screen from what
+// 논문's first screen: the papers bookmarked (and 판례's and 법령's, the cases and the articles: a KIND of each), the last one first — five, then 모두 보기 in place. Drawn with the screen from what
 // this device holds (what is under it never moves down when the server answers); drawn again only when that changes, and a
 // change from the server (quiet) only where it moves nothing in sight
-const favList = () => Object.entries(FV.map).filter(([, e]) => e.on && e.x).map(([k, e]) => ({ k, x: e.x, at: e.x.since || e.at })).sort((a, b) => b.at - a.at || (a.k < b.k ? 1 : -1));   // (the same order on every device)
-function favRow({ k, x }, shelf) {
-  const mine = matchingFile(shelf,x);
+const favList = (is = isPaper) => Object.entries(FV.map).filter(([k, e]) => e.on && e.x && is(k)).map(([k, e]) => ({ k, x: e.x, at: e.x.since || e.at })).sort((a, b) => b.at - a.at || (a.k < b.k ? 1 : -1));   // (the same order on every device)
+function favRow({ k, x }) {
   const art = !x.kind || x.kind === 'ARTICLE';
   const where = art ? [(x.journal || '') + kciHouse(x), kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
   const meta = byLine(kciWho(x), [esc(where), esc(kciWhen(x))]);
-  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${titleHtml(x.t, mine ? ' <em class="pp-mine">내 책장</em>' : '')}</b><span>${meta}</span></button>${art && (x.kci || (LOCAL_KCI && mine)) ? paperShortcut(x,mine) : ""}${favBtn(k, true)}</div>`;
+  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${titleHtml(x.t, '')}</b><span>${meta}</span></button>${art && x.kci ? paperShortcut(x) : ''}${favBtn(k, true, x.t)}</div>`;
 }
-// A paper on the shelf or one with a readable original (paperAccess): a search, a landing page or a KCI preview has no file.
-function favReadable(x, shelf) {
-  if (x.kind && x.kind !== 'ARTICLE') return false;
-  return !!matchingFile(shelf, x) || (!!paperArt(x) && readable(paperAccess(x)));
-}
-function favsHtml(list = favList(), sec = {}) {
-  if (!list.length) return '';
-  const head = (tool = '') => `<div class="list-h"><h2 class="sec-h"><button type="button" class="pp-fold" aria-expanded="${FV.open}">즐겨찾기 <span class="sec-n">${list.length.toLocaleString()}편</span></button></h2>${tool}</div>`;
-  if (!FV.open) return head();
-  const shelf = shelfTitles(), filter = LOCAL_KCI, only = filter && sec._fullText;
-  const rows = only ? list.filter(e => favReadable(e.x, shelf)) : list;
-  const expanded = only ? sec._fullAll : FV.all;
+// One with a readable original (paperAccess): a search, a landing page or a KCI preview has no file.
+const favReadable = (x) => (!x.kind || x.kind === 'ARTICLE') && !!paperArt(x) && readable(paperAccess(x));
+// (a paper that has come to stand on the shelf is no longer listed here; its bookmark is kept, and the recommendations go by it)
+const PAPERS = { id: 'p', unit: '편', list: () => { const shelf = shelfTitles(); return favList().filter(({ x }) => !matchingFile(shelf, x)); }, row: favRow };
+function favsHtml(list = favList(), sec = {}) {   // (FV.open[kind]: 즐겨찾기 is chosen beside 추천 — app-search-home.js)
+  const K = sec._kind || PAPERS;
+  if (!list.length || !FV.open[K.id]) return '';
+  const filter = LOCAL_KCI && K === PAPERS, only = filter && sec._fullText;
+  const rows = only ? list.filter(e => favReadable(e.x)) : list;
+  const expanded = only ? sec._fullAll : FV.all[K.id];
   const show = expanded ? rows : rows.slice(0, FAV_SHOW);
   const toggle = filter ? `<button type="button" class="ki-check" aria-pressed="${only ? 'true' : 'false'}">원문 있는 것만${only ? ' · '+rows.length.toLocaleString()+'편' : ''}</button>` : '';
-  const more = rows.length > show.length ? `<button type="button" class="more pp-favall">모두 보기 · ${rows.length.toLocaleString()}편</button>` : '';
+  const more = rows.length > show.length ? `<button type="button" class="more pp-favall">모두 보기 · ${rows.length.toLocaleString()}${K.unit}</button>` : '';
   const empty = publicLinks.jams ? '즐겨찾기에 확인된 원문이 없습니다.' : '학회와 KCI 원문 목록을 아직 확인하지 못했습니다.';
-  const body = show.length ? show.map(e => favRow(e, shelf)).join('') : `<p class="none ki-empty" role="status">${empty}</p>`;
-  return `${head(toggle)}<div class="list law-list kci-list pp-favl">${body}${more}</div>`;
+  const body = show.length ? show.map(e => K.row(e)).join('') : `<p class="none ki-empty" role="status">${empty}</p>`;
+  return `${toggle}<div class="list law-list kci-list pp-favl">${body}${more}</div>`;
 }
 function favHomePaint(quiet) {
-  const sec = document.querySelector('.pp-home > .pp-favs');
+  const sec = document.querySelector('.pp-favs');
   if (!sec || sec._busy) return;
-  const h = favsHtml(favList(), sec);
+  const K = sec._kind || PAPERS, list = K.list(); sec._told?.(list.length);   // (its name over it: how many)
+  const h = favsHtml(list, sec);
   if (sec._h === h) return;
   // (bookmarks from another device, or an answer come after the KCI list is up: drawn at once while nothing is under the list
   // yet, or when it is scrolled past — the list kept in its place; in sight, they wait for the next visit — or a tap on it)
@@ -222,22 +231,18 @@ function favHomePaint(quiet) {
     y = under.getBoundingClientRect().top;
     if (y > c.getBoundingClientRect().top) return;
   }
-  const was = sec.contains(document.activeElement) && ['.pp-fold', '.ki-check'].find((q) => document.activeElement.matches(q));
-  sec._h = h; sec.innerHTML = h; sec.hidden = !h;
-  if (was) sec.querySelector(was)?.focus({preventScroll:true});
+  const was = sec.contains(document.activeElement) && document.activeElement.matches('.ki-check');
+  sec._h = h; sec.innerHTML = h; sec.hidden = !h; K.drawn?.(sec);
+  if (was) sec.querySelector('.ki-check')?.focus({preventScroll:true});
   // (measured after: a browser that keeps the place itself (scroll anchoring) has already moved it, and nothing is added)
   if (y !== null) { const d = under.getBoundingClientRect().top - y; if (d) c.scrollTop += d; }
 }
-function favSec(sec) {
-  sec._h = sec.innerHTML = favsHtml();
-  sec.hidden = !sec._h;
+function favSec(sec, K = PAPERS) {
+  sec._kind = K; sec._told?.(K.list().length);
+  sec._h = sec.innerHTML = favsHtml(K.list(), sec);
+  sec.hidden = !sec._h; K.drawn?.(sec);
   sec.onclick = async (e) => {
     const t = e.target;
-    if (t.closest('.pp-fold')) {
-      FV.open = !FV.open; try { localStorage.setItem(FAV_OPEN, FV.open ? '1' : ''); } catch (e) { /* this time only */ }
-      favHomePaint();
-      return;
-    }
     if (LOCAL_KCI && t.closest('.ki-check')) {
       sec._fullText = !sec._fullText;
       favHomePaint();
@@ -251,19 +256,19 @@ function favSec(sec) {
         sec.querySelectorAll('.pp-favl > .kci-item .lrow')[FAV_SHOW]?.focus({preventScroll:true});
         return;
       }
-      const list = favList(), shelf = shelfTitles(), stale = sec._h !== favsHtml(list);
-      FV.all = true;
+      const list = K.list(), stale = sec._h !== favsHtml(list, sec);
+      FV.all[K.id] = true;
       if (stale) { favHomePaint(); return; }   // (bookmarks from the server left for later: all of them drawn now, at the tap)
-      all.insertAdjacentHTML('beforebegin', list.slice(FAV_SHOW).map((x) => favRow(x, shelf)).join(''));
+      all.insertAdjacentHTML('beforebegin', list.slice(FAV_SHOW).map((x) => K.row(x)).join('')); K.drawn?.(sec);
       const first = all.previousElementSibling && sec.querySelectorAll('.pp-favl > .kci-item')[FAV_SHOW];
-      all.remove(); sec._h = favsHtml(list);
+      all.remove(); sec._h = favsHtml(list, sec);
       if (first) $('.lrow', first).focus({ preventScroll: true });
       return;
     }
     const fb = t.closest('[data-fav]');
     if (fb) {   // taken away: the row folds, and 되돌리기 puts it back in its place
-      const e0 = favAt(fb.dataset.fav); if (!e0) { favHomePaint(); return; }   // (taken away on another device: the list as it stands)
-      const r = favToggle(e0.x); if (!r) return;
+      const k0 = fb.dataset.fav, e0 = favAt(k0); if (!e0) { favHomePaint(); return; }   // (taken away on another device: the list as it stands)
+      const r = favToggle(e0.x, isPaper(k0) ? '' : k0); if (!r) return;
       const item = fb.closest('.kci-item'), fold = item && !matchMedia('(prefers-reduced-motion: reduce)').matches;
       const at = [...sec.querySelectorAll('.pp-favl > .kci-item')].indexOf(item), had = document.activeElement === fb;
       if (fold) sec._busy = (sec._busy || 0) + 1;   // (two taken away at once: the list waits for both folds)
@@ -298,4 +303,4 @@ function favOpen(k) {
     open: !!x.open, c: 0, doi: x.doi || '', ab: x.ab || '', affs: [], affOf: null, kw: x.kw || [], nanet: (x.na && x.na.page) || '',
     links: [], fx: x });
 }
-export { FV, favList, favKey, favX, favXk, favXn, favOf, favLoad, favMerge, favPush, favBtn, favPress, favShow, favHomePaint, favSec };
+export { FV, PAPERS, favList, favAt, favSet, favKey, favX, favXk, favXn, favOf, favLoad, favMerge, favPush, queuesSent, named, favBtn, favPress, favShow, favHomePaint, favSec };

@@ -28,7 +28,7 @@ function database() {
 }
 const memory = (o) => ({ o, getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; }, key: (i) => Object.keys(o)[i] ?? null, get length() { return Object.keys(o).length; } });
 
-const LOOK = { 'shelf.railFold': '1', 'shelf.favs.open': '1', 'shelf.srcTab': 'cases', 'shelf.markFilter': 'star', 'shelf.paperView': 'list', 'shelf.citedYears': '3', 'shelf:cn-tab': 'main', 'shelf:ct-area': '민사', 'hwp:zoom': '1.4' };
+const LOOK = { 'shelf.railFold': '1', 'shelf.favs.open': '1', 'shelf.srcTab': 'cases', 'shelf.markFilter': 'star', 'shelf.paperView': 'list', 'shelf.lawView': 'art', 'shelf.citedYears': '3', 'shelf:cn-tab': 'main', 'shelf:ct-area': '민사', 'hwp:zoom': '1.4' };
 // what other rooms, the Log and the homepage keep in the same browser
 const OTHERS = { 'r0608:shelf.railFold': '1', 'r0608:hwp:zoom': '2', 'log:list': '[1]', 'log:draft:1': '쓰던 글', 'log:token': 't', lang: 'ko', 'shelf:api': '' };
 const ROW = ['쟁점', '판례', 'x'], ROWID = JSON.stringify(ROW);
@@ -74,10 +74,11 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
       './app-places.js': quiet({ stateDirty: new Set(stuck.places ? [FILE] : []), pushState: push('places', () => {}) }),
       './evidence.js': { syncEvidence: async (o) => { log.push('evidence'); return m.evidenceRound ? m.evidenceRound(o) : online && !stuck.evidence ? (await m.store.put('kv', 'evidence-sync:' + room, { tag: 't', base: Object.fromEntries((await m.store.entries('kv', evKey)).map(([, r]) => [ROWID, r.rev])) }), 'complete') : 'retry'; } },
       './drafts.js': { ...drafts, syncDrafts: async () => { log.push('drafts'); if (online && !stuck.drafts) await m.store.put('kv', drafts.syncKey(room), { base: Object.fromEntries((await drafts.readAll(m.store, room)).map((d) => [d.id, [d.rev]])) }); return { status: 'complete' }; } },
+      './app-favs.js': quiet({ queuesSent: async () => { log.push('queues'); return stuck.prefs ? 1 : 0; } }),
       './app-ui.js': quiet({ toast: (t) => said.push(t), hideToast() {}, confirmBox: async (...a) => { asked.push(a); return answers.shift() ?? false; }, rid: () => 'r' }),
     };
     const env = { ...Object.fromEntries((await import('node:fs')).readdirSync(new URL(dir, import.meta.url)).filter((f) => /\.js$/.test(f)).map((f) => ['./' + f, quiet()])), ...rest,
-      api, UI: { q: stuck.prefs ? { watch: 1 } : {} }, FV: { q: {}, open: true }, KH: { q: {} }, uiPush: push('prefs', () => {}), favPush: push('favs', () => {}), kciPush: push('kci', () => {}), kciHiddenReady: async () => {},
+      api, FV: { q: {}, open: true },
       asIcons: () => view === 'icon', setFolderView: (v) => log.push('folders:' + v), setMarkFilter: (v) => { log.push('filter:' + v); delete localStorage.o['shelf.markFilter']; }, exportAllMarks() {}, openFile: (id) => log.push('open:' + id), afterSheet: (fn) => fn(),
       confirmBox: rest['./app-ui.js'].confirmBox, toast: rest['./app-ui.js'].toast, hideToast() {}, sheet: (html) => { const box = { html, querySelector: () => (box.list ||= {}) }; sheets.push(box); return box; },
       setTimeout: (fn, ms) => { const t = setTimeout(fn, ms === 400 ? 5 : ms); if (ms > 2000) t.unref(); return t; },   // (the answer of another window is waited for no longer than it takes here)
@@ -136,7 +137,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     const m = await device({ answers: [true], stuck: {}, kv: { pendingOps: [{ op: 'updateFile' }], [draftKey]: { ...draft, rev: 'r2' }, [evKey]: { issue: ROW[0], kind: ROW[1], identity: ROW[2], rev: 'e2' } } });
     await m.mod.resetDevice();
     assert.deepEqual([m.asked.length, m.sheets.length, m.log.at(-1)], [1, 0, 'reload']);
-    for (const k of ['marks', 'places', 'ops', 'evidence', 'drafts', 'prefs', 'favs', 'kci']) assert.ok(m.log.indexOf(k) >= 0 && m.log.indexOf(k) < m.log.indexOf('logout'), k);
+    for (const k of ['marks', 'places', 'ops', 'evidence', 'drafts', 'queues']) assert.ok(m.log.indexOf(k) >= 0 && m.log.indexOf(k) < m.log.indexOf('logout'), k);
     assert.ok(m.log.indexOf('logout') < m.log.indexOf('bus:gone'));
     assert.deepEqual(m.kvNow(), { 'write:draft': '다듬던 글', [NEW]: 1 });   // (다듬기 is put away and has no way to the server from here: its words are left)
     assert.deepEqual(['files', 'thumbs', 'texts', 'marks'].map((s) => m.base.disk[s].size), [0, 0, 0, 0]);

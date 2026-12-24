@@ -41,10 +41,10 @@ test('초기화 is there only when something is chosen; 피인용 chooses its ye
   assert.doesNotMatch(ppCountHtml('12편'), /초기화/); S.ks = 'cited'; assert.match(ppCountHtml('12편'), /data-nk="reset">초기화</);
   S.ks = 'rel'; narrow = true; assert.match(ppCountHtml('12편'), /role="status">12편<.*data-nk="reset">초기화</);
   const asked = [], kept = new Map(), year = new Date().getFullYear();
-  const {citedMore, citedOf, citedYears} = await loadShelf(shelf, 'app-recs.js', {localStorage: {getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v)},
-    kciq: {search: async (q, o) => { asked.push(o.y0); return {rows: [], total: 0}; }}}, {expose: ['citedMore', 'citedOf', 'citedYears']});
+  const {citedMore, citedYears} = await loadShelf(shelf, 'app-recs.js', {localStorage: {getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v)},
+    kciq: {search: async (q, o) => { asked.push(o.y0); return {rows: [], total: 0}; }}}, {expose: ['citedMore', 'citedYears']});
   assert.equal(citedYears(), ''); assert.equal(citedYears('10'), '10'); assert.equal(citedYears(), '10'); kept.set('shelf.citedYears', 'x'); assert.equal(citedYears(), '');
-  for (const y of ['', '3', '10']) await citedMore(citedOf(y).of, 10);
+  for (const y of ['', '3', '10']) await citedMore({rows: [], page: 0, end: false, years: y}, 10);
   assert.deepEqual(asked, [undefined, year - 2, year - 9]);
 });
 test('narrowing takes one place in the history, widening again gives it back', async () => {

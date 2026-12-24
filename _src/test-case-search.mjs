@@ -271,9 +271,9 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' marks alone (a quotation mark, its words still to come) ask nothing: the first screen stays', async () => {
     const asked = [], ask = async (kind, typed) => {
-      const body = {dataset: {}, children: [], appendChild() {}, querySelector: () => ({})}, S = {view: {kind}, cq: typed, lq: typed, aq: typed}, answer = (b, q) => asked.push(kind + ' ' + q), first = () => 'first';
-      const {renderLaw} = await screens({S, $: (q, x) => x.querySelector(q), el: () => ({}), downNote() {}, paintSteps() {}, setTimeout: () => 0, laws: {...lawsOf(), lawIndex() {}}, research: {mine: async () => null}, ccnews: {mount() {}}, freshStart() {}},
-        {replace: {lawFrame: () => ({body, cols: {}}), setAsked() {}, tellSecs() {}, cnReady: async () => {}, caseHome: first, lawHome: first, casesView: answer, lawsView: answer}});
+      const body = {dataset: {}, children: [], appendChild() {}, querySelector: () => ({})}, S = {view: {kind}, cq: typed, lq: typed, aq: typed}, answer = (b, q) => asked.push(kind + ' ' + q);
+      const {renderLaw} = await screens({S, $: (q, x) => x.querySelector(q), el: () => ({}), downNote() {}, paintSteps() {}, setTimeout: () => 0, laws: {...lawsOf(), lawIndex() {}}, research: {mine: async () => null}, ccnews: {mount() {}}, freshStart() {}, searchHome: async (c) => { c.innerHTML = 'first'; return null; }},
+        {replace: {lawFrame: () => ({body, cols: {}}), setAsked() {}, tellSecs() {}, cnReady: async () => {}, casesView: answer, lawsView: answer}});
       await renderLaw({children: []}); return body.innerHTML;
     };
     for (const kind of ['cases', 'law']) for (const typed of ['“', '?!', '· · ·']) assert.equal(await ask(kind, typed), 'first', kind + ' ' + typed);

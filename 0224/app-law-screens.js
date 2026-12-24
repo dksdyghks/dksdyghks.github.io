@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 헌재 결정, and the 판례 and 법령 screens
 import * as api from './api.js';
-import { naming, cases, laws, papers, research, moleg, rules, precq, hjq, ccnews, $, esc, el, unreached, offline, S, isSrc } from './app.js';
-import { watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchRowHtml } from './app-prefs.js';
+import { naming, cases, laws, papers, research, moleg, rules, precq, hjq, $, esc, el, unreached, offline, S, isSrc } from './app.js';
+import { watchOf, watchCounts, watchToggle, watchSeen, watchBtn } from './app-prefs.js';
 import { setText, setAttr, patchList, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { fileRow } from './app-shelf.js';
@@ -15,7 +15,9 @@ import { upload } from './app-upload.js';
 import { downNote } from './app-settings.js';
 import { finePointer, paperRef, worded } from './app-papers-find.js';
 import { favShow } from './app-favs.js';
-import { allHome, allMore, allView } from './app-find-all.js';
+import { artCardFav, artRowFav, caseCardFav, caseRowFav, dropRow } from './app-law-favs.js';
+import { allView } from './app-find-all.js';
+import { allHome, searchHome } from './app-search-home.js';
 import { start as freshStart } from './fresh.js';
 import { srcHead, paintSteps } from './app-steps.js';
 import { loadRecent } from './app-recent.js';
@@ -29,7 +31,7 @@ async function caseCard(box, no, live, typed = '') {
   const said = tm ? `${tm[1]}. ${Number(tm[2])}. ${Number(tm[3])}.` : '';
   const dayNote = (d) => (said && d && d.date && d.date !== said ? `<p class="none cs-day">입력한 날짜(${esc(said)})와 다릅니다 · 선고일 ${esc(d.date)}</p>` : '');
   // (cited in full — 헌재 2014. 12. 19. 2013헌다1, 판례집 26-2하, 1 — once its 판례집 book is read; marked until then: citeHtml)
-  const card = (d) => `${head}<button type="button" class="case-card" data-case-open="${esc(no)}"><b>${esc(d.name || no)}</b><span>${cases.citeHtml(d)}${d.result ? ' · ' + esc(d.result) : ''}</span>${d.order || d.points || (d.says || []).length ? `<em>${esc(d.order ? cases.orderLine(d.order) : (d.points || d.says[0].title).split('\n')[0])}</em>` : ''}</button>${dayNote(d)}`;
+  const card = (d) => `${head}${caseCardFav(`<button type="button" class="case-card" data-case-open="${esc(no)}"><b>${esc(d.name || no)}</b><span>${cases.citeHtml(d)}${d.result ? ' · ' + esc(d.result) : ''}</span>${d.order || d.points || (d.says || []).length ? `<em>${esc(d.order ? cases.orderLine(d.order) : (d.points || d.says[0].title).split('\n')[0])}</em>` : ''}</button>`, d)}${dayNote(d)}`;
   box.innerHTML = head + '<p class="none">헌법재판소 판례정보에서 검색 중…</p>';
   // (the index's line at once; the court's own, when it answers, in its place)
   let own = null, told = false;
@@ -139,33 +141,7 @@ function lawFrame(c) {
   const cols = have || el('div', '', frameHtml(kind)).firstElementChild;
   return { cols, body: $('.law-body', cols), fresh: !have };
 }
-// the first screens. 법령: the provisions of the owner's research, each field's laws.
-// 판례: the cases the owner's papers are about, the cases on the provisions of their research.
-const lawChip = (attr) => (q, label, sub) => `<button type="button" ${attr}="${esc(q)}"><span>${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
-const lhRow = (k, html) => (html ? `<div class="lh-row"><span class="lh-k">${esc(k)}</span><div class="lh-v">${html}</div></div>` : '');
 const shortLaw = (law) => (law === '대한민국헌법' ? '헌법' : law);
-function provisionRows(mine, chip) {   // each article of the owner's research by its group (the law itself when no article is named)
-  return (mine ? mine.provisions : []).map((g) => lhRow(g.group, g.items.flatMap((it) => (it.arts.some((a) => /^제\s*\d/.test(a))
-    ? it.arts.filter((a) => /^제\s*\d/.test(a)).map((a) => chip(`${shortLaw(it.law)} ${a}`, `${shortLaw(it.law)} ${a}`, it.topic))
-    : [chip(shortLaw(it.law), shortLaw(it.law), it.topic)])).join(''))).join('');
-}
-function lawHome(mine) {
-  const chip = lawChip('data-lq');
-  const mineRows = provisionRows(mine, chip);
-  const fields = research.FIELDS.map((f) => lhRow(f.name, f.laws.map(([label, name]) => chip(name || label, label)).join(''))).join('');
-  return `<div class="law-home">
-    <div class="lw-watch">${watchRowHtml()}</div>
-    ${mineRows ? `<h2 class="sec-h">내 연구 조문</h2><div class="lh">${mineRows}</div>` : ''}
-    <h2 class="sec-h">${research.OWN ? '내 연구 분야 법령' : '분야별 법령'}</h2><div class="lh">${fields}</div>
-  </div>`;
-}
-function caseHome(mine) {
-  const chip = lawChip('data-cq');
-  const mineRows = provisionRows(mine, chip);
-  return `<div class="law-home">
-    ${mineRows ? `<h2 class="sec-h">내 연구 조문의 판례</h2><div class="lh">${mineRows}</div>` : ''}
-  </div>`;
-}
 /* The last answers as they were left — the pages read, the sections and folds opened. A step in the history puts one back in
    one frame, where it was being read, instead of asking it again; one with a part still on its way, not reached, or come while
    another screen was shown (_missed), is asked. (법제처 out of reach alone: put back — it seldom answers the next moment; so are cases a 전부개정
@@ -204,21 +180,13 @@ async function renderLaw(cIn, force = false) {
     freshStart();
     if (!live() || c._want !== key) return;
     setAsked(fr.cols, '');
-    c.innerHTML = { cases: caseHome, law: lawHome, all: allHome }[mode](mine || null);
-    if (mode === 'all') { await allMore($('.law-home', c), () => live() && c._want === key); if (!live() || c._want !== key) return; show(); return; }
-    if (mode === 'cases') {   // 헌법재판소 · 법원 at the top of 판례: shown once they have come (or 200 ms)
-      const home = $('.law-home', c); ccnews.mount(home);
-      await cnReady(home, nodes ? 200 : 0);
-      if (!live() || c._want !== key) return;
+    const alive = () => live() && c._want === key;
+    if (mode === 'all') await allHome(c, alive);
+    else {   // (판례: 헌법재판소 · 법원 are shown once they have come, or 200 ms)
+      const home = await searchHome(c, mode, alive, mine);
+      if (home && mode === 'cases') await cnReady($('.hm-own', home), nodes ? 200 : 0);
     }
-    show();
-    if (mine === undefined) research.mine().then((m) => {   // (slow: the owner's rows come in when it answers — rows of their own place)
-      if (!m || !live() || c._want !== key || !c.isConnected) return;
-      const h = $('.law-home', c); if (!h) return;
-      const fresh = el('div', '', mode === 'cases' ? caseHome(m) : lawHome(m)).firstElementChild;
-      const cn = h.querySelector(':scope > .cn'); if (cn) fresh.prepend(cn);
-      keepAnchor($('.content'), () => h.replaceWith(fresh));
-    });
+    if (alive()) show();
     return;
   }
   const left = leftList(key);
@@ -634,7 +602,7 @@ function currentLawRows(d) {
 }
 // a law found by its name, and an article that says what a word means
 const lawNameRow = (x) => `<button type="button" class="lrow" data-lq="${esc(x.name)}"><b>${esc(x.name)}</b><span>${esc([x.name === '대한민국헌법' ? '헌법' : x.kind || '법률', x.also ? '약칭 ' + x.also : ''].filter(Boolean).join(' · '))}</span></button>`;
-const defRow = (d) => { const lab = `${d.law} 제${d.art}조${d.sub ? '의' + d.sub : ''}${d.para ? ` 제${d.para}항` : ''}`; return `<button type="button" class="lrow def-row" data-lq="${esc(lab)}"><b>${esc(lab)}</b><span>${esc(String(d.sentence || '').replace(/^[①-⑳]\s*/, ''))}</span></button>`; };
+const defRow = (d) => { const lab = `${d.law} 제${d.art}조${d.sub ? '의' + d.sub : ''}${d.para ? ` 제${d.para}항` : ''}`; return artRowFav(`<button type="button" class="lrow def-row" data-lq="${esc(lab)}"><b>${esc(lab)}</b><span>${esc(String(d.sentence || '').replace(/^[①-⑳]\s*/, ''))}</span></button>`, d); };
 // the laws of that name 국가법령정보센터 knows (one too new for this app's index): asked once a session
 const official = new Map();
 const lawLink = (name, url) => { const a = document.createElement('a'); a.href = url; a.textContent = name; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
@@ -742,7 +710,7 @@ const refOf = (r) => laws.courtRef({ court: r.court.replace(/\s+/g, ''), no: Str
 const lawRow = {
   // (a row the index calls 전원합의체 tells the judgment's sheet so too, where its text cannot tell: laws.markEnbanc; the word
   // in the row is set right by courtSnips once the judgment is read — a 소부's signature outweighs the index)
-  court: (r) => (r.enbanc && /^대법원$/.test(String(r.court || '').replace(/\s+/g, '')) && laws.markEnbanc(String(r.no).replace(/_.*$/, '')), `<button type="button" class="lrow pq-row" data-court-open="${esc(refOf(r))}"><b>${esc(r.name || r.no)}</b><span>${esc([r.court, r.date ? r.date + (/^\d{2,4}(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/.test(r.no) ? '자' : ' 선고') : '', r.nos || r.no].filter(Boolean).join(' '))}<span class="pq-eb">${r.enbanc ? ' 전원합의체' : ''}</span>${r.now ? ` · <span class="pq-now">${esc(r.now)}</span>` : ''}${r.cat ?` · ${esc(r.cat)}` : ''}${r.oldName ? ` · <span class="cs-was">구 ${esc(r.oldName)}</span>` : ''}</span><span class="pq-snip" data-snip="${esc(refOf(r))}"${r.text === undefined ? '' : ` data-text="${esc(r.text)}"`} data-at="${r.at || ''}"${r.word ? ` data-word="${esc(r.word)}"` : ''}${r.syn ? ` data-syn="${esc(r.syn.join('|'))}"` : ''}></span></button>`),
+  court: (r) => (r.enbanc && /^대법원$/.test(String(r.court || '').replace(/\s+/g, '')) && laws.markEnbanc(String(r.no).replace(/_.*$/, '')), caseRowFav(`<button type="button" class="lrow pq-row" data-court-open="${esc(refOf(r))}"><b>${esc(r.name || r.no)}</b><span>${esc([r.court, r.date ? r.date + (/^\d{2,4}(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/.test(r.no) ? '자' : ' 선고') : '', r.nos || r.no].filter(Boolean).join(' '))}<span class="pq-eb">${r.enbanc ? ' 전원합의체' : ''}</span>${r.now ? ` · <span class="pq-now">${esc(r.now)}</span>` : ''}${r.cat ?` · ${esc(r.cat)}` : ''}${r.oldName ? ` · <span class="cs-was">구 ${esc(r.oldName)}</span>` : ''}</span><span class="pq-snip" data-snip="${esc(refOf(r))}"${r.text === undefined ? '' : ` data-text="${esc(r.text)}"`} data-at="${r.at || ''}"${r.word ? ` data-word="${esc(r.word)}"` : ''}${r.syn ? ` data-syn="${esc(r.syn.join('|'))}"` : ''}></span></button>`, r)),
   // (헌재's by the index: with the passage of the digest that answers, where the words stand — a dissent's said to be one)
   hj: (r) => caseRow(r.no, leadTitle(r), [caseNo(r), r.date, r.oldName && !r.was ? '구 ' + r.oldName : ''], r.result, '', r, r.says ? `${r.says.op ? `<i class="pq-at">${esc(r.says.op)}</i> ` : ''}${snipAt((r.says.title.length < 40 ? r.says.title + ' — ' : '') + r.says.text, r.says.forms)}` : ''),
   panel: (r) => caseRow(r.no, r.name, [caseNo(r), r.date, r.court], r.result, '', r),
@@ -834,7 +802,7 @@ function snipAt(text, ws) {   // (ws: words, or an article: artIn)
 function caseRow(no, name, meta, result, order, hint = {}, says = '') {
   if (!no) return '';
   const h = ['name', 'date', 'area', 'nick', 'seq', 'joined'].map((k) => (hint[k] ? ` data-c${k}="${esc(hint[k])}"` : '')).join('');
-  return `<button type="button" class="lrow${says ? ' pq-row' : ''}" data-case-open="${esc(no)}"${h}><b>${esc(name || no)}</b><span>${meta.filter(Boolean).map(esc).join(' · ')}${result ? ` · <em${cases.struck(result) ? ' class="cn-res cn-hot"' : ''}>${esc(result)}</em>` : ''}</span>${says ? `<span class="pq-snip on">${says}</span>` : ''}${order ? `<span class="lr-o">${esc(cases.orderLine(order))}</span>` : ''}</button>`;
+  return caseRowFav(`<button type="button" class="lrow${says ? ' pq-row' : ''}" data-case-open="${esc(no)}"${h}><b>${esc(name || no)}</b><span>${meta.filter(Boolean).map(esc).join(' · ')}${result ? ` · <em${cases.struck(result) ? ' class="cn-res cn-hot"' : ''}>${esc(result)}</em>` : ''}</span>${says ? `<span class="pq-snip on">${says}</span>` : ''}${order ? `<span class="lr-o">${esc(cases.orderLine(order))}</span>` : ''}</button>`, { ...hint, name: hint.name || name, no });
 }
 const hintOf = (el) => (el ? { name: el.dataset.cname || '', date: el.dataset.cdate || '', area: el.dataset.carea || '', nick: el.dataset.cnick || '', seq: el.dataset.cseq || '', joined: el.dataset.cjoined === 'true' } : {});   // (joined: its line wrote '2012헌마190등(병합)': cited with 등 even when its decision cannot be read)
 // a section of answers that keeps its place (.slot): its one-line head — title, count, state — is there from the start
@@ -897,7 +865,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1, only = '') {
     if (slot && page === 1) { slotState(sec, r.total); if (late) slotFold(sec, r.cut ? '' : `${(r.exact || r.now || r.total).toLocaleString()}건`); }
     // (rows that turn out not to hold the word: counted out with them; when none of a page is left, the next one)
     const drop = (rows) => {
-      for (const x of rows) x.remove();
+      rows.forEach(dropRow);
       sec._gone += rows.length;
       const m = list.querySelector('.more');
       n.textContent = left() ? `${left().toLocaleString()}건` : '';
@@ -967,7 +935,7 @@ async function articleCard(box, a, live, old = null) {
   // (the 위헌·헌법불합치 band is drawn with the card when the list is at hand within a moment — not put in above the text later)
   const ucP = typeof laws.unconstList === 'function' ? Promise.resolve().then(() => laws.unconstList()).catch(() => null) : Promise.resolve(null);
   let law;
-  try { law = await laws.lawText(a.law); } catch (e) { if (live()) box.innerHTML = e && /unregistered|nolaw|repealed/.test(e.code) ? lawLinkCard(a, e.code, e) : `<div class="law-card"><p class="none">${lawErr(e)}</p></div>`; return null; }
+  try { law = await laws.lawText(a.law); } catch (e) { if (live()) box.innerHTML = e && /unregistered|nolaw|repealed/.test(e.code) ? lawLinkCard(a, e.code, e) : `<div class="law-card">${artCardFav(a)}<p class="none">${lawErr(e)}</p></div>`; return null; }
   if (!live()) return null;
   const context = old ? cases.caseLawNote(old.by, old.caseDate) : '';
   const contextHtml = context ? `<p class="law-note faint">${esc(context)}</p>` : '';
@@ -992,7 +960,7 @@ async function articleCard(box, a, live, old = null) {
   let band = '';
   try { band = uc && uc.idx && typeof laws.ucArticleBand === 'function' ? laws.ucArticleBand(uc.idx, law.full, x.art, x.sub) : ''; } catch (e) { band = ''; }
   box.innerHTML = `<div class="law-card"${uc && uc.idx ? ' data-vb=""' : ''}>
-    <div class="lc-h"><b>${esc(name)} ${laws.artLabel(x)}${x.title ? `<span class="lc-tt">(${esc(x.title)})</span>` : ''}</b><span>${esc([String(x.chapter || '').replace(/\s*(?:<[^<>]*>\s*)+$/, ''), law.src ? law.title : ''].filter(Boolean).join(' · '))}</span></div>
+    ${artCardFav({ law: name, art: x.art, sub: x.sub, head: x.title })}<div class="lc-h"><b>${esc(name)} ${laws.artLabel(x)}${x.title ? `<span class="lc-tt">(${esc(x.title)})</span>` : ''}</b><span>${esc([String(x.chapter || '').replace(/\s*(?:<[^<>]*>\s*)+$/, ''), law.src ? law.title : ''].filter(Boolean).join(' · '))}</span></div>
     ${old?.old ? `${contextHtml}<p class="lc-ahead lc-old">${esc(cases.oldBand(old.old, old.by, false, coming || law.ahead ? 'upcoming' : 'current'))}<button type="button" class="law-eg lc-oldh" hidden>${old.by === 'typed' ? '연혁 보기' : '인용문 기준 연혁 보기'}</button></p>` : renamedNote(laws.oldLaw(a.law), true) + (context ? `<p class="law-note">${esc(context)} · ${coming || law.ahead ? '아래는 시행 예정 조문' : '아래는 현행 조회용 조문(저장본일 수 있음)'} <button type="button" class="law-eg lc-oldh" hidden>연혁 보기</button></p>` : '')}
     ${a.via === 'abbr' && typeof laws.foundAs === 'function' ? `<p class="law-note faint lc-via">‘${esc(a.law)}’ · ${esc(laws.foundAs(law.full))}</p>` : ''}
     ${law.ahead ? aheadNote(law) : coming ? `<p class="lc-ahead">${esc(typeof laws.comingDay === 'function' ? laws.comingDay(law, x) : laws.dateText(law.next.rev))}부터 시행되는 개정으로 새로 생기는 조문입니다.</p>` : ''}
@@ -1097,4 +1065,4 @@ function oldHist(box, note) {
     pick();
   };
 }
-export { askLaw, readyBox, caseCard, lawView, lawQ, citedCase, articleAsk, countOf, caseLike, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, slotState, slotFold, keepAnchor, refOf, courtSnips, unhash, syncFind, frameHtml, setAsked, staleAsked, lhRow, shortLaw, renderLaw, lawDrawn, tlGo, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };
+export { askLaw, readyBox, caseCard, lawView, lawQ, citedCase, articleAsk, countOf, caseLike, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, slotState, slotFold, keepAnchor, cnReady, refOf, courtSnips, unhash, syncFind, frameHtml, setAsked, staleAsked, shortLaw, renderLaw, lawDrawn, tlGo, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };

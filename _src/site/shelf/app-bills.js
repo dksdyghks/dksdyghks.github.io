@@ -4,6 +4,7 @@ import { cases, laws, bills, moleg, rules, pfind, precq, hjq, ccnews, $, esc, el
 import { setText, patchList, render, labnext } from './app-draw.js';
 import { stopAsking } from './app-head.js';
 import { showEvidence } from './app-memos.js';
+import { caseCardFav, caseSheetFav } from './app-law-favs.js';
 import { snipsHtml, pageHits } from './app-search.js';
 import { openPaper, paperLinkText } from './app-papers-find.js';
 import { kciIssue, kciWhen, titleHtml } from './app-kci.js';
@@ -136,7 +137,7 @@ async function courtCard(box, q, live, mineP = null, asked = '') {
     const d = await laws.courtCase(ref);
     if (!live()) return;
     const head = d && (d.points || d.summary || d.reason || '').split('\n').find((l) => l.trim()) || '';
-    box.innerHTML = d ? `<h2 class="sec-h">법원 판결</h2><button type="button" class="case-card" data-court-open="${esc(ref)}"><b>${esc(d.name || d.no)}</b><span>${esc(laws.courtCite(d))}</span>${head ? `<em>${esc(head.length > 160 ? head.slice(0, 158) + '…' : head)}</em>` : ''}</button>`
+    box.innerHTML = d ? `<h2 class="sec-h">법원 판결</h2>${caseCardFav(`<button type="button" class="case-card" data-court-open="${esc(ref)}"><b>${esc(d.name || d.no)}</b><span>${esc(laws.courtCite(d))}</span>${head ? `<em>${esc(head.length > 160 ? head.slice(0, 158) + '…' : head)}</em>` : ''}</button>`, d)}`
       + (d.others && d.others.length ? `<p class="law-note court-also">같은 번호의 다른 법원 판결 ${d.others.map((c) => `<button type="button" class="law-eg" data-cq="${esc(c + ' ' + d.no)}">${esc(c)}</button>`).join(' · ')}</p>` : '') : plain(q.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE);
     if (d) precq.nowOf(String(d.courtName || '').replace(/\s+/g, ''), d.no).then((now) => { if (now && live()) $('.case-card > span', box).insertAdjacentHTML('beforeend', ` · <span class="pq-now">${esc(now)}</span>`); }, () => {});
     if (!d) { courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }
@@ -341,7 +342,7 @@ function courtSheet(no, trail = []) {
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); cases.wireCase(body, d);
     if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 2/4 (인용 관계 지도: 판결)
     linkByl(body, '', d.date || '');
-    cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d), d.date ? '' : '선고일 없음');
+    cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d), d.date ? '' : '선고일 없음'); caseSheetFav(box, d);
     const add=$('.ev-add',box);
     add.hidden=false;
     add.onclick=()=>showEvidence({kind:'판결',title:d.name||no,cite:laws.courtCite(d),url:laws.lawGoKr.case(bare)});
@@ -358,7 +359,7 @@ function newsJudgment(box, x) {
   $('h2', box).textContent = cite;
   body.innerHTML = ccnews.judgmentHtml(x);
   const cp = $('.cs-copy', box), add = $('.ev-add', box);
-  cp.hidden = add.hidden = false;
+  cp.hidden = add.hidden = false; caseSheetFav(box, { ...ccnews.cite(x), name: x.name });
   cp.onclick = () => copyText(cite);
   add.onclick = () => showEvidence({ kind: x.kind, title: x.name || x.no, cite, url: ccnews.source(x) });
   const rest = () => ccnews.more(x).then((m) => {
@@ -398,7 +399,7 @@ function courtPost(ref) {
     body.innerHTML = ccnews.postHtml(x);
     if (!c) { $('h2', box).textContent = `${x.court} 주요판결`; return; }
     const cite = laws.courtCite(c); $('h2', box).textContent = cite;
-    cp.hidden = add.hidden = false;
+    cp.hidden = add.hidden = false; caseSheetFav(box, { ...c, name: c.name || x.title });
     cp.onclick = () => copyText(cite);
     add.onclick = () => showEvidence({ kind: c.kind, title: c.name || x.title, cite, url: ccnews.lowerPage(x) });
   }, (e) => {
@@ -496,7 +497,7 @@ function caseSheet(no, trail = [], hint = {}) {
     if (own) d = { ...d, says: own.says };
     h.textContent = cases.cite(d); body.innerHTML = cases.caseView(d); linkByl(body, '');
     const add=$('.ev-add',box);
-    add.hidden=!!d.pending;
+    add.hidden=!!d.pending; caseSheetFav(box, { ...own, ...d });
     add.onclick=()=>showEvidence({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)});
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { h.textContent = cases.cite(d); cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
     if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/4 (인용 관계 지도: 헌재 결정)

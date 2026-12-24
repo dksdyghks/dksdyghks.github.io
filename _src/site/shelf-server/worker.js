@@ -20,7 +20,7 @@
 //   backup/lib/<YYYY-MM-DD>.json   the library as it was before the first change of that day, 60 days
 //   state.json                     where each file was last being read (newest wins)
 //   prefs.json                     a few choices kept across devices: the KCI papers set aside (관심 없음), the app's small
-//                                  choices (ui), the papers bookmarked (fav) — per key, newest wins
+//                                  choices (ui), the papers, cases and articles bookmarked (fav) — per key, newest wins
 //   auth/devices/<sha256(token)>   one small record per signed-in device
 //   log/index.json                 로그 (0128.kr/log/): every post's date, title, category, cover, a few words, private or not
 //   log/posts/<id>.json            one post (its text); log/img/<sha256 24 hex>.<ext> a picture in a post (as the device made it)
@@ -3891,15 +3891,25 @@ async function claudeRelay(res, put, ping, keep, halt = {}) {
 }
 
 /* ---------------- a few choices kept across devices ---------------- */
-// hidden: the KCI papers set aside, { ART…: { at, on } } — set aside again or brought back, the newest word wins
+// hidden: the KCI papers set aside, and the cases and articles (c:… and l:…, as fav names them), { ART…: { at, on } } — set aside again or brought back, the newest word wins
 // ui: the app's small choices (the marks' names, the articles watched), { key: { at, v } } — the newest word for each key wins
-// fav: the papers bookmarked in 논문 찾기, { key: { at, on, x } } — per paper the newest word wins; a removal stays a while
+// fav: the papers, cases (c:) and articles (l:) bookmarked, { key: { at, on, x } } — for each the newest word wins; a removal stays a while
 //   (on:false, no x) so a device that was away learns of it, and an older word replayed from it cannot bring the paper back
-const FAV_KEY = /^[kndt]:\S{1,200}$/, FAV_LIVE = 3000, FAV_GONE_DAYS = 180, UI_KEY = /^[A-Za-z][\w.-]{0,39}$/;
+const FAV_KEY = /^[kndtcl]:\S{1,200}$/, FAV_LIVE = 3000, FAV_GONE_DAYS = 180, UI_KEY = /^[A-Za-z][\w.-]{0,39}$/;
+// what of a case or an article is kept (never a t: an app from before them takes only what has one)
+const favS = (v, n) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : '');
+function favLawX(k, x) {
+  const out = {}, put = (fields) => { for (const [f, n] of fields) { const v = favS(x[f], n); if (v) out[f] = v; } };
+  if (k[0] === 'c') put([['no', 40], ['court', 40], ['date', 10], ['name', 100]]);
+  else { put([['law', 80], ['head', 60]]); out.art = Number(x.art); out.sub = Number(x.sub) || 0; }
+  if (Number.isFinite(x.since) && x.since > 0) out.since = x.since;
+  return k[0] === 'c' ? (out.no ? out : null) : out.law && [out.art, out.sub].every((n) => Number.isInteger(n) && n >= 0 && n < 10000) && out.art ? out : null;
+}
 // what of a paper is kept: enough to list it and open its sheet again, each field cut to size (nothing else is taken)
-function favX(x) {
+function favX(k, x) {
   if (!x || typeof x !== 'object') return null;
-  const s = (v, n) => (typeof v === 'string' || typeof v === 'number' ? String(v).slice(0, n) : '');
+  if (/^[cl]:/.test(k)) return favLawX(k, x);
+  const s = favS;
   const list = (v, k, n) => (Array.isArray(v) ? v.filter((a) => typeof a === 'string' && a.trim()).slice(0, k).map((a) => a.slice(0, n)) : []);
   const web = (v) => (typeof v === 'string' && /^https:\/\/[^\s"'<>]+$/.test(v) ? v.slice(0, 400) : '');
   const out = { t: s(x.t, 300) };
@@ -4044,7 +4054,7 @@ async function putPrefs(req, env) {
     const cur = o ? await o.json() : {};
     cur.hidden = cur.hidden || {};
     for (const [k, v] of Object.entries(inc)) {
-      if (!/^ART\d{6,12}$/.test(k) || !v || !Number.isFinite(v.at)) continue;
+      if (!/^(?:ART\d{6,12}|[cl]:[^\s\u0000-\u001f]{2,200})$/.test(k) || !v || !Number.isFinite(v.at)) continue;
       const x = { at: v.at, on: !!v.on };
       if (!cur.hidden[k] || x.at >= cur.hidden[k].at) cur.hidden[k] = x;
     }
@@ -4061,11 +4071,11 @@ async function putPrefs(req, env) {
     cur.fav = cur.fav || {};
     for (const [k, v] of Object.entries(incFav)) {
       if (!FAV_KEY.test(k) || !v || !Number.isFinite(v.at)) continue;
-      const x = v.on ? favX(v.x) : null;
-      if (v.on && !x) continue;   // (a paper with nothing to show it by is not kept)
+      const x = v.on ? favX(k, v.x) : null;
+      if (v.on && !x) continue;   // (one with nothing to show it by is not kept)
       if (!cur.fav[k] || v.at >= cur.fav[k].at) cur.fav[k] = v.on ? { at: v.at, on: true, x } : { at: v.at, on: false };
     }
-    // removals are kept 180 days; past 3,000 papers kept, the oldest go — as a removal newer than the bookmark (a device
+    // removals are kept 180 days; past 3,000 kept, the oldest go — as a removal newer than the bookmark (a device
     // that holds it takes only a newer word, and would keep showing it)
     const now = Date.now(), old = now - FAV_GONE_DAYS * 86400e3, live = [];
     for (const [k, v] of Object.entries(cur.fav)) { if (!v.on && v.at < old) delete cur.fav[k]; else if (v.on) live.push(k); }

@@ -249,7 +249,7 @@ for(const room of ['0608','1502']){
      assert.equal(access(x,at).state,'file');assert.match(route(x,{official:{[x.id]:['kcopy','90637',part+'-90637']}}).url,/51b-90637&accessType=VIEW$/);
      for(const bad of [['kcopy','90637',part+'&x=1'],['kcopy','90637',part+'-90638'],['kcopy','9/7',part],['kyobo','90637',part]])assert.equal(route(x,{official:{[x.id]:bad}}).type,'search');
      slots.length=0;data.official[x.id]=at.official[x.id];await paperLinks();const link=action(x);delete data.official[x.id];
-     assert.match(link,/class="to-page".*aria-label="한국저작권위원회 원문 보기">원문 보기</);
+     assert.match(link,/class="to-page".*aria-label="한국저작권위원회 원문 보기: [^"]+">원문 보기</);
    }
    assert.equal(route({...visible,id:'ART000000043',j:'행정법학',p:'한국행정법학회'},{official:{ART000000043:['kyobo','4010070433082','16453548']}}).type,'pdf');
    // Where a database sells the journal the paper's page there is a page: named after the database, and never called free nor counted as readable.

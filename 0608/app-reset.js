@@ -2,9 +2,8 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { $, el, esc, S, ROOM, noteSrc, sizeText, unreached, offline, fileById, notebookState, syncEvidenceNow, counted, sendWaiting, leaveDevice } from './app.js';
-import { UI, uiPush, setMarkFilter } from './app-prefs.js';
-import { FV, favPush } from './app-favs.js';
-import { KH, kciHiddenReady, kciPush } from './app-kci.js';
+import { setMarkFilter } from './app-prefs.js';
+import { FV } from './app-favs.js';
 import { asIcons, setFolderView } from './app-folders.js';
 import { exportAllMarks } from './app-marks.js';
 import { openFile } from './app-reading.js';
@@ -13,7 +12,7 @@ import { afterSheet, confirmBox, hideToast, sheet, toast } from './app-ui.js';
 /* ================= 화면 설정 되돌리기 ================= */
 // what was chosen of how the app looks and is laid out, and nothing made: the pen in hand, the lock, 받아 두기 and the names stay
 const LOOK_PREFS = ['textSize', 'fitText', 'paper', 'contrast', 'cjFold'];   // (S.prefs)
-const LOOK_LOCAL = ['shelf.railFold', 'shelf.favs.open', 'shelf.srcTab', 'shelf.markFilter', 'shelf.paperView', 'shelf.citedYears',
+const LOOK_LOCAL = ['shelf.railFold', 'shelf.favs.open', 'shelf.srcTab', 'shelf.markFilter', 'shelf.paperView', 'shelf.lawView', 'shelf.citedYears',
   'shelf:cn-side', 'shelf:cn-tab', 'shelf:ct-tab', 'shelf:ct-area', 'hwp:zoom', 'hwp:size'];
 const forget = (ks) => { for (const k of ks) try { localStorage.removeItem(k); } catch (e) { /* blocked storage keeps nothing */ } };
 
@@ -27,7 +26,7 @@ async function resetLook() {
   store.put('kv', 'prefs', S.prefs).then(() => bus?.postMessage('look')).catch(() => {});
   sizeText();
   $('.app')?.classList.remove('rail-folded');
-  S.sort = 'added'; FV.open = false;
+  S.sort = 'added'; FV.open = {};
   if (list) setFolderView('icon');
   setMarkFilter('');   // (draws the screen again)
   toast('화면 설정을 처음 상태로 되돌렸습니다');
@@ -91,17 +90,13 @@ async function sharedIn() {   // PDFs shared to the app and not taken in yet
 async function sendAll() {
   const sent = await sendWaiting();
   if (!sent) throw new Error('unread');
-  const queues = () => [UI.q, FV.q, KH.q].reduce((n, q) => n + Object.keys(q).length, 0);
-  await uiPush();
-  await kciHiddenReady().catch(() => {}); await kciPush();   // (its queue is read from the device by the first of the two)
-  for (let n = Infinity; Object.keys(FV.q).length < n;) { n = Object.keys(FV.q).length; await favPush(); }   // (a hundred at a time)
   let evidence = [];
   for (let i = 0; i < 3; i++) { await syncEvidenceNow(); evidence = await evidenceLeft(); if (!evidence.length) break; }
   const writing = memoDrafts(), memos = new Set([...await memosLeft(), ...evidence, ...memoWords()]).size;
   return {
     orphans: sent.keys.filter((k) => /^hwp:draft:/.test(k) && !fileById(k.slice(10))).length,
     rows: [...sent.rows, ...counted([['memos', memos, '메모 #개' + (notebookState?.enabled ? '' : ' (동기화 꺼짐)')],
-      ['queues', queues(), '즐겨찾기와 설정 변경 #건'], ['shared', await sharedIn(), '공유받은 파일 #개'], ['writing', writing.length, '쓰던 메모가 있는 논문 #편']])],
+      ['shared', await sharedIn(), '공유받은 파일 #개'], ['writing', writing.length, '쓰던 메모가 있는 논문 #편']])],
     ways: { marks: ['파일로 받기', exportAllMarks], memos: ['메모 열기', () => $('[data-view="memos"]').click()],
       docs: ['열기', () => openFile(sent.docs[0])], writing: ['열기', () => openFile(writing[0])] },
   };

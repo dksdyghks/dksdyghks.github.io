@@ -310,6 +310,26 @@ async function run(label, opts = {}) {
   ok(lx && lx.t.length === 300 && lx.ab.length === 300 && !('evil' in lx) && lx.a.length === 6 && lx.na && lx.na.page === '', `fields cut and whitelisted (t ${lx && lx.t.length}, ab ${lx && lx.ab.length}, a ${lx && lx.a.length})`);
   r = await put({ fav: { 'k:ART000000099': { at: now, on: true, x: px('x'.repeat(10), { ab: 'y'.repeat(600 * 1024) }) } } });
   ok(r.status === 413, `a body over the limit: 413 (${r.status})`);
+  // cases and articles beside the papers, under the same rules; no t in what goes back, so an app from before them passes them by
+  const cx = { no: '2018헌마456', court: '헌법재판소', date: '2021-05-27', name: '가상 사건', since: now }, lx2 = { law: '공직선거법', art: 59, sub: 0, head: '선거운동기간', since: now };
+  r = await put({ fav: { 'c:2018헌마456': { at: now + 1, on: true, x: { ...cx, t: '제목', evil: 1 } }, 'l:공직선거법|59|0': { at: now + 1, on: true, x: { ...lx2, para: 1 } }, 'c:2017다1': { at: now + 1, on: true, x: { ...cx, no: '2017다1', name: '긴'.repeat(300) } },
+    'c:2': { at: now, on: true, x: { name: '번호 없음' } }, 'l:법|0|0': { at: now, on: true, x: { law: '법', art: 0 } }, 'l:법|x|0': { at: now, on: true, x: { law: '법', art: 'x' } }, 'l:|1|0': { at: now, on: true, x: { art: 1 } }, 'c:3': { at: now, on: true, x: null }, 'c:두 칸': { at: now, on: true, x: cx } } });
+  const same = (p, q) => JSON.stringify(Object.entries(p || {}).sort()) === JSON.stringify(Object.entries(q).sort());
+  ok(r.status === 200 && same(r.body.fav['c:2018헌마456'].x, cx) && same(r.body.fav['l:공직선거법|59|0'].x, lx2), 'a case and an article: kept with their own fields and no others');
+  ok(r.body.fav['c:2017다1'].x.name.length === 100, "a case's name cut at 100");
+  ok(!['c:2', 'l:법|0|0', 'l:법|x|0', 'l:|1|0', 'c:3', 'c:두 칸'].some((k) => k in r.body.fav), 'a case without a number, an article without a law or a number: left out');
+  ok(r.body.fav['k:ART000000011'].on && r.body.fav['n:KINX001:ARTICLE'].on, 'the papers beside them as they were');
+  r = await put({ fav: { 'c:2018헌마456': { at: now + 5, on: false }, 'l:공직선거법|59|0': { at: now - 5, on: false } } });
+  ok(r.body.fav['c:2018헌마456'].on === false && !r.body.fav['c:2018헌마456'].x && r.body.fav['l:공직선거법|59|0'].on, 'a newer removal takes a case away, an older one leaves the article');
+  r = await put({ fav: { 'c:2018헌마456': { at: now + 1, on: true, x: cx } } });
+  ok(r.body.fav['c:2018헌마456'].on === false, 'an older word replayed does not bring the case back');
+  r = await put({ fav: { 'c:2010헌가1': { at: now - 200 * 86400e3, on: false }, 'c:1999헌가1': { at: now - 100 * 86400e3, on: true, x: { ...cx, no: '1999헌가1' } } } });
+  ok(!r.body.fav['c:2010헌가1'] && r.body.fav['c:1999헌가1'].on, "a case's removal older than 180 days: forgotten");
+  // a case and an article set aside from 추천, beside the papers of KCI
+  r = await put({ hidden: { 'c:2018헌마456': { at: now, on: true }, 'l:공직선거법|59|0': { at: now, on: true }, 'c:두 칸': { at: now, on: true }, 'x:1': { at: now, on: true }, 'c:': { at: now, on: true } } });
+  ok(r.status === 200 && r.body.hidden['c:2018헌마456'].on && r.body.hidden['l:공직선거법|59|0'].on && r.body.hidden.ART000000001.on && !['c:두 칸', 'x:1', 'c:'].some((k) => k in r.body.hidden), 'a case and an article set aside: kept; what is no such key: left out');
+  r = await put({ hidden: { 'c:2018헌마456': { at: now + 1, on: false } } });
+  ok(r.body.hidden['c:2018헌마456'].on === false && r.body.hidden['l:공직선거법|59|0'].on, 'brought back: the newest word');
   // old removals are forgotten; past 3,000 papers the oldest are taken away
   const many = {};
   for (let i = 0; i < 3005; i++) many['k:ART' + String(100000000 + i)] = { at: now + 100 + i, on: true, x: px('논문 ' + i) };
@@ -317,6 +337,7 @@ async function run(label, opts = {}) {
   for (let i = 0, ks = Object.keys(many); i < ks.length; i += 400) { r = await put({ fav: Object.fromEntries(ks.slice(i, i + 400).map((k) => [k, many[k]])) }); if (r.status !== 200) break; }
   const live = Object.values(r.body.fav).filter((v) => v.on).length;
   ok(r.status === 200 && live === 3000, `capped at 3,000 kept (${live})`);
+  ok(!r.body.fav['c:1999헌가1'].on, 'the 3,000 are of all kinds together: the oldest case goes too');
   ok(!r.body.fav['k:ART000000500'], 'a removal older than 180 days: forgotten');
   const capped = Object.keys(many).filter((k) => many[k].on && r.body.fav[k] && !r.body.fav[k].on);
   ok(capped.length && capped.every((k) => r.body.fav[k].at > many[k].at), `a paper taken away past 3,000: a removal newer than its bookmark, so a device holding it takes it (${capped.length})`);

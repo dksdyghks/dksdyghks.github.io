@@ -51,6 +51,12 @@ async function current() {
   p.catch(() => {}).finally(() => { making = null; });
   return p;
 }
+// the decisions come after a day (yyyymmdd), from the night's list and the court's news alone — the index itself is not read
+export async function since(day) {
+  const [v, come] = await Promise.all([version(), Promise.race([news(), new Promise((ok) => setTimeout(() => ok(NO_NEWS), 900))]).catch(() => NO_NEWS)]);
+  const rows = [...((v && v.late && v.late.rows) || []).map(read), ...come.map((n) => ({ no: n.no, day: n.date.replace(/-/g, ''), result: n.result, name: n.name, nick: '' }))];
+  return [...new Map(rows.filter((r) => r.no && r.day > day).map((r) => [r.no, { no: r.no, day: r.day, res: r.result, name: r.name, nick: r.nick, hj: true, enbanc: false }])).values()];
+}
 const LEVEL = 3, HOLDS = 3;   // (where a piece is: 0 a decision's name, 1 a passage's title or topic, 2 its text)
 const TITLE = 1.7, NAME = 1.6, TEXT = 1, OTHER = 0.85, AS_ONE = 1.35, DISSENT = 0.5, FEW = 20;
 // where a form of words stands: every piece of it — { names: [decisions], heads, texts: [passages] }

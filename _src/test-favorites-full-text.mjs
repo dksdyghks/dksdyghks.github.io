@@ -11,12 +11,12 @@ async function setup(dir,room='1502') {
   let catalogue=null;
   const sec={contains:()=>false,closest:()=>null,querySelectorAll:()=>[],_h:'',hidden:false};
   const document={querySelector:()=>sec,querySelectorAll:()=>[]};
-  const ctx={recSoon(){},recSwitch:()=>'',isDoc:()=>false,journalPage,naming,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
+  const ctx={recSoon(){},isDoc:()=>false,journalPage,naming,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
     kci:{artiIdOf:x=>x?.match(/ART\d{9}/)?.[0]},papers:{norm:s=>s,mainTitle:s=>s,titleParts:t=>({main:t,sub:'',sign:''})},stem:s=>s.split('.')[0],hasAuthor:()=>false,
     // (the only request: the public catalogue of full texts, when the test hands it over)
     fetch:async(url)=>{assert.ok(catalogue,'no network request for bookmarks');assert.match(String(url),/kci\/sources\.json$/);return {ok:true,json:async()=>catalogue};}};
   const parts=await loadPart(new URL(dir,import.meta.url),['app-favs.js','app-kci.js','app-paper-sheet.js'],ctx);
-  const FV=parts.FV; FV.open=true;   // (opened: folded, it is one line, as the test below has it)
+  const FV=parts.FV; FV.open.p=true;   // (chosen beside 추천: app-search-home.js)
   const tools={favSec:parts.favSec,paint:parts.favHomePaint,load:async c=>{catalogue={pdf:{},...c};await parts.paperLinks();}};
   function add(i,extra={}) {
     const k='x'+i;
@@ -25,13 +25,13 @@ async function setup(dir,room='1502') {
   }
   const tap=selector=>sec.onclick({target:{closest:s=>s===selector?{}:null}});
   const ids=()=>[...sec.innerHTML.matchAll(/data-fk="(x\d+)"/g)].map(m=>m[1]);
-  return {add,sec,FV,files,ids,toggle:()=>tap('.ki-check'),fold:()=>tap('.pp-fold'),more:()=>tap('.pp-favall'),show:()=>tools.favSec(sec),...tools};
+  return {add,sec,FV,files,ids,toggle:()=>tap('.ki-check'),more:()=>tap('.pp-favall'),show:()=>tools.favSec(sec),...tools};
 }
-test('즐겨찾기 stands folded to one line, and a tap opens and folds it',async()=>{
-  const f=await setup('site/shelf');f.add(1);f.add(2);f.FV.open=false;f.show();
-  assert.match(f.sec.innerHTML,/aria-expanded="false">즐겨찾기 <span class="sec-n">2편/);assert.deepEqual(f.ids(),[]);assert.doesNotMatch(f.sec.innerHTML,/ki-check/);
-  await f.fold();assert.deepEqual(f.ids(),['x1','x2']);assert.match(f.sec.innerHTML,/aria-expanded="true"/);
-  await f.fold();assert.deepEqual(f.ids(),[]);
+test('즐겨찾기 is drawn only while it is chosen, and its name is told how many there are',async()=>{
+  const f=await setup('site/shelf'),told=[];f.sec._told=n=>told.push(n);f.add(1);f.add(2);f.FV.open.p=false;f.show();
+  assert.equal(f.sec.innerHTML,'');assert.ok(f.sec.hidden);assert.equal(told.at(-1),2);
+  f.FV.open.p=true;f.paint();assert.deepEqual(f.ids(),['x1','x2']);assert.ok(!f.sec.hidden);
+  f.FV.map.x1.on=false;f.paint();assert.deepEqual(f.ids(),['x2']);assert.equal(told.at(-1),1);
 });
 for(const dir of ['site/shelf','../1502']){
   test(dir+' full-text filter reaches beyond five without changing saved order or unfiltered expansion',async()=>{
@@ -41,13 +41,13 @@ for(const dir of ['site/shelf','../1502']){
     await f.toggle();
     assert.deepEqual(f.ids(),['x5','x6','x7','x8','x9']);
     assert.match(f.sec.innerHTML,/모두 보기 · 7편/);
-    await f.more();assert.equal(f.ids().length,7);assert.equal(f.FV.all,false);
+    await f.more();assert.equal(f.ids().length,7);assert.equal(f.FV.all.p,undefined);
     f.FV.map.x6.on=false;f.paint();assert.equal(f.ids().length,6);
     f.FV.map.x6.on=true;f.paint();assert.equal(f.ids().length,7);
     await f.toggle();assert.deepEqual(f.ids(),['x0','x1','x2','x3','x4']);
     assert.equal(JSON.stringify(f.FV),snapshot);
   });
-  test(dir+' late full text and local files appear without counting search, preview, or unidentified attachment',async()=>{
+  test(dir+' late full text appears without counting search, preview, or unidentified attachment',async()=>{
     const f=await setup(dir), paper={journal:'미국헌법연구',publisher:'미국헌법학회'};
     for(let i=0;i<5;i++)f.add(i,paper);
     const a=f.add(5,paper),b=f.add(6,paper),c=f.add(7,paper),d=f.add(8),e=f.add(9);
@@ -60,11 +60,16 @@ for(const dir of ['site/shelf','../1502']){
       kciPreview:{[d.kci]:'2026-12-14'},kci:{[d.kci]:'2026-12-13',[e.kci]:'2026-12-14'}});
     assert.deepEqual(f.ids(),['x5','x6','x9']);
     f.files.push({name:'제목 일치.pdf',id:'local'});f.paint();
-    assert.deepEqual(f.ids(),['x5','x6','x9','x10']);assert.match(f.sec.innerHTML,/data-open="local"/);
-    f.files.push({name:'제목 일치.pdf',id:'other'});f.paint();
     assert.deepEqual(f.ids(),['x5','x6','x9']);
   });
 }
+test('a paper that has come to stand on the shelf leaves the list and its count; its bookmark is kept',async()=>{
+  const f=await setup('site/shelf'),told=[];f.sec._told=n=>told.push(n);f.add(1);f.add(2,{kci:'',t:'제목 일치'});f.show();
+  assert.deepEqual(f.ids(),['x1','x2']);assert.equal(told.at(-1),2);
+  f.files.push({name:'제목 일치.pdf',id:'local'});f.paint();
+  assert.deepEqual(f.ids(),['x1']);assert.equal(told.at(-1),1);assert.equal(f.FV.map.x2.on,true);
+  f.files.length=0;f.paint();assert.deepEqual(f.ids(),['x1','x2']);assert.equal(told.at(-1),2);
+});
 test('shared template keeps the personal control out of 0608',async()=>{
   const f=await setup('site/shelf','0608');f.add(0);f.show();
   assert.doesNotMatch(f.sec.innerHTML,/ki-check|원문 있는 것만/);

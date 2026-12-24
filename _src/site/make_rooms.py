@@ -10,8 +10,8 @@ visitor) and nothing shared with 1502 on the device either:
   - sw.js: its own cache names (shelf<room>-app-…, -vendor, -fonts), so neither app's worker ever reads or drops the other's;
     its scope is its own folder (/<room>/)
   - manifest: its own name, id, start_url and scope; index.html: its own title and first screen
-  - the indexes the site's workflows refresh in 1502/ (prec/, precq/, hjq/, kci/, kciq/, lawhist/, lawidx.json, rulesidx.json) are
-    read from 1502/ (../1502/…), not copied, so a room is never behind 1502; the rest (vendor/ included) is copied
+  - the indexes the site's workflows refresh in 1502/ (prec/, precq/, hjq/, kci/, kciq/, lawhist/, lead/, lawidx.json, rulesidx.json)
+    are read from 1502/ (../1502/…), not copied, so a room is never behind 1502; the rest (vendor/ included) is copied
 
 Run by itself (python3 make_rooms.py) or from build.py (make_rooms.build()). It also keeps itself in _src/site, beside the
 other sources build.py keeps there. PINs are never in these files: a room's PIN lives only on the server, as a digest."""
@@ -24,7 +24,7 @@ SITE = Path('/home/user/dksdyghks.github.io')
 ROOM_LIST = json.loads((Path(__file__).resolve().parents[1] / 'rooms.json').read_text())
 MAIN = ROOM_LIST['main']   # the folder the shared indexes are read from
 ROOMS = [r for r in ROOM_LIST['rooms'] if r['room'] != MAIN]
-SHARED_DIRS = ('prec', 'precq', 'hjq', 'kci', 'kciq', 'lawhist')
+SHARED_DIRS = ('prec', 'precq', 'hjq', 'kci', 'kciq', 'lawhist', 'lead')
 SHARED_FILES = ('lawidx.json', 'rulesidx.json')
 SUFFIXES = ('.js', '.css', '.html', '.svg', '.png', '.json', '.webmanifest', '.hwpx', '.txt')   # (as build.py)
 

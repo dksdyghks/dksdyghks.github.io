@@ -3,9 +3,10 @@ import * as api from './api.js';
 import * as store from './store.js';
 import { shared, naming, papers, research, kci, kciq, pfind, $, esc, el, unreached, S, LOCAL_KCI, liveFiles } from './app.js';
 import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciHouse, titleHtml, byLine, kciRow, kciFav } from './app-kci.js';
-import { favKey, favX, favOf, favBtn, favPress, favSec } from './app-favs.js';
-import { openCheckedPdf, campusSec, paperLinks, openIds, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
-import { recSec, recRow } from './app-recs.js';
+import { favKey, favX, favOf, favBtn, favPress } from './app-favs.js';
+import { openCheckedPdf, paperLinks, openIds, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
+import { recRow } from './app-recs.js';
+import { searchHome } from './app-search-home.js';
 import { upload } from './app-upload.js';
 import { hasAuthor } from './app-paper-info.js';
 import { downNote } from './app-settings.js';
@@ -141,25 +142,13 @@ async function renderPapers(cIn) {
   if (S.pjv) { journalView(cols, c, live); return; }
   if (!worded(q)) {
     setAsked(cols, '');
-    papersHome(cIn, c, live, held && $('.pp-home', c));
+    store.del('kv', 'paperRecent').catch(() => {});
+    searchHome(c, 'papers', live);
     return;
   }
   if (paperAddress(c, q, live)) { setAsked(cols, q); return; }
   // the words are looked for everywhere at once: 국회도서관, KCI and this device's KCI index, as one list
   paperResults(cIn, cols, c, q, live, held);
-}
-// 논문's first screen (was: the one there, asked anew by 새로고침 — it stays, and the place in it, until the new lists have come)
-async function papersHome(cIn, c, live, was) {
-  const home = el('div', 'pp-home', '<section class="pp-campus" hidden></section><section class="pp-favs" hidden></section><section class="pp-recs" hidden></section><section class="kci-new" hidden></section>');
-  if (was) { home.hidden = true; was.after(home); } else c.replaceChildren(home);
-  campusSec($('.pp-campus', home));   // (학교에서 받을 논문: what the owner set aside to download on campus)
-  favSec($('.pp-favs', home));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
-  store.del('kv', 'paperRecent').catch(() => {});
-  const lists = recSec(home, live);   // (KCI 법학 논문: 추천 and 최신)
-  if (!was) return;
-  await Promise.race([lists.catch(() => {}), new Promise((ok) => setTimeout(ok, 8000))]);
-  if (!live() || !home.isConnected) return;
-  const y = cIn.scrollTop; was.remove(); home.hidden = false; cIn.scrollTop = y;
 }
 // one paper asked by its number, its DOI or its address at KCI: looked up into c (true: q was one, or tried to be)
 function paperAddress(c, q, live) {
@@ -391,7 +380,7 @@ function ppRow(r, shelf, jOf, kind, q = S.pq, brief = false) {
   const ab = [kw && '주제어 ' + kw, r.ab && (!brief || why.length) && (brief ? paperExcerpt(r.ab, why.join(' '), 9) : paperExcerpt(r.ab, q))].filter(Boolean).join(' · ');
   // (즐겨찾기 beside the row, worked out here: a row drawn again — repaint — keeps it as it stands)
   const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
-  return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${titleHtml(r.t, badges)}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span>${meta}</span>${ab && `<span class="pp-ab">${ab}</span>`}</button>${paperShortcut(r,mine)}${key ? favBtn(key, !!fk) : ''}</div>`;
+  return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${titleHtml(r.t, badges)}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span>${meta}</span>${ab && `<span class="pp-ab">${ab}</span>`}</button>${paperShortcut(r,mine)}${key ? favBtn(key, !!fk, r.t) : ''}</div>`;
 }
 // a row pressed: its bookmark, or the paper (false: the press was for something else in the list)
 function ppPress(t, f) {

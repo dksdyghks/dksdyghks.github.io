@@ -60,13 +60,6 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const c = {getBoundingClientRect: () => ({top: 0, bottom: 300})}, row = (height) => ({getBoundingClientRect: () => ({top: 0, bottom: height, height}), replaceWith() {}});
     assert.deepEqual([redraw(c, row(40), row(60)), redraw(c, row(40), row(60), true)], [false, true]);
   });
-  test(dir + ' only 전체\'s first screen has 최근 검색, over 관심 조문 and 새 소식; the others give their whole place to their own, 논문 without 내 논문', async () => {
-    const m = await loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {laws, cases, research: {ME: '홍길동', FIELDS: [], OWN: true}, recentSec: () => '<i class="rc-sec"></i>', watchRowHtml: () => '<b>관심</b>'}, {expose: ['lawHome', 'caseHome']});
-    assert.match(m.allHome(), /class="rc-sec"[^]*관심[^]*class="lw-fresh"/); assert.doesNotMatch(m.allHome(), /최근 본 자료/);
-    assert.match(m.lawHome(null), /관심/); for (const html of [m.lawHome(null), m.caseHome(null)]) assert.doesNotMatch(html, /rc-sec/);
-    const body = {dataset: {}, replaceChildren(x) { this.innerHTML = x; }}, page = {querySelector: () => ({})}, {renderPapers} = await loadShelf(at, 'app-papers-find.js', {S: {view: {kind: 'papers'}, pq: ''}, el: (t, c, html) => html, $: (q) => (q === '.pp-body' ? body : {}), research: {ME: '홍길동'}, narrowedTo: () => ({}), downNote() {}, setAsked() {}, paperLinks() {}, campusSec() {}, favSec() {}, recSec() {}, store: {del: async () => {}}});
-    await renderPapers(page); assert.match(body.innerHTML, /pp-campus[^]*pp-favs/); assert.doesNotMatch(body.innerHTML, /홍길동|내 논문|rc-sec/);
-  });
   test(dir + ' a source not reached is never said to have none', async () => {
     const navigator = {onLine: true}, pfind = await import('./site/shelf/pfind.js');
     const {ppWhyNone} = await loadShelf(at, 'app-papers-find.js', {navigator, pfind, api: {isOffline: () => false}});
