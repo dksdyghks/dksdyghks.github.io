@@ -3409,10 +3409,6 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
   @media (prefers-reduced-motion: reduce) { .pagers .is-on svg { animation: none; opacity: .45; } }
 
   /* the box */
-  .law-hero { display: none; text-align: center; user-select: none; line-height: 0; }
-  .law-hero svg { width: auto; height: 76px; fill: var(--n-ink); overflow: visible; }
-  .law-hero circle { fill: var(--dot); }
-  .at-home[data-mode="all"] > .law-hero { display: block; padding: clamp(28px, 11vh, 120px) 0 32px; }
   .src-mode .law-top { margin-top: 8px; }
   .src-mode .law-top.pin::before { inset: -8px calc(var(--side) * -1) -10px; background: linear-gradient(var(--n-bg) calc(100% - 12px), transparent); }
   .src-mode .law-top .law-find { box-sizing: border-box; height: 50px; padding: 0 5px 0 19px; gap: 4px; border-radius: 99px; background: var(--n-sf0); box-shadow: var(--pill-e); transition: box-shadow .2s ease; }
@@ -3581,9 +3577,6 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
   @media (min-width: 700px) {
     .src-mode { --side: 20px; }
     .src-mode .law-top { max-width: 860px; margin: 8px auto 0; } .law-cols { max-width: 860px; margin: 14px auto 0; }
-    .law-hero svg { height: 100px; } .at-home[data-mode="all"] > .law-hero { padding: 17vh 0 40px; }
-    .law-top.at-home[data-mode="all"] { max-width: 640px; } .law-top.at-home[data-mode="all"] .law-find { height: 58px; padding: 0 8px 0 24px; }
-    .law-cols.at-home[data-mode="all"] { max-width: 640px; margin-top: 28px; }
     /* (the original beside the words, one under another down the list) */
     .src-mode .kci-item { grid-template-columns: minmax(0, 1fr) 112px auto auto; }
     .src-mode .kci-item > .pp-row { grid-area: 1 / 1; padding: 15px 24px 15px 0; }
@@ -3606,8 +3599,8 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     /* (이전 · 다음 · 새로고침 left of the box, as a browser's stand by its address: in the space between the columns where that is wide enough, else the box makes room) */
     .src-mode { --steps: 128px; }
     .src-mode > .bar > .pagers { position: absolute; top: calc(var(--band) + 6px); left: calc(max(var(--side), (100% - 1260px) / 2) + var(--col) + var(--gut) + var(--steps) - 136px); margin: 0; border-radius: 20px; background: var(--n-bg); }
-    .src-mode .law-top:not(.at-home[data-mode="all"]) .law-find { margin-left: calc(var(--steps) - 8px); }
-    .src-mode .law-top:not(.at-home[data-mode="all"]) .law-sugg { left: calc(var(--col) + var(--gut) + var(--steps) - 8px); }
+    .src-mode .law-top .law-find { margin-left: calc(var(--steps) - 8px); }
+    .src-mode .law-top .law-sugg { left: calc(var(--col) + var(--gut) + var(--steps) - 8px); }
     .law-cols { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0 var(--gut); max-width: 1260px; margin: 0 auto; }
     .law-body { padding-top: 72px; }
     .law-side { position: sticky; top: calc(var(--band) + 72px); align-self: start; margin: 72px -8px 0; padding: 0 8px; max-height: calc(100vh - var(--safe-t) - 88px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
@@ -3632,7 +3625,7 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .x-go b, .bill-line { font-size: 14px; } .x-go b { font-weight: 600; } .bill-line small { grid-area: 2 / 1; font-size: 13px; }
     .bill-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; } .bill-line::after { grid-area: 1 / 2 / 3; align-self: center; }
     /* 전체: the kinds and the box, and under them the papers in the wide column, the other two beside them */
-    .law-cols[data-mode="all"] > .law-body { grid-column: 1 / -1; padding-top: 0; }
+    .law-cols[data-mode="all"]:not(.at-home) > .law-body { grid-column: 1 / -1; padding-top: 0; }
     .src-mode .law-top.pin[data-mode="all"]::before { left: 0; }
     .of-res { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 18px 20px; align-items: start; }
     .of-res > .slot:first-child { grid-row: 1 / 3; }
@@ -3659,12 +3652,7 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .at-home .rc-sec .rc-list { flex-direction: column; align-items: flex-start; gap: 0; }
     .at-home .rc-sec .rc-item { max-width: 100%; border-radius: 0; background: none; box-shadow: none; }
     .at-home .rc-sec .rc-item > button:first-child { min-width: 0; height: 34px; padding: 0 4px 0 0; border-radius: 0; background: none; font-size: 14px; font-weight: 500; }
-    /* 전체's: the name, the box and what was asked, in the middle */
-    .src-mode .law-top.at-home[data-mode="all"] { max-width: 640px; margin: 0 auto; padding: 0; }
-    .law-top.at-home[data-mode="all"] > .law-hero { padding: max(92px, 22vh) 0 40px; } .law-hero svg { height: 112px; }
-    .src-mode .law-top.at-home[data-mode="all"] .law-find { height: 60px; padding: 0 9px 0 26px; }
-    .law-cols.at-home[data-mode="all"] { position: static; max-width: 640px; margin-top: 30px; }
-    .law-cols.at-home[data-mode="all"] > .law-side { margin-top: 0; }
+    /* 전체's: what was asked lately, in a row over the whole width */
     .at-home[data-mode="all"] .law-home { display: block; }
     .at-home[data-mode="all"] .rc-sec .rc-list { flex-direction: row; gap: 8px; }
     .at-home[data-mode="all"] .rc-sec .rc-item { border-radius: 18px; background: var(--n-sf0); box-shadow: var(--shadow); }

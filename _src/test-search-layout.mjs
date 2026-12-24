@@ -14,9 +14,9 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const {frameHtml} = await loadShelf(at, 'app-law-screens.js', {I: {back: '<', close: 'x', search: 'o'}, finePointer: () => false}, {expose: ['frameHtml']});
     const law = frameHtml('law', '힌트', '이름', '<div class="law-sugg"></div>'), pp = frameHtml('papers', '힌트', '이름', '', 'pp');
     for (const h of [law, pp]) {
-      const order = ['law-hero', 'law-find', 'law-cols', 'law-side', 'law-q', 'law-told', 'law-body'].map((c) => h.search(new RegExp(`class="${c}[ "]`)));
+      const order = ['law-find', 'law-cols', 'law-side', 'law-q', 'law-told', 'law-body'].map((c) => h.search(new RegExp(`class="${c}[ "]`)));
       assert.ok(order.every((x, i) => x > (i ? order[i - 1] : -1)), order.join());
-      assert.equal(h.match(/<h1/g).length, 1); assert.doesNotMatch(h, /src-sw/); assert.match(h, /class="law-hero" aria-hidden="true"/);
+      assert.equal(h.match(/<h1/g).length, 1); assert.doesNotMatch(h, /src-sw/); assert.doesNotMatch(h, /<svg viewBox="64 0/);   // (no big word over the box)
     }
     assert.match(law, /aria-controls="law-sugg"/); assert.doesNotMatch(pp, /law-sugg/); assert.match(pp, /class="law-top pp-top"[^]*class="law-body pp-body"/);
   });
@@ -95,7 +95,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' every part the frame draws has its place in the style, and nothing of the old one is left', () => {
     const css = read('app.css'), js = ['app-papers-find.js', 'app-law-screens.js', 'app-find-all.js', 'app-draw.js', 'app-settings.js', 'app-ui.js', 'app-bills.js'].map(read).join('\n');
-    for (const c of ['law-hero', 'law-cols', 'law-side', 'law-q', 'law-told', 'law-idx', 'pp-bar', 'pp-n', 'pp-sub', 'pp-by', 'pp-cut', 'pp-nar', 'pp-js', 'pp-only', 'of-one', 'of-all', 'to-file', 'to-page', 'at-home']) assert.match(css, new RegExp(`\\.${c}(?![\\w-])`), c);
+    for (const c of ['law-cols', 'law-side', 'law-q', 'law-told', 'law-idx', 'pp-bar', 'pp-n', 'pp-sub', 'pp-by', 'pp-cut', 'pp-nar', 'pp-js', 'pp-only', 'of-one', 'of-all', 'to-file', 'to-page', 'at-home']) assert.match(css, new RegExp(`\\.${c}(?![\\w-])`), c);
     for (const c of ['pp-kh', 'pp-kinds', 'pp-opts', 'pp-fade', 'pp-day']) { assert.doesNotMatch(css, new RegExp(`\\.${c}(?![\\w-])`), c); assert.doesNotMatch(js, new RegExp(`\\b${c}\\b`), c); }
     assert.doesNotMatch(js, /:scope > \.(?:law|pp)-body/);   // (the answer is within .law-cols now)
   });
