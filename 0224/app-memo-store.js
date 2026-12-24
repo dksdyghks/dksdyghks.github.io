@@ -76,8 +76,12 @@ async function act(make, say, again) {
    it was last saved — what is typed goes on that one, so that a text written elsewhere meanwhile is met and not covered. text:
    what stands in the box, was: what stood in it, passage: the 대목 typed in its own box (null: untouched) */
 const LATE = 'memo-late:' + ROOM, unsaved = new Set();   // (the jobs with words not stored yet, their card open or not)
-let job = null, late = true, onSaved = () => {}, redraw = async () => {};
-const whenSaved = (saved, again) => { onSaved = saved; redraw = again; };
+let job = null, late = true;
+// what the screen does with a save (app-memo-view.js says it as it loads). A var and a function, not const: the two files take
+// each other in, and whichever comes first, this must be there — with a const the app did not open at all when this file won
+var heard;
+function whenSaved(saved, again) { heard = { saved, again }; }
+const redraw = async (...a) => heard?.again(...a);
 // (a memo without a passage is never saved without words)
 const empty = (j) => !j.text.trim() && !j.card.quote && (!!j.card.note || !sourced(j.card));
 function openWords(card) {
@@ -103,7 +107,7 @@ async function saveWords(j) {
     const { done } = await commit(card.fresh ? [{ before: null, after: { ...card.rows[0], memo: text } }] : setWords(card, text));
     j.card = follow(card, done);
     settled(j);
-    onSaved(card.id, j.card);
+    heard?.saved(card.id, j.card);
   } catch (e) { j.dirty = true; j.timer = setTimeout(() => keepWords(j), 5000); noteLate(); failed(); }
 }
 // 대목 고치기: taken once, on leaving its box; an empty one leaves the passage as it was. false: there was nothing to do, or it failed
