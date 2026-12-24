@@ -27,8 +27,7 @@ function orderSheet(f) {
       const at = document.activeElement; put(li, to); at.focus({ preventScroll: true });   // (a row moved in the page loses the focus)
       li.scrollIntoView({ block: 'nearest' });
     }
-    const more = () => { const s = list.parentElement.classList; s.toggle('up', list.scrollTop > 2); s.toggle('dn', list.scrollTop + list.clientHeight < list.scrollHeight - 2); };   // (rows past the edge: it fades)
-    list.addEventListener('scroll', () => { more(); if (drag) follow(); }, { passive: true });   // (the wheel turned in mid-drag: the row stays under the pointer)
+    list.addEventListener('scroll', () => { if (drag) follow(); }, { passive: true });   // (the wheel turned in mid-drag: the row stays under the pointer)
     /* ----- the drag: the rows only look moved until it is let go (a row moved in the page would lose the pointer) ----- */
     list.addEventListener('pointerdown', (e) => {
       const li = e.target.closest('li');
@@ -83,7 +82,7 @@ function orderSheet(f) {
     $('.ok', box).onclick = () => { const now = ids(); if (byName ? folderOrder(parent).length : now.join() !== was.join()) out = byName ? [] : now; closeSheet(); };
     const room = list.clientHeight;   // (more than fit: the last one seen is cut in half, so it is plain that there are more)
     if (list.scrollHeight > room + 4) list.style.setProperty('--rh', room / (Math.floor(room / 48 - .6) + .6) + 'px');
-    ends(); more();
+    ends();
     const mine = rows().find((li) => li.dataset.id === f.id);
     if (mine) { mine.scrollIntoView({ block: 'nearest' }); $('.ord-g', mine).focus({ preventScroll: true }); }
   });

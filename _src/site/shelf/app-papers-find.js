@@ -838,14 +838,12 @@ function journalSheet(list, now, pick) {
   const box = sheet(`<h2>학술지</h2>${list.length > 12 ? '<input type="search" class="jl-q" placeholder="학술지 · 대학 이름" aria-label="학술지 이름으로 검색" autocomplete="off" enterkeyhint="done">' : ''}<div class="sc"><div class="sc-in jl">${row('', '모든 학술지', 0)}${list.map((j) => row(j.name, pfind.facetLabel(j.name), j.n)).join('')}</div></div><p class="none" role="status" hidden>검색 결과가 없습니다</p>`);
   box.classList.add('jl-sheet');
   const inp = $('.jl-q', box), l = $('.jl', box), rows = () => [...l.children].filter((b) => !b.hidden);
-  const more = () => { const s = l.parentElement.classList; s.toggle('up', l.scrollTop > 2); s.toggle('dn', l.scrollTop + l.clientHeight < l.scrollHeight - 2); };
   const take = (b) => { if (!b) return; if (on(b.dataset.jl)) afterSheet(() => {}); else afterSheet(() => pick(b.dataset.jl)); };
-  l.addEventListener('scroll', more, { passive: true });
   l.onclick = (e) => take(e.target.closest('[data-jl]'));
   if (inp) inp.oninput = () => {
     const ws = inp.value.trim().split(/\s+/).map((w) => papers.norm(w).replace(/대학교?$/, '대')).filter(Boolean);
     for (const b of l.children) b.hidden = ws.length > 0 && (!b.dataset.jl || !ws.every((w) => b.dataset.w.includes(w)));
-    $('.none', box).hidden = !!rows().length; l.scrollTop = 0; more();
+    $('.none', box).hidden = !!rows().length; l.scrollTop = 0;
   };
   box.addEventListener('keydown', (e) => {
     if (e.isComposing || e.keyCode === 229) return;
@@ -859,7 +857,6 @@ function journalSheet(list, now, pick) {
   const cur = $('.on', l);
   if (cur && now) l.scrollTop = cur.offsetTop - (l.clientHeight - cur.offsetHeight) / 2;
   if (finePointer()) (inp || cur)?.focus({ preventScroll: true });
-  more();
 }
 window.addEventListener('online', () => $('.pp-body > .pp-res')?._again?.());
 // the line above a group: '여기부터 비슷한 논문', '피인용 정보 없음 (국회도서관)' …

@@ -34,7 +34,7 @@ function askSide(rect, o) {
       const top = id === null;
       return `${top ? `<button type="button" role="menuitem" tabindex="-1" class="mi-b" data-to=""${o.from === null ? ' aria-disabled="true"' : ''}><i class="mi">${I.home}</i><span>책장 (맨 위)</span>${o.from === null ? HERE : ''}</button><hr>` : ''}<div class="sc" role="none"><div class="sc-in" role="none">${okKids(id, o).map(row).join('')}</div></div>${top ? `<hr><button type="button" role="menuitem" tabindex="-1" class="mi-b" data-fresh><i class="mi">${MI.newfolder}</i><span>새 폴더</span></button>` : ''}`;
     };
-    const shade = (m) => { const s = $('.sc', m), i = s && $('.sc-in', s); if (!i) return; const f = () => { s.classList.toggle('up', i.scrollTop > 2); s.classList.toggle('dn', i.scrollTop + i.clientHeight < i.scrollHeight - 2); }; f(); return f; };
+
     const rows = (d) => $$('.mi-b', P[d].m);
     const mark = (d, b) => { if (act[d] === b) return; if (act[d]) act[d].classList.remove('act'); act[d] = b; if (b) b.classList.add('act'); };
     const topOf = (b, m) => { let y = m.offsetTop, n = b; while (n && n !== m) { y += n.offsetTop - (n.offsetParent && n.offsetParent !== m ? n.offsetParent.scrollTop : 0); n = n.offsetParent; } const s = b.closest('.sc-in'); return y - (s && s !== b.offsetParent ? s.scrollTop : 0); };
@@ -54,7 +54,7 @@ function askSide(rect, o) {
       const fitR = R + mw + 8 <= W, fitL = L >= 8, side = was > 0 ? (fitR || !fitL ? 1 : -1) : (fitL || !fitR ? -1 : 1);
       const x = Math.max(8, Math.min(W - mw - 8, side > 0 ? R : L)), y = Math.max(8, Math.min(H - m.offsetHeight - 8, topOf(b, up) - 5));
       m.style.cssText += `;left:${x}px;top:${y}px;--fx:${side > 0 ? -6 : 6}px`;
-      const f = shade(m); if (sc) sc.addEventListener('scroll', () => { f(); const n = P.findIndex((p) => p.m === m); if (n > 0 && P[n + 1]) closeFrom(n + 1); }, { passive: true });
+      if (sc) sc.addEventListener('scroll', () => { const n = P.findIndex((p) => p.m === m); if (n > 0 && P[n + 1]) closeFrom(n + 1); }, { passive: true });
       void m.offsetWidth; m.classList.add('in');
       b.classList.add('open'); b.setAttribute('aria-expanded', 'true'); b.setAttribute('aria-controls', m.id); mark(d, b);
       return (P[d + 1] = { m, by: b, side, box: { l: x, r: x + mw, t: y, b: y + m.offsetHeight } });
@@ -131,7 +131,7 @@ function askSide(rect, o) {
     const m0 = el('div', 'menu n' + (o.only ? ' sub in' : ''), o.only ? foldersHtml(null) : headHtml(o.head) + itemsHtml(o.items));
     m0.setAttribute('role', 'menu'); m0.tabIndex = -1; m0.setAttribute('aria-label', o.only ? '옮길 곳' : o.head.title);
     w.append(m0); P[0] = { m: m0, side: 1 };
-    if (o.only) { const sc = $('.sc-in', m0); sc.style.maxHeight = Math.max(100, Math.min(8.74 * 40, innerHeight - rect.bottom - 24 - (m0.offsetHeight - sc.offsetHeight))) + 'px'; m0.style.setProperty('--fx', '0px'); const f = shade(m0); sc.addEventListener('scroll', () => { f(); if (P[1]) closeFrom(1); }, { passive: true }); }
+    if (o.only) { const sc = $('.sc-in', m0); sc.style.maxHeight = Math.max(100, Math.min(8.74 * 40, innerHeight - rect.bottom - 24 - (m0.offsetHeight - sc.offsetHeight))) + 'px'; m0.style.setProperty('--fx', '0px'); sc.addEventListener('scroll', () => { if (P[1]) closeFrom(1); }, { passive: true }); }
     placeMenu(m0, rect); requestAnimationFrame(() => w.classList.add('in'));
     m0.focus({ preventScroll: true });
     document.addEventListener('keydown', key, true); document.addEventListener('pointermove', move, true); addEventListener('resize', gone);
@@ -155,10 +155,9 @@ function askSheet(o) {
     function add(html, by) {
       const n = pages.length, g = el('div', 'lp' + (n ? ' next is-right' : ' p0'), html); g.by = by || null; box.append(g); pages.push(g);
       if (!n && o.only) g.classList.replace('p0', 'solo0'), g.style.height = '100%';
-      const s = $('.sc', g), i = s && $('.sc-in', s); if (i) { const f = () => { s.classList.toggle('up', i.scrollTop > 2); s.classList.toggle('dn', i.scrollTop + i.clientHeight < i.scrollHeight - 2); }; i.addEventListener('scroll', f, { passive: true });
+      const s = $('.sc', g), i = s && $('.sc-in', s); if (i) {
         const r = $$('.fd', i), room = i.clientHeight - (r[0] ? r[0].offsetTop - i.offsetTop : 0), extra = $('hr', i) ? $('hr', i).offsetHeight + 10 : 0;   // (more folders than fit: the last one seen is cut in half, so it is plain that there are more)
-        if (i.scrollHeight > i.clientHeight + 4) { const k = Math.floor((room - extra) / 48 - .76); i.style.setProperty('--rh', Math.min(54, (room - extra) / (k + .76)).toFixed(1) + 'px'); }
-        f(); }
+        if (i.scrollHeight > i.clientHeight + 4) { const k = Math.floor((room - extra) / 48 - .76); i.style.setProperty('--rh', Math.min(54, (room - extra) / (k + .76)).toFixed(1) + 'px'); } }
       return g;
     }
     // (each page has a place in the history as a sheet has, so a phone's back button goes back one page, then closes the menu)

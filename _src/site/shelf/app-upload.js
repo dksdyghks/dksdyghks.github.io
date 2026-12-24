@@ -114,7 +114,7 @@ async function seek(rec) {
 function uploadBox() {
   if (!matchMedia('(pointer: fine)').matches) { $('.file-in').click(); return; }   // iPad, phone: the system picker
   const where = S.view.kind === 'home' && S.view.folder ? folderPath(S.view.folder).map((f) => f.name).join(' › ') : '책장';
-  const box = sheet(`<h2>파일 올리기</h2><div class="drop-zone" tabindex="0">${I.up}<p>PDF나 한글 파일을 여기로 끌어다 놓으세요</p><div class="pick-row"><button class="btn primary pick-file">파일 고르기</button><button class="btn pick-dir">폴더째 고르기</button></div></div><p class="drop-where">올릴 곳 · ${esc(where)}</p>`);
+  const box = sheet(`<h2>파일 올리기</h2><div class="drop-zone">${I.up}<p>PDF나 한글 파일을 여기로 끌어다 놓으세요</p><div class="pick-row"><button class="btn primary pick-file">파일 고르기</button><button class="btn pick-dir">폴더째 고르기</button></div></div><p class="drop-where">올릴 곳 · ${esc(where)}</p>`);
   const z = $('.drop-zone', box);
   const has = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
   z.ondragenter = z.ondragover = (e) => { if (!has(e)) return; e.preventDefault(); e.stopPropagation(); z.classList.add('over'); };

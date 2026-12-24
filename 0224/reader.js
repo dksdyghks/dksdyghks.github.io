@@ -301,7 +301,6 @@ export class Reader {
       if (e.target.closest('[data-top]')) { this.$('.rd-erase').hidden = true; this.clearSel(); this.leave(); this.scrollToPage(0, 0, false); }
       if (e.target.closest('.rd-tpg')) { this.$('.rd-erase').hidden = true; this.jump(); }   // (the page number, in the pill on phones)
     };
-    this.$('.rd-cj').addEventListener('scroll', () => this.cjMore(), { passive: true });
     this.cjWire();
     this.$('.rd-panel .seg').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { this.tabAuto = false; this.showTab(b.dataset.tab, true); } };
     this.$('.rd-walk').onclick = (e) => {
@@ -1969,7 +1968,7 @@ export class Reader {
     s.addEventListener('touchmove', (e) => { if ([...e.changedTouches].some((t) => t.touchType === 'stylus')) e.preventDefault(); }, { passive: false });
 
     s.addEventListener('pointerdown', (e) => { this.lastDown = e.pointerType; this.down(e); });
-    s.addEventListener('pointermove', (e) => this.queueMove(e));
+    s.addEventListener('pointermove', (e) => { this.queueMove(e); if (e.pointerType === 'mouse' && !e.buttons) this.handOver(e); });
     s.addEventListener('pointerup', (e) => this.up(e));
     const lostCapture = e => {
       const contact=this.drag || this.press;
@@ -2673,6 +2672,15 @@ export class Reader {
     if (this.drag?.lifted && (this.drag.mode === 'mark' || !closing)) this.finishLift(this.drag);
     this.cancelDrag();
     if (!closing && this.sel) this.selPop();
+  }
+  // the mouse over what a press would open (a citation, a mark, a memo): the hand
+  handOver({ clientX: x, clientY: y, target: t }) {
+    const p = this.pageUnder(x, y), r = p && p.el.getBoundingClientRect(), at = r && [p, (x - r.left) / r.width, (y - r.top) / r.height];
+    const on = at && (this.caseAt(...at) || this.markAt(...at) || this.memosUnder(...at).length) ? t : null;
+    if (on === this.handOn) return;
+    if (this.handOn) this.handOn.style.cursor = '';
+    if (on) on.style.cursor = 'pointer';
+    this.handOn = on;
   }
   tap(x, y, type, previous = this.lastTap) {
     this.cancelFoot();

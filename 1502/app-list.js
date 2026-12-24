@@ -24,7 +24,7 @@ import { pour } from './arrange.js';
 import { asIcons, setFolderView, colorSheet } from './app-folders.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
 import { pickClick } from './app-desk.js';
-import { isDoc, scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, stem, rid, shownName } from './app-ui.js';
+import { isDoc, scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, lit, stem, rid, shownName } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
 let justRated = null;
 const drawNow = (f) => { if (!justRated || justRated.id !== f.id) return false; const fresh = Date.now() - justRated.at < 1500; justRated = null; return fresh; };
@@ -90,7 +90,7 @@ function onContentClick(e) {
   const rf = t.closest('[data-restore-folder]'); if (rf) { doOps([{ op: 'restoreFolder', id: rf.dataset.restoreFolder }], '되살렸습니다'); return; }
   const p = t.closest('[data-purge]'); if (p) { askPurge({ file: p.dataset.purge }).then((ok) => ok && doOps([{ op: 'purgeFile', id: p.dataset.purge }], '지웠습니다')); return; }
   const pf = t.closest('[data-purge-folder]'); if (pf) { askPurge({ folder: pf.dataset.purgeFolder }).then((ok) => ok && doOps([{ op: 'purgeFolder', id: pf.dataset.purgeFolder }], '지웠습니다')); return; }
-  const mm = t.closest('[data-menu]'); if (mm) { fileMenu(mm.dataset.menu, mm.getBoundingClientRect()); return; }
+  const mm = t.closest('[data-menu]'); if (mm) { lit(mm, fileMenu(mm.dataset.menu, mm.getBoundingClientRect())); return; }
   const chk = t.closest('[data-chk]'); if (chk && !S.select) { checkSheet(chk.dataset.chk); return; }   // (확인 필요 on a row)
   // (확인 필요 is a small chip: a finger's tap just beside it — within 12px above or below, 8px to a side — is a tap on it, not on
   // the row that opens the reader; its look stays as it is, only where it answers grows)
@@ -99,7 +99,7 @@ function onContentClick(e) {
     const b = c && c.getBoundingClientRect();
     if (b && b.width && e.clientX >= b.left - 8 && e.clientX <= b.right + 8 && e.clientY >= b.top - 12 && e.clientY <= b.bottom + 12) { checkSheet(c.dataset.chk); return; }
   }
-  const fm = t.closest('[data-fmenu]'); if (fm) { folderMenu(fm.dataset.fmenu, fm.getBoundingClientRect()); return; }
+  const fm = t.closest('[data-fmenu]'); if (fm) { lit(fm, folderMenu(fm.dataset.fmenu, fm.getBoundingClientRect())); return; }
   const sn = t.closest('[data-open]'); if (sn) { openFile(sn.dataset.open, sn.dataset.mark ? { page: Number(sn.dataset.page), mark: sn.dataset.mark } : sn.dataset.page != null ? { page: Number(sn.dataset.page), query: sn.dataset.q } : {}); return; }
   const row = t.closest('.row');
   if (!row) return;
@@ -131,13 +131,13 @@ async function toolDo(t, b) {
     const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
     if (name) doOps([{ op: 'addFolder', folder: { id: 'f_' + rid(10), name, parent: S.view.folder || null } }]);
   } else if (t === 'add') {   // (a phone's ＋: what the wide bar shows as buttons)
-    const k = await menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ...(S.view.folder ? [['saveall', '이 폴더 모두 저장']] : []), ['-'], ['select', '여러 개 고르기']], null);
+    const k = await lit(b, menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ...(S.view.folder ? [['saveall', '이 폴더 모두 저장']] : []), ['-'], ['select', '여러 개 고르기']], null));
     if (k) toolDo(k, b);
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
     const mfs = narrow() ? [...(markFilter ? [['mf:', '모든 논문 보기']] : []), ...mfHere().map(([k, m]) => ['mf:' + k, `${mfLabel(m)}만 보기`])] : [];
     const looks = narrow() && childFolders(S.view.folder).length ? [['-'], ['view:icon', '폴더를 아이콘으로'], ['view:list', '폴더를 목록으로']] : [];
-    const k = await menu(b.getBoundingClientRect(), [...SORTS, ...(mfs.length ? [['-'], ...mfs] : []), ...looks], [S.sort, 'mf:' + markFilter, asIcons() ? 'view:icon' : 'view:list']);
+    const k = await lit(b, menu(b.getBoundingClientRect(), [...SORTS, ...(mfs.length ? [['-'], ...mfs] : []), ...looks], [S.sort, 'mf:' + markFilter, asIcons() ? 'view:icon' : 'view:list']));
     if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
     else if (k && k.startsWith('view:')) setFolderView(k.slice(5));
     else if (k) { S.sort = k; render(); }

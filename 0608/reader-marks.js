@@ -242,7 +242,6 @@ export class ReaderMarks {
       // (a phone: their own row — or, folded away there, the one small button that opens it; beside the tools the fold is not used)
       if (w <= 640) { t.classList.add('cj-row'); if (this.cjFold) t.classList.add('cj-folded'); else root.add('cj-row'); } else t.classList.add('cj-tight');
     }
-    this.cjMore();
   }
   // the dots' own row folded away or opened again (only while they need that row); the choice is kept on this device
   cjSetFold(v) {
@@ -310,7 +309,6 @@ export class ReaderMarks {
       this.cjGo(el.dataset.c, e.key === 'ArrowUp' ? -1 : 1);
     });
   }
-  cjMore() { const box = this.$('.rd-cj'); box.classList.toggle('more', box.scrollLeft + box.clientWidth < box.scrollWidth - 1); }   // (a fade at the right while more colours are past it)
   cjFrom() {   // where the reading is: { i } the index (in cjAll) of the mark last gone to, or { page, f } the reading line
     const a = this.cjAnchor;
     if (a && this.cjIdx && this.cjIdx.has(a.id) && a.ph === this.pagesEl.style.height && Math.abs(this.scroller.scrollTop - a.rest) <= 6 || a && a.going && this.cjIdx && this.cjIdx.has(a.id)) return { i: this.cjIdx.get(a.id) };
