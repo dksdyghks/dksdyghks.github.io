@@ -25,8 +25,8 @@
 //   log/index.json                 로그 (0128.kr/log/): every post's date, title, category, cover, a few words, private or not
 //   log/posts/<id>.json            one post (its text); log/img/<sha256 24 hex>.<ext> a picture in a post (as the device made it)
 //   log/img-free.json              pictures no post holds, each with when that was first seen (logImgSweep)
-//   log/notes.json                 쪽지: notes anyone left the owner (words, name, how to answer, day, read), newest first, ≤500
-//   log/notes-rate.json            notes sent this hour per sender (a daily-keyed hash, never the address) and today in all
+//   log/notes.json                 쪽지: notes readers left the owner (words, name, how to answer, day, read), newest first; none come any more
+//   log/notes-rate.json            (left over) the count of notes sent, from when they could be
 //   log/note-ip.json               the address each kept note came from, 3 days only ({ ips: { <note id>: { ip, until } } })
 //   auth/try/<addr>/<ms>-<r>       one sign-in try from one address (a hash of it), kept an hour unless the PIN was right
 //   auth/tryall/<ms>-<r>           the same try, among everyone's
@@ -58,7 +58,7 @@
 //   /api/kci/yearly         KCI 논문정보 (공공데이터포털 15083283): a page of KCI's yearly list of every paper (the owner's own room only)
 //   /api/kci/search         KCI 논문 (제목으로, 또는 KCI 번호로): 공공데이터포털 한국연구재단 KCI 논문정보서비스, env.DATA_GO_KR_KEY
 //   /api/nl/<op>            국립중앙도서관 (소장자료·KOLIS-NET·ISBN 서지): env.NL_KEY
-//   /api/nanet/<op>          국회도서관 국가학술정보 클라우드 (통합검색·상세보기·연구자·주제어·연관 연구자/학술지/발행기관/주제어·추이): env.NANET_KEY
+//   /api/nanet/<op>          국회도서관 국가학술정보 클라우드 (통합검색·상세보기·연구자·주제어·연관 연구자/학술지/주제어·추이): env.NANET_KEY
 //   /api/foreign/<id>       비교법 원문: a few foreign election laws from their official sources, by name only (FOREIGN)
 //   /api/diag               which of these answer, asked from where the device is (Cloudflare runs us near it); kept in diag/last.json
 //   /api/write              다듬기 도우미: Anthropic's Messages API (Claude), the answer streamed on: env.ANTHROPIC_API_KEY
@@ -124,181 +124,162 @@ function json(obj, status = 200, extra = {}) {
   return new Response(JSON.stringify(obj), { status, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...extra } });
 }
 const err = (code, status, more = {}) => json({ error: code, ...more }, status);
+const fault = (code, status = 502) => Object.assign(new Error(code), { status });   // (thrown: the route answers it as err would)
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+// a kept JSON object; null when there is none, or it cannot be read
+const getJ = (env, key) => env.BUCKET.get(key).then((o) => (o ? o.json() : null)).catch(() => null);
+const JSON_META = { contentType: 'application/json' };
+const putJ = (env, key, obj, more) => env.BUCKET.put(key, JSON.stringify(obj), { httpMetadata: JSON_META, ...more });
 // A stored object is written only over the version that was read; and one that was not there is only made if it still is not.
 // (Two devices each making a paper's first marks at the same moment both found nothing, and the later write took the other's away.)
 const onlyOver = (etag) => (etag ? { etagMatches: etag } : { etagDoesNotMatch: '*' });
+// Change one kept object: read it, make the change, and write it only over what was read; written by another meanwhile, all of
+// it again (8 times at most, then 409 busy). change(what read() gave: an object with its etag, or null) → the object to keep, or
+// null when there is nothing to write. → { kept, tag }
+async function swap(env, key, change, read = () => env.BUCKET.get(key), wait = 30) {
+  for (let i = 0; i < 8; i++) {
+    const was = await read(i), kept = await change(was);
+    if (!kept) return { kept };
+    const put = await putJ(env, key, kept, { onlyIf: onlyOver(was && was.etag) });
+    if (put !== null) return { kept, tag: put.etag };
+    await pause(wait + Math.random() * wait * 3);
+  }
+  throw fault('busy', 409);
+}
 
 async function readJSON(req, max = MAX_JSON) {
   const len = Number(req.headers.get('content-length') || 0);
-  if (len > max) throw Object.assign(new Error('too large'), { status: 413 });
+  if (len > max) throw fault('too_large', 413);
   const text = await req.text();
-  if (text.length > max) throw Object.assign(new Error('too large'), { status: 413 });
-  try { return JSON.parse(text || '{}'); } catch { throw Object.assign(new Error('bad json'), { status: 400 }); }
+  if (text.length > max) throw fault('too_large', 413);
+  try { return JSON.parse(text || '{}'); } catch { throw fault('bad_json', 400); }
 }
 
 async function route(req, env, ctx) {
   const url = new URL(req.url);
   const p = url.pathname.replace(/\/+$/, '').split('/').filter(Boolean);   // ['api', ...]
-  if (p[0] === 'r') return await roomRoute(req, env, ctx, url, p);   // another 연구실 (0128.kr/0608 …): /r/<room>/api/…
-  return await shelfRoute(req, env, ctx, url, p);
+  try {
+    if (p[0] === 'r') return await roomRoute(req, env, ctx, url, p);   // another 연구실 (0128.kr/0608 …): /r/<room>/api/…
+    return await shelfRoute(req, env, ctx, url, p);
+  } catch (e) {
+    if (e && e.status) return err(e.message.replace(/\s+/g, '_'), e.status);
+    throw e;
+  }
+}
+
+// Every address of a signed-in device, 'METHOD path': * is one more part, ** anything after (or nothing). One that gives no answer
+// is not found. (p[0] is 'api', p[1] the name, p[2] what follows it)
+const SHELF = {
+  __proto__: null,
+  'POST inbox': ({ req, env, ctx, dev, url }) => inbox(req, env, ctx, dev, url),
+  'ANY me/**': ({ dev }) => json({ device: publicDevice(dev, dev.key) }),
+  'POST lock/**': ({ env, dev }) => setLock(env, dev),
+  'POST logout/**': ({ env, dev }) => env.BUCKET.delete(dev.key).then(() => json({ ok: true })),
+  'GET devices': ({ env, dev }) => listDevices(env, dev),
+  'POST devices/sharekey/**': ({ req, env }) => makeShareKey(req, env),
+  'DELETE devices/**': ({ env, dev, p }) => p[2] && dropDevice(env, p[2], dev),
+  'GET attic': ({ env, url }) => atticList(env, url),   // 보관고: papers deleted for good, kept 60 days
+  'POST attic/*/restore': ({ env, ctx, dev, p }) => ID.test(p[2]) && atticRestore(env, ctx, p[2], dev),
+  'GET lib': ({ env }) => getIndex(env),
+  'POST lib/ops/**': ({ req, env, ctx, dev }) => applyOps(req, env, ctx, dev),
+  'ANY files/**': filesRoute,
+  'ANY meta/**': metaRoute,
+  'GET texts/bundle': ({ env, ctx, url }) => textsBundle(env, ctx, url),   // every paper's page texts, forty a call (a new device's 찾기)
+  'GET marks': ({ env, url }) => (url.searchParams.has('ids') ? marksOf(env, url) : marksTags(env)),
+  'ANY marks/**': marksRoute,
+  'GET sync/**': ({ env, url }) => pull(env, url),
+  'GET state/**': ({ env }) => getState(env),
+  'PUT state/**': ({ req, env }) => putState(req, env),
+  'GET prefs': ({ env }) => getPrefs(env),
+  'PUT prefs': ({ req, env }) => putPrefs(req, env),
+  'GET memos': ({ req, env, url }) => notebookRoute(req, env, url),
+  'PUT memos': ({ req, env, url }) => notebookRoute(req, env, url),
+  'GET evidence': ({ req, env, url }) => evidenceRoute(req, env, url),
+  'PUT evidence': ({ req, env, url }) => evidenceRoute(req, env, url),
+  'GET drafts': ({ env }) => draftsList(env),
+  'GET drafts/*': ({ req, env, p }) => draftRoute(req, env, p[2]),
+  'PUT drafts/*': ({ req, env, p }) => draftRoute(req, env, p[2]),
+  // the outside sources
+  'GET law/search': ({ env, ctx, url }) => lawApi(env, ctx, 'search', url),
+  'GET law/item': ({ env, ctx, url }) => lawApi(env, ctx, 'item', url),
+  'GET law/then': ({ env, ctx, url }) => labLawThen(env, ctx, url),   // LABNEXT
+  'GET cap': ({ env }) => labCap(env),   // LABNEXT
+  'GET lawgit/commits': ({ env, ctx, url }) => lawgitCommits(env, ctx, url),   // the law mirror's history of a file, kept six hours
+  'GET assembly/*': ({ env, ctx, p, url }) => assemblyApi(env, ctx, p[2], url),
+  'GET foreign/*': ({ ctx, p }) => foreignLaw(ctx, p[2]),
+  'GET bills': ({ env, url }) => billsApi(env, url),
+  'GET bills/one': ({ env, ctx, url }) => billOne(env, ctx, url),
+  'GET data/**': ({ env, ctx, p, url }) => p.length >= 4 && p.length <= 6 && dataApi(env, ctx, p.slice(2), url),
+  'GET nl/*': ({ env, ctx, p, url }) => nlApi(env, ctx, p[2], url),
+  'GET nanet/*': ({ env, ctx, p, url }) => nanetApi(env, ctx, p[2], url),
+  'GET kci/oai': ({ ctx, url }) => kciOai(ctx, url),
+  'GET kci/search': ({ env, ctx, url }) => kciSearch(env, ctx, url),
+  'GET kci/yearly': ({ env, url }) => !env.ROOM && kciYearly(env, url),
+  'POST paper/pdf': ({ req, env, ctx }) => paperPdf(req, env, ctx),
+  'GET ccourt/*': ({ env, ctx, p, url }) => ccourtApi(env, ctx, p[2], url),   // 헌재 소식 (선고·변론 일정, 주요 결정·개요) and 위헌·헌법불합치 법령
+  'GET court/*': ({ env, ctx, p, url }) => courtApi(env, ctx, p[2], url),   // 대법원 판례속보 and 각급법원 주요판결
+  'GET nars/reports': ({ env, ctx, url }) => narsReports(env, ctx, url),   // 국회입법조사처 발간물
+  'GET acrc/*': ({ env, p, url }) => acrcApi(env, p[2], url),   // 행정심판 재결례 (gathered by the cron)
+  'GET diag': ({ req, env }) => diag(req, env),
+  'GET diag/last': ({ env }) => diagLast(env),
+  // 다듬기
+  'GET write': ({ env }) => writeInfo(env),
+  'POST write': ({ req, env, ctx }) => writeAsk(req, env, ctx),
+  'GET write/style': ({ env }) => writeStyle(env),
+  'GET write/principles': ({ env }) => writePrinciplesGet(env),
+  'PUT write/principles': ({ req, env }) => writePrinciplesPut(req, env),
+  'GET write/exemplar': ({ env }) => writeExemplarGet(env),
+  'PUT write/exemplar': ({ req, env }) => writeExemplarPut(req, env),
+  'GET write/last': ({ env, url }) => writeLast(env, url),
+  'POST write/stop': ({ req, env }) => writeStop(req, env),
+  'GET write/history': ({ env }) => writeHistoryGet(env),
+  'PUT write/history': ({ req, env }) => writeHistoryPut(req, env),
+};
+function shelfAddress(m, [name, sub, ...more]) {
+  const all = [name, sub, ...more].filter((x) => x !== undefined).join('/');
+  return SHELF[`${m} ${all}`] || (sub && !more.length && SHELF[`${m} ${name}/*`]) || (more.length === 1 && SHELF[`${m} ${name}/*/${more[0]}`])
+    || SHELF[`${m} ${name}/${sub}/**`] || SHELF[`${m} ${name}/**`] || SHELF[`ANY ${name}/**`];
+}
+function filesRoute({ req, env, p, m }) {
+  const id = p[2] || '';
+  if (!ID.test(id)) return err('bad_id', 400);
+  if (p[3] === 'mpu') return multipart(req, env, id, p.slice(4));
+  if (p.length > 3) return null;
+  if (m === 'GET' || m === 'HEAD') return getFile(req, env, id, m === 'HEAD');
+  return m === 'PUT' ? putFile(req, env, id) : null;
+}
+function metaRoute({ req, env, p, m }) {
+  if (!ID.test(p[2] || '') || !['thumb', 'text', 'ocr'].includes(p[3])) return err('bad_id', 400);
+  return m === 'GET' ? getMeta(env, p[2], p[3]) : m === 'PUT' ? putMeta(req, env, p[2], p[3]) : null;
+}
+function marksRoute({ req, env, p, m }) {
+  const id = p[2] || '';
+  if (!ID.test(id)) return err('bad_id', 400);
+  if (p.length === 3) return m === 'GET' ? getMarks(env, id) : m === 'PUT' ? putMarks(req, env, id) : null;
+  if (p[3] === 'history' && m === 'GET') return marksHistory(env, id);
+  return p[3] === 'restore' && m === 'POST' ? restoreMarks(req, env, id) : null;
 }
 
 async function shelfRoute(req, env, ctx, url, p) {
   if (p[0] !== 'api') return err('not_found', 404);
   const m = req.method;
-
-  try {
-    if (p[1] === 'login' && m === 'POST') return await login(req, env, ctx);
-    if (p[1] === 'ping') return json({ ok: true, at: Date.now() });
-    if (p[1] === 'log') return await logRoute(req, env, ctx, p, m);   // 로그: anyone reads, the owner writes (its own check)
-    const dev = await authenticate(req, env, ctx);
-    if (!dev) return err('auth', 401);
-    if (p[1] === 'unlock' && m === 'POST' && dev.kind !== 'inbox') return await unlock(req, env, ctx, dev);
-    if (isLocked(dev) && !(p[1] === 'logout' && m === 'POST')) return err('app_locked', 423);
-    // the outside sources' check, once from Korea after one ran elsewhere: some public sites answer Korean
-    // addresses only, so a check made abroad says little; it runs beside the owner's own request and never delays it
-    // (the owner's own: never from a room, which has no part in the check or its keys)
-    if (!env.ROOM && dev.kind !== 'inbox' && req.cf && req.cf.country === 'KR') ctx.waitUntil(diagFromKorea(req, env).catch(() => {}));
-    if (dev.kind === 'inbox') {   // a share key (iPad/iPhone share menu): it can put a PDF in, nothing more
-      if (p[1] === 'inbox' && m === 'POST' && p.length === 2) return await inbox(req, env, ctx, dev, url);
-      return err('share_key_only', 403);
-    }
-    switch (p[1]) {
-      case 'inbox': if (m === 'POST' && p.length === 2) return await inbox(req, env, ctx, dev, url); break;
-      case 'me': return json({ device: publicDevice(dev, dev.key) });
-      case 'lock': if (m === 'POST') return await setLock(env, dev); break;
-      case 'logout': if (m === 'POST') { await env.BUCKET.delete(dev.key); return json({ ok: true }); } break;
-      case 'devices':
-        if (m === 'GET' && p.length === 2) return await listDevices(env, dev);
-        if (m === 'POST' && p[2] === 'sharekey') return await makeShareKey(req, env);
-        if (m === 'DELETE' && p[2]) return await dropDevice(env, p[2], dev);
-        break;
-      case 'attic':   // 보관고: papers deleted for good, kept 60 days
-        if (m === 'GET' && p.length === 2) return await atticList(env, url);
-        if (m === 'POST' && ID.test(p[2] || '') && p[3] === 'restore' && p.length === 4) return await atticRestore(env, ctx, p[2], dev);
-        break;
-      case 'lib':
-        if (m === 'GET' && p.length === 2) return await getIndex(env);
-        if (m === 'POST' && p[2] === 'ops') return await applyOps(req, env, ctx, dev);
-        break;
-      case 'files':
-        if (!ID.test(p[2] || '')) return err('bad_id', 400);
-        if (p.length === 3 && (m === 'GET' || m === 'HEAD')) return await getFile(req, env, p[2], m === 'HEAD');
-        if (p.length === 3 && m === 'PUT') return await putFile(req, env, p[2]);
-        if (p[3] === 'mpu') return await multipart(req, env, p[2], p.slice(4));
-        break;
-      case 'texts':   // every paper's page texts, forty a call (a new device's 찾기)
-        if (m === 'GET' && p[2] === 'bundle' && p.length === 3) return await textsBundle(env, ctx, url);
-        break;
-      case 'lawgit':   // the law mirror's history of a file, kept six hours
-        if (m === 'GET' && p[2] === 'commits' && p.length === 3) return await lawgitCommits(env, ctx, url);
-        break;
-      case 'meta':
-        if (!ID.test(p[2] || '') || !['thumb', 'text', 'ocr'].includes(p[3])) return err('bad_id', 400);
-        if (m === 'GET') return await getMeta(env, p[2], p[3]);
-        if (m === 'PUT') return await putMeta(req, env, p[2], p[3]);
-        break;
-      case 'marks':
-        if (p.length === 2 && m === 'GET') return url.searchParams.has('ids') ? await marksOf(env, url) : await marksTags(env);
-        if (!ID.test(p[2] || '')) return err('bad_id', 400);
-        if (p.length === 3 && m === 'GET') return await getMarks(env, p[2]);
-        if (p.length === 3 && m === 'PUT') return await putMarks(req, env, p[2]);
-        if (p[3] === 'history' && m === 'GET') return await marksHistory(env, p[2]);
-        if (p[3] === 'restore' && m === 'POST') return await restoreMarks(req, env, p[2]);
-        break;
-      case 'sync':
-        if (m === 'GET') return await pull(env, url);
-        break;
-      case 'state':
-        if (m === 'GET') return await getState(env);
-        if (m === 'PUT') return await putState(req, env);
-        break;
-      case 'memos':
-        if (p.length === 2 && (m === 'GET' || m === 'PUT')) return await notebookRoute(req,env,url);
-        break;
-      case 'evidence':
-        if (p.length === 2 && (m === 'GET' || m === 'PUT')) return await evidenceRoute(req,env,url);
-        break;
-      case 'drafts':
-        if (p.length === 2 && m === 'GET') return await draftsList(env);
-        if (p.length === 3 && (m === 'GET' || m === 'PUT')) return await draftRoute(req, env, p[2]);
-        break;
-      case 'prefs':
-        if (m === 'GET' && p.length === 2) return await getPrefs(env);
-        if (m === 'PUT' && p.length === 2) return await putPrefs(req, env);
-        break;
-      case 'law':
-        if (m === 'GET' && (p[2] === 'search' || p[2] === 'item') && p.length === 3) return await lawApi(env, ctx, p[2], url);
-        if (m === 'GET' && p[2] === 'then' && p.length === 3) return await labLawThen(env, ctx, url);   // LABNEXT
-        break;
-      case 'cap':   // LABNEXT
-        if (m === 'GET' && p.length === 2) return await labCap(env);
-        break;
-      case 'assembly':
-        if (m === 'GET' && p.length === 3) return await assemblyApi(env, ctx, p[2], url);
-        break;
-      case 'foreign':
-        if (m === 'GET' && p.length === 3) return await foreignLaw(ctx, p[2]);
-        break;
-      case 'bills':
-        if (m === 'GET' && p.length === 2) return await billsApi(env, url);
-        if (m === 'GET' && p[2] === 'one' && p.length === 3) return await billOne(env, ctx, url);
-        break;
-      case 'data':
-        if (m === 'GET' && p.length >= 4 && p.length <= 6) return await dataApi(env, ctx, p.slice(2), url);
-        break;
-      case 'nl':
-        if (m === 'GET' && p.length === 3) return await nlApi(env, ctx, p[2], url);
-        break;
-      case 'kci':
-        if (m === 'GET' && p[2] === 'oai' && p.length === 3) return await kciOai(ctx, url);
-        if (m === 'GET' && p[2] === 'search' && p.length === 3) return await kciSearch(env, ctx, url);
-        if (m === 'GET' && p[2] === 'yearly' && p.length === 3 && !env.ROOM) return await kciYearly(env, url);
-        break;
-      case 'paper':
-        if (m === 'POST' && p[2] === 'pdf' && p.length === 3) return await paperPdf(req, env, ctx);
-        break;
-      case 'nanet':
-        if (m === 'GET' && p.length === 3) return await nanetApi(env, ctx, p[2], url);
-        break;
-      case 'embed':
-        if (m === 'POST' && p.length === 2) return await embed(req, env);
-        break;
-      case 'write':
-        if (m === 'GET' && p.length === 2) return await writeInfo(env);
-        if (m === 'POST' && p.length === 2) return await writeAsk(req, env, ctx);
-        if (m === 'GET' && p[2] === 'style' && p.length === 3) return await writeStyle(env);
-        if (m === 'GET' && p[2] === 'principles' && p.length === 3) return await writePrinciplesGet(env);
-        if (m === 'GET' && p[2] === 'exemplar' && p.length === 3) return await writeExemplarGet(env);
-        if (m === 'PUT' && p[2] === 'exemplar' && p.length === 3) return await writeExemplarPut(req, env);
-        if (m === 'PUT' && p[2] === 'principles' && p.length === 3) return await writePrinciplesPut(req, env);
-        if (m === 'GET' && p[2] === 'last' && p.length === 3) return await writeLast(env, url);
-        if (m === 'POST' && p[2] === 'stop' && p.length === 3) return await writeStop(req, env);
-        if (m === 'GET' && p[2] === 'history' && p.length === 3) return await writeHistoryGet(env);
-        if (m === 'PUT' && p[2] === 'history' && p.length === 3) return await writeHistoryPut(req, env);
-        break;
-      case 'diag':
-        if (m === 'GET' && p.length === 2) return await diag(req, env);
-        if (m === 'GET' && p[2] === 'last' && p.length === 3) return await diagLast(env);
-        break;
-      case 'ccourt':   // 헌재 소식 (선고·변론 일정, 주요 결정·개요) and 위헌·헌법불합치 법령
-        if (m === 'GET' && p.length === 3) return await ccourtApi(env, ctx, p[2], url);
-        break;
-      case 'court':   // 대법원 판례속보 and 각급법원 주요판결
-        if (m === 'GET' && p.length === 3) return await courtApi(env, ctx, p[2], url);
-        break;
-      case 'nars':   // 국회입법조사처 발간물
-        if (m === 'GET' && p[2] === 'reports' && p.length === 3) return await narsReports(env, ctx, url);
-        break;
-      case 'acrc':   // 행정심판 재결례 (gathered by the cron)
-        if (m === 'GET' && p.length === 3) return await acrcApi(env, p[2], url);
-        break;
-    }
-  } catch (e) {
-    if (e && e.status) return err(e.message.replace(/\s+/g, '_'), e.status);
-    throw e;
+  if (p[1] === 'login' && m === 'POST') return await login(req, env, ctx);
+  if (p[1] === 'ping') return json({ ok: true, at: Date.now() });
+  if (p[1] === 'log') return await logRoute(req, env, ctx, p, m);   // 로그: anyone reads, the owner writes (its own check)
+  const dev = await authenticate(req, env, ctx);
+  if (!dev) return err('auth', 401);
+  if (p[1] === 'unlock' && m === 'POST' && dev.kind !== 'inbox') return await unlock(req, env, ctx, dev);
+  if (isLocked(dev) && !(p[1] === 'logout' && m === 'POST')) return err('app_locked', 423);
+  // the outside sources' check, once from Korea after one ran elsewhere: some public sites answer Korean
+  // addresses only, so a check made abroad says little; it runs beside the owner's own request and never delays it
+  // (the owner's own: never from a room, which has no part in the check or its keys)
+  if (!env.ROOM && dev.kind !== 'inbox' && req.cf && req.cf.country === 'KR') ctx.waitUntil(diagFromKorea(req, env).catch(() => {}));
+  if (dev.kind === 'inbox') {   // a share key (iPad/iPhone share menu): it can put a PDF in, nothing more
+    if (p[1] === 'inbox' && m === 'POST' && p.length === 2) return await inbox(req, env, ctx, dev, url);
+    return err('share_key_only', 403);
   }
-  return err('not_found', 404);
+  const go = shelfAddress(m, p.slice(1));
+  return (go && await go({ req, env, ctx, dev, url, p, m })) || err('not_found', 404);
 }
 
 /* ---------------- 법령·판례 and 국회: asked from here so the keys stay on the server ---------------- */
@@ -618,7 +599,7 @@ async function billsApi(env, url) {
   const law = dots(url.searchParams.get('law'));
   if (!LAW_NAME.test(law)) return err('bad_law', 400);
   const key = 'bills/' + law + '.json', age = assemblyAge(), now = Date.now();   // (LAW_NAME allows no '/')
-  let b = await env.BUCKET.get(key).then((o) => (o ? o.json() : null)).catch(() => null);
+  let b = await getJ(env, key);
   if (b && (b.v !== BILLS_V || b.age !== age)) b = null;
   let changed = false;
   if (!b || now - b.at > BILL_FRESH) {
@@ -635,7 +616,7 @@ async function billsApi(env, url) {
   // six at a time (as many as the platform opens at once), so no request waits out its own time limit in the queue; a miss
   // counts too (it is written down)
   for (let i = 0; i < todo.length; i += 6) { await Promise.all(todo.slice(i, i + 6).map((x) => fillBill(env, x))); changed = true; }
-  if (changed) await env.BUCKET.put(key, JSON.stringify(b), { httpMetadata: { contentType: 'application/json' } });
+  if (changed) await putJ(env, key, b);
   const missing = b.rows.filter((x) => !x.arts).length;
   return json({ law, age, at: b.at, total: b.rows.length, missing, rows: b.rows.map(({ retry, miss, ...x }) => x) });
 }
@@ -715,8 +696,7 @@ const NANET_OPS = {
   view: ['searchView', new Set(['lodID', 'divFlag'])],
   author: ['authorView', new Set(['lodID', 'name_ko', 'name_en', 'orgName_ko', 'page', 'size'])],   // 연구자 정보
   subject: ['subjectView', new Set(['lodID'])],                                                       // 주제어 정보 (동의어·상위어·하위어·관련어)
-  relAuthor: ['relAuthor', NANET_REL], relJournal: ['relJournal', NANET_REL],                          // 연관 연구자·학술지
-  relPublisher: ['relPublisher', NANET_REL], relKeyword: ['relKeyword', NANET_REL],                    // 연관 발행기관·주제어
+  relAuthor: ['relAuthor', NANET_REL], relJournal: ['relJournal', NANET_REL], relKeyword: ['relKeyword', NANET_REL],   // 연관 연구자·학술지·주제어
   trend: ['articleTrend', new Set(['searchTerm', 'searchType', 'searchID', 'searchRange'])],          // 학술정보 추이 (해마다 몇 편)
 };
 const nanetAsk = (env, path, params, signal = AbortSignal.timeout(12000)) => fetch(`http://losi-api.nanet.go.kr/${path}`, {
@@ -733,7 +713,7 @@ async function nanetApi(env, ctx, op, url) {
   if (!svc) return err('bad_service', 400);
   const params = {};
   for (const [k, v] of url.searchParams) if (svc[1].has(k) && v.length <= 300) params[k] = v;
-  if (['search', 'relAuthor', 'relJournal', 'relPublisher', 'relKeyword', 'trend'].includes(op) && !(params.searchTerm || '').trim()) return err('no_term', 400);
+  if (['search', 'relAuthor', 'relJournal', 'relKeyword', 'trend'].includes(op) && !(params.searchTerm || '').trim()) return err('no_term', 400);
   if (op === 'view' && !(params.lodID && params.divFlag)) return err('no_id', 400);
   if ((op === 'subject' && !params.lodID) || (op === 'author' && !params.lodID && !params.name_ko)) return err('no_id', 400);
   const ttl = ['view', 'author', 'subject'].includes(op) ? 3 * 86400 : 12 * 3600;
@@ -915,17 +895,19 @@ async function paperPdf(req, env, ctx) {
   }
   const keep = (found) => { if (ctx) ctx.waitUntil(caches.default.put(pkey, new Response(JSON.stringify(found), { headers: { 'content-type': 'application/json', 'cache-control': `public, max-age=${found.found ? 7 * 86400 : 86400}` } })).catch(() => {})); };
   const urls = nars || (await openPdfUrls(body, env));
+  const leave = (r) => { if (r.body) r.body.cancel().catch(() => {}); };
+  const isPdf = (b) => String.fromCharCode(...b.subarray(0, 4)) === '%PDF';
   for (const u of urls) {
     try {
       const r = await fetch(u, { headers: { 'user-agent': UA, accept: 'application/pdf,*/*', ...(probe ? { range: 'bytes=0-4095' } : {}) }, redirect: 'follow', signal: AbortSignal.timeout(15000) });
-      if (!r.ok) { if (r.body) r.body.cancel().catch(() => {}); continue; }
+      if (!r.ok) { leave(r); continue; }
       const final = new URL(r.url || u);
-      if (nars ? !home.test(final.hostname) : final.protocol !== 'https:') { if (r.body) r.body.cancel().catch(() => {}); continue; }   // a redirect must not drop to http (a named source: must stay there)
+      if (nars ? !home.test(final.hostname) : final.protocol !== 'https:') { leave(r); continue; }   // a redirect must not drop to http (a named source: must stay there)
       if (PDF_SKIP.test(final.hostname)) continue;   // a redirect that ended on a paywall host
       const host = final.hostname;
       const ct = (r.headers.get('content-type') || '').toLowerCase();
       // (NARS' downloads come with whatever type its server says: the first bytes decide)
-      if (!nars && ct && !/pdf|octet-stream|download/.test(ct)) { if (r.body) r.body.cancel().catch(() => {}); continue; }
+      if (!nars && ct && !/pdf|octet-stream|download/.test(ct)) { leave(r); continue; }
       if (probe) {
         // the whole size, where the answer tells it: a notice page is tiny
         const total = Number((/\/(\d+)\s*$/.exec(r.headers.get('content-range') || '') || [])[1] || (r.status === 200 && r.headers.get('content-length')) || 0);
@@ -934,13 +916,13 @@ async function paperPdf(req, env, ctx) {
         while (rd && head.length < 8) { const { value, done } = await rd.read(); if (done) break; const both = new Uint8Array(head.length + value.length); both.set(head); both.set(value, head.length); head = both; }
         if (rd) rd.cancel().catch(() => {});
         if (total && (total < least || total > 40 * 1024 * 1024)) continue;
-        if (head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46) { const f = { found: true, host: host.slice(0, 60) }; keep(f); return json(f); }   // %PDF
+        if (isPdf(head)) { const f = { found: true, host: host.slice(0, 60) }; keep(f); return json(f); }
         continue;
       }
       const buf = await r.arrayBuffer();
       if (buf.byteLength < least || buf.byteLength > 40 * 1024 * 1024) continue;   // a reject/notice page is tiny
       const head = new Uint8Array(buf, 0, 5);
-      if (!(head[0] === 0x25 && head[1] === 0x50 && head[2] === 0x44 && head[3] === 0x46)) continue;   // %PDF
+      if (!isPdf(head)) continue;
       return new Response(buf, { status: 200, headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-pdf-source': host.slice(0, 60) } });
     } catch (e) { /* try the next */ }
   }
@@ -1017,26 +999,12 @@ async function kciSearch(env, ctx, url) {
 
 // which outside sources answer, asked from where we run now (near the device that asked); the answer is kept for reading later
 async function diagFromKorea(req, env) {
-  const last = await env.BUCKET.get('diag/last.json').then((o) => (o ? o.json() : null)).catch(() => null);
+  const last = await getJ(env, 'diag/last.json');
   if (last && last.country === 'KR' && Date.now() - last.at < 6 * 3600e3) return;   // a recent check from Korea stands
-  const mark = await env.BUCKET.get('diag/kr-run.json').then((o) => (o ? o.json() : null)).catch(() => null);
+  const mark = await getJ(env, 'diag/kr-run.json');
   if (mark && Date.now() - mark.at < 30 * 60e3) return;   // one run at a time (the owner's requests come many at once)
-  await env.BUCKET.put('diag/kr-run.json', JSON.stringify({ at: Date.now() }), { httpMetadata: { contentType: 'application/json' } });
+  await putJ(env, 'diag/kr-run.json', { at: Date.now() });
   await diag(req, env);
-}
-// sentence vectors from Workers AI (multilingual models run by Cloudflare itself: the texts go nowhere else), for the search by
-// meaning being tried out — signed-in devices only, at most 100 texts of 2,000 letters a call
-const EMBED_MODELS = new Set(['@cf/baai/bge-m3', '@cf/google/embeddinggemma-300m', '@cf/qwen/qwen3-embedding-0.6b']);
-async function embed(req, env) {
-  if (!env.AI) return err('no_ai', 503);
-  const b = await req.json().catch(() => null);
-  const texts = Array.isArray(b && b.texts) ? b.texts.slice(0, 100).map((t) => String(t || '').slice(0, 2000)) : [];
-  if (!texts.length) return err('no_text', 400);
-  const model = EMBED_MODELS.has(b.model) ? b.model : '@cf/baai/bge-m3';
-  try {
-    const r = await env.AI.run(model, { text: texts });
-    return json({ model, shape: r.shape, data: r.data });
-  } catch (e) { return json({ error: 'ai', message: String((e && e.message) || e).slice(0, 300) }, 502); }
 }
 async function diag(req, env) { return json(await diagRun(env, req.cf, 'device')); }
 // from: 'device' (asked by the app, or once from Korea) or 'cron' (the daily check); every run is also added to the day's record
@@ -1082,7 +1050,7 @@ async function diagRun(env, cf, from, now = Date.now()) {
   await Promise.all([1, 2, 3].map(async () => { while (line.length) await check(line.shift()); }));
   // the cron's check (made elsewhere) does not take the place of a fresh one made from Korea
   const last = from === 'cron' ? await getJ(env, 'diag/last.json') : null;
-  if (!(last && last.country === 'KR' && now - last.at < 86400e3)) await env.BUCKET.put('diag/last.json', JSON.stringify(out), { httpMetadata: { contentType: 'application/json' } });
+  if (!(last && last.country === 'KR' && now - last.at < 86400e3)) await putJ(env, 'diag/last.json', out);
   await diagDays(env, out, from).catch(() => {});
   return out;
 }
@@ -1091,22 +1059,21 @@ async function diagRun(env, cf, from, now = Date.now()) {
 // Small typed routes over the 공공데이터포털 services: each asks the service from here (the owner's key added, as /api/data
 // does), keeps only what the app shows, and keeps that for a while (at the edge, or in R2 for what the cron gathers).
 
-const upstreamErr = (code, status = 502) => Object.assign(new Error(code), { status });
 // one service, its text back. use (the cron's budget: { left }) counts each ask going out
 // (asked by a device: again beside a silent ask, as everywhere; by the cron, once — its asks are counted)
 async function dataAsk(env, path, params, use, how = {}) {   // (how: askOut's again, most, read, where the usual ones do not fit)
   const keys = dataKeys(env, path.split('/'));
-  if (!keys.length) throw upstreamErr('no key', 503);
+  if (!keys.length) throw fault('no key', 503);
   let out;
   for (const key of keys) {
-    if (use) { if (use.left <= 0) throw upstreamErr('budget', 429); use.left--; }
+    if (use) { if (use.left <= 0) throw fault('budget', 429); use.left--; }
     const u = `https://apis.data.go.kr/${path}?${new URLSearchParams({ serviceKey: key, ...params })}`;
     out = await askOut((signal) => fetch(u, { headers: { 'user-agent': UA }, signal }), use ? { again: [], most: 25000 } : how);
-    if (out === NO_ANSWER) throw upstreamErr('upstream unreachable', 504);
+    if (out === NO_ANSWER) throw fault('upstream unreachable', 504);
     if (!notRegistered(out.text)) break;
   }
-  if (!out.ok) throw upstreamErr('upstream ' + out.status);
-  if (/SERVICE_KEY_IS|LIMITED_NUMBER|OpenAPI_ServiceResponse|<returnReasonCode>/.test(out.text.slice(0, 1500))) throw upstreamErr('upstream refused');
+  if (!out.ok) throw fault('upstream ' + out.status);
+  if (/SERVICE_KEY_IS|LIMITED_NUMBER|OpenAPI_ServiceResponse|<returnReasonCode>/.test(out.text.slice(0, 1500))) throw fault('upstream refused');
   return out.text;
 }
 // an answer we made from a service's answer (ttl seconds, or ttl(obj)), kept as the others are; obj.kept: when it was made, for an
@@ -1115,14 +1082,12 @@ async function keptJson(env, ctx, id, ttl, make) {
   let why = null;
   const ask = () => make().then((obj) => new Response(JSON.stringify(obj), { headers: { 'content-type': 'application/json' } }), (e) => { why = e; throw e; });
   const r = await kept(ctx, 'typed|' + id, typeof ttl === 'function' ? (t) => ttl(JSON.parse(t)) : ttl, ask, () => true, { env, again: [], most: 28000 });   // (dataAsk asks again by itself)
-  if (!r.ok) throw why || upstreamErr('upstream unreachable', 504);
+  if (!r.ok) throw why || fault('upstream unreachable', 504);
   return r.at ? { ...JSON.parse(r.text), kept: r.at } : JSON.parse(r.text);
 }
 const shown = (obj, age = 300) => json(obj, 200, { 'cache-control': `private, max-age=${age}` });
 // a stored JSON in R2 handed on as it is (no parsing here)
 const storedJson = (o, age = 600) => new Response(o.body, { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': `private, max-age=${age}` } });
-const getJ = (env, key) => env.BUCKET.get(key).then((o) => (o ? o.json() : null)).catch(() => null);
-const putJ = (env, key, obj) => env.BUCKET.put(key, JSON.stringify(obj), { httpMetadata: { contentType: 'application/json' } });
 
 const one = (s) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim();
 const ymd = (s) => { const m = /^(\d{4})\D?(\d{2})\D?(\d{2})/.exec(String(s || '').trim()); return m ? `${m[1]}-${m[2]}-${m[3]}` : ''; };
@@ -1140,9 +1105,9 @@ function htmlText(h) {
 }
 // 헌재's JSON answers: { header: { resultCode: '0' }, body: { items: { item: [...] | {...} | '' }, totalCount } }
 function ccItems(text) {
-  let j; try { j = JSON.parse(text); } catch (e) { throw upstreamErr('upstream unexpected'); }
+  let j; try { j = JSON.parse(text); } catch (e) { throw fault('upstream unexpected'); }
   const h = j.header || (j.response && j.response.header) || {};
-  if (h.resultCode != null && !/^0+$/.test(String(h.resultCode))) throw upstreamErr('upstream refused');
+  if (h.resultCode != null && !/^0+$/.test(String(h.resultCode))) throw fault('upstream refused');
   const b = j.body || (j.response && j.response.body) || {};
   const it = b.items && (b.items.item !== undefined ? b.items.item : b.items);
   const items = (Array.isArray(it) ? it : it && typeof it === 'object' ? [it] : []).filter((x) => x && typeof x === 'object');
@@ -1261,8 +1226,8 @@ const CT = 'https://www.scourt.go.kr/', CT_NEWS = 'supreme/news/NewsListAction2.
 async function ctAsk(path, mark) {
   const read = async (up) => new TextDecoder(/utf-?8/i.test(up.headers.get('content-type') || '') ? 'utf-8' : 'euc-kr').decode(await up.arrayBuffer());
   const r = await askOut((signal) => fetch(CT + path, { headers: { 'user-agent': UA }, signal }), { real: (t) => t.includes(mark), read, again: [3500, 8000], most: 15000 });
-  if (r === NO_ANSWER) throw upstreamErr('upstream unreachable', 504);
-  if (!r.ok || !r.text.includes(mark)) throw upstreamErr(r.ok ? 'upstream unexpected' : 'upstream ' + r.status);
+  if (r === NO_ANSWER) throw fault('upstream unreachable', 504);
+  if (!r.ok || !r.text.includes(mark)) throw fault(r.ok ? 'upstream unexpected' : 'upstream ' + r.status);
   return r.text;
 }
 const ctCut = (t, a, b) => { const i = t.indexOf(a); if (i < 0) return ''; const j = t.indexOf(b, i + a.length); return t.slice(i + a.length, j < 0 ? undefined : j); };
@@ -1448,7 +1413,7 @@ async function unconstBuild(env, now, use) {
     try { r = await allPages(env, STAT, { type: 'json', year: String(y), month: pad2(m) }, use); } catch (e) { if (e.status === 503 || e.message === 'budget' || i === TRIES - 1) throw e; r = { items: [] }; }
     if (r.items.length) { stat = r; asOf = `${y}-${pad2(m)}`; } else if (--m === 0) { m = 12; y--; }
   }
-  if (!stat) throw upstreamErr('upstream empty');
+  if (!stat) throw fault('upstream empty');
   const [vio, cns] = await Promise.all([allPages(env, UNAM + 'getVioconstitQotatDecsnRefreeeIncdnt', { type: 'json' }, use, 5), allPages(env, UNAM + 'getCnstitDscrdRefreeeIncdnt', { type: 'json' }, use, 5)]);
   const unam = [...vio.items.map((x) => ['위헌', x]), ...cns.items.map((x) => ['헌법불합치', x])].map(([kind, x]) => ({ kind, x, used: false }));
   const unamOf = (u) => { const o = { kind: u.kind }; if (one(u.x.progress)) o.progress = one(u.x.progress); if (ymd(u.x.passDate)) o.deadline = ymd(u.x.passDate); if (one(u.x.office)) o.office = one(u.x.office); return o; };
@@ -1483,7 +1448,7 @@ async function unconstBuild(env, now, use) {
   }
   items.sort((a, b) => b.date.localeCompare(a.date) || a.law.localeCompare(b.law));
   const out = { v: 1, at: now, asOf, total: stat.total, unamended: { vio: vio.total, cnstit: cns.total }, items };
-  await env.BUCKET.put(UNCONST_KEY, JSON.stringify(out), { httpMetadata: { contentType: 'application/json' }, customMetadata: { asOf } });
+  await putJ(env, UNCONST_KEY, out, { customMetadata: { asOf } });
   return out;
 }
 
@@ -1502,10 +1467,10 @@ async function narsReports(env, ctx, url) {
     const q = { pageNo: String(page), numOfRows: String(rows), resultType: 'json' };
     if (ask) q.book_nm = ask;
     if (kind) q.div_cd = kind;
-    let j; try { j = JSON.parse(await dataAsk(env, '9735000/PublicationService/getResearchReportList', q)); } catch (e) { if (e.status) throw e; throw upstreamErr('upstream unexpected'); }
+    let j; try { j = JSON.parse(await dataAsk(env, '9735000/PublicationService/getResearchReportList', q)); } catch (e) { if (e.status) throw e; throw fault('upstream unexpected'); }
     const g = j.getResearchReportList || j.response || j;
     const code = String((g.header && g.header.code) || '');
-    if (code && code !== '00' && code !== '03') throw upstreamErr('upstream refused');   // (03: nothing found)
+    if (code && code !== '00' && code !== '03') throw fault('upstream refused');   // (03: nothing found)
     const it = g.item || (g.body && g.body.items && g.body.items.item) || [];
     const list = (Array.isArray(it) ? it : [it]).filter((x) => x && typeof x === 'object');
     return { total: Number(g.totalCount) || 0, page, rows, items: list.map((x) => {
@@ -1544,8 +1509,8 @@ const XT = new Map();
 const xtag = (s, t) => { let re = XT.get(t); if (!re) XT.set(t, (re = new RegExp(`<${t}>([\\s\\S]*?)</${t}>`))); const m = re.exec(s); return m ? xmlText(m[1]) : ''; };
 const lawNamesOf = (s) => [...new Set([...String(s || '').matchAll(/【\s*([^【】\n]{1,80}?)\s*】/g)].map((m) => one(m[1])))].slice(0, 30);
 function acrcPage(text) {
-  if (!/<response\b/.test(text.slice(0, 400))) throw upstreamErr('upstream unexpected');
-  if (!/^(?:200|0+)$/.test(xtag(text.slice(0, 2000), 'resultCode'))) throw upstreamErr('upstream refused');
+  if (!/<response\b/.test(text.slice(0, 400))) throw fault('upstream unexpected');
+  if (!/^(?:200|0+)$/.test(xtag(text.slice(0, 2000), 'resultCode'))) throw fault('upstream refused');
   const items = [];
   for (const m of text.matchAll(/<item>([\s\S]*?)<\/item>/g)) {
     const s = m[1], no = xtag(s, 'incdntNo');
@@ -1679,7 +1644,7 @@ async function textWithout(r, tag, max = 3e6) {
       }
     }
     carry = buf.slice(i);
-    if (out.length > max) { rd.cancel().catch(() => {}); throw upstreamErr('too large'); }
+    if (out.length > max) { rd.cancel().catch(() => {}); throw fault('too large'); }
   }
   if (!inside) out += dec.decode(carry);
   return out;
@@ -1702,8 +1667,8 @@ async function acrcBody(env, url) {
     size = Number(r.headers.get('content-length')) || 0;
     return r.body ? textWithout(r, 'object') : r.text();
   } });
-  if (!/<response\b/.test(text.slice(0, 400))) throw upstreamErr('upstream unexpected');
-  if (!/^(?:200|0+)$/.test(xtag(text.slice(0, 2000), 'resultCode'))) throw upstreamErr('upstream refused');
+  if (!/<response\b/.test(text.slice(0, 400))) throw fault('upstream unexpected');
+  if (!/^(?:200|0+)$/.test(xtag(text.slice(0, 2000), 'resultCode'))) throw fault('upstream refused');
   const s = (/<item>([\s\S]*?)<\/item>/.exec(text) || [])[1];
   if (!s || xtag(s, 'incdntNo') !== no) return err('none', 404);
   const [order, c1] = acrcText(xtag(s, 'dcsnOrdr'), 20000), [claim, c2] = acrcText(xtag(s, 'clmIntn'), 20000);
@@ -1866,7 +1831,6 @@ function askOut(ask, { real = (t) => !!t.trim() && !isPage(t) && !passing(t), ag
   return out;
 }
 const KEPT = 'https://kept.bookshelf.invalid/', ASKED = 'cache/ask/', ASKED_MAX = 256 * 1024, ASKED_DAYS = 45, WAIT_OLD = 3000;
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const askStore = (env) => (env ? (env.MAIN || env).BUCKET : null);   // (the rooms ask the same questions: one keep for all)
 async function kept(ctx, id, ttl, ask, real, { env = null, skip = null, again, most } = {}) {
   const hash = await sha256hex(id), key = new Request(KEPT + hash), store = askStore(env);
@@ -2052,10 +2016,15 @@ async function setLock(env, dev) {
 // Every request reads its device record afresh (no cache): a device signed out, or removed from the list, is out at once
 // on every server instance. One small read per request stays far inside the free tier.
 
-async function authenticate(req, env, ctx) {
+// the key as the request carries it ('' when it carries none that could be one: nothing is read for it)
+function keyOf(req) {
   const h = req.headers.get('authorization') || '';
   const t = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
-  if (!/^[A-Za-z0-9_-]{30,64}$/.test(t)) return null;
+  return /^[A-Za-z0-9_-]{30,64}$/.test(t) ? t : '';
+}
+async function authenticate(req, env, ctx) {
+  const t = keyOf(req);
+  if (!t) return null;
   const key = 'auth/devices/' + (await sha256hex(t));
   const now = Date.now();
   const o = await env.BUCKET.get(key);
@@ -2064,8 +2033,7 @@ async function authenticate(req, env, ctx) {
   if (now - (rec.seen || 0) > 3600e3) {   // remember when the device was last used, at most once an hour
     rec.seen = now;
     const save = deviceSave(rec);   // (all of it: its lock and when it was unlocked too)
-    const w = env.BUCKET.put(key, JSON.stringify(save), { onlyIf: onlyOver(o.etag) });   // (never over a sign-out or a lock made meanwhile)
-    if (ctx && ctx.waitUntil) ctx.waitUntil(w); else await w;
+    await behind(ctx, env.BUCKET.put(key, JSON.stringify(save), { onlyIf: onlyOver(o.etag) }));   // (never over a sign-out or a lock made meanwhile)
   }
   return rec;
 }
@@ -2074,17 +2042,10 @@ function publicDevice(rec, key) { return { id: key.slice(-64, -52), name: rec.na
 
 async function listDevices(env, me) {
   const out = [];
-  let cursor;
-  do {
-    const l = await env.BUCKET.list({ prefix: 'auth/devices/', cursor, limit: 100 });
-    for (const o of l.objects) {
-      const g = await env.BUCKET.get(o.key);
-      if (!g) continue;
-      const rec = await g.json();
-      out.push({ ...publicDevice(rec, o.key), current: o.key === me.key });
-    }
-    cursor = l.truncated ? l.cursor : undefined;
-  } while (cursor);
+  for (const { key } of await listAll(env, 'auth/devices/')) {
+    const g = await env.BUCKET.get(key);
+    if (g) out.push({ ...publicDevice(await g.json(), key), current: key === me.key });
+  }
   out.sort((a, b) => (b.seen || 0) - (a.seen || 0));
   return json({ devices: out });
 }
@@ -2128,7 +2089,7 @@ function roomBucket(b, room) {
   const pre = 'rooms/' + room + '/';
   const k = (key) => {
     key = String(key);
-    if (/^log\//.test(key)) throw Object.assign(new Error('not_found'), { status: 404 });   // (the Log: never from a room)
+    if (/^log\//.test(key)) throw fault('not_found', 404);   // (the Log: never from a room)
     return ROOM_SHARED.test(key) ? key : pre + key;
   };
   const bare = (key) => (typeof key === 'string' && key.startsWith(pre) ? key.slice(pre.length) : key);
@@ -2169,19 +2130,11 @@ async function roomRoute(req, env, ctx, url, p) {
   const room = p[1];
   if (!ROOMS.has(room) || p[2] !== 'api') return err('not_found', 404);
   const renv = roomEnv(env, room), m = req.method, rest = p.slice(2);
-  try {
-    if (rest[1] === 'log') return err('not_found', 404);
-    // the owner's own check of the outside sources (/api/diag: its keys' shape, the upstreams' answers, calls made with the
-    // owner's keys): not a room's
-    if (rest[1] === 'diag') return err('not_found', 404);
-    // 다듬기 (Claude, paid by the owner) is put away in 1502 and is not a room's at all (12.12, the owner)
-    if (rest[1] === 'write') return err('not_found', 404);
-    if (rest[1] === 'room' && m === 'GET' && rest.length === 2) return json({ pin: !!(await renv.BUCKET.head(PIN_KEY)) });
-    if (rest[1] === 'setup' && m === 'POST' && rest.length === 2) return await roomSetup(req, renv);
-  } catch (e) {
-    if (e && e.status) return err(e.message.replace(/\s+/g, '_'), e.status);
-    throw e;
-  }
+  // not a room's at all: the Log; the owner's own check of the outside sources (/api/diag: its keys' shape, the upstreams'
+  // answers, calls made with the owner's keys); and 다듬기 (Claude, paid by the owner; put away in 1502: 12.12, the owner)
+  if (['log', 'diag', 'write'].includes(rest[1])) return err('not_found', 404);
+  if (rest[1] === 'room' && m === 'GET' && rest.length === 2) return json({ pin: !!(await renv.BUCKET.head(PIN_KEY)) });
+  if (rest[1] === 'setup' && m === 'POST' && rest.length === 2) return await roomSetup(req, renv);
   return await shelfRoute(req, renv, ctx, url, rest);
 }
 async function roomSetup(req, env) {
@@ -2193,12 +2146,11 @@ async function roomSetup(req, env) {
   if (await env.BUCKET.head(PIN_KEY)) return err('pin_set', 409);
   const salt = token().slice(0, 22), now = Date.now();
   // create-only: when two first visitors send theirs at the same moment, R2 lets one put through and refuses the other
-  const put = await env.BUCKET.put(PIN_KEY, JSON.stringify({ v: 1, salt, h: await roomDigest(env, salt, pin), at: now }),
-    { httpMetadata: { contentType: 'application/json' }, onlyIf: { etagDoesNotMatch: '*' } });
+  const put = await putJ(env, PIN_KEY, { v: 1, salt, h: await roomDigest(env, salt, pin), at: now }, { onlyIf: onlyOver() });
   if (!put) return err('pin_set', 409);
   // and read back: only the visitor whose salt is the one kept has set it (should a create-only put ever let two through,
   // the one written last holds, and the other is told it was set already)
-  await new Promise((r) => setTimeout(r, 250));
+  await pause(250);
   const kept = await roomPinRec(env);
   if (!kept || kept.salt !== salt) return err('pin_set', 409);
   return json(await newDevice(env, body));
@@ -2240,6 +2192,81 @@ function descendants(idx, id) {   // all folder ids under (and including) id
   return out;
 }
 
+// when an op that carries its time (at, and sent: see 'stars' below) was given, by this server's clock
+const givenAt = (op, now) => (!(Number.isFinite(op.at) && op.at > 0) ? now : Number.isFinite(op.sent) && op.sent > 0 ? now - Math.max(0, op.sent - op.at) : Math.min(op.at, now));
+const plainText = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
+const lineOf = (p) => { const date = String((p && p.date) || ''); return { journal: plainText(p.journal, 120), society: plainText(p.society, 120), issue: plainText(p.issue, 60), date: /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date) ? date : '' }; };
+// what a device says of a paper on the shelf (op.set), taken over into its entry f; validFolder(id): one that is there, not in the trash
+function updateFile(f, op, now, validFolder) {
+  const s = op.set || {}, r = { ok: true };
+  // nameLock: a name the owner gave by hand (or a suggestion the owner took) — kept as it is: a name any device's reading
+  // sends later (an older app too) is not taken; only a set that carries nameLock (the owner again) changes it, and
+  // nameLock: false gives the name back to the automatic reading
+  if ('nameLock' in s) { if (s.nameLock) f.nameLock = true; else delete f.nameLock; }
+  // v2: a file this app (op.v 2) has added or read: an automatic name or line from an older app (which guesses, and sends no
+  // version) is not taken for it — only the owner's lock, or this app's confirmed reading (r.old: refused as an older app's)
+  const v2 = Number(op.v) >= 2;
+  if (v2 && ('name' in s || 'paper' in s || 'suggest' in s)) f.v2 = true;
+  const older = !!f.v2 && !v2;
+  if ('name' in s && older && !s.nameLock) r.old = true;
+  else if ('name' in s && f.nameLock && !s.nameLock) r.nameLocked = true;
+  else if ('name' in s) { const n = cleanName(s.name, 200); if (n) f.name = n; }
+  if ('folder' in s) { if (!validFolder(s.folder ?? null)) return { ok: false, error: 'no_folder' }; f.folder = s.folder ?? null; }
+  for (const k of ['pages', 'scan']) if (k in s) f[k] = Math.max(0, Math.floor(Number(s[k])) || 0);
+  if ('ocr' in s) f.ocr = Math.max(0, Number(s.ocr) || 0);   // when its scanned pages were read (0: not yet)
+  for (const k of ['thumb', 'text']) if (k in s) f[k] = !!s[k];
+  if ('pending' in s && !s.pending) delete f.pending;
+  // po: how far the printed page numbers run ahead of the PDF's, as the owner set it; null: as the app reads it
+  if ('po' in s) { if (Number.isInteger(s.po) && Math.abs(s.po) <= 100000) f.po = s.po; else delete f.po; }
+  // after reading: 1–3 stars, -2 = △ (unclear; skim once more), -1 = ✕ (no need to come back), -3 = ✓ (done with: a talk given); 0 clears. op.at is when it was
+  // given (a mark kept on a device while offline arrives late): the newer one stays, so an older ★ sent late never
+  // replaces a ✕ given since on another device. An op without op.at (an older app) counts as given now.
+  // op.sent (newer apps) is when the device sent it, by the same device clock as op.at: the mark is then as old as
+  // sent − at by this server's clock, so a device running slow or fast neither loses a fresh ★ nor wins with an old one.
+  // Without op.sent (an older app) op.at is taken as it is, never later than now.
+  let stale = false;
+  if ('stars' in s) {
+    const at = givenAt(op, now);
+    if ((f.starsAt || f.rated || 0) > at) stale = r.stale = true;
+    else { const v = Math.round(Number(s.stars)); f.stars = (v >= 1 && v <= 3) || v === -1 || v === -2 || v === -3 ? v : 0; f.rated = f.stars ? at : null; f.starsAt = at; }
+  }
+  // paperLock: the line the owner set by hand, or one checked against the paper itself — kept as it is: a line any device's
+  // reading or a library's record sends later (an older app too) is not taken; only a set that carries paperLock (the owner
+  // setting it again) changes it, and paperLock: false gives it back to the automatic reading
+  if ('paperLock' in s) { if (s.paperLock) f.paperLock = true; else delete f.paperLock; }
+  if ('paper' in s && older && !s.paperLock) r.old = true;
+  else if ('paper' in s && f.paperLock && !s.paperLock) r.locked = true;
+  else if ('paper' in s) {   // where it was published (학술지 · 학회 · 권호 · 발간일), kept here so every device shows it at once
+    const p = s.paper && typeof s.paper === 'object' ? s.paper : null;
+    const v = p ? lineOf(p) : null, was = f.paper || {};
+    if (['journal', 'issue'].some((k) => was[k] && was[k] !== (v || {})[k])) delete f.title;   // (it came from the record of another paper)
+    if (v && (v.journal || v.date)) f.paper = v; else delete f.paper;
+  }
+  // title: the paper's whole title as its record has it, for its citations alone ('': its name says all of it); null takes it
+  // off. One that came with a line refused is not taken either
+  if ('title' in s && !r.locked) { if (s.title == null) delete f.title; else f.title = plainText(s.title, 300); }
+  // suggest: what one witness alone gave for this paper (a name, a line, or that its line be taken off: drop), never shown as
+  // its own — the owner takes it with one tap ('확인 필요'), with why: a few short words on what bore it out. Strings only,
+  // bounded; null (or nothing left) clears it
+  if ('suggest' in s) {
+    const g = s.suggest && typeof s.suggest === 'object' && !Array.isArray(s.suggest) ? s.suggest : null;
+    const v = {};
+    if (g && typeof g.name === 'string') { const n = cleanName(g.name, 200); if (n) v.name = n; }
+    if (g && g.paper && typeof g.paper === 'object' && !Array.isArray(g.paper)) { const p = lineOf(g.paper); if (p.journal || p.society || p.issue || p.date) v.paper = p; }
+    if (g && g.drop === true) v.drop = true;
+    if (v.name || v.paper || v.drop) {
+      v.why = (Array.isArray(g.why) ? g.why : []).filter((x) => typeof x === 'string').slice(0, 12).map((x) => plainText(x, 120)).filter(Boolean);
+      const at = Number(g.at);
+      v.at = Number.isFinite(at) && at > 0 ? Math.min(at, now) : now;
+      f.suggest = v;
+    } else delete f.suggest;
+  }
+  // (a line or a name filled in, a suggestion, a lock: no change of the paper; a name refused, none either)
+  if (Object.keys(s).some((k) => !['paper', 'paperLock', 'title', 'suggest', 'nameLock', 'po'].includes(k) && !(k === 'stars' && stale) && !(k === 'name' && (r.nameLocked || r.old)))) f.modified = now;
+  r.file = f;
+  return r;
+}
+
 // Apply a list of operations to the index. Returns the ids whose stored objects must be deleted (purged files), and each
 // purged file's entry as it was (gone: id -> entry, with its folder's name) for the attic. inner: ops only this server sends
 // (atticBack), never taken from a device.
@@ -2247,12 +2274,18 @@ function apply(idx, ops, dev, now, inner = false) {
   const purge = [], goneFiles = new Map();
   const folderNames = new Map(idx.folders.map((f) => [f.id, f.name]));   // (before any folder is purged with its files)
   const drop = (f) => { purge.push(f.id); goneFiles.set(f.id, { ...f, folderName: (f.folder && folderNames.get(f.folder)) || null }); };
+  const purgeWhere = (gone) => { for (const f of idx.files) if (gone(f)) drop(f); idx.files = idx.files.filter((f) => !gone(f)); };
+  // folders gone for good, with all in them, and the papers out() says
+  const purgeFolders = (ids, out = () => false) => {
+    const all = new Set(ids.flatMap((id) => [...descendants(idx, id)]));
+    purgeWhere((f) => out(f) || all.has(f.folder));
+    idx.folders = idx.folders.filter((f) => !all.has(f.id));
+  };
+  const trashed = (test) => idx.folders.filter((f) => f.trashed && test(f)).map((f) => f.id);
   const results = [];
   const file = (id) => idx.files.find((f) => f.id === id);
   const folder = (id) => idx.folders.find((f) => f.id === id);
   const validFolder = (id) => id === null || (folder(id) && !isTrashedFolder(idx, id));
-  // when an op that carries its time (at, and sent: see 'stars' below) was given, by this server's clock
-  const givenAt = (op) => (!(Number.isFinite(op.at) && op.at > 0) ? now : Number.isFinite(op.sent) && op.sent > 0 ? now - Math.max(0, op.sent - op.at) : Math.min(op.at, now));
   for (const op of ops) {
     let r = { ok: true };
     switch (op && op.op) {
@@ -2280,90 +2313,14 @@ function apply(idx, ops, dev, now, inner = false) {
         r.file = rec;
         break;
       }
-      case 'updateFile': {
-        const f = file(op.id);
-        if (!f) { r = { ok: false, error: 'no_file' }; break; }
-        const s = op.set || {};
-        // nameLock: a name the owner gave by hand (or a suggestion the owner took) — kept as it is: a name any device's reading
-        // sends later (an older app too) is not taken; only a set that carries nameLock (the owner again) changes it, and
-        // nameLock: false gives the name back to the automatic reading
-        if ('nameLock' in s) { if (s.nameLock) f.nameLock = true; else delete f.nameLock; }
-        // v2: a file this app (op.v 2) has added or read: an automatic name or line from an older app (which guesses, and sends no
-        // version) is not taken for it — only the owner's lock, or this app's confirmed reading (r.old: refused as an older app's)
-        const v2 = Number(op.v) >= 2;
-        if (v2 && ('name' in s || 'paper' in s || 'suggest' in s)) f.v2 = true;
-        const older = !!f.v2 && !v2;
-        if ('name' in s && older && !s.nameLock) r.old = true;
-        else if ('name' in s && f.nameLock && !s.nameLock) r.nameLocked = true;
-        else if ('name' in s) { const n = cleanName(s.name, 200); if (n) f.name = n; }
-        if ('folder' in s) { if (!validFolder(s.folder ?? null)) { r = { ok: false, error: 'no_folder' }; break; } f.folder = s.folder ?? null; }
-        for (const k of ['pages', 'scan']) if (k in s) f[k] = Math.max(0, Math.floor(Number(s[k])) || 0);
-        if ('ocr' in s) f.ocr = Math.max(0, Number(s.ocr) || 0);   // when its scanned pages were read (0: not yet)
-        for (const k of ['thumb', 'text']) if (k in s) f[k] = !!s[k];
-        if ('pending' in s && !s.pending) delete f.pending;
-        // po: how far the printed page numbers run ahead of the PDF's, as the owner set it; null: as the app reads it
-        if ('po' in s) { if (Number.isInteger(s.po) && Math.abs(s.po) <= 100000) f.po = s.po; else delete f.po; }
-        // after reading: 1–3 stars, -2 = △ (unclear; skim once more), -1 = ✕ (no need to come back), -3 = ✓ (done with: a talk given); 0 clears. op.at is when it was
-        // given (a mark kept on a device while offline arrives late): the newer one stays, so an older ★ sent late never
-        // replaces a ✕ given since on another device. An op without op.at (an older app) counts as given now.
-        // op.sent (newer apps) is when the device sent it, by the same device clock as op.at: the mark is then as old as
-        // sent − at by this server's clock, so a device running slow or fast neither loses a fresh ★ nor wins with an old one.
-        // Without op.sent (an older app) op.at is taken as it is, never later than now.
-        let stale = false;
-        if ('stars' in s) {
-          const at = givenAt(op);
-          if ((f.starsAt || f.rated || 0) > at) stale = r.stale = true;
-          else { const v = Math.round(Number(s.stars)); f.stars = (v >= 1 && v <= 3) || v === -1 || v === -2 || v === -3 ? v : 0; f.rated = f.stars ? at : null; f.starsAt = at; }
-        }
-        // paperLock: the line the owner set by hand, or one checked against the paper itself — kept as it is: a line any device's
-        // reading or a library's record sends later (an older app too) is not taken; only a set that carries paperLock (the owner
-        // setting it again) changes it, and paperLock: false gives it back to the automatic reading
-        if ('paperLock' in s) { if (s.paperLock) f.paperLock = true; else delete f.paperLock; }
-        const str = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
-        const lineOf = (p) => { const date = String((p && p.date) || ''); return { journal: str(p.journal, 120), society: str(p.society, 120), issue: str(p.issue, 60), date: /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date) ? date : '' }; };
-        if ('paper' in s && older && !s.paperLock) r.old = true;
-        else if ('paper' in s && f.paperLock && !s.paperLock) r.locked = true;
-        else if ('paper' in s) {   // where it was published (학술지 · 학회 · 권호 · 발간일), kept here so every device shows it at once
-          const p = s.paper && typeof s.paper === 'object' ? s.paper : null;
-          const v = p ? lineOf(p) : null, was = f.paper || {};
-          if (['journal', 'issue'].some((k) => was[k] && was[k] !== (v || {})[k])) delete f.title;   // (it came from the record of another paper)
-          if (v && (v.journal || v.date)) f.paper = v; else delete f.paper;
-        }
-        // title: the paper's whole title as its record has it, for its citations alone ('': its name says all of it); null takes it
-        // off. One that came with a line refused is not taken either
-        if ('title' in s && !r.locked) { if (s.title == null) delete f.title; else f.title = str(s.title, 300); }
-        // suggest: what one witness alone gave for this paper (a name, a line, or that its line be taken off: drop), never shown as
-        // its own — the owner takes it with one tap ('확인 필요'), with why: a few short words on what bore it out. Strings only,
-        // bounded; null (or nothing left) clears it
-        if ('suggest' in s) {
-          const g = s.suggest && typeof s.suggest === 'object' && !Array.isArray(s.suggest) ? s.suggest : null;
-          const v = {};
-          if (g && typeof g.name === 'string') { const n = cleanName(g.name, 200); if (n) v.name = n; }
-          if (g && g.paper && typeof g.paper === 'object' && !Array.isArray(g.paper)) { const p = lineOf(g.paper); if (p.journal || p.society || p.issue || p.date) v.paper = p; }
-          if (g && g.drop === true) v.drop = true;
-          if (v.name || v.paper || v.drop) {
-            v.why = (Array.isArray(g.why) ? g.why : []).filter((x) => typeof x === 'string').slice(0, 12).map((x) => str(x, 120)).filter(Boolean);
-            const at = Number(g.at);
-            v.at = Number.isFinite(at) && at > 0 ? Math.min(at, now) : now;
-            f.suggest = v;
-          } else delete f.suggest;
-        }
-        // (a line or a name filled in, a suggestion, a lock: no change of the paper; a name refused, none either)
-        if (Object.keys(s).some((k) => !['paper', 'paperLock', 'title', 'suggest', 'nameLock', 'po'].includes(k) && !(k === 'stars' && stale) && !(k === 'name' && (r.nameLocked || r.old)))) f.modified = now;
-        r.file = f;
-        break;
-      }
+      case 'updateFile': { const f = file(op.id); r = f ? updateFile(f, op, now, validFolder) : { ok: false, error: 'no_file' }; break; }
       case 'trashFile': { const f = file(op.id); if (!f) { r = { ok: false, error: 'no_file' }; break; } f.trashed = now; break; }
       case 'restoreFile': {
         const f = file(op.id); if (!f) { r = { ok: false, error: 'no_file' }; break; }
         f.trashed = null; if (!validFolder(f.folder)) f.folder = null;   // its folder is gone: back to the top
         break;
       }
-      case 'purgeFile': {
-        const i = idx.files.findIndex((f) => f.id === op.id);
-        if (i >= 0) { drop(idx.files[i]); idx.files.splice(i, 1); }
-        break;
-      }
+      case 'purgeFile': purgeWhere((f) => f.id === op.id); break;
       case 'addFolder': {
         const f = op.folder;
         if (!newFolderOk(f) || folder(f.id)) { r = { ok: false, error: 'bad_folder' }; break; }
@@ -2384,7 +2341,7 @@ function apply(idx, ops, dev, now, inner = false) {
       // arriving late, the newer one stays (as a ★ does). With cells = { id: [line, column] } the level is laid out freely
       // (shelf/arrange.js): kept for the folders this op names, as a whole (none given: none kept)
       case 'orderFolders': {
-        const to = op.parent ?? null, key = to || 'top', at = givenAt(op), was = (idx.order || {})[key] || { ids: [], at: 0 };
+        const to = op.parent ?? null, key = to || 'top', at = givenAt(op, now), was = (idx.order || {})[key] || { ids: [], at: 0 };
         if (to !== null && !folder(to)) { r = { ok: false, error: 'no_folder' }; break; }
         if (was.at > at) { r.stale = true; break; }
         const ids = [...new Set(Array.isArray(op.ids) ? op.ids : [])].filter(folder), cells = cellsFor(ids, op.cells);
@@ -2403,21 +2360,8 @@ function apply(idx, ops, dev, now, inner = false) {
         f.trashed = null; if (f.parent && !validFolder(f.parent)) f.parent = null;
         break;
       }
-      case 'purgeFolder': {
-        const all = descendants(idx, op.id);
-        for (const f of idx.files.filter((x) => all.has(x.folder))) drop(f);
-        idx.files = idx.files.filter((x) => !all.has(x.folder));
-        idx.folders = idx.folders.filter((x) => !all.has(x.id));
-        break;
-      }
-      case 'emptyTrash': {
-        const trashedFolders = idx.folders.filter((f) => f.trashed).map((f) => f.id);
-        const gone = new Set(); for (const id of trashedFolders) for (const d of descendants(idx, id)) gone.add(d);
-        for (const f of idx.files) if (f.trashed || gone.has(f.folder)) drop(f);
-        idx.files = idx.files.filter((f) => !(f.trashed || gone.has(f.folder)));
-        idx.folders = idx.folders.filter((f) => !gone.has(f.id));
-        break;
-      }
+      case 'purgeFolder': purgeFolders([op.id]); break;
+      case 'emptyTrash': purgeFolders(trashed(() => true), (f) => f.trashed); break;
       case 'atticBack': {   // a paper brought back from the attic (atticRestore): its entry as it was, out of the trash
         const f = inner && op.file;
         if (!f || !ID.test(f.id || '')) { r = { ok: false, error: 'bad_op' }; break; }
@@ -2433,11 +2377,7 @@ function apply(idx, ops, dev, now, inner = false) {
   }
   // the trash empties itself after TRASH_DAYS (checked whenever the library changes)
   const old = now - TRASH_DAYS * 86400e3;
-  const oldFolders = idx.folders.filter((f) => f.trashed && f.trashed < old).map((f) => f.id);
-  const gone = new Set(); for (const id of oldFolders) for (const d of descendants(idx, id)) gone.add(d);
-  for (const f of idx.files) if ((f.trashed && f.trashed < old) || gone.has(f.folder)) drop(f);
-  idx.files = idx.files.filter((f) => !((f.trashed && f.trashed < old) || gone.has(f.folder)));
-  idx.folders = idx.folders.filter((f) => !gone.has(f.id));
+  purgeFolders(trashed((f) => f.trashed < old), (f) => f.trashed && f.trashed < old);
   if (idx.order) {   // (folders deleted for good leave the order too)
     const live = new Set(idx.folders.map((f) => f.id));
     idx.order = Object.fromEntries(Object.entries(idx.order).filter(([k]) => k === 'top' || live.has(k)).map(([k, o]) => { const ids = o.ids.filter((id) => live.has(id)); return [k, { ids, at: o.at, ...cellsFor(ids, o.cells) }]; }));
@@ -2449,46 +2389,34 @@ async function applyOps(req, env, ctx, dev) {
   const body = await readJSON(req);
   const ops = Array.isArray(body.ops) ? body.ops.slice(0, 500) : [];
   if (!ops.length) return err('no_ops', 400);
-  const r = await commit(env, ctx, ops, dev);
-  return r ? json(r) : err('busy', 409);
+  return json(await commit(env, ctx, ops, dev));
 }
 
 async function commit(env, ctx, ops, dev, inner = false) {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const { idx, etag, text } = await loadIndex(env);
-    const now = Date.now();
+  let purge, results, gone, now;
+  const { kept: idx } = await swap(env, 'lib/index.json', async ({ idx, text }) => {
+    now = Date.now();
     const today = kstDay(now);
     if (text && idx.snap !== today && idx.files.length) await snapshotLibrary(env, text);   // the day's first change: keep how it was
-    const { purge, results, gone } = apply(idx, ops, dev, now, inner);
+    ({ purge, results, gone } = apply(idx, ops, dev, now, inner));
     idx.rev = (idx.rev || 0) + 1; idx.updated = now; idx.snap = today;
-    const put = await env.BUCKET.put('lib/index.json', JSON.stringify(idx), {
-      httpMetadata: { contentType: 'application/json' },
-      onlyIf: onlyOver(etag),
-    });
-    if (put === null) { await new Promise((r) => setTimeout(r, 40 + Math.random() * 120)); continue; }   // someone wrote first: redo on the new copy
-    if (purge.length) {
-      // a purged id might still be in use by another entry only if the same PDF was re-added meanwhile; keep those.
-      // The others go to the attic: listed there before the answer goes out, their objects moved just after (atticMove)
-      const live = new Set(idx.files.map((f) => f.id));
-      const items = purge.filter((id) => !live.has(id) && gone.has(id)).map((id) => atticItem(gone.get(id), now));
-      // (if the list cannot be written, nothing is moved or deleted: the objects stay where they were)
-      // (an earlier purge of the same PDF still listed: no longer shown, its own attic folder let go by the next sweep)
-      const listed = items.length && await atticEdit(env, (list) => { const ids = new Set(items.map((x) => x.id)); for (const x of list.items) if (ids.has(x.id)) x.state = 'gone'; list.items = list.items.concat(items); return true; }).then(() => true, () => false);
-      if (listed) {
-        const w = atticMove(env, items.slice(0, ATTIC_STEP)).catch(() => {});   // (what is left, or stopped halfway: the cron's sweep)
-        if (ctx && ctx.waitUntil) ctx.waitUntil(w); else await w;
-      }
-    }
-    // a paper added while a move of the same PDF was deleting its objects: its PUT found the PDF still there (so stored
-    // nothing), and the move's own second look at the library came before this write. Put its objects back from the attic.
-    const added = new Set(results.filter((r) => r.ok && r.file && ops.some((o) => o && o.op === 'addFile' && o.file && o.file.id === r.file.id)).map((r) => r.file.id));
-    if (added.size) {
-      const w = atticReAdded(env, added).catch(() => {});
-      if (ctx && ctx.waitUntil) ctx.waitUntil(w); else await w;
-    }
-    return { index: idx, results };
+    return idx;
+  }, () => loadIndex(env), 40);
+  if (purge.length) {
+    // a purged id might still be in use by another entry only if the same PDF was re-added meanwhile; keep those.
+    // The others go to the attic: listed there before the answer goes out, their objects moved just after (atticMove)
+    const live = new Set(idx.files.map((f) => f.id));
+    const items = purge.filter((id) => !live.has(id) && gone.has(id)).map((id) => atticItem(gone.get(id), now));
+    // (if the list cannot be written, nothing is moved or deleted: the objects stay where they were)
+    // (an earlier purge of the same PDF still listed: no longer shown, its own attic folder let go by the next sweep)
+    const listed = items.length && await atticEdit(env, (list) => { const ids = new Set(items.map((x) => x.id)); for (const x of list.items) if (ids.has(x.id)) x.state = 'gone'; list.items = list.items.concat(items); return true; }).then(() => true, () => false);
+    if (listed) await behind(ctx, atticMove(env, items.slice(0, ATTIC_STEP)));   // (what is left, or stopped halfway: the cron's sweep)
   }
-  return null;
+  // a paper added while a move of the same PDF was deleting its objects: its PUT found the PDF still there (so stored
+  // nothing), and the move's own second look at the library came before this write. Put its objects back from the attic.
+  const added = new Set(results.filter((r) => r.ok && r.file && ops.some((o) => o && o.op === 'addFile' && o.file && o.file.id === r.file.id)).map((r) => r.file.id));
+  if (added.size) await behind(ctx, atticReAdded(env, added));
+  return { index: idx, results };
 }
 async function atticReAdded(env, ids) {
   const { list } = await atticLoad(env);
@@ -2530,16 +2458,7 @@ async function atticLoad(env) {
   return { list: await o.json(), etag: o.etag };
 }
 // change the list: fn(list) changes it in place and says whether anything changed; redone on a newer copy if one came between
-async function atticEdit(env, fn) {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const { list, etag } = await atticLoad(env);
-    if (!fn(list)) return list;
-    const put = await env.BUCKET.put(ATTIC, JSON.stringify(list), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(etag) });
-    if (put !== null) return list;
-    await new Promise((r) => setTimeout(r, 30 + Math.random() * 90));
-  }
-  throw Object.assign(new Error('busy'), { status: 409 });
-}
+const atticEdit = (env, fn) => swap(env, ATTIC, ({ list }) => (fn(list) ? list : null), () => atticLoad(env));
 // one object copied (a PDF streamed through as it is: never held whole here)
 async function copyObject(env, from, to) {
   const o = await env.BUCKET.get(from);
@@ -2555,7 +2474,7 @@ async function atticMove(env, items) {
   if (!items.length) return 0;
   for (const it of items) {
     for (const [from, to] of atticKeys(it.id, it.purgedAt)) await copyObject(env, from, to);
-    await env.BUCKET.put(atticDir(it.id, it.purgedAt) + 'entry.json', JSON.stringify({ entry: it.entry, folderName: it.folderName, purgedAt: it.purgedAt }), { httpMetadata: { contentType: 'application/json' } });
+    await putJ(env, atticDir(it.id, it.purgedAt) + 'entry.json', { entry: it.entry, folderName: it.folderName, purgedAt: it.purgedAt });
   }
   // a paper of the same id added back meanwhile (another device, the share menu) keeps its objects: not moved, its copies let go
   const live = await liveIds(env), want = new Map(items.map((x) => [x.id, x.purgedAt])), done = [], back = [];
@@ -2592,22 +2511,15 @@ async function atticMarksBack(env, id, kept) {
   if (!k) return;
   const text = await k.text();
   let old = null; try { old = JSON.parse(text); } catch {}
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const o = await env.BUCKET.get('marks/' + id + '.json');
-    if (!o) { await env.BUCKET.put('marks/' + id + '.json', text, { httpMetadata: { contentType: 'application/json' } }); return; }
+  const key = 'marks/' + id + '.json';
+  await swap(env, key, async (o) => {
+    if (!o) { await env.BUCKET.put(key, text, { httpMetadata: JSON_META }); return null; }
     const cur = await o.json().catch(() => ({ rev: 0, marks: [] }));
     const byId = new Map((cur.marks || []).map((x) => [x.id, x]));
     let n = 0;
     for (const x of (old && old.marks) || []) { const y = byId.get(x.id); if (!y || x.t > y.t) { byId.set(x.id, x); n++; } }
-    if (!n) return;
-    const now = Date.now();
-    const marks = [...byId.values()].sort((a, b) => (a.p - b.p) || ((a.rects?.[0]?.[1] ?? 0) - (b.rects?.[0]?.[1] ?? 0)));
-    const put = await env.BUCKET.put('marks/' + id + '.json', JSON.stringify({ ...cur, rev: (cur.rev || 0) + 1, updated: now, marks }), {
-      httpMetadata: { contentType: 'application/json' }, onlyIf: { etagMatches: o.etag },
-    });
-    if (put !== null) return;
-    await new Promise((r) => setTimeout(r, 30 + Math.random() * 90));
-  }
+    return n ? { ...cur, rev: (cur.rev || 0) + 1, updated: Date.now(), marks: [...byId.values()].sort(markOrder) } : null;
+  }).catch((e) => { if (e.status !== 409) throw e; });   // (written over each time: left as they are)
 }
 // the kept papers the sweep lets go before their 60 days (the oldest first) while the shelf and the attic hold more than their room
 function atticEarly(env, idx, list) {
@@ -2650,11 +2562,8 @@ async function atticRestore(env, ctx, id, dev) {
     if (!(await env.BUCKET.head('files/' + id + '.pdf'))) { await unclaim(); return err('not_found', 404); }   // no PDF anywhere: never an empty entry
     r = await commit(env, ctx, [{ op: 'atticBack', file: it.entry }], dev, true);
   } catch (e) { await unclaim(); return err('busy', 409); }
-  const res = r && r.results[0];
-  if (!res || !res.ok) {   // (a paper of that id came in meanwhile, or the library was too busy): it stays in the attic
-    await unclaim();
-    return res ? err(res.error || 'failed', 409) : err('busy', 409);
-  }
+  const res = r.results[0];
+  if (!res.ok) { await unclaim(); return err(res.error || 'failed', 409); }   // (a paper of that id came in meanwhile: it stays in the attic)
   return json({ ok: true, file: res.file, index: r.index });
 }
 // the cron's part (hourly): a bounded amount each run, from the one list (no listing of the attic)
@@ -2708,13 +2617,17 @@ async function inbox(req, env, ctx, dev, url) {
   if (name && !/\.pdf$/i.test(name)) name += '.pdf';
   if (!(await env.BUCKET.head('files/' + id + '.pdf'))) await env.BUCKET.put('files/' + id + '.pdf', buf, { httpMetadata: { contentType: 'application/pdf' } });
   const r = await commit(env, ctx, [{ op: 'addFile', v: 2, file: { id, name: name || '공유로 넣은 PDF.pdf', orig: name || null, folder: null, size: buf.byteLength, pages: 0, thumb: false, text: false, pending: true } }], dev);
-  if (!r) return err('busy', 409);
   const res = r.results[0];
   if (!res.ok && res.error === 'exists') return json({ ok: true, dup: true, id, name: res.file && res.file.name });
   if (!res.ok) return err(res.error || 'failed', 400);
   return json({ ok: true, id, name: res.file.name });
 }
 
+async function listAll(env, prefix, more) {
+  const out = []; let cursor;
+  do { const l = await env.BUCKET.list({ prefix, cursor, limit: 1000, ...more }); out.push(...l.objects); cursor = l.truncated ? l.cursor : null; } while (cursor);
+  return out;
+}
 async function deleteMany(env, keys) {
   for (let i = 0; i < keys.length; i += 900) await env.BUCKET.delete(keys.slice(i, i + 900));
 }
@@ -2852,14 +2765,14 @@ const BUNDLE_DIR = 'bundle/texts/', BUNDLE_MAN = BUNDLE_DIR + 'manifest.json';
 const BUNDLE_FILES = 40, BUNDLE_BYTES = 8 * 1024 * 1024, BUNDLE_READS = 40, BUNDLE_BINS = 6, BUNDLE_TYPE = 'application/x-shelf-texts';
 const TEXT_KEY = /^meta\/([0-9a-f]{24})\/text\.json\.gz$/;
 async function textTags(env) {   // every stored text: id → { etag, size } (meta/ holds three objects a paper: one list call for ~330)
-  const out = new Map(); let cursor, calls = 0;
-  for (; calls < 8; ) {
-    const l = await env.BUCKET.list({ prefix: 'meta/', cursor, limit: 1000 }); calls++;
+  const out = new Map();
+  for (let i = 0, cursor; i < 8; i++) {
+    const l = await env.BUCKET.list({ prefix: 'meta/', cursor, limit: 1000 });
     for (const o of l.objects) { const m = TEXT_KEY.exec(o.key); if (m) out.set(m[1], { etag: o.etag, size: o.size }); }
     if (!l.truncated) break;
     cursor = l.cursor;
   }
-  return { tags: out, calls };
+  return out;
 }
 async function readManifest(env) {
   const o = await env.BUCKET.get(BUNDLE_MAN).catch(() => null);
@@ -2877,7 +2790,7 @@ async function textsBundle(env, ctx, url) {
   const after = String(url.searchParams.get('after') || '');
   if (after && !ID.test(after)) return err('bad_cursor', 400);
   const limit = Math.max(1, Math.min(BUNDLE_FILES, Math.floor(Number(url.searchParams.get('limit'))) || BUNDLE_FILES));
-  const [{ idx }, { tags, calls }, { man }] = await Promise.all([loadIndex(env), textTags(env), readManifest(env)]);
+  const [{ idx }, tags, { man }] = await Promise.all([loadIndex(env), textTags(env), readManifest(env)]);
   let reads = 0;   // (texts read: a bin's span or one paper; the index, the list and the manifest besides)
   const ids = liveTexted(idx).filter((id) => id > after);
   // this answer's papers: by id, ≤ limit, ≤ 8 MB, and no more storage reads than the budget (bins first, then one each)
@@ -2948,7 +2861,7 @@ async function bundleKeep(env, pack, tags) {
     const drop = Object.keys(man.bins).filter((b) => !used.has(b));
     for (const b of drop) delete man.bins[b];
     man.at = Date.now();
-    const put = await env.BUCKET.put(BUNDLE_MAN, JSON.stringify(man), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(etag) });
+    const put = await putJ(env, BUNDLE_MAN, man, { onlyIf: onlyOver(etag) });
     if (put) {
       // (and bins no manifest names — a device that lost the race above, a manifest written over — once ten minutes old)
       const l = await env.BUCKET.list({ prefix: BUNDLE_DIR, limit: 1000 }).catch(() => ({ objects: [] }));
@@ -2994,7 +2907,6 @@ async function lawgitCommits(env, ctx, url) {
   for (let pg = 1; pg <= LAWGIT_PAGES; pg++) {
     const q = new URLSearchParams({ path, per_page: '100', page: String(pg), ...(until ? { until } : {}) });
     let r;
-    console.log('lawgit upstream', path, until || '-', pg);
     try {
       r = await fetch(`${LAWGIT}?${q}`, { headers: { 'user-agent': UA, accept: 'application/vnd.github+json', 'x-github-api-version': '2022-11-28', ...(env.GITHUB_TOKEN ? { authorization: 'Bearer ' + env.GITHUB_TOKEN } : {}) }, signal: AbortSignal.timeout(15000) });
     } catch (e) { fail = 504; break; }
@@ -3086,6 +2998,8 @@ function cleanMark(x) {
   return { id: x.id, p: x.p, kind: x.kind, color: x.color.toUpperCase(), rects, text: String(x.text || '').slice(0, 6000), t: x.t };
 }
 
+const markOrder = (a, b) => (a.p - b.p) || ((a.rects?.[0]?.[1] ?? 0) - (b.rects?.[0]?.[1] ?? 0));   // as they stand in the paper
+
 async function getMarks(env, id) {
   const o = await env.BUCKET.get('marks/' + id + '.json');
   if (!o) return json({ rev: 0, marks: [], tag: '' });
@@ -3095,12 +3009,7 @@ async function getMarks(env, id) {
 // every paper's marks version, in one listing: a device compares them with what it keeps and fetches only what changed
 async function marksTags(env) {
   const tags = {};
-  let cursor;
-  do {
-    const l = await env.BUCKET.list({ prefix: 'marks/', cursor, limit: 1000 });
-    for (const o of l.objects) { const k = /^marks\/([0-9a-f]{24})\.json$/.exec(o.key); if (k) tags[k[1]] = o.etag; }
-    cursor = l.truncated ? l.cursor : null;
-  } while (cursor);
+  for (const o of await listAll(env, 'marks/')) { const k = /^marks\/([0-9a-f]{24})\.json$/.exec(o.key); if (k) tags[k[1]] = o.etag; }
   return json({ tags });
 }
 
@@ -3169,49 +3078,34 @@ async function restoreMarks(req, env, id) {
   if (!Number.isInteger(ts) || ts <= 0) return err('bad_ts', 400);
   const b = await env.BUCKET.get('backup/marks/' + id + '/' + ts + '.json');
   if (!b) return err('not_found', 404);
-  const back = await b.json();
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const o = await env.BUCKET.get('marks/' + id + '.json');
-    const text = o ? await o.text() : null;
-    const cur = text ? JSON.parse(text) : { rev: 0, marks: [] };
-    if (text && liveCount(cur.marks)) await snapshotMarks(env, id, text, cur);
+  const old = await b.json();
+  return await marksChange(env, id, async (cur, keep) => {
+    if (liveCount(cur.marks)) await keep();
     const now = Date.now();
-    const keep = new Map((back.marks || []).filter((x) => !x.del).map((x) => [x.id, { ...x, t: now }]));
-    const marks = [];
-    for (const x of cur.marks || []) if (!keep.has(x.id)) marks.push(x.del ? x : { id: x.id, del: true, t: now });
-    marks.push(...keep.values());
-    marks.sort((a, c) => (a.p - c.p) || ((a.rects?.[0]?.[1] ?? 0) - (c.rects?.[0]?.[1] ?? 0)));
-    const next = { rev: (cur.rev || 0) + 1, updated: now, snap: kstDay(now), marks };
-    const put = await env.BUCKET.put('marks/' + id + '.json', JSON.stringify(next), {
-      httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag),
-    });
-    if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
-    return json({ ...next, tag: put.etag });
-  }
-  return err('busy', 409);
+    const back = new Map((old.marks || []).filter((x) => !x.del).map((x) => [x.id, { ...x, t: now }]));
+    return [...(cur.marks || []).filter((x) => !back.has(x.id)).map((x) => (x.del ? x : { id: x.id, del: true, t: now })), ...back.values()];
+  });
 }
 
+// change a paper's marks: change(them as they are, keep, today) → the marks to keep; keep() puts what is there among the backups
+async function marksChange(env, id, change) {
+  const { kept, tag } = await swap(env, 'marks/' + id + '.json', async (o) => {
+    const text = o ? await o.text() : null, cur = text ? JSON.parse(text) : { rev: 0, marks: [] };
+    const today = kstDay();   // (taken once, before the copy: midnight may fall while it is put)
+    const marks = await change(cur, () => snapshotMarks(env, id, text, cur), today);
+    return { rev: (cur.rev || 0) + 1, updated: Date.now(), snap: today, marks: marks.sort(markOrder) };
+  });
+  return json({ ...kept, tag });
+}
 async function putMarks(req, env, id) {
   const body = await readJSON(req);
   const incoming = (Array.isArray(body.marks) ? body.marks : []).slice(0, 20000).map(cleanMark).filter(Boolean);
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const o = await env.BUCKET.get('marks/' + id + '.json');
-    const text = o ? await o.text() : null;
-    const cur = text ? JSON.parse(text) : { rev: 0, marks: [] };
-    const today = kstDay();
-    if (text && cur.snap !== today && liveCount(cur.marks)) await snapshotMarks(env, id, text, cur);   // the day's first change: keep how it was
+  return await marksChange(env, id, async (cur, keep, today) => {
+    if (cur.snap !== today && liveCount(cur.marks)) await keep();   // the day's first change: keep how it was
     const byId = new Map(cur.marks.map((x) => [x.id, x]));
     for (const x of incoming) { const old = byId.get(x.id); if (!old || x.t >= old.t) byId.set(x.id, x); }
-    const keepDeleted = Date.now() - 120 * 86400e3;   // forget deletions after four months
-    const marks = [...byId.values()].filter((x) => !x.del || x.t > keepDeleted).sort((a, b) => (a.p - b.p) || ((a.rects?.[0]?.[1] ?? 0) - (b.rects?.[0]?.[1] ?? 0)));
-    const next = { rev: (cur.rev || 0) + 1, updated: Date.now(), snap: today, marks };
-    const put = await env.BUCKET.put('marks/' + id + '.json', JSON.stringify(next), {
-      httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag),
-    });
-    if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
-    return json({ ...next, tag: put.etag });
-  }
-  return err('busy', 409);
+    return [...byId.values()].filter((x) => !x.del || x.t > Date.now() - 120 * 86400e3);   // forget deletions after four months
+  });
 }
 
 /* ---------------- what changed (asked every few seconds while the app is open on a device) ----------------
@@ -3739,59 +3633,67 @@ function favX(x) {
   if (x.so && typeof x.so === 'object') { const so = { full: web(x.so.full), page: web(x.so.page) }; if (so.full || so.page) out.so = so; }
   return out;
 }
-// Authenticated per-room research notebook. A stale device must fetch and
-// merge first. A room bucket prefixes the key before any reads or writes.
-async function notebookRoute(req, env, url) {
-  const key='notebook/v1.json', room=env.ROOM||'1502';
-  const meta={format:'0128-reading-memos',version:1,room};
-  if(req.method==='GET' && url.searchParams.get('check')==='1')return json({...meta,ready:true});
-  if(req.method==='GET' && url.searchParams.get('tag')){
-    const head=await env.BUCKET.head(key);
-    if(head&&head.etag===url.searchParams.get('tag'))return json({...meta,tag:head.etag,unchanged:true});
+// One document of a room (the research notebook, the evidence box, a draft): read whole, and replaced only over the version read
+// (its tag: a stale device fetches and merges first). doc: its key, meta ({ format, version, room }) and name (in the error
+// codes); show(what is kept, or null) → what a reader is given, or null for 404; check(body) → the code of what is wrong with
+// it; keep(body) → what is kept; label(body) → its customMetadata. have: the tag a reader already holds
+const DOC_MAX = 10 * 1024 * 1024;
+const roomMeta = (env, format) => ({ format, version: 1, room: env.ROOM || '1502' });
+async function taggedDoc(req, env, doc, have) {
+  const { key, meta, name } = doc, stale = () => err(name + '_stale', 409);
+  if (req.method === 'GET') {
+    if (have) { const head = await env.BUCKET.head(key); if (head && head.etag === have) return json({ ...meta, tag: have, unchanged: true }); }
+    const o = await env.BUCKET.get(key), shown = doc.show(o && await o.json());
+    return shown ? json({ ...meta, tag: o ? o.etag : '', ...shown }) : err('not_found', 404);
   }
-  const o=await (req.method==='GET'?env.BUCKET.get(key):env.BUCKET.head(key));
-  const tag=o?.etag||'';
-  if(req.method==='GET'){
-    return json({...meta,tag,documents:o?(await o.json()).documents:[]});
-  }
-  const max=10*1024*1024;
-  const body=await readJSON(req,max);
-  if(body?.tag!==tag)return err('notebook_stale',409);
-  if(body.room!==room || body.format!==meta.format || body.version!==1 || !Array.isArray(body.documents) || body.documents.length>10000)return err('bad_notebook',400);
-  const ids=new Set(), str=(x,n)=>typeof x==='string'&&x.length<=n;
-  const rid=x=>str(x,100)&&/^[A-Za-z0-9_-]+$/.test(x);
-  const coord=x=>Number.isFinite(x)&&x>=0&&x<=1;
-  const fields=new Set(['id','rev','p','end','y','rect','quote','body','category','topics','created','updated','fileTitle','originId','conflict']);
-  const categories=['생각','핵심','비판·반론','추가 확인','인용 후보'];
-  let count=0;
-  for(const d of body.documents){
-    if(!d||!str(d.fileId,24)||!ID.test(d.fileId)||ids.has(d.fileId)||!Array.isArray(d.notes)||!d.notes.length||
-       Object.keys(d).some(k=>k!=='fileId'&&k!=='notes'))return err('bad_document',400);
-    ids.add(d.fileId);
-    const seen=new Set();
-    for(const n of d.notes){
-      if(++count>10000||!n||!rid(n.id)||!rid(n.rev)||seen.has(n.id)||Object.keys(n).some(k=>!fields.has(k))||
-         !Number.isInteger(n.p)||n.p<0||!Number.isInteger(n.end)||n.end<n.p||n.end>=1000000||!coord(n.y)||
-         (n.rect!==undefined&&(!Array.isArray(n.rect)||n.rect.length!==4||!n.rect.every(coord)))||
-         !str(n.body,4000)||!n.body.trim()||!str(n.quote,6000)||!categories.includes(n.category)||
-         !Number.isFinite(n.created)||n.created<0||!Number.isFinite(n.updated)||n.updated<0||
-         !Array.isArray(n.topics)||n.topics.length>5||n.topics.some(t=>!str(t,80))||
-         (n.originId!==undefined&&!rid(n.originId))||(n.conflict!==undefined&&typeof n.conflict!=='boolean')||
-         (n.fileTitle!==undefined&&!str(n.fileTitle,500)))return err('bad_note',400);
-      seen.add(n.id);
-    }
-  }
-  const data=JSON.stringify({...meta,documents:body.documents});
-  if(new TextEncoder().encode(data).length>max)return err('too_large',413);
-  const saved=await env.BUCKET.put(key,data,{httpMetadata:{contentType:'application/json'},onlyIf:logOnlyNew(o)});
-  return saved?json({...meta,tag:saved.etag}):err('notebook_stale',409);
+  const o = await env.BUCKET.head(key), body = await readJSON(req, DOC_MAX);
+  if (body?.tag !== (o ? o.etag : '')) return stale();
+  const wrong = body.room !== meta.room || body.format !== meta.format || body.version !== 1 ? 'bad_' + name : doc.check(body);
+  if (wrong) return err(wrong, 400);
+  const data = JSON.stringify(doc.keep(body));
+  if (enc8.encode(data).length > DOC_MAX) return err('too_large', 413);
+  const saved = await env.BUCKET.put(key, data, { httpMetadata: JSON_META, ...(doc.label ? { customMetadata: doc.label(body) } : {}), onlyIf: onlyOver(o && o.etag) });
+  return saved ? json({ ...meta, tag: saved.etag }) : stale();
 }
 
-// 근거함 (the evidence box) of a room: one document of rows, like the research notebook — read whole, replaced only over
-// the version read (its tag: a stale device fetches and merges first). A row's fields are checked, nothing else is kept.
+// 연구 메모 (the research notebook)
+const NOTE_FIELDS = new Set(['id', 'rev', 'p', 'end', 'y', 'rect', 'quote', 'body', 'category', 'topics', 'created', 'updated', 'fileTitle', 'originId', 'conflict']);
+const NOTE_KINDS = ['생각', '핵심', '비판·반론', '추가 확인', '인용 후보'];
+const upTo = (x, n) => typeof x === 'string' && x.length <= n;
+function noteOk(n) {
+  const rid = (x) => upTo(x, 100) && /^[A-Za-z0-9_-]+$/.test(x);
+  const coord = (x) => Number.isFinite(x) && x >= 0 && x <= 1, time = (x) => Number.isFinite(x) && x >= 0;
+  return !!n && rid(n.id) && rid(n.rev) && Object.keys(n).every((k) => NOTE_FIELDS.has(k)) &&
+    Number.isInteger(n.p) && n.p >= 0 && Number.isInteger(n.end) && n.end >= n.p && n.end < 1000000 && coord(n.y) &&
+    upTo(n.body, 4000) && !!n.body.trim() && upTo(n.quote, 6000) && NOTE_KINDS.includes(n.category) && time(n.created) && time(n.updated) &&
+    Array.isArray(n.topics) && n.topics.length <= 5 && n.topics.every((t) => upTo(t, 80)) &&
+    // (the rest as a note may have them: each checked when there)
+    (n.rect === undefined || (Array.isArray(n.rect) && n.rect.length === 4 && n.rect.every(coord))) &&
+    (n.originId === undefined || rid(n.originId)) && (n.conflict === undefined || typeof n.conflict === 'boolean') &&
+    (n.fileTitle === undefined || upTo(n.fileTitle, 500));
+}
+function notebookWrong({ documents }) {
+  if (!Array.isArray(documents) || documents.length > 10000) return 'bad_notebook';
+  const ids = new Set(); let count = 0;
+  for (const d of documents) {
+    if (!d || !upTo(d.fileId, 24) || !ID.test(d.fileId) || ids.has(d.fileId) || !Array.isArray(d.notes) || !d.notes.length ||
+        Object.keys(d).some((k) => k !== 'fileId' && k !== 'notes')) return 'bad_document';
+    ids.add(d.fileId);
+    const seen = new Set();
+    for (const n of d.notes) { if (++count > 10000 || !noteOk(n) || seen.has(n.id)) return 'bad_note'; seen.add(n.id); }
+  }
+}
+function notebookRoute(req, env, url) {
+  const meta = roomMeta(env, '0128-reading-memos');
+  if (req.method === 'GET' && url.searchParams.get('check') === '1') return json({ ...meta, ready: true });
+  return taggedDoc(req, env, { key: 'notebook/v1.json', meta, name: 'notebook', check: notebookWrong,
+    show: (d) => ({ documents: d ? d.documents : [] }), keep: (b) => ({ ...meta, documents: b.documents }) }, url.searchParams.get('tag'));
+}
+
+// 근거함 (the evidence box): one document of rows. A row's fields are checked, nothing else is kept.
 const EVIDENCE_FIELDS = new Set(['issue','kind','title','cite','identity','url','file','page','stage','memo','rev','at']);
 function evidenceRowOk(r) {
-  const str = (x, n, empty = true) => typeof x === 'string' && x.length <= n && (empty || !!x.trim());
+  const str = (x, n, empty = true) => upTo(x, n) && (empty || !!x.trim());
   return !!r && typeof r === 'object' && !Array.isArray(r) && Object.keys(r).every((k) => EVIDENCE_FIELDS.has(k)) &&
     str(r.issue, 80, false) && str(r.kind, 40, false) && str(r.cite, 3000, false) && str(r.identity, 3000, false) &&
     str(r.rev, 100, false) && /^[A-Za-z0-9_-]+$/.test(r.rev) && Number.isFinite(r.at) && r.at >= 0 &&
@@ -3801,31 +3703,20 @@ function evidenceRowOk(r) {
     (r.page === undefined || (Number.isInteger(r.page) && r.page >= 0 && r.page < 1000000) || str(r.page, 40)) &&
     (r.stage === undefined || [0, 1, 2].includes(r.stage));
 }
-async function evidenceRoute(req, env, url) {
-  const key = 'evidence/v1.json', room = env.ROOM || '1502';
-  const meta = { format: '0128-evidence', version: 1, room };
-  if (req.method === 'GET' && url.searchParams.get('tag')) {
-    const head = await env.BUCKET.head(key);
-    if (head && head.etag === url.searchParams.get('tag')) return json({ ...meta, tag: head.etag, unchanged: true });
-  }
-  const o = await (req.method === 'GET' ? env.BUCKET.get(key) : env.BUCKET.head(key));
-  const tag = o?.etag || '';
-  if (req.method === 'GET') return json({ ...meta, tag, rows: o ? (await o.json()).rows : [] });
-  const max = 10 * 1024 * 1024;
-  const body = await readJSON(req, max);
-  if (body?.tag !== tag) return err('evidence_stale', 409);
-  if (body.room !== room || body.format !== meta.format || body.version !== 1 || !Array.isArray(body.rows) || body.rows.length > 10000) return err('bad_evidence', 400);
+function evidenceWrong({ rows }) {
+  if (!Array.isArray(rows) || rows.length > 10000) return 'bad_evidence';
   const seen = new Set();
-  for (const r of body.rows) {
-    if (!evidenceRowOk(r)) return err('bad_row', 400);
+  for (const r of rows) {
+    if (!evidenceRowOk(r)) return 'bad_row';
     const id = JSON.stringify([r.issue, r.kind, r.identity]);
-    if (seen.has(id)) return err('bad_row', 400);
+    if (seen.has(id)) return 'bad_row';
     seen.add(id);
   }
-  const data = JSON.stringify({ ...meta, rows: body.rows });
-  if (new TextEncoder().encode(data).length > max) return err('too_large', 413);
-  const saved = await env.BUCKET.put(key, data, { httpMetadata: { contentType: 'application/json' }, onlyIf: logOnlyNew(o) });
-  return saved ? json({ ...meta, tag: saved.etag }) : err('evidence_stale', 409);
+}
+function evidenceRoute(req, env, url) {
+  const meta = roomMeta(env, '0128-evidence');
+  return taggedDoc(req, env, { key: 'evidence/v1.json', meta, name: 'evidence', check: evidenceWrong,
+    show: (d) => ({ rows: d ? d.rows : [] }), keep: (b) => ({ ...meta, rows: b.rows }) }, url.searchParams.get('tag'));
 }
 
 // 내 원고 (what is written beside a paper) of a room: one object a draft, each replaced only over the version read (its
@@ -3833,18 +3724,13 @@ async function evidenceRoute(req, env, url) {
 // taken (gone, with the rev that was deleted): a device away since then learns of it, and a late first send of the same
 // draft is refused instead of bringing it back.
 const DRAFTS = 'drafts/v1/';
-const draftsMeta = (env) => ({ format: '0128-drafts', version: 1, room: env.ROOM || '1502' });
+const draftsMeta = (env) => roomMeta(env, '0128-drafts');
 async function draftsList(env) {
-  const drafts = [];
-  let cursor;
-  do {
-    const l = await env.BUCKET.list({ prefix: DRAFTS, cursor, limit: 1000, include: ['customMetadata'] });
-    for (const o of l.objects) drafts.push({ id: o.key.slice(DRAFTS.length, -5), tag: o.etag, rev: o.customMetadata?.rev || '', ...(o.customMetadata?.gone ? { gone: true } : {}) });
-    cursor = l.truncated ? l.cursor : '';
-  } while (cursor);
+  const drafts = (await listAll(env, DRAFTS, { include: ['customMetadata'] }))
+    .map((o) => ({ id: o.key.slice(DRAFTS.length, -5), tag: o.etag, rev: o.customMetadata?.rev || '', ...(o.customMetadata?.gone ? { gone: true } : {}) }));
   return json({ ...draftsMeta(env), drafts });
 }
-const draftStr = (x, n, empty = true) => typeof x === 'string' && x.length <= n && (empty || !!x);
+const draftStr = (x, n, empty = true) => upTo(x, n) && (empty || !!x);
 const draftKeys = (o, keys) => !!o && typeof o === 'object' && !Array.isArray(o) && Object.keys(o).every((k) => keys.includes(k));
 function draftOk(d, id, rev) {
   const num = (x) => Number.isInteger(x) && x >= 0 && x < 1e6;
@@ -3856,22 +3742,11 @@ function draftOk(d, id, rev) {
     d.blocks.every((b) => draftKeys(b, ['id', 'kind', 'text', 'links']) && draftStr(b.id, 80, false) && ['heading', 'body'].includes(b.kind) && draftStr(b.text, 20000) &&
       Array.isArray(b.links) && b.links.length <= 60 && b.links.every((l) => link(l, b)));
 }
-async function draftRoute(req, env, id) {
+const draftWrong = ({ rev, gone, draft }, id) => (draftStr(rev, 80, false) && /^[A-Za-z0-9._-]+$/.test(rev) && (gone === true ? draft === undefined : draftOk(draft, id, rev)) ? '' : 'bad_draft');
+function draftRoute(req, env, id) {
   if (!/^[A-Za-z0-9_-]{1,80}$/.test(id)) return err('bad_draft', 400);
-  const key = DRAFTS + id + '.json', meta = { ...draftsMeta(env), id };
-  const o = await (req.method === 'GET' ? env.BUCKET.get(key) : env.BUCKET.head(key));
-  const tag = o?.etag || '';
-  if (req.method === 'GET') return o ? json({ ...meta, tag, ...(await o.json()) }) : err('not_found', 404);
-  const max = 10 * 1024 * 1024;
-  const body = await readJSON(req, max);
-  if (body?.tag !== tag) return err('draft_stale', 409);
-  const { rev, gone } = body;
-  if (body.room !== meta.room || body.format !== meta.format || body.version !== 1 || !draftStr(rev, 80, false) || !/^[A-Za-z0-9._-]+$/.test(rev) ||
-      !(gone === true ? body.draft === undefined : draftOk(body.draft, id, rev))) return err('bad_draft', 400);
-  const data = JSON.stringify(gone ? { rev, gone } : { rev, draft: body.draft });
-  if (new TextEncoder().encode(data).length > max) return err('too_large', 413);
-  const saved = await env.BUCKET.put(key, data, { httpMetadata: { contentType: 'application/json' }, customMetadata: { rev, ...(gone ? { gone: '1' } : {}) }, onlyIf: logOnlyNew(o) });
-  return saved ? json({ ...meta, tag: saved.etag }) : err('draft_stale', 409);
+  return taggedDoc(req, env, { key: DRAFTS + id + '.json', meta: { ...draftsMeta(env), id }, name: 'draft', show: (d) => d, check: (b) => draftWrong(b, id),
+    keep: ({ rev, gone, draft }) => (gone ? { rev, gone } : { rev, draft }), label: ({ rev, gone }) => ({ rev, ...(gone ? { gone: '1' } : {}) }) });
 }
 
 async function getPrefs(env) {
@@ -3884,8 +3759,7 @@ async function putPrefs(req, env) {
   const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
   const inc = obj(body && body.hidden), incUi = obj(body && body.ui), incFav = obj(body && body.fav);
   const hasFav = !!(body && body.fav && typeof body.fav === 'object');
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const o = await env.BUCKET.get('prefs.json');
+  const { kept: cur } = await swap(env, 'prefs.json', async (o) => {
     const cur = o ? await o.json() : {};
     cur.hidden = cur.hidden || {};
     for (const [k, v] of Object.entries(inc)) {
@@ -3915,12 +3789,10 @@ async function putPrefs(req, env) {
     const now = Date.now(), old = now - FAV_GONE_DAYS * 86400e3, live = [];
     for (const [k, v] of Object.entries(cur.fav)) { if (!v.on && v.at < old) delete cur.fav[k]; else if (v.on) live.push(k); }
     if (live.length > FAV_LIVE) { live.sort((a, b) => cur.fav[a].at - cur.fav[b].at); for (const k of live.slice(0, live.length - FAV_LIVE)) cur.fav[k] = { at: Math.max(now, cur.fav[k].at + 1), on: false }; }
-    const put = await env.BUCKET.put('prefs.json', JSON.stringify(cur), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag) });
-    if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
-    // (the bookmarks go back only to a body that sent some: they are the large part, and only that device merges them now)
-    return json({ hidden: cur.hidden, ui: cur.ui, ...(hasFav ? { fav: cur.fav } : {}) });
-  }
-  return err('busy', 409);
+    return cur;
+  });
+  // (the bookmarks go back only to a body that sent some: they are the large part, and only that device merges them now)
+  return json({ hidden: cur.hidden, ui: cur.ui, ...(hasFav ? { fav: cur.fav } : {}) });
 }
 
 /* ---------------- reading positions ---------------- */
@@ -3933,8 +3805,7 @@ async function getState(env) {
 async function putState(req, env) {
   const body = await readJSON(req, 1024 * 1024);
   const inc = body && typeof body.files === 'object' && body.files ? body.files : {};
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const o = await env.BUCKET.get('state.json');
+  const { kept } = await swap(env, 'state.json', async (o) => {
     const cur = o ? await o.json() : { files: {} };
     for (const [id, s] of Object.entries(inc)) {
       if (!ID.test(id) || !s || !Number.isFinite(s.at)) continue;
@@ -3944,11 +3815,9 @@ async function putState(req, env) {
     }
     const ids = Object.keys(cur.files);
     if (ids.length > 6000) { ids.sort((a, b) => cur.files[a].at - cur.files[b].at); for (const id of ids.slice(0, ids.length - 6000)) delete cur.files[id]; }
-    const put = await env.BUCKET.put('state.json', JSON.stringify(cur), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag) });
-    if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
-    return json(cur);
-  }
-  return err('busy', 409);
+    return cur;
+  });
+  return json(kept);
 }
 
 
@@ -3968,29 +3837,26 @@ const logDate = (d) => {
 };
 const logText = (v, max) => String(v == null ? '' : v).replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').slice(0, max);
 
-async function logIndexObj(env) {   // the index and the object it came from (its etag: a change is written only over it)
+async function logIndexObj(env) {   // the index, with the etag of what it was read from (a change is written only over it)
   const o = await env.BUCKET.get('log/index.json');
-  if (!o) return { o: null, posts: [], v: LOG_INDEX_V };
+  if (!o) return { etag: null, posts: [], v: LOG_INDEX_V };
   const text = await o.text().catch(() => { throw logCut(); });
-  try { const x = JSON.parse(text); if (Array.isArray(x.posts)) return { o, posts: x.posts, v: x.v || 1 }; } catch { /* broken: made anew */ }
-  return { o, posts: await logIndexMade(env), v: LOG_INDEX_V };
+  try { const x = JSON.parse(text); if (Array.isArray(x.posts)) return { etag: o.etag, posts: x.posts, v: x.v || 1 }; } catch { /* broken: made anew */ }
+  return { etag: o.etag, posts: await logIndexMade(env), v: LOG_INDEX_V };
 }
-const logIndexPut = (env, o, posts, v) => env.BUCKET.put('log/index.json', JSON.stringify({ v, posts }), { httpMetadata: { contentType: 'application/json' }, onlyIf: logOnlyNew(o) });
 // (how its entries are made (logEntry): the number changed, the ones made before are made anew from their posts, by the hourly
 // cron — no reader waits for it. 2: the first words without 소제목 and marks (12.23))
 const LOG_INDEX_V = 2;
 async function logIndexRenew(env) {
-  const { o, posts, v } = await logIndexObj(env), next = [];
+  const { etag, posts, v } = await logIndexObj(env), next = [];
   if (v === LOG_INDEX_V) return;
   for (let i = 0; i < posts.length; i += 20) next.push(...await Promise.all(posts.slice(i, i + 20).map(async (x) => { const g = await env.BUCKET.get('log/posts/' + x.id + '.json'); return g ? g.json().then(logEntry).catch(() => x) : x; })));
-  if (await logIndexPut(env, o, next, LOG_INDEX_V)) await logUncache();   // (changed meanwhile: the next hour)
+  if (await putJ(env, 'log/index.json', { v: LOG_INDEX_V, posts: next }, { onlyIf: onlyOver(etag) })) await logUncache();   // (changed meanwhile: the next hour)
 }
 // (a list that is there but could not be read is never taken for an empty one: the next save would write it down as such)
-const logCut = () => Object.assign(new Error('try later'), { status: 503 });
+const logCut = () => fault('try_later', 503);
 async function logIndexMade(env) {   // the list from the posts themselves, when the one kept is broken
-  const keys = [];
-  for (let cursor; ;) { const r = await env.BUCKET.list({ prefix: 'log/posts/', cursor }); keys.push(...r.objects.map((x) => x.key)); if (!r.truncated) break; cursor = r.cursor; }
-  const posts = [];
+  const keys = (await listAll(env, 'log/posts/')).map((x) => x.key), posts = [];
   for (let i = 0; i < keys.length; i += 6) posts.push(...await Promise.all(keys.slice(i, i + 6).map(async (k) => { const o = await env.BUCKET.get(k); return o && o.json().then(logEntry, () => null); })));
   return posts.filter(Boolean).sort(logSort);
 }
@@ -3998,13 +3864,7 @@ async function logIndex(env) { return (await logIndexObj(env)).posts; }
 // fn(posts) → the posts to keep. Written only over the index as it was read (two saves at once: the later one reads again and
 // does its change again, so neither is lost). first: the index already being read (a promise), for the first try
 async function logIndexChange(env, fn, first) {
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const { o, posts, v } = attempt === 0 && first ? await first : await logIndexObj(env);
-    const next = fn(posts.filter((x) => x && x.id));
-    if (await logIndexPut(env, o, next, v) !== null) return next;
-    await new Promise((r) => setTimeout(r, 30 + Math.random() * 90));
-  }
-  throw Object.assign(new Error('busy'), { status: 409 });
+  await swap(env, 'log/index.json', ({ posts, v }) => ({ v, posts: fn(posts.filter((x) => x && x.id)) }), (i) => (i === 0 && first) || logIndexObj(env));
 }
 // a post's entry in the index (what the list shows of it)
 // (a post whose pictures stand one right after another somewhere, as log.js piles them: the first three of the pile and how many
@@ -4019,13 +3879,6 @@ function logPile(body) {
   return pics ? { pics: pics.slice(0, 3), n } : {};
 }
 const logEntry = (post) => ({ id: post.id, date: post.date, title: post.title, cat: post.cat, cover: post.cover, excerpt: logExcerpt(post.body || ''), private: post.private, made: post.made, ...logPile(post.body) });
-// the session's key as the request carries it ('' when it carries none that could be one: nothing is read for it)
-function logTokenOf(req) {
-  const h = req.headers.get('authorization') || '';
-  const t = h.startsWith('Bearer ') ? h.slice(7).trim() : '';
-  return /^[A-Za-z0-9_-]{30,64}$/.test(t) ? t : '';
-}
-const logLater = (ctx, w) => { w = Promise.resolve(w).catch(() => {}); if (ctx && ctx.waitUntil) ctx.waitUntil(w); return w; };
 const logSort = (a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (b.made || 0) - (a.made || 0));
 // what a reader is sent of an entry: no times (the owner's date only)
 // (12.18) 예약: a post whose date (the owner's) is still ahead, in Korea, is the owner's alone until that day comes
@@ -4064,7 +3917,7 @@ const logTerm = (w) => new RegExp([...w].map((c, i, a) => (i && /[가-힣]/.test
 async function logSearch(env, q, owner) {   // → [{ id, line }]: the line the words stand in, cut round them
   const terms = [...new Set(q.normalize('NFC').slice(0, 80).split(/\s+/).filter(Boolean))].map(logTerm);
   if (!terms.length) return [];
-  const all = await logListAll(env, 'log/posts/'), had = logTexts, now = Date.now(), texts = new Map(), out = [];
+  const all = await listAll(env, 'log/posts/'), had = logTexts, now = Date.now(), texts = new Map(), out = [];
   for (let i = 0; i < all.length; i += 20) {
     await Promise.all(all.slice(i, i + 20).map(async ({ key, etag }) => {
       let x = had.get(key);
@@ -4129,14 +3982,9 @@ function logImgRefs(post, into) {
   if (post && typeof post.cover === 'string' && post.cover) into.add(post.cover);
   for (const m of String((post && post.body) || '').matchAll(LOG_IMG_REF)) into.add(m[1]);
 }
-async function logListAll(env, prefix) {
-  const out = []; let cursor;
-  do { const l = await env.BUCKET.list({ prefix, cursor, limit: 1000 }); out.push(...l.objects); cursor = l.truncated ? l.cursor : null; } while (cursor);
-  return out;
-}
 async function logImgSweep(env, now = Date.now()) {
-  const pics = await logListAll(env, 'log/img/');
-  const docs = [...await logListAll(env, 'log/posts/'), ...await logListAll(env, 'log/trash/')], held = new Set();
+  const pics = await listAll(env, 'log/img/');
+  const docs = [...await listAll(env, 'log/posts/'), ...await listAll(env, 'log/trash/')], held = new Set();
   for (let i = 0; i < docs.length; i += 20) {
     await Promise.all(docs.slice(i, i + 20).map(async (d) => {
       const g = await env.BUCKET.get(d.key); if (!g) return;   // (gone meanwhile: it holds nothing)
@@ -4151,12 +3999,12 @@ async function logImgSweep(env, now = Date.now()) {
     if (!LOG_IMG.test(k) || held.has(k)) continue;
     if (now - since > LOG_IMG_GRACE) gone.push(k); else free[k] = since;
   }
-  await env.BUCKET.put('log/img-free.json', JSON.stringify(free), { httpMetadata: { contentType: 'application/json' } });
+  await putJ(env, 'log/img-free.json', free);
   if (gone.length) await deleteMany(env, gone.flatMap((k) => ['log/img/' + k, 'log/thumb/' + k]));
   return gone.length;
 }
 async function logOwner(req, env) {   // the session, or null for a reader (or a lapsed or ended session)
-  const t = logTokenOf(req);
+  const t = keyOf(req);
   if (!t) return null;
   const key = 'log/sessions/' + (await sha256hex(t));
   const o = await env.BUCKET.get(key);
@@ -4185,7 +4033,7 @@ async function logLogin(req, env, ctx) {
     for (const ob of l.objects) if (ob.uploaded && now - new Date(ob.uploaded).getTime() > LOG_TTL) old.push(ob.key);
     if (old.length) await deleteMany(env, old);
   })();
-  if (ctx && ctx.waitUntil) logLater(ctx, sweep); else await sweep.catch(() => {});
+  await behind(ctx, sweep);
   return json({ token: t, ttl: LOG_TTL, ...(post ? { post } : {}) });
 }
 // a post as it is sent: without its times, with rev — which save of it this is (no time in it; the editor sends it back)
@@ -4196,43 +4044,14 @@ function logPostOut({ made, edited, ...rest }, rev) { return { ...rest, rev }; }
 let logMemo = null;
 async function logUncache() { logMemo = null; }
 
-// 쪽지 (12.11, the owner: "쪽지 보내는 것은 아무나 가능. 보는건 나만 가능"): anyone may leave the owner a note; only the owner
-// (a Log session) reads them. All of them in one object, newest first (log/notes.json, changed only with its etag, so two notes
-// sent at once are both kept). A note keeps its words, an optional name and a way to answer (both as the sender typed them),
-// the day it came (Korea; no time is kept), read or not, and the post it was sent from, if any — never the sender's address
-// (that is kept apart, 3 days only: below), browser or anything else about them. The words are kept as typed: the page must show them as text (never as HTML).
-// Kept until the owner deletes them; at LOG_NOTE_MAX the box is full and new notes are refused (none is pushed out unread);
-// the sender is told only to try later (logNoteLater), as for the limits below.
-// Sending is limited without keeping addresses: an address (an IPv6 one by its /64) is known only as a keyed hash that changes
-// every day, counted in log/notes-rate.json for the hour (the counts are cleared each hour); and LOG_NOTE_DAY notes a day from
-// everyone together. A send is counted only once the box is known not to be full, and given back if the note was not kept.
-// The address itself (12.11, the owner: "혹시 모르니 IP는 3일만 보관해"): kept apart from the notes, in log/note-ip.json, for
-// LOG_NOTE_IP_KEEP (3 days) and then let go — only for a note that was kept (never a honeypot one), nothing else about the sender.
-// R2 forgets nothing by itself, so: every read leaves out what is past its day; what is past is taken out of the object on each
-// send, each owner list, and by the hourly cron (cronRun, logNoteIpSweep) — so it is physically gone within about an hour of
-// its 3 days even when no one sends or opens the box. Deleting a note deletes its address. Only the owner's list shows it.
+// 쪽지: notes readers left the owner (none can be sent any more: /note and /unread answer 410); only the owner (a Log session)
+// reads them. All in one object, newest first (log/notes.json, changed only with its etag). The words are kept as typed: the
+// page must show them as text (never as HTML).
+// A sender's address was kept apart, in log/note-ip.json, for LOG_NOTE_IP_KEEP (the owner: "혹시 모르니 IP는 3일만 보관해"). R2
+// forgets nothing by itself: every read leaves out what is past its day, and each owner list and the hourly cron (cronRun,
+// logNoteIpSweep) take it out of the object. Deleting a note deletes its address. Only the owner's list shows it.
 const LOG_NOTE_IP_KEEP = 3 * 86400e3;
-const LOG_NOTE_MAX = 500, LOG_NOTE_DAY = 200, LOG_NOTE_HOUR = 5, LOG_NOTE_RAW = 8 * 1024;
-const LOG_NOTE_CTRL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
-const LOG_NOTE_TURN = /[‪-‮⁦-⁩]/g;   // (text turned around: a name, or the words, could otherwise show as something else)
-function logOnlyNew(o) {   // change only what was read; and when nothing was there, only make it if it still is not (two first sends cannot overwrite each other)
-  return o ? { etagMatches: o.etag } : { etagDoesNotMatch: '*' };
-}
-function logNoteSender(req) {   // who sends, for the hourly count only: an IPv4 address whole, an IPv6 one by its /64 (one host usually holds all of it)
-  const ip = (req.headers.get('cf-connecting-ip') || 'local').trim().toLowerCase();
-  if (!ip.includes(':')) return ip;
-  const v4 = /^(?:0{0,4}:){0,5}(?:0{0,4}:)?ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip) || /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
-  if (v4) return v4[1];   // (an IPv4 address written as IPv6 is that address)
-  let [head, tail] = ip.split('::');
-  const h = head ? head.split(':') : [];
-  if (tail !== undefined) {
-    const t = tail ? tail.split(':') : [];
-    if (t.length && t[t.length - 1].includes('.')) t.splice(-1, 1, '0', '0');   // (an IPv4 tail takes two hextets; only the first four count anyway)
-    while (h.length + t.length < 8) h.push('0');
-    h.push(...t);
-  }
-  return h.slice(0, 4).map((x) => (x.replace(/^0+(?=.)/, '') || '0')).join(':') + '::/64';
-}
+const LOG_NOTE_MAX = 500;
 async function logNotes(env) {
   const o = await env.BUCKET.get('log/notes.json');
   if (!o) return { o: null, notes: [] };
@@ -4245,7 +4064,7 @@ async function logNotesChange(env, fn, first) {   // fn(notes) → the notes to 
     const { o, notes } = attempt === 0 && first ? await first : await logNotes(env);
     const next = await fn(notes);
     if (next instanceof Response) return next;
-    const put = await env.BUCKET.put('log/notes.json', JSON.stringify({ notes: next }), { httpMetadata: { contentType: 'application/json' }, customMetadata: { n: String(next.length), u: next.some((x) => !x.read) ? '1' : '0' }, onlyIf: logOnlyNew(o) });
+    const put = await env.BUCKET.put('log/notes.json', JSON.stringify({ notes: next }), { httpMetadata: { contentType: 'application/json' }, customMetadata: { n: String(next.length), u: next.some((x) => !x.read) ? '1' : '0' }, onlyIf: onlyOver(o && o.etag) });
     if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
     return next;
   }
@@ -4263,7 +4082,7 @@ async function logNoteIpChange(env, now, fn, first) {   // (first: the object al
     for (const [k, e] of Object.entries(ips)) if (!e || !(e.until > now)) { delete ips[k]; changed = true; }
     if (fn && fn(ips)) changed = true;
     if (!changed) return ips;
-    const put = await env.BUCKET.put('log/note-ip.json', JSON.stringify({ ips }), { httpMetadata: { contentType: 'application/json' }, onlyIf: logOnlyNew(o) });
+    const put = await env.BUCKET.put('log/note-ip.json', JSON.stringify({ ips }), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(o && o.etag) });
     if (put === null) { await new Promise((r) => setTimeout(r, 30 + Math.random() * 90)); continue; }
     return ips;
   }
@@ -4281,131 +4100,6 @@ async function logNoteIpSweep(env, now) {   // the cron's part: what is past its
   const have = await logNoteIds(env);
   await logNoteIpChange(env, now, (ips) => { let c = false; for (const [k, e] of Object.entries(ips)) if (logNoteIpOrphan(e, have, k, now)) { delete ips[k]; c = true; } return c; });
 }
-function logNoteIpOf(req) {   // the address as Cloudflare gives it, when it looks like one; else none is kept
-  const ip = (req.headers.get('cf-connecting-ip') || '').trim();
-  return ip && ip.length <= 45 && /^[0-9a-fA-F:.]+$/.test(ip) ? ip : '';
-}
-async function logRawText(req, max) {   // the body, but never more than max bytes read (whatever content-length says)
-  const len = Number(req.headers.get('content-length') || 0);
-  if (len > max) return null;
-  if (!req.body) return '';
-  const rd = req.body.getReader(), parts = [];
-  let n = 0;
-  for (;;) {
-    const { done, value } = await rd.read();
-    if (done) break;
-    n += value.length;
-    if (n > max) { try { await rd.cancel(); } catch {} return null; }
-    parts.push(value);
-  }
-  const all = new Uint8Array(n); let at = 0;
-  for (const p of parts) { all.set(p, at); at += p.length; }
-  return new TextDecoder('utf-8', { fatal: true }).decode(all);
-}
-async function logNoteWho(env, req, now) {   // a daily-keyed hash of the sender, never the address
-  return (await sha256hex((env.PEPPER || env.LOG_SALT) + ':note:' + kstDay(now) + ':' + logNoteSender(req))).slice(0, 16);
-}
-async function logNoteRate(env, who, now, first) {   // 'ok' when this sender (and everyone together) may send one more now, and counts it
-  const day = kstDay(now), hour = Math.floor(now / 3600e3);
-  const perHour = Number(env.LOG_NOTE_PER_HOUR) > 0 ? Number(env.LOG_NOTE_PER_HOUR) : LOG_NOTE_HOUR;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    const o = attempt === 0 && first ? await first : await env.BUCKET.get('log/notes-rate.json');
-    let r = o ? await o.json().catch(() => null) : null;
-    if (!r || r.day !== day) r = { day, total: 0, hour, by: {} };
-    if (r.hour !== hour) { r.hour = hour; r.by = {}; }
-    if (r.total >= LOG_NOTE_DAY) return 'day';
-    if ((r.by[who] || 0) >= perHour) return 'hour';
-    r.total++; r.by[who] = (r.by[who] || 0) + 1;
-    const put = await env.BUCKET.put('log/notes-rate.json', JSON.stringify(r), { httpMetadata: { contentType: 'application/json' }, onlyIf: logOnlyNew(o) });
-    if (put === null) { await new Promise((res) => setTimeout(res, 30 + Math.random() * 90)); continue; }
-    return 'ok';
-  }
-  return 'busy';
-}
-async function logNoteRefund(env, who, now) {   // a note charged but not kept (the box filled, or too many clashes): give the send back
-  const day = kstDay(now), hour = Math.floor(now / 3600e3);
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const o = await env.BUCKET.get('log/notes-rate.json');
-    const r = o ? await o.json().catch(() => null) : null;
-    if (!r || r.day !== day) return;
-    r.total = Math.max(0, r.total - 1);
-    if (r.hour === hour && r.by[who] > 0) { if (--r.by[who] === 0) delete r.by[who]; }
-    const put = await env.BUCKET.put('log/notes-rate.json', JSON.stringify(r), { httpMetadata: { contentType: 'application/json' }, onlyIf: { etagMatches: o.etag } });
-    if (put !== null) return;
-    await new Promise((res) => setTimeout(res, 30 + Math.random() * 90));
-  }
-}
-// what a sender is told when a note cannot be taken now — the sender's own hour, everyone's day, or a full box: one answer
-// for all three (the same status and the same bytes), so nothing about how many notes have come can be read from it
-const logNoteLater = () => err('too_many', 429, { retry: 'hour' });
-// 안 읽은 쪽지가 있는지 (12.17, the owner: the second cat at the Log's foot): anyone may ask whether a note waits unread —
-// whether, never how many. Always 200 with exactly {"unread":true} or {"unread":false}, never kept by a cache; it reads only
-// the box's own label (customMetadata u, written with every change to the box), not the notes; a box last written before
-// the label existed is read once here and labelled then (written again as it is, only if nobody changed it meanwhile), so
-// every later question is the label's alone. Anything going wrong reads as false. (The homepage's foot asks this with a plain
-// GET, credentials omitted, no-store: the answer needs no cookie and no preflight, only the origin allowed, as every read.)
-async function logUnread(env, ctx) {
-  let unread = false;
-  try {
-    const h = await env.BUCKET.head('log/notes.json');
-    const u = h && h.customMetadata ? h.customMetadata.u : undefined;
-    if (u === '1' || u === '0') unread = u === '1';
-    else if (h) {
-      const o = await env.BUCKET.get('log/notes.json'), text = o ? await o.text() : '';
-      let v = null; try { v = JSON.parse(text); } catch { v = null; }
-      const notes = v && Array.isArray(v.notes) ? v.notes : null;   // (a box that cannot be read is left exactly as it is)
-      unread = !!notes && notes.some((x) => !x.read);
-      const label = notes && env.BUCKET.put('log/notes.json', text, { httpMetadata: { contentType: 'application/json' }, customMetadata: { n: String(notes.length), u: unread ? '1' : '0' }, onlyIf: logOnlyNew(o) }).catch(() => null);
-      if (label && ctx && ctx.waitUntil) ctx.waitUntil(label);
-    }
-  } catch { unread = false; }
-  return json({ unread });
-}
-async function logNoteSend(req, env) {
-  if (!(env.PEPPER || env.LOG_SALT)) return err('not_configured', 503);
-  const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-  if (type !== 'application/json') return err('bad_type', 415);
-  let raw;
-  try { raw = await logRawText(req, LOG_NOTE_RAW); } catch { return err('bad_json', 400); }
-  if (raw === null) return err('too_large', 413);
-  let b;
-  try { b = JSON.parse(raw); } catch { return err('bad_json', 400); }
-  if (!b || typeof b !== 'object' || Array.isArray(b)) return err('bad_json', 400);
-  const str = (v) => (v == null ? '' : typeof v === 'string' ? v : null);
-  const body0 = str(b.body), name0 = str(b.name), reply0 = str(b.reply), hp = str(b.website);
-  if (body0 === null || name0 === null || reply0 === null || hp === null) return err('bad_field', 400);
-  const body = body0.replace(LOG_NOTE_TURN, '').replace(/\r\n?/g, '\n').trim();
-  const name = name0.replace(LOG_NOTE_TURN, '').replace(/\s+/g, ' ').trim(), reply = reply0.replace(LOG_NOTE_TURN, '').replace(/\s+/g, ' ').trim();
-  if (!body) return err('no_body', 400);
-  if ([...body].length > 1000) return err('too_long', 400, { field: 'body', max: 1000 });
-  if ([...name].length > 40) return err('too_long', 400, { field: 'name', max: 40 });
-  if ([...reply].length > 120) return err('too_long', 400, { field: 'reply', max: 120 });
-  if (LOG_NOTE_CTRL.test(body) || LOG_NOTE_CTRL.test(name0) || LOG_NOTE_CTRL.test(reply0)) return err('bad_text', 400);
-  // (the field people never see: something that filled it in is not a person; it is told all went well, and nothing is kept)
-  if (hp) return json({ ok: true }, 201);
-  // what the send will read, read at once (the box's size, the counts, the post it came from, the notes, the addresses); each
-  // change is still written only over what it read (its etag), so reading early changes nothing of what is kept
-  const pre = (w) => { const q = w.catch(() => null); q.catch(() => {}); return q; };
-  const wantP = typeof b.p === 'string' && LOG_ID.test(b.p);
-  const boxP = pre(env.BUCKET.head('log/notes.json')), rateP = pre(env.BUCKET.get('log/notes-rate.json')), idxP = wantP ? pre(logIndex(env)) : null;
-  const notesP = pre(logNotes(env)), ipP = pre(env.BUCKET.get('log/note-ip.json'));
-  // a full box refuses before anything is counted (its size rides on the object, so this reads no notes)
-  const box = await boxP;
-  if (box && Number(box.customMetadata?.n) >= LOG_NOTE_MAX) return logNoteLater();
-  const now = Date.now(), who = await logNoteWho(env, req, now), rate = await logNoteRate(env, who, now, rateP);
-  if (rate === 'hour' || rate === 'day') return logNoteLater();
-  if (rate !== 'ok') return err('busy', 409);
-  let p = '';
-  if (wantP) { const post = ((await idxP) || (await logIndex(env))).find((x) => x.id === b.p); if (post && !post.private) p = b.p; }
-  const id = [...crypto.getRandomValues(new Uint8Array(10))].map((x) => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
-  const note = { id, date: kstDay(now), body, name, reply, read: false, ...(p ? { p } : {}) };
-  const res = await logNotesChange(env, (notes) => (notes.length >= LOG_NOTE_MAX ? logNoteLater() : [note, ...notes]), notesP.then((v) => v || logNotes(env)));
-  if (res instanceof Response) { await logNoteRefund(env, who, now).catch(() => {}); return res; }   // (not kept: not counted)
-  // the address, for 3 days (after the note is kept, so none is kept for a note that is not); what is past its day goes with it
-  const ip = logNoteIpOf(req);
-  await logNoteIpChange(env, now, (ips) => { if (ip) ips[id] = { ip, until: now + LOG_NOTE_IP_KEEP }; return !!ip; }, ipP).catch(() => {});
-  return json({ ok: true }, 201);
-}
 async function logNoteIpDrop(env, ids, first) {   // a note deleted: its address too (a clash past retries: the next list takes it out)
   if (!ids.length) return;
   await logNoteIpChange(env, Date.now(), (ips) => { let c = false; for (const k of ids) if (Object.prototype.hasOwnProperty.call(ips, k)) { delete ips[k]; c = true; } return c; }, first).catch(() => {});
@@ -4414,7 +4108,6 @@ async function logNoteIpDrop(env, ids, first) {   // a note deleted: its address
 // nothing is changed or shown before the session is found
 async function logNotesRoute(req, env, p, m, devP) {
   const priv = { 'cache-control': 'no-store, private' };
-  const pre = (w) => { const q = w.catch(() => null); q.catch(() => {}); return q; };
   if (p.length === 3 && m === 'GET') {
     const notesP = pre(logNotes(env)), idxP = pre(logIndex(env)), ipP = pre(env.BUCKET.get('log/note-ip.json'));
     if (!(await devP)) return err('auth', 401);
@@ -4486,176 +4179,182 @@ async function logShare(env, id) {
     + `</head><body><script>location.replace(${JSON.stringify(link)})</script><p><a href="${l}">${t}</a></p></body></html>`;
   return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-content-type-options': 'nosniff', 'content-security-policy': "default-src 'none'; script-src 'unsafe-inline'; img-src https:" } });
 }
+// a read begun before it is known to be needed: pre — a failed one is null, and is read again; sure — a failed one is an error
+// (where nothing means 'not there')
+const pre = (w) => { const q = w.catch(() => null); q.catch(() => {}); return q; };
+const sure = (w) => { w.catch(() => {}); return w; };
 async function logRoute(req, env, ctx, p, m) {
   if (p[2] === 'session' && p.length === 3) {
     if (m === 'POST') return await logLogin(req, env, ctx);
-    if (m === 'DELETE') { const t = logTokenOf(req); if (t) await env.BUCKET.delete('log/sessions/' + (await sha256hex(t))); return json({ ok: true }); }   // (its key is known from the token: nothing to read first)
+    if (m === 'DELETE') { const t = keyOf(req); if (t) await env.BUCKET.delete('log/sessions/' + (await sha256hex(t))); return json({ ok: true }); }   // (its key is known from the token: nothing to read first)
     return err('method', 405);
   }
   if (p[2] === 'note' && p.length === 3) return err('gone', 410);   // (12.18, the owner: 쪽지 is closed; a reader who would write sends a mail)
   if (p[2] === 'unread' && p.length === 3) return err('gone', 410);   // (closed with 쪽지; the notes already kept stay the owner's, in 쪽지함's routes)
-  const tok = logTokenOf(req);
-  // reading: anyone
-  if (m === 'GET' || m === 'HEAD') {
-    if (p.length === 2) {
-      const anon = !req.headers.get('authorization');
-      if (anon && logMemo && Date.now() - logMemo.t < 30000) return json(logMemo.out);
-      // (the session, the index and — only where it may be the owner — the notes, read at once; a reader is told nothing of the notes)
-      const [dev, idx, nb] = await Promise.all([tok ? logOwner(req, env) : null, logIndex(env), tok ? logNotes(env).catch(() => null) : null]);
-      const owner = !!dev;
-      const now = Date.now();
-      const posts = idx.filter((x) => owner || !logAhead(x, now)).sort(logSort).map((x) => (!owner && x.private ? logLocked(x) : owner && !x.private && logAhead(x, now) ? { ...logPublic(x), ahead: true } : logPublic(x)));
-      const out = { posts, owner, shareCards: true, ...(owner ? { exp: dev.exp, notes: (nb || (await logNotes(env))).notes.filter((x) => !x.read).length } : {}) };
-      if (anon && !dev) logMemo = { t: Date.now(), out };
-      return json(out);
-    }
-    if (p[2] === 'p' && p.length === 4) {
-      if (!LOG_ID.test(p[3])) return err('bad_id', 400);
-      // (the post and, where the request carries a key, the session at once: a private post is never sent without it)
-      const [o, dev] = await Promise.all([env.BUCKET.get('log/posts/' + p[3] + '.json'), tok ? logOwner(req, env) : null]);
-      if (!o) return err('not_found', 404);
-      const post = await o.json();
-      if (logAhead(post) && !dev) return err('not_found', 404);
-      if (post.private && !dev) return json({ error: 'locked', post: logLocked(post) }, 403);
-      return json({ post: logPostOut(post, o.etag) });
-    }
-    if (p[2] === 'search' && p.length === 3) return json({ hits: await logSearch(env, new URL(req.url).searchParams.get('q') || '', !!(tok && await logOwner(req, env))) });
-    if (p[2] === 'share' && p.length === 4) return await logShare(env, p[3]);
-    if (p[2] === 'img' && (p.length === 4 || (p.length === 5 && p[4] === 't'))) {
-      if (!LOG_IMG.test(p[3])) return err('bad_id', 400);
-      // a picture's key is the first 24 hex of the SHA-256 of its bytes: one key, one picture, never changed (kept a year as it is)
-      let o = null, small = p.length === 5, whole = !small;
-      if (small) { o = await env.BUCKET.get('log/thumb/' + p[3]); if (!o) whole = true; }
-      if (!o) o = await env.BUCKET.get('log/img/' + p[3]);
-      if (!o) return err('not_found', 404);
-      const h = new Headers({ 'cache-control': small && whole ? 'public, max-age=3600' : 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
-      o.writeHttpMetadata(h);
-      return new Response(m === 'HEAD' ? null : o.body, { headers: h });
-    }
-    if (!((p[2] === 'trash' || p[2] === 'notes') && p.length === 3)) return err('not_found', 404);
-  }
+  const tok = keyOf(req), reads = m === 'GET' || m === 'HEAD', owners = p.length === 3 && (p[2] === 'trash' || p[2] === 'notes');
+  if (reads && !owners) return await logRead(req, env, p, m, tok);
   // writing (and the trash): the owner only, in a session the Log's password opened. What an answer needs from the bucket is
   // read while the session is looked up (where the request carries a key that could be one); nothing is changed before it is found
   if (!tok) return err('auth', 401);
   const devP = logOwner(req, env);
-  const pre = (w) => { const q = w.catch(() => null); q.catch(() => {}); return q; };
-  const sure = (w) => { w.catch(() => {}); return w; };   // (where nothing means 'not there': a read that failed is an error, never nothing)
   if (p[2] === 'notes') return await logNotesRoute(req, env, p, m, devP);   // 쪽지: the owner only reads them
-  // 휴지통 (12.11, the owner): a post deleted is kept LOG_KEEP, then cleared away; until then it can be brought back
-  if (p[2] === 'trash') {
-    if (p.length === 3 && m === 'GET') {
-      const listP = pre(logTrashList(env));
-      if (!(await devP)) return err('auth', 401);
-      const items = (await listP) || (await logTrashList(env)), now = Date.now();
-      await logPurge(env, now, items);   // (those past their three days, cleared away now)
-      const out = items.filter((x) => !logTrashOld(x, now)).map((x) => ({ id: x.id, title: x.title, date: x.date, cat: x.cat, private: !!x.private, gone: x.gone, until: x.gone + LOG_KEEP }));
-      return json({ posts: out.sort((a, b) => b.gone - a.gone) });
-    }
-    if (p.length === 5 && LOG_ID.test(p[3]) && p[4] === 'restore' && m === 'POST') {
-      const tk = 'log/trash/' + p[3] + '.json', gP = sure(env.BUCKET.get(tk)), idxP = pre(logIndexObj(env));
-      if (!(await devP)) return err('auth', 401);
-      const g = await gP;
-      if (!g) return err('not_found', 404);
-      const { gone, ...post } = await g.json();
-      if (!(Date.now() - (gone || 0) < LOG_KEEP)) { await env.BUCKET.delete(tk); return err('not_found', 404); }   // (past its three days: gone)
-      // (a post saved again under the same id since it was deleted is not written over: the trash keeps its copy; the very same
-      // one is what a 되살리기 that broke off left there, and is gone on with)
-      const there = await env.BUCKET.get('log/posts/' + post.id + '.json');
-      if (there && (await there.text()) !== JSON.stringify(post)) return err('exists', 409);
-      const entry = logEntry(post), idx0 = (await idxP) || (await logIndexObj(env));   // (a list that cannot be read stops it here, with nothing changed)
-      if (await env.BUCKET.put('log/posts/' + post.id + '.json', JSON.stringify(post), { httpMetadata: { contentType: 'application/json' }, onlyIf: onlyOver(there && there.etag) }) === null) return err('exists', 409);   // (saved meanwhile)
-      await logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== post.id), entry].sort(logSort), idx0);
-      await env.BUCKET.delete(tk);   // (only once it is back)
-      await logUncache();
-      logLater(ctx, logPurge(env));
-      return json({ ok: true, id: post.id, entry: logPublic(entry) });
-    }
-    if (p.length === 4 && LOG_ID.test(p[3]) && m === 'DELETE') {
-      if (!(await devP)) return err('auth', 401);
-      const tk = 'log/trash/' + p[3] + '.json', key = 'log/posts/' + p[3] + '.json', [g, there] = await Promise.all([env.BUCKET.get(tk), env.BUCKET.get(key)]);
-      if (!g && there) return err('exists', 409);   // (put back meanwhile, on another device)
-      // (the very same post, in no list, is what a 되살리기 that broke off left open to readers: it goes too)
-      const { gone, ...post } = (g && await g.json().catch(() => null)) || {};
-      const half = there && (await there.text()) === JSON.stringify(post) && !(await logIndex(env)).some((x) => x.id === p[3]);
-      await env.BUCKET.delete(half ? [key, tk] : tk);
-      logLater(ctx, logPurge(env));
-      return json({ ok: true });
-    }
-    if (!(await devP)) return err('auth', 401);
-    return err('not_found', 404);
-  }
-  if (p[2] === 'img' && p.length === 3 && m === 'PUT') {
-    if (!(await devP)) return err('auth', 401);
-    const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase(), ext = LOG_TYPES[type];
-    if (!ext) return err('bad_type', 415);
-    const len = Number(req.headers.get('content-length') || 0);
-    if (len > LOG_IMG_MAX) return err('too_large', 413);
-    const bytes = new Uint8Array(await req.arrayBuffer());
-    if (!bytes.length) return err('empty', 400);
-    if (bytes.length > LOG_IMG_MAX) return err('too_large', 413);
-    // (the key is the bytes' own hash: the same picture again is the same object, written again as it was — no look first)
-    const key = (await sha256hex(bytes)).slice(0, 24) + '.' + ext;
-    await env.BUCKET.put('log/img/' + key, bytes, { httpMetadata: { contentType: type } });
-    return json({ key });
-  }
-  if (p[2] === 'img' && p.length === 5 && p[4] === 't' && m === 'PUT') {   // a picture's small one (see LOG_THUMB_MAX)
-    if (!(await devP)) return err('auth', 401);
-    if (!LOG_IMG.test(p[3])) return err('bad_id', 400);
-    const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    if (!LOG_TYPES[type] || type === 'image/gif') return err('bad_type', 415);
-    if (Number(req.headers.get('content-length') || 0) > LOG_THUMB_MAX) return err('too_large', 413);
-    const bytes = new Uint8Array(await req.arrayBuffer());
-    if (!bytes.length) return err('empty', 400);
-    if (bytes.length > LOG_THUMB_MAX) return err('too_large', 413);
-    await env.BUCKET.put('log/thumb/' + p[3], bytes, { httpMetadata: { contentType: type } });
-    return json({ ok: true });
-  }
+  if (p[2] === 'trash') return await logTrashRoute(env, ctx, p, m, devP);
   if (p[2] === 'p' && p.length === 4 && LOG_ID.test(p[3])) {
-    const id = p[3], key = 'log/posts/' + id + '.json';
-    if (m === 'PUT') {
-      // (the post as it was and the index, read beside the session and the body: then the post and the index written at once)
-      const bodyP = readJSON(req, 512 * 1024).then((v) => ({ v }), (e) => ({ e }));
-      const oldP = sure(env.BUCKET.get(key).then(async (o) => (o ? { o, v: await o.json().catch(() => null) } : null))), idxP = pre(logIndexObj(env));
-      if (!(await devP)) return err('auth', 401);
-      const bb = await bodyP; if (bb.e) throw bb.e;
-      const b = bb.v || {};
-      const title = logText(b.title, 200).replace(/\n/g, ' ').trim(), body = logText(b.body, 200001), cat = logText(b.cat, 30).replace(/\n/g, ' ').trim();
-      if (!title) return err('no_title', 400);
-      if (body.length > 200000) return err('too_large', 413);   // (never kept cut short)
-      if (!logDate(b.date)) return err('bad_date', 400);
-      const cover = typeof b.cover === 'string' && LOG_IMG.test(b.cover) ? b.cover : '';
-      const old = await oldP, prev = old && old.v, now = Date.now();
-      // (12.18) the post changed (or went) on another device since this editor opened it (base: the rev it was opened at): not
-      // written over unless the owner says so (force). The write itself is made only over what was read, so two at once cannot
-      // both pass
-      const base = typeof b.base === 'string' ? b.base.slice(0, 80) : '';
-      const guard = base && b.force !== true;
-      if (guard && (!old || old.o.etag !== base)) return err('conflict', 409, { gone: !old });
-      const post = { id, date: b.date, title, cat, body, cover, private: b.private === true, made: (prev && prev.made) || now, edited: now };
-      const entry = logEntry(post), idx0 = (await idxP) || (await logIndexObj(env));
-      const put = await env.BUCKET.put(key, JSON.stringify(post), { httpMetadata: { contentType: 'application/json' }, ...(guard ? { onlyIf: { etagMatches: base } } : {}) });
-      if (put === null) return err('conflict', 409, { gone: false });
-      await logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== id), entry].sort(logSort), idx0);
-      await logUncache();
-      return json({ ok: true, id, post: logPostOut(post, put.etag), entry: logPublic(entry) });   // (what the page shows at once, without asking again)
-    }
-    if (m === 'DELETE') {
-      const oP = sure(env.BUCKET.get(key)), idxP = pre(logIndexObj(env));
-      if (!(await devP)) return err('auth', 401);
-      let o = await oP; const idx0 = (await idxP) || (await logIndexObj(env));
-      // (to the trash first: kept LOG_KEEP; or, when the owner chose so, gone at once: ?purge=1)
-      while (o && new URL(req.url).searchParams.get('purge') !== '1') {
-        const post = await o.json(), gone = Date.now(), { etag } = o;
-        await env.BUCKET.put('log/trash/' + id + '.json', JSON.stringify({ ...post, gone }), { httpMetadata: { contentType: 'application/json' }, customMetadata: logTrashMeta(post, gone) });
-        o = await env.BUCKET.get(key); if (o && o.etag === etag) break;   // (saved on another device meanwhile: those words go to the trash)
-      }
-      await Promise.all([env.BUCKET.delete(key), logIndexChange(env, (idx) => idx.filter((x) => x.id !== id), idx0)]);
-      await logUncache();
-      return json({ ok: true });
-    }
+    if (m === 'PUT') return await logSave(req, env, p[3], devP);
+    if (m === 'DELETE') return await logDelete(req, env, p[3], devP);
+  }
+  if (!(await devP)) return err('auth', 401);
+  if (p[2] === 'img' && m === 'PUT' && p.length === 3) return await logImgPut(req, env);
+  if (p[2] === 'img' && m === 'PUT' && p.length === 5 && p[4] === 't') return await logThumbPut(req, env, p[3]);
+  return err('not_found', 404);
+}
+// reading: anyone (tok: the key the request carries, if any)
+async function logRead(req, env, p, m, tok) {
+  if (p.length === 2) {
+    const anon = !req.headers.get('authorization');
+    if (anon && logMemo && Date.now() - logMemo.t < 30000) return json(logMemo.out);
+    // (the session, the index and — only where it may be the owner — the notes, read at once; a reader is told nothing of the notes)
+    const [dev, idx, nb] = await Promise.all([tok ? logOwner(req, env) : null, logIndex(env), tok ? logNotes(env).catch(() => null) : null]);
+    const owner = !!dev;
+    const now = Date.now();
+    const posts = idx.filter((x) => owner || !logAhead(x, now)).sort(logSort).map((x) => (!owner && x.private ? logLocked(x) : owner && !x.private && logAhead(x, now) ? { ...logPublic(x), ahead: true } : logPublic(x)));
+    const out = { posts, owner, shareCards: true, ...(owner ? { exp: dev.exp, notes: (nb || (await logNotes(env))).notes.filter((x) => !x.read).length } : {}) };
+    if (anon && !dev) logMemo = { t: Date.now(), out };
+    return json(out);
+  }
+  if (p[2] === 'p' && p.length === 4) {
+    if (!LOG_ID.test(p[3])) return err('bad_id', 400);
+    // (the post and, where the request carries a key, the session at once: a private post is never sent without it)
+    const [o, dev] = await Promise.all([env.BUCKET.get('log/posts/' + p[3] + '.json'), tok ? logOwner(req, env) : null]);
+    if (!o) return err('not_found', 404);
+    const post = await o.json();
+    if (logAhead(post) && !dev) return err('not_found', 404);
+    if (post.private && !dev) return json({ error: 'locked', post: logLocked(post) }, 403);
+    return json({ post: logPostOut(post, o.etag) });
+  }
+  if (p[2] === 'search' && p.length === 3) return json({ hits: await logSearch(env, new URL(req.url).searchParams.get('q') || '', !!(tok && await logOwner(req, env))) });
+  if (p[2] === 'share' && p.length === 4) return await logShare(env, p[3]);
+  if (p[2] === 'img' && (p.length === 4 || (p.length === 5 && p[4] === 't'))) {
+    if (!LOG_IMG.test(p[3])) return err('bad_id', 400);
+    // a picture's key is the first 24 hex of the SHA-256 of its bytes: one key, one picture, never changed (kept a year as it is)
+    let o = null, small = p.length === 5, whole = !small;
+    if (small) { o = await env.BUCKET.get('log/thumb/' + p[3]); if (!o) whole = true; }
+    if (!o) o = await env.BUCKET.get('log/img/' + p[3]);
+    if (!o) return err('not_found', 404);
+    const h = new Headers({ 'cache-control': small && whole ? 'public, max-age=3600' : 'public, max-age=31536000, immutable', 'x-content-type-options': 'nosniff' });
+    o.writeHttpMetadata(h);
+    return new Response(m === 'HEAD' ? null : o.body, { headers: h });
+  }
+  return err('not_found', 404);
+}
+// 휴지통 (12.11, the owner): a post deleted is kept LOG_KEEP, then cleared away; until then it can be brought back
+async function logTrashRoute(env, ctx, p, m, devP) {
+  if (p.length === 3 && m === 'GET') {
+    const listP = pre(logTrashList(env));
+    if (!(await devP)) return err('auth', 401);
+    const items = (await listP) || (await logTrashList(env)), now = Date.now();
+    await logPurge(env, now, items);   // (those past their three days, cleared away now)
+    const out = items.filter((x) => !logTrashOld(x, now)).map((x) => ({ id: x.id, title: x.title, date: x.date, cat: x.cat, private: !!x.private, gone: x.gone, until: x.gone + LOG_KEEP }));
+    return json({ posts: out.sort((a, b) => b.gone - a.gone) });
+  }
+  if (p.length === 5 && LOG_ID.test(p[3]) && p[4] === 'restore' && m === 'POST') {
+    const tk = 'log/trash/' + p[3] + '.json', gP = sure(env.BUCKET.get(tk)), idxP = pre(logIndexObj(env));
+    if (!(await devP)) return err('auth', 401);
+    const g = await gP;
+    if (!g) return err('not_found', 404);
+    const { gone, ...post } = await g.json();
+    if (!(Date.now() - (gone || 0) < LOG_KEEP)) { await env.BUCKET.delete(tk); return err('not_found', 404); }   // (past its three days: gone)
+    // (a post saved again under the same id since it was deleted is not written over: the trash keeps its copy; the very same
+    // one is what a 되살리기 that broke off left there, and is gone on with)
+    const there = await env.BUCKET.get('log/posts/' + post.id + '.json');
+    if (there && (await there.text()) !== JSON.stringify(post)) return err('exists', 409);
+    const entry = logEntry(post), idx0 = (await idxP) || (await logIndexObj(env));   // (a list that cannot be read stops it here, with nothing changed)
+    if (await putJ(env, 'log/posts/' + post.id + '.json', post, { onlyIf: onlyOver(there && there.etag) }) === null) return err('exists', 409);   // (saved meanwhile)
+    await logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== post.id), entry].sort(logSort), idx0);
+    await env.BUCKET.delete(tk);   // (only once it is back)
+    await logUncache();
+    await behind(ctx, logPurge(env));
+    return json({ ok: true, id: post.id, entry: logPublic(entry) });
+  }
+  if (p.length === 4 && LOG_ID.test(p[3]) && m === 'DELETE') {
+    if (!(await devP)) return err('auth', 401);
+    const tk = 'log/trash/' + p[3] + '.json', key = 'log/posts/' + p[3] + '.json', [g, there] = await Promise.all([env.BUCKET.get(tk), env.BUCKET.get(key)]);
+    if (!g && there) return err('exists', 409);   // (put back meanwhile, on another device)
+    // (the very same post, in no list, is what a 되살리기 that broke off left open to readers: it goes too)
+    const { gone, ...post } = (g && await g.json().catch(() => null)) || {};
+    const half = there && (await there.text()) === JSON.stringify(post) && !(await logIndex(env)).some((x) => x.id === p[3]);
+    await env.BUCKET.delete(half ? [key, tk] : tk);
+    await behind(ctx, logPurge(env));
+    return json({ ok: true });
   }
   if (!(await devP)) return err('auth', 401);
   return err('not_found', 404);
+}
+// a picture put up, its bytes checked: over max is refused before it is read whole
+async function logPicture(req, max, types) {
+  const type = (req.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (!types.includes(type)) throw fault('bad_type', 415);
+  if (Number(req.headers.get('content-length') || 0) > max) throw fault('too_large', 413);
+  const bytes = new Uint8Array(await req.arrayBuffer());
+  if (!bytes.length) throw fault('empty', 400);
+  if (bytes.length > max) throw fault('too_large', 413);
+  return { type, bytes };
+}
+async function logImgPut(req, env) {
+  const { type, bytes } = await logPicture(req, LOG_IMG_MAX, Object.keys(LOG_TYPES));
+  // (the key is the bytes' own hash: the same picture again is the same object, written again as it was — no look first)
+  const key = (await sha256hex(bytes)).slice(0, 24) + '.' + LOG_TYPES[type];
+  await env.BUCKET.put('log/img/' + key, bytes, { httpMetadata: { contentType: type } });
+  return json({ key });
+}
+async function logThumbPut(req, env, key) {   // a picture's small one (see LOG_THUMB_MAX)
+  if (!LOG_IMG.test(key)) return err('bad_id', 400);
+  const { type, bytes } = await logPicture(req, LOG_THUMB_MAX, Object.keys(LOG_TYPES).filter((t) => t !== 'image/gif'));
+  await env.BUCKET.put('log/thumb/' + key, bytes, { httpMetadata: { contentType: type } });
+  return json({ ok: true });
+}
+async function logSave(req, env, id, devP) {
+  const key = 'log/posts/' + id + '.json';
+  // (the post as it was and the index, read beside the session and the body: then the post and the index written at once)
+  const bodyP = readJSON(req, 512 * 1024).then((v) => ({ v }), (e) => ({ e }));
+  const oldP = sure(env.BUCKET.get(key).then(async (o) => (o ? { o, v: await o.json().catch(() => null) } : null))), idxP = pre(logIndexObj(env));
+  if (!(await devP)) return err('auth', 401);
+  const bb = await bodyP; if (bb.e) throw bb.e;
+  const b = bb.v || {};
+  const title = logText(b.title, 200).replace(/\n/g, ' ').trim(), body = logText(b.body, 200001), cat = logText(b.cat, 30).replace(/\n/g, ' ').trim();
+  if (!title) return err('no_title', 400);
+  if (body.length > 200000) return err('too_large', 413);   // (never kept cut short)
+  if (!logDate(b.date)) return err('bad_date', 400);
+  const cover = typeof b.cover === 'string' && LOG_IMG.test(b.cover) ? b.cover : '';
+  const old = await oldP, prev = old && old.v, now = Date.now();
+  // (12.18) the post changed (or went) on another device since this editor opened it (base: the rev it was opened at): not
+  // written over unless the owner says so (force). The write itself is made only over what was read, so two at once cannot
+  // both pass
+  const base = typeof b.base === 'string' ? b.base.slice(0, 80) : '';
+  const guard = base && b.force !== true;
+  if (guard && (!old || old.o.etag !== base)) return err('conflict', 409, { gone: !old });
+  const post = { id, date: b.date, title, cat, body, cover, private: b.private === true, made: (prev && prev.made) || now, edited: now };
+  const entry = logEntry(post), idx0 = (await idxP) || (await logIndexObj(env));
+  const put = await putJ(env, key, post, guard ? { onlyIf: onlyOver(base) } : {});
+  if (put === null) return err('conflict', 409, { gone: false });
+  await logIndexChange(env, (idx) => [...idx.filter((x) => x.id !== id), entry].sort(logSort), idx0);
+  await logUncache();
+  return json({ ok: true, id, post: logPostOut(post, put.etag), entry: logPublic(entry) });   // (what the page shows at once, without asking again)
+}
+async function logDelete(req, env, id, devP) {
+  const key = 'log/posts/' + id + '.json';
+  const oP = sure(env.BUCKET.get(key)), idxP = pre(logIndexObj(env));
+  if (!(await devP)) return err('auth', 401);
+  let o = await oP; const idx0 = (await idxP) || (await logIndexObj(env));
+  // (to the trash first: kept LOG_KEEP; or, when the owner chose so, gone at once: ?purge=1)
+  while (o && new URL(req.url).searchParams.get('purge') !== '1') {
+    const post = await o.json(), gone = Date.now(), { etag } = o;
+    await putJ(env, 'log/trash/' + id + '.json', { ...post, gone }, { customMetadata: logTrashMeta(post, gone) });
+    o = await env.BUCKET.get(key); if (o && o.etag === etag) break;   // (saved on another device meanwhile: those words go to the trash)
+  }
+  await Promise.all([env.BUCKET.delete(key), logIndexChange(env, (idx) => idx.filter((x) => x.id !== id), idx0)]);
+  await logUncache();
+  return json({ ok: true });
 }
 
 /* ===== LABNEXT-BEGIN — routes prepared for the release after N1. Both need a signed-in device (they sit in the same switch

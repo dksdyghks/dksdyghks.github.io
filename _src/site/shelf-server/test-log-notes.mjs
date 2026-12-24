@@ -14,7 +14,7 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 function fresh() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'log-notes-'));
   const bucket = new MockR2(dir);
-  const env = { BUCKET: bucket, ALLOWED_ORIGINS: ORIGIN + ',https://www.0128.kr', PEPPER: 'test-pepper', PIN_HASH: sha('test-pepper:123456'), LOG_SALT: SALT, LOG_PASS_HASH: sha(SALT + ':log:' + PASS), LOG_NOTE_PER_HOUR: '3' };
+  const env = { BUCKET: bucket, ALLOWED_ORIGINS: ORIGIN + ',https://www.0128.kr', PEPPER: 'test-pepper', PIN_HASH: sha('test-pepper:123456'), LOG_SALT: SALT, LOG_PASS_HASH: sha(SALT + ':log:' + PASS) };
   const call = async (p, opt = {}) => {
     const pending = [];
     const r = await worker.fetch(new Request('https://api.test/api' + p, { ...opt, headers: { origin: ORIGIN, ...(opt.headers || {}) } }), env, { waitUntil: (w) => pending.push(w) });

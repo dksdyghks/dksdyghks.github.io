@@ -1,5 +1,5 @@
-// The owner's access notice stands under the sign-in and the lock, word for word; robots.txt refuses the
-// collectors that gather for AI training and leaves every search engine and a person's own request alone.
+// The owner's access notice stands under the sign-in and the lock, word for word; robots.txt lets the
+// collectors that gather for AI training read the homepage alone, and leaves search engines and a person's own request be.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -12,11 +12,15 @@ test('the notice, as the owner wrote it, in the sign-in and in the lock', () => 
   assert.equal(app.split('${GATE_LAW}').length - 1, 2);
 });
 
-test('robots.txt: training refused, search and the site map kept', () => {
+test('robots.txt: training may read the homepage and nothing else, search and the site map kept', () => {
   const groups = read('../robots.txt').replace(/^#.*\n/gm, '').trim().split(/\n\s*\n/);
   const agents = [...groups[0].matchAll(/^User-agent: (.+)$/gm)].map((m) => m[1]);
   assert.deepEqual(agents, ['GPTBot', 'ClaudeBot', 'Google-Extended', 'Applebot-Extended', 'meta-externalagent', 'Amazonbot', 'CCBot']);
-  assert.match(groups[0], /^Disallow: \/$/m);
+  const rules = [...groups[0].matchAll(/^(Allow|Disallow): (.+)$/gm)].map((m) => [m[1] === 'Allow', m[2]]);
+  // (RFC 9309: the longest rule that fits holds)
+  const may = (path) => rules.filter(([, r]) => (r.endsWith('$') ? path === r.slice(0, -1) : path.startsWith(r))).sort((a, b) => b[1].length - a[1].length)[0][0];
+  for (const p of ['/', '/index.html', '/ko/', '/img/a.webp', '/logos/uq.svg']) assert.ok(may(p), p);
+  for (const p of ['/log/', '/log/posts/a.html', '/1502/', '/0608/app.js', '/0224/', '/ai/', '/psat/', '/_src/x', '/cv-ko.pdf']) assert.ok(!may(p), p);
   assert.equal(groups[1], 'User-agent: *\nDisallow:');
   assert.equal(groups[2], 'Sitemap: https://0128.kr/sitemap.xml');
 });

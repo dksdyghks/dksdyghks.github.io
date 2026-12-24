@@ -1370,6 +1370,52 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   ok(f0(y).nameLock === true, 're-added under the very name locked: the lock stays');
 }
 
+// another device writes at the same moment: the change is made again on what it wrote, so both are kept; and when that goes on,
+// 409 busy, with nothing of the other's written over
+{
+  const id = hex('two devices'), mark = (n) => ({ id: 'both' + n, p: n, kind: 'hl', color: '#FFEE00', rects: [[0.1, 0.1, 0.2, 0.02]], text: '글', t: 1000 + n });
+  const doc = async (key) => { const o = await bucket.get(key); return o && o.json(); };
+  const cases = [
+    ['library', 'lib/index.json', '/lib/ops', 'POST', { ops: [{ op: 'addFolder', folder: { id: 'f_bothmine01', name: '이쪽' } }] }, (d) => { d.folders.push({ id: 'f_bothother1', name: '저쪽', parent: null, created: 1, trashed: null }); }, (d) => ['f_bothmine01', 'f_bothother1'].every((k) => d.folders.some((f) => f.id === k))],
+    ['marks', `marks/${id}.json`, `/marks/${id}`, 'PUT', { marks: [mark(1)] }, (d) => { d.marks.push(mark(2)); }, (d) => d.marks.map((x) => x.id).join() === 'both1,both2'],
+    ['prefs', 'prefs.json', '/prefs', 'PUT', { ui: { mine: { at: 1, v: 1 } } }, (d) => { d.ui = { ...d.ui, other: { at: 1, v: 2 } }; }, (d) => d.ui.mine && d.ui.other],
+    ['reading places', 'state.json', '/state', 'PUT', { files: { [id]: { page: 3, at: 5 } } }, (d) => { d.files[hex('other')] = { page: 1, at: 5 }; }, (d) => d.files[id] && d.files[hex('other')]],
+  ];
+  await call(`/marks/${id}`, { method: 'PUT', body: '{"marks":[]}' }, T);
+  const put = bucket.put.bind(bucket); let met = 0;
+  for (const [name, key, path, method, body, theirs, both] of cases) {
+    let n = 0, most = 1;
+    bucket.put = async (k, v, o) => {
+      if (k === key && o && o.onlyIf && n < most) { n++; const d = (await doc(key)) || {}; theirs(d); d.met = ++met; await put(key, JSON.stringify(d)); }
+      return put(k, v, o);
+    };
+    const send = async () => j(await call(path, { method, body: JSON.stringify(body) }, T));
+    const once = await send(), kept = await doc(key);
+    n = 0; most = Infinity;
+    const always = await send(), left = await doc(key), tries = n;
+    bucket.put = put;
+    ok(once.status === 200 && both(kept), `${name}: written by another device at the same moment, both changes are kept`);
+    ok(always.status === 409 && always.body.error === 'busy' && left.met === met && tries === 8, `${name}: written over each time, 409 busy after 8 tries and the other's kept as it is`);
+  }
+}
+
+// the day's first change of a paper's marks, with midnight (KST) falling while its safety copy is put: the new day still gets its own
+{
+  const id = hex('over midnight'), mark = (n) => ({ id: 'night' + n, p: n, kind: 'hl', color: '#FFEE00', rects: [[0.1, 0.1, 0.2, 0.02]], text: '글', t: 1000 + n });
+  const send = (marks) => call(`/marks/${id}`, { method: 'PUT', body: JSON.stringify({ marks }) }, T);
+  const realNow = Date.now, put = bucket.put.bind(bucket), midnight = Math.ceil((realNow() + 9 * 3600e3) / 86400e3) * 86400e3 - 9 * 3600e3; let at = midnight - 86400e3 - 1000;
+  Date.now = () => at;
+  await send([mark(1)]);
+  at = midnight - 5;
+  bucket.put = async (k, ...a) => { const o = await put(k, ...a); if (k.startsWith('backup/marks/' + id)) at = midnight + 5; return o; };
+  await send([mark(2)]);
+  bucket.put = put; at = midnight + 3600e3;
+  await send([1, 2].map((n) => ({ id: 'night' + n, del: true, t: at })));
+  const list = (await j(await call(`/marks/${id}/history`, {}, T))).body.list;
+  Date.now = realNow;
+  ok(list.map((v) => v.n).join() === '2,1', 'marks changed across midnight: the next day keeps its own copy, so both marks can be brought back');
+}
+
 // devices: sign another device out, then sign out
 const devs = (await j(await call('/devices', {}, T))).body.devices;
 const other = devs.find((d) => !d.current);
