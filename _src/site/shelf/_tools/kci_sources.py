@@ -762,21 +762,29 @@ def refresh_kci(src,docs,data,day,get,start):
 
 
 def doubts(docs):
-    """The papers KCI's list says are not open (orte-open-yn N) in the midst of issues that are: nine in ten of the papers of
-    the three issues before and after. 사법 제55호 was one: its papers open on KCI's own page all the same (the owner, 2026-12-24).
-    KCI's pages are not read by machine, so the app offers the page instead of saying there is none. → [the number of each ART id]"""
+    """The papers KCI's list says are not open (orte-open-yn N) in a journal that is: at least six in ten of the papers of the
+    three issues before are open, and of the three after (when there are any), and no more than four issues running are mostly
+    shut. 사법 제55호 and the whole of 행정판례연구 제25권 제1호 were such: their papers open on KCI's own page all the same (the
+    owner, 2026-12-24), as did all 334 of the newest issues whose pages were looked at (2026-12-14). KCI's pages are not read
+    by machine, so the app offers the page instead of saying there is none. → [the number of each ART id]"""
     issues=collections.defaultdict(lambda: collections.defaultdict(list))
     for d in docs:
         if d.get('o') and d.get('open') in (True,False) and re.fullmatch(r'ART\d{9}',d.get('id','')):
             key=(str(d.get('y','')),str(d.get('m','')).zfill(2),str(d.get('v','')),str(d.get('i','')))
             issues[(d.get('j'),d.get('p'))][key].append(d)
+    share=lambda of: sum(d['open'] for d in of)/len(of)
+    gives=lambda of: len(of)>=5 and share(of)>=.6
     out=[]
     for of in issues.values():
-        keys=sorted(of)
-        for k,key in enumerate(keys):
-            near=[d['open'] for n in keys[max(0,k-3):k]+keys[k+1:k+4] for d in of[n]]
-            if len(near)>=8 and sum(near)>=.9*len(near):
-                out+=[int(d['id'][3:]) for d in of[key] if not d['open']]
+        rows=[of[key] for key in sorted(of)]
+        shut=[share(row)<.5 for row in rows]
+        for k,row in enumerate(rows):
+            first=last=k
+            while shut[k] and first and shut[first-1]: first-=1
+            while shut[k] and last+1<len(rows) and shut[last+1]: last+=1
+            before,after=sum(rows[max(0,first-3):first],[]),sum(rows[last+1:last+4],[])
+            if last-first<4 and gives(before) and (not after or gives(after)):
+                out+=[int(d['id'][3:]) for d in row if not d['open']]
     return sorted(out)
 
 

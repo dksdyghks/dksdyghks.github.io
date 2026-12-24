@@ -19,8 +19,13 @@ class SourceTests(unittest.TestCase):
         docs=[d for n in range(1,8) for d in issue(n,[False,True,False] if n==4 else open_)]
         self.assertEqual(doubts(docs),[4004000,4004002])
         docs+=[d for n in range(1,8) for d in issue(n,[False,True],'닫힌 법학지')]     # a journal that gives some only
+        for n in (3,4,5): docs+=[d for m in range(1,9) for d in issue(m,[False]*4 if m==n else open_,'한 호가 닫힌'+'지'*n)]   # a whole issue
+        docs+=[d for m in range(1,9) for d in issue(m,open_ if m<8 else [False]*4,'새 호가 닫힌 학술지')]                      # the newest
+        docs+=[d for m in range(1,12) for d in issue(m,open_ if m<7 else [False]*4,'다섯 호째 닫힌 학술지의 이름')]          # no longer gives
+        docs+=[d for m in range(1,12) for d in issue(m,open_ if m>4 else [False]*4,'예전 것은 닫힌 학술지의 긴 이름')]       # did not yet give
         docs+=issue(1,[False],'하나뿐인 학술지')+[dict(id='ART999999999',j='가상법학',p='학회',y='2020',m='04',v='1',i='4',open=False)]
-        self.assertEqual(doubts(docs),[4004000,4004002])                               # (no record number: KCI has not said)
+        whole=[no*1000000+len('한 호가 닫힌'+'지'*no)*1000+k for no in (3,4,5) for k in range(4)]+[8000000+len('새 호가 닫힌 학술지')*1000+k for k in range(4)]
+        self.assertEqual(doubts(docs),sorted([4004000,4004002]+whole))                 # (no record number: KCI has not said)
 
     def test_jams_incomplete_metadata_does_not_stop_following_papers(self):
         import runpy
