@@ -9,21 +9,21 @@ const marks = (...has) => { const s = new Set(has); return { add: (...c) => c.fo
 // folders a, b, c… in the cells of `at` ('.' = an empty one) on a grid of C columns, 156 px each and 200 px a row; the finger or the
 // mouse on them, the frames and the sizes are played, all that is kept is noted
 async function hand(room, at = 'ab/c.d', C = 6) {
-  const ears = [], kept = [], menus = [], asked = [], lock = live(false), S = { view: { kind: 'home', folder: null }, q: '', select: null, readerId: null }; let frame = null, resized = null, drawn = 0, wide = C;
+  const ears = [], kept = [], menus = [], asked = [], lock = live(false), S = { view: { kind: 'home', folder: null }, q: '', select: null, readerId: null }; let frame = null, resized = null, drawn = 0, wide = C, under = null;
   const ear = (f) => (type, fn) => ears.push({ f, type, fn }), cells = {}, box = (l, t, w, h) => ({ left: l, top: t, right: l + w, bottom: t + h, width: w, height: h });
   const el = (tag, cls = '') => ({ tag, className: cls, classList: marks(cls), style: {}, hidden: false, append() {}, remove() { const k = grid.around.indexOf(this); if (k >= 0) grid.around.splice(k, 1); } });
   const grid = { classList: marks('fgrid'), style: {}, hidden: false, children: [], around: [], append() {}, before(n) { this.around.push(n); }, nextElementSibling: { getAnimations: () => [], animate() {}, getBoundingClientRect: () => box(0, 700, 900, 80) }, getBoundingClientRect: () => box(0, 100 - c.scrollTop, 936, 600) };
   const tile = (id) => { const n = { dataset: { fid: id }, style: {}, classList: marks('row', 'folder'), isConnected: true, parentElement: grid, offsetWidth: 148, offsetHeight: 170, getAnimations: () => [], animate() {}, firstElementChild: { offsetLeft: 20, offsetTop: 2, offsetWidth: 108, offsetHeight: 93 },
     cell: () => (n.style.gridArea || '1 / 1').split(' / ').map((x) => x - 1), get offsetLeft() { return n.cell()[1] * 156; }, get offsetTop() { return 18 + n.cell()[0] * 200; }, getBoundingClientRect: () => box(n.offsetLeft, 100 + n.offsetTop - c.scrollTop, 148, 170), closest: (s) => (s === '.row[data-fid]' ? n : null) }; return n; };
   at.split('/').forEach((l, r) => [...l].forEach((x, k) => { if (x !== '.') { grid.children.push(tile(x)); cells[x] = [r, k]; } }));
-  const c = { scrollTop: 0, _lib: { grid }, addEventListener: ear('content'), getBoundingClientRect: () => box(0, 48, 940, 652) };   // (seen from 100 on: the tools lie over its head)
-  const m = await loadShelf(new URL(room, import.meta.url), ['app-folders.js', 'arrange.js'], { S, lockShown: lock, el, folderCells: () => cells, addEventListener: ear('window'), removeEventListener() {}, navigator: {}, innerHeight: 800,
+  const c = { scrollTop: 0, _lib: { grid }, addEventListener: ear('content'), getBoundingClientRect: () => box(0, 48, 940, 652), querySelector: () => ({ getBoundingClientRect: () => box(0, 56, 940, 44) }) };   // (seen from 100 on: under the list's first line)
+  const m = await loadShelf(new URL(room, import.meta.url), ['app-folders.js', 'arrange.js'], { S, lockShown: lock, el, $: () => ({ classList: marks() }), document: { elementFromPoint: () => under }, moveTo: (files, folders, to) => kept.push(`${folders} to ${to}`), folderCells: () => cells, addEventListener: ear('window'), removeEventListener() {}, navigator: {}, innerHeight: 800,
     matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame: (f) => { frame = f; }, ResizeObserver: class { constructor(f) { resized = f; } observe() {} },
-    getComputedStyle: (n) => { if (n === c) return { paddingTop: '52px' }; asked.push([n === grid ? 'grid' : 'beside', grid.children.map((x) => x.style.gridArea || '-').join(' ')]); return { gridTemplateColumns: Array(wide).fill('148px').join(' '), gridTemplateRows: '170px', columnGap: '8px', rowGap: '30px' }; },
+    getComputedStyle: (n) => { asked.push([n === grid ? 'grid' : 'beside', grid.children.map((x) => x.style.gridArea || '-').join(' ')]); return { gridTemplateColumns: Array(wide).fill('148px').join(' '), gridTemplateRows: '170px', columnGap: '8px', rowGap: '30px' }; },
     slide: (draw) => draw(), render: () => { drawn++; }, orderFolders: (p, ids, cells2, draw) => { kept.push(ids.join('')); draw(); }, reorder: () => kept.push('rows'), folderMenu: (id) => menus.push(id) });
   m.folderDrag(c);
   const fire = (f, type, o = {}) => { for (const x of ears.filter((x) => x.f === f && x.type === type)) x.fn({ type, pointerId: 1, isPrimary: true, button: 0, pointerType: 'mouse', preventDefault() {}, stopPropagation() {}, ...o }); };
-  const t = { ...m, S, lock, kept, menus, grid, asked, c, el: (id) => grid.children.find((x) => x.dataset.fid === id), cells: () => grid.children.map((x) => x.style.gridArea).join(' '), set wide(x) { wide = x; }, get drawn() { return drawn; }, resize: () => resized(), tick: () => { const f = frame; frame = null; f?.(); },
+  const t = { ...m, S, lock, kept, menus, grid, asked, c, el: (id) => grid.children.find((x) => x.dataset.fid === id), cells: () => grid.children.map((x) => x.style.gridArea).join(' '), set wide(x) { wide = x; }, set under(x) { under = x; }, get drawn() { return drawn; }, resize: () => resized(), tick: () => { const f = frame; frame = null; f?.(); },
     down: (id, o = {}) => { const n = t.el(id), b = n.getBoundingClientRect(), e = { clientX: b.left + 74, clientY: b.top + 50, target: n, ...o }; t.at = e; fire('window', 'pointerdown', e); fire('content', 'pointerdown', e); },
     move: (dx, dy, o = {}) => { t.at = { ...t.at, clientX: t.at.clientX + dx, clientY: t.at.clientY + dy }; fire('window', 'pointermove', { ...t.at, ...o }); }, up: (o = {}) => fire('window', 'pointerup', { ...t.at, ...o }),
     anew: (id) => { const k = grid.children.findIndex((x) => x.dataset.fid === id), n = tile(id); grid.children[k].isConnected = false; n.style.gridArea = grid.children[k].style.gridArea; grid.children[k] = n; } };
@@ -36,7 +36,7 @@ async function rows(room) {
   const ears = [], did = [], ear = (f) => (type, fn, o) => ears.push({ f, type, fn, once: !!o?.once }), quiet = () => {}, nodes = {}, S = { view: { kind: 'home', folder: null }, q: '', select: null, prefs: {}, index: { files: [], folders: [] } };
   const node = () => ({ dataset: {}, style: {}, classList: marks(), addEventListener() {}, setAttribute() {}, closest: () => null }), row = (id) => { const n = { dataset: { file: id }, closest: (q) => (/^\.row(,|$|\[data-file\])/.test(q) ? n : null) }; return n; }, on = { p: row('p'), q: row('q'), r: row('r') };
   const m = await loadShelf(new URL(room, import.meta.url), ['app-shell.js', 'app-list.js', 'app-folders.js'], { S, $: (q) => (nodes[q] ||= { ...node(), addEventListener: q === '.content' ? ear('content') : quiet }), addEventListener: ear('window'), removeEventListener: (type, fn) => { const k = ears.findIndex((x) => x.type === type && x.fn === fn); if (k >= 0) ears.splice(k, 1); },
-    navigator: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} }, setAttr() {}, takeDrops() {}, fileKinds: () => '', paperDrag() {}, bulk: { init() {} }, menuAt: () => null, pickClick: () => false, render() {}, openFile: (id) => did.push('open ' + id) }, { replace: { fileMenu: () => did.push('menu') } });
+    navigator: {}, MutationObserver: class { observe() {} }, ResizeObserver: class { observe() {} }, setAttr() {}, takeDrops() {}, fileKinds: () => '', paperDrag() {}, bulk: { init() {} }, menuAt: () => null, headOn() {}, namesOn() {}, onRecent: () => false, finePointer: () => false, pickClick: () => false, render() {}, openFile: (id) => did.push('open ' + id) }, { replace: { fileMenu: () => did.push('menu') } });
   m.renderShell();
   const fire = (type, id, o = {}) => { let stopped = false; const e = { type, target: on[id], pointerId: 1, isPrimary: true, button: 0, pointerType: 'touch', detail: 1, movementY: 0, clientX: 9, clientY: 9, preventDefault() {}, stopPropagation() { stopped = true; }, ...o }; for (const f of ['window', 'content']) for (const x of ears.filter((x) => x.f === f && x.type === type)) { if (stopped) return; if (x.once) ears.splice(ears.indexOf(x), 1); x.fn(e); } };
   return { did, fire, wait: (ms) => new Promise((r) => setTimeout(r, ms)), sel: () => [...(S.select?.files || [])].sort().join(''), tap: (id) => { fire('pointerdown', id); fire('pointerup', id); fire('click', id); } };
@@ -55,6 +55,14 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
       if (then !== 'up') assert.equal(s.held(), false, `${why} ${then}`);
       s.up(o); assert.deepEqual([s.kept, s.menus, s.held()], [[], [], false], `${why} ${then} ${pointerType}`);
     }
+  });
+  test(room + ' let go over the path, or over 책장 in the head, a folder goes there; over the folder it is in already, and given up, it stays', async () => {
+    const part = (folder) => { const n = { dataset: { folder }, classList: marks(), closest: () => n }; return n; }, s = await hand(room); s.S.view.folder = 'x'; s.spread(s.grid, 'x');
+    const carry = (to) => { s.down('a'); s.move(300, 0); s.under = to; s.move(0, -100); }, over = part('law'), top = part(''), own = part('x');
+    carry(over); assert.equal(over.classList.contains('into'), true); s.tick(); assert.equal(s.c.scrollTop, 0, 'the shelf stands while one is aimed at'); s.up(); assert.deepEqual(s.kept, ['a to law']); assert.equal(over.classList.contains('into'), false);
+    carry(top); s.up(); assert.equal(s.kept[1], 'a to null');
+    carry(own); assert.equal(own.classList.contains('into'), false); s.under = null; s.up(); assert.doesNotMatch(s.kept.slice(2).join(), / to /);
+    const n = s.kept.length; carry(over); s.S.view.kind = 'memos'; s.up(); assert.equal(s.kept.length, n);
   });
   test(room + ' a finger resting on a paper picks it, however long it stays, and opens no menu over it; the next tap counts at once', async () => {
     const s = await rows(room), now = () => [s.sel(), s.did.join()];

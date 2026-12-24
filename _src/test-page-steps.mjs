@@ -2,29 +2,28 @@
 // (nothing kept is shown as the new answer), with the answer on screen left in its place until the new one has come.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { loadPart } from './lib-module-harness.mjs';
 
 const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   const here = new URL(dir, import.meta.url), SRC = ['all', 'papers', 'cases', 'law'];
   async function room(more = {}) {
-    const did = [], buttons = Object.fromEntries(['back', 'next', 'anew'].map((k) => [k, { dataset: { step: k }, disabled: false, set: new Set(), classList: { contains: (c) => buttons[k].set.has(c), add: (c) => buttons[k].set.add(c), remove: (c) => buttons[k].set.delete(c) } }]));
+    const did = [], head = {}, buttons = Object.fromEntries(['back', 'next', 'anew'].map((k) => [k, { dataset: { step: k }, disabled: false, set: new Set(), classList: { contains: (c) => buttons[k].set.has(c), add: (c) => buttons[k].set.add(c), remove: (c) => buttons[k].set.delete(c) } }]));
     const content = { _staged: false, querySelector: () => null, getAttribute: () => null }, source = (name) => ({ anew: () => { did.push(name); } });
-    const env = { S: { view: { kind: 'papers' } }, I: { back: '<svg></svg>' }, $: () => content, isSrc: (k) => SRC.includes(k), noNet: () => false, unreached: (can) => '인터넷에 연결되면 ' + can,
+    const env = { S: { view: { kind: 'papers' } }, SRC: [], names: {}, narrow: () => false, setAttr() {}, lawQ: () => '', boxFor() {}, headFor: (h) => Object.assign(head, h), I: { back: '<svg></svg>' }, $: () => content, isSrc: (k) => SRC.includes(k), noNet: () => false, unreached: (can) => '인터넷에 연결되면 ' + can,
       cases: source('cases'), laws: source('laws'), ccnews: source('ccnews'), precq: source('precq'), hjq: source('hjq'), fresh: source('fresh'), pfind: source('pfind'), kciq: { anew: async () => { did.push('kciq'); } }, kciAnew: () => did.push('kci'), linksAnew: () => did.push('links'),
       renderLaw: (c, again) => { assert.equal(c, content); assert.equal(again, true); did.push('law'); }, renderPapers: (c) => { assert.equal(c, content); did.push('papers'); }, toast: (t) => did.push(t),
       history: { state: null, back: () => did.push('‹'), forward: () => did.push('›') }, addEventListener: () => {}, setTimeout, Date,
-      document: { querySelectorAll: (q) => [buttons[/data-step="(\w+)"/.exec(q)[1]]] }, ...more };
-    const part = await loadPart(here, 'app-steps.js', env);
+      document: { querySelectorAll: (q) => (/data-src/.test(q) ? [] : [buttons[/data-step="(\w+)"/.exec(q)[1]]]) }, ...more };
+    const part = await loadPart(here, 'app-steps.js', env); part.srcHead();
     const go = (depth, kind, st = {}) => { env.history.state = { nav: { kind }, depth, key: st.key || depth + kind, ...st }; part.paintSteps(); return [!buttons.back.disabled, !buttons.next.disabled]; };
-    return { ...part, env, did, buttons, content, go, press: (k) => part.onStep({ target: { closest: () => buttons[k] } }) };
+    return { ...part, env, did, head, buttons, content, go, press: (k) => head.press({ target: { closest: (q) => (q === '[data-src]' ? null : buttons[k]) } }) };
   }
 
   test(dir + ' each of the three has a name, and a press beside them does nothing', async () => {
-    const r = await room(), html = r.stepsHtml();
+    const r = await room(), html = r.head.acts;
     assert.deepEqual([...html.matchAll(/data-step="(\w+)" aria-label="([^"]+)"/g)].map((m) => m.slice(1, 3)), [['back', '이전 페이지'], ['next', '다음 페이지'], ['anew', '새로고침']]);
-    r.onStep({ target: { closest: () => null } }); assert.deepEqual(r.did, []);
+    r.head.press({ target: { closest: () => null } }); assert.deepEqual(r.did, []);
     r.press('back'); r.press('next'); assert.deepEqual(r.did, ['‹', '›']);
   });
   test(dir + ' 이전 is on within 검색 only; 다음 once one has gone back, and no longer after another question', async () => {
@@ -55,9 +54,5 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   test(dir + ' without a network it says so and keeps the answer', async () => {
     const r = await room({ noNet: () => true }); r.press('anew'); await tick(5);
     assert.deepEqual(r.did, ['인터넷에 연결되면 새로 검색할 수 있습니다']); assert.equal(r.buttons.anew.set.size, 0);
-  });
-  test(dir + ' the class of the row is its own (an ordered list of 설치 안내 is called steps)', async () => {
-    const css = readFileSync(new URL('app.css', here), 'utf8'), name = /class="([^"]+)"/.exec((await room()).stepsHtml())[1];
-    assert.match(css, new RegExp(`\\.${name} \\{ display: none; \\}`)); assert.doesNotMatch(css, /^\s*\.steps \{ display: none/m);
   });
 }

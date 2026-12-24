@@ -6,6 +6,7 @@ import * as store from './store.js';
 import { cases, laws, papers, naming, kci, pfind, $, unbidi, esc, safeHref, el, S, I, lockShown, liveFiles } from './app.js';
 import { closeRail } from './app-shell.js';
 import { setText, patchList, render } from './app-draw.js';
+import { stopAsking } from './app-head.js';
 import { showEvidence } from './app-memos.js';
 import { ppRows, openPaper, openJournal } from './app-papers-find.js';
 import { kciIssue, kciWhen, kciJn, kciPub, kciHouse, titleHtml } from './app-kci.js';
@@ -1459,8 +1460,7 @@ function paperGo(q, near) {   // to 논문 찾기, asking q (near: a name presse
   noteScroll(); S.pjv=''; S.pj=''; S.pk='ARTICLE';
   S.view = { kind: 'papers', folder: null }; S.q = ''; S.pq = q;
   if (near || S.nar?.near) S.nar = near ? { q, near } : null;
-  const fi = $('.find input'); if (fi) fi.value = '';
-  render(); closeRail();
+  stopAsking(); render(); closeRail();
   const c = $('.content'); if (c) c.scrollTop = 0; window.scrollTo(0, 0);
   nav();
 }

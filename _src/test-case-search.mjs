@@ -55,7 +55,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const lawsOf = (more) => ({...real, lawKey: () => '', lawOf: async (q) => (KNOWN.has(String(q).replace(/\s/g, '')) ? {name: String(q)} : null), ...more});
   const row = (k, i) => ({no: `20${k === 'court' ? '11다' : '12헌가'}${i}`, name: '가상 사건', date: '2015. 1. 2.', court: '대법원', cat: '민사'});
   const page = (k, n) => ({total: n, rows: Array.from({length: Math.min(n, 5)}, (_, i) => row(k, i + 1)), kinds: []});
-  const screens = (env = {}, opts = {}) => loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {setTimeout: (f, ms) => setTimeout(f, ms / 10), cases, naming, precq: {words: () => []}, hjq: {decision: async () => null}, laws: lawsOf(), api: {isOffline: () => false}, setText: (x, t) => { x.textContent = t; }, setAttr() {}, paperLinks() {}, isStep: () => false, worded: (q) => /[\p{L}\p{N}]/u.test(q), ...env}, {...opts, expose: [...(opts.replace?.casesInto ? [] : ['casesInto']), 'lawish', ...(opts.expose || [])]});
+  const screens = (env = {}, opts = {}) => loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {setTimeout: (f, ms) => setTimeout(f, ms / 10), cases, naming, precq: {words: () => []}, hjq: {decision: async () => null}, laws: lawsOf(), api: {isOffline: () => false}, setText: (x, t) => { x.textContent = t; }, setAttr() {}, paperLinks() {}, roomy: () => false, boxWait() {}, loadRecent: async () => {}, isStep: () => false, worded: (q) => /[\p{L}\p{N}]/u.test(q), ...env}, {...opts, expose: [...(opts.replace?.casesInto ? [] : ['casesInto']), 'lawish', ...(opts.expose || [])]});
 
   const index = (js, reach = () => true, more = {}, env = {}) => {
     const files = {...indexOf(js), ...more}, fetch = async (u) => { const name = String(u).replace(/^.*\/precq\//, '').replace(/\?.*$/, ''), x = files[name]; if (!reach(name)) throw new TypeError('Failed to fetch'); return {ok: x !== undefined, json: async () => structuredClone(x), text: async () => x, arrayBuffer: async () => x}; };
@@ -265,15 +265,15 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual([await of('국가베상', {...fixed, author: '', year: ''}), await of('홍길동, "가상의 연구", 2020', {to: '가상의 연구', text: '', author: '홍길동', year: '2020'}), await of('가상의 연구 2020', {to: '가상의 연구', text: '', author: '', year: ''})], [true, false, false]);
   });
   test(dir + ' 판례 and 법령 asked in hanja are asked in Hangul', async () => {
-    const asked = [], shown = [], ask = async (kind, S) => { const body = {children: [], appendChild() {}}; const {renderLaw} = await screens({S: {view: {kind}, ...S}, el: () => ({}), downNote() {}, setTimeout: () => 0}, {replace: {lawFrame: () => ({body, top: {querySelector: () => null}, cols: {}}), setAsked(at, q) { shown.push(q); }, remember() {}, tellSecs() {}, casesView: (b, q) => asked.push(q), lawsView: (b, q) => asked.push(q)}}); await renderLaw({children: []}); };
+    const asked = [], shown = [], ask = async (kind, S) => { const body = {children: [], appendChild() {}}; const {renderLaw} = await screens({S: {view: {kind}, ...S}, el: () => ({}), downNote() {}, setTimeout: () => 0}, {replace: {lawFrame: () => ({body, cols: {}}), setAsked(at, q) { shown.push(q); }, tellSecs() {}, casesView: (b, q) => asked.push(q), lawsView: (b, q) => asked.push(q)}}); await renderLaw({children: []}); };
     await ask('cases', {cq: '國家賠償 公務員'}); await ask('law', {lq: '憲法 第10條'}); assert.deepEqual(shown, ['國家賠償 公務員', '憲法 第10條']);
     assert.deepEqual(asked, ['국가배상 공무원', '헌법 제10조']);
   });
   test(dir + ' marks alone (a quotation mark, its words still to come) ask nothing: the first screen stays', async () => {
     const asked = [], ask = async (kind, typed) => {
       const body = {dataset: {}, children: [], appendChild() {}, querySelector: () => ({})}, S = {view: {kind}, cq: typed, lq: typed, aq: typed}, answer = (b, q) => asked.push(kind + ' ' + q), first = () => 'first';
-      const {renderLaw} = await screens({S, $: (q, x) => x.querySelector(q), el: () => ({}), downNote() {}, paintBack() {}, setTimeout: () => 0, laws: {...lawsOf(), lawIndex() {}}, research: {mine: async () => null}, ccnews: {mount() {}}, freshStart() {}},
-        {replace: {lawFrame: () => ({body, top: {querySelector: () => null}, cols: {}}), setAsked() {}, remember() {}, tellSecs() {}, loadRecent: async () => [], cnReady: async () => {}, caseHome: first, lawHome: first, casesView: answer, lawsView: answer}});
+      const {renderLaw} = await screens({S, $: (q, x) => x.querySelector(q), el: () => ({}), downNote() {}, paintSteps() {}, setTimeout: () => 0, laws: {...lawsOf(), lawIndex() {}}, research: {mine: async () => null}, ccnews: {mount() {}}, freshStart() {}},
+        {replace: {lawFrame: () => ({body, cols: {}}), setAsked() {}, tellSecs() {}, cnReady: async () => {}, caseHome: first, lawHome: first, casesView: answer, lawsView: answer}});
       await renderLaw({children: []}); return body.innerHTML;
     };
     for (const kind of ['cases', 'law']) for (const typed of ['“', '?!', '· · ·']) assert.equal(await ask(kind, typed), 'first', kind + ' ' + typed);
@@ -312,10 +312,10 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' a question on its way: the frame says so until the answer is drawn, its line in the same go', async () => {
     const log = [], was = {matches: () => false, classList: {add: (c) => log.push(c)}, remove: () => log.push('gone')}, body = {dataset: {}, children: [was], appendChild() {}}; let answer = null;
-    const {renderLaw} = await screens({S: {view: {kind: 'cases'}, cq: '가상의 물음'}, el: () => ({}), downNote() {}, paintBack() {}, setAttr: (x, k, v) => log.push(`${k} ${v}`), setTimeout: () => 0},
-      {replace: {lawFrame: () => ({body, top: {querySelector: () => null}, cols: {}}), setAsked: () => log.push('asked'), staleAsked() {}, remember() {}, tellSecs: () => () => log.push('line'), casesView: (b, q, live, commit) => { answer = commit; }}});
-    await renderLaw({children: []}); assert.deepEqual(log.splice(0), ['is-stale', 'aria-busy true']);
-    answer(); assert.deepEqual(log, ['gone', 'aria-busy null', 'asked', 'line']);
+    const {renderLaw} = await screens({S: {view: {kind: 'cases'}, cq: '가상의 물음'}, el: () => ({}), downNote() {}, paintSteps() {}, boxWait: (on) => log.push(on ? 'glass beats' : 'glass still'), setAttr: (x, k, v) => log.push(`${k} ${v}`), setTimeout: () => 0},
+      {replace: {lawFrame: () => ({body, cols: {}}), setAsked: () => log.push('asked'), staleAsked() {}, tellSecs: () => () => log.push('line'), casesView: (b, q, live, commit) => { answer = commit; }}});
+    await renderLaw({children: []}); assert.deepEqual(log.splice(0), ['is-stale', 'aria-busy true', 'glass beats']);
+    answer(); assert.deepEqual(log, ['gone', 'glass still', 'aria-busy null', 'asked', 'line']);
   });
   test(dir + ' 헌재 answering late over the judgments being read: the one at the top of the view stays there', async () => {
     const {box, list} = sectionOf(), at = {scrollTop: 400, isConnected: true, getBoundingClientRect: () => ({top: 0}), querySelectorAll: () => [read]};
@@ -349,8 +349,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       let step = false, live; const asked = [], S = {view: {kind}}, c = {children: []}, body = {dataset: {}, children: [], appendChild(x) { this.children.push(x); }, replaceChildren(x) { this.children = [x]; }};
       const list = () => { const b = {textContent: '', wait: false, matches: () => false, classList: {add() {}, remove() {}}, remove: () => body.children.splice(body.children.indexOf(b), 1), querySelectorAll: () => [], querySelector: (q) => (q.includes('.lrow') || (b.wait && q === '.is-wait') ? {} : null)}; return b; };
       const view = (b, q, on, commit) => { asked.push(q); live = on; commit(); };
-      const {renderLaw} = await screens({S, el: list, downNote() {}, paintBack() {}, setTimeout: () => 0, isStep: () => step, allView: view, favShow() {}},
-        {replace: {lawFrame: () => ({body, top: {querySelector: () => null}, cols: {}}), setAsked() {}, staleAsked() {}, remember() {}, tellSecs: () => () => {}, casesView: view, lawsView: view}});
+      const {renderLaw} = await screens({S, el: list, downNote() {}, paintSteps() {}, setTimeout: () => 0, isStep: () => step, allView: view, favShow() {}},
+        {replace: {lawFrame: () => ({body, cols: {}}), setAsked() {}, staleAsked() {}, tellSecs: () => () => {}, casesView: view, lawsView: view}});
       const go = async (q, back) => { S[k] = q; step = !!back; c._left = false; await renderLaw(c); return body.children[0]; };
       const a = await go('가상의 물음'); await go('다른 물음'); assert.equal(await go('가상의 물음', true), a, kind); assert.deepEqual([asked, c._left], [['가상의 물음', '다른 물음'], true]);
       await go('다른 물음'); assert.notEqual(await go('가상의 물음'), a, 'asked, not gone back to');
@@ -381,8 +381,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' an article opened from a citation of its old text, and the same article asked by itself, are two answers', async () => {
     let step = false; const S = {view: {kind: 'law'}, lq: '가상법 제3조'}, c = {children: []}, body = {dataset: {}, children: [], appendChild(x) { this.children.push(x); }, replaceChildren(x) { this.children = [x]; }};
     const list = () => { const b = {textContent: '', matches: () => false, classList: {add() {}, remove() {}}, remove: () => body.children.splice(body.children.indexOf(b), 1), querySelectorAll: () => [], querySelector: (q) => (q.includes('.law-card') ? {} : null)}; return b; };
-    const {renderLaw} = await screens({S, el: list, downNote() {}, paintBack() {}, setTimeout: () => 0, isStep: () => step, favShow() {}},
-      {replace: {lawFrame: () => ({body, top: {querySelector: () => null}, cols: {}}), setAsked() {}, staleAsked() {}, remember() {}, tellSecs: () => () => {}, lawsView: (b, q, on, commit) => commit()}});
+    const {renderLaw} = await screens({S, el: list, downNote() {}, paintSteps() {}, setTimeout: () => 0, isStep: () => step, favShow() {}},
+      {replace: {lawFrame: () => ({body, cols: {}}), setAsked() {}, staleAsked() {}, tellSecs: () => () => {}, lawsView: (b, q, on, commit) => commit()}});
     const go = async (q, old, back) => { S.lq = q; S.lold = old && {q, old}; step = !!back; await renderLaw(c); return body.children[0]; };
     const then = await go('가상법 제3조', '2010. 1. 1. 개정되기 전의 것'), other = await go('가상법 제4조'), now = await go('가상법 제3조');
     assert.equal(await go('가상법 제4조', null, true), other);

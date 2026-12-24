@@ -4,6 +4,7 @@ import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I,
 import { marksNamed, markName } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
+import { stopAsking } from './app-head.js';
 import { paintSteps } from './app-steps.js';
 import { beside, canBeside, steady, besideIn } from './app-beside.js';
 import { paperOrigins } from './app-paper-sheet.js';
@@ -32,7 +33,7 @@ function spotTo(box, y) {
     history.pushState({ ...history.state, key: rid(11), depth: (st.depth || 0) + 1, spots: (st.spots || 0) + 1, ...(st.sheet ? { chain: (st.chain || 0) + 1 } : { from: S.view.kind }) }, '', location.href);
     shared.lastDepth = history.state.depth; hereKey = history.state.key;
     spots.set(hereKey, { box, y });
-    paintBack();
+    paintSteps();
   }
   box.scrollTop = y;
 }
@@ -41,7 +42,7 @@ function spotBack(st) {
   const from = spots.get(hereKey), to = st && spots.get(st.key);
   if (popThen || menuPop || sheetBack || S.readerId || !from || !to || from.box !== to.box || !to.box.isConnected || !sameNav(st.nav, navNow())) return false;
   from.y = to.box.scrollTop; hereKey = st.key; shared.lastDepth = st.depth || 0;
-  closeMenus(); to.box.scrollTop = to.y; paintBack();
+  closeMenus(); to.box.scrollTop = to.y; paintSteps();
   return true;
 }
 function onPop(e) {
@@ -52,12 +53,12 @@ function onPop(e) {
   if (spotBack(e && e.state)) return;
   const st = stepTo(e && e.state);
   if (popThen) { const fn = popThen; popThen = null; shared.lastDepth = (history.state && history.state.depth) || 0; fn(); return; }
-  if (menuPop) { shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); menuPop(); return; }
-  if (sheetBack) { sheetBack = false; shared.lastDepth = (history.state && history.state.depth) || 0; paintBack(); return; }   // (a sheet closed by its ✕, Esc or a button took its own place in the history away)
+  if (menuPop) { shared.lastDepth = (history.state && history.state.depth) || 0; paintSteps(); menuPop(); return; }
+  if (sheetBack) { sheetBack = false; shared.lastDepth = (history.state && history.state.depth) || 0; paintSteps(); return; }   // (a sheet closed by its ✕, Esc or a button took its own place in the history away)
   shared.lastDepth = (st && st.depth) || 0;
   if (S.readerId && !/#r=/.test(location.hash)) {
     // (the screen under the paper is the one the history goes back to — after 다듬기로 보내기 it was not the one left)
-    if (st && st.nav && !sameNav(st.nav, navNow())) { closeReader(true); applyNav(st); } else closeReader();
+    if (st && st.nav && !sameNav(st.nav, navNow())) { closeReader(true); stopAsking(); applyNav(st); } else closeReader();
     if (st && st.sheet && st.rec) reopenSheet(st.rec);
     return;
   }
@@ -73,9 +74,10 @@ function onPop(e) {
   if (st.sheet && (!st.rec || (st.rec.kind==='paper' && !paperOrigins.has(st.rec.key)))) { sheetBack = true; history.back(); return; }
   if (!sameNav(st.nav, navNow()) || !sameChoice(st.nav, navNow())) {
     // (a search box still holding the cursor keeps what is typed in it: let go of, it shows the question gone back to)
-    const at = document.activeElement; if (at && at.closest && at.closest('.law-top .law-find')) { at.blur(); clearTimeout(S.pqT); clearTimeout(S.qT); }
+    const at = document.activeElement; if (at && at.closest && at.closest('.bar .find')) at.blur();
+    stopAsking();
     applyNav(st);
-  } else { closeRail(); paintBack(); }   // back from a sheet: the screen under it stays as it was
+  } else { closeRail(); paintSteps(); }   // back from a sheet: the screen under it stays as it was
   if (st.sheet && st.rec) reopenSheet(st.rec);   // a decision's sheet, where it was left
 }
 // a screen left by a step in the history (and the sheet over it): where it was, kept by its place's key and written into that
@@ -84,7 +86,7 @@ const leftAt = new Map();
 let hereKey;   // (the place on screen)
 function stepTo(st) {
   const c = $('.content'), box = document.querySelector('.sheet-wrap .sheet');
-  if (!S.readerId) leftAt.set(hereKey, { nav: navNow(), at: c && !S.q ? whereAt(c) : {}, sheet: box && placeOf(box) });
+  if (!S.readerId) leftAt.set(hereKey, { nav: navNow(), at: c ? whereAt(c) : {}, sheet: box && placeOf(box) });
   if (!st || !st.nav) return st;   // (a paper: the screen under it stays)
   hereKey = st.key;
   const x = leftAt.get(hereKey); leftAt.delete(hereKey);
@@ -99,12 +101,11 @@ const isStep = () => stepped;   // (the screen being drawn is one gone back to)
 function applyNav(st) {
   const n = st.nav;
   const c0 = $('.content'); if (c0 && !S.q) secScroll.set(secKey(), c0.scrollTop);   // (the menu left by going back: where it was, for its next visit)
-  S.view = { kind: n.kind === 'trash' || isSrc(n.kind) || VIEWS.some(([kind]) => kind === n.kind) ? n.kind : 'home', folder: n.folder || null }; S.q = ''; S.select = null;
+  S.view = { kind: n.kind === 'trash' || isSrc(n.kind) || VIEWS.some(([kind]) => kind === n.kind) ? n.kind : 'home', folder: n.folder || null }; S.q = n.q || ''; S.select = null;
   S.lq = n.lq || ''; S.cq = n.cq || ''; S.aq = n.aq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar || null;
   S.lold = n.lo || null;
-  const fi = $('.find input'); if (fi) fi.value = '';
   stepped = true; try { render(); } finally { stepped = false; }
-  closeRail(); paintBack();
+  closeRail(); paintSteps();
   scrollBackTo(st.scroll || 0);
 }
 // back to y on the screen now shown: the answers come a moment later, so once the screen is long enough again (for up to 3 s);
@@ -142,10 +143,10 @@ const secKey = () => S.view.kind + ':' + (S.view.kind === 'home' ? S.view.folder
 // kept as typed (never asked as they were meant), and the paper a name was pressed on (pfind.pressedOn). It belongs to its question: another one asked, it is let go
 const narrowedTo = () => (S.nar && S.nar.q === (S.pq || '').trim() ? S.nar : {});
 // the screen one is on, as history keeps it
-const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', aq: S.view.kind === 'all' ? S.aq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '', nar: S.view.kind === 'papers' && narrowedTo().q ? { ...S.nar } : null,
+const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, q: S.q || '', lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', aq: S.view.kind === 'all' ? S.aq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '', nar: S.view.kind === 'papers' && narrowedTo().q ? { ...S.nar } : null,
   lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
 const navHash = (n) => (n.kind === 'all' ? '#find' + (n.aq ? '=' + encodeURIComponent(n.aq) : '') : n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
-const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw && String(a.nar?.near || '') === String(b.nar?.near || '') && JSON.stringify(a.lo || null) === JSON.stringify(b.lo || null);
+const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.q || '') === (b.q || '') && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw && String(a.nar?.near || '') === String(b.nar?.near || '') && JSON.stringify(a.lo || null) === JSON.stringify(b.lo || null);
 // what the papers on screen are narrowed to: the first narrowing takes a place of its own, so going back undoes it
 const narrowIn = (n) => (n.kind === 'papers' ? [n.pk ?? 'ARTICLE', n.pj || '', n.nar?.years || '', !!n.nar?.open] : []);
 const sameChoice = (a, b) => narrowIn(a).join('|') === narrowIn(b).join('|');
@@ -176,14 +177,14 @@ function nav(how = 'push') {
     else put(how === 'typing');
   } else if (!sameNav(cur, n)) push(how === 'typing');
   shared.lastDepth = (history.state && history.state.depth) || 0; hereKey = history.state && history.state.key;
-  paintBack();
+  paintSteps();
 }
 // an answer that came while typing and was then used (a paper opened, an order chosen, 더 보기, a link): a question asked, no
 // passing place any more. Heard before the press is acted on, so a sheet's place is put on top of it
 function keepAsked(e) {
   const st = history.state, n = st && st.nav;
-  if (!n || !st.typed || st.sheet || !(n.pq || n.cq || n.lq || n.aq)) return;
-  if (e.target.closest && e.target.closest('.law-cols button, .law-cols a, .law-cols [role="link"]')) history.replaceState({ ...st, typed: false }, '');
+  if (!n || !st.typed || st.sheet || !(n.q || n.pq || n.cq || n.lq || n.aq)) return;
+  if (e.target.closest && e.target.closest('.find-res .row, :is(.law-cols, .find-res) :is(button, a, [role="link"])')) history.replaceState({ ...st, typed: false }, '');
 }
 document.addEventListener('click', keepAsked, true);
 // what was being typed is an answer used: a place of its own from here on
@@ -201,28 +202,6 @@ function noteScroll() {
   if (st && st.nav && !st.typed && !st.sheet && c) history.replaceState({ ...st, ...whereAt(c) }, '');
   else if (beside() && st?.under) leftAt.set(st.under, { nav: navNow(), at: whereAt(c) });   // (read on while a paper was open beside)
 }
-// ‹ beside the search box, when the screen to go back to is of this same menu (an app on the home screen has no back button
-// of its own): 판례 → 판례's earlier question, never 판례 → 다듬기 from a ‹ that reads as 'back in this search'. The magnifier
-// stays — it says what the box is
-// the search box stays at the top of its answer (app.css .law-top.pin): what is over it — the switch — scrolls away
-const PIN_GAP = 8;
-const pinned = (n) => !!(n.pq || n.pjv || n.cq || n.lq || n.aq);
-function pinTop() {
-  const on = pinned(navNow());
-  document.querySelectorAll('.law-top').forEach((t) => {
-    if (t.classList.contains('is-stale')) return;
-    t.classList.toggle('pin', on);
-    const y = t.querySelector('.law-find')?.offsetTop;
-    if (y != null && t.offsetParent) t.style.setProperty('--pin', PIN_GAP - y + 'px');
-  });
-}
-addEventListener('resize', pinTop);
-// a new answer is read from its top, the box where it is (the first screen: from the very top)
-function answerTop(first) {
-  const c = $('.content'), t = c && c.querySelector(':scope > .law-top.pin:not(.is-stale)');
-  if (c) c.scrollTop = t && !first ? Math.min(c.scrollTop, Math.max(0, t.querySelector('.law-find').offsetTop + 4 - PIN_GAP)) : 0;
-}
-function paintBack() { pinTop(); paintSteps(); }   // (after every step in the history)
 
 /* ================= small UI parts ================= */
 let toastT = null, shown = null, waits = null;   // (waits: a 되돌리기 another notice came over — it is back for the time it had left)
@@ -234,9 +213,9 @@ function copiedMark() {
   const b = lastPress; lastPress = null;
   if (!b || !b.isConnected || Date.now() - lastPressAt > 4000 || b.classList.contains('is-copied')) return;
   // (the words are the button's own text, or its one <span> beside an icon; a button that does not say 복사 keeps its name,
-  // and so does one in the shelf's tool row, where the wider word would push the next button — 휴지통으로 — along)
+  // and so does one in the head, where the wider word would push the next button — 휴지통으로 — along)
   const lab = b.childElementCount ? b.querySelector(':scope > span:last-of-type') : b;
-  const plain = !!lab && !lab.childElementCount && lab.textContent.trim().length <= 14 && /복사/.test(lab.textContent) && !b.closest('.toolrow'), was = plain ? lab.textContent : '', w = plain ? b.offsetWidth : 0;
+  const plain = !!lab && !lab.childElementCount && lab.textContent.trim().length <= 14 && /복사/.test(lab.textContent) && !b.closest('.bar'), was = plain ? lab.textContent : '', w = plain ? b.offsetWidth : 0;
   b.classList.add('is-copied');
   if (plain) { b.style.minWidth = w + 'px'; lab.textContent = '복사했습니다'; }
   setTimeout(() => { b.classList.remove('is-copied'); if (plain) { if (lab.textContent === '복사했습니다') lab.textContent = was; b.style.minWidth = ''; } }, 1600);
@@ -327,7 +306,7 @@ function sheetRec(rec, html) {
   if (!S.readerId && st && st.sheet && st.nav) {
     const h = navHash(st.nav), open = rec.no && /^#(?:find|cases|law)/.test(h) ? '&open=' + encodeURIComponent(rec.no) : '';
     history.replaceState({ ...st, rec: { ...rec, trail: (rec.trail || []).slice(-6) } }, '', location.pathname + location.search + (h === '#' ? '' : h) + open);
-    paintBack();
+    paintSteps();
   }
   if (/^(?:case|court|post|holding)$/.test(rec.kind)) setTimeout(() => { const foot = $('.row-btns', box); if (foot) floatOn(foot, box, true); }, 0);
   return box;
@@ -380,7 +359,7 @@ function putSheet(html, side) {
   closeSheet(true);
   sheetFrom = from;
   const st = history.state;
-  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, spots: 0, ...(side ? { from: st.nav.kind, under: st.key } : {}), depth: (st.depth || 0) + 1, chain: st.sheet ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; hereKey = history.state.key; paintBack(); }
+  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, spots: 0, ...(side ? { from: st.nav.kind, under: st.key } : {}), depth: (st.depth || 0) + 1, chain: st.sheet ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; hereKey = history.state.key; paintSteps(); }
   const w = el('div', 'sheet-wrap', `<div class="sheet" ${side ? 'role="region"' : 'role="dialog" aria-modal="true"'} tabindex="-1"><button class="ib sheet-x" aria-label="닫기">${I.close}</button>${html}</div>`);
   if (side) besideIn(w); else (document.querySelector('dialog[open]') || document.body).appendChild(w);   // (asked in a memo's window it goes in there: nothing outside stands above a native window)
   if (S.readerId) w._free = backCloses(() => closeSheet());   // (over a paper it has no place in the history)
@@ -701,4 +680,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { pullDown, isStep, asAsked, answerTop, backCloses, keyboardRoom, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, paintBack, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { pullDown, applyNav, isStep, asAsked, backCloses, keyboardRoom, afterSheet, isNarrow, stepBack, stepping, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

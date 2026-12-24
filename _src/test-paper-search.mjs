@@ -471,15 +471,20 @@ test('an order pressed is drawn anew each time, one reached by going back as it 
   screen.ppGo({}); assert.deepEqual([said, screen.ppHow], [['view', 'view'], '']);
 });
 
+// 논문 with the one box of the head: what is typed in it, and what is asked for it
+async function boxed(env, opts) {
+  const node = () => ({ dataset: {}, classList: { add() {}, toggle() {} }, querySelector: () => null, addEventListener() {}, children: [] }), nodes = {}, inp = { ...node(), value: '', on: {}, parentElement: {}, blur() { document.activeElement = null; }, addEventListener(t, f) { this.on[t] = f; } };
+  const document = { activeElement: inp, addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] };
+  const screen = await loadShelf(shelf, ['app-papers-find.js', 'app-head.js', 'app-steps.js'], { S: { view: { kind: 'papers' }, nar: null }, I: {}, $: (sel) => (sel === '.bar .find input' ? inp : (nodes[sel] ||= node())), document, imeWhole: naming.imeWhole, IME_PAUSE: naming.IME_PAUSE,
+    paint() {}, setAttr() {}, narrow: () => false, names: { show() {}, hide() {}, key: () => false }, remember() {}, kciq: { doiInput: () => '', anew: async () => {} }, navigator: { onLine: true }, noteScroll() {}, nav() {}, isSrc: () => true, setAsked() {}, narrowedTo: () => ({}), isNarrow: () => false, history: { state: {} }, ...env }, opts);
+  screen.headOn(); screen.srcHead();
+  const type = (value) => { inp.value = value; inp.on.input({}); }, enter = (value) => { inp.value = value; inp.on.keydown({ key: 'Enter', currentTarget: inp, preventDefault() {} }); };
+  return { screen, inp, node, type, enter };
+}
 test('a syllable begun and taken back after a pause: the question the box says again is asked', async () => {
-  const S = { view: { kind: 'papers' }, nar: null }, asked = [], node = () => ({ dataset: {}, classList: { add() {} }, querySelector: () => null, children: [] }), sleep = (ms) => new Promise((ok) => setTimeout(ok, ms));
-  const inp = { value: '', isConnected: true, on: {}, addEventListener(t, f) { this.on[t] = f; }, dispatchEvent(e) { this.on[e.type](e); } }, frame = node(), body = node();
-  let turn = 0;
-  const screen = await loadShelf(shelf, 'app-papers-find.js', { S, imeWhole: naming.imeWhole, IME_PAUSE: naming.IME_PAUSE, kciq: { doiInput: () => '' }, $: (sel) => (sel.startsWith('.law-find') ? inp : node()), navigator: { onLine: true }, frameHtml: () => '', noteScroll() {}, answerTop() {}, nav() {}, isSrc: () => false, setAsked() {}, narrowedTo: () => ({}), paintBack() {} },
-    { expose: ['paperFrame', 'paperResults'], replace: { ppCountHtml: () => '', ppNarHtml: () => '', ppBarHtml: () => '', ppNarrowed: async () => ({}), ppCalm: () => null, ppPaint: (...x) => { body.innerHTML = x[3]; }, paperAsk: async (q) => { asked.push(q); return { v: { shown: [1] } }; },
-      renderPapers: () => { const t = ++turn; return screen.paperResults(frame, node(), body, S.pq, () => t === turn); } } });
-  const type = (value) => { inp.value = value; inp.on.input({}); };
-  screen.paperFrame(frame);
+  const S = { view: { kind: 'papers' }, nar: null }, asked = [], body = {}, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)); let turn = 0;
+  const { screen, inp, node, type } = await boxed({ S }, { expose: ['paperResults'], replace: { ppCountHtml: () => '', ppNarHtml: () => '', ppBarHtml: () => '', ppNarrowed: async () => ({}), ppCalm: () => null, ppPaint: (...x) => { body.innerHTML = x[3]; }, paperAsk: async (q) => { asked.push(q); return { v: { shown: [1] } }; },
+    renderPapers: () => { const t = ++turn; return screen.paperResults(node(), node(), Object.assign(body, node()), S.pq, () => t === turn); } } });
   type('가명정보 '); await sleep(450);
   inp.on.compositionstart({}); type('가명정보 ㄱ'); await sleep(800);
   assert.deepEqual(asked, []);
@@ -489,12 +494,10 @@ test('a syllable begun and taken back after a pause: the question the box says a
   await sleep(300); assert.equal(asked.at(-1), '가명정보법', 'left open, but whole'); inp.on.compositionend({}); await sleep(450); assert.equal(asked.length, 2, 'asked once');
 });
 test("words typed on a journal's page are asked of that journal, through to Enter, and those after it of every journal", async () => {
-  const S = { view: { kind: 'papers' }, nar: null }, asked = [], node = () => ({ dataset: {}, classList: { add() {} }, querySelector: () => null }), history = { state: {} };
-  const inp = { value: '', isConnected: true, on: {}, blur() {}, addEventListener(t, f) { this.on[t] = f; } };
-  const screen = await loadShelf(shelf, 'app-papers-find.js', { S, history, pfind: { facetName: (n, p) => (n === '법학논총' ? (p ? n + '\u0001' + p : '') : n) }, kciq: { doiInput: () => '', journalLike: (w) => /연구$|논총$/.test(w) }, $: (sel) => (sel.startsWith('.law-find') ? inp : node()), navigator: { onLine: true }, frameHtml: () => '', noteScroll() {}, answerTop() {}, paintBack() {}, isSrc: () => true, narrowedTo: () => ({}),
-    nav: (how) => { history.state = { typed: how === 'typing' }; } }, { expose: ['paperFrame', 'openJournal'], replace: { renderPapers: () => asked.push([S.pjv || S.pq, S.pj || ''].map((x) => x.replace(/\u0001/g, '/'))) } });
-  screen.paperFrame(node());
-  const type = async (value) => { inp.value = value; inp.on.input({}); await new Promise((ok) => setTimeout(ok, 400)); }, enter = (value) => { inp.value = value; inp.on.keydown({ key: 'Enter', preventDefault() {} }); };
+  const S = { view: { kind: 'papers' }, nar: null }, asked = [], history = { state: {} };
+  const { screen, enter, ...box } = await boxed({ S, history, pfind: { facetName: (n, p) => (n === '법학논총' ? (p ? n + '\u0001' + p : '') : n) }, kciq: { doiInput: () => '', journalLike: (w) => /연구$|논총$/.test(w) }, nav: (how) => { history.state = { typed: how === 'typing' }; } },
+    { expose: ['openJournal'], replace: { renderPapers: () => asked.push([S.pjv || S.pq, S.pj || ''].map((x) => x.replace(/\u0001/g, '/'))) } });
+  const type = async (value) => { box.type(value); await new Promise((ok) => setTimeout(ok, 400)); };
   screen.openJournal('공법연구', '한국공법학회', '2010'); assert.equal(S.pq, '공법연구');
   await type('손실'); await type('손실보상'); enter('손실보상'); enter('집회의 자유');
   screen.openJournal('공법연구', '한국공법학회'); enter('공법연구 손실보상');
@@ -502,15 +505,28 @@ test("words typed on a journal's page are asked of that journal, through to Ente
   assert.deepEqual(asked, [['공법연구/한국공법학회/2010', ''], ['손실', '공법연구'], ['손실보상', '공법연구'], ['손실보상', '공법연구'], ['집회의 자유', ''],
     ['공법연구/한국공법학회', ''], ['공법연구 손실보상', ''], ['법학논총/가상대학교', ''], ['법학논총 손실보상', '법학논총/가상대학교'], ['법학논총/가상대학교', ''], ['행정법연구 손실보상', '']]);
 });
+test("a paper's address pasted in the box is asked at once, by the paper's own number, which stands in the box from then on", async () => {
+  const S = { view: { kind: 'papers' }, nar: null }, asked = [], { inp, enter } = await boxed({ S }, { replace: { renderPapers: () => asked.push(S.pq) } }), url = 'https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId=ART900000001';
+  inp.value = url; inp.on.input({ inputType: 'insertFromPaste' }); await new Promise((ok) => setTimeout(ok, 20)); assert.deepEqual([asked, inp.value], [['ART900000001'], 'ART900000001']);
+  enter(''); enter(url); assert.deepEqual([asked.at(-1), inp.value], ['ART900000001', 'ART900000001']);
+});
 
 test('a quotation mark typed before its words asks nothing and leaves the first screen', async () => {
-  const S = { view: { kind: 'papers' }, nar: null }, seen = [], body = { dataset: {}, isConnected: true };
-  const { renderPapers, paperAsk } = await loadShelf(shelf, 'app-papers-find.js', { S, $: (sel) => (sel === '.pp-body' ? body : sel.startsWith('.law-find') ? null : {}), research: {}, store: { del: async () => {} }, document: {},
-    kciq: { journals: async () => { seen.push('asked'); return []; }, doiInput: () => '' }, kciHiddenReady: async () => { seen.push('asked'); }, downNote() {}, setAsked: (c, q) => seen.push('head ' + q), remember: (q) => seen.push('kept ' + q), campusSec() {}, favSec() {}, recSec() {}, paperLinks() {}, narrowedTo: () => ({}), loadRecent: async () => {}, recentRow: () => '' },
-  { expose: ['renderPapers'], replace: { paperFrame() {}, paperResults: () => seen.push('listed') } });
-  for (const q of ['"', '…', '「', '']) { S.pq = q; await renderPapers({}); assert.match(body.innerHTML, /class="pp-home"/); assert.equal(await paperAsk(q, () => true), null); }
+  const S = { view: { kind: 'papers' }, nar: null }, seen = [], body = { dataset: {}, isConnected: true, replaceChildren(x) { this.innerHTML = x; } }, page = { querySelector: () => ({}) };
+  const { renderPapers, paperAsk } = await loadShelf(shelf, 'app-papers-find.js', { S, $: (sel) => (sel === '.pp-body' ? body : {}), el: (t, c, html) => `<div class="${c}">${html}</div>`, research: {}, store: { del: async () => {} }, document: {},
+    kciq: { journals: async () => { seen.push('asked'); return []; }, doiInput: () => '' }, kciHiddenReady: async () => { seen.push('asked'); }, downNote() {}, setAsked: (c, q) => seen.push('head ' + q), campusSec() {}, favSec() {}, recSec() {}, paperLinks() {}, narrowedTo: () => ({}), },
+  { expose: ['renderPapers'], replace: { paperResults: () => seen.push('listed') } });
+  for (const q of ['"', '…', '「', '']) { S.pq = q; await renderPapers(page); assert.match(body.innerHTML, /class="pp-home"/); assert.equal(await paperAsk(q, () => true), null); }
   assert.deepEqual(seen, ['head ', 'head ', 'head ', 'head ']);
-  S.pq = '"형'; await renderPapers({}); assert.deepEqual(seen.slice(4), ['kept "형', 'listed']);
+  S.pq = '"형'; await renderPapers(page); assert.deepEqual(seen.slice(4), ['listed']);
+});
+
+test('↻ on the first screen: the lists there stay, and the place in them, until the new ones have come', async () => {
+  let came, live = true; const was = { on: true, after(x) { this.next = x; }, remove() { this.on = false; } }, page = { scrollTop: 480 }, body = { replaceChildren(x) { this.has = x; } }, made = () => ({ hidden: false, isConnected: true });
+  const { papersHome } = await loadShelf(shelf, 'app-papers-find.js', { S: {}, $: () => ({}), el: made, store: { del: async () => {} }, campusSec() {}, favSec() {}, recSec: () => new Promise((ok) => { came = ok; }) }, { expose: ['papersHome'] });
+  const rest = () => new Promise((ok) => setImmediate(ok)), first = papersHome(page, body, () => live, was); await rest(); assert.deepEqual([was.on, was.next.hidden, body.has], [true, true, undefined]);
+  was.remove = () => { was.on = false; page.scrollTop = 0; }; came(); await first; assert.deepEqual([was.on, was.next.hidden, page.scrollTop], [false, false, 480]);
+  papersHome(page, body, () => live, null); assert.equal(body.has.hidden, false, 'no screen to keep: drawn at once');
 });
 
 test('더 보기 shows the page this device has without waiting for KCI', async () => {
@@ -622,7 +638,7 @@ test("a journal's page has its years beside it, each the papers of that year alo
     const list = node(), told = node(), asked = [], went = [], key = '가상법학\u0001가상법학회', S = { pjv: key + year };
     // (the second paper: known by its journal's table of contents alone, without a number of KCI)
     const rows = [{ id: 'ART900000001', t: '가명정보의 처리', a: ['홍길동'], y: '2023', m: '6', v: '1', i: '3', fp: '12', lp: '34', journal: '가상법학' }, { id: '', t: '가명정보의 결합', a: [], y: '2023' }];
-    const { journalView } = await loadShelf(shelf, ['app-papers-find.js', 'app-kci.js', 'app-recs.js'], { S, naming, papers, kci: { journalOf: () => null }, setAsked() {}, paintBack() {}, noteScroll() {}, answerTop() {}, stepping: () => false, nav: (how) => went.push(how), history: { state, replaceState(st) { this.state = st; } },
+    const { journalView } = await loadShelf(shelf, ['app-papers-find.js', 'app-kci.js', 'app-recs.js'], { S, naming, papers, kci: { journalOf: () => null }, setAsked() {}, paintSteps() {}, noteScroll() {}, stepping: () => false, nav: (how) => went.push(how), history: { state, replaceState(st) { this.state = st; } },
       kciq: { ready: async () => {}, journals: async () => [], issueKey: () => 'k', search: async (q, o) => { asked.push(o); return { total: 2, rows }; },
         issues: async () => ({ from: '2023. 6.', to: '2024. 6.', gaps, issues: [['2024. 6.', 3], ['2023. 12.', 2], ['2023. 6.', 4]].map(([date, n], i) => ({ key: 'i' + i, vol: '1', no: String(i + 1), date, n })) }) },
       favXk: (x) => x, favOf: () => '', favKey: () => 'k', favBtn: () => '<i data-fav></i>', favPress: (b, x) => went.push(x.t), matchingFile: () => null, paperShortcut: () => '', kciPg: (x) => (x.fp ? `${x.fp}–${x.lp}면` : ''),
@@ -648,7 +664,7 @@ test("a journal's page has its years beside it, each the papers of that year alo
 });
 
 // the list's screen as shipped, over a stand-in page
-const listScreen = ($, pfind, lib, S = {}) => loadShelf(shelf, ['app-papers-find.js', 'app-kci.js'], { $, pfind, papers: lib, naming, kciq: {}, S: Object.assign(S, { index: { files: [] } }), isNarrow: () => false, navNow: () => ({}), narrowedTo: () => ({}), favX: () => ({}), favOf: () => '', favKey: () => '', favBtn: () => '', matchingFile: () => null, shelfTitles: () => new Map(), paperShortcut: () => '', setAsked() {}, paintBack() {}, elsewhereRow: () => '', navigator: { onLine: true }, innerHeight: 800, requestAnimationFrame: (f) => S.frame?.(f) }, { expose: ['ppPaint', 'ppWhoInfo', 'ppPick'], replace: { ppGo: () => S.went?.() } });
+const listScreen = ($, pfind, lib, S = {}) => loadShelf(shelf, ['app-papers-find.js', 'app-kci.js'], { $, pfind, papers: lib, naming, kciq: {}, S: Object.assign(S, { index: { files: [] } }), isNarrow: () => false, navNow: () => ({}), narrowedTo: () => ({}), favX: () => ({}), favOf: () => '', favKey: () => '', favBtn: () => '', matchingFile: () => null, shelfTitles: () => new Map(), paperShortcut: () => '', setAsked() {}, paintSteps() {}, elsewhereRow: () => '', navigator: { onLine: true }, innerHeight: 800, requestAnimationFrame: (f) => S.frame?.(f) }, { expose: ['ppPaint', 'ppWhoInfo', 'ppPick'], replace: { ppGo: () => S.went?.() } });
 
 test('nothing under what was chosen — a kind, a journal — says so, and one press lets it all go', async () => {
   const { pfind, ask } = await searching(), { f, v } = await ask('가명정보');

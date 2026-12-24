@@ -5,7 +5,7 @@ import { cases, laws, write, $, S, I, ROOM, isSrc, noteSrc, lockShown, liveFiles
 import { showEvidence } from './app-memos.js';
 import { readMemos } from './app-memo-store.js';
 import { renderMemoView } from './app-memo-view.js';
-import { renderTabsBtn, renderTree, renderUsage, renderCrumbs, renderTools, renderFolder, renderTrash, atticLoad, atticPaint } from './app-shelf.js';
+import { renderTabsBtn, renderTree, renderUsage, renderHead, renderFolder, renderTrash, atticLoad, atticPaint } from './app-shelf.js';
 import { renderSearch } from './app-search.js';
 import { paperKey, renderPapers } from './app-papers-find.js';
 import { lawView, lawDrawn, syncFind, renderLaw } from './app-law-screens.js';
@@ -31,7 +31,7 @@ function renderBg() {
   });
 }
 const bgAfter = (ms) => { if (!bgWaiting) return; bgWaiting = false; setTimeout(() => { if (!S.reader) renderBg(); }, ms); };
-document.addEventListener('pointerdown', (e) => { if (e.target && e.target.closest && e.target.closest('.content, .toolrow, .bar, .rail, .tabbar')) pressing = true; }, { capture: true, passive: true });
+document.addEventListener('pointerdown', (e) => { if (e.target && e.target.closest && e.target.closest('.content, .bar, .rail, .tabbar')) pressing = true; }, { capture: true, passive: true });
 ['pointerup', 'pointercancel'].forEach((ev) => document.addEventListener(ev, () => {
   if (!pressing) return;
   pressing = false;
@@ -98,7 +98,7 @@ function render() {
   if (!$('.app')) return;
   if (S.view.kind === 'recent') S.view = { kind: 'home', folder: null };
   for (const b of document.querySelectorAll('.views [data-view]')) {
-    const on = !S.q && (b.dataset.view === S.view.kind || (b.dataset.view === 'find' && isSrc(S.view.kind))) && !(S.view.kind === 'home' && S.view.folder);
+    const on = (b.dataset.view === S.view.kind || (b.dataset.view === 'find' && isSrc(S.view.kind))) && !(S.view.kind === 'home' && S.view.folder && !S.q);   // (a search goes over the whole shelf)
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
     setAttr(b, 'aria-current', on ? 'page' : null);   // (said to a screen reader too)
   }
@@ -116,9 +116,9 @@ function render() {
   setText($('.views .nv-c'), String(liveFiles().length || ''));
   setAttr(app, 'data-view', S.view.kind);
   if (app.classList.contains('phone') !== narrow()) app.classList.toggle('phone', narrow());
-  const tb = $('.trash-btn'), tOn = !S.q && S.view.kind === 'trash';
+  const tb = $('.trash-btn'), tOn = S.view.kind === 'trash';
   if (tb.classList.contains('on') !== tOn) tb.classList.toggle('on', tOn);
-  renderTree(); renderUsage(); renderCrumbs(); renderTools(); renderTabsBtn();
+  renderTree(); renderUsage(); renderHead(); renderTabsBtn();
   const c = $('.content');
   if (c._staged && !lawView()) {   // (전체, 판례 or 법령 on its way, and another screen asked for: it is given up)
     for (const x of c._staged) x.remove();

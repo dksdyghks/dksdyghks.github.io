@@ -1,20 +1,20 @@
 // 책장 (app.js's part): 논문 찾기 (국회도서관 국가학술정보), DOI, a journal's papers
 import * as api from './api.js';
 import * as store from './store.js';
-import { imeWhole, IME_PAUSE } from './naming.js';
-import { shared, naming, papers, research, kci, kciq, pfind, $, esc, el, unreached, S, LOCAL_KCI, isSrc, liveFiles } from './app.js';
+import { shared, naming, papers, research, kci, kciq, pfind, $, esc, el, unreached, S, LOCAL_KCI, liveFiles } from './app.js';
 import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciHouse, titleHtml, byLine, kciRow, kciFav } from './app-kci.js';
 import { favKey, favX, favOf, favBtn, favPress, favSec } from './app-favs.js';
 import { openCheckedPdf, campusSec, paperLinks, openIds, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
 import { recSec, recRow } from './app-recs.js';
-import { srcGo } from './app-bills.js';
 import { upload } from './app-upload.js';
 import { hasAuthor } from './app-paper-info.js';
 import { downNote } from './app-settings.js';
-import { remember, loadRecent, recentRow, frameHtml, setAsked, staleAsked } from './app-law-screens.js';
+import { readyBox, frameHtml, setAsked, staleAsked } from './app-law-screens.js';
+import { srcHead, paintSteps } from './app-steps.js';
+import { boxRests } from './app-head.js';
 import { render } from './app-draw.js';
 import { beside } from './app-beside.js';
-import { afterSheet, answerTop, asAsked, isDoc, isNarrow, nav, narrowedTo, navNow, noteScroll, paintBack, sheet, stepBack, stepping, toast } from './app-ui.js';
+import { afterSheet, isDoc, isNarrow, nav, narrowedTo, navNow, noteScroll, sheet, stepBack, stepping, toast } from './app-ui.js';
 /* ---------- 논문 찾기: 국회도서관 국가학술정보 (학술논문·학위논문·단행본) ----------
    Asked through the shelf's server (which holds the key). A paper already on this shelf is marked; a paper opens a sheet with its
    abstract, contents and keywords, and the ways to its full text (국회전자도서관) and to other catalogues (RISS, 구글 학술검색). */
@@ -114,43 +114,16 @@ const paperRef = q => paperId(q) || kciq.doiInput(q) || '';
 const paperLinkText = q => /https?:\/\/|\bkci\.go\.kr\/|(?:^|[\s([<「“‘"'【])(?:doi\s*[:：]|(?:dx\.)?doi\.org\/|10\.\d{4,9}\/)/i.test(q);
 // (a quotation mark alone, its words still to come, asks nothing)
 const worded = (q) => /[\p{L}\p{N}]/u.test(q);
-function paperFrame(c) {
-  if (c.querySelector(':scope > .pp-top')) return;
-  c.innerHTML = frameHtml('papers', '제목 · 저자 · DOI · KCI', '논문 검색', '', 'pp');
-  const inp = $('.law-find input', c);
-  inp.value = S.pq || '';
-  const ask = (how = 'push') => {
-    clearTimeout(S.pqT);
-    if (!inp.isConnected) return;   // (this box was put away: 판례 or 법령 opened over it)
-    if (S.view.kind !== 'papers') {   // (the box still shown, dimmed, while the screen asked for comes: what is asked in it goes there)
-      if (how !== 'typing' && isSrc(S.view.kind) && inp.closest('.is-stale')) srcGo(S.view.kind, inp.value);
-      return;
-    }
-    // (typing that leaves the question as it is on screen — a space after it, a letter typed and taken back — asks nothing
-    // and leaves the list as it is: it is not drawn again in another order)
-    if (how === 'typing' && inp.value.trim() === (S.pq || '').trim() && !ppLeft) return;
-    const art = paperRef(inp.value);
-    if (art && inp.value.trim() !== art) inp.value = art;
-    // (typed on a journal's page: asked of that journal alone — not a paper's own number, nor words that begin with a journal's
-    // name, unless it is this one's and others have it too)
-    const words = art || inp.value.trim(), [name, pub] = (S.pjv || (S.pj && history.state?.typed ? S.pj : '')).split('\u0001'), its = name && pfind.facetName(name, pub);
-    const within = name && words && !art && (words.startsWith(name) ? its !== name : !kciq.journalLike(words.split(/\s+/)[0]));
-    noteScroll(); answerTop(!inp.value.trim()); if (S.nar?.near) S.nar = null; S.pq = words; S.pj = within ? its : ''; S.pjv = ''; ppHow = how; renderPapers(c); ppHow = ''; nav(how);
-  };
-  $('.lf-ico', c).onclick = () => { if (!inp.value.trim()) { inp.focus(); return; } ask(); inp.blur(); };
-  let composing = false;
-  inp.addEventListener('compositionstart', () => { composing = true; clearTimeout(S.pqT); });
-  inp.addEventListener('compositionend', () => { composing = false; inp.dispatchEvent(new Event('input')); });
-  inp.addEventListener('input', (e) => {
-    ppTyped = Date.now(); clearTimeout(S.pqT);
-    const open = composing || e.isComposing; if (open && !imeWhole(inp.value)) return;
-    if (e.inputType === 'insertFromPaste' && paperRef(inp.value)) { ask('typing'); return; }
-    S.pqT = setTimeout(() => ask('typing'), open ? IME_PAUSE : inp.value.trim() ? 380 : 0);
-  });
-  inp.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); clearTimeout(S.pqT); inp.value = S.pq || ''; inp.blur(); } if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); ask(); inp.blur(); } });
-  if (matchMedia('(pointer: fine)').matches && !S.pq) setTimeout(() => inp.focus(), 0);
-  $('.lf-x', c).onclick = () => { asAsked(); inp.value = ''; if (S.view.kind === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; } ask(); if (finePointer()) inp.focus({ preventScroll: true }); };   // (started over: the first screen)
-  paintBack();
+// asked of 논문 by the box in the head (srcHead). It returns a paper's own number, taken out of the address it was pasted in
+function askPapers(typed, how) {
+  const art = paperRef(typed), words = art || typed;
+  // (typed on a journal's page: asked of that journal alone — not a paper's own number, nor words that begin with a journal's
+  // name, unless it is this one's and others have it too)
+  const [name, pub] = (S.pjv || (S.pj && history.state?.typed ? S.pj : '')).split('\u0001'), its = name && pfind.facetName(name, pub);
+  const within = name && words && !art && (words.startsWith(name) ? its !== name : !kciq.journalLike(words.split(/\s+/)[0]));
+  noteScroll(); $('.content').scrollTop = 0; if (S.nar?.near) S.nar = null; S.pq = words; S.pj = within ? its : ''; S.pjv = '';
+  srcHead(); ppHow = how; renderPapers($('.content')); ppHow = ''; nav(how);
+  return art || undefined;
 }
 let ppSeq = 0;   // each drawing of 논문 찾기 (an older one still waiting for its answer gives way to the newer)
 async function renderPapers(cIn) {
@@ -158,33 +131,35 @@ async function renderPapers(cIn) {
   const q = (S.pq || '').trim();
   if (S.nar?.q !== q) S.nar = null;   // (another question: narrowed to nothing)
   const key = paperKey(), seq = ++ppSeq;
-  paperFrame(cIn);
+  if (!cIn.querySelector(':scope > .law-cols[data-mode="papers"]')) { cIn.innerHTML = frameHtml('papers'); if (!q) readyBox(); }
   const cols = $(':scope > .law-cols', cIn);
   downNote(cols, 'papers');
-  const inp = $('.law-find input', cIn);
-  if (inp && inp.value.trim() !== q && document.activeElement !== inp) inp.value = q;
   const c = $('.pp-body', cols);
   const held = !ppHow && c.dataset.ppkey === key && { n: c.querySelectorAll('.pp-klist > .kci-item').length, y: cIn.scrollTop };   // (새로고침: as many papers as were opened, and the place)
   c.dataset.ppkey = key;
   const live = () => S.view.kind === 'papers' && !S.q && paperKey() === key && seq === ppSeq;
   if (S.pjv) { journalView(cols, c, live); return; }
   if (!worded(q)) {
-    await Promise.race([loadRecent(), new Promise((ok) => setTimeout(ok, 200))]);   // (this device's own, at hand at once)
-    if (!live()) return;
     setAsked(cols, '');
-    // (what the box searches, said once under it: every year, not only the recent KCI papers listed below)
-    c.innerHTML = `<div class="pp-home">${research.ME ? `<section class="pp-self"><h2 class="sec-h">내 논문</h2><div class="law-ex"><button type="button" data-pq="${esc(research.ME)}"><span>${esc(research.ME)}</span></button></div>${recentRow('papers')}</section>` : recentRow('papers')}
-      <section class="pp-campus" hidden></section><section class="pp-favs" hidden></section><section class="pp-recs" hidden></section><section class="kci-new" hidden></section></div>`;
-    campusSec($('.pp-campus', c));   // (학교에서 받을 논문: what the owner set aside to download on campus)
-    favSec($('.pp-favs', c));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
-    store.del('kv', 'paperRecent').catch(() => {});
-    recSec($('.pp-home', c), live);   // (KCI 법학 논문: 추천 and 최신)
+    papersHome(cIn, c, live, held && $('.pp-home', c));
     return;
   }
-  remember(q, 'papers');
   if (paperAddress(c, q, live)) { setAsked(cols, q); return; }
   // the words are looked for everywhere at once: 국회도서관, KCI and this device's KCI index, as one list
   paperResults(cIn, cols, c, q, live, held);
+}
+// 논문's first screen (was: the one there, asked anew by 새로고침 — it stays, and the place in it, until the new lists have come)
+async function papersHome(cIn, c, live, was) {
+  const home = el('div', 'pp-home', '<section class="pp-campus" hidden></section><section class="pp-favs" hidden></section><section class="pp-recs" hidden></section><section class="kci-new" hidden></section>');
+  if (was) { home.hidden = true; was.after(home); } else c.replaceChildren(home);
+  campusSec($('.pp-campus', home));   // (학교에서 받을 논문: what the owner set aside to download on campus)
+  favSec($('.pp-favs', home));   // (drawn now from this device's bookmarks: the KCI list under it comes later and never pushes it)
+  store.del('kv', 'paperRecent').catch(() => {});
+  const lists = recSec(home, live);   // (KCI 법학 논문: 추천 and 최신)
+  if (!was) return;
+  await Promise.race([lists.catch(() => {}), new Promise((ok) => setTimeout(ok, 8000))]);
+  if (!live() || !home.isConnected) return;
+  const y = cIn.scrollTop; was.remove(); home.hidden = false; cIn.scrollTop = y;
 }
 // one paper asked by its number, its DOI or its address at KCI: looked up into c (true: q was one, or tried to be)
 function paperAddress(c, q, live) {
@@ -216,8 +191,6 @@ function ppCalm(cols) {
   return () => Date.now() - at < PP_CALM && ppTouched < at && c.scrollTop === top && !cols.contains(document.activeElement);
 }
 let ppHow = '';          // how the list was asked for: 'push' (Enter), 'typing', 'narrow' or 'view' (a sort, a journal …), or '' (going back)
-let ppTyped = 0;         // when the last letter was typed in the box
-let ppLeft = false;      // the question on screen was never asked: the box said something else by then
 const PP_SORTS = [['rel', '관련도'], ['new', '최신'], ['cited', '피인용']];
 const ppOn = (on, cls = '') => `class="${cls}${on ? ' on' : ''}" aria-pressed="${on}"`;
 const ppSortsHtml = (sort, cites) => PP_SORTS.filter(([k]) => k !== 'cited' || cites || sort === 'cited').map(([k, t]) => `<button type="button" data-ks="${k}" ${ppOn(k === sort)}>${t}</button>`).join('');
@@ -277,7 +250,6 @@ function ppHeld(box) {
   return () => [...box.querySelectorAll(`[data-${k}]`)].find((x) => x.dataset[k] === was)?.focus({ preventScroll: true });
 }
 async function paperResults(cIn, cols, c, q, live, held) {
-  ppLeft = false;
   const how = ppHow, kind = S.pk ?? 'ARTICLE', sort = ['new', 'cited'].includes(S.ks) ? S.ks : 'rel';
   // what is there stays, faded, until the answer is drawn (a new question too: never a frame of an empty list between two)
   const was = c.querySelector(':scope > .pp-res');
@@ -292,14 +264,11 @@ async function paperResults(cIn, cols, c, q, live, held) {
     told.innerHTML = ppCountHtml('') + '<p class="pp-scope"><span class="pp-src">검색 중…</span></p>' + ppNarHtml(kind);
     c.innerHTML = `<section class="pp-res pp-kci" aria-label="논문">${ppBarHtml(sort, false, kind)}<div class="list law-list kci-list pp-klist"><p class="none">검색 중…</p></div></section>`;
     const first = $(':scope > .pp-res', c); told.onclick = told.onchange = first.onclick = (e) => { ppPick(e.target, cIn); };
-    paintBack();
+    paintSteps();
   }
   // still typing: the servers are asked only once the words have stood PP_STAND since the last letter (Enter asks at once),
   // and only if the box still says them
-  if (how === 'typing' && navigator.onLine) {
-    for (;;) { const wait = ppTyped + PP_STAND - Date.now(); if (wait <= 0) break; await new Promise((ok) => setTimeout(ok, wait)); if (!live()) return; }
-    const inp = $('.law-find input', cIn); if (inp && inp.value.trim() !== q) { ppLeft = true; return; }
-  }
+  if (how === 'typing' && navigator.onLine && !await boxRests(q, PP_STAND, live)) return;
   const { raw = false, near } = narrowedTo(), o = await ppNarrowed(kind);
   if (!live()) return;
   const got = await paperAsk(q, live, { kind, sort, journal: S.pj || '', o, raw, near, how });
@@ -611,7 +580,7 @@ function ppPaint(cIn, cols, c, q, got, live) {
     <div class="list law-list kci-list pp-klist">${listHtml}${moreHtml()}</div>
     <div class="pp-foot"></div>`;
   refocus();
-  paintBack();
+  paintSteps();
   const list = $('.pp-klist', res);
   // (a tall screen sees what is under the list — 다른 곳에서 — while the answers are on their way: the list keeps
   // the rest of the screen until it has a page of papers, so those come in above the fold instead of pushing it down. The
@@ -886,7 +855,7 @@ async function journalView(cols, c, live) {
   if (c.querySelector('.pp-jv')?.dataset.j !== journalKey || !told.firstChild) {
     told.innerHTML = `<p class="pp-n">${pub ? `<span>${esc(pub)}</span>` : ''}<span class="sec-n"></span></p><p class="law-note pp-jcov">&nbsp;</p>`;
     c.innerHTML = `<section class="pp-jv" data-j="${esc(journalKey)}" aria-label="${esc(name)}"><div class="list law-list kci-list pp-jlist"><p class="none">불러오는 중…</p></div></section>`;
-    paintBack();
+    paintSteps();
   }
   const list = $('.pp-jlist', c), cov = $('.pp-jcov', told);
   const iss = typeof kciq.issues === 'function' ? await kciq.issues(journalKey).catch(() => null) : null;
@@ -905,7 +874,7 @@ async function journalView(cols, c, live) {
       if (to === undefined || to === year || !live() || stepping()) return;
       if (!to && history.state?.narrow) { history.back(); return; }
       noteScroll(); chosen(to); list.classList.add('is-stale'); S.pjv = journalKey + (to && '\u0001' + to);
-      renderPapers($('.content')); answerTop(); nav(year ? 'view' : 'narrow');
+      renderPapers($('.content')); $('.content').scrollTop = 0; nav(year ? 'view' : 'narrow');
     };
   }
   const keyOf = (x) => (typeof kciq.issueKey === 'function' ? kciq.issueKey(x) : [x.v || '', x.i || '', x.y || ''].join('|'));
@@ -971,6 +940,6 @@ function openJournal(name, pub, year = '') {   // to a journal's own list of pap
   S.pjv = name + '\u0001' + (pub || '') + (year && '\u0001' + year); S.pq = name; S.pj = '';
   if (S.view.kind === 'all') { S.view = { kind: 'papers', folder: null }; render(); nav(); return; }   // (from a sheet over 전체: 논문's own screen)
   const cIn = $('.content');
-  if (cIn) { renderPapers(cIn); nav(); }
+  if (cIn) { srcHead(); renderPapers(cIn); nav(); }
 }
-export { finePointer, worded, ppChoose, ppRows, paperKey, paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, syncPaperShelf, ppJournalOf, renderPapers, ppHidden, ppSearchHidden, ppWhyNone, paperExcerpt, ppScope, openPaper, openJournal };
+export { askPapers, finePointer, worded, ppChoose, ppRows, paperKey, paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, syncPaperShelf, ppJournalOf, renderPapers, ppHidden, ppSearchHidden, ppWhyNone, paperExcerpt, ppScope, openPaper, openJournal };

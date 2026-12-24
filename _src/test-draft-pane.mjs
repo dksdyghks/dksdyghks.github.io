@@ -424,13 +424,13 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     await p.close(); assert.equal([...p.kv.values()].find((x) => x.title === '글').blocks[0].links[0].at, 3);
   });
 
-  test(dir + ' a copy button says 복사했습니다 in place of its word, but not in the shelf\'s tool row', async () => {
+  test(dir + ' a copy button says 복사했습니다 in place of its word, but not in the head', async () => {
     const heard = [], press = (e) => heard.forEach((f) => f(e)), timers = [];
     const document = { addEventListener: (t, f) => { if (t === 'click') heard.push(f); }, querySelector: () => element(), querySelectorAll: () => [], createElement: element, body: element() };
     const { toast } = await loadPart(new URL(dir, import.meta.url), 'app-ui.js', { I: {}, MI: {}, el: element, document, history: { state: null }, narrow: () => false, $: () => element(), setTimeout: (f) => timers.push(f), clearTimeout: noop });
     for (const [row, said] of [[true, '인용 복사'], [false, '복사했습니다']]) {
       const marks = new Set(), lab = { childElementCount: 0, textContent: '인용 복사' };
-      const b = { isConnected: true, childElementCount: 2, offsetWidth: 94, style: {}, querySelector: () => lab, closest: (q) => (q === '.toolrow' ? (row ? {} : null) : b),
+      const b = { isConnected: true, childElementCount: 2, offsetWidth: 94, style: {}, querySelector: () => lab, closest: (q) => (q === '.bar' ? (row ? {} : null) : b),
         classList: { contains: (c) => marks.has(c), add: (c) => marks.add(c), remove: (c) => marks.delete(c) } };
       press({ target: b }); toast('복사했습니다 · 참고문헌 5편');
       assert.ok(marks.has('is-copied')); assert.equal(lab.textContent, said);

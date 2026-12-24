@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import { cases, laws, bills, moleg, rules, pfind, precq, hjq, ccnews, $, esc, el, unreached, offline, S, I, fileById } from './app.js';
 import { setText, patchList, render, labnext } from './app-draw.js';
+import { stopAsking } from './app-head.js';
 import { showEvidence } from './app-memos.js';
 import { snipsHtml, pageHits } from './app-search.js';
 import { openPaper, paperLinkText } from './app-papers-find.js';
@@ -443,23 +444,15 @@ function sheetLinks(box, again, self, back, decision) {
 // an empty box opens its first page, as does a paper's address asked of 판례 or 법령. A new place in the history, so ‹ comes back here
 function srcGo(kind, v, bySwitch = false) {
   const q = (kind === 'cases' || kind === 'law') && paperLinkText(v) ? '' : String(v || '').replace(/\s+/g, ' ').trim();
-  clearTimeout(S.pqT);
   // (a question asked by a pause in the typing is a passing place, which the next one takes over: made a place of its own
   // here, so ‹ comes back to the answer that was on screen, not to the screen before it)
   const st = history.state; if (st && st.nav && st.typed && !st.sheet) history.replaceState({ ...st, typed: false }, '');
-  if (kind === 'papers') { noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT); S.view = { kind, folder: null }; S.q = ''; S.select = null; if (!bySwitch || q !== S.pq) { S.pjv = ''; S.pj = ''; } S.pq = q; $('.find input').value = ''; render(); $('.content').scrollTop = 0; nav(); return; }   // (the same words by the switch: the journal chosen there still is)
+  if (kind === 'papers') { noteScroll(); stopAsking(); S.view = { kind, folder: null }; S.q = ''; S.select = null; if (!bySwitch || q !== S.pq) { S.pjv = ''; S.pj = ''; } S.pq = q; render(); $('.content').scrollTop = 0; nav(); return; }   // (the same words by the switch: the journal chosen there still is)
   lawGo(q, kind);
 }
-// one of the four pressed: against the screen asked for, not the one still shown dimmed while another comes (its own kind takes it back)
-function onSwitch(e) {
-  const b = e.target.closest('[data-src]'), inp = $('.content > .law-top:not([hidden]) .law-find input');
-  if (!b || b.dataset.src === S.view.kind) return;
-  if (inp) inp.blur();
-  srcGo(b.dataset.src, inp ? inp.value : '', true);
-}
 function lawGo(q, kind = 'law', old = null) {   // to 법령 (or 판례, or 전체), asking q
-  noteScroll(); clearTimeout(S.qT); clearTimeout(S.sugT);
-  S.view = { kind, folder: null }; S.q = ''; S.select = null; if (kind === 'cases') S.cq = q; else if (kind === 'all') S.aq = q; else S.lq = q; $('.find input').value = '';
+  noteScroll(); stopAsking();
+  S.view = { kind, folder: null }; S.q = ''; S.select = null; if (kind === 'cases') S.cq = q; else if (kind === 'all') S.aq = q; else S.lq = q;
   S.lold = kind === 'law' && old ? { q, ...old } : null;
   render(); $('.content').scrollTop = 0; window.scrollTo(0, 0); nav();
 }
@@ -541,4 +534,4 @@ function caseSheet(no, trail = [], hint = {}) {
     if (e.target.closest('.cs-back')) trailBack(trail)();
   });
 }
-export { billRows, billLine, billSheet, courtCard, lawLinkCard, citedPassage, appendShelfCites, courtSheet, courtPost, ruleSheet, srcGo, onSwitch, lawGo, oldOf, holdingSheet, caseSheet };
+export { billRows, billLine, billSheet, courtCard, lawLinkCard, citedPassage, appendShelfCites, courtSheet, courtPost, ruleSheet, srcGo, lawGo, oldOf, holdingSheet, caseSheet };

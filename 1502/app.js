@@ -240,8 +240,6 @@ const SRC = [['all', '전체'], ['papers', '논문'], ['cases', '판례'], ['law
 const isSrc = (k) => SRC.some(([x]) => x === k);
 let srcLast = (() => { try { const k = localStorage.getItem('shelf.srcTab'); return isSrc(k) ? k : 'all'; } catch (e) { return 'all'; } })();
 const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.srcTab', k); } catch (e) { /* this visit only */ } };
-// (one, in the bar above every answer: set inside the answers' scroller and placed over the bar from there, an iPhone cut it off as soon as they were long enough to scroll)
-const srcSwitch = () => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}">${t}</button>`).join('')}</div>`;
 
 // Signing out wipes what this device keeps. What has not reached the server yet is sent first (marks, reading places, shelf
 // changes, and the 연구 메모 when their sync is on); whatever still could not go (no connection, a server not answering) is
@@ -744,6 +742,7 @@ function openHash() {
   if (m && fileById(m[1])) openFile(m[1], { replace: true, resume: true });
   else {
     const h = /^#(find|law|cases|papers)(?:=(.*))?$/.exec(location.hash), f = /^#f=(.+)$/.exec(location.hash);
+    if (!h && history.state?.nav?.q) S.q = history.state.nav.q;   // (책장's search, the page read again: only the history has its words)
     let openNo = '';   // (#cases=2007헌마1001&open=2007헌마1001: the decision's sheet open over its screen)
     if (h) {
       let raw = h[2] || '';
@@ -766,6 +765,7 @@ function openHash() {
     else if (location.hash === '#memos') { S.view = { kind: 'memos', folder: null }; render(); }
     else if (location.hash === '#trash') { S.view = { kind: 'trash', folder: null }; render(); }
     else if (WRITE_ON && (location.hash === '#write' || location.hash === '#polish')) { S.view = { kind: 'write', folder: null }; render(); }   // (#polish: 다듬기 by its name)
+    else if (S.q) render();
     history.replaceState({ nav: navNow(), depth: shared.lastDepth }, '', location.pathname + location.search + (navHash(navNow()) === '#' ? '' : navHash(navNow())));
     if (openNo) { if (cases.caseQuery(openNo)) caseSheet(cases.caseQuery(openNo)); else if (laws.courtQuery(openNo)) courtSheet(openNo); }
   }
@@ -1142,6 +1142,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, isSrc, srcLast, noteSrc, srcSwitch, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
+export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, srcLast, noteSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

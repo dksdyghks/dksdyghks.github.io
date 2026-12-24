@@ -2,14 +2,28 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { shared, naming, cases, laws, $, esc, el, S, liveFiles, folderTrashed, texted } from './app.js';
-import { setText, setAttr, patchList } from './app-draw.js';
-import { sorted, patchShelfRows, fileRow } from './app-shelf.js';
+import { paint, setText, setAttr, patchList, narrow, render } from './app-draw.js';
+import { boxWait } from './app-head.js';
+import { sortBtn, sorted, patchShelfRows, fileRow } from './app-shelf.js';
 import { caseCard, articleCard } from './app-law-screens.js';
 import { courtCard, citedPassage } from './app-bills.js';
 import { textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { fetchAllMarks, pageLabel, printedPage, printedOffsets, markHits } from './app-marks.js';
 import { notePaper } from './app-paper-info.js';
+import { applyNav, nav, noteScroll, stepBack } from './app-ui.js';
+/* ---------- the question: a search is one place of the history, whatever is written on in it ---------- */
+function searchFor(v) {
+  if (!v) endSearch();
+  if (!v || v === S.q) return;
+  noteScroll(); S.q = v; render(); nav('typing');
+}
+// a search left by ×, Esc or its last letter, or its menu pressed: the place it was asked at comes back, as by 이전 (then: what goes on from there)
+function endSearch(then) {
+  const st = history.state;
+  if (st?.nav?.q && st.depth) stepBack(() => { if (history.state?.nav?.q) endSearch(then); else { applyNav(history.state); then?.(); } });
+  else { if (S.q) { S.q = ''; render(); nav(); } then?.(); }
+}
 /* ---------- search: names at once, then the text of every page ---------- */
 // 찾기 compares text as a reader reads it: spaces and case ignored, and hanja read in Hangul (憲法裁判所 is found by 헌법재판소,
 // 理論 by 이론; a query in hanja finds the Hangul too). flat: the compared letters; map: each one's place in the text itself.
@@ -38,12 +52,13 @@ function renderSearch(c) {
   const old = c._sv && c._sv.root.parentNode === c && !c._sv.dead ? c._sv : null;
   if (old && old.sig === sig) { old.patch(); return; }
   const gen = ++searchGen;
+  boxWait(key.length > 1);
   const root = el('div', 'find-res');
   const live = () => searchGen === gen && !!S.q && root.isConnected;
   // a decision's or judgment's number, or an article: that first (the decision, the judgment, the article's text), then the
   // papers that cite it
   const caseNo = cases.caseQuery(q), courtNo = !caseNo && laws.courtQuery(q), artQ = !caseNo && !courtNo && laws.articleQuery(q);
-  root.innerHTML = `${caseNo ? '<div class="case-sec"></div>' : courtNo ? '<div class="court-sec"></div>' : artQ ? '<div class="art-sec slot-art"></div>' : ''}<h2 class="sec-h">이름</h2><div class="list name-hits"></div><p class="none name-none" hidden>이름이 맞는 파일이 없습니다</p>
+  root.innerHTML = `${caseNo ? '<div class="case-sec"></div>' : courtNo ? '<div class="court-sec"></div>' : artQ ? '<div class="art-sec slot-art"></div>' : ''}<div class="list-h name-h"></div><div class="list name-hits"></div><p class="none name-none" hidden>이름이 맞는 파일이 없습니다</p>
     <div class="mark-sec" hidden><h2 class="sec-h">내 표시 <span class="sec-n mark-n"></span></h2><div class="list mark-list"></div></div>
     <h2 class="sec-h">본문 <span class="sec-n text-n"></span></h2><div class="list text-hits"></div>
     <div class="law-list"><button type="button" class="more text-more" hidden></button></div><p class="none text-none" hidden></p>`;
@@ -57,6 +72,7 @@ function renderSearch(c) {
     sv.fileCount = activeFiles.length;
     const nameHits = sorted(activeFiles.filter((f) => named(f.name))), folderHits = S.index.folders.filter((f) => !f.trashed && !folderTrashed(f.id) && named(f.name));
     patchShelfRows(nameList, folderHits, nameHits, activeFiles);
+    paint($('.name-h', root), `<h2 class="sec-h">이름</h2>${narrow() ? sortBtn() : ''}`);
     const any = !!(nameHits.length || folderHits.length);
     if ($('.name-none', root).hidden !== any) $('.name-none', root).hidden = any;
   };
@@ -64,6 +80,7 @@ function renderSearch(c) {
     if (!sv.hits) return;
     const { results, done, all, unread } = sv.hits;
     patchList(box, results.slice(0, sv.limit), (r) => r.f.id, (r) => fileRow(r.f, snipsHtml(r, q)));
+    boxWait(done < all);
     more.hidden = results.length <= sv.limit;
     if (!more.hidden) setText(more, `더 보기 · ${sv.limit} / ${results.length}편`);
     const missed = Math.max(0, sv.fileCount - all) + unread;
@@ -286,4 +303,4 @@ async function bundleFor(id) {
   }
 }
 
-export { findForm, findKey, keyFor, renderSearch, snipsHtml, pageHits, bundleTexts };
+export { findForm, findKey, keyFor, searchFor, endSearch, renderSearch, snipsHtml, pageHits, bundleTexts };

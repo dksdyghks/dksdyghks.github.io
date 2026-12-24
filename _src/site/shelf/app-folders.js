@@ -4,7 +4,7 @@ import { $, esc, el, S, lockShown, folderCells } from './app.js';
 import { uiGet, uiSet } from './app-prefs.js';
 import { render } from './app-draw.js';
 import { folderMenu, orderFolders, reorder } from './app-list.js';
-import { slide } from './app-move.js';
+import { slide, moveTo } from './app-move.js';
 import { arranged, seen, same, record, hold, aim, put } from './arrange.js';
 import { sheet } from './app-ui.js';
 
@@ -146,7 +146,7 @@ function lift() {
   if (!d || gone(d)) { d = null; return; }
   const r = d.b.getBoundingClientRect(), [x, y] = d.touch ? [d.x, d.y] : [d.sx, d.sy];   // (a mouse holds it where it was pressed, however far its first move went)
   d.b.getAnimations().forEach((a) => a.cancel());   // (taken while it was still on its way)
-  Object.assign(d, { on: true, ox: x - r.left, oy: y - r.top, at: d.scroll.scrollTop, near: strip(), was: idsOf(d.box).join() });
+  Object.assign(d, { on: true, into: null, ox: x - r.left, oy: y - r.top, at: d.scroll.scrollTop, near: strip(), was: idsOf(d.box).join() });
   if (d.icons) { d.cells = d.box._cells; chart(d.box._C || across(d.box) || 1); d.slot = el('i', 'fd-slot'); d.mark = el('i', 'fd-line'); d.mark.append(el('i')); d.mark.hidden = true; d.box.append(d.slot, d.mark); }
   d.b.classList.add('held'); d.box.classList.add('dragging');
   if (d.touch && navigator.vibrate) navigator.vibrate(12);
@@ -173,9 +173,15 @@ function follow() {
   const dx = d.icons ? d.x - d.ox - at.left - b.offsetLeft : 0, dy = d.y - d.oy - at.top - b.offsetTop;
   b.style.transform = `translate(${dx}px,${dy}px)`;
 }
-// the part of a scrolling box that is in sight: the tools lie over the head of the shelf's, and its padding there is as tall as they are
-const inSight = (box) => { const { left, right, top, bottom } = box.getBoundingClientRect(); return { left, right, top: top + parseFloat(getComputedStyle(box).paddingTop), bottom }; };
-const strip = () => { const r = inSight(d.scroll); return d.y < r.top + EDGE ? d.y - r.top - EDGE : d.y > r.bottom - EDGE ? d.y - r.bottom + EDGE : 0; };   // how far into the one at its head (-) or its foot (+)
+// the part of a scrolling box where its rows are in sight: under the first line of the shelf's, which stays while a folder of it is open and something is dragged
+const inSight = (box) => { const { left, right, top, bottom } = box.getBoundingClientRect(), line = box.querySelector(':scope > .list-h'); return { left, right, top: Math.max(top, line ? line.getBoundingClientRect().bottom : top), bottom }; };
+// a part of the path over the list, or 책장 in the head, under the hand: the folder goes there when it is let go
+function aimUp() {
+  const n = document.elementFromPoint(d.x, d.y)?.closest('.hd-path [data-folder], .hd-left [data-folder]'), to = n && (n.dataset.folder || null) !== d.parent ? n : null;
+  if (to !== d.into) light(to);
+}
+function light(to) { d.into?.classList.remove('into'); to?.classList.add('into'); $('.app').classList.toggle('filing', !!to); d.into = to; }
+const strip = () => { if (d.into) return 0; const r = inSight(d.scroll); return d.y < r.top + EDGE ? d.y - r.top - EDGE : d.y > r.bottom - EDGE ? d.y - r.bottom + EDGE : 0; };   // how far into the one at its head (-) or its foot (+)
 function edge() {   // each frame while held: in such a strip the shelf scrolls, faster the nearer. However it has scrolled (the wheel), the folder stays under the hand
   if (!held()) return;
   if (gone(d)) { letGo(false); return; }
@@ -218,7 +224,8 @@ function around(go = glide) {
 }
 function letGo(keep) {
   clearTimeout(timer);
-  const x = d; d = null;
+  const x = d, up = x?.into; if (up) light(null);
+  d = null;
   if (!x || !x.on) return;
   if (gone(x)) keep = false;
   if (!keep) spent = x.id;
@@ -228,7 +235,8 @@ function letGo(keep) {
     if (x.icons) { slot.remove(); mark.remove(); box.style.gridTemplateRows = ''; if (box.nextElementSibling) box.nextElementSibling.getAnimations().forEach((a) => a.cancel()); }
     render();
   };
-  if (keep && x.moved && out && !same(out, x.base.was, x.C)) { const now = record(out); orderFolders(x.parent, now.ids, now.cells, down); }
+  if (keep && up) { slide(down); moveTo([], [b.dataset.fid], up.dataset.folder || null); }
+  else if (keep && x.moved && out && !same(out, x.base.was, x.C)) { const now = record(out); orderFolders(x.parent, now.ids, now.cells, down); }
   else if (keep && x.moved && !out && ids.join() !== x.was) reorder(x.parent, ids, down);
   else { slide(down); if (keep && !x.moved && x.touch) folderMenu(b.dataset.fid, { left: x.x, right: x.x, top: x.y, bottom: x.y }); }
 }
@@ -251,7 +259,7 @@ function folderDrag(c) {   // c: .content, which scrolls
     const far = Math.hypot(d.x - d.sx, d.y - d.sy) > 7;
     if (!d.on) { if (!far) return; if (d.touch || (!d.icons && d.box.children.length < 2)) { letGo(false); return; } lift(); if (!d) return; }
     if (far) d.moved = true;
-    if (gone(d)) letGo(false); else if (d.moved) { around(); follow(); }
+    if (gone(d)) letGo(false); else if (d.moved) { aimUp(); if (!d.into) around(); follow(); }
   });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => {
     const mine = d && e.pointerId === d.id;

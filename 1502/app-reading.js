@@ -5,6 +5,7 @@ import { shared, pdfkit, A, Reader, cases, laws, moleg, precq, pfind, write, $, 
 import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { render, hasDrafts, labnext } from './app-draw.js';
+import { stopAsking } from './app-head.js';
 // LOG1502-BEGIN
 import { pdfSource, showEvidence, sendResearchDraft } from './app-memos.js';
 // LOG1502-END
@@ -20,8 +21,8 @@ import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLa
 import { ocrData } from './app-ocr.js';
 import { infoOf, citeLine, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
-import { stepOver } from './app-steps.js';
-import { isDoc, nav, navNow, navHash, paintBack, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
+import { stepOver, paintSteps } from './app-steps.js';
+import { isDoc, nav, navNow, navHash, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 async function getBytes(f, onProgress) {
   const b = await store.get('files', f.id);
@@ -45,7 +46,7 @@ function readerPrecedents(body,law,a) {
   fold.ontoggle = () => {
     if (!fold.open || fold.dataset.ready) return;
     fold.dataset.ready='1';
-    fold.insertAdjacentHTML('beforeend',`<form class="law-find"><input type="search" aria-label="판결 검색어" placeholder="쟁점 · 구성요건" maxlength="90"><button class="lf-ico" type="submit">검색</button></form><p role="status"></p><div class="list law-list"></div>`);
+    fold.insertAdjacentHTML('beforeend',`<form class="sheet-find"><input type="search" aria-label="판결 검색어" placeholder="쟁점 · 구성요건" maxlength="90"><button class="lf-ico" type="submit">검색</button></form><p role="status"></p><div class="list law-list"></div>`);
     const list=$('.law-list',fold),status=$('[role=status]',fold),input=$('input',fold);
     let turn=0;
     const run = async () => {
@@ -304,7 +305,7 @@ function relatedSheet(text, again = false, passage = null) {
   const rd = S.reader;
   if (!rd) return;
   const box = sheet(`<div class="cs-head"><h2>관련 자료</h2></div><div class="cs-body">
-    <form class="law-find"><input type="search" aria-label="관련 자료 검색어" maxlength="160" placeholder="쟁점 · 사건번호 · 조문"><button class="lf-ico" type="submit">논문 검색</button></form>
+    <form class="sheet-find"><input type="search" aria-label="관련 자료 검색어" maxlength="160" placeholder="쟁점 · 사건번호 · 조문"><button class="lf-ico" type="submit">논문 검색</button></form>
     <div class="rel-ref"></div><div class="rel-local"></div><div class="rel-papers"></div></div>`);
   box.classList.add('case-sheet', 'rel-sheet');
   // LOG1502-BEGIN
@@ -591,12 +592,11 @@ async function polishFrom(text, at, id) {
   const back = shared.lastDepth;
   closeReader(true);   // (its place and tab kept: rememberTab, savePosition)
   S.view = { kind: 'write', folder: null }; S.q = ''; S.select = null;
-  const fi = $('.find input'); if (fi) fi.value = '';
-  render(); closeRail();
+  stopAsking(); render(); closeRail();
   // (the reader's place in the history stays where it is: 다듬기 goes on top of it)
   const n = navNow(), url = location.pathname + location.search + navHash(n);
   history.pushState({ nav: n, depth: back + 1, typed: false, key: Math.random().toString(36).slice(2), from: 'reader', reader: from.fileId, page: from.at }, '', url);
-  shared.lastDepth = back + 1; paintBack();
+  shared.lastDepth = back + 1; paintSteps();
   const c = $('.content'); if (c) c.scrollTop = 0;
   if (prev && prev.trim() && prev.trim() !== t) toast('전에 있던 글 대신 넣었습니다', 7000, { label: '되돌리기', fn: () => write.setDraft(prev, { from: prevFrom }) });
   else toast('다듬기 칸에 넣었습니다');

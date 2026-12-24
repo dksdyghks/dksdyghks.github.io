@@ -5,10 +5,10 @@ import { loadShelf } from './lib-module-harness.mjs';
 
 const paper = i => ({ id:String(i), name:'연구 '+i, text:{pages:['비례원칙과 선거제도']} });
 // The shelf's 검색 (app-search.js renderSearch and its scanner pageHits) as shipped; the shelf, its list and texts are played.
-async function fixture(dir, files) {
+async function fixture(dir, files, phone = false) {
   const S = { index:{folders:[]}, q:'' }, document = {};
   let scans = 0, pending, focus;
-  const paints = [];
+  const paints = [], waits = [];
   const c = {children:[], appendChild(x){this.children.push(x); x.parentNode=this; x.isConnected=true},
     replaceChildren(x){this.children.forEach(old=>old.remove()); this.appendChild(x)}};
   const el = () => ({nodes:{},classList:{add(){}},remove(){
@@ -20,7 +20,7 @@ async function fixture(dir, files) {
   };
   const env = {S,document,el,$,cases:{caseQuery:()=>null},laws:{courtQuery:()=>null,articleQuery:()=>null},
     naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s},sorted:a=>a,liveFiles:()=>files,
-    patchShelfRows(){},lazyThumbs(){},setAttr(){},setText:(el,s)=>el.textContent=s,
+    patchShelfRows(){},lazyThumbs(){},boxWait:on=>waits.push(on),setAttr(){},setText:(el,s)=>el.textContent=s,paint:(el,h)=>{el.html=h},narrow:()=>phone,sortBtn:()=>'<정렬>',
     markHits:async()=>[],printedOffsets:async()=>new Map(),fetchAllMarks:async()=>false,
     texted:new Set(files.map(f=>f.id)), bundleTexts(){},
     textOf:async f=>{if(f.error) throw Error('unavailable'); return f.text},
@@ -32,16 +32,23 @@ async function fixture(dir, files) {
   // (each scan pageHits starts is counted, and awaited by search)
   const track=scan=>(...args)=>{scans++;return pending=scan(...args)};
   const render=(await loadShelf(new URL(dir,import.meta.url),'app-search.js',env,{swapDeclared:true,wrap:{pageHits:track}})).renderSearch;
-  return {files,$,document,paints,rows:()=>$('.text-hits').children,focus:()=>focus,scans:()=>scans,
+  return {S,files,$,document,paints,waits,rows:()=>$('.text-hits').children,focus:()=>focus,scans:()=>scans,
     async search(q){S.q=q; render(c); await pending}};
 }
 
 for (const dir of ['site/shelf','../1502','../0608']) {
+  test(dir+' the names found: on a phone 정렬 stands at their heading, from a small tablet up it is in the head',async()=>{
+    for (const phone of [true,false]) {
+      const h=await fixture(dir,[],phone); await h.search('선거'); const at=h.$('.name-h').html;
+      assert.equal(at,'<h2 class="sec-h">이름</h2>'+(phone?'<정렬>':''));
+    }
+  });
   test(dir+' cached matches publish the first hit immediately and coalesce same-frame progress',async()=>{
     const h=await fixture(dir,Array.from({length:1200},(_,i)=>paper(i+1)));
     await h.search('비례원칙');
     assert.deepEqual(h.paints,[0,1,80]);
     assert.match(h.$('.text-more').textContent,/80 \/ 1200/);
+    assert.deepEqual([h.waits[0],h.waits.at(-1)],[true,false],'the glass beats until every paper is read');
     assert.equal(h.scans(),1);
   });
   test(dir+' expanded results stay accessible on redraw, stop at the last row and reset for a new query',async()=>{

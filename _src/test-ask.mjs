@@ -18,7 +18,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     let index = { rev: 1, updated: 1, folders: [{ id: 'd', name: '선거', parent: null }, { id: 'old', name: '지난 자료', parent: null, trashed: 5 }], files: [{ id: 'a', name: '가상 논문.pdf', folder: null }, { id: 'b', name: '둘.pdf', folder: 'd' }, { id: 'gone', name: '버린 논문.pdf', folder: null, trashed: 5 }] };
     const marks = [mark('m1'), mark('m2')], kept = new Map([['marks', new Map([['a', { marks }]])], ['kv', new Map()]]);
     const act = (ops) => { for (const o of ops) index = { ...index, rev: index.rev + 1, files: index.files.filter((f) => !(o.op === 'purgeFile' && f.id === o.id) && !(o.op === 'emptyTrash' && f.trashed)).map((f) => (o.op === 'trashFile' && f.id === o.id ? { ...f, trashed: 9 } : f)), folders: index.folders.filter((f) => !(o.op === 'purgeFolder' && f.id === o.id) && !(o.op === 'emptyTrash' && f.trashed)).map((f) => (o.op === 'trashFolder' && f.id === o.id ? { ...f, trashed: 9 } : f)) }; return { index, results: ops.map(() => ({ ok: true })) }; };
-    const m = await loadShelf(dir, ['app-list.js'], {
+    const m = await loadShelf(dir, ['app-list.js'], { onRecent: () => false,
       addEventListener: noop, navigator: { get onLine() { return net.on; } }, $: () => null, $$: () => [], pickClick: () => false, render: noop, renderBg: noop, renderUsage: noop, toast: noop, confirmBox: q.box, brief, shownName: (f) => f.name.replace('.pdf', ''),
       pushMarks: async () => {}, loadMarks: async (id) => copy(kept.get('marks').get(id).marks), saveMarks: async (id, ms) => { kept.get('marks').set(id, { marks: ms }); },
       api: { isOffline: () => false, ops: async (ops) => copy(act(ops)) }, store: { get: async (s, k) => kept.get(s)?.get(k), put: async (s, k, v) => { kept.get(s)?.set(k, v); } },
@@ -69,8 +69,9 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
   }
   async function recents(q) {
     let kept = [{ q: '비례원칙', k: 'law', at: 1 }, { q: '선거권', k: 'law', at: 2 }];
-    const m = await loadShelf(dir, ['app-law-screens.js'], { $: () => null, $$: () => [], document: { querySelector: () => null, addEventListener: noop }, addEventListener: noop, toast: noop, confirmBox: q.box, store: { get: async () => copy(kept), put: async (s, k, v) => { kept = v; } } }, { expose: ['forgetRecent'] });
-    return { go: (one) => m.forgetRecent(one, { closest: () => ({ dataset: { rc: '' } }) }), here: () => kept.map((x) => x.q) };
+    const m = await loadPart(dir, 'app-recent.js', { $: (s) => (s === '.names' ? { hidden: true } : null), S: { view: {} }, esc: (x) => x, I: {}, toast: noop, confirmBox: q.box, store: { get: async (s, k) => (k === 'srcRecent' ? copy(kept) : null), put: async (s, k, v) => { kept = v; } } }); await m.loadRecent();
+    const press = (rc) => m.onRecent({ closest: () => ({ dataset: rc }) });
+    return { go: (one) => press(one === null ? { rcClear: '' } : { rcDel: one }), here: () => kept.map((x) => x.q) };
   }
 
   const on = (make, go) => async (q) => { const w = await make(q); return { go: () => go(w), here: w.here }; };

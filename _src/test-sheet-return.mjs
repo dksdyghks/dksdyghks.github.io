@@ -33,14 +33,14 @@ async function room(dir, { reader = false, cases = {}, paper = '' } = {}) {   //
   const S = { readerId: reader ? 'paper' : '', view: { kind: 'cases', folder: null }, cq: '낙태', select: null };
   const view = (d) => ({ folds: [['cites', 'cs-fold', 300], ['laws', 'cs-fold', 200], ['reason', 'cs-fold', 29000]], d });
   const later = (v) => wait(30).then(() => v);
-  const parts = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js', 'app-bills.js', 'app-paper-sheet.js'], {
+  const parts = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js', 'app-bills.js', 'app-paper-sheet.js'], { paintSteps: noop,
     S, $, document, history, el: (t, c, html) => (t === 'section' ? about : make(html)), setText: noop, shelfTitles: () => new Map(), pfind: { aboutCase: noop, caseResults: async () => ({ rows: [{ t: paper }], failed: 0 }) }, kciIssue: () => '', kciWhen: () => '', titleHtml: String,
     IntersectionObserver: class { constructor(f) { this.f = f; } observe(target) { this.f([{ isIntersecting: true, target }]); } unobserve() {} }, openPaper: (x, back) => { ui.sheet(x.t).heard.click = [(e) => { if (e.target.closest('.cs-back')) back(); }]; }, esc: String, I: { back: '', close: '' }, shared: {}, location: { pathname: '/', search: '', hash: '' }, requestAnimationFrame: noop, crypto,
     cases: { scanCases: () => [], decision: (no) => later({ no }), caseView: view, wireCase: noop, cite: (d) => d.no, holding: (seq) => later({ seq }), holdingView: view, wireHolding: noop, caseQuery: () => null, judgmentView: view, caseLawNote: () => '', ...cases }, hjq: { decision: async () => null },
     laws: { courtCase: (no) => later({ no }), courtQuery: () => null, courtCite: (d) => d.no, lawGoKr: { decision: () => '', case: () => '' } },
     ccnews: { known: () => null, recent: () => false, find: async () => null },   // (none of these judgments is in the Supreme Court's news)
     VIEWS: [], isSrc: (k) => /^(?:all|papers|cases|law)$/.test(k), lockShown: false, linkByl: noop, showEvidence: noop, copyText: noop, labnext: noop, hintOf: () => ({}), closeRail: noop, render: noop, closeReader: noop, fileById: () => null,
-  }, { replace: { appendShelfCites: noop, ...(paper ? { readableMark: () => '', paperLinks: async () => {} } : { aboutSec: noop }), paintBack: noop, noteScroll: noop, lawGo: () => history.pushState({ nav: { kind: 'law', lq: '형법 제270조' }, depth: 2 }) } });
+  }, { replace: { appendShelfCites: noop, ...(paper ? { readableMark: () => '', paperLinks: async () => {} } : { aboutSec: noop }), noteScroll: noop, lawGo: () => history.pushState({ nav: { kind: 'law', lq: '형법 제270조' }, depth: 2 }) } });
   ui = parts;
   const box = () => wrap && wrap.box;
   const openAbout = () => { const b = { dataset: { about: '0' } }; about.click({ target: { closest: (q) => (q === '[data-about]' ? b : null) } }); };
@@ -106,9 +106,9 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const past = [{ nav: { kind: 'papers', pq: '가상의 물음' }, key: 'a', depth: 3 }], S = { view: { kind: 'papers' }, pq: '가상의 물음' }; let n = 0, wrap = null;
     const history = { get state() { return past[n]; }, pushState(s) { past.splice(++n, 9, structuredClone(s)); }, replaceState(s) { past[n] = structuredClone(s); }, back() { n--; } };
     const el = () => { const w = { classList: { add: noop }, addEventListener: noop, contains: () => false, remove: () => { wrap = null; } }; w.box = { setAttribute: noop, addEventListener: noop, focus() { assert.fail('the keys stay in the list'); } }; return w; };
-    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { S, el, $: (q, w) => (q === '.sheet' ? w.box : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, location: { hash: '', pathname: '/', search: '' }, I: {}, history, requestAnimationFrame: noop,
+    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { paintSteps: noop, S, el, $: (q, w) => (q === '.sheet' ? w.box : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, stopAsking: noop, location: { hash: '', pathname: '/', search: '' }, I: {}, history, requestAnimationFrame: noop,
       beside: () => wrap, canBeside: () => true, besideIn: (w) => { wrap = w; }, leaveBeside: undefined,
-      document: { activeElement: null, addEventListener: noop, querySelector: () => wrap, querySelectorAll: () => (wrap ? [wrap] : []), documentElement: { style: {} } } }, { replace: { paintBack: noop, closeMenus: noop, noteScroll: noop } });
+      document: { activeElement: null, addEventListener: noop, querySelector: () => wrap, querySelectorAll: () => (wrap ? [wrap] : []), documentElement: { style: {} } } }, { replace: { closeMenus: noop, noteScroll: noop } });
     ui.sheet('<h2>가상의 논문</h2>', true); ui.sheet('<h2>다른 논문</h2>', true); ui.sheet('<h2>또 다른 논문</h2>', true);
     assert.deepEqual([past.length, past[1].sheet, past[1].depth, past[1].from], [2, true, 4, 'papers']);   // (from: 이전 of 검색 closes it)
     S.view = { kind: 'cases' }; S.cq = '가상의 물음'; ui.nav();
@@ -117,8 +117,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' a list put back as it was left is at its line at once; a screen drawn anew starts from its top', async () => {
     const c = { scrollTop: 300, scrollHeight: 9000, clientHeight: 700, isConnected: true, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [] }, steps = [];
     let left = true;
-    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { S: { view: { kind: 'law' }, lq: '형법' }, $: (q) => (q === '.content' ? c : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, location: { hash: '' }, I: {},
-      document: { activeElement: null, addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], documentElement: { style: {} } }, history: { state: { key: 'a' } }, render: () => { steps.push(ui.isStep()); c._left = left; } }, { replace: { paintBack: noop, closeSheet: noop, closeMenus: noop } });
+    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { paintSteps: noop, S: { view: { kind: 'law' }, lq: '형법' }, $: (q) => (q === '.content' ? c : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, stopAsking: noop, location: { hash: '' }, I: {},
+      document: { activeElement: null, addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], documentElement: { style: {} } }, history: { state: { key: 'a' } }, render: () => { steps.push(ui.isStep()); c._left = left; } }, { replace: { closeSheet: noop, closeMenus: noop } });
     ui.onPop({ state: { nav: { kind: 'cases', cq: '낙태' }, scroll: 5000 } }); assert.equal(c.scrollTop, 5000);
     left = false; ui.onPop({ state: { nav: { kind: 'law', lq: '형법' }, scroll: 5000 } }); assert.equal(c.scrollTop, 0);
     assert.deepEqual([steps, ui.isStep()], [[true, true], false]); c.isConnected = false;
@@ -128,8 +128,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     let n = 0, busy = false, long = 9000, top = 0;
     const c = { get scrollHeight() { return long; }, clientHeight: 700, isConnected: true, getAttribute: () => null, querySelector: () => (busy ? {} : null), querySelectorAll: () => (S.view.kind === 'law' ? folds : []), get scrollTop() { return top; }, set scrollTop(y) { top = Math.max(0, Math.min(y, long - 700)); } };
     const history = { get state() { return past[n]; }, pushState(s) { past.splice(++n, 9, structuredClone(s)); }, replaceState(s) { past[n] = structuredClone(s); } };
-    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { S, $: (q) => (q === '.content' ? c : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, location: { hash: '', pathname: '/', search: '' }, I: {}, history,
-      document: { activeElement: null, addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], documentElement: { style: {} } }, render: () => { c._left = true; } }, { replace: { paintBack: noop, closeSheet: noop, closeMenus: noop } });
+    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { paintSteps: noop, S, $: (q) => (q === '.content' ? c : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, stopAsking: noop, location: { hash: '', pathname: '/', search: '' }, I: {}, history,
+      document: { activeElement: null, addEventListener: noop, querySelector: () => null, querySelectorAll: () => [], documentElement: { style: {} } }, render: () => { c._left = true; } }, { replace: { closeSheet: noop, closeMenus: noop } });
     const step = (k) => { n += k; ui.onPop({ state: past[n] }); }, go = (view) => { ui.noteScroll(); Object.assign(S, view); ui.nav(); c.scrollTop = 0; };
     ui.nav(); c.scrollTop = 637; go({ view: { kind: 'cases' }, cq: '가상의 물음' }); c.scrollTop = 5400;
     step(-1); assert.equal(c.scrollTop, 637); c.scrollTop = 700;
@@ -147,7 +147,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const done = [], cls = {add: noop, remove: noop}, ears = {}, box = {focus: noop, setAttribute: noop, addEventListener: noop}, step = {matches: (q) => q === '[data-step]', click: () => done.push('step')}; let under = [step], wrap = null;
     const w = {classList: cls, addEventListener: (t, f) => { ears[t] = f; }, remove() { wrap = null; done.push('closed'); }, matches: () => false, closest: () => null};
     const document = {activeElement: null, body: {appendChild: () => { wrap = w; }}, documentElement: {style: {}}, addEventListener: noop, querySelector: (q) => (q === '.sheet-wrap' ? wrap : null), querySelectorAll: (q) => (q === '.sheet-wrap' && wrap ? [wrap] : []), elementsFromPoint: () => [w, ...under]};
-    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], {S: {readerId: '', view: {}}, $: (q, at) => (at === w ? box : null), document, el: () => w, I: {}, history: {state: null}, requestAnimationFrame: noop});
+    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { paintSteps: noop, S: {readerId: '', view: {}}, $: (q, at) => (at === w ? box : null), document, el: () => w, I: {}, history: {state: null}, requestAnimationFrame: noop});
     ui.sheet('<h2>가상</h2>'); ears.click({target: w, clientX: 1, clientY: 1}); assert.deepEqual([done, !!wrap], [['step'], true]);
     under = [{matches: () => false}]; ears.click({target: w, clientX: 9, clientY: 9}); assert.deepEqual([done, !!wrap], [['step', 'closed'], false]);
   });

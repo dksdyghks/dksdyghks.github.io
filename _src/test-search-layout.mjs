@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict'; import {readFileSync, readdirSync} from 'node:fs';
 import {loadShelf} from './lib-module-harness.mjs';
-// 자료 검색's frame: the box, and under it what was asked and what is told of the answer beside the answer; a paper's title and
+// 자료 검색's head and frame: the box and the kinds in the bar, under it what was asked and what is told of the answer beside the answer; a paper's title and
 // its subtitle, who wrote it and where; the sections of an answer to go to. Invented rows.
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 const node = (cls = '') => {
@@ -10,45 +10,71 @@ const node = (cls = '') => {
 };
 for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const at = new URL(dir + '/', import.meta.url), read = (f) => readFileSync(new URL(f, at), 'utf8');
-  test(dir + ' one frame for the four kinds: the box first, then the question and its answer', async () => {
-    const {frameHtml} = await loadShelf(at, 'app-law-screens.js', {I: {back: '<', close: 'x', search: 'o'}, finePointer: () => false}, {expose: ['frameHtml']});
-    const law = frameHtml('law', '힌트', '이름', '<div class="law-sugg"></div>'), pp = frameHtml('papers', '힌트', '이름', '', 'pp');
-    for (const h of [law, pp]) {
-      const order = ['law-find', 'law-cols', 'law-side', 'law-q', 'law-told', 'law-body'].map((c) => h.search(new RegExp(`class="${c}[ "]`)));
+  test(dir + ' one frame for the four kinds: the question, what is told of it, its answer; no box of its own', async () => {
+    const {frameHtml} = await loadShelf(at, 'app-law-screens.js', {}, {expose: ['frameHtml']});
+    for (const h of [frameHtml('law'), frameHtml('papers')]) {
+      const order = ['law-cols', 'law-side', 'law-q', 'law-told', 'law-body'].map((c) => h.search(new RegExp(`class="${c}[ "]`)));
       assert.ok(order.every((x, i) => x > (i ? order[i - 1] : -1)), order.join());
-      assert.equal(h.match(/<h1/g).length, 1); assert.doesNotMatch(h, /src-sw/); assert.doesNotMatch(h, /<svg viewBox="64 0/);   // (no big word over the box)
+      assert.equal(h.match(/<h1/g).length, 1); assert.doesNotMatch(h, /<input|<button|<svg|class="find/);
     }
-    assert.match(law, /aria-controls="law-sugg"/); assert.doesNotMatch(pp, /law-sugg/); assert.match(pp, /class="law-top pp-top"[^]*class="law-body pp-body"/);
+    assert.match(frameHtml('papers'), /class="law-body pp-body"/);
   });
   /* On an iPhone what is written in the scrolling answers and only placed over the bar is cut off as soon as they are long
      enough to scroll (12.24: 전체 showed 논문 · 판례 · 법령, the long list of 논문 lost them). So there is one switch, in the bar itself. */
-  test(dir + ' the four kinds are one switch in the bar, not in the answers that scroll', () => {
-    const shell = read('app-shell.js'), bar = shell.slice(shell.indexOf('<header class="bar">'), shell.indexOf('</header>')), css = read('app.css');
-    assert.equal(bar.split('${srcSwitch()}').length, 2);
-    for (const f of readdirSync(at).filter((x) => /^app.*\.js$/.test(x) && x !== 'app-shell.js' && x !== 'app.js')) assert.doesNotMatch(read(f), /srcSwitch|class="src-sw/, f);
-    assert.match(css, /\n  \.src-sw \{ display: none; \}\n  \.src-mode > \.bar > \.src-sw \{[^}]*display: flex/);
+  test(dir + ' the box, the four kinds and the arrows are written once, for the bar; no part writes a box of its own outside a sheet', () => {
+    const shell = read('app-shell.js'), bar = shell.slice(shell.indexOf('<header class="bar">'), shell.indexOf('</header>')), rest = shell.slice(shell.indexOf('</header>'));
+    for (const c of ['find', 'hd-kinds', 'hd-acts', 'hd-end']) assert.equal(bar.split(`class="${c}"`).length, 2, c);
+    assert.match(rest, /<section class="content"><\/section>\s*<div class="names" hidden><\/div>\s*<\/main>/);   // (the list under the box: beside the scroller, not in it)
+    for (const f of readdirSync(at).filter((x) => /^app.*\.(?:js|css)$/.test(x))) { const t = read(f); assert.doesNotMatch(t, /law-find|law-top|law-sugg|mm-find|\bpagers\b/, f); if (!['app-steps.js', 'app-memo-view.js', 'app.css'].includes(f)) assert.doesNotMatch(t, /class="src-sw|data-src="/, f); }
   });
-  test(dir + ' the kind asked for is marked, and pressing another takes the words of the box on screen with it', async () => {
+  // 검색's head: whose the box is, the kinds, the arrows (app-steps.js), over the real box (app-head.js)
+  const headOf = async (kind, {phone = false, words = ''} = {}) => {
     const b = (k) => { const n = node(), at2 = {}; return Object.assign(n, {dataset: {src: k}, at2, setAttribute: (x, v) => { at2[x] = v; }, removeAttribute: (x) => { delete at2[x]; }}); };
-    const all = ['all', 'papers', 'cases', 'law'].map(b), S = {view: {kind: 'all'}}, document = {querySelectorAll: () => all};
-    const {paintSwitch} = await loadShelf(at, 'app-law-screens.js', {S, document}, {expose: ['paintSwitch']});
-    paintSwitch(); S.view.kind = 'papers'; paintSwitch();
-    assert.deepEqual(all.map((x) => [x.on.has('on'), x.at2['aria-current']]), [[false, undefined], [true, 'true'], [false, undefined], [false, undefined]]);
-    const gone = [], inp = {value: '집회의 자유', blur: () => gone.push('blur')}, press = (k) => onSwitch({target: {closest: () => (k ? {dataset: {src: k}} : null)}});
-    const {onSwitch} = await loadShelf(at, 'app-bills.js', {S, $: (s) => (s === '.content > .law-top:not([hidden]) .law-find input' ? inp : null)}, {expose: ['onSwitch'], replace: {srcGo: (...a) => gone.push(a)}});
-    press(null); press('papers'); assert.deepEqual(gone, []);
-    press('all'); assert.deepEqual(gone, ['blur', ['all', '집회의 자유', true]]);
+    const all = ['all', 'papers', 'cases', 'law'].map(b), S = {view: {kind}, aq: words, pq: words, cq: words, lq: words}, own = {}, has = {}, did = [], inp = {value: '집회의 자유', blur: () => did.push('blur')}, isKind = (k) => ['all', 'papers', 'cases', 'law'].includes(k);
+    const part = await loadShelf(at, 'app-steps.js', {S, I: {back: '<svg/>'}, SRC: [['all', '전체'], ['papers', '논문'], ['cases', '판례'], ['law', '법령']], isSrc: isKind, narrow: () => phone, $: () => inp, document: {querySelectorAll: (q) => (q.includes('data-src') ? all : [])}, history: {state: null}, names: {}, setAttr: (n, k, v) => (v == null ? n.removeAttribute(k) : n.setAttribute(k, v)),
+      boxFor: (o) => Object.assign(own, o), headFor: (h) => { for (const k of Object.keys(has)) delete has[k]; Object.assign(has, h); }, paperRef: (v) => (/^ART/.test(v) ? v : ''), worded: (v) => /[가-힣]/.test(v), remember: (q) => did.push('kept ' + q), asAsked: () => did.push('as asked'),
+      askPapers: (v, how) => { S.pq = v; did.push(`papers ${v} ${how}`); }, askLaw: (v, how) => { S.lq = S.cq = S.aq = v; did.push(`law ${v} ${how}`); }, lawQ: () => ({all: S.aq, cases: S.cq, law: S.lq})[S.view.kind], srcGo: (...a) => did.push(a)});
+    part.srcHead();
+    return {...part, S, all, own, has, did, press: (k) => has.press({target: {closest: (q) => (k && q === '[data-src]' ? {dataset: {src: k}} : null)}})};
+  };
+  test(dir + ' the kind asked for is marked, and pressing another takes the words of the box on screen with it', async () => {
+    const h = await headOf('all'); h.S.view.kind = 'papers'; h.srcHead();
+    assert.deepEqual(h.all.map((x) => [x.on.has('on'), x.at2['aria-current']]), [[false, undefined], [true, 'true'], [false, undefined], [false, undefined]]);
+    h.press(null); h.press('papers'); assert.deepEqual(h.did, []);
+    h.press('all'); assert.deepEqual(h.did, ['blur', ['all', '집회의 자유', true]]);
+    assert.deepEqual([...h.has.kinds.matchAll(/>([^<]+)</g)].map((m) => m[1]), ['전체', '논문', '판례', '법령']);
+  });
+  test(dir + ' the head and the answers go by the room of the main part, never by the window: 원고 beside narrows both at once; letters in the box are 16', () => {
+    // each rule with the conditions it stands under
+    const css = read('app.css').replace(/\/\*[^]*?\*\//g, ''), under = [], rules = [];
+    for (const [, sel, end] of css.matchAll(/([^{};]*)([{};])/g)) { if (end === '{') under.push(sel.trim()); else if (end === '}') under.pop(); if (end === '{' && !sel.trim().startsWith('@')) rules.push([sel.trim(), under.slice(0, -1).filter((x) => x.startsWith('@')).join(' ')]); }
+    const of = (re) => rules.filter(([sel]) => re.test(sel)).map((x) => x[1]), wide = of(/^\.(?:bar|hd-left|hd-end|hd-acts|names)$|\.names$|\.law-cols$/).filter((x) => /min-width/.test(x));
+    assert.ok(wide.length > 3, String(wide.length)); for (const x of wide) assert.match(x, /@container hd/, x);
+    assert.match(css, /\.main \{[^}]*container: hd \/ inline-size/); assert.match(css, /\.bar \.find input \{[^}]*font-size: (?:max\()?16px/);
+  });
+  test(dir + ' the three arrows stand at the end of the bar; on a phone ↻ beside the box, the two others at the end of the line of kinds', async () => {
+    const steps = (html = '') => [...html.matchAll(/data-step="(\w+)"/g)].map((m) => m[1]);
+    const wide = await headOf('law'), phone = await headOf('law', {phone: true});
+    assert.deepEqual([steps(wide.has.acts), steps(wide.has.end)], [['back', 'next', 'anew'], []]); assert.deepEqual([steps(phone.has.acts), steps(phone.has.end)], [['anew'], ['back', 'next']]);
+  });
+  test(dir + ' each kind waits its own time while one types, none for an empty box or a paper pasted; only what is meant is kept', async () => {
+    const waits = []; for (const kind of ['papers', 'law', 'cases', 'all']) { const {own} = await headOf(kind); waits.push(own.wait('집회', false)); assert.deepEqual([own.wait('', false), own.wait('ART1', true), own.id], [0, 0, kind]); }
+    assert.ok(waits.every((x, i) => !i || x > waits[i - 1]), waits.join());
+    const h = await headOf('papers', {words: '집회'}); assert.equal(h.own.undo(), '집회'); h.own.typing('결사'); assert.deepEqual(h.did.splice(0), ['papers 결사 typing']);
+    h.own.ask('결사의 자유'); assert.deepEqual(h.did.splice(0), ['papers 결사의 자유 push', 'kept 결사의 자유']); h.own.ask('“'); assert.deepEqual(h.did.splice(0), ['papers “ push']);
+    Object.assign(h.S, {pk: 'BOOK', ks: 'new'}); h.own.clear(); assert.deepEqual([h.did.splice(0), h.S.pk, h.S.ks], [['as asked', 'papers  push'], 'ARTICLE', 'rel']);
+    h.S.pq = '집회'; h.srcHead(); assert.equal(h.own.words, '집회', 'back on the answer: the box says its question');
   });
   test(dir + ' the question is set beside its answer once (a journal\'s name as its title), dimmed on its way out, and gone on a first screen', async () => {
-    const h = node(), told = node(), top = node('law-top'), cols = Object.assign(node('law-cols'), {previousElementSibling: top, querySelectorAll: () => [h, told]});
+    const h = node(), told = node(), cols = Object.assign(node('law-cols'), {querySelectorAll: () => [h, told]});
     const {setAsked, staleAsked} = await loadShelf(at, 'app-law-screens.js', {$: (s) => (s === 'h1' ? h : told)}, {expose: ['setAsked', 'staleAsked']});
-    setAsked(cols, '과잉금지원칙'); assert.deepEqual([h.textContent, h.hidden, top.on.has('at-home'), cols.on.has('at-home')], ['과잉금지원칙', false, false, false]);
+    setAsked(cols, '과잉금지원칙'); assert.deepEqual([h.textContent, h.hidden, cols.on.has('at-home')], ['과잉금지원칙', false, false]);
     told.textContent = '12편'; setAsked(cols, '과잉금지원칙'); assert.equal(told.textContent, '12편');   // (the same question: what is told of it stays)
     staleAsked(cols); assert.ok(h.on.has('is-stale') && told.on.has('is-stale'));
     setAsked(cols, '집회의 자유에 대한 제한과 그 한계에 관한 연구'); assert.deepEqual([told.textContent, told.onclick, h.on.has('is-stale'), told.on.has('is-stale')], ['', null, false, false]);
     setAsked(cols, '가상법학', 'law-name'); assert.deepEqual([h.className, h.textContent, h.hidden], ['law-name', '가상법학', false]);
     setAsked(cols, '가상법학'); assert.equal(h.className, 'law-q');   // (the same words asked: a question again)
-    setAsked(cols, ''); assert.deepEqual([h.hidden, top.on.has('at-home'), cols.on.has('at-home')], [true, true, true]);
+    setAsked(cols, ''); assert.deepEqual([h.hidden, cols.on.has('at-home')], [true, true]);
   });
   test(dir + ' a subtitle after its title in a lighter hand, what is marked after both; nothing written by others is read as markup', async () => {
     const papers = await import(new URL('papers.js', at)), {titleHtml, byLine} = await loadShelf(at, 'app-kci.js', {esc, papers}, {expose: ['titleHtml', 'byLine']});
@@ -95,8 +121,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' every part the frame draws has its place in the style, and nothing of the old one is left', () => {
     const css = read('app.css'), js = ['app-papers-find.js', 'app-law-screens.js', 'app-find-all.js', 'app-draw.js', 'app-settings.js', 'app-ui.js', 'app-bills.js'].map(read).join('\n');
-    for (const c of ['law-cols', 'law-side', 'law-q', 'law-told', 'law-idx', 'pp-bar', 'pp-n', 'pp-sub', 'pp-by', 'pp-cut', 'pp-nar', 'pp-js', 'pp-only', 'of-one', 'of-all', 'to-file', 'to-page', 'at-home']) assert.match(css, new RegExp(`\\.${c}(?![\\w-])`), c);
-    for (const c of ['pp-kh', 'pp-kinds', 'pp-opts', 'pp-fade', 'pp-day']) { assert.doesNotMatch(css, new RegExp(`\\.${c}(?![\\w-])`), c); assert.doesNotMatch(js, new RegExp(`\\b${c}\\b`), c); }
+    for (const c of ['law-cols', 'law-side', 'law-q', 'law-told', 'law-idx', 'pp-bar', 'pp-n', 'pp-sub', 'pp-by', 'pp-cut', 'pp-nar', 'pp-js', 'pp-only', 'of-one', 'of-all', 'to-file', 'to-page', 'at-home', 'src-sw', 'names', 'rc-sec', 'nm-h', 'nm-row', 'nm-x']) assert.match(css, new RegExp(`\\.${c}(?![\\w-])`), c);
+    for (const c of ['rc-item', 'rc-list', 'rc-clear', 'pp-self', 'pp-kh', 'pp-kinds', 'pp-opts', 'pp-fade', 'pp-day']) { assert.doesNotMatch(css, new RegExp(`\\.${c}(?![\\w-])`), c); assert.doesNotMatch(js, new RegExp(`\\b${c}\\b`), c); }
     assert.doesNotMatch(js, /:scope > \.(?:law|pp)-body/);   // (the answer is within .law-cols now)
   });
 }

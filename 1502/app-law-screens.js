@@ -1,9 +1,7 @@
 // 책장 (app.js's part): 헌재 결정, and the 판례 and 법령 screens
 import * as api from './api.js';
-import * as store from './store.js';
-import { naming, cases, laws, papers, research, moleg, rules, precq, hjq, ccnews, $, esc, el, unreached, offline, S, I } from './app.js';
+import { naming, cases, laws, papers, research, moleg, rules, precq, hjq, ccnews, $, esc, el, unreached, offline, S, isSrc } from './app.js';
 import { watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchRowHtml } from './app-prefs.js';
-import { imeWhole } from './naming.js';
 import { setText, setAttr, patchList, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
 import { fileRow } from './app-shelf.js';
@@ -19,7 +17,10 @@ import { finePointer, paperRef, worded } from './app-papers-find.js';
 import { favShow } from './app-favs.js';
 import { allHome, allMore, allView } from './app-find-all.js';
 import { start as freshStart } from './fresh.js';
-import { answerTop, asAsked, isStep, nav, noteScroll, paintBack, toast, sheet, closeSheet, confirmBox } from './app-ui.js';
+import { srcHead, paintSteps } from './app-steps.js';
+import { loadRecent } from './app-recent.js';
+import { theBox, boxWait } from './app-head.js';
+import { isStep, nav, noteScroll, sheet, closeSheet, toast } from './app-ui.js';
 /* ---------- 헌재 결정: a card in 찾기, and the decision in a sheet ---------- */
 async function caseCard(box, no, live, typed = '') {
   const head = '<h2 class="sec-h">헌재 결정</h2>';
@@ -53,7 +54,6 @@ async function caseCard(box, no, live, typed = '') {
    asked of 법령 goes, on Enter, to 판례, which answers it.
    Each first screen is the owner's research: the provisions the homepage lists (research.json), the cases a paper is about,
    and the laws of each field. */
-let recent = null;   // [{ k, q }], newest first: what each screen (전체 and 논문 too) was asked, eight of each at most
 const lawView = (k = S.view.kind) => k === 'law' || k === 'cases' || k === 'all';
 const lawQ = () => (S.view.kind === 'cases' ? S.cq : S.view.kind === 'all' ? S.aq : S.lq) || '';
 const setLawQ = (v) => { if (S.view.kind === 'cases') S.cq = v; else if (S.view.kind === 'all') S.aq = v; else { S.lq = v; S.lold = null; } };   // (typed: no citation's old text behind it)
@@ -82,43 +82,44 @@ const lawish = (q) => !caseLike(q) && !!(articleAsk(q) || laws.lawKey(q) || asLa
 // the screen that answers what the other could not: a case number asked of 법령 → 판례 (판례 answers everything it is asked)
 const otherKind = (kind, q) => (q && kind === 'law' && caseLike(q) ? 'cases' : '');
 const unhash = (s) => { try { return decodeURIComponent(s); } catch (e) { return s; } };
-// 판례 and 법령 have their own search, wide at the top of the page (the shelf's small box in the toolbar is put away here)
-// the four kinds in the bar: the one asked for is marked at once (its screen can take a moment to come, the last one dimmed under it)
-function paintSwitch() {
-  for (const b of document.querySelectorAll('.src-sw [data-src]')) { const on = b.dataset.src === S.view.kind; b.classList.toggle('on', on); if (on) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+// asked of 전체, 판례 or 법령 by the box in the head (srcHead). It returns a paper's own number or DOI, taken out of the address it
+// was pasted in: that stands in the box from then on
+function askLaw(typed, how) {
+  const kind = S.view.kind, ref = kind === 'all' && paperRef(typed), q = laws.settledAsk(ref || typed), other = how === 'typing' ? '' : otherKind(kind, q);
+  if (other) { lawGo(q, other); return; }   // (asked of the screen that does not answer it: to the one that does)
+  if (how === 'typing' && q === lawQ().trim()) return;
+  noteScroll(); $('.content').scrollTop = 0; setLawQ(q); srcHead(); renderLaw($('.content'), how === 'push'); nav(how);
+  return ref || undefined;
 }
+// 검색's own measures (.src-mode) and those it shares with 메모 and 다듬기 (.law-mode): on once the screen that has them is put in
 function syncFind() {
-  paintSwitch();
-  // (while 판례 or 법령 is made beside the screen shown, that screen keeps its own frame: changed when the new one is put in)
-  const c = $('.content'); if (c && c._staged) return;
-  const main = $('.main'), src = lawView() || S.view.kind === 'papers', on = src || S.view.kind === 'write';
-  if (on && lawView() && c && c.children.length && !c.querySelector(':scope > .law-top:not(.pp-top):not([hidden]):not(.is-stale)')) return;   // (not on screen yet: swap sets it)
-  if (!main) return;
-  if (main.classList.contains('law-mode') !== on) main.classList.toggle('law-mode', on);
-  if (main.classList.contains('src-mode') !== src) main.classList.toggle('src-mode', src);   // (자료 검색: its box stands in the bar's place)
+  const main = $('.main'), c = $('.content'); if (!main || c?._staged) return;
+  const src = isSrc(S.view.kind);
+  if (lawView() && c?.children.length && !c.querySelector(':scope > .law-cols:not([hidden], .is-stale)')) return;   // (not on screen yet: swap sets it)
+  main.classList.toggle('src-mode', src); main.classList.toggle('law-mode', src || S.view.kind === 'write');
 }
-/* The one frame of 자료 검색, for 전체 · 논문 · 판례 · 법령: the box (.law-top), in one place on every screen, and
-   under it (.law-cols) what was asked and what is told of the answer (.law-side: the question, its numbers)
-   beside the answer itself (.law-body) — on a narrow screen, above it. */
-const frameHtml = (mode, hint, label, names = '', cls = '') => `<div class="law-top${cls && ` ${cls}-top`}" data-mode="${mode}"><div class="law-find"><input type="search" placeholder="${hint}" enterkeyhint="search" autocomplete="off" aria-label="${label}"${names && ' aria-autocomplete="list" aria-controls="law-sugg" aria-expanded="false"'}><button type="button" class="ib lf-x" aria-label="지우기" title="지우기">${I.close}</button><button class="lf-ico" type="button" aria-label="검색" title="검색${finePointer() ? ' (Ctrl+K)' : ''}">${I.search}</button></div>${names}</div>
-  <div class="law-cols" data-mode="${mode}"><div class="law-side"><h1 class="law-q" hidden></h1><div class="law-told"></div></div><div class="law-body${cls && ` ${cls}-body`}"></div></div>`;
+/* The one frame of 자료 검색, for 전체 · 논문 · 판례 · 법령, under the box in the head: what was asked and what is told of the
+   answer (.law-side: the question, its numbers) beside the answer itself (.law-body) — on a narrow screen, above it. */
+const frameHtml = (kind) => `<div class="law-cols" data-mode="${kind}"><div class="law-side"><h1 class="law-q" hidden></h1><div class="law-told"></div></div><div class="law-body${kind === 'papers' ? ' pp-body' : ''}"></div></div>`;
 // what was asked, a heading for those who hear the page (the box shows it); a journal's, which no box holds, stands to be read (cls); a first screen has none
 function setAsked(cols, q, cls = 'law-q') {
   const h = $('h1', cols), told = $('.law-told', cols);
-  for (const x of [cols, cols.previousElementSibling]) if (x) x.classList.toggle('at-home', !q);
+  cols.classList.toggle('at-home', !q);
   if (h._q === q && h.className === cls) return;
   h._q = q; h.textContent = q; h.hidden = !q; h.className = cls;
   told.classList.remove('is-stale'); told.textContent = ''; told.onclick = told.onchange = null;
 }
 // the answer there is on its way out: what was said of it is dimmed with it
 const staleAsked = (cols) => { for (const x of cols.querySelectorAll('h1, .law-told')) x.classList.add('is-stale'); };
-/* A screen's frame (판례 · 법령 · 논문: the search box and the body under it) made apart from the screen shown, and put in its
+// a keyboard at hand, and nothing asked: ready to type
+const readyBox = () => { if (finePointer()) theBox()?.focus({ preventScroll: true }); };
+/* A screen's frame (전체 · 판례 · 법령) made apart from the screen shown, and put in its
    place in one frame once it has something to show (stage → swap): what was there stays, dimmed, until then — no frame of
    an empty screen between the two. */
 function stage(c, nodes) {
   if (c._staged) for (const x of c._staged) if (!nodes.includes(x)) x.remove();   // (an earlier screen still on its way: given up)
   for (const x of c.children) if (!nodes.includes(x)) x.classList.add('is-stale');
-  setAttr(c, 'aria-busy', 'true');
+  setAttr(c, 'aria-busy', 'true'); boxWait(true);
   for (const n of nodes) { n.hidden = true; c.appendChild(n); }
   c._staged = nodes; c._html = null; c._first = undefined;
 }
@@ -130,86 +131,16 @@ function swap(c, nodes) {
   c._staged = null; setAttr(c, 'aria-busy', null);
   syncFind();
   c.scrollTop = 0;   // (a new screen starts at its top; scrollBackTo takes it back to where it was left, if anywhere)
-  for (const fn of ns.flatMap((n) => n._onShow || [])) fn();
   return true;
 }
 // the frame shown for this screen, or the one on its way (fresh: just made, not in the page yet)
 function lawFrame(c) {
-  const mode = S.view.kind, [hint, label] = { cases: ['사건번호 · 낱말 · 조문', '판례 검색'], law: ['법령 이름 · 조문', '법령 검색'], all: ['논문 · 판례 · 법령', '검색'] }[mode];
-  const mine = (t) => t && t.dataset.mode === mode && !t.classList.contains('is-stale') && t.parentNode === c;
-  const tops = [...c.querySelectorAll(':scope > .law-top:not(.pp-top)')];
-  const have = (c._staged || []).find((t) => t.classList && t.classList.contains('law-top') && mine(t)) || tops.find((t) => mine(t) && !t.hidden);
-  const parts = (top, fresh) => ({ top, cols: top.nextElementSibling, body: $('.law-body', top.nextElementSibling), fresh });
-  if (have) return parts(have, false);   // its own frame (논문 찾기's looks alike, and so does the other screen's: replaced)
-  const hold = document.createElement('div');
-  hold.innerHTML = frameHtml(mode, hint, label, '<div class="law-sugg" id="law-sugg" role="listbox" aria-label="법령 이름" hidden></div>');
-  const frame = parts(hold.firstElementChild, true);
-  const inp = $('.law-find input', frame.top), sug = $('.law-sugg', frame.top);
-  inp.value = lawQ();
-  // asked of the courts' servers: it waits a little longer for the typing to settle, and Enter asks at once
-  // the search that runs by itself while typing leaves the names offered where they are (they used to vanish under the
-  // finger at that moment); Enter, a name picked, Esc or a tap elsewhere closes them
-  const ask = (how = 'push') => {
-    clearTimeout(S.qT); if (how !== 'typing') { clearTimeout(S.sugT); hide(); }
-    if (!inp.isConnected) return;   // this box was put away (the other screen opened) before its turn
-    if (S.view.kind !== mode) {
-      // the last screen's box, still shown (dimmed) while the screen just opened is made: what is asked in it is asked of that
-      // screen, not lost (판례에서 찾기 › from 법령, then a new question typed before 판례 has come)
-      const v = inp.value.trim();
-      if (how !== 'typing' && inp.closest('.is-stale') && lawView()) lawGo(v, otherKind(S.view.kind, v) || S.view.kind);   // (an empty box: that screen's first page)
-      return;
-    }
-    const ref = mode === 'all' && paperRef(inp.value);   // (a paper's number or DOI, out of the address or brackets it was pasted in)
-    if (ref) inp.value = ref;
-    const v = laws.settledAsk(inp.value.trim()), other = how === 'typing' ? '' : otherKind(mode, v);
-    if (other) { lawGo(v, other); return; }   // asked of the screen that does not answer it: to the one that does
-    noteScroll(); if (how !== 'typing' || v !== lawQ().trim()) answerTop(!v); setLawQ(v); renderLaw(c, how === 'push'); nav(how);
-  };
-  $('.lf-ico', frame.top).onclick = () => { if (!inp.value.trim()) { inp.focus(); return; } ask(); inp.blur(); };
-  let lawIme = false;   // (a syllable still being put together asks nothing: 선ㄱ is not a question)
-  inp.addEventListener('compositionstart', () => { lawIme = true; });
-  inp.addEventListener('compositionend', () => { lawIme = false; inp.dispatchEvent(new Event('input')); });
-  // the names of laws that begin with (or hold) what is typed, from the app's own index: one tap and the law opens
-  let shown = [], at = -1, seq = 0;
-  function hide() { seq++; shown = []; at = -1; sug.hidden = true; sug.textContent = ''; inp.setAttribute('aria-expanded', 'false'); inp.removeAttribute('aria-activedescendant'); }
-  const mark = () => {
-    sug.querySelectorAll('[role="option"]').forEach((x, i) => { x.setAttribute('aria-selected', String(i === at)); if (i === at) x.scrollIntoView({ block: 'nearest' }); });
-    if (at >= 0) inp.setAttribute('aria-activedescendant', 'law-sugg-' + at); else inp.removeAttribute('aria-activedescendant');
-  };
-  async function suggest() {
-    const t = inp.value.trim(), my = ++seq;
-    if (t.length < 2 || /\d/.test(t) || document.activeElement !== inp) { hide(); return; }
-    if (mode !== 'law' && !/(?:법|법률|령|규칙|규정)$/.test(t.replace(/\s+/g, ''))) { hide(); return; }
-    const names = await laws.lawNames(t, 7, research.PREFER).catch(() => []);
-    if (my !== seq || document.activeElement !== inp || inp.value.trim() !== t) return;
-    if (!names.length || (names.length === 1 && laws.sameLaw(names[0].name, t))) { hide(); return; }
-    shown = names; at = -1;
-    const pat = new RegExp(t.replace(/\s+/g, '').split('').map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'));
-    const mark1 = (name) => { const m = pat.exec(name); return m ? esc(name.slice(0, m.index)) + '<b>' + esc(m[0]) + '</b>' + esc(name.slice(m.index + m[0].length)) : esc(name); };
-    sug.innerHTML = names.map((x, i) => `<button type="button" role="option" id="law-sugg-${i}" aria-selected="false" tabindex="-1" data-i="${i}"><span>${mark1(x.name)}</span>${x.also ? `<small>${esc(x.also)}</small>` : x.kind ? `<small>${esc(x.kind)}</small>` : ''}</button>`).join('');
-    // (under the box wherever it sits: the name above it moves it down)
-    const box = inp.closest('.law-find'); if (box) sug.style.top = Math.round(box.offsetTop + box.offsetHeight + 6) + 'px';
-    sug.hidden = false; inp.setAttribute('aria-expanded', 'true');
-  }
-  const pick = (i) => { const x = shown[i]; if (!x) return; inp.value = x.name; ask(); inp.blur(); };
-  sug.addEventListener('pointerdown', (e) => e.preventDefault());
-  sug.addEventListener('mousedown', (e) => e.preventDefault());   // the box keeps the focus (and a phone its keyboard) while a name is picked
-  sug.addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) pick(Number(b.dataset.i)); });
-  inp.addEventListener('input', (e) => { clearTimeout(S.sugT); S.sugT = setTimeout(suggest, 80); clearTimeout(S.qT); if ((e.isComposing || lawIme) && !imeWhole(inp.value)) return; S.qT = setTimeout(() => { if (lawIme && !imeWhole(inp.value)) return; ask('typing'); }, { law: 460, cases: 720, all: 1000 }[mode]); });
-  inp.addEventListener('blur', () => { clearTimeout(S.sugT); setTimeout(() => { if (document.activeElement !== inp) hide(); }, 150); });
-  inp.addEventListener('keydown', (e) => {
-    if (!sug.hidden && shown.length && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); at = e.key === 'ArrowDown' ? (at + 1 >= shown.length ? -1 : at + 1) : (at - 1 < -1 ? shown.length - 1 : at - 1); mark(); return; }
-    if (e.key === 'Escape' && (e.isComposing || e.keyCode === 229)) return;   // (the IME takes its own Esc)
-    if (e.key === 'Escape') { e.preventDefault(); if (!sug.hidden) { hide(); return; } clearTimeout(S.sugT); clearTimeout(S.qT); inp.value = lawQ(); inp.blur(); return; }   // (the answer stays; ✕ clears it)
-    if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); if (!sug.hidden && at >= 0) { pick(at); return; } ask(); inp.blur(); }
-  });
-  // a keyboard at hand: ready to type (once the frame is on screen)
-  if (matchMedia('(pointer: fine)').matches && !lawQ()) frame.top._onShow = [() => setTimeout(() => { if (inp.isConnected && !inp.closest('[hidden]')) inp.focus({ preventScroll: true }); }, 0)];
-  $('.lf-x', frame.top).onclick = () => { clearTimeout(S.sugT); asAsked(); inp.value = ''; ask(); if (finePointer()) inp.focus({ preventScroll: true }); };
-  return frame;
+  const kind = S.view.kind, have = [...c.children].find((x) => x.dataset.mode === kind && !x.classList.contains('is-stale'));
+  const cols = have || el('div', '', frameHtml(kind)).firstElementChild;
+  return { cols, body: $('.law-body', cols), fresh: !have };
 }
-// the first screens. 법령: the provisions of the owner's research, each field's laws, the recent asks.
-// 판례: the cases the owner's papers are about, the cases on the provisions of their research, the recent asks.
+// the first screens. 법령: the provisions of the owner's research, each field's laws.
+// 판례: the cases the owner's papers are about, the cases on the provisions of their research.
 const lawChip = (attr) => (q, label, sub) => `<button type="button" ${attr}="${esc(q)}"><span>${esc(label)}</span>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
 const lhRow = (k, html) => (html ? `<div class="lh-row"><span class="lh-k">${esc(k)}</span><div class="lh-v">${html}</div></div>` : '');
 const shortLaw = (law) => (law === '대한민국헌법' ? '헌법' : law);
@@ -217,33 +148,6 @@ function provisionRows(mine, chip) {   // each article of the owner's research b
   return (mine ? mine.provisions : []).map((g) => lhRow(g.group, g.items.flatMap((it) => (it.arts.some((a) => /^제\s*\d/.test(a))
     ? it.arts.filter((a) => /^제\s*\d/.test(a)).map((a) => chip(`${shortLaw(it.law)} ${a}`, `${shortLaw(it.law)} ${a}`, it.topic))
     : [chip(shortLaw(it.law), shortLaw(it.law), it.topic)])).join(''))).join('');
-}
-// the recent asks, each with its own ✕, and 모두 지우기 (app's click handler: data-rc-del / data-rc-clear). scope: the screen
-// whose asks they are, or '' — 전체's list of them all, each question once, opening where it was last asked
-const RC_ATTR = { papers: 'data-pq', cases: 'data-cq', law: 'data-lq', all: 'data-aq' }, RC_KIND = { papers: '논문', cases: '판례', law: '법령' };
-const recentRow = (scope) => {
-  const list = (recent || []).filter((x, i, l) => (scope ? x.k === scope : l.findIndex((y) => y.q === x.q) === i)).slice(0, scope ? 8 : 12);
-  if (!list.length) return '';
-  return `<section class="rc-sec" data-rc="${scope}"><h2 class="sec-h rc-h"><span>최근 검색</span><button type="button" class="rc-clear" data-rc-clear>모두 지우기</button></h2><div class="law-ex rc-list">${list.map(({ k, q }) => `<span class="rc-item"><button type="button" ${RC_ATTR[k]}="${esc(q)}" title="${esc(q)}"><span>${esc(q)}</span>${!scope && RC_KIND[k] ? `<small>${RC_KIND[k]}</small>` : ''}</button><button type="button" class="rc-x" data-rc-del="${esc(q)}" aria-label="‘${esc(q)}’ 기록 지우기" title="이 기록 지우기"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button></span>`).join('')}</div></section>`;
-};
-const keepRecent = (list) => { const n = {}; recent = list.filter((x) => (n[x.k] = (n[x.k] || 0) + 1) <= 8); store.put('kv', 'srcRecent', recent).catch(() => {}); };
-// forget one recent ask (q), or all of a list's (null); the row changes in place, 되돌리기 brings them back
-async function forgetRecent(q, btn) {
-  await loadRecent();
-  const sec = btn.closest('.rc-sec'), scope = sec.dataset.rc, all = new Set(recent.filter((x) => !scope || x.k === scope).map((x) => x.q)).size;
-  if (q == null && !await confirmBox('최근 검색 모두 지우기', `최근 검색 ${all}개를 지웁니다. 지운 직후에만 되돌릴 수 있습니다.`, '모두 지우기', true)) return;
-  const was = recent;
-  const paintSec = () => {
-    const cur = document.querySelector(`.rc-sec[data-rc="${scope}"]`); if (!cur) return;
-    const html = recentRow(scope);
-    if (html) cur.outerHTML = html; else cur.hidden = true;   // (kept, hidden: 되돌리기 fills it again in the same place)
-  };
-  keepRecent(was.filter((x) => (scope && x.k !== scope) || (q != null && x.q !== q)));
-  paintSec();
-  toast(q == null ? '최근 검색을 모두 지웠습니다' : '기록을 지웠습니다', 5000, { label: '되돌리기', fn: () => {
-    keepRecent([...recent.filter((x) => !was.some((y) => y.k === x.k && y.q === x.q)), ...was]);   // (asks made since stay first)
-    paintSec();
-  } });
 }
 function lawHome(mine) {
   const chip = lawChip('data-lq');
@@ -253,7 +157,6 @@ function lawHome(mine) {
     <div class="lw-watch">${watchRowHtml()}</div>
     ${mineRows ? `<h2 class="sec-h">내 연구 조문</h2><div class="lh">${mineRows}</div>` : ''}
     <h2 class="sec-h">${research.OWN ? '내 연구 분야 법령' : '분야별 법령'}</h2><div class="lh">${fields}</div>
-    ${recentRow('law')}
   </div>`;
 }
 function caseHome(mine) {
@@ -261,7 +164,6 @@ function caseHome(mine) {
   const mineRows = provisionRows(mine, chip);
   return `<div class="law-home">
     ${mineRows ? `<h2 class="sec-h">내 연구 조문의 판례</h2><div class="lh">${mineRows}</div>` : ''}
-    ${recentRow('cases')}
   </div>`;
 }
 /* The last answers as they were left — the pages read, the sections and folds opened. A step in the history puts one back in
@@ -285,21 +187,19 @@ async function renderLaw(cIn, force = false) {
   const fr = lawFrame(cIn), c = fr.body;
   if (!force && lawDrawn(c)) return;   // (on screen or on its way: asked again only by Enter)
   c._want = key;
-  const inp = $('.law-find input', fr.top);
-  if (inp && inp.value.trim() !== q && document.activeElement !== inp) inp.value = q;
   const live = () => !S.q && lawKey() === key;
   // a new frame (another screen was shown): made beside it and put in its place when its body is ready; the same frame (a
   // new question): the last answer stays, dimmed, until the new one is
   // (a frame still on its way — made for a question asked a moment ago and not yet shown — is this question's now: it is put in
   // place when this one is ready, else it would stay hidden behind the dimmed last screen for good)
-  const nodes = fr.fresh ? [fr.top, fr.cols] : cIn._staged && cIn._staged.includes(fr.top) ? cIn._staged : null;
-  if (fr.fresh) { if (cIn.children.length) stage(cIn, nodes); else { cIn.append(fr.top, fr.cols); for (const f of fr.top._onShow || []) f(); } }
+  const nodes = fr.fresh ? [fr.cols] : cIn._staged?.includes(fr.cols) ? cIn._staged : null;
+  if (fr.fresh) { if (cIn.children.length) stage(cIn, nodes); else cIn.append(fr.cols); if (!q) readyBox(); }
   if (mode !== 'all') downNote(fr.cols, mode);   // (전체: each section says for itself what it could not reach)
-  const show = () => { setAttr(fr.cols, 'aria-busy', null); setAsked(fr.cols, q); if (nodes) swap(cIn, nodes); paintBack(); };
+  const show = () => { boxWait(false); setAttr(fr.cols, 'aria-busy', null); setAsked(fr.cols, q); if (nodes) swap(cIn, nodes); paintSteps(); };
   if (!worded(q)) {
     // the first screen: drawn at once from what is at hand (the recent asks are on this device; the owner's research list is
     // asked once and kept) — a moment's wait only the first time
-    const mine = await Promise.race([Promise.all([loadRecent(), research.mine()]).then((r) => r[1]), new Promise((ok) => setTimeout(() => ok(undefined), 320))]);
+    const mine = await Promise.race([Promise.all([mode === 'all' && loadRecent(), research.mine()]).then((r) => r[1]), new Promise((ok) => setTimeout(() => ok(undefined), 320))]);
     laws.lawIndex();   // the names offered while typing, ready before the first letter
     freshStart();
     if (!live() || c._want !== key) return;
@@ -321,7 +221,6 @@ async function renderLaw(cIn, force = false) {
     });
     return;
   }
-  remember(q, mode);
   const left = leftList(key);
   if (left) {
     c.replaceChildren(left); left.hidden = false; left.classList.remove('is-stale');
@@ -342,7 +241,7 @@ async function renderLaw(cIn, force = false) {
     show();
     tell?.();   // (in the same frame: the line over the answer never comes and goes)
   };
-  if (was.length) { for (const x of was) x.classList.add('is-stale'); box.hidden = true; staleAsked(fr.cols); setAttr(fr.cols, 'aria-busy', 'true'); }
+  if (was.length) { for (const x of was) x.classList.add('is-stale'); box.hidden = true; staleAsked(fr.cols); setAttr(fr.cols, 'aria-busy', 'true'); boxWait(true); }
   c.appendChild(box);
   lists.delete(key); lists.set(key, box); if (lists.size > 12) lists.delete(lists.keys().next().value);
   if (!was.length && !cIn._staged) setAsked(fr.cols, q);   // (nothing else on screen: its question at once)
@@ -838,25 +737,6 @@ function mineSec(box, keys, q, live, art = null, after = null) {
   }, art).catch(() => {}).finally(() => { if (fin) fin([]); });
   return out;
 }
-// the recent asks, kept on this device (once in a list for each of 판례 and 법령, and before that in one: taken in once)
-async function loadRecent() {
-  if (recent) return;
-  const kept = await store.get('kv', 'srcRecent').catch(() => null);
-  if (recent) return;
-  if (Array.isArray(kept)) { recent = kept; return; }
-  const [l, c] = (await Promise.all(['lawRecent', 'caseRecent'].map((k) => store.get('kv', k).catch(() => null)))).map((x) => (Array.isArray(x) ? x : null));
-  if (recent) return;
-  keepRecent([...(c || []).map((q) => ({ k: 'cases', q })), ...(l || []).map((q) => ({ k: c || lawish(q) ? 'law' : 'cases', q }))]);
-  for (const k of ['lawRecent', 'caseRecent']) store.del('kv', k).catch(() => {});
-}
-function remember(q, mode) {   // kept once the question has stood a moment (not every half-typed word)
-  clearTimeout(S.lawRemT);
-  S.lawRemT = setTimeout(async () => {
-    if (!q || S.view.kind !== mode || (mode === 'papers' ? S.pq || '' : lawQ()).trim() !== q || otherKind(mode, q)) return;
-    await loadRecent();
-    keepRecent([{ k: mode, q }, ...recent.filter((x) => x.k !== mode || x.q !== q)]);
-  }, 1500);
-}
 // (the court's name without its spaces: '서울 고등법원', '대구지법 안동지원 영주시법원' are read as one court name)
 const refOf = (r) => laws.courtRef({ court: r.court.replace(/\s+/g, ''), no: String(r.no).replace(/_.*$/, ''), date: laws.courtDate(r.date) });
 const lawRow = {
@@ -1217,4 +1097,4 @@ function oldHist(box, note) {
     pick();
   };
 }
-export { loadRecent, caseCard, lawView, lawQ, citedCase, articleAsk, countOf, caseLike, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, slotState, slotFold, keepAnchor, refOf, courtSnips, recentRow, remember, unhash, syncFind, frameHtml, setAsked, staleAsked, lhRow, shortLaw, forgetRecent, renderLaw, lawDrawn, tlGo, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };
+export { askLaw, readyBox, caseCard, lawView, lawQ, citedCase, articleAsk, countOf, caseLike, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, slotState, slotFold, keepAnchor, refOf, courtSnips, unhash, syncFind, frameHtml, setAsked, staleAsked, lhRow, shortLaw, renderLaw, lawDrawn, tlGo, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };

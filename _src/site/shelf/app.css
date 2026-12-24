@@ -69,17 +69,17 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 :root { --over: color-mix(in srgb, currentColor 5%, transparent); --press: color-mix(in srgb, currentColor 11%, transparent); }
 @property --bleed { syntax: "<length>"; inherits: false; initial-value: 0px; }
 /* what has no margin of its own (a line of a list, a fold, a bare word): the tint goes on past its words */
-:is(.kci-item, .pp-row, .law-list > .lrow, .cn-row, .lw-a, .pp-direct a, .pp-direct button, button.pp-direct, .pp-fc, .pp-fall, .pp-only, .law-idx button, .kci-filter select, .pp-fcs select, .src-mode .pp-sort button, .rc-clear, .opt, .link, .lc-out, .mm-src, .mm-used, summary) { --bleed: 8px; }
+:is(.kci-item, .pp-row, .law-list > .lrow, .cn-row, .lw-a, .pp-direct a, .pp-direct button, button.pp-direct, .pp-fc, .pp-fall, .pp-only, .law-idx button, .kci-filter select, .pp-fcs select, .src-mode .pp-sort button, .opt, .link, .lc-out, .mm-src, .mm-used, summary) { --bleed: 8px; }
 html { -webkit-tap-highlight-color: transparent; }
 :where(button:not(.more, .cn-row, .cn-more, .lw-a), a, summary, .case-ln, .pp-jn, .mm-t, .sub-chk) { border-radius: 6px; }   /* (what has a hairline above it keeps its square ends) */
 :where(button, a, summary, .case-ln, .pp-jn, .mm-c, .sub-chk, .kci-item, .row) { transition: box-shadow .16s ease-out; }
 :where(button, a, summary, select, label:has(> :is([type="radio"], [type="checkbox"], [type="file"])), [type="radio"], [type="checkbox"], .case-ln, .pp-jn, .mm-t, .sub-chk, .row:has(> .meta[role="button"])) { cursor: pointer; }   /* (weightless: a grip keeps its own hand) */
 @media (pointer: fine) {
   :is(button, a, summary, select, .btn, label:has(> :is([type="radio"], [type="checkbox"])), .case-ln, .pp-jn, .sub-chk, .hw-fn, .hw-num):not(:disabled, .on, [aria-disabled="true"], [aria-pressed="true"], [aria-selected="true"], :has(> [type="radio"]:checked), .pad *, .fgrid *, .kci-item > .pp-row):hover, .list .row:not(.sel, .cur):has(> .meta[role="button"]):hover, .kci-item:has(> .pp-row:hover) { box-shadow: inset 0 0 0 99rem var(--over), calc(var(--bleed) * -1) 0 var(--over), var(--bleed) 0 var(--over); }
-  :is(.btn:not(.ghost), .tabs-btn, .pp-card, .cs-link, .sh-a, .sd-btn, .resume-links > button, .law-ex button, .cq-chips button, .ev-dialog button, .fab):not(:disabled, .pad *):hover { box-shadow: inset 0 0 0 99rem var(--over), var(--n-e1); }
+  :is(.btn:not(.ghost), .pp-card, .cs-link, .sh-a, .sd-btn, .resume-links > button, .law-ex button, .cq-chips button, .ev-dialog button, .fab):not(:disabled, .pad *):hover { box-shadow: inset 0 0 0 99rem var(--over), var(--n-e1); }
 }
 :is(button, a, summary, select, .btn, label:has(> :is([type="radio"], [type="checkbox"])), .case-ln, .pp-jn, .sub-chk, .hw-fn, .hw-num):not(:disabled, [aria-disabled="true"], .pad *, .fgrid *, .kci-item > .pp-row):active:not(:has(:is(button, a, .pp-jn, .case-ln, .x):active)), .list .row:has(> .meta[role="button"]:active), .kci-item:has(> .pp-row:active):not(:has(.pp-jn:active)) { box-shadow: inset 0 0 0 99rem var(--press), calc(var(--bleed) * -1) 0 var(--press), var(--bleed) 0 var(--press) !important; transition-duration: 0s !important; }   /* (there at once, gone softly: a quick touch is seen too) */
-:is(.btn, .ib, .hw-t, .hw-tx, .rd-tools > button, .mm-pick, .mm-chip, [data-writing])[aria-expanded="true"]:not(.rail-fold, .on), .rd.panel-open .rd-acts [data-a="panel"], .rd:has(.rd-find:not([hidden])) .rd-acts [data-a="search"] { box-shadow: inset 0 0 0 99rem var(--over); }   /* (its menu, panel or bar is open) */
+:is(.btn, .ib, .hw-t, .hw-tx, .rd-tools > button, .pick, .mm-chip, [data-writing])[aria-expanded="true"]:not(.rail-fold, .on), .rd.panel-open .rd-acts [data-a="panel"], .rd:has(.rd-find:not([hidden])) .rd-acts [data-a="search"] { box-shadow: inset 0 0 0 99rem var(--over); }   /* (its menu, panel or bar is open) */
 :is(button, input, select, textarea):disabled:not(.rd-find-n) { opacity: .4; cursor: default; }
 .cj-dot:active i { scale: .86; }   /* (a disc, which a tint does not reach; the drawn boxes of the map: labnext.css) */
 /* pressable at rest: a word that acts is underlined; a bare button in a sheet or a panel has a hairline (취소 stays bare) */
@@ -155,36 +155,25 @@ summary::-webkit-details-marker { display: none; }
 .settings-btn { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 10px; }
 
 .main { min-width: 0; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
-.bar { display: flex; align-items: center; gap: 12px; padding: 0 24px; }
 .menu-btn { display: none; }
-.crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; font-size: 18px; white-space: nowrap; overflow: hidden; }
-.crumbs b { font-weight: 800; overflow: hidden; text-overflow: ellipsis; }
-.crumbs button { color: var(--muted); font-weight: 600; padding: 4px 6px; }
-.crumbs button:first-child { margin-left: -6px; }
-.crumbs .sl { color: var(--faint); }
-/* the list's tools, and 찾기 at their right (where they stand: B2) */
-.find { flex: 0 1 clamp(200px, 30vw, 340px); min-width: 168px; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--rule); color: var(--faint); }
-.find input { flex: 1; width: 0; border: 0; outline: 0; background: none; color: var(--ink); font-size: 15px; }
-.find:focus-within { box-shadow: inset 0 0 0 2px var(--n-acc); }
-.tools { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
-.tools .sp { flex: 1; }
-.tools .hint { color: var(--faint); font-size: 13.5px; flex: 1; }
-.sel-n { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 38px; margin-right: 2px; font-size: 14px; font-weight: 600; white-space: nowrap; color: var(--ink-2); }
-.sel-n b { display: inline-grid; place-items: center; min-width: 24px; height: 24px; padding: 0 7px; border-radius: 12px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .content { flex: 1; overflow-y: auto; padding: 0 24px; -webkit-overflow-scrolling: touch; }
 .sec-h { margin: 18px 2px 10px; font-size: 13px; font-weight: 700; color: var(--faint); letter-spacing: .02em; }
 .list-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 2px 6px; min-height: 30px; }
 .list-h .sec-h { margin: 0; }
-.content > .list-h { margin-left: 0; margin-right: 0; }
-@media (min-width: 1000px) { .content > .list-h { margin-top: 6px; } }
-/* (이어 읽기 shown: its words and the head's tools are one line) */
-@media (min-width: 700px) { .list-h.beside { position: relative; box-sizing: border-box; width: max-content; height: 40px; min-height: 0; margin-bottom: -40px; margin-left: auto; } .list-h.beside > .sec-h { display: none; } }
+/* the shelf's first line (app-shelf.js listLine): one height whatever stands in it, so no row moves */
+:is(.content, .find-res) > .list-h { box-sizing: border-box; height: 44px; margin: 0 0 2px; white-space: nowrap; }
+.content > .list-h > .sec-h { margin-right: auto; }
+.bin-h .btn { margin-right: -12px; }
+/* (이어 읽기 shown: its words and what stands at the right are one line) */
+.content > .list-h.beside { position: relative; width: max-content; margin: 0 0 -44px auto; }
+.list-h.beside > .sec-h { display: none; }
 .sec-act { font-size: 13px; font-weight: 600; color: var(--accent); padding: 5px 9px; margin-right: -9px; }
 .sec-n { font-weight: 500; margin-left: 6px; }
 .none { color: var(--faint); font-size: 14px; margin: 4px 4px 18px; }
 
 
 .list { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
+.list:empty { box-shadow: none; }
 .row { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 14px; min-height: 64px; border-bottom: 1px solid var(--rule); -webkit-user-select: none; user-select: none; }
 .row:last-child { border-bottom: 0; }
 .row.sel { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
@@ -251,6 +240,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .empty-big svg { width: 44px; height: 44px; stroke-width: 1.3; }
 .empty-big p { margin: 10px 0 0; font-size: 16px; color: var(--ink-2); font-weight: 600; }
 .empty-big .sub { font-size: 14px; color: var(--faint); font-weight: 400; }
+@media (pointer: coarse) { .empty-big .link { min-height: 44px; padding: 0 12px; } }
 /* 보관고 (app.js atticPaint): at the foot of the trash, quieter than the trash's own list — no card shadow, one line a name */
 .attic { margin-top: 26px; }
 .attic .list { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
@@ -374,7 +364,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 @media (max-width: 699px) {
   .rail { position: fixed; inset: 0 auto 0 0; z-index: 50; transform: translateX(-105%); visibility: hidden; transition: transform .22s ease, visibility 0s .22s; }
   .app.rail-open .rail { transform: none; visibility: visible; transition: transform .22s ease, visibility 0s; }
-  .menu-btn { display: inline-grid; margin-left: -8px; }
+  .menu-btn { display: inline-grid; }
 }
 
 /* ---------- reader ---------- */
@@ -660,7 +650,6 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .pq-row .pq-snip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--muted); min-height: calc(2 * 1.6em); }   /* (two lines kept from the first paint: the 발췌 fills them, nothing below moves) */
 .pq-row .pq-at { font-style: normal; font-size: 11px; font-weight: 700; color: var(--faint); border: 1px solid var(--rule); border-radius: 5px; padding: 0 4px; margin-right: 2px; }
 /* 판례·법령 */
-.law-mode .toolrow { display: none; }
 .lrow .pp-read, .paper-sheet .pp-read { font-size: 12.5px; color: var(--faint); }
 .pp-mine { display: inline-block; white-space: nowrap; margin-left: 6px; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: 700; vertical-align: 2px; color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .pp-open { display: inline-block; white-space: nowrap; margin-left: 6px; padding: 1px 7px; border-radius: 9px; font-size: 11px; font-weight: 700; vertical-align: 2px; color: var(--muted); box-shadow: inset 0 0 0 1px var(--rule); font-style: normal; }
@@ -682,10 +671,10 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .pp-years i { flex: 1; min-width: 2px; border-radius: 2px 2px 0 0; background: var(--accent); opacity: .8; }
 .pp-axis { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
 .person-sheet .pp-works { margin-top: 4px; border-radius: 12px; box-shadow: var(--shadow); background: var(--card); }
-.law-find { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 18px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); color: var(--faint); cursor: text; }
-.law-find svg { width: 22px; height: 22px; }
-.law-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font-size: 16.5px; }
-.law-find:focus-within { box-shadow: 0 0 0 2px var(--n-acc), var(--shadow); }
+.sheet-find { display: flex; align-items: center; gap: 12px; height: 54px; padding: 0 18px; border-radius: 16px; background: var(--card); box-shadow: var(--shadow); color: var(--faint); cursor: text; }
+.sheet-find svg { width: 22px; height: 22px; }
+.sheet-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--ink); font-size: 16.5px; }
+.sheet-find:focus-within { box-shadow: 0 0 0 2px var(--n-acc), var(--shadow); }
 .law-home, .law-res { max-width: 860px; }
 .law-ex { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 2px 4px; }
 .law-ex button { height: 36px; padding: 0 15px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); font-size: 14px; font-weight: 600; color: var(--ink-2); }
@@ -729,14 +718,6 @@ a.btn { text-decoration: none; }   /* (a link dressed as a button is a button) *
 .lh-v button { display: inline-flex; align-items: baseline; align-content: center; flex-wrap: wrap; column-gap: 7px; min-height: 34px; padding: 7px 13px; border-radius: 17px; background: var(--chip); font-size: 14px; font-weight: 600; color: var(--ink); line-height: 1.4; text-align: left; max-width: 100%; }
 .lh-v button small, .law-ex button small { font-size: 12px; font-weight: 500; color: var(--muted); }
 .law-ex button { display: inline-flex; align-items: center; gap: 7px; }
-/* 최근 찾은 것: each ask with its own ✕ (one pill, two buttons), 모두 지우기 in the head */
-.rc-h { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
-.rc-h > span { margin-right: auto; }
-.rc-clear { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 0 4px; min-height: 32px; letter-spacing: 0; }
-.rc-item { display: inline-flex; align-items: center; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); }
-.rc-item > button:first-child { box-shadow: none; background: none; padding-right: 4px; }
-.law-ex .rc-item > .rc-x { width: 32px; height: 36px; padding: 0; justify-content: center; box-shadow: none; background: none; color: var(--faint); border-radius: 0 18px 18px 0; }
-@media (pointer: coarse) { .law-ex .rc-item > .rc-x { width: 40px; min-height: 40px; } .rc-clear { min-height: 44px; } }
 @media (max-width: 699px) {
   .lh { padding: 2px 14px; }
   .lh-row { grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 10px 0 12px; }
@@ -754,15 +735,6 @@ a.btn { text-decoration: none; }   /* (a link dressed as a button is a button) *
 .x-card .lc-acts { border-top: 0; margin-top: 0; padding-top: 2px; }
 .names-sec .lrow span { font-size: 12.5px; }
 .x-also { margin: 10px 4px 18px; }
-/* law names offered while typing */
-.law-top { position: relative; }
-.law-sugg { position: absolute; z-index: 30; left: 0; right: 0; top: 60px; background: var(--card); border-radius: 14px; padding: 6px; max-height: min(56vh, 372px); overflow-y: auto; overscroll-behavior: contain; }
-.law-sugg[hidden] { display: none; }
-.law-sugg button { display: flex; align-items: baseline; gap: 10px; width: 100%; min-height: 44px; padding: 10px 12px; border-radius: 10px; text-align: left; font-size: 15px; color: var(--ink); }
-.law-sugg button > span { min-width: 0; overflow-wrap: anywhere; }
-.law-sugg button b { color: var(--accent); font-weight: 700; }
-.law-sugg button small { flex: none; margin-left: auto; padding-left: 8px; font-size: 12px; color: var(--muted); white-space: nowrap; }
-.law-sugg button[aria-selected="true"] { background: var(--chip); }
 /* a long law, chapter by chapter */
 .lw-fold { border-top: 1px solid var(--rule); }
 .lw-fold summary { display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 10px 0; }
@@ -852,7 +824,7 @@ a.lrow { color: inherit; text-decoration: none; }
 .hs-src { margin: 8px 0 0; font-size: 12px; }
 .hs-src a { color: var(--accent); font-weight: 600; }
 
-@media print { .rail, .bar, .toolrow, .uploads, .bulk, .toast { display: none !important; } }
+@media print { .rail, .bar, .uploads, .bulk, .toast { display: none !important; } }
 /* 인쇄 on a phone (printPages): the pages as pictures, one to a sheet, and nothing else of the page */
 .print-pages { display: none; }
 @media print {
@@ -1083,16 +1055,6 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd-tabmore { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 8px; color: var(--muted); }
 .rd-tabmore svg { width: 17px; height: 17px; }
 .rd-tabcount { flex: none; min-width: 26px; height: 26px; padding: 0 7px; font-size: 13px; font-weight: 700; color: var(--ink); }
-.tabs-btn { display: inline-flex; align-items: center; gap: 9px; height: 40px; padding: 0 12px 0 10px; font-size: 13.5px; font-weight: 600; color: var(--ink-2); white-space: nowrap; flex: none; transition: box-shadow .15s, transform .1s; }
-.tabs-btn[hidden] { display: none; }
-.tb-covers { display: inline-flex; align-items: center; }
-.tb-covers .thumb { width: 18px; height: 24px; border-radius: 3px; box-shadow: 0 0 0 1.5px var(--card); }
-.tb-covers .thumb + .thumb { margin-left: -9px; }
-.tb-covers .thumb:nth-child(1) { position: relative; z-index: 3; }
-.tb-covers .thumb:nth-child(2) { position: relative; z-index: 2; transform: translateY(1px) rotate(4deg); }
-.tb-covers .thumb:nth-child(3) { position: relative; z-index: 1; transform: translateY(2px) rotate(8deg); }
-.tabs-btn em { font-style: normal; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; display: inline-grid; place-items: center; font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
-@media (max-width: 699px) { .tabs-btn .tb-t { display: none; } .tabs-btn { padding: 0 9px 0 8px; gap: 7px; } }
 .tabs-pop { width: 340px; padding: 0; overflow: hidden; }
 .menu-wrap.as-sheet .tabs-pop { width: auto; padding: 8px 0 4px; }
 .tp-h { display: flex; align-items: center; gap: 8px; padding: 12px 10px 10px 16px; border-bottom: 1px solid var(--rule); }
@@ -1179,9 +1141,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .kci-x { opacity: 0; transition: opacity .15s ease, color .15s ease; }
   .kci-item:hover .kci-x, .kci-x:focus-visible { opacity: 1; }
 }
-.law-find .lf-ico { display: inline-flex; }
-/* 자료 검색: 논문 | 판례 | 법령 over the search box (app.js srcSwitch) — one row, the screen shown marked */
-/* (dark: the one item shown is marked by its gold words on a faint gold ground, no gold outline beside the search box's ring) */
+.sheet-find .lf-ico { display: inline-flex; }
 /* 논문 찾기: the same words elsewhere (a quiet row under the answers) */
 .pp-else { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 4px 0 28px; font-size: 13px; }
 .pp-else span { color: var(--faint); font-weight: 600; margin-right: 4px; }
@@ -1383,12 +1343,10 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 /* a finger's target: at least 44 px for the bar, the sheets' buttons and the list's actions */
 @media (pointer: coarse) {
   .bar .ib, .sheet-x, .sheet .ib, .row .more { width: 44px; height: 44px; }
-  .toolrow .btn, .sheet .btn, .row .btn.small, .tabs-btn, .find, .mm-find { height: 44px; }
+  .sheet .btn, .row .btn.small { height: 44px; }
   .row .btn.small { padding: 0 13px; }
-  .toolrow .btn { min-width: 44px; justify-content: center; }
   .orig-name .restore { display: inline-block; padding: 12px 4px; margin: -12px -4px; }
   .sec-act { display: inline-flex; align-items: center; min-height: 44px; }
-  .crumbs button { min-height: 44px; line-height: 36px; }
   .list-h { min-height: 44px; }
   .views button, .tree button, .settings-btn, .trash-btn, .menu .mi-b { min-height: 44px; }
   .sh-seg button, .sh-seg.pp-sort button { height: 44px; }
@@ -1412,11 +1370,6 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .rd.paper .ec-pg { filter: brightness(.9); }
   .thumb.has { background-color: #DBDBDB; background-blend-mode: multiply; }   /* the cover's picture alone (its ★, pick mark and reading bar keep their colour) */
 }
-/* a deep folder in a narrow bar (the iPad bar beside the menus, a phone): the folders above give way first, so the open
-   folder's own name stays in sight */
-.crumbs button { flex: 0 99 auto; min-width: 4.4em; overflow: hidden; text-overflow: ellipsis; }
-.crumbs button:first-child { flex: none; min-width: 0; }
-.crumbs .sl { flex: none; }
 /* 위헌·헌법불합치 결정 band (laws.js): on an article's card and a law's page; each line opens the decision */
 .vb-band { margin: 2px 0 10px; border-radius: 10px; background: var(--chip); overflow: hidden; }
 .vb-l { display: flex; flex-wrap: wrap; align-items: baseline; align-content: center; gap: 1px 7px; width: 100%; min-height: 44px; padding: 8px 12px; text-align: left; border-left: 3px solid var(--accent); font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
@@ -1626,39 +1579,136 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
    buttons. Nothing here animates a size: what moves on screen moves by transform or opacity only.
    ===================================================================================================================== */
 :root {
-  --bar-h: 52px;      /* the top bar, on every menu */
-  --tool-h: 52px;     /* 책장's tool line under it (search · 새 폴더 · 올리기 · 정렬): over the list, never in its flow */
   --tab-h: 0px;       /* the phone's tab bar, when there is one */
   --sk: color-mix(in srgb, var(--ink) 7%, var(--card));   /* a place held for what is coming */
 }
-@media (pointer: coarse) { :root { --tool-h: 56px; } }
-@media (max-width: 699px) { :root { --tool-h: 56px; } }
 
-/* ---------- B2 · the header: the same height on every menu, so the list never starts higher or lower ---------- */
-.main { position: relative; }
-.bar { box-sizing: border-box; height: calc(var(--safe-t) + var(--bar-h)); padding-top: var(--safe-t); padding-bottom: 0; flex-wrap: nowrap; }
-/* 책장's tools lie over the top of the list (as a sticky line would), and the list keeps the room for them under its edge:
-   .content starts right under the bar on all five menus, and 판례·법령·논문's own search box sits where 책장's does */
-.toolrow { position: absolute; z-index: 4; left: 0; right: 0; top: calc(var(--safe-t) + var(--bar-h)); box-sizing: border-box; display: flex; align-items: center; gap: 8px; height: var(--tool-h); padding: 6px 20px 0; background: var(--bg); }
-.main:not(.law-mode) > .content { padding-top: var(--tool-h); scroll-padding-top: var(--tool-h); }
+/* ---------- the head (app-head.js): one row on every screen, the search box in one place of it. It is measured by the room
+   it stands in (.main, the container), not by the window. What stands under it reads --hd-h ---------- */
+:root { --hd: 52px; --hd-row: 44px; --hd-box: 40px; --hd-ico: 40px; --hd-acts: 128px; --frame: 1260px; --col2: clamp(196px, 17vw, 264px); --gut2: clamp(32px, 3vw, 48px); }
+@media (pointer: coarse) { :root { --hd-ico: 44px; --hd-acts: 140px; } }
+.main { position: relative; container: hd / inline-size; }
+.main > * { --hd-h: calc(var(--safe-t) + var(--hd)); }
+.main:not(.law-mode) > .content { padding-top: 6px; }
+@media (max-width: 699px) { .main:not(.law-mode) > .content { padding-top: 2px; } }
+.bar { position: relative; z-index: 7; flex: none; display: grid; align-items: center; box-sizing: border-box; height: var(--hd-h); padding: var(--safe-t) 0 0; background: var(--n-bg); }
+.bar::after { content: ""; position: absolute; inset: 100% 0 auto; height: 8px; pointer-events: none; background: linear-gradient(var(--n-bg), transparent); }
+.bar .find { grid-area: box; position: relative; display: flex; align-items: center; min-width: 0; height: var(--hd-box); padding: 0 4px 0 2px; border-radius: 20px; background: var(--n-sf0); box-shadow: var(--n-well); color: var(--n-mute); cursor: text; }
+.bar .find::before { content: ""; position: absolute; inset: calc((var(--hd-box) - var(--hd)) / 2) 0; }   /* (a finger has the row's whole height) */
+.bar .find > * { position: relative; }
+.bar .find:focus-within { box-shadow: inset 0 0 0 1.5px var(--n-acc); }
+.bar .find > svg { width: 18px; margin: 0 10px; }
+.bar .find.is-wait > svg { animation: waitPulse 1.2s ease-in-out .5s infinite; }   /* (an answer on its way; not for a quick one) */
+.bar .find input { flex: 1; width: 0; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: none; color: var(--n-ink); font-size: 16px; text-overflow: ellipsis; }
+.bar .find input::placeholder { color: var(--n-mute); opacity: 1; }
+.bar .find input::-webkit-search-cancel-button { display: none; }
+.bar .find input:placeholder-shown ~ .find-x { display: none; }
+.find-x { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; }
+.find-x svg { width: 17px; height: 17px; }
+@media (pointer: coarse) { .bar .find-x { width: 44px; height: var(--hd); margin: calc((var(--hd-box) - var(--hd)) / 2) -4px; } }
+/* what stands beside it: the shelf's own name or a title · the open papers, by their number · the screen's icons */
+.hd-left { grid-area: left; min-width: 0; padding-left: 20px; }
+.hd-name { grid-area: box; display: flex; align-items: center; gap: 12px; min-width: 0; white-space: nowrap; }
+.hd-left > *, .hd-name > b { font-family: var(--n-head, inherit); font-size: 17px; font-weight: 600; letter-spacing: -.015em; color: var(--n-ink); }
+.hd-left > button { margin-left: -6px; padding: 4px 6px; }
+:is(.hd-name, .bin-h) .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--n-mute); }
+.hd-name .btn { flex: none; margin-left: auto; }
+.bar .tabs-btn { grid-area: docs; justify-self: center; position: relative; display: grid; place-items: center; width: var(--hd-ico); height: var(--hd-ico); border-radius: 50%; font-size: 12px; font-weight: 600; color: var(--n-ink2); }
+.bar .tabs-btn::before { content: ""; position: absolute; width: 22px; height: 22px; border-radius: 7px; box-shadow: inset 0 0 0 1.6px currentColor; }
+.hd-acts { grid-area: acts; display: flex; align-items: center; justify-content: flex-end; }
+.hd-acts .ib { width: var(--hd-ico); height: var(--hd-ico); border-radius: 50%; color: var(--n-ink2); }
+.hd-acts .ib svg { width: 21px; height: 21px; stroke-width: 1.7; }
+.hd-kinds, .hd-end { display: flex; align-items: center; min-width: 0; }
+.hd-kinds { grid-area: kinds; align-self: stretch; }
+.hd-end { grid-area: end; }
+.src-sw { display: flex; align-self: stretch; }
+.src-sw button { position: relative; height: 100%; padding: 0 10px; font-size: 15px; font-weight: 500; color: var(--n-mute); white-space: nowrap; }
+.src-sw button.on { color: var(--n-ink); font-weight: 600; }
+.src-sw button.on::after { content: ""; position: absolute; left: 50%; bottom: 7px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--n-gilt); }
+.hd-end .ib { width: 40px; height: var(--hd-row); border-radius: 50%; color: var(--n-ink2); }
+.hd-end .ib svg { width: 20px; height: 20px; }
+.bar .is-on svg { animation: anew .8s linear infinite; }
+@keyframes anew { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .bar .is-on svg { animation: none; opacity: .45; } }
+/* the list under the box (app-recent.js): what was asked lately, and the names of laws while one types; 전체's first screen has it lying open */
+:is(.names, .rc-sec):not(:empty) { box-sizing: border-box; padding: 6px 8px 8px; border-radius: 22px; background: var(--n-sf0); box-shadow: var(--n-e1); }
+.main > .names { position: absolute; z-index: 8; top: calc(var(--hd-h) - 2px); left: 20px; right: 20px; max-height: min(430px, 64vh, var(--room, 100vh)); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--n-e3); }
+.nm-h { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 0 0 12px; }
+.nm-h h2 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--n-mute); }
+.nm-h button { height: 40px; padding: 0 12px; border-radius: 12px; font-size: 12.5px; color: var(--n-mute); }
+.nm-row { display: flex; border-radius: 12px; }
+.nm-row > button { display: flex; align-items: center; min-width: 0; height: 44px; border-radius: 12px; }
+.nm-row > [data-rc] { flex: 1; gap: 12px; padding: 0 12px; font-size: 14.5px; text-align: left; color: var(--n-ink); }
+.nm-row [aria-selected="true"] { background: var(--n-acc-w); }
+.nm-row svg { flex: none; width: 18px; height: 18px; color: var(--n-mute); }
+.nm-row span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-row b { font-weight: 600; color: var(--n-acc); }
+.nm-row small { flex: none; margin-left: auto; font-size: 12px; color: var(--n-mute); }
+.nm-row > .nm-x { flex: none; justify-content: center; width: 44px; }
+.nm-x svg { width: 15px; height: 15px; }
+@media (pointer: fine) { .nm-row > button { height: 36px; } }
+.hd-kinds .pick { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; height: 100%; margin-left: auto; padding: 0; font-size: 14.5px; font-weight: 500; white-space: nowrap; color: var(--n-ink2); }
+.pick span { overflow: hidden; text-overflow: ellipsis; }
+.pick svg { flex: none; width: 14px; height: 14px; }
+.hd-acts [aria-pressed="true"] { background: var(--n-acc-w); color: var(--n-acc-ink); font-weight: 600; }
+/* the folder one is in, over its list, after those over it: these give way first. It stays in sight while anything is dragged */
+.hd-path { display: flex; align-items: center; flex: 1 1 0; min-width: 0; overflow: hidden; margin-left: -14px; font-size: 14px; color: var(--n-mute); }
+.hd-path > * { flex: none; overflow: hidden; text-overflow: ellipsis; }
+.hd-path > button { height: 44px; border-radius: 10px; }
+.hd-path .up { display: grid; place-items: center; width: 44px; border-radius: 50%; color: var(--n-ink2); }
+.hd-path .up svg { width: 20px; height: 20px; }
+.hd-path .top, .hd-path .mid { padding: 0 6px; }
+.hd-path .mid { flex: 0 99999 auto; min-width: 3.6em; }   /* (so its own name gives way last: a hair less and it would end in …) */
+.hd-path i { font-style: normal; }
+.hd-path h2 { flex: 0 1 auto; min-width: 0; margin: 0 0 0 6px; font-family: var(--n-head, inherit); font-size: 16px; font-weight: 600; letter-spacing: -.015em; color: var(--n-ink); }
+.hd-path .up + h2 { margin-left: 0; }
+.hd-path .up + button { margin-left: -6px; }
+.hd-path em { margin-left: 8px; font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; }
+:is(.app.carrying, .app:has(.dragging), body:has(> .drop-veil.on-shelf) .app) .content > .list-h:has(.hd-path) { position: sticky; z-index: 6; top: 0; border-image: conic-gradient(var(--n-bg) 0 0) fill 0 // 6px 24px 0; }   /* (its ground to the edges: nothing shows beside or over it) */
+/* choosing (.app.picking): how many in the box's place, what is done with them at the right, over the room of the box */
+.picking .hd-acts { grid-column: box-start / acts-end; }
+.picking .tabs-btn { display: none; }
+.sel-acts { display: flex; gap: 8px; margin-right: 8px; }
+/* a room under 930: the box first, what kind under it */
+@container hd (max-width: 929px) {
+  .has-kinds > * { --hd-h: calc(var(--safe-t) + var(--hd) + var(--hd-row)); }
+  .bar { grid-template: "box docs acts" var(--hd) / minmax(0, 1fr) 52px 132px; padding-left: 20px; padding-right: max(12px, env(safe-area-inset-right, 0px)); }
+  .has-kinds > .bar { grid-template: "box docs acts" var(--hd) "kinds kinds kinds" var(--hd-row) / minmax(0, 1fr) 52px 132px; }
+  .hd-left { display: none; }
+  .hd-kinds { margin-left: -10px; }
+  .hd-name > :not(b) { display: none; }
+}
+/* (the list as wide as the box, where that is wide enough) */
+@container hd (min-width: 600px) and (max-width: 929px) { .main > .names { right: 196px; } .rc-sec { margin-right: 176px; } }
+/* a room of 930 and more: one row, the box over the wide column */
+@container hd (min-width: 930px) {
+  .bar { --Fr: max(20px, (100cqi - var(--frame)) / 2); grid-template: "left box docs acts" var(--hd) / calc(var(--Fr) + var(--col2) + var(--gut2)) minmax(0, 1fr) 56px calc(var(--hd-acts) + var(--Fr)); }
+  .hd-kinds { grid-area: left; margin-left: calc(var(--Fr) - 10px); }
+  .hd-end, .hd-self, .bin-h, .hd-path .top, .hd-path .top + i { display: none; }
+  .hd-acts { padding-right: max(14px, env(safe-area-inset-right, 0px)); }
+  .main > .names { --Fr: max(20px, (100cqi - var(--frame)) / 2); left: calc(var(--Fr) + var(--col2) + var(--gut2)); right: calc(var(--Fr) + var(--hd-acts) + 56px); }
+  .content > .list.bin { margin-top: 12px; }
+}
+@media (max-width: 699px) {
+  .bar { grid-template: "left box docs acts" var(--hd) / 48px minmax(0, 1fr) auto auto; padding-left: 0; padding-right: 4px; }
+  .has-kinds > .bar { grid-template: "left box docs acts" var(--hd) "kinds kinds kinds kinds" var(--hd-row) / 48px minmax(0, 1fr) auto auto; }
+  .bar .menu-btn { grid-area: left; width: 44px; height: 44px; margin-left: 4px; }
+  .hd-kinds { margin: 0 0 0 4px; }
+  .hd-kinds:has(.pick) { padding-right: 44px; }
+  .hd-end { grid-area: kinds; justify-self: end; }
+  .main > .names { top: calc(var(--hd-h) + 2px); left: 14px; right: 14px; }
+  .hd-path { margin: 0 auto 0 -10px; }   /* (‹ under ≡, the name under the box) */
+  .hd-path h2 { margin: 0; }
+  .hd-path > :is(.top, .mid, i) { display: none; }
+  .list-h > .ib { flex: none; width: 44px; height: 44px; margin-right: -10px; border-radius: 50%; color: var(--n-ink2); }   /* (정렬: under the head's own icon) */
+  /* what is done with the choice: in the place of the menus' bar, each with its name */
+  .picking > .tabbar { visibility: hidden; }
+  .sel-acts { margin: 0; }
+  .sel-acts .btn { flex-direction: column; gap: 3px; width: auto; height: 100%; font-size: 12px; font-weight: 500; color: var(--ink); background: none; box-shadow: none; }
+  .sel-acts .btn svg { width: 22px; height: 22px; }
+}
 /* (while the uploads panel stays — a file that failed keeps it for 다시 — the list ends above it: the last rows' ⋯ can be reached) */
 .content { padding-bottom: calc(var(--safe-b) + var(--tab-h) + 80px + var(--up-room, 0px) + var(--bulk-room, 0px)); }
-/* the line holds one line at every width (it no longer grows): before anything could wrap out of it onto the list, the
-   order's words give way (…) */
-.tools .btn { flex: none; }
-.tools > [data-t="sort"] { flex: 0 1 auto; min-width: 44px; }
-.tools > [data-t="sort"] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* choosing (.app.picking): the line is the choice's (n개 선택 · 옮기기 · 휴지통으로 · 선택 끝), the search box steps aside */
-.picking .find { display: none; }
-.sel-acts { display: contents; }
-/* from 1000 px they stand in the bar itself, after the place's name, for which the search box gives way first */
-@media (min-width: 1000px) {
-  :root { --tool-h: 6px; }
-  .toolrow { position: static; flex: 1 0 min-content; height: auto; margin-left: 4px; padding: 0; background: none; }
-  .tools { min-width: min-content; }
-  .main:not(.law-mode) > .bar > .crumbs { flex: 0 1 auto; margin-right: 8px; }
-  .picking .tabs-btn { display: none; }
-}
 /* the offline line floats over the list instead of pushing it down (and up again) */
 .offline { position: fixed; z-index: 16; left: 50%; bottom: calc(var(--safe-b) + var(--tab-h) + 16px); transform: translateX(-50%); margin: 0; width: max-content; max-width: calc(100vw - 32px);
   padding: 8px 16px; border-radius: 999px; font-size: 13px; line-height: 1.4; text-align: center; pointer-events: none; }
@@ -1670,38 +1720,6 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .app:has(.offline:not([hidden])) .toast { bottom: calc(var(--safe-b) + var(--tab-h) + 26px + var(--off-h)); }
 .app:has(.offline:not([hidden])) .uploads { bottom: calc(var(--safe-b) + var(--tab-h) + 26px + var(--off-h)); max-height: calc(50vh - var(--off-h)); }
 .app:has(.offline:not([hidden])) .bulk, .app:has(.offline:not([hidden])) .toast.over-up { bottom: calc(var(--safe-b) + var(--tab-h) + 26px + var(--off-h) + var(--up-room, 0px)); }
-/* 모두 저장 in the wide bar: an icon with its name (aria-label) where the line is short, its words where there is room */
-/* (beside a draft without a paper half the bar is left: the search and 새 폴더 keep it) */
-@media (min-width: 700px) { .app.with-draft .tools > :is(.sp, .fv-sw, [data-t="saveall"], [data-t="sort"]) { display: none; } }
-@media (max-width: 1279px) { .tools > [data-t="saveall"] { padding: 0 11px; } .tools > [data-t="saveall"] > span { display: none; } }
-
-/* the phone: one 52 px bar (≡ · where · open papers), 책장's tools one line under it, the five menus in a bar at the foot */
-@media (max-width: 699px) {
-  .crumbs { font-size: 17px; }
-  .bar .tabs-btn { margin-left: auto; }
-  .toolrow { padding: 4px 14px 0; gap: 6px; align-items: flex-start; }   /* (its search box at the same height as 판례·법령·논문's) */
-  .toolrow .find { order: -1; flex: 1; min-width: 0; }
-  .toolrow .tools { flex: none; gap: 2px; height: 40px; }
-  /* (a 44 px square for a button that shows no words: ⇅ ＋ and the × of 선택 끝) */
-  .toolrow .btn { width: 44px; padding: 0; }
-  .tools > .btn > span { display: none; }
-  .toolrow .btn.danger { width: auto; padding: 0 12px; }
-  /* 휴지통: its note in two short lines, no search box */
-  .toolrow.in-trash .find { display: none; }
-  .toolrow.in-trash .tools, .picking .tools { flex: 1; }
-  .tools .hint { font-size: 12.5px; line-height: 1.45; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-  /* while choosing, '전체 선택' stands in the choice's line (before the × of 선택 끝), out of the list's flow: the rows do
-     not move down under the finger when a round mark starts the choosing, nor up when 선택 끝 ends it (.content is not
-     positioned, so this line is placed against .main and does not scroll) */
-  .picking .content > .list-h { position: absolute; z-index: 5; top: calc(var(--safe-t) + var(--bar-h) + 4px); right: 62px; height: 40px; min-height: 0; margin: 0; }
-  .picking .content > .list-h > .sec-h { display: none; }
-  .picking .sec-act { padding: 0 10px; font-size: 13.5px; white-space: nowrap; }
-  /* … and what is done with the choice in the place of the menus' bar, each with its name */
-  .picking > .tabbar { visibility: hidden; }
-  .sel-acts .btn { flex-direction: column; gap: 3px; width: auto; height: 100%; font-size: 12px; font-weight: 500; color: var(--ink); background: none; box-shadow: none; }
-  .sel-acts .btn svg { width: 22px; height: 22px; }
-}
-
 /* the tab bar (app.js: nav.tabbar, five button[data-view], aria-current on the one shown); hidden while a paper is open */
 .tabbar { display: none; }
 @media (max-width: 699px) {
@@ -1881,27 +1899,12 @@ a[data-byl] { color: var(--accent); font-weight: 600; text-decoration: underline
   .row.hits .snip { font-size: 13.5px; }
 }
 
-/* ---------- B7 · the first screen: the app's own frame, held until the app paints over it ---------- */
+/* ---------- B7 · the first screen: the app's own frame (its .bar and .find: index.html), held until the app paints over it ---------- */
 :root:not(.boot-first) .gate.boot { display: block; place-items: normal; min-height: 100%; padding: 0; background: var(--bg); }
 .boot-shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
 .boot-rail { padding: calc(var(--safe-t) + 18px) 14px 0; }
-.boot-bar { box-sizing: border-box; display: flex; align-items: center; gap: 12px; height: calc(var(--safe-t) + var(--bar-h)); padding: var(--safe-t) 24px 0; }
-.boot-bar b { font-size: 18px; font-weight: 800; color: var(--ink); }
-.boot-menu { display: none; width: 40px; height: 40px; margin-left: -8px; flex: none;
-  background: linear-gradient(var(--ink-2) 0 0) 10px 13px / 20px 1.8px no-repeat, linear-gradient(var(--ink-2) 0 0) 10px 19px / 20px 1.8px no-repeat, linear-gradient(var(--ink-2) 0 0) 10px 25px / 20px 1.8px no-repeat; opacity: .9; }
-.boot-tools { box-sizing: border-box; height: var(--tool-h); display: flex; align-items: center; justify-content: flex-end; padding: 0 24px; }
-.boot-find { width: clamp(200px, 30vw, 340px); height: 40px; border-radius: 12px; background: var(--card); box-shadow: inset 0 0 0 1px var(--rule); }
-.boot-list { margin: 48px 24px 0; max-width: none; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); }
-@media (pointer: coarse) { .boot-find { height: 44px; } .boot-list { margin-top: 62px; } }
-@media (min-width: 1000px) { .boot-tools { height: var(--bar-h); margin-top: calc(-1 * var(--bar-h)); } }
-@media (max-width: 699px) {
-  .boot-rail { display: none; }
-  .boot-menu { display: block; }
-  .boot-bar b { font-size: 17px; }
-  .boot-tools { justify-content: stretch; }
-  .boot-find { flex: 1; width: auto; height: 44px; }
-  .boot-list { margin-top: 8px; }
-}
+.boot-list { margin: 52px 24px 0; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); }   /* (under the list's first line: its place in .content) */
+@media (max-width: 699px) { .boot-rail { display: none; } .boot-list { margin-top: 48px; } }
 /* a device that asks its PIN (index.html: html.boot-first): the pad comes next, so the first screen is
    its navy one with the card, as before */
 .boot-first .gate.boot > .boot-shell { display: none; }
@@ -2085,10 +2088,10 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .gate-k + .gate-s { margin-top: 4px; }
 .gate-keep { line-height: 1.55; word-break: keep-all; text-wrap: pretty; }
 
-.law-find button.lf-ico { flex: none; align-items: center; justify-content: center; height: 40px; min-width: 58px; font-size: 14px; font-weight: 650; }
+.sheet-find button.lf-ico { flex: none; align-items: center; justify-content: center; height: 40px; min-width: 58px; font-size: 14px; font-weight: 650; }
 .pp-when { white-space: nowrap; }
 
-.rel-sheet .law-find { margin: 4px 0 12px; }
+.rel-sheet .sheet-find { margin: 4px 0 12px; }
 .rel-sheet .lf-ico { white-space: nowrap; width: auto; flex: none; padding-inline: 13px; }
 .rel-sheet .sec-h { margin: 18px 0 8px; }
 .rel-sheet .pp-row { width: 100%; text-align: left; }
@@ -2199,9 +2202,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .kci-filter select { font:inherit; font-size:13px; min-height:36px; padding:0 5px; }
 .kci-new .kci-foot { color:var(--ink-2); margin:7px 4px 10px; line-height:1.55; }
 
-.resume-read { font-size:14px; color:var(--ink-2); }
-.resume-read summary { padding:10px 6px; font-weight:600; }
-@media (min-width:700px) { .resume-read summary { width:max-content; padding:0 12px 0 0; line-height:40px; } }
+.resume-read { margin-bottom:2px; font-size:14px; color:var(--ink-2); }
+.resume-read summary { width:max-content; padding:0 12px 0 0; font-weight:600; line-height:44px; }
 .resume-links { display:grid; }
 .resume-links button { display:flex; flex-direction:column; align-items:stretch; gap:5px; min-width:0; background:var(--card); box-shadow:var(--shadow); padding:12px 14px; text-align:left; color:var(--ink); border-radius:10px; }
 .resume-links small { font-size:12px; color:var(--ink-2); }
@@ -2320,7 +2322,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .btn svg { width: 16px; height: 16px; }
   .btn.small { height: 32px; padding: 0 10px; font-size: 12.5px; }
   .btn.ghost { background: none; box-shadow: none; color: var(--n-ink2); }
-  .btn.primary, .case-sheet .cs-out .btn:first-child, .case-sheet > .row-btns a.btn, .jump-row .go, .law-find button.lf-ico:not(:disabled), .app .btn.primary:not(.danger, :disabled) {
+  .btn.primary, .case-sheet .cs-out .btn:first-child, .case-sheet > .row-btns a.btn, .jump-row .go, .sheet-find button.lf-ico:not(:disabled), .app .btn.primary:not(.danger, :disabled) {
     background: var(--n-pri); color: var(--n-dark-ink); box-shadow: var(--n-pri-e); font-weight: 600; }
   .btn.danger { background: var(--n-red-w); color: var(--n-red); box-shadow: none; }
   .btn.ghost.danger { background: none; box-shadow: none; color: var(--n-red); }
@@ -2391,19 +2393,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   }
 
   /* ---------- the bar and the line of tools ---------- */
-  .bar { gap: 8px; padding-left: 20px; padding-right: 20px; background: color-mix(in srgb, var(--n-bg) 90%, transparent); box-shadow: inset 0 -1px 0 var(--n-line); }
-  .crumbs { font-size: 15px; gap: 2px; }
-  .crumbs b { font-weight: 600; letter-spacing: -.01em; }
-  .crumbs button { font-weight: 500; color: var(--n-mute); border-radius: var(--n-r1); }
   .content { padding-left: 20px; padding-right: 20px; }
-  .find, .mm-find, .boot-find { height: 40px; border-radius: var(--n-r2); background: var(--n-sf0); box-shadow: var(--n-well); color: var(--n-mute); }
-  :is(.find, .mm-find) input { font-size: 14px; }
-  :is(.find, .mm-find) svg { width: 17px; height: 17px; }
-  .find:focus-within, .main :is(.find, .mm-find, .law-top .law-find):focus-within, .law-find:focus-within { box-shadow: inset 0 0 0 1.5px var(--n-acc), 0 0 0 4px var(--n-acc-w); }
-  .sel-n { font-size: 13px; font-weight: 600; color: var(--n-ink); }
-  .sel-n b, .tabs-btn em { background: var(--n-acc-w); color: var(--n-acc-ink); font: 500 12px var(--n-mono); }
-  .tabs-btn { height: 36px; border-radius: var(--n-r2); background: var(--n-btn); box-shadow: var(--n-e1), var(--n-top); font-size: 13px; font-weight: 500; }
-  @media (max-width: 1279px), (pointer: coarse) { .tabs-btn { height: 40px; } }
+  .sheet-find:focus-within { box-shadow: inset 0 0 0 1.5px var(--n-acc), 0 0 0 4px var(--n-acc-w); }
   .sec-h { font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--n-mute); }
   .main .sec-h { color: var(--n-mute); }
   .sec-n { font: 400 12px var(--n-mono); }
@@ -2411,9 +2402,6 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .none { font-size: 13.5px; color: var(--n-mute); }
   .offline { background: var(--n-warn-w); color: var(--n-warn); font-weight: 500; box-shadow: var(--n-e2); }
   @media (max-width: 699px) {
-    .bar { padding-left: 14px; padding-right: 8px; }
-    .crumbs { font-size: 19px; }
-    .crumbs b { font-weight: 700; letter-spacing: -.02em; }
     .content { padding-left: 14px; padding-right: 14px; }
   }
 
@@ -2519,16 +2507,13 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   @media (prefers-color-scheme: dark) { .pad button, .gate-card .pad button[data-d], .sheet .lk-pad button[data-d] { background: var(--n-hov); box-shadow: var(--n-e1); } }
   :is(.gate-card, .sheet) .pad button[data-d].down { background: color-mix(in srgb, var(--n-ink) 20%, var(--n-sf0)); box-shadow: none; transform: scale(.95); transition: none; }
   .boot-shell { grid-template-columns: 236px minmax(0, 1fr); }
-  .boot-bar { box-shadow: inset 0 -1px 0 var(--n-line); padding-left: 20px; padding-right: 20px; }
-  .boot-bar b { font-size: 15px; font-weight: 600; }
-  .boot-tools { padding: 0 20px; }
   .boot-list { margin-left: 20px; margin-right: 20px; }
   @media (min-width: 700px) and (max-width: 1279px) {
     .boot-shell { grid-template-columns: 61px minmax(0, 1fr); }
     .boot-rail .brand { padding: 6px; }
     .boot-rail .brand b { display: none; }
   }
-  @media (max-width: 699px) { .boot-shell { grid-template-columns: minmax(0, 1fr); } .boot-bar b { font-size: 19px; font-weight: 700; } .boot-bar { padding-left: 14px; } .boot-tools { padding: 0 14px; } .boot-list { margin-left: 14px; margin-right: 14px; } }
+  @media (max-width: 699px) { .boot-shell { grid-template-columns: minmax(0, 1fr); } .boot-list { margin-left: 14px; margin-right: 14px; } }
   :where(:root:has(> body > .gate:not(.boot)), :root.boot-first:has(> body > .gate.boot), :root:has(> body > .lock-wrap)) > .top-tint { background-color: var(--n-sf0); }
 
   /* ---------- the reader's frame: a strip of tabs, the desk, the tools afloat, the panel ---------- */
@@ -2615,9 +2600,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .sheet:focus-visible, .ask:focus-visible, .ev-dialog:focus-visible, .rm-dialog:focus-visible, .menu:focus-visible { outline: 0; }
 
   /* ---------- 논문 · 판례 · 법령: the search box, the lists ---------- */
-  .law-top .law-find, .law-find { border-radius: 12px; background: var(--n-sf0); box-shadow: var(--n-well); }
-  .main .law-top .law-find:not(:focus-within) { box-shadow: var(--n-well); }
-  .law-find button.lf-ico { border-radius: var(--n-r2); font-size: 13px; }
+  .sheet-find { border-radius: 12px; background: var(--n-sf0); box-shadow: var(--n-well); }
+  .sheet-find button.lf-ico { border-radius: var(--n-r2); font-size: 13px; }
   .lh, .law-card, .cn-card { border-radius: var(--n-r3); box-shadow: var(--n-e1); }
   .cn { --accent: var(--n-ink); }
   .cn-mk, .cn-day small i { color: var(--n-ink2); }
@@ -2637,7 +2621,6 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     :root { --sk: var(--n-hov); }
     ::selection { background: var(--n-hit); }
     .is-copied, .btn.is-copied, .btn.primary.is-copied { box-shadow: 0 0 0 1px var(--n-ok) !important; }
-    .bar { background: var(--n-bg); }
     .offline { box-shadow: var(--n-e2); }
     .tabbar { background: var(--n-sf0); }
     .gate, .gate:not(.boot), .boot-first .gate.boot { background: linear-gradient(var(--n-sf0), var(--n-bg)); }
@@ -2684,7 +2667,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .gate-note{ word-break: keep-all; text-wrap: balance; }
 
 /* (12.19) the small counts: even numerals, no tracking, in the room's sans */
-.views .nv-c, .usage, .sel-n b, .tabs-btn em, .sec-n, .rd-tabcount, .rd-find-n, .rd-pg, .toc em, .mlist em, .rm-loc { font-variant-numeric: tabular-nums; }
+.views .nv-c, .usage, .tabs-btn, .hd-name, .sec-n, .rd-tabcount, .rd-find-n, .rd-pg, .toc em, .mlist em, .rm-loc { font-variant-numeric: tabular-nums; }
 .sec-n, .rd-find-n { letter-spacing: 0; }
 /* (12.19) a folder's mark of choice stands in the same column as a document's: the folder tile sits in by its margin, so its
    mark reaches out by as much */
@@ -2715,18 +2698,17 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
     --n-head: "Noto Serif KR", var(--n-serif);
   }
   /* names in the serif: the room, the page, a card's title */
-  .brand b, .crumbs b, .ev-head > h2, .sheet > h2, .rx-head h2, .sd-sh-head b { font-family: var(--n-head); font-weight: 600; letter-spacing: -.015em; }
+  .brand b, .ev-head > h2, .sheet > h2, .rx-head h2, .sd-sh-head b { font-family: var(--n-head); font-weight: 600; letter-spacing: -.015em; }
   .ev-head > h2 { font-size: 20px; }
   .gate-card .brand-big { font-family: var(--n-head); font-weight: 600; letter-spacing: -.01em; }
   .brand b { font-size: 16px; }
-  .crumbs b { font-size: 19px; }
   /* the small labels: a short hairline over a quiet word */
   .sec-h { color: var(--n-mute); font-weight: 600; letter-spacing: .04em; }
   .pp-home > .sec-h::before, .law-home .sec-h::before, .case-sec > .sec-h::before, .mine-sec > .sec-h::before {
     content: ""; display: block; width: 32px; height: 1px; margin-bottom: 9px; background: var(--n-edge); }
   /* what acts: navy (the 검색 button, a primary button, a chosen mark) */
   /* a box being typed in: a fine navy edge and a faint navy halo (not a heavy frame) */
-  .find:focus-within, .main :is(.find, .mm-find, .law-top .law-find):focus-within, .law-find:focus-within {
+  .sheet-find:focus-within {
     box-shadow: inset 0 0 0 1px var(--n-acc), 0 0 0 4px var(--n-acc-w), var(--n-e1) !important; border-color: transparent !important; }
   .lf-ico, .btn.primary { background: var(--n-pri) !important; color: var(--n-dark-ink) !important; border: 0 !important; }
 }
@@ -3048,8 +3030,10 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
    이어 읽기 keeps its place while choosing, faint and out of use */
 .mk-f button { position: relative; }
 .mk-f button::after { content: ''; position: absolute; inset: -8px -1px; }
-.content > .list:first-child { margin-top: 12px; }
 .resume-read[inert] { opacity: .45; }
+.resume-read[open] { margin-bottom: 12px; }
+/* the room of a row's ⋯ is kept while choosing: no title gets wider, no row moves */
+.picking .list .row:not(.hits)::after { content: ""; flex: none; width: var(--hd-ico); }
 /* a folder as a row: its height stays when its 44 px ⋯ goes away while choosing. From 700 px it is one line */
 @media (pointer: coarse) and (max-width: 699px) { .list .row.folder { min-height: 67px; } }
 @media (min-width: 700px) {
@@ -3062,18 +3046,10 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
 .fgrid + .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
 .fgrid + .list > :not(.file) { grid-column: 1 / -1; }
 
-/* 자료 검색 (12.22): the box stays over its answer — the switch above it scrolls away (--pin, app-ui.js pinTop) — with ‹ and ×;
-   초기화 at the end of the choices; the answer's journals, a few to tap and all of them in a sheet */
-.law-top.pin { position: sticky; top: var(--pin, 0px); z-index: 5; }
-.law-top.pin::before { content: ""; position: absolute; inset: 0 -4px -8px; z-index: -1; background: linear-gradient(var(--bg) calc(100% - 8px), transparent); }
-/* (what is brought into view stops under the box; not a padding of the scroller — the box itself, tapped, would move the list) */
-.law-top.pin ~ * :is(button, a, select, input, summary, [tabindex], details, section, h2, .det) { scroll-margin-top: 76px; }
 [type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; width: 14px; height: 14px; cursor: pointer; background: var(--n-mute);
   -webkit-mask: var(--i-x) center / 14px no-repeat; mask: var(--i-x) center / 14px no-repeat; }
-:is(.law-top .law-find input, .jl-q)::-webkit-search-cancel-button { display: none; }
-.law-top .law-find .lf-x { flex: none; width: 40px; height: 40px; margin-right: -4px; border-radius: 10px; color: var(--muted); }
-.law-top .law-find .lf-x svg { width: 17px; height: 17px; }
-.law-top .law-find input:placeholder-shown ~ .lf-x { display: none; }
+/* 자료 검색: 초기화 at the end of the choices; the answer's journals, a few to tap and all of them in a sheet */
+.jl-q::-webkit-search-cancel-button { display: none; }
 .pp-fall::after { content: ""; width: 6px; height: 6px; margin: -3px 3px 0 8px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(45deg); }
 .sheet.jl-sheet { display: flex; flex-direction: column; overflow: hidden; }
 .jl-sheet .jl-q { flex: none; width: 100%; height: 44px; margin: 0 0 8px; padding: 0 12px; border: 0; outline: 0; border-radius: 10px; background: var(--chip); color: var(--ink); font: inherit; font-size: 16px; }
@@ -3131,11 +3107,6 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
 /* a new line between two rows: a hair across, and thicker where the folder would stand */
 .fd-line { position: absolute; left: 0; right: 0; height: 1px; margin-top: -.5px; background: var(--fd-ring); pointer-events: none; }
 .fd-line i { position: absolute; left: var(--x); width: var(--w); top: -1px; height: 3px; border-radius: 2px; background: var(--fd-mark); }
-.fv-sw { display: inline-flex; gap: 2px; padding: 3px; border-radius: 11px; background: var(--n-trk); }
-.fv-sw button { display: grid; place-items: center; width: 38px; height: 32px; border-radius: 8px; color: var(--muted); }
-.fv-sw button svg { width: 18px; height: 18px; }
-.fv-sw button[aria-pressed="true"] { background: var(--n-key); color: var(--ink); box-shadow: var(--n-e1); }
-@media (pointer: coarse) { .fv-sw button { width: 44px; height: 38px; } }
 @media (max-width: 699px) {
   .fgrid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 2px; padding: 8px 0 16px; }
   .app .fgrid .row.folder .ficon.ficon { width: 72px; height: 62px; } .app .fgrid .row.folder .more { right: 0; }
@@ -3168,8 +3139,6 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
 
 /* a decision or judgment fills its sheet: on a phone, where a sheet stands on the bottom edge, it is that tall before the text comes, so nothing leaps up with it */
 @media (max-width: 699px) { .sheet.cs-tall { min-height: 92vh; } }
-/* an answer on its way: the glass in the box breathes, as the dot of a section still being asked does (not for a quick one) */
-.content[aria-busy="true"] > .law-top .lf-ico svg, .law-top:has(+ .law-cols[aria-busy="true"]) .lf-ico svg { animation: waitPulse 1.2s ease-in-out .5s infinite; }
 /* 자료 검색's own: '…으로 검색했습니다' stands where the rows under it do */
 .src-mode .law-list > .pp-fix:first-child { padding-left: 0; padding-right: 0; }
 /* … and a count with no room beside its heading ('11건 · 전부개정 전 114건' on a phone) goes under it */
@@ -3196,58 +3165,23 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
 .app:is(.carrying, .filing) .fgrid .row.folder.into { border-radius: 14px; }
 .app:is(.carrying, .filing) .fgrid .row.folder.into .ficon.ficon { scale: 1.06; }
 
-/* ---------- 자료 검색 (12.23): the four kinds stand in the bar and the box under them; what is told of the answer and what
-   narrows it, then the answer. On a wide screen two columns: the kinds and what narrows on the left, the box and the answer
-   on the right — app-law-screens.js frameHtml. .at-home: a first screen ---------- */
+/* ---------- 자료 검색: what is told of the answer and what narrows it, then the answer. Where there is room (.main, as its
+   head has it) two columns: what narrows under the kinds, the answer under the box — app-law-screens.js frameHtml.
+   .at-home: a first screen ---------- */
 @media screen {
   .src-mode { --hair: color-mix(in srgb, var(--n-ink) 11%, transparent); --side: 14px; --tap: 0px;
     --i-out: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23000' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 9l6-6M4 3h5v5'/%3E%3C/svg%3E");
     --i-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%23707683' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 4.5l3 3 3-3'/%3E%3C/svg%3E"); }
-  .src-mode > .bar { background: var(--n-bg); box-shadow: none; }
-  .src-mode > .bar > .crumbs { visibility: hidden; }
   .main.src-mode > .content { padding-left: var(--side); padding-right: var(--side); }
 
-  /* the four kinds, in the bar where it says the place elsewhere */
-  .src-sw { display: none; }
-  .src-mode > .bar > .src-sw { position: absolute; z-index: 2; top: var(--safe-t); left: calc(var(--side) - 10px); display: flex; height: var(--bar-h); }
-  .src-sw button { position: relative; height: 100%; padding: 0 10px; font-size: 15px; font-weight: 500; color: var(--n-mute); white-space: nowrap; }
-  .src-sw button.on { color: var(--n-ink); font-weight: 600; }
-  .src-sw button.on::after { content: ""; position: absolute; left: 50%; bottom: 7px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--n-gilt); }
-  @media (max-width: 699px) { .src-mode > .bar > .src-sw { left: 46px; } }
-  /* 이전 페이지 · 다음 페이지 · 새로고침: at the bar's end, and beside the box where the box stands in the bar's place */
-  .pagers { display: none; }
-  .src-mode > .bar > .pagers { display: flex; flex: none; margin: 0 -4px 0 auto; }
-  .src-mode > .bar > .pagers + .tabs-btn { margin-left: 0; }
-  .pagers .ib { width: 40px; height: 40px; border-radius: 50%; color: var(--n-ink2); }
-  .pagers .ib svg { width: 20px; height: 20px; }
-  .pagers .is-on svg { animation: anew .8s linear infinite; }
-  @keyframes anew { to { transform: rotate(1turn); } }
-  @media (max-width: 699px) { .src-mode > .bar > .tabs-btn { width: 40px; padding: 0; justify-content: center; } .src-mode > .bar > .tabs-btn .tb-covers { display: none; } }   /* (its covers pushed 이전 over 법령) */
-  @media (max-width: 699px) { .src-mode > .bar > .pagers { margin-right: 0; } .src-mode > .bar > .pagers .ib { width: 38px; } .src-mode > .bar:has(> .tabs-btn:not([hidden])) > .pagers [data-step="next"] { display: none; } }   /* (beside the open papers there is room for two, at the largest letters too) */
-  @media (prefers-reduced-motion: reduce) { .pagers .is-on svg { animation: none; opacity: .45; } }
-
-  /* the box */
-  .src-mode .law-top { margin-top: 8px; }
-  .src-mode .law-top.pin::before { inset: -8px calc(var(--side) * -1) -10px; background: linear-gradient(var(--n-bg) calc(100% - 12px), transparent); }
-  .src-mode .law-top .law-find { box-sizing: border-box; height: 50px; padding: 0 5px 0 19px; gap: 4px; border-radius: 99px; background: var(--n-sf0); box-shadow: var(--n-e2); transition: box-shadow .2s ease; }
-  .main.src-mode .law-top .law-find:focus-within { box-shadow: var(--n-e2), 0 0 0 1px color-mix(in srgb, var(--n-acc) 40%, transparent) !important; }
-  .src-mode .law-top .law-find input { font-size: 16px; letter-spacing: -.01em; }
-  .src-mode .law-top .law-find .lf-x { margin: 0; border-radius: 50%; }
-  .src-mode .law-top .law-find button.lf-ico { order: 3; display: grid; place-items: center; width: 40px; min-width: 0; height: 40px; padding: 0; border-radius: 50%; background: none !important; box-shadow: none !important; color: var(--n-ink) !important; }
-  @media (pointer: fine) { .src-mode .law-top .law-find button.lf-ico:hover { box-shadow: inset 0 0 0 99rem var(--over) !important; } }
-  .src-mode .law-top .lf-ico svg { width: 21px; height: 21px; }
-  .src-mode .law-sugg { top: calc(100% + 8px); padding: 8px; border-radius: 22px; background: var(--n-sf0); box-shadow: var(--n-e3); }
-  .src-mode .law-sugg button { border-radius: 14px; }
-
   /* what is told of the answer: one line; the question itself is in the box above it (a heading for those who hear the page) */
-  .law-cols { margin-top: 8px; }
+  .law-cols { max-width: 860px; margin: 8px auto 0; }
   .law-side { min-width: 0; }
   .law-name { margin: 0 0 6px; font: 600 23px/1.35 var(--n-serif); letter-spacing: -.035em; color: var(--n-ink); word-break: keep-all; }
   .law-q { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .law-side > .dn-note { margin: 0 0 6px; font-size: 12.5px; line-height: 1.5; color: var(--n-mute); }
   .law-told { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; }
   .pp-n { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0; font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--n-ink); font-variant-numeric: tabular-nums; }
-  .pp-n:not(:has(.pp-reset)):has(.sec-n:empty) { display: none; }
   .pp-n .sec-n { margin: 0; font: inherit; color: inherit; }
   .main .pp-n .pp-reset { position: relative; flex: none; min-height: 0; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--n-ink2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
   .pp-n .pp-reset::before { content: ""; position: absolute; inset: -12px -10px; }
@@ -3355,16 +3289,14 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
   .of-all::after { content: ""; width: 6px; height: 6px; border-top: 1.5px solid var(--n-mute); border-right: 1.5px solid var(--n-mute); transform: rotate(45deg); }
   .slot:is(.is-wait, .is-empty, .is-folded) > .of-all { display: none; }
 
-  /* a first screen: what is one's own. 전체's bears the name of the place */
-  .at-home :is(.law-home, .pp-home) { max-width: 860px; margin: 0 auto; }
+  /* a first screen: what is one's own */
+  .at-home :is(.law-home, .pp-home) { max-width: none; margin: 0; }
   .at-home .sec-h, .at-home .pp-fold { font: 600 17px/1.5 var(--n-serif); letter-spacing: -.03em; color: var(--n-ink); }
   .at-home .sec-h { margin-left: 0; margin-right: 0; } .at-home .sec-h::before { content: none; }
   .at-home .sec-h .sec-n { font: 500 13px var(--f); letter-spacing: 0; color: var(--n-mute); }
   .at-home :is(.law-ex, .list-h, .kci-foot, .cn-head .sec-h) { margin-left: 0; margin-right: 0; }
-  .at-home :is(.rc-sec, .lw-watch:not(:empty), .lw-fresh:not(:empty)) { margin-bottom: 30px; }
-  .at-home .pp-self > .rc-sec { margin-top: 30px; }   /* (논문: under one's own name) */
+  .at-home :is(.rc-sec, .lw-watch:not(:empty), .lw-fresh:not(:empty)) { margin-bottom: 30px; } .at-home .rc-sec { margin-top: 8px; }
   .at-home .lh-k { font-weight: 600; color: var(--n-ink2); }
-  .at-home .rc-item, .at-home .rc-item > button:first-child { min-width: 0; max-width: 100%; }
   .at-home .law-ex button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .at-home .law-ex button small { flex: none; }
   .at-home .list-h .pp-sort { gap: 14px; margin-left: 4px; padding: 0; background: none; }
   .at-home .list-h .pp-sort button, .at-home .list-h .pp-sort button.on { position: relative; height: 36px; padding: 0; background: none; font-size: 13.5px; font-weight: 500; color: var(--n-mute); }
@@ -3372,26 +3304,25 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
   .at-home .kci-filter { gap: 0 16px; padding: 0; }
   .at-home .kci-filter select { height: 40px; min-height: 0; padding: 0 20px 0 0; border-radius: 0; background-color: transparent; background-position: right 2px center; box-shadow: none; font: 500 13.5px var(--f); color: var(--n-ink2); }
 
-  @media (max-width: 999px) {
+  @container hd (max-width: 929px) {
+    .pp-n:not(:has(.pp-reset)):has(.sec-n:empty) { display: none; }
     .law-body { padding-top: 6px; }
-    .law-cols[data-mode="papers"]:not(.at-home) > .law-body { padding-top: 0; }
+    /* (the first line 22 px under the kinds, whichever is shown) */
+    .law-cols[data-mode="papers"]:not(.at-home) > .law-body { padding-top: 0; } .law-cols[data-mode="papers"]:not(.at-home) > .law-side { padding-top: 12px; }
+    .at-home > .law-body { margin-top: -10px; } .at-home[data-mode="cases"] > .law-body { margin-top: -20px; }
   }
-  @media (max-width: 699px) {
+  @container hd (max-width: 599px) {
     /* (of a question's journals only the one chosen: the rest are behind 학술지 …) */
     .pp-fcs, .pp-bar { margin-top: -5px; }
     .pp-fc[data-jpick]:is([data-jpick=""], :not(.on)), .pp-fc[data-jpick] em { display: none; }
     .pp-nar + .pp-js :is(.pp-facet, .pp-fc) { flex: 0 1 auto; min-width: 0; }
     .law-cols[data-mode="cases"]:not(.at-home) > .law-body { margin-top: -10px; }
     .src-mode .slot-h:has(> .x-to) { font-size: 17px; } .slot-h:has(> .x-to) > :is(small, .sec-n) { display: none; }
-    .at-home > .law-body { margin-top: -4px; padding-top: 0; } .at-home > .pp-body { margin-top: 4px; }
-    .at-home .pp-self { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 14px; margin-bottom: 0; }
-    .at-home .pp-self > :is(.sec-h, .law-ex) { margin: 0; }
-    .at-home .pp-self > .rc-sec { grid-column: 1 / -1; margin: 10px 0 6px; }
+    .at-home > .law-body { margin-top: -4px; padding-top: 0; } .at-home[data-mode="cases"] > .law-body { margin-top: -9px; } .at-home > .pp-body { margin-top: -7px; }
     .at-home .kci-new > .kci-filter { margin-top: -6px; } .at-home .kci-new > .kci-foot { margin: 0 0 4px; }
   }
-  @media (min-width: 700px) {
-    .src-mode { --side: 20px; }
-    .src-mode .law-top { max-width: 860px; margin: 8px auto 0; } .law-cols { max-width: 860px; margin: 14px auto 0; }
+  @media (min-width: 700px) { .src-mode { --side: 20px; } }
+  @container hd (min-width: 600px) {
     /* (the original beside the words, one under another down the list) */
     .src-mode .kci-item { grid-template-columns: minmax(0, 1fr) 112px auto auto; }
     .src-mode .kci-item > .pp-row { grid-area: 1 / 1; padding: 15px 24px 15px 0; }
@@ -3399,38 +3330,21 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .src-mode .kci-item > .pp-fav { grid-area: 1 / 3; align-self: start; width: 40px; margin: calc(9px - var(--tap)) 0 0; }
     .src-mode .kci-item > .kci-x { grid-area: 1 / 4; align-self: start; width: 40px; margin: calc(9px - var(--tap)) 0 0; }
   }
-  /* wide: two columns under one line — the kinds on the left, the box on the right over the answer */
-  @media (min-width: 1000px) {
-    .src-mode { --col: clamp(196px, 17vw, 264px); --gut: clamp(32px, 3vw, 48px); --band: calc(var(--safe-t) + 8px); }
-    .src-mode > .bar { position: absolute; z-index: 7; top: 0; left: 0; right: 0; height: calc(var(--safe-t) + 68px); background: none; pointer-events: none; }
-    .src-mode > .bar > :not(.crumbs) { pointer-events: auto; }
-    .src-mode .law-top { box-sizing: border-box; max-width: 1260px; margin: var(--band) auto -52px; padding-left: calc(var(--col) + var(--gut)); pointer-events: none; }
-    .src-mode .law-top > * { pointer-events: auto; }
-    .src-mode .law-top .law-find { height: 52px; padding: 0 6px 0 22px; }
-    .src-mode .law-top.pin::before { inset: calc(var(--band) * -1) 0 -14px calc(var(--col) + var(--gut) - 6px); background: linear-gradient(var(--n-bg) calc(100% - 16px), transparent); }
-    .src-mode .law-sugg { left: calc(var(--col) + var(--gut)); }
-    .src-mode:has(> .bar > .tabs-btn:not([hidden])) .law-top { padding-right: 96px; }
-    .src-mode > .bar .tb-t { display: none; }
-    /* (이전 · 다음 · 새로고침 left of the box, as a browser's stand by its address: in the space between the columns where that is wide enough, else the box makes room) */
-    .src-mode { --steps: 128px; }
-    .src-mode > .bar > .pagers { position: absolute; top: calc(var(--band) + 6px); left: calc(max(var(--side), (100% - 1260px) / 2) + var(--col) + var(--gut) + var(--steps) - 136px); margin: 0; border-radius: 20px; background: var(--n-bg); }
-    .src-mode .law-top .law-find { margin-left: calc(var(--steps) - 8px); }
-    .src-mode .law-top .law-sugg { left: calc(var(--col) + var(--gut) + var(--steps) - 8px); }
-    .law-cols { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); gap: 0 var(--gut); max-width: 1260px; margin: 0 auto; }
-    .law-body { padding-top: 72px; }
-    .law-side { position: sticky; top: calc(var(--band) + 72px); align-self: start; margin: 72px -8px 0; padding: 0 8px; max-height: calc(100vh - var(--safe-t) - 88px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  /* wide: two columns */
+  @container hd (min-width: 930px) {
+    .law-cols { display: grid; grid-template-columns: var(--col2) minmax(0, 1fr); gap: 0 var(--gut2); max-width: var(--frame); }
+    .law-side { position: sticky; top: 8px; align-self: start; margin: 0 -8px; padding: 0 8px; max-height: calc(100vh - var(--hd-h) - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     .law-side::-webkit-scrollbar { display: none; }
-    .src-mode > .bar > .src-sw { top: var(--band); left: calc(max(var(--side), (100% - 1260px) / 2) - 10px); height: 52px; }
-    .src-sw button { font-size: 14.5px; }
     .law-told { display: block; }
-    .pp-n { align-items: center; min-height: 44px; font-size: 14.5px; } .law-told .pp-scope { display: block; margin-top: -6px; }
+    .pp-n { align-items: center; min-height: 44px; font-size: 14.5px; }   /* (its line is there while the number is still coming: what stands under it does not move) */
+    .law-told .pp-scope { display: block; margin-top: -6px; }
     .law-idx, .pp-fcs { flex-direction: column; align-items: flex-start; width: auto; margin: 0; overflow: visible; -webkit-mask: none; mask: none; }
     .law-idx { padding: 6px 0 0; } .pp-fcs { padding: 12px 0 0; }
     .pp-facet { flex-direction: column; align-items: flex-start; max-width: 100%; margin-top: 8px; padding-top: 8px; box-shadow: inset 0 1px 0 var(--hair); }
     .pp-js { display: block; width: 100%; } .pp-nar { order: 0; } .pp-nar select { height: 36px; }
     .law-idx button, .pp-fc, .pp-fall { height: 32px; max-width: 100%; }
     /* 법령: beside the text, under the kinds, its bills (those pressed open stand over the text), its cases and its other sections */
-    .law-res.has-text { display: grid; grid-template: repeat(3, auto) 1fr auto / var(--col) minmax(0, 1fr); column-gap: var(--gut); align-items: start; margin-left: calc((var(--col) + var(--gut)) * -1); }
+    .law-res.has-text { display: grid; grid-template: repeat(3, auto) 1fr auto / var(--col2) minmax(0, 1fr); column-gap: var(--gut2); align-items: start; margin-left: calc((var(--col2) + var(--gut2)) * -1); }
     .has-text > * { grid-column: 2; min-width: 0; }
     .has-text > .slot-art { grid-row: 1 / span 4; }
     .has-text:has(> .bill-at > .bill-sec:not([hidden], .bill-none)) > .slot-art { grid-row: 5; }
@@ -3440,8 +3354,7 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .x-go b, .bill-line { font-size: 14px; } .x-go b { font-weight: 600; } .bill-line small { grid-area: 2 / 1; font-size: 13px; }
     .bill-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; } .bill-line::after { grid-area: 1 / 2 / 3; align-self: center; }
     /* 전체: the kinds and the box, and under them the papers in the wide column, the other two beside them */
-    .law-cols[data-mode="all"]:not(.at-home) > .law-body { grid-column: 1 / -1; padding-top: 0; }
-    .src-mode .law-top.pin[data-mode="all"]::before { left: 0; }
+    .law-cols[data-mode="all"]:not(.at-home) > .law-body { grid-column: 1 / -1; }
     .of-res { display: grid; grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 18px 20px; align-items: start; }
     .of-res > .slot:first-child { grid-row: 1 / 3; }
     .of-res > [data-sec="law"]:first-child { grid-row: 1; } .of-res > [data-sec="law"]:first-child ~ [data-sec="cases"] { grid-area: 1 / 2 / 3 / 3; } .of-res > [data-sec="law"]:first-child ~ [data-sec="papers"] { grid-area: 2 / 1; }
@@ -3454,31 +3367,18 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .src-mode .of-res .kci-item > :is(.pp-direct, .pp-fav) { margin-top: calc(6px - var(--tap)); }
     .src-mode .of-res .kci-item > .pp-fav { width: 32px; margin-right: -9px; }
     .src-mode .of-res .pp-row > b, .src-mode .law-res.of-res .law-list > .lrow > b { font-size: 15px; }
-    /* the first screens: what was asked lately, or one's own, on the left */
-    .law-cols.at-home > .law-side { grid-area: 1 / 1; }
-    .law-cols.at-home > .law-body { grid-area: 1 / 1 / 2 / 3; }
-    .at-home :is(.law-home, .pp-home) { display: grid; grid-template-columns: var(--col) minmax(0, 1fr); column-gap: var(--gut); align-items: start; max-width: none; margin: 0; }
-    .at-home :is(.law-home, .pp-home) > * { grid-column: 2; min-width: 0; }
-    .at-home :is(.law-home > .rc-sec, .pp-home > .rc-sec, .pp-home > .pp-self) { grid-column: 1; grid-row: 1 / span 40; }
-    /* (the two columns' first heads on one line) */
-    .at-home :is(.rc-sec, .pp-self) > .sec-h:first-child { box-sizing: border-box; display: flex; align-items: center; min-height: 40px; margin-top: 0; margin-bottom: 4px; }
-    .at-home :is(.law-home, .pp-home) > :nth-child(1 of :not(.rc-sec, .pp-self, :empty, [hidden])):is(.sec-h), .at-home :is(.law-home, .pp-home) > :nth-child(1 of :not(.rc-sec, .pp-self, :empty, [hidden])) > :is(.sec-h, .list-h):first-child { box-sizing: border-box; display: flex; align-items: center; min-height: 40px; margin-top: 0; }
-    .at-home .law-home > .cn:nth-child(1 of :not(.rc-sec, :empty, [hidden])) { margin-top: 0; }
-    .at-home .rc-sec .rc-list { flex-direction: column; align-items: flex-start; gap: 0; }
-    .at-home .rc-sec .rc-item { max-width: 100%; border-radius: 0; background: none; box-shadow: none; }
-    .at-home .rc-sec .rc-item > button:first-child { min-width: 0; height: 34px; padding: 0 4px 0 0; border-radius: 0; background: none; font-size: 14px; font-weight: 500; }
-    /* 전체's: what was asked lately, in a row over the whole width */
-    .at-home[data-mode="all"] .law-home { display: block; }
-    .at-home[data-mode="all"] .rc-sec .rc-list { flex-direction: row; gap: 8px; }
-    .at-home[data-mode="all"] .rc-sec .rc-item { border-radius: 18px; background: var(--n-sf0); box-shadow: var(--shadow); }
-    .at-home[data-mode="all"] .rc-sec .rc-item > button:first-child { height: 36px; padding: 0 4px 0 15px; border-radius: 18px 0 0 18px; }
+    /* the first screens: the whole width; 전체's under the box */
+    .law-cols.at-home { display: block; }
+    .at-home[data-mode="all"] .law-home { width: calc(100cqi - 2 * max(20px, (100cqi - var(--frame)) / 2) - var(--col2) - var(--gut2) - var(--hd-acts) - 56px); margin-left: calc(var(--col2) + var(--gut2)); }
   }
   /* a paper read beside its list (app-beside.js): the same sheet, set down the right under the box, its original in a foot that stays */
-  .pp-row { scroll-margin: 84px 0 20px; }
+  .content :is(button, a, select, input, summary, [tabindex], details, section, h2, .det) { scroll-margin-top: 8px; }   /* (under the head's soft edge) */
+  .pp-row.pp-row { scroll-margin: 8px 0 20px; }
   .paper-sheet > .row-btns > .cs-orig { flex: 1 0 100%; margin: 0; }
-  @media (min-width: 1000px) {
-    .src-mode { --pane: clamp(400px, 28.6vw, 440px); } .src-mode > .content { scrollbar-gutter: stable; }   /* (Windows: a bar that comes with a longer list moves nothing) */
-    .sheet-wrap.beside { position: absolute; z-index: 5; inset: calc(var(--band) + 72px) calc(var(--sb) + max(var(--side), (100% - var(--sb) - 1260px) / 2)) 0 auto; display: block; width: var(--pane); padding: 0; background: none; transition: none; }
+  .src-mode { --pane: clamp(400px, 28.6vw, 440px); }
+  @container hd (min-width: 930px) {
+    .src-mode > .content { scrollbar-gutter: stable; }   /* (Windows: a bar that comes with a longer list moves nothing) */
+    .sheet-wrap.beside { position: absolute; z-index: 5; inset: calc(var(--hd-h) + 8px) calc(var(--sb) + max(20px, (100% - var(--sb) - var(--frame)) / 2)) 0 auto; display: block; width: var(--pane); padding: 0; background: none; transition: none; }
     .beside > .sheet.case-sheet { --pt: 24px; --px: 24px; --in: 10px; display: flex; flex-direction: column; box-sizing: border-box; width: 100%; height: 100%; max-height: none; padding-bottom: 0; border-radius: 18px 18px 0 0; background: var(--card); box-shadow: var(--n-e2); animation: none; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-gutter: stable; scrollbar-color: color-mix(in srgb, var(--n-ink) 22%, transparent) transparent; }
     .beside > .sheet > * { flex: none; }
     .beside > .sheet.case-sheet > .sheet-x { align-self: flex-end; }
@@ -3495,24 +3395,20 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .kci-item:has(> .is-on) mark { background: color-mix(in srgb, var(--n-acc) 12%, var(--n-hit)); }   /* (a step deeper: the band is navy too) */
     .kci-item > .is-on:focus-visible { outline: none; }   /* (the band says it) */
     .main:has(> .beside) > .content .law-cols { box-sizing: border-box; padding-right: calc(var(--pane) + 28px); }
-    .main:has(> .beside) .kci-item { grid-template-columns: minmax(0, 1fr) 84px auto; }
+    .main:has(> .beside) .kci-item { grid-template-columns: minmax(0, 1fr) 104px auto; }
     .main:has(> .beside) .kci-item > .pp-row { padding-right: 14px; }
     .main:has(> .beside) .of-res { display: block; } .main:has(> .beside) .of-res > .slot + .slot { margin-top: 18px; }
   }
   /* (narrower than that leaves a row to read: what narrows the list steps aside while a paper is open) */
-  @media (min-width: 1000px) and (max-width: 1439px) {
+  @container hd (min-width: 930px) and (max-width: 1203px) {
     .main:has(> .beside) .law-cols { display: block; }
-    .main:has(> .beside) .law-side { z-index: 6; width: var(--col); height: 52px; overflow: visible; }
-    .main:has(> .beside) :is(.law-told, .dn-note, .pp-home > .rc-sec, .pp-home > .pp-self) { display: none; }
-    .main:has(> .beside) .law-body { padding-top: 20px; }
-    .main:has(> .beside) .pp-home { display: block; }
-    .main.src-mode:has(> .beside) .law-top.pin::before { left: 0; }
+    .main:has(> .beside) .law-side { position: static; }
+    .main:has(> .beside) :is(.law-told, .dn-note) { display: none; }
   }
   @media (pointer: coarse) {
     .src-mode { --tap: 4px; }   /* (44 px to press, the words where they are for a mouse) */
-    :is(.src-sw, .law-idx) button, .pp-fc, .pp-fall, .pp-nar select { min-height: 40px; }
+    .law-idx button, .pp-fc, .pp-fall, .pp-nar select { min-height: 40px; }
   }
-  @media (min-width: 1440px) { .src-mode { --steps: 8px; } }
 }
 /* the one floating button (app-float.js), a part's name: on the app's own surface, over the tab bar; away while something else is asked */
 .fab { position: fixed; z-index: 14; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(var(--safe-b) + var(--tab-h) + 14px); display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 48px; height: 48px;
@@ -3539,52 +3435,17 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
 .menu.outline .mi-b.mi-in.on { font-weight: 600; color: var(--n-ink); }
 
 /* ---------- 메모 (app-memo-view.js): every memo a card, under its issue. Wide (.mm-wide, 930 px of room): the issues at the
-   left, the search over the list. Narrow: the ways of looking in a line under the bar, the search over its name when asked for */
+   left, under the ways of looking, the cards under the box */
 @media screen {
-  .app[data-view="memos"] { --mm-c: 196px; --mm-g: 24px; }
-  @media (min-width: 1280px) { .app[data-view="memos"] { --mm-c: 292px; --mm-g: 33px; } }
-  [data-view="memos"] .toolrow > .find { display: none; }
-  [data-view="memos"] .tools .ib { width: 44px; height: 44px; }
-  .mm-by { display: flex; align-items: center; height: 44px; }
-  .mm-by button { position: relative; flex: none; height: 44px; padding: 0 9px; font-size: 14.5px; font-weight: 500; color: var(--n-mute); white-space: nowrap; }
-  .mm-by .on { color: var(--n-ink); font-weight: 600; }
-  .mm-by .on::after { content: ""; position: absolute; left: 50%; bottom: 6px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--n-gilt); }
-  .mm-by .mm-pick { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; margin-left: auto; padding-right: 0; min-width: 0; color: var(--n-ink2); font-weight: 500; }
-  .mm-pick span { overflow: hidden; text-overflow: ellipsis; }
-  .mm-pick svg { flex: none; width: 14px; height: 14px; }
-  .mm-find { display: flex; align-items: center; gap: 8px; flex: 0 1 clamp(200px, 30vw, 340px); min-width: 168px; padding: 0 0 0 12px; }
-  .mm-find > svg { flex: none; }
-  .mm-find input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--n-ink); }
-  .mm-find input::-webkit-search-cancel-button { display: none; }
-  .tools .mm-off[aria-pressed="true"] { background: var(--n-acc-w); color: var(--n-acc-ink); font-weight: 600; }
-
-  .mm-wide { --tool-h: 14px; }
-  .mm-wide .mm-pick, .mm-wide :is(.mm-look, .mm-add), .mm-wide .mm-find:has(input:placeholder-shown) .ib { display: none; }
-  .mm-wide .toolrow { position: static; flex: 1; height: auto; margin: 0; padding: 0; background: none; }
-  .mm-wide .tools { gap: 6px; height: auto; }
-  .mm-wide .mm-by { margin-right: auto; }
-  .mm-wide .mm-find { order: 1; }   /* (at the end of the bar, as the shelf's) */
-  .mm-wide .mm { display: grid; grid-template-columns: var(--mm-c) minmax(0, 760px); column-gap: var(--mm-g); align-items: start; }
+  .main:not(.mm-wide) .mm-col { display: none; }
+  .mm-wide .mm { display: grid; grid-template-columns: var(--col2) minmax(0, 1fr); padding-right: calc(56px + var(--hd-acts)); column-gap: var(--gut2); align-items: start; }
   .mm-wide :is(.mm-state, .mm-list, .mm-end) { grid-column: 2; }
   .mm-wide .mm-col { position: sticky; top: 0; grid-row: 1 / 9; display: flex; flex-direction: column; gap: 1px; max-height: calc(100dvh - 100px); margin: -2px; padding: 2px; overflow-y: auto; }
-
-  [data-view="memos"] .main:not(.mm-wide) { --tool-h: 44px; }
-  .main:not(.mm-wide) .mm-col, .main:not(.mm-wide) .mm-off { display: none; }
-  [data-view="memos"] .main:not(.mm-wide) > .bar { padding-right: 144px; }
-  [data-view="memos"] .main:not(.mm-wide) .toolrow { position: absolute; margin: 0; height: 44px; padding: 0; background: var(--n-bg); }
-  [data-view="memos"] .main:not(.mm-wide) .tools { position: relative; flex: 1; display: block; height: 44px; }
-  .main:not(.mm-wide) .mm-by { padding: 0 18px 0 9px; }
-  .main:not(.mm-wide) .tools > .ib { position: absolute; right: 8px; bottom: calc(100% + (var(--bar-h) - 44px) / 2); }
-  .main:not(.mm-wide) .tools > .mm-add { right: 52px; }
-  .main:not(.mm-wide) .tools > .mm-look { right: 96px; }
-  .main:not(.mm-wide) .mm-find { display: none; position: absolute; z-index: 2; left: 8px; right: 8px; bottom: calc(100% + (var(--bar-h) - 44px) / 2); }
-  .mm-finding .mm-find.mm-find { display: flex; }
 
   .mm { max-width: none; }
   .main:not(.mm-wide):has(.mm) > .content { padding-left: 13px; padding-right: 13px; }
   .main:not(.mm-wide) .mm-list > .mm-sheet:first-child { margin-top: 10px; }   /* (최근: no name above the first card) */
   @media (min-width: 700px) {   /* (the shelf's own margins) */
-    .main:not(.mm-wide) .mm-by { padding: 0 20px 0 11px; }
     .main:not(.mm-wide):has(.mm) > .content { padding-left: 20px; padding-right: 20px; }
   }
   .mm-state { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; min-height: 40px; margin: 0; padding: 0 4px; font-size: 13px; color: var(--n-ink2); }

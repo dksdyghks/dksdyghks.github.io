@@ -136,10 +136,10 @@ async function shelfMenu(e) {
 }
 
 /* ---------- papers carried with the mouse: the one pressed, or all that are picked if it is one of them, to a folder of the
-   shelf, of the tree at the left, or of the path at the top. Let go anywhere else, or Esc: nothing has happened ---------- */
+   shelf, of the tree at the left, or of the path over the list. Let go anywhere else, or Esc: nothing has happened ---------- */
 const FAR = 7, EDGE = 56;   // (as a folder's own drag, app-folders.js)
-const INTO = '.content .row[data-fid], .tree [data-folder], .crumbs [data-folder]';
-let p = null;   // the press { id, file, x, y, sx, sy }; carried, also { files, card, lit, to, near }; off: given up, the button still down
+const INTO = '.content .row[data-fid], .tree [data-folder], .hd-path [data-folder], .hd-left [data-folder]';
+let p = null;   // the press { id, file, x, y, sx, sy }; carried, also { files, card, lit, to, near, line }; off: given up, the button still down
 const carrying = () => !!(p && p.card);
 function lift() {
   const files = (S.select && S.select.files.has(p.file) ? [...S.select.files] : [p.file]).filter(fileById);
@@ -155,15 +155,14 @@ function follow() {   // the card beside the pointer, and the folder under it li
   card.style.transform = `translate(${Math.max(8, Math.min(x + 14, innerWidth - card.offsetWidth - 8))}px, ${Math.max(8, Math.min(y + 14, innerHeight - card.offsetHeight - 8))}px)`;
   const lit = t && files.some((id) => { const f = fileById(id); return f && (f.folder ?? null) !== to; }) ? t : null;
   if (lit !== p.lit) { if (p.lit) p.lit.classList.remove('into'); if (lit) lit.classList.add('into'); p.lit = lit; }
-  p.to = to;
+  p.to = to; p.line = !!n?.closest('.list-h');
 }
-// how far the pointer is into the strip at the foot of a box (+) or at its head (-), there on either side of the edge; more over the
-// list is the way to the path
+// how far the pointer is into the strip at the foot of a box (+) or at its head (-), there on either side of the edge
 const edge = (box) => { const r = inSight(box); return p.x < r.left || p.x > r.right ? 0 : p.y > r.bottom - EDGE ? p.y - r.bottom + EDGE : Math.abs(p.y - r.top) < EDGE ? p.y - r.top - EDGE : 0; };
 function tick() {   // each frame while carried: in such a strip of the list or of the tree it scrolls, the nearer the edge the faster
   if (!carrying()) return;
   if (!bare()) { putDown(); return; }   // (the shelf has gone from under it: 뒤로, the lock)
-  const c = $('.content'), t = $('.tree'), v = edge(c); if (Math.sign(v) !== p.near) p.near = 0;
+  const c = $('.content'), t = $('.tree'), v = p.line ? 0 : edge(c); if (Math.sign(v) !== p.near) p.near = 0;
   for (const [box, d] of [[c, p.near ? 0 : v], [t, edge(t)]]) if (d) box.scrollTop += Math.max(-14, Math.min(14, d / 4));
   follow(); requestAnimationFrame(tick);   // (the wheel may have turned too)
 }

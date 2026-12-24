@@ -24,7 +24,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const wraps = [], S = { readerId: '', view: { kind: 'home' } };
     const document = { activeElement: null, addEventListener: noop, removeEventListener: noop, querySelector: (q) => wraps.find((w) => q.startsWith('.' + w.cls.split(' ')[0])) || null, querySelectorAll: (q) => wraps.filter((w) => q === '.' + w.cls.split(' ')[0]),
       body: { appendChild: (w) => { wraps.push(w); w.remove = () => { if (wraps.includes(w)) wraps.splice(wraps.indexOf(w), 1); }; } } };
-    const env = { S, I: {}, document, wraps, window: { CloseWatcher }, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' ? coarse : true, addEventListener: noop }), innerWidth: 1000, innerHeight: 800, requestAnimationFrame: noop, setTimeout: noop, esc: String,
+    const env = { S, I: {}, document, wraps, stopAsking: noop, window: { CloseWatcher }, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' ? coarse : true, addEventListener: noop }), innerWidth: 1000, innerHeight: 800, requestAnimationFrame: noop, setTimeout: noop, esc: String,
       history: { state: { nav: {}, depth: 0 }, pushState(st) { this.state = st; } }, location: { href: '' }, shared: {}, paintSteps: noop, stepOver: noop, el: (tag, cls) => element(cls), $: (q, root) => (root ? root.querySelector(q) : q === '.ask' ? document.querySelector(q) : null), ...more };
     return env;
   };
@@ -96,7 +96,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     rail.railSync(); rail.railSync(); assert.equal(open.length, 1); back(); assert.equal(app.classList.contains('rail-open'), false); rail.railSync(); assert.equal(open.length, 0);
     app.classList.add('rail-open'); rail.railSync(); app.classList.remove('rail-open'); rail.railSync(); assert.equal(open.length, 0, 'closed by a tap beside it');
 
-    const S = { view: { kind: 'home' }, select: { files: new Set(['a']), folders: new Set() }, reader: null }, shell = { ...element(), classList: marks(), getAttribute: () => 'home' }, quiet = Object.fromEntries(['noteSrc', 'renderTree', 'renderUsage', 'renderCrumbs', 'renderTools', 'renderTabsBtn', 'syncFind', 'renderFolder', 'lazyThumbs'].map((k) => [k, noop]));
+    const S = { view: { kind: 'home' }, select: { files: new Set(['a']), folders: new Set() }, reader: null }, shell = { ...element(), classList: marks(), getAttribute: () => 'home' }, quiet = Object.fromEntries(['noteSrc', 'renderTree', 'renderUsage', 'renderHead', 'renderTabsBtn', 'syncFind', 'renderFolder', 'lazyThumbs'].map((k) => [k, noop]));
     const draw = await loadPart(here, 'app-draw.js', { ...env, ...quiet, backCloses, S, isSrc: () => false, lawView: () => false, liveFiles: () => [], document: { ...env.document, createElement: () => element(), querySelectorAll: () => [] },
       $: (q) => (q === '.app' ? shell : { ...element(), textContent: '' }) });
     draw.render(); draw.render(); assert.equal(open.length, 1); assert.equal(shell.classList.contains('picking'), true); back();

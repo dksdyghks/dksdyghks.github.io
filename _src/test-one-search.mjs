@@ -1,10 +1,9 @@
 import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 import {loadShelf, loadPart} from './lib-module-harness.mjs';
 
-// 자료 검색's 전체: which kind comes first, the five rows and the counts, one asking for two screens, the addresses, the
-// recent asks. Invented rows; nothing is asked of any server.
+// 자료 검색's 전체: which kind comes first, the five rows and the counts, one asking for two screens, the addresses,
+// the first screens. Invented rows; nothing is asked of any server.
 const tick = () => new Promise((r) => setTimeout(r, 5));
 for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const at = new URL(dir, import.meta.url);
@@ -61,15 +60,12 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const c = {getBoundingClientRect: () => ({top: 0, bottom: 300})}, row = (height) => ({getBoundingClientRect: () => ({top: 0, bottom: height, height}), replaceWith() {}});
     assert.deepEqual([redraw(c, row(40), row(60)), redraw(c, row(40), row(60), true)], [false, true]);
   });
-  test(dir + ' the first screen of 논문 shows what was searched there, as the other kinds do', () => {
-    const src = readFileSync(new URL(dir + '/app-papers-find.js', import.meta.url), 'utf8'), home = src.slice(src.indexOf('<div class="pp-home'));
-    assert.ok(home.indexOf("${recentRow('papers')}") > 0 && home.indexOf("${recentRow('papers')}") < home.indexOf('pp-campus'));
-    assert.ok(src.lastIndexOf('loadRecent()', src.indexOf('<div class="pp-home')) > src.indexOf('import '));   // (read before it is drawn: nothing jumps)
-  });
-  test(dir + ' the first screen of 논문 shows what was searched there, as the other kinds do', () => {
-    const src = readFileSync(new URL(dir + '/app-papers-find.js', import.meta.url), 'utf8'), home = src.slice(src.indexOf('<div class="pp-home'));
-    assert.ok(home.indexOf("${recentRow('papers')}") > 0 && home.indexOf("${recentRow('papers')}") < home.indexOf('pp-campus'));
-    assert.ok(src.lastIndexOf('loadRecent()', src.indexOf('<div class="pp-home')) > src.indexOf('import '));   // (read before it is drawn: nothing jumps)
+  test(dir + ' only 전체\'s first screen has 최근 검색, over 관심 조문 and 새 소식; the others give their whole place to their own, 논문 without 내 논문', async () => {
+    const m = await loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {laws, cases, research: {ME: '홍길동', FIELDS: [], OWN: true}, recentSec: () => '<i class="rc-sec"></i>', watchRowHtml: () => '<b>관심</b>'}, {expose: ['lawHome', 'caseHome']});
+    assert.match(m.allHome(), /class="rc-sec"[^]*관심[^]*class="lw-fresh"/); assert.doesNotMatch(m.allHome(), /최근 본 자료/);
+    assert.match(m.lawHome(null), /관심/); for (const html of [m.lawHome(null), m.caseHome(null)]) assert.doesNotMatch(html, /rc-sec/);
+    const body = {dataset: {}, replaceChildren(x) { this.innerHTML = x; }}, page = {querySelector: () => ({})}, {renderPapers} = await loadShelf(at, 'app-papers-find.js', {S: {view: {kind: 'papers'}, pq: ''}, el: (t, c, html) => html, $: (q) => (q === '.pp-body' ? body : {}), research: {ME: '홍길동'}, narrowedTo: () => ({}), downNote() {}, setAsked() {}, paperLinks() {}, campusSec() {}, favSec() {}, recSec() {}, store: {del: async () => {}}});
+    await renderPapers(page); assert.match(body.innerHTML, /pp-campus[^]*pp-favs/); assert.doesNotMatch(body.innerHTML, /홍길동|내 논문|rc-sec/);
   });
   test(dir + ' a source not reached is never said to have none', async () => {
     const navigator = {onLine: true}, pfind = await import('./site/shelf/pfind.js');
@@ -90,14 +86,5 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       // (an article opened by a citation of its old text has a place of its own)
       S[k] = '비례 원칙'; S.lold = {q: S[k], old: '2010. 1. 1. 개정 전'}; const then = navNow(); assert.equal(sameNav(n, then), kind !== 'law'); assert.ok(sameNav(then, structuredClone(then))); S.lold = null;
     }
-  });
-  test(dir + ' the two old lists of recent asks become one', async () => {
-    const kv = {lawRecent: ['헌법 제1조'], caseRecent: ['2016헌나1']};
-    const store = {get: async (_, k) => kv[k], put: async (_, k, v) => { kv[k] = v; }, del: async (_, k) => { delete kv[k]; }};
-    const {loadRecent, recentRow} = await loadShelf(at, 'app-law-screens.js', {laws, cases, store}, {expose: ['loadRecent']});
-    await loadRecent(); await tick();
-    assert.deepEqual(kv, {srcRecent: [{k: 'cases', q: '2016헌나1'}, {k: 'law', q: '헌법 제1조'}]});
-    assert.match(recentRow(''), /data-cq="2016헌나1"[\s\S]*data-lq="헌법 제1조"/);
-    assert.doesNotMatch(recentRow('law'), /2016헌나1/);
   });
 }

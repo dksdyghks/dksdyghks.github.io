@@ -69,6 +69,11 @@ const digest = async (pin) => { const salt = new Uint8Array(16).fill(7), k = awa
   return { salt: [...salt], it: 1000, h: Buffer.from(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 1000 }, k, 256)).toString('hex'), miss: 0 }; };
 for (const at of ['site/shelf/', '../1502/', '../0608/']) {
   const dir = new URL(at, import.meta.url);
+  test(at + ' the page read again in the middle of a search of the shelf: the folder with its search, as the history has it', async () => {
+    const index = { folders: [{ id: 'f', name: '공법' }], files: [] }, history = { state: { nav: { kind: 'home', folder: 'f', q: '선거' }, depth: 2 }, replaceState: noop }, location = { hash: '#f=f', href: 'https://example.invalid/', origin: 'https://example.invalid', pathname: '/', search: '' };
+    const v = await start(dir, { kv: { index, prefs: { lockAfter: 'off' } }, open: true, modules: { history, location } });
+    await until(() => v.app.S.q, 'the search'); assert.deepEqual([v.app.S.view.folder, v.app.S.q], ['f', '선거']);
+  });
   test(at + ' the shelf is drawn under the lock, out of reach, and the server is asked nothing before the PIN', async () => {
     const v = await start(dir, { kv: { lockv: await digest('471902') } });
     await until(() => v.drawn.length, 'drawn while the lock stands');
@@ -85,6 +90,14 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     const kept = new Map(); assert.deepEqual(picture(kept), ['boot-first']);
     await start(dir, { localStorage: kept }); assert.deepEqual(picture(kept), ['boot-first']);
     await start(dir, { localStorage: kept, kv: { prefs: { lockAfter: 'off' } }, open: true }); assert.deepEqual(picture(kept), []);
+  });
+  test(at + ' the first frame has the head that the app then draws — ≡, the box, a place at its end — so nothing moves; alike in every room but for its name', async () => {
+    const body = (d) => /<body><div[^]*<\/body>/.exec(readFileSync(new URL('index.html', d), 'utf8'))[0], page = [], doc = { body: { children: [], insertAdjacentHTML: (w, h) => page.push(h) } }, stop = () => { throw new Error('drawn'); };
+    const { renderShell } = await loadPart(dir, 'app-shell.js', { document: doc, esc: String, I: {}, VIEWS: [], stepsHtml: () => '', fileKinds: () => '', finePointer: () => false, $: stop });
+    assert.throws(renderShell, /drawn/);
+    const bar = (h) => { const x = h.slice(h.indexOf('class="bar"')); return ['menu-btn', 'find', 'hd-acts'].map((c) => [c, x.search(new RegExp(`class="(?:[^"]* )?${c}(?: [^"]*)?"`))]).sort((p, q) => p[1] - q[1]).map(([c, k]) => k > 0 && c); };
+    assert.deepEqual(bar(body(dir)), ['menu-btn', 'find', 'hd-acts']); assert.deepEqual(bar(body(dir)), bar(page[0]));
+    const same = (h) => h.replace(/\d+호/g, '호'); for (const x of ['site/shelf/', '../0224/']) assert.equal(same(body(dir)), same(body(new URL(x, import.meta.url))));
   });
   test(at + ' a wrong PIN opens nothing: refused by the server, or by the digest alone with no answer; nor does any PIN over a digest that is broken or was dropped', async () => {
     const lockv = await digest('471902');

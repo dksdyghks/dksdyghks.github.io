@@ -1,16 +1,19 @@
 // 책장 (app.js's part): the shelf — tabs, folders, the list's rows, the trash and 보관고
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, gradeSVG, penDraw, $, esc, el, noNet, unreached, offline, S, I, pulling, syncOn, pull, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath, isSrc } from './app.js';
+import { shared, gradeSVG, penDraw, $, esc, el, noNet, unreached, offline, S, I, isSrc, pulling, syncOn, pull, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath } from './app.js';
 import { ownName, anyMarked, mfOn, mfLabel, inSubtree, mfHtml } from './app-prefs.js';
-import { paint, setAttr, patchList, narrow, render } from './app-draw.js';
-import { lawView } from './app-law-screens.js';
-import { drawNow, lazyThumbs } from './app-list.js';
+import { paint, setText, setAttr, patchList, narrow, render } from './app-draw.js';
+import { boxFor, headFor } from './app-head.js';
+import { searchFor, endSearch } from './app-search.js';
+import { srcHead } from './app-steps.js';
+import { drawNow, lazyThumbs, onTools } from './app-list.js';
 import { wipTag } from './app-wip.js';
 import { keepColors, folderIcon, asIcons, held, spread, holdStill } from './app-folders.js';
+import { goTo } from './app-shell.js';
 import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
-import { MEMO_BAR } from './app-memo-view.js';
+import { memoHead } from './app-memo-view.js';
 import { OCR, needsOcr, isScan } from './app-ocr.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
 import { pullDown, isDoc, backCloses, toast, MI, placeMenu, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
@@ -18,11 +21,8 @@ function renderTabsBtn() {
   pruneTabs();
   const b = $('.tabs-btn'); if (!b) return;
   if (b.hidden !== !S.tabs.length) b.hidden = !S.tabs.length;
-  if (!S.tabs.length) { if (b._html) { b._html = ''; b.innerHTML = ''; } return; }
-  const front = S.tabs.slice().sort((x, y) => y.at - x.at).slice(0, 3);
-  const html = `<span class="tb-covers">${front.map((t) => { const f = fileById(t.id); return `<span class="thumb" data-thumb="${f && f.thumb ? f.id : ''}"></span>`; }).join('')}</span><span class="tb-t">열린 문서</span><em>${S.tabs.length}</em>`;
-  setAttr(b, 'aria-label', `열린 문서 ${S.tabs.length}개`);
-  if (b._html !== html) { b._html = html; b.innerHTML = html; }
+  setText(b, String(S.tabs.length));
+  setAttr(b, 'aria-label', `열린 문서 ${S.tabs.length}개`); setAttr(b, 'title', '열린 문서');
 }
 // the papers open as tabs; only the one in front is drawn, the others keep just their place
 const MAX_TABS = 8;
@@ -139,49 +139,42 @@ function renderUsage() {
   paint(u, near ? `<span>${size(used)}<i> / 9GB</i></span><i> · </i><b>${used >= CAP ? '가득 참' : '거의 참'}</b>` : '');
 }
 
-function renderCrumbs() {
-  const c = $('.crumbs');
-  const one = S.q ? '책장 검색' : isSrc(S.view.kind) ? '검색' : S.view.kind === 'write' ? '다듬기' : S.view.kind === 'memos' ? '메모' : S.view.kind === 'trash' ? '휴지통' : '';
-  if (one) { paint(c, `<b>${one}</b>`); return; }
-  const path = folderPath(S.view.folder);
-  const html = path.length ? [`<button data-folder="">책장</button>`, ...path.map((f, i) => i === path.length - 1 ? `<b>${esc(f.name)}</b>` : `<button data-folder="${f.id}">${esc(f.name)}</button>`)].join('<span class="sl">›</span>') : '<b>책장</b>';
-  if (paint(c, html) && path.length) c.scrollLeft = c.scrollWidth;   // (too long for the bar: the open folder is the part kept in sight)
-}
-
 const SORTS = [['added', '최근 올린 순'], ['opened', '최근 읽은 순'], ['published', '발간일 순'], ['stars', '★ 순'], ['name', '이름순']];
 const VIEWS2 = [['icon', '아이콘으로 보기', '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>'], ['list', '목록으로 보기', '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>']];
-const viewBtns = () => `<span class="fv-sw" role="group" aria-label="폴더 보기">${VIEWS2.map(([v, t, p]) => `<button type="button" data-t="view" data-v="${v}" aria-label="${t}" title="${t}" aria-pressed="${asIcons() === (v === 'icon')}"><svg viewBox="0 0 24 24">${p}</svg></button>`).join('')}</span>`;
 const sortLabel = () => (SORTS.find((x) => x[0] === S.sort) || SORTS[0])[1];
 // the papers of the choice: those ticked, and those in a ticked folder
 const pickedFiles = () => liveFiles().filter((f) => S.select.files.has(f.id) || (f.folder && folderPath(f.folder).some((x) => S.select.folders.has(x.id))));
-function renderTools() {
-  const t = $('.tools'), bin = S.view.kind === 'trash' && !S.q && !S.select;
-  // (said by classes: a :has() on the line made every change anywhere — a word laid on a page of a paper — restyle the whole document)
-  t.parentElement.classList.toggle('in-trash', bin);
-  if (S.select) {
-    const n = S.select.files.size + S.select.folders.size, cite = pickedFiles().some(citeOf);
-    citeReady();
-    // (the same buttons, type and height as the bar has when nothing is picked: only what they do changes)
-    paint(t, `<span class="sel-n" aria-live="polite"><b>${n}</b><span>개 선택</span></span><span class="sel-acts"><button class="btn" data-t="move" ${n ? '' : 'disabled'}>${MI.move}<span>옮기기</span></button><button class="btn" data-t="save" ${n ? '' : 'disabled'}>${MI.save}<span>저장</span></button><button class="btn" data-t="cite" title="인용 복사" ${cite ? '' : 'disabled'}>${MI.cite}<span>인용 복사</span></button><button class="btn" data-t="trash" ${n ? '' : 'disabled'}>${I.trash}<span>휴지통으로</span></button></span><span class="sp"></span><button class="btn ghost" data-t="endsel" aria-label="선택 끝">${I.close}<span>선택 끝</span></button>`);
-    return;
+/* ---------- 책장's head, and the name of 다듬기 (app-head.js) ---------- */
+const hdIcon = (t, ico, name) => `<button type="button" class="ib" data-t="${t}" aria-label="${name}" title="${name}">${ico}</button>`;
+const selBtn = (t, ico, name, on) => `<button class="btn" data-t="${t}" title="${name}" ${on ? '' : 'disabled'}>${ico}<span>${name}</span></button>`;
+const sortBtn = () => hdIcon('sort', I.sort, `정렬: ${sortLabel()}`);
+const pickBtn = (at) => `<button type="button" class="sec-act" ${at}>${allPicked() ? '선택 해제' : '전체 선택'}</button>`;
+const SHELF = { left: '<button data-folder="">책장</button>', press: (e) => { if (e.target.closest('[data-folder]')) goTo('home'); else onTools(e); } };
+// choosing: how many, and what is done with them (a phone: at its foot, in the place of the menus)
+function headChoice() {
+  const n = S.select.files.size + S.select.folders.size, cite = pickedFiles().some(citeOf);
+  citeReady();
+  boxFor(null);
+  headFor({ ...SHELF, name: `<b aria-live="polite">${n}개 선택</b>`,
+    acts: `${narrow() ? pickBtn('data-t="selall"') : ''}<span class="sel-acts">${selBtn('move', MI.move, '옮기기', n)}${selBtn('save', MI.save, '저장', n)}${selBtn('cite', MI.cite, '인용 복사', cite)}${selBtn('trash', I.trash, '휴지통으로', n)}</span>${hdIcon('endsel', I.close, '선택 끝')}` });
+}
+// 휴지통: its word on when things go, and 비우기, in the place of the box; in a narrow room over the list (app.css shows the one)
+const binNote = () => `<span class="hint">7일 뒤 자동 삭제</span>${[...S.index.files, ...S.index.folders].some((f) => f.trashed) ? '<button class="btn ghost danger" data-t="empty">휴지통 비우기</button>' : ''}`;
+function headTrash() {
+  boxFor(null);
+  headFor({ press: onTools, left: '<b>휴지통</b>', name: `<b class="hd-self">휴지통</b>${binNote()}` });
+}
+function renderHead() {
+  const kind = S.view.kind;
+  if (S.select) headChoice();
+  else if (kind === 'trash') headTrash();
+  else if (isSrc(kind)) srcHead();
+  else if (kind === 'memos') memoHead();
+  else if (kind !== 'home') { boxFor(null); headFor(kind === 'write' ? { left: '<b>다듬기</b>', name: '<b class="hd-self">다듬기</b>' } : {}); }
+  else {
+    boxFor({ id: 'home', hint: '책장 검색', words: S.q, wait: 200, typing: searchFor, ask: searchFor, clear: endSearch, undo: endSearch });
+    headFor({ ...SHELF, acts: (narrow() ? '' : sortBtn()) + hdIcon('add', I.plus, '새 폴더 · 올리기') });
   }
-  if (bin) {
-    const any = S.index.files.some((f) => f.trashed) || S.index.folders.some((f) => f.trashed);
-    paint(t, `<span class="hint">7일 뒤 자동 삭제</span>${any ? '<button class="btn danger" data-t="empty">휴지통 비우기</button>' : ''}`);
-    return;
-  }
-  if (S.view.kind === 'memos') { paint(t, MEMO_BAR); return; }
-  if (lawView()) { paint(t, ''); return; }
-  // a phone: one line — the search, then the order (an icon that says which) and ＋ (새 폴더 · 올리기 · 여러 개 고르기); the
-  // same during a search, so the search box never jumps up when the first search runs
-  if (narrow() && S.view.kind === 'home') {
-    paint(t, `<button type="button" class="btn ghost tool-sort" data-t="sort" aria-label="정렬: ${sortLabel()}" title="${sortLabel()}">${I.sort}</button><button type="button" class="btn ghost tool-add" data-t="add" aria-label="새 폴더 · 올리기" title="새 폴더 · 올리기">${I.plus}</button>`);
-    return;
-  }
-  if (S.q) { paint(t, ''); return; }
-  // 모두 저장: this folder's papers and its folders' (at the top, the whole shelf — its size asked about first)
-  const all = S.view.kind === 'home' ? (S.view.folder ? '모두 저장' : '책장 전체 저장') : '';
-  paint(t, `<button class="btn" data-t="newfolder">${I.newfolder}<span>새 폴더</span></button>${all ? `<button class="btn" data-t="saveall" aria-label="${all}" title="${S.view.folder ? '이 폴더와 하위 폴더의 파일을 모두 저장' : '책장의 파일을 모두 저장'}">${MI.save}<span>${all}</span></button>` : ''}<span class="sp"></span>${S.view.kind === 'home' && childFolders(S.view.folder).length ? viewBtns() : ''}<button class="btn ghost" data-t="sort">${I.sort}<span>${sortLabel()}</span></button>`);
 }
 
 function sorted(files) {
@@ -274,8 +267,7 @@ function renderFolder(c, folder) {
   if (!folders.length && !files.length && !S.indexKnown && !folder) {   // (the shelf not known yet: its shape, in grey)
     const fr = libFrame(c);
     gridShow(fr, false);
-    paint(fr.head, listHeadInner('전체').replace('data-selall', 'disabled aria-hidden="true" tabindex="-1"'));   // (its place, not yet its use)
-    fr.head.hidden = narrow() && !S.select;
+    paint(fr.head, listLine('전체').replace('data-selall', 'disabled aria-hidden="true" tabindex="-1"'));   // (its place, not yet its use)
     patchList(fr.list, Array.from({ length: lastN() }, (_, i) => i), (i) => 'sk:' + i, () => '<div class="sk-row" aria-hidden="true"></div>');
     if (!fr.list.classList.contains('sk-list')) fr.list.classList.add('sk-list');
     setAttr(c, 'aria-busy', 'true');
@@ -287,7 +279,7 @@ function renderFolder(c, folder) {
     const binned = !folder && (S.index.files.some((f) => f.trashed) || S.index.folders.some((f) => f.trashed));   // (all of it put in the trash: said where it is)
     // (a shelf the server has not told of — no answer on a new device — is not called empty)
     const unknown = !folder && S.indexSrc !== 'server' && S.indexSrc !== 'store';
-    const html = `<div class="empty-big">${I.pdf}<p>${folder ? '이 폴더는 비어 있습니다' : binned ? '책장이 비어 있습니다' : unknown ? '책장을 아직 불러오지 못했습니다' : '아직 올린 파일이 없습니다'}</p>${unknown ? '' : `${binned ? '<p class="sub"><button class="link" data-go-trash>휴지통 열기</button></p>' : ''}<p class="sub"><button class="link" data-t="upload">파일 올리기</button></p>`}</div>`;
+    const html = `${folder ? `<div class="list-h">${listLine('', folder, false)}</div>` : ''}<div class="empty-big">${I.pdf}<p>${folder ? '이 폴더는 비어 있습니다' : binned ? '책장이 비어 있습니다' : unknown ? '책장을 아직 불러오지 못했습니다' : '아직 올린 파일이 없습니다'}</p>${unknown ? '' : `${binned ? '<p class="sub"><button class="link" data-go-trash>휴지통 열기</button></p>' : ''}<p class="sub"><button class="link" data-t="upload">파일 올리기</button></p>`}</div>`;
     paint(c, html); return;
   }
   const fr = libFrame(c);
@@ -299,16 +291,11 @@ function renderFolder(c, folder) {
   if (mf) {
     gridShow(fr, false);
     const hits = sorted(live.filter((f) => mf.test(f) && inSubtree(f.folder, folder)));
-    const label = `${mfLabel(mf)} · ${hits.length}편`;
-    paint(fr.head, narrow() && !S.select ? `<h2 class="sec-h">${esc(label)}</h2><button type="button" class="link mk-all" data-mf="">모두 보기</button>` : listHeadInner(label));
-    if (fr.head.hidden) fr.head.hidden = false;
+    paint(fr.head, listLine(`${mfLabel(mf)} · ${hits.length}편`, folder));
     patchList(fr.list, hits.length ? hits.map((f) => ({ f })) : [{ none: 1 }], (x) => (x.f ? 'f:' + x.f.id : 'mf:none'), (x) => (x.f ? fileRow(x.f, '', true) : `<p class="none">${esc(mf.name())} 표지를 단 논문이 ${folder ? '이 폴더에 ' : ''}없습니다</p>`));
     return;
   }
-  paint(fr.head, listHeadInner(folder ? `${folders.length + files.length}개` : files.length ? '전체' : '폴더'));
-  // (a phone keeps its first rows high: the heading and 전체 선택 show only while picking)
-  const hideHead = narrow() && !S.select;
-  if (fr.head.hidden !== hideHead) fr.head.hidden = hideHead;
+  paint(fr.head, listLine(folder ? `${folders.length + files.length}개` : `전체 ${live.length}개`, folder));   // (전체: every paper, as the rail counts them)
   const icons = asIcons() && folders.length > 0;
   keepColors();
   if (icons) patchShelfRows(fr.grid, folders, [], live);
@@ -325,9 +312,18 @@ function gridShow(fr, on, list = true) {
 
 const boxes = () => !S.q && S.view.kind !== 'trash';   // rows carry a checkbox here
 const allPicked = () => { const all = shownItems(); return !!S.select && all.files.length + all.folders.length > 0 && all.files.every((id) => S.select.files.has(id)) && all.folders.every((id) => S.select.folders.has(id)); };
-function listHeadInner(label) {   // the list's heading, with 전체 선택 at its right (it picks what this list shows); 책장's marks to sort by beside it
-  const mf = S.view.kind === 'home' && !S.q && S.indexKnown && !narrow() && anyMarked() ? mfHtml() : '';
-  return `<h2 class="sec-h">${esc(label)}</h2>${mf}${boxes() ? `<button type="button" class="sec-act" data-selall>${allPicked() ? '선택 해제' : '전체 선택'}</button>` : ''}`;
+// the list's first line: the folder open, how many it shows, and at its right the marks to see by and 전체 선택 (what this list shows);
+// on a phone 정렬 alone, for which its head has no room (and 모두 보기 while one mark is seen)
+function listLine(count, folder = null, some = true) {
+  const says = folder ? pathHtml(folder, count) : `<h2 class="sec-h">${esc(count)}</h2>`;
+  if (narrow()) return `${says}${some && mfOn() ? '<button type="button" class="sec-act" data-mf="">모두 보기</button>' : ''}${sortBtn()}`;
+  return says + (some ? `${S.indexKnown && anyMarked() ? mfHtml() : ''}${pickBtn('data-selall')}` : '');
+}
+// one up (‹), the folders over it, its own name whole. Each takes what is dropped on it (app-desk.js INTO); a phone shows ‹ and the name
+function pathHtml(folder, count) {
+  const over = folderPath(folder), own = over.pop(), up = over.at(-1);
+  const part = (id, name, c) => `<button type="button" class="${c}" data-folder="${id}" title="${esc(name)}">${esc(name)}</button><i>›</i>`;
+  return `<nav class="hd-path" aria-label="지금 보는 폴더"><button type="button" class="up" data-folder="${up?.id || ''}" aria-label="위로: ${esc(up?.name || '책장')}">${I.back}</button>${up ? part('', '책장', 'top') : ''}${over.map((f) => part(f.id, f.name, 'mid')).join('')}<h2 title="${esc(own?.name)}">${esc(own?.name)}</h2><em>${esc(count)}</em></nav>`;
 }
 function pickAll(only) {   // everything in this list, or nothing if it already was (only: Ctrl+A, which never lets go)
   const all = shownItems();
@@ -404,7 +400,7 @@ function renderTrash(c) {
   const fs = S.index.folders.filter((f) => f.trashed), files = S.index.files.filter((f) => f.trashed || folderTrashed(f.folder));
   const topFiles = files.filter((f) => f.trashed && !folderTrashed(f.folder));
   if (!fs.length && !topFiles.length) { paint(c, `<div class="empty-big">${I.trash}<p>휴지통이 비어 있습니다</p></div>`); return; }
-  paint(c, '<div class="list bin">' +
+  paint(c, `<div class="list-h bin-h">${binNote()}</div><div class="list bin">` +
     fs.map((f) => `<div class="row folder"><span class="ficon">${folderIcon(f, 1)}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${date(f.trashed)}에 버림</span></span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">지우기</button></div>`).join('') +
     topFiles.map((f) => `<div class="row file"><span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}"></span><span class="meta"><b>${nameHtml(f)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${date(f.trashed)}에 버림 · ${size(f.size)}</span></span></span><button class="btn small" data-restore="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge="${f.id}">지우기</button></div>`).join('') + '</div>');
 }
@@ -455,4 +451,4 @@ async function atticBack(id) {
   } finally { atticBusy.delete(id); }
 }
 
-export { renderTabsBtn, CAP, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel, renderTree, renderUsage, renderCrumbs, SORTS, VIEWS2, renderTools, sorted, noteLastN, renderFolder, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };
+export { sortBtn, renderTabsBtn, CAP, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };

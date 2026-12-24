@@ -1,14 +1,40 @@
-// 책장 (app.js's part): 이전 페이지 · 다음 페이지 · 새로고침 of 검색 — an app opened from the desktop has no buttons of a browser
-import { $, S, I, cases, laws, ccnews, precq, hjq, kciq, pfind, isSrc, noNet, unreached } from './app.js';
+// 책장 (app.js's part): 검색's head (app-head.js): whose the box is, the four kinds, and 이전 페이지 · 다음 페이지 · 새로고침 — an app
+// opened from the desktop has no buttons of a browser
+import { $, S, I, SRC, cases, laws, ccnews, precq, hjq, kciq, pfind, isSrc, noNet, unreached } from './app.js';
 import * as fresh from './fresh.js';
-import { renderLaw } from './app-law-screens.js';
-import { renderPapers } from './app-papers-find.js';
+import { boxFor, headFor } from './app-head.js';
+import { names, remember } from './app-recent.js';
+import { narrow, setAttr } from './app-draw.js';
+import { renderLaw, lawQ, askLaw } from './app-law-screens.js';
+import { renderPapers, askPapers, paperRef, worded } from './app-papers-find.js';
+import { srcGo } from './app-bills.js';
 import { kciAnew } from './app-kci.js';
 import { linksAnew } from './app-paper-sheet.js';
-import { toast } from './app-ui.js';
+import { asAsked, toast } from './app-ui.js';
 const NEXT_ICO = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 const ANEW_ICO = '<svg viewBox="0 0 24 24"><path d="M19 12.2a7 7 0 1 1-2.1-5.2L19.4 9.4"/><path d="M19.6 4.6v4.9h-4.9"/></svg>';
-const stepsHtml = () => `<div class="pagers" role="group" aria-label="페이지 이동">${[['back', '이전 페이지', I.back], ['next', '다음 페이지', NEXT_ICO], ['anew', '새로고침', ANEW_ICO]].map(([k, name, ico]) => `<button type="button" class="ib" data-step="${k}" aria-label="${name}" title="${name}">${ico}</button>`).join('')}</div>`;
+const STEPS = { back: ['이전 페이지', () => I.back], next: ['다음 페이지', () => NEXT_ICO], anew: ['새로고침', () => ANEW_ICO] };
+const stepsHtml = (...ks) => ks.map((k) => { const [name, ico] = STEPS[k]; return `<button type="button" class="ib" data-step="${k}" aria-label="${name}" title="${name}">${ico()}</button>`; }).join('');
+// how long the typing rests before it is asked: the courts' servers are given more time than the index of papers
+const KIND = { all: ['논문 · 판례 · 법령', '검색', 1000], papers: ['제목 · 저자 · DOI · KCI', '논문 검색', 380], cases: ['사건번호 · 낱말 · 조문', '판례 검색', 720], law: ['법령 이름 · 조문', '법령 검색', 460] };
+const words = () => (S.view.kind === 'papers' ? S.pq || '' : lawQ());
+const ask = (v, how) => (S.view.kind === 'papers' ? askPapers : askLaw)(v, how);
+const kindsHtml = () => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}">${t}</button>`).join('')}</div>`;
+function srcHead() {
+  const kind = S.view.kind, [hint, label, rest] = KIND[kind];
+  boxFor({ id: kind, hint, label, words: words(), names, undo: words,
+    wait: (v, pasted) => (!v || (pasted && paperRef(v)) ? 0 : rest), typing: (v) => ask(v, 'typing'),
+    ask: (v) => { ask(v, 'push'); if (worded(v)) remember(words()); },
+    clear: () => { asAsked(); if (kind === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; } ask('', 'push'); } });   // (started over: the first screen)
+  headFor({ kinds: kindsHtml(), press: onPress, ...(narrow() ? { acts: stepsHtml('anew'), end: stepsHtml('back', 'next') } : { acts: stepsHtml('back', 'next', 'anew') }) });
+  for (const b of document.querySelectorAll('.src-sw [data-src]')) { const on = b.dataset.src === kind; b.classList.toggle('on', on); setAttr(b, 'aria-current', on ? 'true' : null); }
+  paintSteps();
+}
+// one of the four pressed: it takes the words of the box along, typed and not yet asked too
+function onPress(e) {
+  const kind = e.target.closest('[data-src]')?.dataset.src, box = $('.bar .find input');
+  if (!kind) onStep(e); else if (kind !== S.view.kind) { box.blur(); srcGo(kind, box.value, true); }
+}
 /* The places of the history by their depth, as far as this page has seen them: the browser does not say what 다음 would open.
    shut: a sheet that cannot be opened again (a menu's question) — the history passes over it. */
 const trail = [];
@@ -21,7 +47,7 @@ function paintSteps() {
   }
   // (전체 · 논문 · 판례 · 법령 are one menu: 이전 goes back across the switch between them, and not out of it)
   const back = d > 0 && !!st.from && isSrc(st.nav.kind) && isSrc(st.from), next = trail[d + 1];
-  for (const [k, can] of [['back', back], ['next', !!next && next.open && !next.shut]]) for (const b of document.querySelectorAll(`.pagers [data-step="${k}"]`)) b.disabled = !can;
+  for (const [k, can] of [['back', back], ['next', !!next && next.open && !next.shut]]) for (const b of document.querySelectorAll(`[data-step="${k}"]`)) b.disabled = !can;
 }
 // a paper opened from the screen shown: the next place (over: in the place of a sheet)
 function stepOver(over) { const d = at(); if (d >= 0) { trail.length = over ? d : d + 1; trail.push({ key: '', open: true }); } }
@@ -43,4 +69,4 @@ async function askAnew(b) {
   seen();
 }
 const onStep = (e) => { const b = e.target.closest('[data-step]'); if (b) ({ back: () => history.back(), next: () => history.forward(), anew: askAnew })[b.dataset.step](b); };
-export { stepsHtml, paintSteps, stepOver, onStep };
+export { srcHead, paintSteps, stepOver };

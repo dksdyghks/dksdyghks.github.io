@@ -279,14 +279,14 @@ for (const dir of DIRS) {
     const root = { ...made(), isConnected: true, contains: () => false, addEventListener: (k, f) => { ears[k] = f; } }, naming = await import(new URL('naming.js', new URL(dir, import.meta.url))), watch = class { observe() {} };
     const did = [], said = [], ask = { made: true, menu: [], menus: [], confirm: true, drafts: false }, now = { cards, uses: new Map(), marks: new Map(), files: new Map() };
     const c = Object.assign(made(), { replaceChildren() { root.parentElement = c; } });
-    const V = await loadShelf(new URL(dir, import.meta.url), ['app-memo-view.js', 'memos.js'], { ...(await import(new URL(dir + 'store.js', import.meta.url))), ...naming, shared: {}, S: { index: {} }, I: {}, $, el: () => root, esc: (s) => String(s ?? '').replace(/[<>&"]/g, ''), setAttr() {}, IntersectionObserver: watch, ResizeObserver: watch,
+    const V = await loadShelf(new URL(dir, import.meta.url), ['app-memo-view.js', 'memos.js'], { ...(await import(new URL(dir + 'store.js', import.meta.url))), ...naming, shared: {}, S: { index: {}, view: { kind: 'memos' } }, I: {}, $, el: () => root, esc: (s) => String(s ?? '').replace(/[<>&"]/g, ''), setAttr() {}, setText() {}, narrow: () => true, document: { querySelectorAll: () => [] }, stopAsking() {}, boxFor: (x) => { ask.box = x; }, headFor: (x) => { ask.head = x; }, IntersectionObserver: watch, ResizeObserver: watch,
       checkNotebook() {}, notebookLabel() {}, queueEvidence() {}, queueNotebook() {}, fetchAllMarks: async () => false, closeWords() {}, forgetWords() {}, openWords() {}, keepWords: async () => {}, lateWords: async () => {}, openCard: () => null, memosSeen: () => null, wordsNow: () => [], whenSaved() {}, promptBox: async () => ask.name, spanOf: () => '',
       readMemos: async () => now, hasDrafts: () => ask.drafts, labnext: async (...x) => { did.push(x); return ask.made; }, menu: async (at, list) => { ask.menus.push(list.map(([, t]) => t)); return ask.menu.shift(); }, lit: (b, m) => m, confirmBox: async (...x) => { did.push(x); return ask.confirm; }, act: async (make, say) => did.push([say, make()]), toast: (t) => said.push(t), backCloses: (shut) => { ask.back = shut; return () => { ask.back = null; }; } });
     V.renderMemoView(c); await new Promise(setImmediate);
     const html = () => parts['.mm-list'].innerHTML, press = (part, mm, data = {}, sec) => { const card = cards.find((x) => x.id.includes(part)), art = parts['.mm-c.open'] = { dataset: { id: card.id, is: card.issues[0] || M.NONE }, classList: { contains: () => /mm-c open/.test(html()) }, getBoundingClientRect: () => ({ top: 0 }) };
       const b = { dataset: { mm, ...data }, closest: (q) => (q === '.mm-c' ? (sec ? null : art) : { dataset: { is: sec } }), getBoundingClientRect: () => ({}) }; ears.click({ target: { closest: () => b } }); return new Promise((ok) => setTimeout(ok, 5)); };
     const cardsShown = () => { root.querySelectorAll = () => [...html().matchAll(/<article[^>]*data-id="([^"]*)"/g)].map((m) => ({ ...made(), dataset: { id: m[1] }, scrollIntoView() {} })); $('textarea').focus = () => {}; };
-    return { V, html, press, did, said, ask, cardsShown, c, off: parts['.mm-off'], find: parts['.mm-find input'], bar: (dataset) => V.onMemoBar({ target: { closest: () => ({ dataset, getBoundingClientRect: () => ({}) }) } }) };
+    return { V, html, press, did, said, ask, cardsShown, c, wide: () => { $('.main').classList.contains = () => true; }, off: () => /data-mm="unused"/.test(ask.head.acts), bar: (dataset) => ask.head.press({ target: { closest: () => ({ dataset, getBoundingClientRect: () => ({}) }) } }) };
   };
   const shelfCards = (snap) => M.readCards(snap, (c) => (c.kind === 'PDF' ? { title: '가상의 논문', short: '홍길동 · 가상의 논문', cite: '홍길동, "가상의 논문"', where: '3면', there: true } : {}));
   test(dir + ' 화면: 한 메모는 한 카드이고 대목 · 내 말 · 출처 한 줄, 출처 없는 메모는 줄이 없다. 쟁점마다 한 번씩 서고, 없으면 그 말만 있다', async () => {
@@ -296,11 +296,10 @@ for (const dir of DIRS) {
     s.bar({ by: 'recent' }); assert.equal((s.html().match(/<article/g) || []).length, 2);
     assert.match((await screen([])).html(), /메모가 없습니다/);
   });
-  test(dir + ' 화면: 검색은 띄어쓰기를 가리지 않고, 쓰다 만 글자는 다 써야 찾는다', async () => {
-    const s = await screen(shelfCards({ docs: docs(note('a', '선거 관리의 독립', ''), note('b', '입법 형성', '', [], { p: 4, end: 4 })), rows: [] })), wait = (ms) => new Promise((ok) => setTimeout(ok, ms)), n = () => (s.html().match(/<article/g) || []).length;
-    const type = async (v, isComposing) => { s.find.value = v; s.find.oninput({ isComposing }); await wait(isComposing ? 700 : 120); };
-    await type('선거관리'); assert.equal(n(), 1); await type('없는 말'); assert.match(s.html(), /맞는 메모가 없습니다/); await type(''); assert.equal(n(), 2);
-    s.find.oncompositionstart(); await type('입ㅂ', true); assert.equal(n(), 2); await type('입법', true); assert.equal(n(), 1);
+  test(dir + ' 화면: 검색은 머리의 한 칸에서 띄어쓰기를 가리지 않고 찾는다. ×와 폰의 뒤로가 검색을 끝낸다', async () => {
+    const s = await screen(shelfCards({ docs: docs(note('a', '선거 관리의 독립', ''), note('b', '입법 형성', '', [], { p: 4, end: 4 })), rows: [] })), n = () => (s.html().match(/<article/g) || []).length;
+    s.ask.box.typing('선거관리'); assert.deepEqual([n(), s.ask.box.words], [1, '선거관리']); s.ask.box.ask('없는 말'); assert.match(s.html(), /맞는 메모가 없습니다/); s.ask.box.clear(); assert.deepEqual([n(), s.ask.box.words, s.ask.back], [2, '', null]);
+    s.ask.box.typing('입법'); assert.equal(n(), 1); s.ask.back(); assert.deepEqual([n(), s.ask.box.words], [2, '']);
   });
   test(dir + ' 화면: 폰의 뒤로는 펼친 카드를 먼저 접고, 손으로 접으면 기다리는 뒤로가 없다', async () => {
     const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] })), tap = () => s.press(':a', 'card'), isOpen = () => /mm-c open/.test(s.html());
@@ -341,9 +340,9 @@ for (const dir of DIRS) {
   });
   test(dir + ' 화면: 원고가 없으면 안 쓴 것도 없고, 있으면 전과 같다', async () => {
     const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] })), names = async () => { s.bar({ mm: 'pick' }); await new Promise(setImmediate); return s.ask.menus.at(-1); };
-    assert.match(s.V.MEMO_BAR, /mm-off"[^>]* hidden/); assert.equal(s.off.hidden, true); assert.deepEqual(await names(), ['모든 쟁점', '가']);
+    s.wide(); s.bar({ by: 'issue' }); assert.equal(s.off(), false); assert.deepEqual(await names(), ['모든 쟁점', '가']);
     // (known while the screen is open: the head is not made anew, so its search goes on)
-    s.ask.drafts = true; s.V.renderMemoView(s.c); s.bar({ by: 'recent' }); assert.equal(s.off.hidden, false); assert.deepEqual(await names(), ['모든 쟁점', '가', undefined, '안 쓴 것만']);
-    s.bar({ mm: 'unused' }); s.ask.drafts = false; s.bar({ by: 'issue' }); assert.equal(s.off.hidden, true); assert.match(s.html(), /고른 대목/);
+    s.ask.drafts = true; s.V.renderMemoView(s.c); s.bar({ by: 'recent' }); assert.equal(s.off(), true); assert.deepEqual(await names(), ['모든 쟁점', '가', undefined, '안 쓴 것만']);
+    s.bar({ mm: 'unused' }); s.ask.drafts = false; s.bar({ by: 'issue' }); assert.equal(s.off(), false); assert.match(s.html(), /고른 대목/);
   });
 }

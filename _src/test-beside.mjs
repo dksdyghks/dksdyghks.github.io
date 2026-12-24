@@ -6,25 +6,25 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   // a list of eight papers, 100 px each, under a bar of 68; the narrower list a panel leaves makes each row 40 px taller
   async function room({ width = 1536, kind = 'papers', end = false } = {}) {
-    const did = [], heard = {}, rows = [], wide = { matches: width >= 1000 };
-    let panel = null, top = 0, inner = false;
+    const did = [], heard = {}, rows = [], wide = { room: width };
+    let panel = null, sheet = null, top = 0, inner = false;
     const tall = () => (panel ? 140 : 100);
-    const document = { body: { closest: () => null }, activeElement: null, addEventListener() {}, querySelector: () => null,
-      querySelectorAll: (q) => (q === '.content .pp-row' ? rows : q.includes('input') ? [box] : []) };
+    const document = { body: { closest: () => null, append: (w) => { panel = null; sheet = w; did.push('over the page'); } }, activeElement: null, addEventListener() {}, querySelector: () => null,
+      querySelectorAll: (q) => (q === '.content .pp-row' ? rows : []) };
     document.activeElement = document.body;
     const lines = () => [...rows, ...(more ? [more] : [])], slot = { querySelectorAll: lines }, is = (el, q) => q.split(', ').some((x) => el.names.some((n) => x.endsWith(n)));
-    const content = { offsetWidth: 1200, clientWidth: 1200, get scrollTop() { return top; }, set scrollTop(y) { top = Math.max(0, y); }, querySelectorAll: lines, getBoundingClientRect: () => ({ top: 0 }) };
+    const content = { offsetWidth: 1200, clientWidth: 1200, get scrollTop() { return top; }, set scrollTop(y) { top = Math.max(0, y); }, querySelectorAll: lines, getBoundingClientRect: () => ({ top: 68 }) };
     const more = end ? { names: ['button.more)', '.law-cols'], offsetParent: {}, matches: () => false, closest: (q) => (q === '.of-res > .slot' ? slot : is(more, q) ? more : null), scrollIntoView() {}, focus() { document.activeElement = more; }, getBoundingClientRect: () => ({ top: 68 + 8 * tall() - top }) } : null;
     const box = { names: ['input'], offsetParent: {}, closest(q) { return is(this, q) ? this : null; }, focus() { document.activeElement = box; }, select: () => did.push('box') };
     for (let i = 0; i < 8; i++) {
       const on = new Set(), r = { names: ['.pp-row', '.lrow'], dataset: { kci: 'ART' + i }, offsetParent: {}, isConnected: true, on, classList: { toggle: (c, v) => (v ? on.add(c) : on.delete(c)) }, setAttribute() {}, removeAttribute() {},
         matches: (q) => is(r, q), closest: (q) => (q === '.of-res > .slot' ? slot : is(r, q) ? r : null), scrollIntoView() {}, focus() { document.activeElement = r; },
         getBoundingClientRect: () => ({ top: 68 + i * tall() - top }),
-        click() { let gone = false; heard.click({ target: r, stopPropagation() { gone = true; } }); if (gone) return; did.push('paper ' + i); inner = false; part.steady(() => { if (part.canBeside()) part.besideIn({ classList: { add() {} }, style: { setProperty() {} }, querySelector: (q) => (q.startsWith('.paper-sheet') ? (inner ? null : {}) : q === '.btn.primary' ? { click: () => did.push('original ' + i) } : null) }); }); } };
+        click() { let gone = false; heard.click({ target: r, stopPropagation() { gone = true; } }); if (gone) return; did.push('paper ' + i); inner = false; part.steady(() => { if (part.canBeside()) part.besideIn({ isConnected: true, classList: { add() {}, remove() {} }, matches: () => !!panel, style: { setProperty() {} }, querySelector: (q) => (q === '.sheet' ? { scrollTop: 40 } : q.startsWith('.paper-sheet') ? (inner ? null : {}) : q === '.btn.primary' ? { click: () => did.push('original ' + i) } : null) }); }); } };
       rows.push(r);
     }
-    const S = { view: { kind }, readerId: '' }, $ = (q) => ({ '.main > .beside': panel, '.content': content, '.content .law-cols': {}, '.content .pp-row': rows[0], '.main': { append: (w) => { panel = w; } } })[q] || (panel && q.startsWith('.sheet-wrap,') ? panel : null);
-    const part = await loadPart(new URL(dir, import.meta.url), 'app-beside.js', { S, $, document, matchMedia: () => wide, innerHeight: 730, lockShown: false, setTimeout, clearTimeout, addEventListener: (t, f) => { heard[t] = f; }, MutationObserver: class { observe() {} disconnect() {} } });
+    const S = { view: { kind }, readerId: '' }, $ = (q, w) => w ? w.querySelector(q) : ({ '.main > .beside': panel, '.bar .find input': box, '.content': content, '.content .law-cols': {}, '.content .pp-row': rows[0], '.main': { get clientWidth() { return wide.room; }, append: (w) => { panel = w; } } })[q] || (q.startsWith('.sheet-wrap,') ? panel || sheet : null);
+    const part = await loadPart(new URL(dir, import.meta.url), ['app-beside.js', 'app-head.js'], { S, $, document, innerWidth: width, ResizeObserver: class { constructor(f) { wide.turn = () => f([], this); } observe() {} disconnect() { wide.turn = null; } }, closeSheet: () => { did.push('closed'); panel = null; }, innerHeight: 730, lockShown: false, setTimeout, clearTimeout, addEventListener: (t, f) => { heard[t] = f; }, MutationObserver: class { observe() {} disconnect() {} } });
     const key = (k, more = {}) => { const e = { key: k, code: '', target: document.activeElement, preventDefault() { e.defaultPrevented = true; }, ...more }; heard.keydown(e); return !!e.defaultPrevented; };
     return { ...part, S, did, wide, more, heard, goIn: () => { inner = true; }, rows, box, content, document, key, marked: () => rows.flatMap((r, i) => (r.on.has('is-on') ? [i] : [])), y: (i) => rows[i].getBoundingClientRect().top, shut: () => part.steady(() => { panel = null; }) };
   }
@@ -65,10 +65,17 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     r.key('ArrowUp'); assert.equal(r.document.activeElement, r.rows[7]);
     r.key('ArrowUp'); r.more.focus(); r.content.scrollTop = 0; r.key('ArrowDown'); assert.equal(r.document.activeElement, r.rows[7], 'more rows came above it: on from the row before');
   });
-  test(dir + ' the window made narrow over an open paper: no key acts in the list it covers', async () => {
-    const r = await room(); r.rows[2].click(); r.wide.matches = false; r.document.activeElement = r.document.body;
-    for (const k of ['ArrowDown', '/', 'Enter']) assert.equal(r.key(k), false);
-    assert.equal(r.beside(), null);
+  test(dir + ' the room decides, not the window: under 930 a paper beside is a sheet over the page in a narrow window, and closed where 원고 has taken the room', async () => {
+    const r = await room({ width: 1020 }); r.rows[2].click(); r.wide.turn(); assert.ok(r.beside(), 'there is room'); r.wide.room = 480; r.wide.turn(); assert.deepEqual([r.did.at(-1), r.beside(), r.canBeside()], ['closed', null, false]);
+    const n = await room({ width: 980 }); n.rows[2].click(); n.wide.room = 820; n.wide.turn(); assert.deepEqual([n.did.at(-1), n.beside()], ['over the page', null]);
+    n.document.activeElement = n.document.body; for (const k of ['ArrowDown', '/', 'Enter']) assert.equal(n.key(k), false, 'no key acts in the list it covers');
+  });
+  test(dir + ' the screen turned upright and back: the paper is over the page, then beside its list again', async () => {
+    const r = await room({ width: 980 }), view = (w) => { r.wide.room = w; r.wide.turn(); }; r.rows[2].click(); view(820); assert.deepEqual([r.did.at(-1), r.beside()], ['over the page', null]);
+    view(980); assert.ok(r.beside(), 'beside once more'); assert.deepEqual(r.did.filter((x) => /^paper/.test(x)), ['paper 2'], 'and not asked again');
+  });
+  test(dir + ' opened from the top of the list it stays at the top: what stands over the first row keeps its place', async () => {
+    const r = await room(); r.rows[1].click(); assert.equal(r.content.scrollTop, 0); r.shut(); assert.equal(r.content.scrollTop, 0);
   });
   test(dir + ' the keys leave writing alone, and a narrow screen, the reader and the shelf as they were', async () => {
     const r = await room();

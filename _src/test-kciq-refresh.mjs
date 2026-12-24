@@ -113,7 +113,7 @@ test('a journal opened while the index cannot be opened says so and offers anoth
   const refused=()=>Promise.reject(Object.assign(new Error('kciq'),{code:'unavailable'}));
   const {journalView}=await loadPart(new URL('site/shelf/',import.meta.url),'app-papers-find.js',{
     history:{state:null},S:{pjv:'공법연구\u0001학회'},esc:String,el:()=>({}),kci:{},kciq:{ready:refused,journals:refused,issues:refused,search:refused},
-    setAsked:(_,name)=>{asked=name;},paintBack(){},
+    setAsked:(_,name)=>{asked=name;},paintSteps(){},
     $:sel=>sel==='.pp-jlist'?list:sel==='.pp-jcov'?cov:told},{expose:['journalView']});
   await journalView(Object.assign(cols,{querySelectorAll:()=>[]}),c,()=>true);
   assert.equal(asked,'공법연구');   // (the journal's name stands where a question does)

@@ -15,7 +15,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
   const node = (marks, parent = null, more = {}) => {
     const has = new Set(), n = { parent, parentElement: parent, dataset: {}, style: {}, scrollTop: 0, offsetWidth: 90, offsetHeight: 34, has,
       classList: { add: (...c) => c.forEach((x) => has.add(x)), remove: (...c) => c.forEach((x) => has.delete(x)), toggle() {}, contains: (c) => has.has(c) },
-      is: (sel) => (sel.startsWith('.content > ') ? marks.includes('shown') : sel.includes('data-folder') ? marks.includes('goal') : sel.split(/,\s*/).some((s) => marks.includes(s))),
+      is: (sel) => (sel.startsWith('.content > ') ? marks.includes('shown') : sel.includes('data-folder') ? marks.includes('goal') && (sel.includes('.row') || !marks.includes('.row')) : sel.split(/,\s*/).some((s) => marks.includes(s))),
       closest: (sel) => { for (let m = n; m; m = m.parent) if (m.is(sel)) return m; return null; },
       matches: (sel) => sel === ':focus-visible' && doc.activeElement === n && doc.ring,
       focus: () => { const was = doc.activeElement; if (was !== n) fire('focusout', was, {}, body); doc.activeElement = n; doc.ring = byKey; fire('focusin', n); },
@@ -23,7 +23,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
       querySelector: () => null, append() {}, remove: () => { n.gone = true; }, ...ear(marks[0]), ...more };
     return n;
   };
-  const body = node(['body']), app = node(['.app'], body), content = node(['.content'], app, { getBoundingClientRect: () => ({ top: 48, bottom: 700, left: 236, right: 1536 }) });   // (seen from 100 on: the tools lie over its head)
+  const body = node(['body']), app = node(['.app'], body), content = node(['.content'], app, { getBoundingClientRect: () => ({ top: 48, bottom: 700, left: 236, right: 1536 }), querySelector: () => ({ getBoundingClientRect: () => ({ bottom: 100 }) }) });   // (seen from 100 on: under the list's first line)
   const tree = node(['.tree'], app, { getBoundingClientRect: () => ({ top: 300, bottom: 660, left: 0, right: 235 }) }), grid = node(['.fgrid'], content, { offsetTop: 40, offsetLeft: 20 }), lines = at.split('/');
   const list = node(['.list'], content, { offsetTop: 84 + lines.length * 200, offsetLeft: 20 }), folders = [], cells = {}, all = new Map();
   const row = (id, kind, box, x, y, w, h) => { const r = node(['shown', '.row', ...(kind === 'fid' ? ['goal'] : [])], box, { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h }); r.dataset[kind] = id; r.meta = node(['.meta'], r); r.more = node(['.more', 'button'], r); r.ck = node(['.ck', '[data-ck]', 'button'], r); all.set(id, r); };
@@ -47,12 +47,12 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
     const f = m.S.view.folder ?? null; rows = [...m.childFolders(f).map((x) => all.get(x.id)), ...m.S.index.files.filter((x) => !x.trashed && (x.folder ?? null) === f).map((x) => all.get(x.id))].filter(Boolean);
     if (doc.activeElement !== body && !rows.some((r) => r === doc.activeElement.parent)) doc.activeElement = body;
   };
-  const S0 = { lockShown: live(false) }, find = { value: '' }, wrap = node(['.menu-wrap'], body);
+  const S0 = { lockShown: live(false) }, wrap = node(['.menu-wrap'], body);
   const act = (ops, index) => { for (const o of ops) { const F = index.folders.find((x) => x.id === o.id), f = index.files.find((x) => x.id === o.id); if (o.op === 'trashFolder') F.trashed = 5; else if (o.op === 'restoreFolder') F.trashed = null; else if (o.op === 'trashFile') f.trashed = 5; else if (o.op === 'restoreFile') f.trashed = null; else if (o.op === 'updateFile') Object.assign(f, o.set); else if (o.op === 'renameFolder') F.name = o.name; else if (o.op === 'orderFolders') { index.order = { top: { ids: o.ids, at: o.at, ...(o.cells ? { cells: o.cells } : {}) } }; } else if (o.op === 'addFolder') index.folders.push(o.folder); } return index; };
   const kv = new Map(), copy = (x) => JSON.parse(JSON.stringify(x ?? null));
-  const m = await loadShelf(new URL(room, import.meta.url), ['app-desk.js', 'app-list.js', 'app-shelf.js', 'app-move.js', 'app-folders.js', 'app-paper-info.js'], {
-    ...ear('window'), document: doc, navigator: { platform, onLine: true }, matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame: (f) => { frame = f; }, getComputedStyle: (n) => ({ paddingTop: n === content ? '52px' : '0px' }), ...S0,
-    $: (sel, r) => (r ? (sel === '.meta' ? r.meta : null) : sel === '.content' ? content : sel === '.app' ? app : sel === '.tree' ? tree : sel.startsWith('.sheet-wrap') ? over : sel === '.find input' ? find : sel.startsWith('.menu-wrap') ? wrap : null), $$: () => [],
+  const m = await loadShelf(new URL(room, import.meta.url), ['app-desk.js', 'app-list.js', 'app-shelf.js', 'app-move.js', 'app-folders.js', 'app-paper-info.js'], { onRecent: () => false,
+    ...ear('window'), document: doc, navigator: { platform, onLine: true }, matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame: (f) => { frame = f; }, ...S0,
+    $: (sel, r) => (r ? (sel === '.meta' ? r.meta : null) : sel === '.content' ? content : sel === '.app' ? app : sel === '.tree' ? tree : sel.startsWith('.sheet-wrap') ? over : sel.startsWith('.menu-wrap') ? wrap : null), $$: () => [],
     api: { isOffline: () => cut, ops: async (ops) => { if (cut) throw new TypeError('Failed to fetch'); sent.push(copy(ops)); return { index: act(ops, copy(m.S.index)), results: ops.map(() => ({ ok: true })) }; } }, store: { get: async (s, k) => copy(kv.get(k)), put: async (s, k, v) => { kv.set(k, copy(v)); } },
     render: () => draw(), renderBg: () => draw(), toast: (t, ms, a) => said.push([t, a]), confirmBox: async (t, words) => { asked.push(words); return yes; }, promptBox: async (t, label, value) => { asked.push([t, value]); return yes === true ? '새 이름' : null; },
     openFile: (id) => opened.push(id), nav() {}, noteScroll() {}, scrollBackTo() {}, uploadBox: () => opened.push('upload'), uiGet: (k, d) => notes[k] ?? d, uiSet: (k, v) => { notes[k] = v; }, mfOn: () => marks, markFilter: 'all', getSelection: () => ({ removeAllRanges() { words = ''; } }),
@@ -60,7 +60,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
   }, { expose: ['pickAll', 'step'] });
   Object.assign(m.S, { index: { updated: 1, folders, files, order: { top: { ids: folders.map((f) => f.id), at: 1, cells } } }, indexKnown: true, view: { kind: 'home', folder: null }, q: '', select: null }); draw(); m.paperDrag(content);
   const el = (x) => all.get(x), where = (x) => (typeof x === 'string' ? el(x).meta : x), P = { pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 500, clientY: 400, detail: 1 };
-  const t = { ...m, S: m.S, said, asked, sent, opened, menus, doc, body, content, tree, app, el, node, fire, lock: S0.lockShown, find,
+  const t = { ...m, S: m.S, said, asked, sent, opened, menus, doc, body, content, tree, app, el, node, fire, lock: S0.lockShown,
     sel: () => (m.S.select ? [...m.S.select.folders, ...m.S.select.files].sort().join('') : ''), at: () => { const r = doc.activeElement.closest('.row'); return r ? (r.dataset.fid || r.dataset.file) + (doc.ring ? '*' : '') : ''; },
     set over(x) { over = x; }, set under(x) { under = x; }, set yes(x) { yes = x; }, set cut(x) { cut = x; }, set marks(x) { marks = x; }, get words() { return words; }, set words(x) { words = x; }, tick: () => { const f = frame; frame = null; if (f) f(); },
     // a key goes down where the focus is (the ring shows with it, as in the browsers) and up again

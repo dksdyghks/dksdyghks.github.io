@@ -109,7 +109,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const past = [{ nav: null, depth: 1, key: 'a' }]; let n = 0;
     const history = { get state() { return past[n]; }, pushState(s) { past.splice(++n, 9, s); }, replaceState(s) { past[n] = s; } };
     const box = { scrollTop: 700, isConnected: true };
-    const ui = await loadPart(new URL(dir, import.meta.url), ['app-ui.js'], { S: { readerId: '', view: {} }, isSrc: () => false, history, shared: {}, $: () => null, location: { href: '/' }, crypto, VIEWS: [], I: {}, paintSteps: noop, stepOver: noop, onStep: noop }, { replace: { noteScroll: noop, paintBack: noop, closeMenus: noop } });
+    const ui = await loadPart(new URL(dir, import.meta.url), ['app-ui.js'], { S: { readerId: '', view: {} }, isSrc: () => false, history, shared: {}, $: () => null, location: { href: '/' }, crypto, VIEWS: [], I: {}, paintSteps: noop, stepOver: noop, onStep: noop }, { replace: { noteScroll: noop, closeMenus: noop } });
     past[0].nav = ui.navNow();
     ui.spotTo(box, 5200); assert.deepEqual([box.scrollTop, past.length, ui.spotLeft(box)], [5200, 2, true]);
     box.scrollTop = 5600; n--; ui.onPop({ state: past[n] }); assert.equal(box.scrollTop, 700);

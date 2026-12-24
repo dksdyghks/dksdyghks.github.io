@@ -3,14 +3,15 @@ import * as api from './api.js';
 import * as store from './store.js';
 import { shared, cases, bulk, $, noNet, unreached, offline, S, noteGone, readerSync, liveFiles, fileById, folderById, folderTrashed, folderOrder, folderCells, childFolders, folderPath } from './app.js';
 import { markName, markFilter, mfHere, mfLabel, setMarkFilter } from './app-prefs.js';
+import { goTo } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
 import { renderUsage, SORTS, pickAll, pickedFiles, atticBack } from './app-shelf.js';
 import { ppRows, openJournal } from './app-papers-find.js';
 import { kciRows } from './app-kci.js';
 import { openCheckedPdf, kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
-import { forgetRecent, tlGo, ruleRows, hintOf } from './app-law-screens.js';
+import { tlGo, ruleRows, hintOf } from './app-law-screens.js';
+import { onRecent } from './app-recent.js';
 import { billRows, billSheet, courtSheet, courtPost, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
-import { onMemoBar } from './app-memo-view.js';
 import { copyText, fgWait } from './app-tables.js';
 import { uploadBox } from './app-upload.js';
 import { openFile } from './app-reading.js';
@@ -25,7 +26,7 @@ import { pour } from './arrange.js';
 import { asIcons, setFolderView, colorSheet } from './app-folders.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
 import { pickClick } from './app-desk.js';
-import { isDoc, scrollBackTo, secScroll, secKey, nav, noteScroll, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, lit, stem, rid, shownName } from './app-ui.js';
+import { isDoc, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, lit, stem, rid, shownName } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
 let justRated = null;
 const drawNow = (f) => { if (!justRated || justRated.id !== f.id) return false; const fresh = Date.now() - justRated.at < 1500; justRated = null; return fresh; };
@@ -73,8 +74,7 @@ function onContentClick(e) {
   const pq = t.closest('[data-pq]'); if (pq) { paperGo(pq.dataset.pq); return; }
   const pw = t.closest('[data-who]'); if (pw) { researcherSheet(pw.dataset.who, pw.dataset.aid); return; }
   const pp = t.closest('[data-paper]'); if (pp) { const row = ppRows.get(pp.dataset.paper); if (row) paperSheet(row); return; }
-  const rcd = t.closest('[data-rc-del], [data-rc-clear]');
-  if (rcd) { forgetRecent(rcd.dataset.rcDel ?? null, rcd); return; }
+  if (onRecent(t)) return;
   const lq = t.closest('[data-lq], [data-cq]'); if (lq) { if (lq.dataset.cq !== undefined) lawGo(lq.dataset.cq, 'cases'); else lawGo(lq.dataset.lq); return; }   // a law (법령) or its cases (판례)
   const ho = t.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q); return; }
   const bl = t.closest('[data-bill]'); if (bl) { const b = billRows.get(bl.dataset.bill); if (b) billSheet(b.x, b.law); return; }
@@ -85,7 +85,8 @@ function onContentClick(e) {
   if (t.closest('[data-go-trash]')) { $('.trash-btn').click(); return; }
   const ck = t.closest('[data-ck]');
   if (ck) { const row = ck.closest('.row'); if (row) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); } return; }
-  const up = t.closest('[data-t="upload"]'); if (up) { uploadBox(); return; }
+  const at = t.closest('.hd-path [data-folder]'); if (at) { goTo('home', at.dataset.folder || null); return; }
+  const tb = t.closest(':is(.list-h, .empty-big) [data-t]'); if (tb) { toolDo(tb.dataset.t, tb); return; }
   const ab = t.closest('[data-attic-back]'); if (ab) { atticBack(ab.dataset.atticBack); return; }
   const r = t.closest('[data-restore]'); if (r) { doOps([{ op: 'restoreFile', id: r.dataset.restore }], '되살렸습니다'); return; }
   const rf = t.closest('[data-restore-folder]'); if (rf) { doOps([{ op: 'restoreFolder', id: rf.dataset.restoreFolder }], '되살렸습니다'); return; }
@@ -107,7 +108,7 @@ function onContentClick(e) {
   if (S.select) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); return; }
   // (a folder opens at one click or tap, with any pointer: the double click once asked of a mouse is gone (12.11, the owner:
   // an iPad would not open folders))
-  if (row.dataset.fid) { noteScroll(); S.view = { kind: 'home', folder: row.dataset.fid }; S.q = ''; $('.find input').value = ''; render(); nav(); scrollBackTo(secScroll.get(secKey()) || 0); return; }
+  if (row.dataset.fid) { goTo('home', row.dataset.fid); return; }
   if (row.dataset.file && S.view.kind !== 'trash') openFile(row.dataset.file);
 }
 function toggleSet(set, v) { if (set.has(v)) set.delete(v); else set.add(v); }
@@ -125,24 +126,24 @@ function startSelect(first) {   // (picking already: one more, and none let go)
   render();
 }
 
-function onTools(e) { if (S.view.kind === 'memos') { onMemoBar(e); return; } const b = e.target.closest('[data-t]'); if (b) toolDo(b.dataset.t, b); }
+function onTools(e) { const b = e.target.closest('[data-t]'); if (b) toolDo(b.dataset.t, b); }
 async function toolDo(t, b) {
   if (t === 'upload') uploadBox();
   else if (t === 'newfolder') {
     const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
     if (name) doOps([{ op: 'addFolder', folder: { id: 'f_' + rid(10), name, parent: S.view.folder || null } }]);
-  } else if (t === 'add') {   // (a phone's ＋: what the wide bar shows as buttons)
-    const k = await lit(b, menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ...(S.view.folder ? [['saveall', '이 폴더 모두 저장']] : []), ['-'], ['select', '여러 개 고르기']], null));
+  } else if (t === 'add') {
+    const k = await lit(b, menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ['saveall', S.view.folder ? '이 폴더 모두 저장' : '책장 전체 저장'], ['-'], ['select', '여러 개 고르기']], null));
     if (k) toolDo(k, b);
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
     const mfs = narrow() ? [...(markFilter ? [['mf:', '모든 논문 보기']] : []), ...mfHere().map(([k, m]) => ['mf:' + k, `${mfLabel(m)}만 보기`])] : [];
-    const looks = narrow() && childFolders(S.view.folder).length ? [['-'], ['view:icon', '폴더를 아이콘으로'], ['view:list', '폴더를 목록으로']] : [];
+    const looks = childFolders(S.view.folder).length ? [['-'], ['view:icon', '폴더를 아이콘으로'], ['view:list', '폴더를 목록으로']] : [];
     const k = await lit(b, menu(b.getBoundingClientRect(), [...SORTS, ...(mfs.length ? [['-'], ...mfs] : []), ...looks], [S.sort, 'mf:' + markFilter, asIcons() ? 'view:icon' : 'view:list']));
     if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
     else if (k && k.startsWith('view:')) setFolderView(k.slice(5));
     else if (k) { S.sort = k; render(); }
-  } else if (t === 'view') setFolderView(b.dataset.v);
+  }
   else if (t === 'saveall') bulk.save(S.view.folder ? { folder: S.view.folder } : {});
   else if (t === 'save' && S.select) {
     const sel = { files: [...S.select.files], folders: [...S.select.folders] };

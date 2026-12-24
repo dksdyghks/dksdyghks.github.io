@@ -1,8 +1,8 @@
 // 책장 (app.js's part): the 메모 screen — every memo as a card, under its issue, by its source or by day; searched, opened,
 // written, moved and taken away in its place. What it reads and saves is app-memo-store.js's, what a card is memos.js's.
 import { shared, $, esc, el, S, I, checkNotebook, notebookLabel, notebookReady, notebookState, queueEvidence, queueNotebook, syncNotebook, toggleNotebook } from './app.js';
-import { imeWhole, IME_PAUSE } from './naming.js';
-import { hasDrafts, labnext, setAttr } from './app-draw.js';
+import { hasDrafts, labnext, narrow, setAttr, setText } from './app-draw.js';
+import { boxFor, headFor, stopAsking } from './app-head.js';
 import { fetchAllMarks } from './app-marks.js';
 import { copyText } from './app-tables.js';
 import { openFile } from './app-reading.js';
@@ -15,10 +15,6 @@ const ui = { by: 'issue', only: '', unused: false, query: '', open: '', at: '', 
 let data = null, plan = [], root = null, marksOpen = new Set();
 const WAYS = [['issue', '쟁점별'], ['source', '자료별'], ['recent', '최근']];
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, DOWN = icon('M6 9l6 6 6-6');
-// the head of the screen, in the app's bar (app-shelf.js renderTools)
-const MEMO_BAR = `<div class="mm-by" role="group" aria-label="보는 방법">${WAYS.map(([k, t]) => `<button type="button" data-by="${k}">${t}</button>`).join('')}<button type="button" class="mm-pick" data-mm="pick"><span></span>${DOWN}</button></div>
-  <label class="mm-find">${I.search}<input type="search" aria-label="메모 검색" placeholder="메모 검색" enterkeyhint="search" autocomplete="off"><button type="button" class="ib" data-mm="shut" aria-label="검색 닫기">${I.close}</button></label>
-  <button type="button" class="btn mm-off" data-mm="unused" hidden>안 쓴 것</button><button type="button" class="ib mm-look" data-mm="find" aria-label="검색">${I.search}</button><button type="button" class="ib mm-add" data-mm="new" aria-label="새 메모">${I.plus}</button><button type="button" class="ib" data-mm="more" aria-label="더 보기">${I.more}</button>`;
 const wide = () => $('.main').classList.contains('mm-wide');
 
 /* ---------- one card */
@@ -107,12 +103,6 @@ function column() {
   const row = (x) => `<button type="button" class="mm-r${ui.only === x ? ' on' : ''}" data-only="${esc(x)}"${ui.only === x ? ' aria-current="true"' : ''}><span>${esc(x || '전체')}</span><em>${count(x)}</em></button>`;
   return ['', ...(count(NONE) ? [NONE] : []), ...issuesOf(data.cards)].map(row).join('') + `<button type="button" class="mm-r mm-new" data-mm="new">${I.plus}<span>새 메모</span></button>`;
 }
-function paintBar() {
-  const bar = $('.tools');
-  for (const b of bar.querySelectorAll('[data-by]')) { const on = b.dataset.by === ui.by; b.classList.toggle('on', on); setAttr(b, 'aria-pressed', String(on)); }
-  $('.mm-pick span', bar).textContent = (ui.only || '모든 쟁점') + (ui.unused ? ' · 안 쓴 것' : '');
-  const off = $('.mm-off', bar); off.hidden = !hasDrafts(); setAttr(off, 'aria-pressed', String(ui.unused));
-}
 // what is typed and not stored yet is ahead of what was last read, and stands on the screen though its card is not stored at all
 function wordsIn() {
   for (const { card, text } of wordsNow()) {
@@ -122,7 +112,7 @@ function wordsIn() {
   }
 }
 function paint() {
-  if (!data || !root?.isConnected) return;
+  if (!data || !root?.isConnected || S.view.kind !== 'memos') return;
   wordsIn();
   if (!hasDrafts()) ui.unused = false;
   if (ui.only && ui.only !== NONE && !issuesOf(data.cards).includes(ui.only)) ui.only = '';
@@ -136,7 +126,7 @@ function paint() {
   const list = $('.mm-list', root), html = draw(0, Math.min(ui.limit, plan.length))[1] || `<p class="none">${data.cards.length ? '맞는 메모가 없습니다.' : '메모가 없습니다.'}</p>`;
   if (list._html !== html) list.innerHTML = list._html = html;   // (read again and the same: what the finger or the keys are on stays)
   $('.mm-col', root).innerHTML = column();
-  paintBar();
+  memoHead();
   over('card', !!ui.open, () => press($('.mm-c.open', root)));
   list.querySelectorAll('textarea').forEach(grow);
 }
@@ -197,7 +187,7 @@ function press(art) {
 function fresh() {
   shutCard();
   Object.assign(ui, { query: '', unused: false, by: ui.by === 'source' ? 'issue' : ui.by });
-  shutFind();
+  stopAsking();
   const [c] = readCards({ docs: [], rows: [newMemo(ui.only === NONE ? '' : ui.only, '', crypto.randomUUID())[0].after] });
   c.fresh = true; ui.fresh = c; ui.open = c.id;
   paint();
@@ -255,10 +245,8 @@ async function hwpxList(key) {
   else if (!await labnext('memoFile', groups, one || '')) toast('만들지 못했습니다. 다시 시도해 주세요.');
 }
 
-/* ---------- the head: the ways of looking, the search, the menu */
+/* ---------- the head (app-head.js): the box, the ways of looking, the menu */
 function look(set) { shutCard(); Object.assign(ui, set, { limit: 40 }); paint(); root.parentElement.scrollTop = 0; }
-function finding(on) { $('.bar').classList.toggle('mm-finding', on); over('find', on, () => $('.mm-find [data-mm="shut"]').click()); }
-function shutFind() { finding(false); $('.mm-find input').value = ui.query = ''; }
 async function pickOnly(b) {
   const names = ['', ...(data.cards.some((c) => !c.issues.length) ? [NONE] : []), ...issuesOf(data.cards)];
   const k = await lit(b, menu(b.getBoundingClientRect(), [...names.map((x, i) => ['i' + i, x || '모든 쟁점']), ...(hasDrafts() ? [['-'], ['unused', '안 쓴 것만']] : [])], ['i' + names.indexOf(ui.only), ui.unused && 'unused']));
@@ -273,25 +261,25 @@ async function moreMenu(b) {
   if (k === 'import') $('.mm-file', root).click();
   if (k === 'sync') toggleNotebook();
 }
-function onMemoBar(e) {
-  const b = e.target.closest('button'); if (!b || !data) return;
-  const what = b.dataset.mm;
+const KINDS = `<div class="src-sw" role="group" aria-label="보는 방법">${WAYS.map(([k, t]) => `<button type="button" data-by="${k}">${t}</button>`).join('')}</div>`;
+const PICK = `<button type="button" class="pick" data-mm="pick"><span></span>${DOWN}</button>`, OFF = '<button type="button" class="btn ghost" data-mm="unused">안 쓴 것</button>';
+const NEW = `<button type="button" class="ib" data-mm="new" aria-label="새 메모" title="새 메모">${I.plus}</button>`, MORE = `<button type="button" class="ib" data-mm="more" aria-label="더 보기" title="더 보기">${I.more}</button>`;
+function memoHead() {
+  const seek = (query) => { if (query !== ui.query) look({ query }); };
+  boxFor({ id: 'memos', hint: '메모 검색', words: ui.query, wait: 80, typing: seek, ask: seek, clear: () => seek(''), undo: () => seek('') });
+  headFor({ press: onHead, ...(wide() ? { kinds: KINDS, acts: (hasDrafts() ? OFF : '') + MORE } : narrow() ? { kinds: KINDS + PICK, acts: NEW, end: MORE } : { kinds: KINDS + PICK, acts: MORE + NEW }) });
+  for (const b of document.querySelectorAll('.src-sw [data-by]')) { const on = b.dataset.by === ui.by; b.classList.toggle('on', on); setAttr(b, 'aria-pressed', String(on)); }
+  setText($('.bar .pick span'), (ui.only || '모든 쟁점') + (ui.unused ? ' · 안 쓴 것' : ''));
+  setAttr($('.bar [data-mm="unused"]'), 'aria-pressed', String(ui.unused));
+  over('find', !!ui.query, () => { stopAsking(); look({ query: '' }); });
+}
+function onHead(e) {
+  const b = e.target.closest('button'), what = b?.dataset.mm; if (!b || !data) return;
   if (b.dataset.by) look({ by: b.dataset.by });
   if (what === 'pick') pickOnly(b);
   if (what === 'unused') look({ unused: !ui.unused });
   if (what === 'new') fresh();
   if (what === 'more') moreMenu(b);
-  if (what === 'find') { finding(true); $('.mm-find input').focus(); }
-  if (what === 'shut') { const was = ui.query; shutFind(); if (was) look({ query: '' }); }
-}
-function wireFind() {
-  const box = $('.mm-find input'); let ime = false, timer;
-  const ask = (ms = 80) => { clearTimeout(timer); timer = setTimeout(() => { if (box.value.trim() !== ui.query && root?.isConnected && data) look({ query: box.value.trim() }); }, ms); };
-  box.value = ui.query; finding(!!ui.query);
-  box.oncompositionstart = () => { ime = true; clearTimeout(timer); };
-  box.oncompositionend = () => { ime = false; ask(); };
-  box.oninput = (e) => { if (!e.isComposing && !ime) ask(); else if (imeWhole(box.value)) ask(IME_PAUSE); else clearTimeout(timer); };
-  box.onkeydown = (e) => { if (e.key !== 'Escape' || e.isComposing) return; if (box.value) { box.value = ''; ask(0); } else { shutFind(); box.blur(); } };
 }
 
 /* ---------- presses, keys and the mouse's drag in the list */
@@ -361,7 +349,7 @@ function wire(c) {
   new IntersectionObserver((l) => { if (l.at(-1).isIntersecting) drawMore(); }, { root: c, rootMargin: '1600px' }).observe($('.mm-end', root));
   // (gone from the page: its size is none, and the bar and the margins of the next screen are its own again)
   const me = root, fit = () => $('.main').classList.toggle('mm-wide', me.isConnected && $('.main').clientWidth >= 930);
-  new ResizeObserver(() => { if (me !== root) return; const was = wide(); fit(); if (!me.isConnected) { over('card', false); finding(false); } if (me.isConnected && wide() !== was && !typing()) paint(); }).observe(root); fit();
+  new ResizeObserver(() => { if (me !== root) return; const was = wide(); fit(); if (!me.isConnected) { over('card', false); over('find', false); } if (me.isConnected && wide() !== was) { if (typing()) memoHead(); else paint(); } }).observe(root); fit();
   wireDrag();
 }
 whenSaved((was, next) => {
@@ -382,9 +370,9 @@ function renderMemoView(c) {
   root._reload = load;
   c.replaceChildren(root); c._html = null; c._first = undefined; setAttr(c, 'aria-busy', null);
   data ||= memosSeen();
-  wire(c); wireFind(); paintBar(); paint(); load(); notebookLabel();
+  wire(c); paint(); load(); notebookLabel();
   checkNotebook(); queueNotebook(1); queueEvidence(300);   // (this device's memos at once, another's as soon as the round brings them)
   fetchAllMarks().then((changed) => { if (changed && root?.isConnected) load(); });
 }
 const shutCardLeft = () => { if (ui.mending) leavePassage(); closeWords(); ui.fresh = null; };   // (left with a card open: it is open on coming back)
-export { MEMO_BAR, onMemoBar, renderMemoView };
+export { memoHead, renderMemoView };

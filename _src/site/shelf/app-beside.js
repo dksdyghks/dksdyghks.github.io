@@ -1,10 +1,12 @@
 // 책장 (app.js's part): 검색 on a wide screen — the paper pressed in a list is read beside it, the list alive (app-ui.js's own
 // sheet, set in .main) — and the keys of a PC: ↑ ↓ and Enter in the list, '/' and Ctrl+K to the search box
 import { $, S, lockShown } from './app.js';
+import { theBox } from './app-head.js';
+import { closeSheet } from './app-ui.js';
 
-const wide = matchMedia('(min-width: 1000px)');
-const beside = () => (wide.matches ? $('.main > .beside') : null);   // (the window made narrower since: a sheet over the page, as any other)
-const canBeside = () => wide.matches && !S.readerId && ['papers', 'all'].includes(S.view.kind) && !!$('.content .law-cols') && !$('.sheet-wrap:not(.beside), dialog[open]');
+const roomy = () => $('.main')?.clientWidth >= 930;   // (as app.css asks it: the room, not the window)
+const beside = () => $('.main > .beside');
+const canBeside = () => roomy() && !S.readerId && ['papers', 'all'].includes(S.view.kind) && !!$('.content .law-cols') && !$('.sheet-wrap:not(.beside), dialog[open]');
 
 /* ---------- the row whose paper is shown ---------- */
 let chosen = '', shown = '', wait = 0, hand = null;   // (rows by their own first mark: data-pr, data-kci, data-paper …; wait: the panel yet to follow the keys; hand: the row pressed last, of any kind)
@@ -32,21 +34,34 @@ let still = false;
 function steady(fn) {
   const c = $('.content');
   if (still || !c || S.readerId) return fn();
-  const y = (x) => x.getBoundingClientRect().top, r = [hand, last()].find((x) => x && inSight(x)) || [...c.querySelectorAll('.lrow')].find((x) => y(x) > 68), was = r && y(r);
+  const top = c.scrollTop, y = (x) => x.getBoundingClientRect().top, r = [hand, last()].find((x) => x && inSight(x)) || [...c.querySelectorAll('.lrow')].find((x) => y(x) > c.getBoundingClientRect().top), was = r && y(r);
   still = true;
   try { return fn(); } finally {
     still = false;
-    if (r && r.isConnected && y(r) !== was) c.scrollTop += y(r) - was;
+    if (r?.isConnected && !top) r.scrollIntoView({ block: 'nearest' });   // (at the top it stays there: no line cut in half under the head)
+    else if (r?.isConnected && y(r) !== was) c.scrollTop += y(r) - was;
     paint();
   }
 }
 // a panel put in .main, beside its scroller (never in it: WebKit would cut it off)
-function besideIn(w) {
+function seat(w) {
   const c = $('.content');
   w.classList.add('beside', 'in');
   w.style.setProperty('--sb', c.offsetWidth - c.clientWidth + 'px');
   $('.main').append(w);
   for (const x of [$('.main'), c]) seen.observe(x, { childList: true, subtree: x === c });
+}
+function besideIn(w) {
+  seat(w);
+  new ResizeObserver((_, me) => { if (!w.isConnected) me.disconnect(); else if (roomy() !== w.matches('.beside')) reseat(w); }).observe($('.main'));
+}
+// no room for it any more: closed when something else has taken the room (원고); in a window made narrower a sheet over the page,
+// as any other, until there is room again (an iPad turned and turned back)
+function reseat(w) {
+  if (!roomy() && innerWidth >= 1000) { closeSheet(); return; }
+  const box = $('.sheet', w), y = box.scrollTop;
+  if (roomy()) seat(w); else { w.classList.remove('beside'); document.body.append(w); }
+  box.scrollTop = y; paint();
 }
 
 /* ---------- the keys ---------- */
@@ -59,7 +74,7 @@ function step(e) {
   if (now !== document.body && now !== at && !now?.closest?.('.law-cols')) return;
   // (전체: the kind one is in; elsewhere the whole answer)
   const c = $('.content'), list = [...((at || $('.content .pp-row'))?.closest('.of-res > .slot') || c).querySelectorAll(LINES)].filter((r) => r.offsetParent);
-  const i = list.indexOf(at), top = 68 + c.getBoundingClientRect().top, to = i < 0 ? list.find((r) => r.getBoundingClientRect().top >= top) : list[i + (e.key === 'ArrowDown' ? 1 : -1)];
+  const i = list.indexOf(at), top = c.getBoundingClientRect().top, to = i < 0 ? list.find((r) => r.getBoundingClientRect().top >= top) : list[i + (e.key === 'ArrowDown' ? 1 : -1)];
   if (!to) { if (i >= 0) e.preventDefault(); return; }
   e.preventDefault();
   to.focus({ preventScroll: true }); to.scrollIntoView({ block: 'nearest' });
@@ -80,8 +95,8 @@ function open(e) {
 function toBox(e) {
   if (S.reader) S.reader.action('search'); else if (S.hwp) S.hwp.openFind();
   else {
-    const box = [...document.querySelectorAll('.content .law-find input, .mm-find input, .find input')].find((x) => x.offsetParent);
-    if (!box) { $('.mm-look')?.click(); e.preventDefault(); return; }
+    const box = theBox();
+    if (!box) return;
     box.focus({ preventScroll: true }); box.select();
   }
   e.preventDefault();
@@ -94,4 +109,4 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') step(e);
   else if (e.key === 'Enter') open(e);
 });
-export { beside, canBeside, steady, besideIn };
+export { roomy, beside, canBeside, steady, besideIn };
