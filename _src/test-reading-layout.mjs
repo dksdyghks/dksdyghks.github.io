@@ -2,6 +2,7 @@
 // the pages, or a pill at the foot and the panel over them. A paper whose margins are measured late is fitted late, its place kept.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { loadPart, readerWith } from './lib-module-harness.mjs';
 
 const noop = () => {}, tick = () => new Promise((ok) => setTimeout(ok, 0));
@@ -30,6 +31,13 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     rd.root.clientWidth = 1280; assert.equal(head(true), 'tools-up wide named');
     names = [[89, 240]]; assert.deepEqual([head(false), head(true), head(false)], ['tools-up wide named', 'tools-up wide crowd packed', 'tools-up wide crowd packed']);
     rd.root.clientWidth = 820; assert.equal(head(true), '');
+  });
+
+  test(dir + ' 맨 위로 stands among the tools at every width; only where the head has no room for it is it in the page\'s window', () => {
+    const rule = readFileSync(new URL('app.css', here), 'utf8').split('\n').find((l) => l.includes('.rd.packed .rd-tools > :is([data-top]'));
+    const hidden = rule.slice(0, rule.indexOf('{')).split(/,\s*(?=\.rd[.:])/);
+    assert.deepEqual(hidden.filter((q) => q.includes('data-top')), ['.rd.packed .rd-tools > :is([data-top], .rd-zoom)']);
+    assert.deepEqual(hidden.filter((q) => q.includes('jump-top')), ['.rd:not(.packed) .jump-top']);
   });
 
   test(dir + ' margins known only after the paper was laid out are fitted then, once; not in a paper left, fitted already or read whole', async () => {
