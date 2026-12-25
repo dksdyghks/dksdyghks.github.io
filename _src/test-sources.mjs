@@ -16,19 +16,19 @@ for(const room of ['0608','1502']){
  // The paper sheet's sources and shelf matching (app-paper-sheet.js, with app-kci.js's kciJn) as shipped, each fixture with
  // its own catalogue, clock and shelf.
  async function fixture(catalogue=data,files=[],more={}){
-   const elements={},slots=[],uploads=[],alerts=[],links=[],api={paperPdf:async()=>null};
+   const elements={},slots=[],uploads=[],alerts=[],saved=[],api={paperPdf:async()=>null};
    let now=Date.now();
    class TestDate extends Date { static now(){return now;} }
-   const el=()=>({dataset:{},isConnected:true,append(){},remove(){},click(){links.push(this)},replaceChildren(){}});
+   const el=()=>({dataset:{},isConnected:true,append(){},replaceChildren(){}});
    const $=s=>elements[s]??=el();
-   const ctx={isDoc:()=>false,journalPage,naming:await import(new URL('naming.js',dir)),Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},
-     document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
+   const ctx={isDoc:()=>false,journalPage,naming:await import(new URL('naming.js',dir)),Date:TestDate,api,el,$,liveFiles:()=>files,toast:s=>alerts.push(s),upload:(fs,original)=>{uploads.push(...fs);uploads.original=original},closeSheet(){},saveFile:(blob,name)=>saved.push(name),
+     document:{querySelectorAll:()=>slots},
      fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,tidyTitle:papers.tidyTitle,norm:s=>s,catalogueDoi:papers.catalogueDoi},unbidi:s=>s,
      kci,
      esc:s=>s,safeHref:s=>s,stem:s=>s.split('.')[0],hasAuthor:s=>s.includes('_'),setTimeout:()=>0,...more};
    const m=await loadShelf(dir,['app-paper-sheet.js','app-kci.js'],ctx,{expose:['paperActions','paperFileError']});
    const methods=Object.fromEntries(['publisherRoute','paperAccess','paperLinks','paperShortcut','paperActions','paperFileError','matchingFile','shelfTitles'].map(k=>[k,m[k]]));
-   return {...methods,slots,api,uploads,links,alerts,$,advance:ms=>{now+=ms}};
+   return {...methods,slots,api,uploads,saved,alerts,$,advance:ms=>{now+=ms}};
  }
  test(room+' a paper without a KCI number gets its own file once the list of them is there, and keeps it when KCI numbers it',async()=>{
    let list=null, wake;const early={earlyPaper:({t})=>list?.[t],load:f=>{wake=f},told:()=>!!list};
@@ -674,7 +674,7 @@ for(const room of ['0608','1502']){
    assert.deepEqual(calls,['10.1234/Case(1)','']);
  });
  test(room+' late DOI restarts the lookup, and an earlier miss cannot overwrite success',async()=>{
-   const {paperActions,api,$,uploads,links}=await fixture();let resolve;
+   const {paperActions,api,$,uploads,saved}=await fixture();let resolve;
    const pdf=new Blob(['%PDF-1.7 test']);
    api.paperPdf=({doi,probe})=>!doi?new Promise(r=>resolve=r):Promise.resolve(probe?{host:'example.org'}:{blob:pdf});
    const update=paperActions({isConnected:true},{...entries[0],id:'ART000000080',doi:''});
@@ -685,10 +685,10 @@ for(const room of ['0608','1502']){
    assert.match($('.cs-kci').innerHTML,/>KCI 원문</);
    for(const v of ['save','shelf']){
      const b={dataset:{pdf:v}};await at.onclick({target:{closest:()=>b}});
-     assert.equal(b.disabled,false);assert.equal(links.length,1);
+     assert.equal(b.disabled,false);assert.equal(saved.length,1);
      assert.equal(uploads.length,v==='save'?0:1);
    }
-   assert.equal(uploads[0].type,'application/pdf');URL.revokeObjectURL(links[0].href);
+   assert.equal(uploads[0].type,'application/pdf');assert.equal(saved[0],uploads[0].name);assert.ok(saved[0].includes(entries[0].t.split(' ')[0]),saved[0]);
  });
  test(room+' paper import keeps both authors and distinguishes another coauthor',async()=>{
    const {paperActions,$,uploads,matchingFile}=await fixture();

@@ -7,13 +7,12 @@ const take = () => import(V + 'pdf.min.js' + (tries ? '?r=' + tries : '')).then(
   m.GlobalWorkerOptions.workerSrc = new URL(V + 'pdf.worker.min.js', import.meta.url).href;
   return m;
 }).catch((e) => { tries++; throw e; });
+// what pdf.js asks of the browser and Safari before 17.4 has not: put in here, and before the worker's own words (engine)
+function withResolvers() { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; }
+const old = !Promise.withResolvers;
+if (old) Promise.withResolvers = withResolvers;
 export function lib() {
-  if (!libp) {
-    if (!Promise.withResolvers) {   // older Safari
-      Promise.withResolvers = function () { let resolve, reject; const promise = new Promise((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; };
-    }
-    libp = take(); libp.catch(() => { libp = null; });
-  }
+  if (!libp) { libp = take(); libp.catch(() => { libp = null; }); }
   return libp;
 }
 // pdf.js keeps a failed load of its worker for good, and every paper after it fails too: the worker's file is seen to come
@@ -22,7 +21,10 @@ export function lib() {
 const gone = () => Object.assign(new Error('pdf engine'), { code: 'offline', engine: true });
 function engine() {
   return ready ||= Promise.all([spent ? take() : lib(), fetch(new URL(V + 'pdf.worker.min.js', import.meta.url)).then((r) => { if (!r.ok) throw new Error('worker'); return r.arrayBuffer(); })])
-    .then(([m]) => { if (spent) { spent = false; libp = Promise.resolve(m); } return m; }, () => { ready = null; throw gone(); });
+    .then(([m, worker]) => {
+      if (old) m.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([`Promise.withResolvers = ${withResolvers};\n`, worker], { type: 'text/javascript' }));
+      if (spent) { spent = false; libp = Promise.resolve(m); } return m;
+    }, () => { ready = null; throw gone(); });
 }
 export const warm = () => engine().catch(() => {});   // (the engine taken in while nothing is asked of it: the first paper opens sooner)
 const opened = (task) => task.promise.catch((e) => {

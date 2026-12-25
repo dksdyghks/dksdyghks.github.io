@@ -54,13 +54,12 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       entries: async (s, p) => { asked.push(p); await reading; return [...kv].filter(([k]) => k.startsWith(p)).map(([k, v]) => [k, structuredClone(v)]); },
       swap: async (s, k, rev, v, more = []) => { if (gate) await gate; if (broken) throw new Error('full'); if ((kv.get(k)?.rev || '') !== rev) return false; for (const [a, b] of [[k, v], ...more]) b ? kv.set(a, structuredClone(b)) : kv.delete(a); return true; } };
     const pane = element(), host = element(), root = element(), document = { createElement: () => pane, addEventListener: noop, removeEventListener: noop, activeElement: null, visibilityState: 'visible', body: element() };
-    pane.click = () => files.push([pane.download, pane.href]);   // (every element made is the pane: a file saved, too)
     const fields = paper(pane.querySelector('.sd-blocks'), document), sheet = pane.querySelector('.sd-sheet');
     host.querySelector = () => null;
     const { open } = await loadPart(new URL(dir, import.meta.url), ['sidedraft.js', 'labnext.js', 'docmodel.js'], { ...memos, ...D, readKept: D.readAll, ...M, M, brief, fileCite: () => '', kindOf: (r) => r.kind, localStorage, CSS: { escape: String }, document, URL: { createObjectURL: (b) => b, revokeObjectURL: noop },
       ResizeObserver: class { constructor(f) { document.sized = f; } observe() {} disconnect() { document.sized = noop; } },
       addEventListener: (t, f) => { win[t] = f; }, removeEventListener: noop });
-    const beside = () => open({ rd: { root, host, dead: false, o: { backCloses: (shut) => { sure.back = shut; return () => { sure.back = null; }; }, confirm: async (...words) => { sure.words = words; return sure.answer(); } } }, room, store, cards: async () => cards, toast: (...x) => said.push(x) });
+    const beside = () => open({ rd: { root, host, dead: false, o: { backCloses: (shut) => { sure.back = shut; return () => { sure.back = null; }; }, confirm: async (...words) => { sure.words = words; return sure.answer(); } } }, room, store, cards: async () => cards, saveFile: (blob, name) => { files.push([name, blob]); return !sure.shared; }, toast: (...x) => said.push(x) });
     const opening = beside(); if (!reading) await opening;
     const title = pane.querySelector('.sd-title'), pick = pane.querySelector('.sd-pick');
     title.focus = () => { document.activeElement = title; }; title.setSelectionRange = noop;
@@ -221,6 +220,11 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const q = await open(); await q.bring(await file.text()); assert.deepEqual(q.said, [['글 70편을 가져왔습니다.']]); assert.deepEqual(q.titles(), p.titles());
   });
 
+  onDesk('a Word or 한글 file of the 원고 is said to be made where it is a download; handed to a share sheet, nothing is claimed', async () => {
+    const p = await open([{ ...draft('a', '글', 1), blocks: [M.block('body', '문단')] }]);
+    await p.out('docx'); assert.deepEqual([p.files.length, p.said.map((x) => x[0])], [1, ['Word 파일을 만들었습니다.']]);
+    p.sure.shared = true; await p.out('docx'); await p.out('hwpx'); assert.deepEqual([p.files.length, p.said.length], [3, 1]);
+  });
   onDesk('a backup taken while the device is full holds the words on the screen; one taken of an emptied draft, what is kept of it', async () => {
     const saved = async (p) => { await p.out('backup'); return M.parseFile(await p.files.at(-1)[1].text(), room).map((d) => [d.id, d.title]); };
     const p = await open(three()); p.fail(true); await p.type('못 넣은 말');

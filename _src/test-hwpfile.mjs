@@ -205,10 +205,10 @@ test('저장 on a device with no room left: the file is on the shelf, so it is s
   }
 });
 // the view on a small page (lib-small-page.mjs): the test sets the caret and puts letters where a browser would, and the shipped listeners do the rest
-async function opened(make, build, userAgent = '') {
+async function opened(make, build, iPad = false) {
   const page = smallPage(), { document, getSelection, el } = page, d = await openHwp(make()), s = d.sections[0], l = s.list, table = (t) => { const q = insertTable(d, s, l.paras[1], 1, 2), rows = q.at.find((a) => a?.table).table.rows; rows[0].forEach((c, k) => { c.list.paras = [edit(c.list.paras[0], 0, 0, t[k])]; }); return q; };
   l.paras = build(l.paras, table);
-  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, window: { CompressionStream: 1 }, navigator: { userAgent }, S: {}, noNet: () => false, toast: () => {}, renderBg: () => {}, esc: (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) });
+  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, window: { CompressionStream: 1 }, navigator: {}, isIOS: () => iPad, S: {}, noNet: () => false, toast: () => {}, renderBg: () => {}, esc: (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) });
   const host = el('div', 'hw-host'), v = Object.assign(Object.create(HwpView.prototype), { doc: d, file: { id: 'f' }, host, scroll: el('div', 'hw-scroll', '<style></style>'), arts: [], undo: [], redo: [], rev: 0, saved: true, touched: new Set(), pics: new Map(), urls: [], editing: true });
   for (const k of ['paint', 'relay', 'soon', 'mind', 'number', 'size', 'showState', 'keep', 'grown']) v[k] = () => {}; host.append(v.scroll); document.body.append(host); await v.render(); const art = v.arts[0], sel = getSelection();
   const put = (t) => { const n = sel.focusNode, o = sel.focusOffset; if (n.nodeType === 3) { n.data = n.data.slice(0, o) + t + n.data.slice(o); sel.collapse(n, o + t.length); return; } const x = document.createTextNode(t), at = n.childNodes[o] || null; n.insertBefore(x, at); if (at && at.tagName === 'BR') at.remove(); sel.collapse(x, t.length); };
@@ -218,12 +218,12 @@ async function opened(make, build, userAgent = '') {
 }
 // a document opened as the app opens it, with a store as slow as the test wants and the window's own listeners
 async function room(bytes = hwpx()) {
-  const page = smallPage(), kv = new Map(), files = new Map(), shelf = { files: [] }, gone = [], said = [], ears = {}, clock = { now: 1000, wait: 0 }, slow = { go: null }, on = { addEventListener: (k, f) => { (ears[k] ||= new Set()).add(f); }, removeEventListener: (k, f) => { ears[k]?.delete(f); } }; Object.assign(page.document, on);
-  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, REST: 864e6, I: {}, S: { index: shelf }, keyboardRoom: () => () => {}, fileById: (id) => files.get(id), noteGone: (...a) => gone.push(a), window: { CompressionStream: 1 }, navigator: { userAgent: '' }, noNet: () => !!clock.off, toast: (t, ms, act) => { said.push(t); clock.act = act; }, confirmBox: async () => true, getBytes: async () => new Blob([bytes]),
+  const page = smallPage(), kv = new Map(), files = new Map(), shelf = { files: [] }, gone = [], said = [], out = [], ears = {}, clock = { now: 1000, wait: 0 }, slow = { go: null }, on = { addEventListener: (k, f) => { (ears[k] ||= new Set()).add(f); }, removeEventListener: (k, f) => { ears[k]?.delete(f); } }; Object.assign(page.document, on);
+  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, REST: 864e6, I: {}, S: { index: shelf }, keyboardRoom: () => () => {}, fileById: (id) => files.get(id), noteGone: (...a) => gone.push(a), window: { CompressionStream: 1 }, navigator: { userAgent: '' }, noNet: () => !!clock.off, toast: (t, ms, act) => { said.push(t); clock.act = act; }, confirmBox: async () => true, getBytes: async () => new Blob([bytes]), saveFile: (b, name) => { out.push(name); return !clock.shares; },
     ...on, ResizeObserver: class { observe() {} disconnect() {} }, matchMedia: () => ({ matches: clock.mouse }), Date: { now: () => clock.now }, setTimeout: (f, ms) => { clock.wait = ms; }, clearTimeout: () => {},
     store: { get: async (k, id) => kv.get(id), put: async (k, id, v) => { await slow.go; kv.set(id, v); }, del: async (k, id) => { kv.delete(id); } } });
   const open = (at) => m.openHwpFile(page.el('div', 'hw-host'), shelf.files.find((x) => x.id === 'f') || { id: 'f', name: '가상.hwpx' }, at), write = (v, t) => { const l = v.doc.sections[0].list; l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.dirty(); };
-  return { open, write, clock, slow, kv, files, shelf, gone, said, page, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
+  return { open, write, clock, slow, kv, files, shelf, gone, said, out, page, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
 }
 test('a 한글 file opens at the line it was left at, whatever the height of its paragraphs is by then; at a word looked for, there', async () => {
   const r = await room(), at = { top: 0, tall: 100 };
@@ -257,6 +257,9 @@ test('another device saved the file, which is a new one now: what was written he
     if (reopens) { await r.clock.act.fn(); assert.deepEqual([r.kv.size, again], [0, 1], '원래 파일 열기'); assert.ok(!/하나/.test(r.says(await r.open()))); }
   }
 });
+test('내보내기 of an open 한글 file: said where it is a download, nothing where a share sheet took it', async () => {
+  const r = await room(), v = await r.open(); await v.out(); r.clock.shares = true; await v.out(); assert.deepEqual([r.out, r.said], [['가상.hwpx', '가상.hwpx'], ['내보냈습니다']]);
+});
 test('a 저장 that fails says that the words are on this device only when they are', async () => {
   const r = await room(), v = await r.open(), kept = () => [/고친 내용은 이 기기에 남아 있습니다/.test(r.said.pop()), !!r.kv.get('hwp:draft:f')];
   r.write(v, '하나'); await v.save(); assert.match(r.said[0], /^저장하지 못했습니다/); assert.deepEqual(kept(), [true, true]);
@@ -285,7 +288,7 @@ test('a button of the head pressed with the mouse leaves the caret in the text',
   r.clock.mouse = true; for (const s of ['[data-a=more]', '[data-a=out]', '.hw-main']) assert.equal(press(s), true, s); r.clock.mouse = false; assert.deepEqual(['[data-a=less]', '.hw-main'].map(press), [true, false]);
 });
 for (const [name, make] of MADE) test(name + ' an iPad joins 한글 letters by taking the last one out: the look chosen before the word stays on all of it', async () => {
-  const h = await opened(make, (p, T) => [p[1], p[2], T('가나')], 'iPad'), line = h.art.querySelector('.hw-p'), n = visible(h.l.paras[0]).length, look = () => { const p = h.l.paras[0]; return visible(p).slice(n).map((k) => p.c[k] + (h.d.char(p.ch[k].id).b ? '굵게' : '')); };
+  const h = await opened(make, (p, T) => [p[1], p[2], T('가나')], true), line = h.art.querySelector('.hw-p'), n = visible(h.l.paras[0]).length, look = () => { const p = h.l.paras[0]; return visible(p).slice(n).map((k) => p.c[k] + (h.d.char(p.ch[k].id).b ? '굵게' : '')); };
   const back = () => { const x = h.sel.focusNode, o = h.sel.focusOffset; x.data = x.data.slice(0, o - 1) + x.data.slice(o); h.sel.collapse(x, o - 1); h.fire('input', { inputType: 'deleteContentBackward' }); }, ipad = (...t) => t.forEach((x, i) => { if (i) back(); h.type(x); });
   h.go(...h.v.point(line, n)); h.v.pend = { line, i: n, set: { b: true } }; ipad('ㅎ', '하', '한'); ipad('ㄱ', '그', '글'); assert.deepEqual(look(), ['한굵게', '글굵게']);
   const first = () => { const p = h.l.paras[0]; return p.ch[visible(p)[0]].id; }, was = first(); h.go(...h.v.point(line, 0)); ipad('ㄱ', '가'); assert.equal(first(), was, 'elsewhere: as its neighbour');
@@ -353,6 +356,7 @@ for (const [name, make] of MADE) test(name + ' the keys and the buttons of the s
   const press = (key, code, o = {}) => { let held = false; all(); h.v.key({ key, code, target: line, preventDefault() { held = true; }, ...o }); return held; }, ctrl = { ctrlKey: true }, alt = { altKey: true, shiftKey: true }, first = look();
   for (const [key, code, k] of [['b', 'KeyB', 'b'], ['ㅑ', 'KeyI', 'i'], ['u', 'KeyU', 'u']]) { assert.ok(press(key, code, ctrl), key); assert.equal(!!look()[k], !first[k]); press(key, code, ctrl); assert.equal(!!look()[k], !!first[k], 'and off again'); }
   press(']', 'BracketRight', ctrl); assert.equal(look().size, first.size + 1); press('r', 'KeyR', alt); press('r', 'KeyR', alt); assert.equal(look().size, first.size - 1); press('p', 'KeyP', alt); assert.ok(look().sup); press('s', 'KeyS', alt); assert.ok(look().sub && !look().sup);
+  press('ㅠ', 'KeyB', ctrl); assert.equal(!!look().b, !first.b); assert.ok(press('ㅋ', 'KeyZ', ctrl)); assert.equal(!!look().b, !!first.b, '한글 on: taken back all the same');
   press('z', 'KeyZ', alt); const lh = look().lh; press('a', 'KeyA', alt); assert.ok(look().lh < lh); press('l', 'KeyL', { ctrlKey: true, shiftKey: true }); assert.equal(look().align, 'left');
   const tool = (t, v) => { all(); h.v.tool(t, v); return look(); }; assert.equal(tool('align', 'center').align, 'center'); assert.equal(tool('size', '14').size, 14); assert.equal(tool('color', '#c00000').color, '#c00000'); assert.equal(tool('lh', '200%').lh, 2); assert.equal(tool('left+').left, (first.left || 0) + 10); assert.equal(tool('left-').left, first.left || 0);
   assert.equal(press('b', 'KeyB', { ctrlKey: true, altKey: true }), false, 'not ours'); assert.equal(press('b', 'KeyB', { target: { closest: () => ({}) }, ...ctrl }), false, 'in the search box'); while (h.v.undo.length) press('z', 'KeyZ', ctrl); assert.deepEqual(look(), first);

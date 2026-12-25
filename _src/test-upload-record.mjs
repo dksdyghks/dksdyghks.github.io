@@ -584,3 +584,10 @@ test('the full shelf is said with the size the server really holds',async()=>{
   const p=panel(), {m,S}=await shelf({more:{...p.more,CAP:5*1024**3,size:b=>(b/1024**3).toFixed(1)+'GB',paint:(el,html)=>{p.top=html}}});S.index.files.push({id:'big',size:5*1024**3});
   await m.upload([aPdf('하나')]);await until(()=>S.uploads[0].status==='error');assert.match(p.top,/저장 공간\(5\.0GB\)/);
 });
+test('that a new paper wants a look is said once: by the panel while its row has the way in and no sheet lies over it, else by the toast, and never over a paper being read',async()=>{
+  for(const [seen,reading,want,sheet] of [[true,false,[]],[true,false,['1편은 정보 확인이 필요합니다'],true],[false,false,['1편은 정보 확인이 필요합니다']],[true,true,[]]]){
+    const told=[], at={seen,reading}, {m,put}=await shelf({rows:[],reading:said('색인에 없는 글의 제목을 지어 본다',['박다솜']),more:{toast:t=>told.push(t),document:{hidden:false,querySelector:q=>q==='.reader-host'&&at.reading||q==='.sheet-wrap'&&sheet?{}:null,querySelectorAll:()=>[]},$:q=>q==='.uploads:not([hidden]) [data-up-chk]'&&at.seen?{}:null}}), f=await put('내 자료.pdf');
+    f.suggest={name:'다른 이름',why:['name:첫 쪽만'],at:1}; m.upCheck(true); assert.deepEqual(told,want);
+    if(reading){at.reading=at.seen=false;m.upSay();assert.deepEqual(told,['1편은 정보 확인이 필요합니다'],'once the shelf is back and the panel gone')}
+  }
+});

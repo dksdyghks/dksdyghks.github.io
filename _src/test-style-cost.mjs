@@ -8,10 +8,8 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     assert.deepEqual(css.match(/body:has\(> \.hw-host\)[^{]*/g), null);
     assert.deepEqual([...css.matchAll(/[^{},]*:not\(:has\([^{},]*[>+~ ]:last-child[^{},]*/g)].map((m) => m[0].trim()), []);
   });
-  test(`${dir} 한글 파일 화면의 표시는 열 때 켜지고, 책장으로 돌아오면 읽기 표시와 함께 꺼진다`, () => {
-    const js = read('app-reading.js');
-    assert.match(js, /classList\.toggle\('hw-open', isDoc\(f\)\)/); assert.match(read('app.css'), /body\.hw-open > \.app > :not\(\.toast\)/);
-    const off = js.match(/body\.classList\.remove\([^)]*'reading'[^)]*\)/g); assert.ok(off.length >= 3);
-    for (const x of off) assert.match(x, /'hw-open'/);
+  test(`${dir} 논문이든 한글 파일이든 읽는 동안에는 그 아래 책장이 키보드와 화면 읽기에서 빠지고, 알림만 남는다`, () => {
+    assert.match(read('app.css'), /\nbody\.reading > \.app > :not\(\.toast\) \{ interactivity: inert; \}/);
+    for (const f of ['app.css', 'app-reading.js']) assert.ok(!read(f).includes('hw-open'), f);
   });
 }

@@ -34,7 +34,7 @@ export const watchOf = () => null, watchCounts = later, watchToggle = no, watchS
 export const doOps = later, lazyThumbs = no, lastPointer = '', openFile = no, compareFile = no, stopOpening = no, closeReader = no, openFrom = no;
 export const locked = not, infoOf = () => null, pubText = none, suggestLess = no, askedInfo = new Set(), fillPaperInfo = no, hasAuthor = not, notePaper = no;
 export const showEvidence = null, readMemos = later, renderMemoView = no, renderTabsBtn = no, renderTree = no, renderUsage = no, renderFolder = no, renderTrash = no, atticLoad = later, atticPaint = no, fileRow = none;
-export const renderSearch = no, snipsHtml = none, pageHits = async (k, live, fn) => fn([], 0, 0), printedPage = none, upload = no, fileKinds = none, pickPdf = no, seek = later;
+export const renderSearch = no, snipsHtml = none, pageHits = async (k, live, fn) => fn([], 0, 0), printedPage = none, upload = no, saveFile = no, fileKinds = none, pickPdf = no, seek = later;
 export const fetchAllMarks = later, downNote = no;   // (what a room could not reach is not said here)
 /* the frame: app-shell.js, app-shelf.js's head */
 import { $, I, S, cases, esc, isSrc } from '/1502/app.js';

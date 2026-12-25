@@ -56,7 +56,8 @@ async function setup() {
       });
     },
     async get(_,id){await serial;return structuredClone(records.get(id));},
-    async keys(){return [...records.keys()];}
+    async keys(){return [...records.keys()];},
+    async entries(){await serial;return structuredClone([...records]);}
   };
   const env={
     api:{putMarks:async(_,marks)=>({marks,tag:'ok'}),hasToken:()=>true}, store, S, navigator:{onLine:true},

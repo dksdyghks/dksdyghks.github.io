@@ -29,13 +29,10 @@ const words = (c) => [c.quote && '“' + c.quote + '”', ...[c.body, c.apart].f
 
 for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   const at = new URL(dir, import.meta.url);
-  const made = async (groups, only, share) => {
-    const files = [], said = [], sent = [], real = globalThis.URL;
-    const { memoFile } = await loadPart(at, 'labnext.js', { URL: Object.assign(function (...x) { return new real(...x); }, { createObjectURL: (b) => { files.push(b); return ''; }, revokeObjectURL() {} }),
-      document: { createElement: () => ({ click() { files.push(this.download); }, remove() {} }), body: { append() {} } }, setTimeout: () => 0,
-      matchMedia: () => ({ matches: !!share }), navigator: { canShare: () => true, share: async ({ files: [f] }) => { sent.push(f); await share(); } } });
-    assert.equal(await memoFile({ toast: (t) => said.push(t) }, groups, only), true);
-    return { blob: files[0], name: files[1], said, sent };
+  const made = async (groups, only, saved = true) => {   // (saved: false where the file goes to a share sheet, which tells nothing)
+    const said = [], got = {}, { memoFile } = await loadPart(at, 'labnext.js', {});
+    assert.equal(await memoFile({ toast: (t) => said.push(t), saveFile: (blob, name) => { Object.assign(got, { blob, name }); return saved; } }, groups, only), true);
+    return { ...got, said };
   };
   const read = async (blob) => (await openHwp(new Uint8Array(await blob.arrayBuffer()))).sections[0].list;
 
@@ -58,11 +55,8 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       ['공직선거법 제250조 (현행 조회용 조문 · 판본 시행일 2026. 1. 1.)', '공직선거법 제250조'], ['구 공직선거법(2020. 1. 14. 법률 제16864호로 개정되기 전의 것) 제250조']]) assert.equal(footnote(cite, '법령'), (note || cite) + '.');
   });
 
-  test(dir + ' a phone: the file goes to its own window; shut there, nothing more; not taken there, it is a download', async () => {
-    const no = (name) => async () => { throw Object.assign(new Error(name), { name }); }, all = [{ name: '가', cards: [memos()[0][0]] }];
-    const a = await made(all, '가', async () => {}); assert.deepEqual([a.sent[0].name, a.blob, a.said], ['가-메모.hwpx', undefined, []]); assert.ok((await read(a.sent[0])).paras.length > 2);
-    const b = await made(all, '가', no('AbortError')); assert.deepEqual([b.blob, b.said], [undefined, []]);
-    const c = await made(all, '가', no('NotAllowedError')); assert.deepEqual([c.name, c.said], ['가-메모.hwpx', ['한글 파일을 만들었습니다']]); assert.ok(c.blob.size > 1000);
+  test(dir + ' handed to a share sheet, nothing is said of it', async () => {
+    const { name, said, blob } = await made([{ name: '가', cards: [memos()[0][0]] }], '가', false); assert.deepEqual([name, said], ['가-메모.hwpx', []]); assert.ok((await read(blob)).paras.length > 2);
   });
 
   test(dir + ' the parts are well-formed XML', { skip: spawnSync('python3', ['--version']).status !== 0 }, async () => {

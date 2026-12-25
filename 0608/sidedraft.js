@@ -11,7 +11,7 @@ import { PRESETS, escapeXml as esc } from './docmodel.js';
 import { brief, fileCite } from './naming.js';
 import { kindOf } from './evidence.js';
 import { joinText, sourced } from './memos.js';
-import { save, saveRefs } from './labnext.js';
+import { saveRefs } from './labnext.js';
 
 const SAVE_MS = 700, SAVE_MAX = 3000;   // after the last key; and at the longest, while the typing goes on
 
@@ -374,10 +374,9 @@ export async function open(ctx) {
     const file = async (what) => {
       if (M.isEmpty(d)) return toast('내보낼 글이 없습니다.');
       const kit = await (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'));   // (each a literal: the build stamps them)
-      save(kit[what](M.toDoc(d, { type })), fileName(d, what));
-      toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
+      if (ctx.saveFile(kit[what](M.toDoc(d, { type })), fileName(d, what))) toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
     };
-    const refsFile = (what) => saveRefs(what, M.works(d), fileName(d, what));
+    const refsFile = (what) => saveRefs(ctx, what, M.works(d), fileName(d, what));
     input.onchange = async () => {   // 백업 파일 가져오기
       const f = input.files && input.files[0];
       input.value = '';
@@ -400,7 +399,7 @@ export async function open(ctx) {
         await flush();
         let all = await readAll(store, room);
         if (dirty && !M.isEmpty(d)) all = [d, ...all.filter((x) => x.id !== d.id || x.rev !== d.rev)];   // (it could not be saved: as it stands on the screen)
-        save(new Blob([M.exportFile(all.length ? all : [d], room)], { type: 'application/json' }), '내원고-' + store.localDay() + '.json');
+        ctx.saveFile(new Blob([M.exportFile(all.length ? all : [d], room)], { type: 'application/json' }), '내원고-' + store.localDay() + '.json');
       } };
     sheet.onclick = async (e) => {
       const t = e.target.closest('button');

@@ -2960,9 +2960,10 @@ export class Reader {
     // Only the primary reader registers a document key handler. Route
     // shortcuts by the focused pane, including on a hardware iPad keyboard.
     const peer=this.peer, ref=peer?.root.contains(e.target);
+    const letter=(/^[a-z]$/i.test(e.key) ? e.key : /^Key([A-Z])$/.exec(e.code)?.[1] || '').toLowerCase();   // (the same key while the keyboard is on 한글)
     const blank=this.slipBlank(e.target) && !e.target.value, field=!blank && e.target?.closest?.('input,textarea,select,[contenteditable=true]');   // (blank: the empty box of a memo just kept has the focus, the pages their keys)
     // (Ctrl+F searches and Ctrl+P prints the paper pressed last; not what stands beside a paper as a draft)
-    const own=(e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.defaultPrevented && (ref || !e.target?.closest?.('.rd-compare')) ? e.key.toLowerCase() : '';
+    const own=(e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.defaultPrevented && (ref || !e.target?.closest?.('.rd-compare')) ? letter : '';
     if (own==='f' && (ref || !e.target?.closest?.('select,.rd-note'))) { e.preventDefault(); (ref ? peer : this).action('search'); return; }
     if (own==='p') { e.preventDefault(); if (!e.repeat) (ref ? peer : this).o.onShare?.(null,true); return; }
     if (peer && (e.isComposing || e.defaultPrevented || field)) return;
@@ -2999,9 +3000,9 @@ export class Reader {
       if (this.root.classList.contains('panel-open')) { if (this.panelOver()) this.setPanel(false); else this.colToggle(this.tab); }
       return;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && this.sel && this.sel.range) { e.preventDefault(); this.copy(this.rangeCopy(this.sel.range, true)); return; }
+    if ((e.metaKey || e.ctrlKey) && letter === 'c' && this.sel && this.sel.range) { e.preventDefault(); this.copy(this.rangeCopy(this.sel.range, true)); return; }
     if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && this.sel && !this.drag && /^Arrow/.test(e.key)) { e.preventDefault(); this.extendBy(e.key.slice(5)); return; }
-    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); this.undo(); return; }
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && letter === 'z') { e.preventDefault(); this.undo(); return; }
     if ((e.metaKey || e.ctrlKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); this.zoomBy(1.15); }
     else if ((e.metaKey || e.ctrlKey) && e.key === '-') { e.preventDefault(); this.zoomBy(1 / 1.15); }
     else if ((e.metaKey || e.ctrlKey) && e.key === '0') { e.preventDefault(); this.setZoom(1); }

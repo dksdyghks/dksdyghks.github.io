@@ -139,8 +139,8 @@ let installEvt = null;
 const isApp = () => { try { return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: window-controls-overlay)').matches || navigator.standalone === true; } catch (e) { return false; } };
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; });
 addEventListener('appinstalled', () => { installEvt = null; if (document.querySelector('.app')) toast('설치했습니다'); });
-// an iPad or iPhone (an iPad may call itself a Macintosh: a Mac has no touch)
-const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+// an iPad or iPhone, by what its browser has (an iPad calls itself a Macintosh): Apple's own gesture events, and touch, which a Mac has not
+const isIOS = () => typeof GestureEvent === 'function' && navigator.maxTouchPoints > 1;
 async function installApp() {
   if (isApp()) { toast('이미 앱으로 열려 있습니다'); return; }
   if (installEvt) {

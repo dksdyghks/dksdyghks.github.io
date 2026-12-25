@@ -1,11 +1,12 @@
 // 책장 (app.js's part): marks — this device first, then the server; every paper's marks kept here; 되살리기, 파일로, 백업에서
 import * as api from './api.js';
 import * as store from './store.js';
-import { readOrder, isMark, $, esc, el, noNet, unreached, offline, S, APP_NAME, lockShown, syncOn, liveFiles, fileById, ROOM } from './app.js';
+import { readOrder, isMark, $, esc, noNet, unreached, offline, S, APP_NAME, lockShown, syncOn, liveFiles, fileById, ROOM } from './app.js';
 import { AGAIN } from './app-places.js';
 import { attic, atticLoad } from './app-shelf.js';
 import { findForm, findKey, keyFor } from './app-search.js';
 import { paperLine } from './app-paper-info.js';
+import { saveFile } from './app-share.js';
 import { readCards } from './memos.js';
 import { toast, hideToast, sheet, closeSheet, confirmBox, shownName } from './app-ui.js';
 // marks from another device, merged with this device's own (nothing is dropped: each mark keeps its newest version)
@@ -99,7 +100,7 @@ function pushMarks(id) {
 }
 async function syncMarksAll() {
   if (!navigator.onLine) return;
-  for (const id of await store.keys('marks')) { const r = await store.get('marks', id); if (r && r.pending) await pushMarks(id); }
+  for (const [id, r] of await store.entries('marks')) if (r?.pending) await pushMarks(id);
 }
 
 /* ---------- every paper's marks kept on this device as well (for 찾기, also without internet) ----------
@@ -113,11 +114,8 @@ function fetchAllMarks(force) {
     try {
       const tags = await api.marksTags();
       allMarksAt = Date.now();
-      const known = new Set(S.index.files.map((f) => f.id));
-      const want = [];
-      for (const [id, tag] of Object.entries(tags)) {
-        if (known.has(id) && (await store.get('marks', id))?.tag !== tag) want.push(id);
-      }
+      const known = new Set(S.index.files.map((f) => f.id)), have = new Map(await store.entries('marks'));
+      const want = Object.keys(tags).filter((id) => known.has(id) && have.get(id)?.tag !== tags[id]);
       for (let i = 0; i < want.length; i += 40) {
         const ids = want.slice(i, i + 40), docs = ids.length > 1 ? await api.marksOf(ids).catch(() => ({})) : {};   // (no such answer: one by one, so what comes is kept)
         for (const id of ids) {
@@ -258,17 +256,8 @@ async function exportAllMarks() {
 <h1>${esc(APP_NAME)} 표시</h1><p class="s">${day} · 논문 ${files.length}편 · 표시 ${n}개</p>
 ${files.map((f) => `<h2>${esc(shownName(f))}</h2>${paperLine(f) ? `<p class="j">${paperLine(f)}</p>` : ''}<ol>${all.get(f.id).map((m) => `<li><span class="pg">${exportMarkPage(f, m.p, offs.get(f.id))}</span><span class="t" data-k="${m.kind}" style="--c:${esc(m.color)}">${esc(m.text)}</span></li>`).join('')}</ol>`).join('\n')}
 <script type="application/json" id="shelf-backup">${data}</script></body></html>`;
-  const file = new File([html], `${APP_NAME} 표시 ${day}.html`, { type: 'text/html' });
   hideToast();
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare && navigator.canShare({ files: [file] })) {
-    // (gathering took longer than a tap allows a share to wait: the file is kept for one more tap)
-    const send = () => navigator.share({ files: [file], title: file.name }).catch((e) => { if (e.name === 'NotAllowedError') toast('표시 파일이 준비됐습니다', 30000, { label: '보내기', fn: send }); });
-    return send();
-  }
-  const url = URL.createObjectURL(file);
-  const a = el('a'); a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 60000);
-  toast('내려받았습니다');
+  if (saveFile(new Blob([html], { type: 'text/html' }), `${APP_NAME} 표시 ${day}.html`)) toast('내려받았습니다');
 }
 
 /* ---------- 백업 파일에서 되살리기: the marks of a file made by 모든 표시를 파일로 받기, added back ----------

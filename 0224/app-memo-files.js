@@ -6,7 +6,7 @@ import { confirmBox, sheet, closeSheet, size, toast } from './app-ui.js';
 import { localDay } from './store.js';
 
 const named = (end) => `메모-${ROOM}-${localDay()}${end}`;
-const plain = (parts, i) => saveFile(new File([parts[i]], named((parts.length > 1 ? `-${i + 1}of${parts.length}` : '') + '.json'), { type: 'application/json' }));
+const plain = (parts, i) => saveFile(parts[i], named((parts.length > 1 ? `-${i + 1}of${parts.length}` : '') + '.json'));
 // 백업: one file, or several where there is much; with a password written in, one encrypted file
 async function backupSheet() {
   let parts;
@@ -25,7 +25,7 @@ async function backupSheet() {
     if (secret.value.trim().length < 8) return toast('암호를 8자 이상으로 정해 주세요');
     if (secret.value !== again.value) return toast('두 암호가 서로 다릅니다');
     main.disabled = true;
-    try { saveFile(new File([await sealedBackup(secret.value)], named('.evault'), { type: 'application/octet-stream' })); closeSheet(); } catch (err) { toast(err.message, 5500); }
+    try { saveFile(new Blob([await sealedBackup(secret.value)], { type: 'application/octet-stream' }), named('.evault')); closeSheet(); } catch (err) { toast(err.message, 5500); }
     main.disabled = false;
   };
 }

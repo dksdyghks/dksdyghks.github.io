@@ -1,7 +1,7 @@
 // 책장 (app.js's part): reading positions, and new files fetched ahead
 import * as api from './api.js';
 import * as store from './store.js';
-import { S, liveFiles } from './app.js';
+import { S, liveFiles, texted } from './app.js';
 import { renderBg } from './app-draw.js';
 import { bundleTexts } from './app-search.js';
 import { textOf, fgWait } from './app-tables.js';
@@ -102,6 +102,7 @@ async function prefetchRun() {
   await bundleTexts();   // (a new device: every paper's texts in a few answers)
   for (const f of liveFiles().filter((x) => x.text)) {   // page texts are small: always kept, for search
     if (!navigator.onLine || document.hidden) return;
+    if (texted.has(f.id) && !f.ocr) continue;
     const have = await store.get('texts', f.id).catch(() => null);
     if (have && (!f.ocr || have.ocr === f.ocr)) continue;
     await fgWait();
@@ -119,7 +120,7 @@ async function prefetchRun() {
     await fgWait();
     if (f.size > budget) continue;
     // (kept here now: that one row's mark — a redraw of the frame's own, which writes that row only)
-    try { await getBytes(f); budget -= f.size; renderBg(); } catch (e) { if (api.isOffline(e)) break; }
+    try { await getBytes(f); if (!S.cached.has(f.id)) break; budget -= f.size; renderBg(); } catch (e) { if (api.isOffline(e)) break; }
     if (f.ocr) await ocrData(f);
   }
 }

@@ -14,6 +14,7 @@ import { kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine }
 import { favKey, favXk, favXn, favOf, favBtn, favPress, favHomePaint } from './app-favs.js';
 import { courtSheet, caseSheet } from './app-bills.js';
 import { copyText } from './app-tables.js';
+import { saveFile } from './app-share.js';
 import { fileKinds, upload, pickPdf, seek } from './app-upload.js';
 import { openFile } from './app-reading.js';
 import { infoOf, hasAuthor } from './app-paper-info.js';
@@ -1138,9 +1139,7 @@ function paperActions(box,x,mine) {
     if (save && !live()) return;
     if (problem) { toast(problem);return; }
     if (wholeIssue) {upload([blob],'',knownOf(x),{tell:true});if (live()) closeSheet();return;}
-    const a=el('a');a.download=paperFileName(x);a.href=URL.createObjectURL(blob);
-    document.body.appendChild(a);a.click();a.remove();
-    setTimeout(()=>URL.revokeObjectURL(a.href),60000);
+    saveFile(blob,paperFileName(x));
   }
   const put=async f=>{
     if(!f || busy)return;

@@ -166,15 +166,15 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.deepEqual(M.notes(again).map((n) => n.text), ['홍길동, "선거제도와 대표성 - 비례대표제를 중심으로 -", 『공법연구』 제51집 제3호, 한국공법학회, 2023.', '위의 글, 54면.']);
   });
 
-  test(dir + ' a paper opened: its head shows the name, what is copied of it and the 원고 beside it get the whole title', async () => {
+  test(dir + ' a paper opened: the left menu goes, its head shows the name, what is copied of it and the 원고 beside it get the whole title', async () => {
     reset(); const hooks = [], put = [], { document } = browserDefaults(); document.body.appendChild = () => {};
     class Reader { constructor(host, o) { this.o = o; } async start() {} focusPages() {} }
     const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
       S: { ...S, cached: new Set(), prefs: {} }, shared: {}, document, naming, papers, biblio, kci, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, noteScroll() {}, toast: (t) => put.push(t),
       el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3 }) },
-      passageDesk() {}, stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), hasDrafts: () => true, rested: () => false, labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
+      closeRail: () => put.push('menu'), passageDesk() {}, stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), hasDrafts: () => true, rested: () => false, labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
     });
-    const { o } = await openFile('a'); assert.deepEqual([o.title, o.citeTitle(), hooks[0].title, put], ['홍길동, 선거제도와 대표성', '홍길동, 선거제도와 대표성', '홍길동_선거제도와 대표성', []]);
+    const { o } = await openFile('a'); assert.deepEqual([o.title, o.citeTitle(), hooks[0].title, put], ['홍길동, 선거제도와 대표성', '홍길동, 선거제도와 대표성', '홍길동_선거제도와 대표성', ['menu']]);
     file.title = WHOLE;   // (known only since it was opened)
     assert.deepEqual([o.title, o.citeTitle(), hooks[0].title], ['홍길동, 선거제도와 대표성', '홍길동, ' + WHOLE, '홍길동_' + WHOLE]);
   });
@@ -184,7 +184,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     class Reader { constructor(host, o) { this.o = o; } async start() { meanwhile(); } focusPages() {} }
     const S3 = { ...S, cached: new Set(), prefs: {}, tabs: [], state: { files: { a: { page: 11, y: .3, at: 50, done: true } } } };
     const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js'], { AGAIN: 1, rested: () => false, goOn: () => went.push(S3.state.files.a.page), saveMarks: async () => { throw new Error('full'); }, api: { putMarks: async (id, list) => { sent.push([id, list]); } },
-      S: S3, shared: {}, document, naming, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({ page: 4, y: .1, zoom: 1 }), noteGone() {}, noteScroll() {}, toast: (t) => said.push(t), shownName: (f) => f.name,
+      S: S3, shared: {}, document, naming, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({ page: 4, y: .1, zoom: 1 }), noteGone() {}, noteScroll() {}, toast: (t) => said.push(t), shownName: (f) => f.name, closeRail() {},
       el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {}, replaceState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 12, destroy() {} }) }, passageDesk() {}, hasDrafts: () => false, setTimeout: () => 0 });
     const at = async (how) => { S3.reader = S3.readerId = null; const { o } = await openFile('a', how); return [o.at.page, o.at.y]; };
     assert.deepEqual(await at({ resume: true }), [11, .3]); assert.deepEqual(await at(), [undefined, undefined], 'opened from the shelf a paper read to its end begins again');
@@ -193,14 +193,17 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     S3.reader = S3.readerId = null; const { o } = await openFile('a'); await o.onMarks([{ id: 'm' }]); assert.deepEqual([sent, said], [[['a', [{ id: 'm' }]]], []]);
   });
 
-  test(dir + ' a paper whose drawing fails is closed whole: its PDF does not stay in memory', async () => {
-    reset(); const said = [], S2 = { ...S, cached: new Set(), prefs: {} }, { document } = browserDefaults(); document.body.appendChild = () => {};
-    let ended = 0; class Reader { async start() { throw new Error('a page that cannot be read'); } destroy() {} }
-    const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
-      S: S2, shared: {}, document, naming, papers, biblio, kci, Reader, api: { serverDown: () => false }, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, noteScroll() {}, toast: (t) => said.push(t), shownName: (f) => f.name,
-      el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {}, replaceState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3, destroy() { ended++; } }) }, setTimeout: () => 0,
-    });
-    await openFile('a'); assert.deepEqual([said, ended, S2.reader], [['파일을 열지 못했습니다'], 1, null]);
+  test(dir + ' a paper or 한글 file that does not open is closed whole: its PDF does not stay in memory, and the keys go on from its row', async () => {
+    for (const doc of [false, true]) {
+      reset(); const said = [], at = [], S2 = { ...S, cached: new Set(), prefs: {} }, { document } = browserDefaults(); document.body.appendChild = () => {}; document.activeElement = document.body;
+      let ended = 0; class Reader { async start() { throw new Error('a page that cannot be read'); } destroy() {} }
+      const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
+        S: S2, shared: {}, document, naming, papers, biblio, kci, Reader, api: { serverDown: () => false }, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => doc, tabInfo: () => [], addTab: () => ({}), noteGone() {}, noteScroll() {}, toast: (t) => said.push(t), shownName: (f) => f.name, closeRail() {}, render() {}, matchMedia: () => ({ matches: true }), $: (q) => ({ focus: () => at.push(q) }),
+        el: () => ({ style: {}, classList: { add() {}, remove() {} }, remove() {}, replaceChildren() {}, append() {}, focus() {} }), history: { pushState() {}, replaceState() {} }, navigator: { onLine: doc }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3, destroy() { ended++; } }) }, setTimeout: () => 0,
+        './app-hwp.js': { openHwpFile: async () => { throw new Error('cut'); } },
+      });
+      await openFile('a'); assert.deepEqual([said, ended, S2.readerId, at], [['파일을 열지 못했습니다'], doc ? 0 : 1, null, ['.content .row[data-file="a"] .meta']]);
+    }
   });
 
   test(dir + ' 내 원고 read again: no PDF page left in a footnote, an older line mended', async () => {

@@ -3,15 +3,46 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
 
-test('marks that took longer to gather than a tap lasts are sent with one more tap; the share screen closed says nothing', async () => {
-  const said = [], sent = []; let why = 'NotAllowedError';
-  const env = { S: { index: { files: [] }, state: { files: {} } }, APP_NAME: '연구실', toast: (t, ms, act) => said.push([t, act]), hideToast() {}, esc: String, fetchAllMarks: async () => {}, allMarks: async () => new Map([['a', [{ p: 0, text: '문장', kind: 'hl', color: '#ffe600' }]]]), liveFiles: () => [{ id: 'a', name: '가', pages: 1 }],
-    paperLine: () => '', shownName: (f) => f.name, store: { get: async () => null, entries: async () => [] }, matchMedia: () => ({ matches: true }), navigator: { canShare: () => true, share: async (d) => { if (why) throw new DOMException('', why); sent.push(d.files[0].name); } } };
-  const { exportAllMarks } = await loadShelf(new URL('site/shelf', import.meta.url), 'app-marks.js', env, { swapDeclared: true });
-  await exportAllMarks(); assert.deepEqual([said.at(-1)[0], said.at(-1)[1].label, sent.length], ['표시 파일이 준비됐습니다', '보내기', 0]);
-  why = ''; await said.at(-1)[1].fn(); assert.equal(sent.length, 1);
-  const n = said.length; why = 'AbortError'; await exportAllMarks(); assert.deepEqual(said.slice(n).map((x) => x[0]), ['모으는 중…']);
-});
+// a device as its browser shows itself (gestures: Apple's own events; touch: the fingers it takes): what it shared, saved, said
+function device(gestures, touch, why = '') {
+  const d = { why, sent: [], saved: [], said: [] };
+  d.env = { ...(gestures ? { GestureEvent: class {} } : {}), matchMedia: () => ({ matches: touch > 0 }), setTimeout: () => 0, hideToast() {}, closeSheet() {}, toast: (t, ms, act) => d.said.push([t, act]),
+    navigator: { maxTouchPoints: touch, canShare: () => true, share: async (what) => { assert.deepEqual(Object.keys(what), ['files']); if (d.why) throw new DOMException('', d.why); d.sent.push(what.files[0]); } },
+    URL: { createObjectURL: (file) => { d.file = file; return 'blob:x'; }, revokeObjectURL() {} }, el: () => ({ click() { assert.equal(this.download, d.file.name); d.saved.push(d.file); }, remove() {} }), document: { body: { appendChild() {} } } };
+  return d;
+}
+const DOWNLOADS = [['a Galaxy', false, 5], ['Windows', false, 0], ['Windows with a touch screen', false, 10], ['a Mac', true, 0]], names = (l) => l.map((f) => f.name);
+for (const dir of ['site/shelf', '../1502', '../0608']) {
+  const at = new URL(dir, import.meta.url), load = (d, files, more = {}, o = {}) => loadShelf(at, ['app-share.js', 'app-settings.js', ...files], { ...d.env, ...more }, o);
+  test(dir + ' a file is a download, said by the one who saves it; on an iPhone or iPad it goes to the share sheet, with one more tap where the first was spent', async () => {
+    for (const [name, gestures, touch] of DOWNLOADS) { const d = device(gestures, touch), { saveFile } = await load(d, []); assert.equal(saveFile(new Blob(['가']), '가.hwpx'), true, name); assert.deepEqual([names(d.saved), d.sent], [['가.hwpx'], []], name); }
+    const d = device(true, 5), { saveFile } = await load(d, []), blob = new Blob(['가'], { type: 'x/y' });
+    assert.equal(saveFile(blob, '가.hwpx'), false); await new Promise(setImmediate); assert.deepEqual([names(d.sent), d.sent[0].type, d.saved, d.said], [['가.hwpx'], 'x/y', [], []]);
+    d.why = 'AbortError'; saveFile(blob, '나.hwpx'); await new Promise(setImmediate); assert.deepEqual(d.said, [], 'shut: nothing');
+    d.why = 'NotAllowedError'; saveFile(blob, '다.hwpx'); await new Promise(setImmediate); assert.deepEqual([d.said[0][0], d.said[0][1].label], ['파일이 준비됐습니다', '보내기']);
+    d.why = ''; await d.said[0][1].fn(); assert.deepEqual(names(d.sent), ['가.hwpx', '다.hwpx']);
+    d.env.navigator.canShare = () => false; assert.equal(saveFile(blob, '라.json'), true, 'not taken there: a download'); assert.deepEqual(names(d.saved), ['라.json']);
+  });
+  test(dir + ' 저장하기 of a paper: said once it is a download; on an iPhone or iPad its share sheet, and a spent tap asks for one more with the sheet still open', async () => {
+    const press = async (d) => {
+      const acts = {}, shut = [], { shareSheet } = await load(d, [], { getBytes: async () => new Blob(['%PDF']), loadMarks: async () => [], isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, ''), shownName: (f) => f.name, esc: String, MI: {}, closeSheet: () => shut.push(1), sheet: () => ({ dataset: {}, querySelectorAll: () => [], querySelector: (q) => (q === '.sh-acts' ? acts : null) }) });
+      await shareSheet({ id: 'a', name: '가.pdf' });
+      await acts.onclick({ target: { closest: () => ({ dataset: { a: 'save' }, classList: { add() {}, remove() {} } }) } });
+      return [names(d.sent), names(d.saved), d.said.map((x) => x[0]), shut.length];
+    };
+    for (const [name, gestures, touch] of DOWNLOADS) assert.deepEqual(await press(device(gestures, touch)), [[], ['가.pdf'], ['저장했습니다'], 1], name);
+    assert.deepEqual(await press(device(true, 5)), [['가.pdf'], [], [], 1]);
+    assert.deepEqual(await press(device(true, 5, 'AbortError')), [[], [], [], 0]);
+    assert.deepEqual(await press(device(true, 5, 'NotAllowedError')), [[], [], ['PDF가 준비됐습니다. 한 번 더 눌러 주세요'], 0]);
+  });
+  test(dir + ' 모든 표시를 파일로 받기: a download, said so; on an iPhone or iPad the share sheet, and nothing said', async () => {
+    const run = async (d) => {
+      const more = { S: { index: { files: [] }, state: { files: {} } }, APP_NAME: '연구실', esc: String, fetchAllMarks: async () => {}, allMarks: async () => new Map([['a', [{ p: 0, text: '문장', kind: 'hl', color: '#ffe600' }]]]), liveFiles: () => [{ id: 'a', name: '가', pages: 1 }], paperLine: () => '', shownName: (f) => f.name, store: { get: async () => null, entries: async () => [] } };
+      const { exportAllMarks } = await load(d, ['app-marks.js'], more, { swapDeclared: true }); await exportAllMarks(); return [d.sent.length, d.saved.length, d.said.map((x) => x[0])];
+    };
+    assert.deepEqual(await run(device(false, 5)), [0, 1, ['모으는 중…', '내려받았습니다']]); assert.deepEqual(await run(device(true, 5)), [1, 0, ['모으는 중…']]);
+  });
+}
 // exportAllMarks as shipped (app-marks.js); the marks it gathers (fetchAllMarks, allMarks) and the file it hands over are played here
 for (const dir of ['site/shelf','../1502','../0608']) {
   test(dir+' HTML export distinguishes PDF locations from inferred print numbers without changing backup data',async()=>{
@@ -32,9 +63,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
         return {pages:Array(id==='stale'?99:100),labels:{offset,confident:id!=='uncertain'}};
       },async entries(){return Object.entries(marks).map(([id,marks])=>[id,{marks}]);}},
       allMarks:async()=>new Map(Object.entries(marks)),paperLine:()=>'',stem:x=>x,shownName:f=>f.name,
-      esc:x=>x.replaceAll('<','&lt;').replaceAll('>','&gt;'),matchMedia:()=>({matches:false}),
-      URL:{createObjectURL(file){download=file;return 'blob:synthetic'}},el:()=>({click(){},remove(){}}),
-      document:{body:{appendChild(){}}},setTimeout(){}};
+      esc:x=>x.replaceAll('<','&lt;').replaceAll('>','&gt;'),saveFile(file){download=file;}};
     const {exportAllMarks}=await loadShelf(new URL(dir,import.meta.url),'app-marks.js',env,{swapDeclared:true});
     const before=JSON.stringify({S,marks});
     await exportAllMarks();

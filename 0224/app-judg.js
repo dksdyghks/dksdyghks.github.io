@@ -105,7 +105,7 @@ export function start() {
   document.addEventListener('click', (e) => {
     const b = e.target.closest?.('[data-judg-in], [data-judg-pdf], [data-judg-pages], [data-judg-del]');
     if (!b) return;
-    if (b.dataset.judgPdf) bring(b, b.dataset.judgPdf, saveFile);
+    if (b.dataset.judgPdf) bring(b, b.dataset.judgPdf, (file) => saveFile(file));
     else if (b.dataset.judgPages) pages(b);
     else if (b.dataset.judgDel) takeOut(b.dataset.judgDel);
     else pickPdf(null, true).then((fs) => { if (fs) putIn(fs); });

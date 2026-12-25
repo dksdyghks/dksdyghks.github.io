@@ -25,19 +25,21 @@ import { isDoc, nav, navNow, navHash, noteScroll, stepBack, toShelf, backCloses,
 /* ================= reading ================= */
 // what a sentence copied from a paper is footnoted with: none for a scan, whose words were read by machine
 const citedAs = (f) => (f.ocr ? '' : citeOf(f));
+// this device's copy, read here (iOS spoils one now and then: it is there, and empty or not to be read; such a one is fetched again)
+const keptBytes = (id) => store.get('files', id).then((b) => (b?.size ? b.arrayBuffer() : null)).catch(() => null);
 async function getBytes(f, far) {
-  const b = await store.get('files', f.id);
-  if (b) return b;
+  const kept = await keptBytes(f.id);
+  if (kept) return new Blob([kept]);
   const blob = await api.download('/files/' + f.id, null, far && ((piece, total, got) => far(got / total)));
-  await store.put('files', f.id, blob); S.cached.add(f.id);
+  await store.put('files', f.id, blob).then(() => S.cached.add(f.id), () => { /* no room: used all the same */ });
   if (!f.text || !(f.id in S.info)) { clearTimeout(getBytes.t); getBytes.t = setTimeout(fillPaperInfo, 3000); }   // now its first page can be read here
   return blob;
 }
 
 // a paper's document: this device's copy, else as it comes from the server, and then kept here (far: as pdfkit's openComing)
 async function docOf(id, far) {
-  const kept = await store.get('files', id);
-  if (kept) return pdfkit.openBytes(await kept.arrayBuffer());
+  const kept = await keptBytes(id);
+  if (kept) return pdfkit.openBytes(kept);
   if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
   const doc = await pdfkit.openComing((take, signal) => api.download('/files/' + id, signal, take), (from, to, signal) => api.filePart(id, from, to, signal), undefined, far);
   doc.file.then((blob) => store.put('files', id, blob)).then(() => S.cached.add(id), () => { /* not kept */ });
@@ -455,8 +457,7 @@ async function openFile(id, at = {}) {
   const host = el('div', 'reader-host rh-next');
   host.style.visibility = 'hidden'; host._depth = depth;
   document.body.appendChild(host);
-  document.body.classList.add('reading');
-  document.body.classList.toggle('hw-open', isDoc(f));
+  document.body.classList.add('reading'); closeRail();
   if (isDoc(f)) { await openDoc(f, host, at, my); return; }
   let cover = null;   // the card shown meanwhile on a first open, or the thin line on the paper being read
   const coverT = setTimeout(() => {
@@ -570,7 +571,7 @@ async function openFile(id, at = {}) {
     if (old && S.reader === old.reader) {   // (a switch that failed: the paper on screen stays the one read)
       if (at.replace || old.id === id) history.replaceState(place(old.id), '', '#r=' + old.id); else stepBack(() => {});
     } else {
-      S.reader = null; S.readerId = null; document.body.classList.remove('reading', 'hw-open'); unplace(at);
+      S.reader = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at); toRow(id);
     }
     toast(e.engine ? 'PDF 보기를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.' : e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
       : (e.code === 'timeout' || api.serverDown()) && !S.cached.has(id) ? '서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
@@ -670,10 +671,12 @@ async function openDoc(f, host, at, my) {
     S.hwp = v; await v.render();
   } catch (e) {
     if (my !== openSeq) return;
-    host.remove(); S.hwp = null; S.readerId = null; document.body.classList.remove('reading', 'hw-open'); unplace(at);
-    render(); toast(e.hwp ? e.message : e.code === 'offline' || !navigator.onLine ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : '파일을 열지 못했습니다');
+    host.remove(); S.hwp = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at);
+    render(); toRow(f.id); toast(e.hwp ? e.message : e.code === 'offline' || !navigator.onLine ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
 }
+// the shelf again, after a paper or one that did not open: Tab and PageDown go on from its row
+function toRow(id) { if (document.activeElement === document.body && matchMedia('(pointer: fine)').matches) $(`.content .row[data-file="${id}"] .meta`)?.focus({ preventScroll: true }); }
 // where the paper on screen is read: in its tab, and as its own place (not a passage only looked at)
 function keepRead(noTab) {
   const rd = S.reader;
@@ -689,11 +692,11 @@ function closeReader(silent, noRemember) {
   if (S.reader) { keepRead(noRemember); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
   S.reader = null; S.readerId = null; shared.memoSnapshotDirty=true; letSleep();
-  document.body.classList.remove('reading', 'hw-open');
+  document.body.classList.remove('reading');
   upSay();   // (the word on new papers that waited while this one was read)
   if (watchList().some((w) => Date.now() - (w.chk || 0) > WATCH_DAY)) watchSoon(10000);   // (what waited while the paper was read)
   if (silent) return;
-  render(); if (document.activeElement === document.body && matchMedia('(pointer: fine)').matches) $(`.content .row[data-file="${id}"] .meta`)?.focus({ preventScroll: true });   // (Tab and PageDown go on from its row)
+  render(); toRow(id);
 }
 // A paper in two columns whose kept text was read straight across them (v 1): read again from the PDF in hand while it is
 // open, a moment after it is drawn, and kept on this device. Marks and memos lie on the page, not in this text.

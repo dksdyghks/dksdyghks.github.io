@@ -60,7 +60,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     class Reader { constructor(host,o){asked.push(o.at);} async start(){ throw Error('enough'); } destroy(){} }
     const { document } = browserDefaults(); document.body.appendChild=noop;
     const { openFile,rested } = await loadShelf(new URL(dir,import.meta.url),['app-reading.js','app-places.js'],{ S,Reader,document,shared:{},
-      fileById:id=>({id,name:id+'.pdf'}),isDoc:()=>false,tabInfo:()=>[],addTab:()=>({page:21,y:.5}),noteScroll:noop,noteGone:noop,toast:noop,passageDesk:noop,shownName:f=>f.name,leaveBeside:noop,
+      fileById:id=>({id,name:id+'.pdf'}),isDoc:()=>false,tabInfo:()=>[],addTab:()=>({page:21,y:.5}),noteScroll:noop,noteGone:noop,toast:noop,passageDesk:noop,shownName:f=>f.name,leaveBeside:noop,closeRail:noop,
       el:()=>({style:{},classList:{remove(){}},remove(){}}),history:{pushState:noop,replaceState:noop},navigator:{onLine:false},store:{get:async k=>k==='files'?new Blob(['x']):null},
       pdfkit:{openBytes:async()=>({numPages:50,destroy:noop})},api:{serverDown:()=>false},setTimeout:()=>0,clearTimeout:noop,window:{addEventListener:noop} },{ expose:['rested'] });
     const open=async(days,at,more)=>{ files.a={page:36,y:.4,at:Date.now()-days*day,...more}; S.readerId=null; asked.length=0; await openFile('a',at); return asked[0]; };

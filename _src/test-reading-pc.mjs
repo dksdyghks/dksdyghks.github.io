@@ -106,6 +106,11 @@ test('Ctrl+F and Ctrl+P go to the paper pressed last', () => {
     assert.deepEqual(did, ['left search', 'left print', 'right search', 'right print']);
     assert.equal(press('p', 'left', { shiftKey: true }), false);
     assert.ok(press('p', 'left', { repeat: true })); assert.equal(did.length, 4, 'held down: one window');
+    // the keyboard on 한글: the browser names the letter ㄹ, ㅔ, ㅋ, and the key itself is the same
+    assert.ok(press('ㄹ', 'left', { code: 'KeyF' })); assert.ok(press('ㅔ', 'left', { code: 'KeyP' })); assert.deepEqual(did.slice(4), ['left search', 'left print']);
+    main.undo = () => did.push('undo'); assert.ok(press('ㅋ', 'left', { code: 'KeyZ' })); assert.ok(press('ㅋ', 'left', { code: 'KeyZ', ctrlKey: false, metaKey: true })); assert.equal(did.filter((x) => x === 'undo').length, 2);
+    main.sel = { range: 1 }; main.rangeCopy = () => '글'; main.copy = (t) => did.push(t); assert.ok(press('ㅊ', 'left', { code: 'KeyC' })); assert.equal(did.at(-1), '글'); main.sel = null;
+    assert.equal(press('f', 'left', { code: 'KeyU' }), true, 'keys laid out otherwise: the letter counts'); assert.equal(press('ㅌ', 'left', { code: 'KeyX' }), false, 'not ours');
   } finally { globalThis.document = kept; }
 });
 test('at 125 and 150 percent every page stands on whole pixels of the screen; elsewhere on whole numbers as before', () => {

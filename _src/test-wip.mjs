@@ -129,7 +129,7 @@ for (const dir of ['site/shelf', '../1502']) {
     await w.press(box, 99); assert.equal(rows(box).length, 8);
   });
   test(dir + ' an article watched before this was kept: what its night brings later is new whatever its date; one watched while a source is silent loses nothing and gains nothing old', async () => {
-    const w = await newOnes([watched(1, 10), watched(2, 10)]), { court, paper, on } = w;
+    const w = await newOnes([watched(1, 10), watched(2, 11)]), { court, paper, on } = w;   // (a day apart: the one watched last is named first)
     on[1] = [court('옛', 30)]; w.reached = false; let p = await w.start(); assert.deepEqual(rows(await w.visit(p)), []); assert.equal(p.watchList()[0].had, undefined);
     on[1].push(paper('b', 1)); let box = await w.visit(p); await w.press(box, 0); assert.deepEqual(rows(await w.visit(p)), [], 'one opened while a source is silent: gone, and the old ones are not new for it');
     w.reached = true; await w.visit(p); on[1].push(court('밤', 48)); on[2] = [court('밤', 48)];

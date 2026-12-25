@@ -13,6 +13,7 @@ import { renderBg } from './app-draw.js';
 import { takeIndex } from './app-list.js';
 import { REST } from './app-places.js';
 import { getBytes } from './app-reading.js';
+import { isIOS } from './app-settings.js';
 import { saveFile } from './app-share.js';
 import { toast, confirmBox } from './app-ui.js';
 import { wipCarry } from './app-wip.js';
@@ -35,7 +36,7 @@ const unmeasured = (b) => { if (b) b._m = b._h = null; };   // (as tall as it wa
 const under = (p) => p.at.filter((a) => a && !shown(a) && a.k !== 'hid');
 const noteOf = (a) => a && a.k === 'note';
 const signed = (a) => `${a.pre || ''}${counted(a.no || 1, (a._f || {}).form)}${a.post || ''}`;   // a note's number as it is printed
-const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), isPhone = () => innerWidth < 700;
+const isPhone = () => innerWidth < 700;
 const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', webp: 'image/webp' };
 
 export class HwpView {
@@ -549,10 +550,10 @@ export class HwpView {
     const holder = b.parentNode, l = holder._l, line = b.querySelector(':scope > .hw-p'), p = b._p; if (!line || !l || !l.paras.includes(p) || holder.children.length !== l.paras.length || [...holder.children].some((x, i) => x._p !== l.paras[i] || !x.firstElementChild?.matches('.hw-p'))) return false;
     const r = here && this.range(), lead = this.lead(b), pend = this.pend && this.pend.line === line ? this.pend : null, marks = [...line.querySelectorAll('[data-a]')], got = typed(this.doc, p, this.chars(line), marks.map((x) => +x.dataset.a), { lead, pend, gone: this.gone && this.gone.p === p ? this.gone : null }); if (!got) return false;
     let c = r ? r.z.i : 0; if (got.num !== null && (got.num < 0 || c <= got.num)) c += lead;
-    const q = got.p, prev = l.paras; if (q === p && got.num === null) return true; if (got.pend) this.pend = null; if (IOS) this.gone = got.gone && { ...got.gone, p: q };   // (iOS joins 한글 letters by taking the last one out and typing the fuller one)
+    const q = got.p, prev = l.paras; if (q === p && got.num === null) return true; if (got.pend) this.pend = null; if (isIOS()) this.gone = got.gone && { ...got.gone, p: q };   // (iOS joins 한글 letters by taking the last one out and typing the fuller one)
     if (q !== p) { const k = prev.indexOf(p); l.paras = prev.map((x) => (x === p ? q : x)); b._p = q; this.step([{ l, before: prev, after: l.paras }], [l, k, got.to], [l, k, c], p.k); }
     const now = visible(q).filter((n) => stands(q, n)); if (got.num === null) marks.forEach((x, i) => { x.dataset.a = now[i]; });
-    if (got.num !== null || !this.fits(line, q)) { if (got.num !== null || !IOS) this.rewrite(b, here && c); else this.odd = b; }   // (iOS joins 한글 letters by what stands before the caret, and must find it as it was)
+    if (got.num !== null || !this.fits(line, q)) { if (got.num !== null || !isIOS()) this.rewrite(b, here && c); else this.odd = b; }   // (iOS joins 한글 letters by what stands before the caret, and must find it as it was)
     if (now.length !== visible(p).filter((n) => stands(p, n)).length) { this.stale(b); this.renumber(); }
     return true;
   }
@@ -908,7 +909,7 @@ export class HwpView {
     if (act) { e.preventDefault(); act(); } else if (e.key === 'Escape' && !e.isComposing) this.escape();
   }
   shortcut(e) {   // what a key does here, if anything
-    const cmd = e.ctrlKey || e.metaKey, alt = e.altKey, shift = e.shiftKey, k = e.key.toLowerCase();
+    const cmd = e.ctrlKey || e.metaKey, alt = e.altKey, shift = e.shiftKey, k = (cmd && /^Key([A-Z])$/.exec(/^[a-z]$/i.test(e.key) ? '' : e.code)?.[1] || e.key).toLowerCase();   // (the same key while the keyboard is on 한글)
     if (cmd && k === 's') return () => { if (this.editing && !this.saved) this.save(); };
     if (cmd && !alt && !shift && (k === 'f' || (this.editing && (k === 'h' || k === 'f2')))) return () => this.openFind();
     if (k === 'f3' && this.seek) return () => this.go(shift ? -1 : 1);
@@ -957,7 +958,7 @@ export class HwpView {
   }
   async bytes() { this.flush(); return this.unlaid(() => (this.doc.changed() ? this.doc.save() : this.was)); }   // (all undone: as it was opened, whatever has been saved or kept since)
   async out() {
-    try { const b = await this.bytes(); saveFile(new File([b], this.file.name, { type: 'application/octet-stream' })); toast('내보냈습니다'); }
+    try { const b = await this.bytes(); if (saveFile(new Blob([b], { type: 'application/octet-stream' }), this.file.name)) toast('내보냈습니다'); }
     catch (e) { toast('파일을 만들지 못했습니다'); }
   }
   async save() {

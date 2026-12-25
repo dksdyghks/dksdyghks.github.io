@@ -363,6 +363,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 
 /* ---------- reader ---------- */
 .reader-host { position: fixed; inset: 0; z-index: 20; }
+body.reading > .app > :not(.toast) { interactivity: inert; }   /* (Tab and a screen reader stay in the paper, off the shelf under it; a note lies over both) */
 /* a first open that takes a while: the card fades in (so an open that ends meanwhile never flashes it); a tab switch keeps
    the paper on screen with a thin moving line at its top */
 .reader-host.rh-wait { animation: rh-in .2s ease .15s both; }
@@ -2876,7 +2877,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .hw-acts { flex: none; display: flex; align-items: center; }
 .hw-top .hw-main { height: 40px; min-width: 64px; margin-left: 6px; padding: 0 14px; font-size: 14px; }
 .hw-top .hw-size { width: 40px; }
-body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes round in the document, not through the shelf under it; a note lies over both) */
 .hw-scroll { --z: 1; --full: 1; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline: 0; padding: 24px 0 calc(var(--safe-b) + 32px); -webkit-overflow-scrolling: touch; }
 .is-editing .hw-scroll { padding-bottom: 38vh; }
 /* the sheets lie behind; the text over them runs on, and leaves room where one page ends and the next begins */
@@ -3065,6 +3065,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
 }
 /* the papers in two columns where each has 520 px, a folder's row across both */
 .fgrid + .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+.fgrid + .list > .file { margin-bottom: -1px; }   /* (the last of each column: its line falls outside the card, not along its edge) */
 .fgrid + .list > :not(.file) { grid-column: 1 / -1; }
 
 [type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; width: 14px; height: 14px; cursor: pointer; background: var(--n-mute);

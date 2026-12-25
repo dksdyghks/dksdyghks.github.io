@@ -2,17 +2,12 @@
    내 원고 창 (sidedraft.js), 참고문헌 내보내기 (refs.js · refexport.js · docxkit.js · hwpxkit.js), 메모의 한글 파일 (docmodel.js · hwpxkit.js).
    app-draw.js calls it through one small helper — labnext(fn, …) — and nothing here runs until a screen that uses it is shown:
    each feature's module is imported when first needed. A feature that fails leaves the screen as it was.
-   env: { room, store, laws, cases, toast, copyText, showEvidence, queueDrafts(ms, saved), narrow(), draftStands(host, close),
+   env: { room, store, laws, cases, toast, copyText, saveFile(blob, name), showEvidence, queueDrafts(ms, saved), narrow(), draftStands(host, close),
    confirm(…), live(), openFile(id, {page}) } */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-export function save(blob, name) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-}
-export async function saveRefs(what, recs, name) {
+export async function saveRefs(env, what, recs, name) {
   const X = await import('./refexport.js');
-  save(what === 'ris' ? new Blob([X.ris(recs)], { type: 'application/x-research-info-systems' }) : new Blob([X.bibtex(recs)], { type: 'application/x-bibtex' }), name);
+  return env.saveFile(what === 'ris' ? new Blob([X.ris(recs)], { type: 'application/x-research-info-systems' }) : new Blob([X.bibtex(recs)], { type: 'application/x-bibtex' }), name);
 }
 
 /* ---------- 그때 조문: under a law card's 연혁. Opened by the reader, or at once when the card was opened from a decision
@@ -77,7 +72,7 @@ const putAway = () => { const was = paneNow; paneNow = null; try { was?.pane?.cl
 async function openPane(env, rd, info, onClose) {
   try {
     const pane = await (await import('./sidedraft.js')).open({
-      rd, room: env.room, store: env.store, toast: env.toast, live: env.live, sync: env.queueDrafts, cards: env.cards, fileId: info.id, title: info.title,
+      rd, room: env.room, store: env.store, toast: env.toast, live: env.live, saveFile: env.saveFile, sync: env.queueDrafts, cards: env.cards, fileId: info.id, title: info.title,
       sourceLine: () => rd.o?.sourceLine?.() || '', openFile: (id, page) => env.openFile?.(id, { page }), onClose });
     if (pane) paneNow = { rd, pane };
     return pane;
@@ -155,19 +150,20 @@ function refsSheet({ rows, issues, issue, cases, groups }) {
   : '<p class="rx-none">출처가 있는 메모가 없습니다.</p>'}
     <div class="rx-status" role="status" aria-live="polite"></div>`;
 }
-// say(text): what came of it, in the window's last line
-async function exportRefs(what, { R, recs, cases, name, say }) {
+// say(text): what came of it, in the window's last line. A file that went to a share sheet: the window closes, for the app's own
+// word on it (one more tap) would lie under it
+async function exportRefs(env, what, { R, recs, cases, name, say, close }) {
   const groups = R.bibliography(recs, { cases });
   try {
     if (what === 'copy') { await navigator.clipboard.writeText(R.bibliographyText(recs, { cases })); say('복사했습니다.'); }
     else if (what === 'ris' || what === 'bib') {
       const used = groups.flatMap((g) => g.items.map((it) => it.rec)).filter(Boolean);
-      await saveRefs(what, used.length ? used : recs, name + '.' + what);
-      say((what === 'ris' ? 'RIS' : 'BibTeX') + ' 파일을 만들었습니다.');
+      if (await saveRefs(env, what, used.length ? used : recs, name + '.' + what)) say((what === 'ris' ? 'RIS' : 'BibTeX') + ' 파일을 만들었습니다.');
+      else close();
     } else {
       const [D, K] = await Promise.all([import('./docmodel.js'), (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'))]);
-      save(K[what](D.listDoc('참고문헌', groups)), name + '.' + what);
-      say(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.');
+      if (env.saveFile(K[what](D.listDoc('참고문헌', groups)), name + '.' + what)) say(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.');
+      else close();
     }
   } catch (err) { say('만들지 못했습니다. 다시 시도해 주세요.'); }
 }
@@ -204,7 +200,7 @@ export async function refsDialog(env, rows) {
     if (!b) return;
     const what = b.dataset.rx, status = dialog.querySelector('.rx-status');
     if (what === 'close') return close();
-    await exportRefs(what, { R, recs: picked(), cases, name: '참고문헌' + (issue ? '-' + issue.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) : '') + '-' + env.store.localDay(), say: (x) => { status.textContent = x; } });
+    await exportRefs(env, what, { R, recs: picked(), cases, name: '참고문헌' + (issue ? '-' + issue.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) : '') + '-' + env.store.localDay(), say: (x) => { status.textContent = x; }, close });
   };
   return true;
 }
@@ -217,17 +213,6 @@ export async function memoFile(env, groups, only) {
   const source = (c) => R.footnote(c.cite || c.title, c.kind, c.kind === 'PDF' ? c.where : '');
   const item = (c) => ({ quote: c.quote, words: [c.body, c.apart].filter(Boolean).join('\n'), note: M.sourced(c) ? source(c) : '' });
   const doc = D.memoDoc(only || '메모', groups.map((g) => ({ name: g.name === only ? '' : g.name, items: g.cards.map(item) })));
-  await hand(env, K.hwpx(doc), (only ? Z.safeName(only, 130) + '-' : '') + '메모.hwpx');
+  if (env.saveFile(K.hwpx(doc), (only ? Z.safeName(only, 130) + '-' : '') + '메모.hwpx')) env.toast('한글 파일을 만들었습니다');
   return true;
-}
-// a phone or a tablet: its own window to send the file on or keep it. Shut there, no more is said; where the file is not taken
-// (Android knows no .hwpx, and says so only when asked to send one) and with a mouse, a download
-async function hand(env, blob, name) {
-  const files = [new File([blob], name, { type: blob.type })];
-  if (matchMedia('(pointer: coarse)').matches && navigator.canShare?.({ files })) {
-    const sent = await navigator.share({ files }).then(() => true, (e) => e.name === 'AbortError');
-    if (sent) return;
-  }
-  save(blob, name);
-  env.toast('한글 파일을 만들었습니다');
 }

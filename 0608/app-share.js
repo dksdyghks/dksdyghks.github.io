@@ -2,6 +2,7 @@
 import { pdfkit, $, esc, el, noNet, offline } from './app.js';
 import { getBytes } from './app-reading.js';
 import { loadMarks } from './app-marks.js';
+import { isIOS } from './app-settings.js';
 import { isDoc, toast, hideToast, sheet, closeSheet, MI, stem, shownName } from './app-ui.js';
 /* ---------- 공유하기: the PDF with this paper's marks written in, or the original — sent (메일·메시지·AirDrop: the device's
    own share sheet), saved as a file, or printed. The PDF is made as soon as the sheet opens, so a tap on 보내기 reaches the
@@ -24,23 +25,32 @@ async function makePdf(f, withMarks) {
   const base = stem(f.name.endsWith('.pdf') ? f.name : f.name + '.pdf');
   return { file: new File([out], base + (withMarks && !note.startsWith('표시를 넣지') ? ' (표시)' : '') + '.pdf', { type: 'application/pdf' }), note };
 }
-function saveFile(file) {
+const canShare = (file) => { try { return !!navigator.canShare?.({ files: [file] }); } catch (e) { return false; } };
+// every file the app hands over: a download, → true. On an iPhone or iPad its share sheet (a download may leave the app on the
+// file's own page); what was done there is not told, so nothing is said of it
+function saveFile(blob, name = blob.name) {
+  const file = new File([blob], name, { type: blob.type });
+  if (isIOS() && canShare(file)) {
+    // (made too long after the tap: the file is kept for one more)
+    const send = () => navigator.share({ files: [file] }).catch((e) => { if (e.name === 'NotAllowedError') toast('파일이 준비됐습니다', 30000, { label: '보내기', fn: send }); });
+    send(); return false;
+  }
   const url = URL.createObjectURL(file), a = el('a');
-  a.href = url; a.download = file.name; document.body.appendChild(a); a.click(); a.remove();
+  a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
 }
-const canShareFiles = () => { try { return !!(navigator.canShare && navigator.canShare({ files: [new File([new Uint8Array(4)], 'x.pdf', { type: 'application/pdf' })] })); } catch (e) { return false; } };
 async function shareSheet(f, print) {   // (print: 인쇄 pressed at once, Ctrl+P)
   if (isDoc(f)) {   // a 한글 file: as it is
-    try { saveFile(new File([await getBytes(f)], f.name, { type: 'application/octet-stream' })); toast('내보냈습니다'); }
+    try { if (saveFile(new Blob([await getBytes(f)], { type: 'application/octet-stream' }), f.name)) toast('내보냈습니다'); }
     catch (e) { toast(offline(e) ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다.' : '파일을 만들지 못했습니다'); }
     return;
   }
   const marks = (await loadMarks(f.id).catch(() => [])).filter((m) => !m.del).length;
-  const send = canShareFiles(), touch = matchMedia('(pointer: coarse)').matches;
-  // 인쇄 through the share sheet only on an iPhone or iPad, whose share sheet has 프린트; an Android share sheet offers apps, not a
-  // printer (and its browser cannot show a PDF), so there the pages are printed from this page (printPages)
-  const apple = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const send = canShare(new File([new Uint8Array(4)], 'x.pdf', { type: 'application/pdf' })), touch = matchMedia('(pointer: coarse)').matches;
+  // 저장하기 and 인쇄 through the share sheet only on an iPhone or iPad, whose share sheet has 파일에 저장 and 프린트; an Android one
+  // offers apps, not a printer (and its browser cannot show a PDF), so there the pages are printed from this page (printPages)
+  const ios = send && isIOS();
   let want = marks ? 'marks' : 'orig';
   const made = {};   // the PDFs made so far: { marks: Promise, orig: Promise }
   const prep = (v) => (made[v] ||= makePdf(f, v === 'marks'));
@@ -73,8 +83,9 @@ async function shareSheet(f, print) {   // (print: 인쇄 pressed at once, Ctrl+
       return;
     } finally { delete box.dataset.busy; b.classList.remove('busy'); }
     const { file, note } = got;
-    if (act === 'send' || (act === 'print' && touch && send && apple)) {   // on an iPhone or iPad, 인쇄 is in the share sheet
-      try { await navigator.share({ files: [file], title: shownName(f) }); closeSheet(); if (note) toast(note, 5000); }
+    if (act === 'send' || (ios && (act === 'save' || touch))) {
+      // (an iPhone or iPad would keep a title as a second file beside the PDF)
+      try { await navigator.share({ files: [file], ...(ios ? {} : { title: shownName(f) }) }); closeSheet(); if (note) toast(note, 5000); }
       catch (err) { if (err && err.name === 'NotAllowedError') toast('PDF가 준비됐습니다. 한 번 더 눌러 주세요'); }
       return;
     }

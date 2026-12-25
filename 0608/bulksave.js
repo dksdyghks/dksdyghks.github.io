@@ -118,9 +118,9 @@ async function run(c, dir, groups) {
   finally { job = null; finish(st); }
 }
 
-// a paper's bytes: this device's copy, else the server's answer (read once, kept nowhere)
+// a paper's bytes: this device's copy (one that can be read), else the server's answer (read once, kept nowhere)
 async function bytesOf(st, it) {
-  const b = await store.get('files', it.f.id).catch(() => null);
+  const b = await store.get('files', it.f.id).then(async (x) => ((await x?.slice(0, 1).arrayBuffer())?.byteLength ? x : null)).catch(() => null);
   if (b) return { blob: b };
   if (st.netDown) throw OFF;
   return { res: await api.fileStream(it.f.id, st.ctrl.signal) };

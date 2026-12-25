@@ -135,10 +135,67 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
   test(room + ' a file the server cannot give does not keep the ones after it from being fetched; a line gone does', async () => {
     for (const [code, left] of [['http_500', ['b', 'c']], ['offline', []]]) {
       const kept = [], f = (id) => ({ id, added: 1, size: 1, text: true }), S = { index: { files: [] }, cached: new Set(), state: { files: {} }, prefs: {} };
-      const { prefetch } = await loadPart(dir, 'app-places.js', { S, liveFiles: () => ['a', 'b', 'c'].map(f), store: { get: async () => null, estimate: async () => null }, navigator: { onLine: true }, fgWait: noop, bundleTexts: noop, renderBg: noop, ocrData: noop, setTimeout: (fn) => fn(), clearTimeout: noop, uiGet: () => 'all', localStorage: { getItem: () => 'all' },
+      const { prefetch } = await loadPart(dir, 'app-places.js', { S, texted: new Set(), liveFiles: () => ['a', 'b', 'c'].map(f), store: { get: async () => null, estimate: async () => null }, navigator: { onLine: true }, fgWait: noop, bundleTexts: noop, renderBg: noop, ocrData: noop, setTimeout: (fn) => fn(), clearTimeout: noop, uiGet: () => 'all', localStorage: { getItem: () => 'all' },
         api: { isOffline: (e) => e.code === 'offline' }, textOf: async (x) => { if (x.id === 'a') throw Object.assign(new Error(code), { code }); kept.push(x.id); }, getBytes: async () => { throw Object.assign(new Error('offline'), { code: 'offline' }); } });
       await prefetch(); await tick(5); assert.deepEqual(kept.sort(), left);
     }
+  });
+
+  // this device's store, as a full or an ailing one answers
+  const spoiled = { arrayBuffer: async () => { throw new DOMException('gone', 'NotReadableError'); }, slice() { return this; } };
+  const reading = (store, onLine = true) => {
+    const asked = [], opened = [], S = { cached: new Set(), info: {} }, words = async (b) => new TextDecoder().decode(b);
+    const env = { S, store, clearTimeout: noop, setTimeout: noop, fillPaperInfo: noop, navigator: { onLine }, api: { download: async (path) => { asked.push(path); if (!onLine) throw Object.assign(new Error('offline'), { code: 'offline' }); return new Blob(['server']); } },
+      pdfkit: { openBytes: async (b) => { opened.push(await words(b)); return {}; }, openComing: async (load) => { opened.push('server'); return { file: load() }; } } };
+    return loadPart(dir, 'app-reading.js', env, { expose: ['getBytes', 'docOf'] }).then((m) => ({ ...m, S, asked, opened }));
+  };
+  test(room + ' a paper kept here that is empty or cannot be read is fetched again, and kept; without a line it is said to be offline; a good copy asks nothing', async () => {
+    for (const bad of [spoiled, new Blob([])]) {
+      const kept = [], store = { get: async () => bad, put: async (s, id, b) => { kept.push([id, await b.text()]); } };
+      const r = await reading(store); await r.docOf('a'); await tick(5); assert.deepEqual([r.opened, kept, [...r.S.cached]], [['server'], [['a', 'server']], ['a']]);
+      assert.equal(await (await r.getBytes({ id: 'b' })).text(), 'server'); assert.deepEqual(kept[1], ['b', 'server']);
+      await assert.rejects((await reading(store, false)).docOf('a'), (e) => e.code === 'offline');
+      const { bytesOf } = await loadPart(dir, 'bulksave.js', { store, api: { fileStream: async (id) => id } }, { expose: ['bytesOf'] });
+      assert.deepEqual(await bytesOf({ ctrl: {} }, { f: { id: 'a' } }), { res: 'a' }, 'and 모두 저장');
+    }
+    const good = await reading({ get: async () => new Blob(['here']) }); await good.docOf('a'); assert.equal(await (await good.getBytes({ id: 'a' })).text(), 'here'); assert.deepEqual([good.opened, good.asked], [['here'], []]);
+  });
+  test(room + ' a file this device has no room for is used all the same, and not counted as kept', async () => {
+    const r = await reading({ get: async () => null, put: async () => { throw new DOMException('full', 'QuotaExceededError'); } });
+    assert.equal(await (await r.getBytes({ id: 'a' })).text(), 'server'); assert.equal(r.S.cached.size, 0);
+  });
+  // the papers fetched ahead: 80, all of whose texts are here but two, and one read anew by machine elsewhere
+  const ahead = (more, store = {}) => {
+    const all = Array.from({ length: 80 }, (_, i) => ({ id: 'p' + i, added: 1, size: 1, text: true, ...(i === 7 ? { ocr: 2 } : {}) })), read = [], fetched = [], S = { index: { files: [] }, cached: new Set(), state: { files: {} }, prefs: {} };
+    const env = { S, texted: new Set(all.slice(2).map((f) => f.id)), liveFiles: () => all, navigator: { onLine: true }, fgWait: noop, bundleTexts: noop, renderBg: noop, ocrData: noop, setTimeout: (fn) => fn(), clearTimeout: noop, api: { isOffline: () => false }, textOf: async (f) => { fetched.push(f.id); }, localStorage: { getItem: () => null },
+      store: { get: async (s, id) => { read.push(id); return id === 'p7' ? { ocr: 1 } : null; }, estimate: async () => null, ...store }, ...more };
+    return loadPart(dir, 'app-places.js', env).then((m) => ({ ...m, S, read, fetched }));
+  };
+  test(room + ' the texts known to be here are not read again one by one, but for those read by machine, which may have been read anew', async () => {
+    const m = await ahead({ matchMedia: () => ({ matches: false }) }); await m.prefetch(); assert.deepEqual([m.read, m.fetched], [['p0', 'p1', 'p7'], ['p0', 'p1', 'p7']]);
+  });
+  test(room + ' a device with no room left fetches one paper ahead, not each of them again and again', async () => {
+    let n = 0; const S = { index: { files: [] }, cached: new Set(), state: { files: {} }, prefs: { keep: 'all' } }, m = await ahead({ S, getBytes: async () => { n++; } }); await m.prefetch(); assert.equal(n, 1);
+  });
+  test(room + ' the marks of 80 papers are looked over in one reading: those not sent go up, and only the changed are fetched', async () => {
+    const ids = Array.from({ length: 80 }, (_, i) => 'p' + i), rec = new Map(ids.map((id, i) => [id, { marks: [], tag: 't', pending: i === 3 }])), n = { entries: 0, get: 0 }, sent = [], asked = [];
+    const env = { S: { index: { files: ids.map((id) => ({ id })) } }, syncOn: true, navigator: { onLine: true }, setTimeout: noop, clearTimeout: noop, AGAIN: 1, store: { entries: async () => { n.entries++; return [...rec]; }, keys: async () => [...rec.keys()], get: async (s, id) => { n.get++; return rec.get(id); }, updateMarks: async (id, f) => { const v = f(rec.get(id)); if (v) rec.set(id, v); return v; } },
+      api: { hasToken: () => true, putMarks: async (id) => { sent.push(id); return { marks: [], tag: 't' }; }, marksTags: async () => ({ ...Object.fromEntries(ids.map((id) => [id, 't'])), p5: 'new', gone: 'x' }), getMarks: async (id) => { asked.push(id); return { marks: [], tag: 'new' }; } } };
+    const m = await loadPart(dir, 'app-marks.js', env); await m.syncMarksAll(); assert.deepEqual([sent, n], [['p3'], { entries: 1, get: 1 }]);
+    assert.equal(await m.fetchAllMarks(true), true); assert.deepEqual([asked, n], [['p5'], { entries: 2, get: 1 }]);
+  });
+  test(room + ' Safari before 17.4: what pdf.js asks of the browser is put in the page and before its worker\'s own words; a browser that has it keeps the worker\'s own address', async () => {
+    const was = Promise.withResolvers, blobs = [];
+    for (const has of [true, false]) {
+      const m = { GlobalWorkerOptions: {}, getDocument: () => ({ promise: Promise.resolve({ numPages: 1 }), destroy: async () => {} }) };
+      if (has) Promise.withResolvers ||= noop; else delete Promise.withResolvers;
+      try {
+        const { openBytes } = await loadPart(dir, 'pdfkit.js', { fetch: async () => ({ ok: true, arrayBuffer: async () => new TextEncoder().encode('worker()').buffer }), URL: Object.assign(function (...x) { return new URL(...x); }, { createObjectURL: (b) => { blobs.push(b); return 'blob:w'; } }) }, { replace: { take: async () => { m.GlobalWorkerOptions.workerSrc = 'pdf.worker.min.js'; return m; } } });
+        assert.equal((await openBytes(new Uint8Array(4))).numPages, 1); assert.equal(m.GlobalWorkerOptions.workerSrc, has ? 'pdf.worker.min.js' : 'blob:w');
+        const { promise, resolve } = Promise.withResolvers?.() || {}; resolve?.(3); if (!has) assert.equal(await promise, 3);
+      } finally { if (was) Promise.withResolvers = was; else delete Promise.withResolvers; }
+    }
+    assert.equal(blobs.length, 1); const code = await blobs[0].text(), at = (run) => Function('Promise', 'worker', code)(run, noop), P = class extends Promise {}; at(P); assert.equal(typeof P.withResolvers(), 'object'); assert.match(code, /\nworker\(\)$/);
   });
 
   test(room + ' an address opened in this very window is gone to; Back is Back', () => {

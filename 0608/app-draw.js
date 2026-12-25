@@ -12,6 +12,7 @@ import { lawView, lawDrawn, syncFind, renderLaw } from './app-law-screens.js';
 import { copyText, textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { openFile, openFrom } from './app-reading.js';
+import { saveFile } from './app-share.js';
 import { backCloses, confirmBox, navNow, toast } from './app-ui.js';
 /* ---------- the stable-drawing contract ----------
    1. Only what changed is drawn: every region goes through paint (the same HTML again changes nothing), every list through
@@ -186,7 +187,7 @@ function placeWriting() {
   }
 }
 /* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용한 결정 · 원고 창 · 참고문헌 내보내기): loaded when first used */
-const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, queueDrafts, cards: async () => (await readMemos(() => {})).cards, narrow, draftStands, confirm: confirmBox, backCloses, menu: () => $('.app').classList.toggle('rail-open'),
+const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, saveFile, showEvidence, queueDrafts, cards: async () => (await readMemos(() => {})).cards, narrow, draftStands, confirm: confirmBox, backCloses, menu: () => $('.app').classList.toggle('rail-open'),
   openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 
 export { renderBg, paint, setText, setAttr, patchList, narrow, render, draftAway, hasDrafts, noteDrafts, labnext };
