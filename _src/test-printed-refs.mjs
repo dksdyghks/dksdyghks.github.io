@@ -24,7 +24,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const links = (n) => {
       const p = all[n], start = new Map(), own = []; let k = 0;
       p.spans.forEach((s, i) => { start.set(s.firstChild, k); for (const c of s.firstChild.data) { own.push([c, i]); k++; } });
-      return rd.printedRefs(p, start).map((r) => [r.no, r.cited ? r.cited.title : r.note.no, r.at.map((i) => own[i][0]).join(''), new Set(r.at.map((i) => own[i][1])).size]);
+      return rd.printedRefs(p, start).map((r) => [r.no, r.url || (r.cited ? r.cited.title : r.note.no), r.at.map((i) => own[i][0]).join(''), new Set(r.at.map((i) => own[i][1])).size]);
     };
     return { rd, links, redrawn };
   }
@@ -56,6 +56,24 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     assert.equal(flat(links(0)[0][2] + links(1)[0][2]), flat(T));
     assert.deepEqual(links(1).map((l) => l[0]), [1, 2]);
     await rd.printedOn(rd.pages[1]); assert.equal(redrawn.length, 2, 'whole already: not drawn again');
+  });
+
+  test(dir + ' an address over two lines is one link; one whose note breaks off with it is none until its rest is found', async () => {
+    const first = page(0, [1, 2], [['1) 가상청, https://www.example.or.kr/board/', 300], ['view.do?id=12, 2023. 5. 1. 방문.', 200], ['2) 이 문제에 대하여는 여러 견해가 있으나 가상청, https://www.example.or.kr/open-']], 647);
+    const next = page(1, [3], [['records/12.html, 2023. 5. 1. 방문.', 200], ['3) 김시험, “빈집 정비명령의 한계”, 가상법학 제3권 제1호, 2019, 12면.', 320]], 560);
+    const one = [1, 'https://www.example.or.kr/board/view.do?id=12', 'https://www.example.or.kr/board/view.do?id=12', 2], { rd, links } = reader([first, next]);
+    assert.deepEqual(links(0), [one]);
+    await rd.printedOn(rd.pages[0]);
+    const whole = 'https://www.example.or.kr/open-records/12.html';
+    assert.deepEqual(links(0), [one, [2, whole, 'https://www.example.or.kr/open', 1]]); assert.deepEqual(links(1)[0], [2, whole, 'records/12.html', 1]);
+    // (the hyphen that ends a later line of it is its own)
+    const three = page(0, [1], [['1) 가상청, https://www.example.or.kr/board/', 300], ['guide/a-primer/open-meetings-'], ['records/12.html.', 200]]);
+    assert.equal(reader([three]).links(0)[0][1], 'https://www.example.or.kr/board/guide/a-primer/open-meetings-records/12.html');
+    // (a word of the text, broken there: put together)
+    const words = reader([page(0, [1], [['1) Hong, The Limits of the judicial/execu-'], ['tive Divide, 12 Mock L. Rev. 3 (2019).', 200]])]).rd;
+    assert.match(words.notesOf(words.pages[0]).notes[0].text, /judicial\/executive Divide/);
+    const alone = reader([first, page(1, [3], [['3) 김시험, “빈집 정비명령의 한계”, 가상법학 제3권 제1호, 2019, 12면.', 320]])]);
+    await alone.rd.printedOn(alone.rd.pages[0]); assert.deepEqual(alone.links(0), [one]);
   });
 
   test(dir + ' a date broken inside its year begins no note', () => {

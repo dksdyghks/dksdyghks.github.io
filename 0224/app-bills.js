@@ -327,7 +327,8 @@ function aboutSec(box, no, d, here) {   // (here: the sheet's place, for the ‹
 }
 // read in the list's place, the whole text stands open: its parts beside it are the way through (app-outline.js)
 const readOpen = (box) => { const all = box.closest('.page') && $('.cs-fold[data-part="reason"]', box); if (all) all.open = true; };
-function courtSheet(no, trail = []) {
+// said: what the paper it is opened from says about it (quoted.js)
+function courtSheet(no, trail = [], said = null) {
   const askedCourt = laws.courtQuery(no) || { no }, bare = askedCourt.no;
   const box = sheetRec({ kind: 'court', no, trail }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${esc(courtSaid(askedCourt))}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button><button type="button" class="btn ghost ev-add" hidden>근거 담기</button></div>`);
   box.classList.add('case-sheet', 'cs-tall');
@@ -348,6 +349,7 @@ function courtSheet(no, trail = []) {
     if (!box.isConnected) return;
     if (!d) { orNews(askedCourt.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE); return; }
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); readOpen(box); cases.wireCase(body, d);
+    if (said) import('./quoted.js').then((m) => m.show(body, d, said), () => {});
     if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 2/4 (what it cites)
     linkByl(body, '', d.date || '');
     cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d), d.date ? '' : '선고일 없음'); caseSheetFav(box, d);
@@ -418,17 +420,17 @@ function courtPost(ref) {
   read();
   sheetLinks(box, null, '', null);
 }
-// a 행정규칙 or 자치법규 in full (rules.js: 법제처's text from the public mirror, checked to be this one); one the mirror has no
+// a 행정규칙, a 자치법규 or an interpretation of 법제처 in full (rules.js: 법제처's text from the public mirror, checked to be this one); one the mirror has no
 // file for, or not reached, says so, with its page at 국가법령정보센터 one tap away. Its citations link as a judgment's do
 function ruleSheet(t, r) {
-  const page = t === 'admrul' ? moleg.page.admrul(r.seq) : moleg.page.ordin(r.seq);
+  const page = moleg.page[t](r.seq);
   const box = sheetRec({ kind: 'rule', t, row: r }, `<div class="cs-head"><h2>${esc(r.name)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><a class="btn ghost" href="${esc(page)}" target="_blank" rel="noopener">국가법령정보센터</a><button class="btn ghost cs-copy">이름 복사</button></div>`);
   box.classList.add('case-sheet', 'rule-sheet');
   const body = $('.cs-body', box);
   $('.cs-copy', box).onclick = () => copyText(r.name);
   rules.open(t, r).then((rec) => {
     if (!box.isConnected) return;
-    body.innerHTML = rec ? rules.view(rec) : rules.missHtml(t, r);
+    body.innerHTML = rec ? rules.view({ ...r, ...rec }) : rules.missHtml(t, r);
     if (rec && rec.page && /^https:\/\/www\.law\.go\.kr\//.test(rec.page)) { const a = $('.row-btns a', box); if (a) a.href = rec.page; }
   }, (e) => { if (box.isConnected) body.innerHTML = rules.missHtml(t, r, e); });
   sheetLinks(box, null, '', null);
@@ -499,7 +501,7 @@ function holdingSheet(seq, title, q, trail = []) {
 }
 // a 헌재 decision. hint: what the line it was opened from knows of it (caseRow) — a second way to it, and what is shown when
 // the court's data has nothing. 인용 복사 copies the full form (판례집 or 공보 with it) once its book is read
-function caseSheet(no, trail = [], hint = {}) {
+function caseSheet(no, trail = [], hint = {}, said = null) {
   const box = sheetRec({ kind: 'case', no, trail, hint }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>헌재 ${esc(no)}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button><button type="button" class="btn ghost ev-add" hidden>근거 담기</button></div>`);
   box.classList.add('case-sheet', 'cs-tall');
   const body = $('.cs-body', box), h = $('h2', box), cp = $('.cs-copy', box);
@@ -515,6 +517,7 @@ function caseSheet(no, trail = [], hint = {}) {
     add.onclick=()=>keepPassage({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)},box);
     readOpen(box);
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { h.textContent = cases.cite(d); cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
+    if (!d.pending && said) import('./quoted.js').then((m) => m.show(body, d, said), () => {});
     if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/4 (what it cites)
     if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, d, here); }   // (after the preview: its body is replaced)
   };

@@ -1085,7 +1085,7 @@ export function linkCases(text, by = '', vers = null, caseDate = '', law = '', m
     // the text around it, the name and the article each a link: one button that long would stand as a block of its own)
     const s = text.slice(r.i, r.i + r.len), printed = r.attr.startsWith('data-art') ? caseText(s) : '';
     const o = printed.indexOf('('), c = printed.lastIndexOf(')');
-    const btn = (x) => `<span class="case-ln" role="button" tabindex="0" ${r.attr}>${esc(x)}</span>`;
+    const btn = (x) => (r.url ? `<a class="case-ln" href="${esc(r.url)}" target="_blank" rel="noopener noreferrer" draggable="false">${esc(x)}</a>` : `<span class="case-ln" role="button" tabindex="0" ${r.attr}>${esc(x)}</span>`);
     const split = o > 0 && c > o && /제\s*\d/.test(printed.slice(c)), lead = split ? /^\s*/.exec(s.slice(c + 1))[0] : '';
     out += esc(text.slice(last, r.i)) + (split ? btn(s.slice(0, o)) + esc(s.slice(o, c + 1) + lead) + btn(s.slice(c + 1 + lead.length)) : btn(s));
     last = r.i + r.len;
@@ -1313,6 +1313,13 @@ export function caseView(d) {
 }
 // the digest's holdings of a decision whose 결정요지 the court's data lacks (opts.holdings: the screen opens data-holding)
 const holdsHtml = (d) => `<h4>판례요지집의 이 결정 요지 ${d.holds.length}건</h4><div class="cs-rels">${d.holds.map((x) => `<button type="button" class="cs-rel" data-holding="${esc(x.seq)}" data-title="${esc(x.title)}" data-q="${esc(d.no)}"><b>${esc(x.title)}</b><span>${esc(x.path)}</span></button>`).join('')}</div>`;
+// put: something comes into a box (body) above what is being read. The words stay where they are; Safari has to be helped to it
+export function stay(body, put) {
+  const sc = body?.closest?.('.note-t, .sheet'), line = sc?.scrollTop > 0 && !CSS.supports('overflow-anchor', 'auto') && [...body.querySelectorAll('p')].find((p) => p.getBoundingClientRect().bottom > sc.getBoundingClientRect().top);
+  const was = line && line.getBoundingClientRect().top;
+  put();
+  if (line) sc.scrollTop += line.getBoundingClientRect().top - was;
+}
 // fill a fold the first time it opens (the full reasons of a long decision run to tens of thousands of letters). A decision
 // (opts given): its 판례집 book is read (book) — or, when its record has none, how the digest cites it (pjFill) — then
 // shown with the two forms to cite it by, each copied with opts.copy(text, note) (the note says when no 판례집 page goes

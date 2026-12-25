@@ -205,7 +205,7 @@ def outcome(reason):
     """what a 대법원 judgment's 주문 made of the judgment below, '' when it is not one of these"""
     m = re.search(r'[【\[]\s*주\s*문\s*[】\]]([\s\S]*?)(?:[【\[]\s*이\s*유|\Z)', reason)
     s = tight(m.group(1)) if m else ''
-    dropped = re.findall(r'(재항고|상고)(?:들)?(?:[를을]|[와과][^.]{0,40}?[를을])(?:모두|각|각각)*(기각|각하)', s)
+    dropped = re.findall(r'(재항고|상고)(?:들)?(?:[를을]|중[^.]{0,80}?부분을|[와과][^.]{0,40}?[를을])(?:모두|각|각각)*(기각|각하)', s)
     if '파기' in s:
         how = '파기' + (re.findall(r'(환송|이송)(?:한다|하고|하며|하기로)', s) or [''])[0]
         what = [x.split('다.')[-1] for x in s.split('파기')[:-1]]   # (not a later sentence's: '원심판결의 당사자 표시를 … 경정한다')

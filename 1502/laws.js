@@ -565,7 +565,7 @@ async function loadAny(key, asked) {
   try {
     const hit = await resolveLaw(asked);
     let md = hit ? await mirrorFile(hit.dir, hit.file) : null;
-    if (!md) { if (drfReady()) return await loadDrf(key, asked); throw fail('nolaw'); }
+    if (!md) throw fail('nolaw');
     let got = mirrorArts(md);
     // two files of one kind ("법률" and "법률(법률)": two laws of the same name): the latest promulgated is the one that
     // stands — the plain name is often an old law's repeal record (근로기준법, 1997) or an old text (헌법재판소법, 1998) beside
@@ -1276,89 +1276,9 @@ async function artHistoryOf(law, x, { live = false, onStep } = {}) {
   return liveHistory(dir, file, x, { onStep, want, bytes });
 }
 
-/* ---------------- the courts' judgments: 국가법령정보 OPEN API (and the public mirror) ---------------- */
-// Until the owner's registration at open.law.go.kr lets the server ask, the answer is a refusal ('unregistered'); it is
-// remembered for a while so a page full of citations does not ask again and again.
-let refusedAt = 0, answeredAt = 0;
-export const drfReady = () => answeredAt > refusedAt;   // 국가법령정보 has answered since it last refused
-const arr = (x) => (x == null || x === '' ? [] : Array.isArray(x) ? x : [x]);
+/* ---------------- the courts' judgments (the public mirror) ---------------- */
 const ymd = (s) => { const m = /^(\d{4})\.?(\d{2})\.?(\d{2})$/.exec(String(s || '').trim()); return m ? `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.` : ''; };
 const norm = (s) => String(s || '').replace(/[\s「」·ㆍ]/g, '');
-async function drf(kind, params) {
-  if (Date.now() - refusedAt < 10 * 60e3) throw fail('unregistered');
-  if (!navigator.onLine) throw fail('offline');
-  let d;
-  try { d = await (kind === 'item' ? api.lawItem(params) : api.lawSearch(params)); }
-  catch (e) { throw fail(api.isOffline(e) ? noAnswer() : e && e.code === 'no_key' ? 'unregistered' : 'unavailable'); }
-  if (!d || typeof d !== 'object') throw fail('unavailable');
-  if (d.result && !d.법령 && !d.LawSearch && !d.PrecSearch && !d.PrecService) { refusedAt = Date.now(); throw fail('unregistered'); }
-  answeredAt = Date.now();
-  return d;
-}
-const TAG = /<\/?(?:img|br|p|span|div|b|i|u|strong|em|sup|sub|font|a)\b[^>]*>/gi;   // not <개정 2020. 1. 1.>, which is the law's own
-function text(v) {
-  if (v == null) return '';
-  if (Array.isArray(v)) return v.map(text).filter(Boolean).join('\n');
-  if (typeof v === 'object') return text(v.content != null ? v.content : '');
-  return String(v).replace(/<br\s*\/?>/gi, '\n').replace(TAG, '').replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(Number(n))).replace(/&amp;/g, '&')
-    .split('\n').map((l) => l.replace(/[ \t ]+/g, ' ').trim()).filter(Boolean).join('\n');
-}
-// the 목 of a paragraph come as one list beside its 호; each 호's run of 목 starts again at 가
-function mokGroups(list) { const g = []; for (const m of list) { if (!m || typeof m !== 'object') continue; if (!g.length || /^\s*가/.test(String(m.목번호 || ''))) g.push([]); g[g.length - 1].push(m); } return g; }
-export function drfArts(d) {
-  const law = d && d.법령;
-  if (!law) throw fail('unavailable');
-  const info = law.기본정보 || {};
-  const arts = [];
-  let chapter = '', last = null;
-  for (const u of arr(law.조문 && law.조문.조문단위)) {
-    if (u.조문여부 === '전문') { const h = text(u.조문내용); if (/^제\s*\d+\s*[편장]/.test(h)) chapter = h.replace(/\s+/g, ' '); continue; }
-    if (u.조문여부 !== '조문') continue;
-    const art = Number(u.조문번호), sub = Number(u.조문가지번호 || 0);
-    if (!art || (last && last.art === art && last.sub === sub)) continue;
-    const lines = [];
-    const head = text(u.조문내용).replace(/^제\s*\d+\s*조(?:\s*의\s*\d+)?\s*(?:\([^)]*\))?\s*/, '');
-    if (head) lines.push(head);
-    for (const h of arr(u.항)) {
-      if (!h || typeof h !== 'object') continue;
-      if (h.항내용) lines.push(text(h.항내용));
-      const hos = arr(h.호), moks = mokGroups(arr(h.목)), fit = hos.length && moks.length === hos.length;
-      hos.forEach((o, i) => {
-        if (o && o.호내용) lines.push(text(o.호내용));
-        for (const m of arr(o && o.목)) if (m && m.목내용) lines.push(text(m.목내용));
-        if (fit) for (const m of moks[i]) if (m.목내용) lines.push(text(m.목내용));
-      });
-      if (!fit) for (const g of moks) for (const m of g) if (m.목내용) lines.push(text(m.목내용));
-    }
-    last = { art, sub, title: text(u.조문제목), chapter, text: lines.filter(Boolean).join('\n') };
-    arts.push(last);
-  }
-  const name = text(info.법령명_한글) || '';
-  return { name, rev: String(info.시행일자 || ''), arts };
-}
-async function loadDrf(name, asked) {
-  const kept = await store.get('kv', 'law:' + name).catch(() => null);
-  const ok = kept && kept.v === 2 && kept.arts;
-  const view = (k) => ({ key: name, title: `${k.full}${k.rev ? ` (${ymd(k.rev)} 시행)` : ''}`, rev: k.rev, full: k.full, preamble: '', arts: k.arts, src: 'law.go.kr' });
-  if (ok && kept.at > since && Date.now() - kept.at < 7 * 864e5) return view(kept);
-  try {
-    const s = await drf('search', { target: 'law', query: asked || name, display: '20' });
-    const rows = arr(s.LawSearch && s.LawSearch.law);
-    const want = norm(name);
-    const row = rows.find((r) => norm(r.법령명한글) === want && r.현행연혁코드 !== '연혁') || rows.find((r) => norm(r.법령약칭명) === want) || rows.find((r) => norm(r.법령명한글) === want);
-    if (!row) throw fail('nolaw');
-    const mst = String(row.법령일련번호 || '');
-    if (ok && kept.mst === mst) { kept.at = Date.now(); store.put('kv', 'law:' + name, kept).catch(() => {}); return view(kept); }
-    const got = drfArts(await drf('item', { target: 'law', MST: mst }));
-    if (!got.arts.length) throw fail('unavailable');
-    const rec = { v: 2, at: Date.now(), mst, full: got.name || text(row.법령명한글), rev: got.rev || String(row.시행일자 || ''), arts: got.arts };
-    await store.put('kv', 'law:' + name, rec).catch(() => {});
-    return view(rec);
-  } catch (e) {
-    if (ok) return view(kept);   // the copy kept here, when the server cannot ask now
-    throw e && e.code ? e : fail('unavailable');
-  }
-}
 
 // a court's judgment (대법원 2000두7735, 서울고등법원 2019누1234 …): 판시사항, 판결요지, references, and the full text;
 // kept here once read. ref is a number, or a court and a number as a search or a paper writes them
@@ -1384,6 +1304,12 @@ function precIndex(no) {
   if (!y) return Promise.resolve({});
   if (!yearIdx[y]) yearIdx[y] = fetch(new URL(`./prec/${y}.json`, import.meta.url)).then((r) => { if (r.status === 404) return {}; if (!r.ok) throw new Error('index'); return r.json(); }).catch(() => { delete yearIdx[y]; return null; });
   return yearIdx[y];
+}
+// the one judgment of a number the mirror has, with the day it gives it; null for none, and for more than one
+export async function courtHeld({ no, court, date }) {
+  const all = ((await precIndex(no)) || {})[no] || '', of = courtName(court), on = courtDate(date);
+  const has = all.split(';').filter(Boolean).map((e) => e.split('|')[1].split('_')).map(([c, day]) => [courtName(c), courtDate(day)]).filter(([c, day]) => c === of && (!on || !day || day === on));
+  return has.length === 1 ? { no, court: of, date: has[0][1] } : null;
 }
 const section = (body, name) => { const m = new RegExp(`^##\\s*${name}\\s*\\n([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, 'm').exec(body); return m ? m[1].trim() : ''; };
 export const DECISION = /^(?:\d{2,4})(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/;   // 결정 by the kind of case, when the text does not say
@@ -1464,24 +1390,9 @@ async function askCourt(no, court, k, date) {
   if (!navigator.onLine) { if (kept && kept.d) return kept.d; throw fail('offline'); }
   let d;
   try { d = await mirrorCourt(no, court, date); } catch (e) { if (kept && kept.d) return kept.d; throw e; }
-  if (d === null && drfReady()) d = await drfCourt(no, want, date).catch(() => null);   // not in the mirror: 국가법령정보, once it answers us
   if (d===undefined) return null;
   await store.put('kv', 'court:' + k, { v: 8, at: Date.now(), d }).catch(() => {});
   return d;
-}
-async function drfCourt(no, want, date) {
-  const s = await drf('search', { target: 'prec', nb: no, display: '20' });
-  const sameNumber = v => String(text(v) || '').split(/[,，·ㆍ]/).some(part => { const n = norm(part); return n === no || (want && date && n === no + '(병합)'); });
-  const rows = arr(s.PrecSearch && s.PrecSearch.prec).filter(r =>
-    sameNumber(r.사건번호) && (!want || courtName(text(r.법원명)) === want) && (!date || courtDate(text(r.선고일자)) === date));
-  const row = rows.length === 1 && Number(s.PrecSearch?.totalCnt || 0) <= 20 ? rows[0] : null;
-  if (!row) return null;
-  const x = (await drf('item', { target: 'prec', ID: String(row.판례일련번호) })).PrecService || {};
-  if ((x.사건번호 && !sameNumber(x.사건번호)) || (x.법원명 && courtName(text(x.법원명)) !== courtName(text(row.법원명))) || (date && courtDate(text(x.선고일자 || row.선고일자)) !== date)) return null;
-  return {
-    no, court: true, name: text(x.사건명 || row.사건명), date: ymd(x.선고일자 || row.선고일자), courtName: text(x.법원명 || row.법원명),
-    kind: text(x.판결유형 || row.판결유형) || '판결', points: text(x.판시사항), summary: text(x.판결요지), laws: text(x.참조조문), cites: text(x.참조판례), reason: text(x.판례내용),
-  };
 }
 // 대법원 2004. 4. 22. 선고 2000두7735 판결 · 대법원 2010. 3. 2.자 2009마1234 결정
 // 대법원 2018. 11. 1. 선고 2016도10912 전원합의체 판결 — the whole court's judgment is cited as such, or the footnote is wrong

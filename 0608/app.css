@@ -626,6 +626,11 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-note.case .note-t { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; white-space: normal; padding: 0 12px 16px 0; }
 .cs-name { font-size: calc(15.5px * var(--fs, 1)); font-weight: 700; line-height: 1.45; margin: 2px 0 3px; }
 .cs-meta { font-size: calc(12.5px * var(--fs, 1)); color: var(--muted); line-height: 1.5; }
+.cs-course { margin-top: 2px; line-height: 2; }   /* 1심 › 2심 › 3심: broken only between judgments */
+.cs-at { display: inline-block; }
+.cs-at[data-court] { cursor: pointer; }
+.cs-course b { font-weight: 600; color: var(--ink); }
+.cs-no { user-select: all; -webkit-user-select: all; }
 .cs-res { font-weight: 700; }
 /* 전원합의체: a judgment of the whole court, marked where its sheet says what it is */
 .cs-eb { display: inline-block; padding: 1px 7px; border-radius: 6px; font-size: max(11.5px, calc(11.5px * var(--fs, 1))); line-height: 1.5; background: color-mix(in srgb, var(--accent) 12%, var(--card)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 28%, transparent); vertical-align: 1px; }
@@ -2204,6 +2209,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .cp-nav { display:flex; justify-content:space-between; align-items:center; min-width:0; font-size:max(12px, calc(12px * var(--fs, 1))); color:var(--muted); font-variant-numeric:tabular-nums; }
 .cp-pane button { color:var(--accent); min-height:44px; }
 .cp-nav button { min-width:44px; font-size:calc(22px * var(--fs, 1)); }
+.cs-said { position:sticky; top:0; z-index:1; justify-content:flex-end; min-height:36px; margin-right:-8px; background:var(--card); box-shadow:0 -1px var(--card); }
+.cs-said span { margin-right:auto; font-weight:600; color:var(--accent); }
 .cite-pair .cp-text { margin:0; padding:12px; background:var(--chip); border-radius:8px; font-size:calc(15px * var(--fs, 1)); color:var(--ink); line-height:1.75; height:clamp(10rem,32vh,19rem); overflow:auto; overflow-wrap:anywhere; white-space:normal; user-select:text; -webkit-user-select:text; }
 .cp-source { font-size:calc(13px * var(--fs, 1)); font-weight:600; }
 .cite-pair > .btn { margin:4px 0 12px; min-height:44px; width:100%; }
@@ -2927,6 +2934,8 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
 .hw-hit { animation: hw-hit 1.6s ease-out; }
 @keyframes hw-hit { 0%, 55% { background: var(--n-hit); } }
 .is-editing .hw-bare { outline: 1px dotted var(--n-edge); outline-offset: -1px; }
+::highlight(cs-said) { background: #D5DDEF; }   /* (--n-hit) */
+@media screen and (prefers-color-scheme: dark) { ::highlight(cs-said) { background: #34425F; } }
 ::highlight(hw-find) { background: #FAD9BE; }
 ::highlight(hw-found) { background: #FAD9BE; text-decoration: underline 2.5px #22365F; }   /* (plain: not every engine reads a variable here) */
 /* a note read beside its number */

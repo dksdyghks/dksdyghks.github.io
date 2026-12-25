@@ -1348,8 +1348,9 @@ function wirePaperCases(box, restore) {
     e.stopPropagation();
     const from={kind:'paper',key:keepOrigin(restore),scroll:box.scrollTop}, st=history.state;
     if (!S.readerId && st?.nav && st.sheet) history.replaceState({...st,rec:from},'');
-    if (t.dataset.judicial==='case') caseSheet(t.dataset.paperRef,[from]);
-    else courtSheet(t.dataset.paperRef,[from]);
+    const text=t.parentElement.textContent, said={text,at:text.indexOf(t.textContent)};
+    if (t.dataset.judicial==='case') caseSheet(t.dataset.paperRef,[from],{},said);
+    else courtSheet(t.dataset.paperRef,[from],said);
   });
 }
 function returnFromCitation(trail, fallback) {

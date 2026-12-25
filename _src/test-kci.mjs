@@ -286,9 +286,9 @@ for(const room of ['1502','0608']){
    const wire=await sheetWith({S:{},rid:()=>String(++n),history,caseSheet:(...a)=>calls.push(a),courtSheet:(...a)=>calls.push(a),reopenSheet:r=>{calls.push(r);return true}});
    const box={addEventListener:(_,fn)=>trigger=fn,scrollTop:320,isConnected:true};
    wire.wirePaperCases(box,()=> 'private article metadata');
-   const click=()=>trigger({target:{closest:()=>({dataset:{paperRef:'2023헌라5',judicial:'case'}})},stopPropagation(){}});
+   const click=()=>trigger({target:{closest:()=>({dataset:{paperRef:'2023헌라5',judicial:'case'},textContent:'2023헌라5',parentElement:{textContent:'가상의 초록: 2023헌라5 결정'}})},stopPropagation(){}});
    assert.equal(calls.length,0);click();
-   assert.deepEqual(calls[0],['2023헌라5',[{kind:'paper',key:'1',scroll:320}]]);
+   assert.deepEqual(calls[0],['2023헌라5',[{kind:'paper',key:'1',scroll:320}],{},{text:'가상의 초록: 2023헌라5 결정',at:8}]);   // (with the abstract's words about it: quoted.js)
    assert.equal(JSON.stringify(history.state).includes('private'),false);
    wire.returnFromCitation(calls[0][1],()=>assert.fail());
    assert.equal(calls[1].scroll,320);

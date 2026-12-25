@@ -1,4 +1,5 @@
 // What a footnote points to (reader-cite.js, noteLinks): the papers it names by title and the earlier notes of this paper.
+// Web addresses, and what a number leads to: a bill, a judgment of another country, an interpretation of 법제처.
 // The forms are those the leading law journals print; every name and title is invented.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -211,7 +212,193 @@ for (const dir of ROOMS) test(dir + ' 제목 안의 말을 고르면 열지 않�
   const part = () => ({ dataset: {}, classList: { add() {}, toggle() {}, contains: () => false }, removeAttribute() {}, querySelector: () => part() });
   const box = part(), rd = Object.assign(Object.create(Reader.prototype), { o: { onCited: () => {}, onShelf: () => false }, root: part(), $: () => box, noteTrail: [], notePlace() {}, citedGo: () => went.push(1) });
   rd.noteShow({ kind: 'footnote', no: 1, text: '홍길동, “집회의 자유”, 공법연구 제1집 제1호, 2001, 1면.' });
-  const link = { dataset: { cited: '0' } }, click = (x, detail = 1) => { box.onclick({ clientX: x, clientY: 9, detail, target: { closest: (q) => (q.includes('[data-cited]') ? link : null) } }); return went.length; };
+  const link = { dataset: { cited: '0' } }; let held = 0;
+  const click = (x, detail = 1, to = '[data-cited]') => { box.onclick({ clientX: x, clientY: 9, detail, preventDefault() { held++; }, target: { closest: (q) => (q.includes(to) ? link : null) } }); return went.length; };
   box.onpointerdown({ clientX: 10, clientY: 9 });
   assert.deepEqual([click(90), click(12), click(0, 0)], [0, 1, 2]);
+  // (an address is the browser's to open: kept from it only after words were chosen)
+  held = 0; click(12, 1, 'a.case-ln'); assert.equal(held, 0); click(90, 1, 'a.case-ln'); assert.equal(held, 1);
 });
+
+// Web addresses as printed, a line's end a space (a whole address, or no link): [note, [what is underlined, where it goes when that is not the same]…]
+const G = 'https://www.example.or.kr/';
+const web = [
+  [`홍길동, “가상의 기사”, 가상신문, ${G}news/12.html.`, [`${G}news/12.html`]],
+  [`${G}news/12, 2020. 5. 1. 방문; www.example.go.kr/a_b(2023. 5. 1. 방문)`, [`${G}news/12`, ['www.example.go.kr/a_b', 'http://www.example.go.kr/a_b']]],
+  [`(${G}view?id=12&p=3) 참조, <${G}a>, “${G}b”, 「${G}c」`, [`${G}view?id=12&p=3`, `${G}a`, `${G}b`, `${G}c`]],
+  [`${G}a에서 볼 수 있다. ${G}b,2023.5.1. 방문`, [`${G}a`, `${G}b`]],
+  [`${G}act/E-2.01 2023. 5. 1. 최종방문`, [`${G}act/E-2.01`]],
+  // over a line's end, where that is plain
+  [`https:// www.example.or.kr/ news/view.html, 2023. 5. 1. 방문.`, [['https:// www.example.or.kr/ news/view.html', `${G}news/view.html`]]],
+  [`${G}news/view.do?id= 202305010001 (2023. 5. 1. 방문)`, [[`${G}news/view.do?id= 202305010001`, `${G}news/view.do?id=202305010001`]]],
+  [`${G}bill?id=PRC_A1B2C3D4E5F6 G7H8J9, 2023. 5. 1. 방문`, [[`${G}bill?id=PRC_A1B2C3D4E5F6 G7H8J9`, `${G}bill?id=PRC_A1B2C3D4E5F6G7H8J9`]]],
+  [`https://www.example. or.kr/a/final- report-2020.pdf.`, [['https://www.example. or.kr/a/final- report-2020.pdf', `${G}a/final-report-2020.pdf`]]],
+  // not sure where it ends: none
+  [`${G}news/14896 2, 2023. 5. 1. 방문`, []], [`${G}house/226 2’에서`, []], [`${G}supreme. htm`, []], [`${G}board/ view`, []], [`${G}법령/가상법`, []], [`${G}wiki/a_(b c)`, []],
+  // more of it stands right after, in Hangul, in brackets or past a dot: the first half alone would open another page
+  ...['wiki/n번방 사건, 2023. 5. 1. 방문', 'files/2020년도보고서.pdf 참조', 'wiki/2023년_가상법_개정', '검색/자료', 'wiki/검색엔진, 2023', 'wiki/3·1운동', 'wiki/5·18_기념', 'files/report(1).pdf', 'files/report (1).pdf', 'files/report[1].pdf', 'files/report(최종).pdf', 'files/2023 보고서.pdf', 'view.php?bo[no]=12',
+    'wiki/Foo(bar)', 'wiki/Rule_ (law)', 'search?q= 가상법원', 'wiki/ 가상법원 참조', 'wiki/ Federalism, 2023', 'wiki/abc…', 'wiki/abc... 참조', 'list.do?country=de&page=', 'model_rules_'].map((x) => [G + x, []]),
+  // a word of the text as well as of the address: none
+  ...['news COVID-19 관련 보도', 'news 5/1/2023 방문', 'news and/or', 'news A/B 시험', 'news R&D 사업', 'news Kim/Lee, 3면', 'a. example.org 참조', 'a/b.html pp.12-15', 'a/b A/HRC/22/53'].map((x) => [G + x, []]),
+  [`${G}blog/ 2019-05-01-title.html 참조`, [[`${G}blog/ 2019-05-01-title.html`, `${G}blog/2019-05-01-title.html`]]],
+  [`${G}a를 보라. ${G}b에서는 ${G}c최종접속일 2023. 5. 1. ${G}d참조. ${G}e/ 참조, ${G} 누리집`, ['a', 'b', 'c', 'd', 'e/', ''].map((x) => G + x)],
+  [`${G}list.do?no=12&word= (검색일: 2023. 5. 1.), ${G}view?id=12(2023. 5. 1. 방문).`, [`${G}list.do?no=12&word=`, `${G}view?id=12`]],
+  // what comes next is not of it
+  [`${G}a 2023. 5. 1. 방문`, [`${G}a`]], [`${G}a, ${G}b`, [`${G}a`, `${G}b`]], [`${G}a ${G}b`, [`${G}a`, `${G}b`]], [`${G}a. 홍길동`, [`${G}a`]],
+  // no address of the web: a program, a user's name in it, a machine of one's own
+  ['javascript:alert(1), data:text/html,1, file:///C:/a.pdf, ftp://example.or.kr/a', []], ['https://www.example.or.kr@evil.example/a', []], ['http://user:pw@example.or.kr/', []],
+  ['http://localhost/a, http://127.0.0.1/a, http://192.168.0.1/, http://[::1]/a, http://printer.local/a, http://intranet/a', []], [`${G}%zz`, []], ['a@www.example.or.kr', []],
+];
+const numbered = [
+  ['가상법 일부개정법률안(홍길동의원 대표발의, 의안번호 2108015).', ['2108015', 'https://opinion.lawmaking.go.kr/gcom/nsmLmSts/out/2108015/detailRP']],
+  ['의안번호: 제2210730호', ['2210730', 'https://opinion.lawmaking.go.kr/gcom/nsmLmSts/out/2210730/detailRP']],
+  ['의안번호 210801, 의안번호 21080155, 의안번호 1908015', null],
+  ['United States v. Carolene Products Co., 304 U.S. 144, 152 (1938).', ['304 U.S. 144', 'https://www.govinfo.gov/content/pkg/USREPORTS-304/pdf/USREPORTS-304-144.pdf']],
+  ['384 U.S.436 (1966)', ['384 U.S.436', 'https://www.govinfo.gov/content/pkg/USREPORTS-384/pdf/USREPORTS-384-436.pdf']],
+  ['590 U.S. 1 (2020), 42 U.S.C. 1983, cert. denied, 520 U.S. 1210; cert denied 520 U.S. 1210; cert. granted, 520 U.S. 1210', null],
+  ['약 10 US 100달러, 500 US 100 companies, G20 US 2019, 2020', null],
+  ['378 US 184 (1964)', ['378 US 184', 'https://www.govinfo.gov/content/pkg/USREPORTS-378/pdf/USREPORTS-378-184.pdf']],
+  ['BVerfGE 122, 63 (89 f.).', ['BVerfGE 122, 63', 'https://www.servat.unibe.ch/dfr/bv122063.html']],
+  ['BVerfGE 122, 63; 12, 45면', ['BVerfGE 122, 63', 'https://www.servat.unibe.ch/dfr/bv122063.html']],
+  ['BVerfGE 3, 377, 381; 18, 241, 255; 홍길동, 3, 5면', ['BVerfGE 3, 377', 'https://www.servat.unibe.ch/dfr/bv003377.html'], ['18, 241', 'https://www.servat.unibe.ch/dfr/bv018241.html']],
+];
+for (const dir of ROOMS) {
+  const { Reader } = await import(new URL(dir + '/reader.js', import.meta.url)), { noteLinks } = await import(new URL(dir + '/reader-cite.js', import.meta.url)), { linkCases } = await import(new URL(dir + '/cases.js', import.meta.url));
+  const urls = (t, cut) => noteLinks(t, 45, cut).filter((x) => x.url).sort((a, b) => a.i - b.i).map((x) => [t.slice(x.i, x.i + x.len), x.url]);
+  test(dir + ' 각주의 주소', () => { for (const [note, want] of web) assert.deepEqual(urls(note), want.map((w) => (Array.isArray(w) ? w : [w, w])), note); });
+  test(dir + ' 각주의 번호: 의안, 미국·독일 판례', () => { for (const [note, ...want] of numbered) assert.deepEqual(urls(note), want[0] ? want : [], note); });
+  test(dir + ' 끊긴 각주의 끝 주소와 스캔한 글의 주소는 잇지 않는다', () => {
+    assert.deepEqual(urls(`${G}a, ${G}news/12`, 1), [[`${G}a`, `${G}a`]]); assert.equal(urls(`${G}news/12.`, 1).length, 1);
+    assert.deepEqual(noteLinks(`${G}a; 의안번호 2108015; 304 U.S. 144; 법제처 25-0393`, 3, 2), []);
+  });
+  test(dir + ' 각주 창에서는 브라우저가 여는 진짜 링크, 다른 링크는 그대로', () => {
+    const note = `홍길동, “집회의 자유와 사전신고”, 공법연구 제1집 제1호, 2001, 1면; 헌재 2009. 9. 24. 2008헌가25; ${G}view?a=1&b=2; 홍길동, 앞의 글, 3면.`;
+    const html = linkCases(note, 'paper', null, '', '', noteLinks(note, 9));
+    assert.ok(html.includes(`<a class="case-ln" href="${G}view?a=1&amp;b=2" target="_blank" rel="noopener noreferrer" draggable="false">${G}view?a=1&amp;b=2</a>`), html);
+    assert.deepEqual([...html.matchAll(/<span class="case-ln"[^>]* data-(\w+)="[^>]*>(.*?)<\/span>/g)].map((m) => [m[1], m[2]]), [['cited', '집회의 자유와 사전신고'], ['case', '2008헌가25'], ['cited', '앞의 글']]);
+  });
+  test(dir + ' 줄 끝에서 끊긴 주소는 각주 창에 이어진 글자로 보이고 복사된다', () => {
+    const part = () => ({ dataset: {}, classList: { add() {}, toggle() {}, contains: () => false }, removeAttribute() {}, querySelector: (q) => (q === '.note-t' ? body : part()) }), body = {}, box = part();
+    const v = { kind: 'footnote', no: 3, page: 0, text: `가상청, ${G}archives/publicat ions-2022/rule.pdf, 3면; 304 U.S. 144.` };
+    Object.assign(Object.create(Reader.prototype), { o: {}, root: part(), $: () => box, noteTrail: [], notePlace() {} }).noteShow(v);
+    assert.equal(v.copy, `가상청, ${G}archives/publications-2022/rule.pdf, 3면; 304 U.S. 144.`); assert.equal(body.innerHTML.replace(/<[^>]+>/g, ''), v.copy);
+    assert.equal(body.innerHTML.match(/<a /g).length, 2);
+  });
+  // (Safari may block a window opened once the wait for a second tap is over)
+  test(dir + ' 지면의 주소를 누르면 그 각주의 창이 열리고 새 창은 열지 않는다', async () => {
+    globalThis.document ||= { hidden: false, addEventListener() {}, removeEventListener() {} };
+    const shown = [], had = globalThis.open, text = `가상청, ${G}a 참조.`; let opened = 0; globalThis.open = () => { opened++; };
+    try {
+      const notes = [{ no: 4, text: '홍길동, 앞의 글, 3면.', x0: 1, x1: 9, y0: 8 }, { no: 5, text, x0: 1, x1: 9, y0: 9 }];
+      const rd = Object.assign(Object.create(Reader.prototype), { o: {}, A: { footnotes: () => ({ notes, refs: [] }) }, lineEnds: () => ({}), pages: [{ n: 0, items: { W: 10, H: 10 } }], hidePop() {}, noteShow: (v) => shown.push([v.kind, v.no, v.page, v.text]) });
+      await rd.printedGo({ kind: 'cited', url: `${G}a`, no: 5, page: 0 }, 5, 9);
+    } finally { globalThis.open = had; }
+    assert.deepEqual(shown, [['footnote', 5, 0, text]]); assert.equal(opened, 0);
+  });
+
+  // 법제처's interpretations: a link only once the text itself was read, of that number and, where one is printed, that day
+  test(dir + ' 법제처 해석례는 번호와 날이 맞을 때만', async () => {
+    const at = new URL('./' + dir + '/', import.meta.url), kv = new Map();
+    const head = (no, day, seq = '900001') => `---\n안건명: 가상시 - 가상시설의 범위(「가상법」 제3조 관련)\n법령해석례일련번호: '${seq}'\n${day ? `회신일자: '${day}'\n` : ''}안건번호: ${no}\n질의기관명: 가상시\n---\n\n# 가상시 - 가상시설의 범위\n`;
+    const files = { '0000/24-0101.md': head('24-0101') + '\n## 질의요지\n\n가상시설에 창고가 포함되는지?\n\n## 회답\n\n포함됩니다.\n', '2024/24-0101.md': head('24-0101', '2024-05-02'), '2023/23-0101.md': head('23-0101', '2023-05-02', '900003') };
+    const fetch = async (u) => { const f = files[String(u).split('/interpretation-kr/main/kr/')[1]]; return f ? { ok: true, status: 200, text: async () => f } : { ok: false, status: 404 }; };
+    const rules = await loadPart(at, 'rules.js', { store: { get: async (_, k) => kv.get(k), put: async (_, k, v) => { kv.set(k, v); } }, linkCases: (x) => x, fetch, navigator: { onLine: true } });
+    const ask = (t) => noteLinks(t, 3).filter((x) => x.ask).map((x) => [t.slice(x.i, x.i + x.len), x.ask.date]);
+    assert.deepEqual(ask('법제처 2024. 5. 2. 회신 24-0101 해석례 참조.'), [['24-0101', '2024. 5. 2.']]);
+    const from = performance.now(); assert.deepEqual(ask('법제처 ' + '2024. 5. 2 '.repeat(24) + '참조'), []); assert.ok(performance.now() - from < 100, 'at once, however many days follow');
+    assert.deepEqual(ask('법제처 2024. 5. 2. 해석, 24-0101; 법제처 안건번호 24-0102(2024. 6. 3.)'), [['24-0101', '2024. 5. 2.'], ['24-0102', '2024. 6. 3.']]);
+    for (const t of ['법제처 2024. 5. 2. 의견제시 24-0101', '법제처 24-0101 의견제시', '법제처 의견 24-0101', '법제처 24-0101(2024. 5.)', '법제처 24-01012', '국토교통부 24-0101']) assert.deepEqual(ask(t), [], t);
+    const name = async (no, date = '') => (await rules.interp({ no, date }))?.seq || null;
+    assert.equal(await name('24-0101'), '900001'); assert.equal(await name('24-0101', '2024. 5. 2.'), '900001');
+    assert.equal(await name('24-0101', '2024. 5. 3.'), null); assert.equal(await name('24-0101', '2023. 5. 2.'), null); assert.equal(await name('24-0109'), null);
+    assert.equal(await name('23-0101', '2023. 5. 2.'), null);   // (its text is not there)
+    const text = rules.view({ date: '2024. 5. 2.', ...await rules.open('expc', { no: '24-0101', seq: '900001' }) });
+    for (const part of ['안건번호 24-0101 · 질의 가상시 · 2024. 5. 2. 회신', '가상시설에 창고가 포함되는지?', '포함됩니다.']) assert.ok(text.includes(part), part);
+    kv.clear(); assert.equal(await rules.open('expc', { no: '24-0101', seq: '900002' }), null, 'another answer of the same number');
+
+    // the lines of the law screens open it here; one without a number of that form, at 국가법령정보센터 as before
+    const { lawRow } = await loadPart(at, 'app-law-screens.js', { esc: (x) => String(x), moleg: { page: { expc: (q) => 'https://www.law.go.kr/' + q } }, rules });
+    const row = { seq: '900001', title: '가상시설의 범위', no: '24-0101 · 24-0102', nos: ['24-0101', '24-0102'], asker: '가상시', date: '2024. 5. 2.' };
+    assert.match(lawRow.expc(row), /^<button [^>]*data-rule="expc:900001"><b>가상시설의 범위<\/b><span>안건번호 24-0101 · 24-0102 · 질의 가상시 · 2024\. 5\. 2\. 회신<\/span><\/button>$/);
+    assert.match(lawRow.expc({ ...row, no: '', nos: [] }), /^<a [^>]*href="https:\/\/www\.law\.go\.kr\/900001" target="_blank"/);
+
+    // in the note: no link until the text was read; then the same press as the other links
+    const v = { kind: 'footnote', no: 3, text: '법제처 24-0101; 법제처 24-0109.' }, body = {}, drawn = [], seen = [];
+    const rd = Object.assign(Object.create(Reader.prototype), { o: { interp: rules.interp, onInterp: (r) => seen.push(r.name) }, pages: [{ tl: {}, casesSrc: 'x', flat: '법제처 24-\n0101' }, { tl: {}, casesSrc: 'x', flat: '가상법' }, {}], casesFor: (p, src, again) => drawn.push([p.flat, again]), noteView: v, $: () => body });
+    assert.equal(rd.noteHtml(v), v.text);
+    for (let k = 0; k < 40 && !body.innerHTML; k++) await new Promise((ok) => setTimeout(ok, 5));
+    assert.match(body.innerHTML, /^법제처 <span class="case-ln"[^>]*data-cited="0">24-0101<\/span>; 법제처 24-0109\.$/); assert.deepEqual(drawn, [['법제처 24-\n0101', true]], 'the pages it is not on are left as they are');
+    await rd.citedGo(v, { dataset: { cited: '0' } }); assert.deepEqual(seen, ['가상시 - 가상시설의 범위(「가상법」 제3조 관련)']);
+  });
+
+  // a judgment pressed in a paper stands at the words the paper took from it: those by that number first
+  test(dir + ' 판결은 논문이 옮긴 대목에서 열린다', async () => {
+    const { placesOf } = await import(new URL(dir + '/quoted.js', import.meta.url));
+    const one = '가상시설을 설치한 사람이 이용자의 안전을 위하여 필요한 조치를 다하였는지는 그 시설의 성질과 이용 상황을 함께 살펴 구체적으로 판단하여야 한다', two = '손해를 입은 사람에게도 잘못이 있으면 배상액을 정할 때에 그 정도를 참작하되 그 비율은 형평의 원칙에 비추어 정하여야 한다';
+    const fill = '이 글은 지어낸 시험용 글이다. '.repeat(30), judgment = `[1] ${two}.\n[2] ${one}. 가상시설에 관한 법률 제12조 제3항에 의하여 그러하다.`;
+    const broken = (t) => t.replace(/(.{17})/g, '$1\n').replace('안전', '안 전');   // (as a page breaks its lines, a word with it)
+    const body = `법원은 “${broken(one)}”고 한다.3) ${fill}“${broken(two)}”고도 한다.4) ${fill}`, notes = '3) 대법원 2031. 1. 2. 선고 2030다1 판결.\n4) 위 2030다1 판결.\n', page = `${body}\n${notes}`;
+    const at = (n) => page.split('2030다1', n).join('2030다1').length, first = (said) => placesOf(said, judgment).map((x) => x.parts.map(([a, b]) => judgment.slice(a, b)).join('…'));
+    assert.deepEqual(first({ text: page, at: at(1) }), [one, two]);
+    assert.deepEqual(first({ text: page, at: at(2) }), [two], 'the other is far from it');
+    // pressed in the note's box, whose words the page may not have yet
+    const rd = Object.assign(Object.create(Reader.prototype), { pages: [{ flat: body }] });
+    assert.deepEqual(first(rd.saidIn({ kind: 'footnote', no: 4, text: '위 2030다1 판결.', page: 0 })), [two]); assert.equal(rd.saidIn({ kind: 'court', no: '2030다1' }), undefined);
+    // something left out in the middle: one place, in two parts; elsewhere on the page: found all the same
+    assert.deepEqual(first({ text: `“${one.slice(0, 40)} … ${one.slice(44)}” ${fill}${fill}2030다1`, at: 1e4 }), [`${one.slice(0, 40).trim()}…${one.slice(44).trim()}`]);
+    // words any two texts share are no passage: a law and its article, a day and a number, fewer than 24 letters
+    for (const t of ['가상시설에 관한 법률 제12조 제3항에 의하여 그러하다', `${one.slice(0, 28)} 2030다1`, fill]) assert.deepEqual(first({ text: t, at: 0 }), [], t);
+    assert.deepEqual(placesOf({ text: '대법원 2031. 1. 2. 선고 2030다1 전원합의체 판결 참조', at: 0 }, '대법원 2031. 1. 2. 선고 2030다1 전원합의체 판결 참조'), []);
+    // (the paper writes the word in 漢字: the mark begins with a whole word, not with what is left of that one)
+    assert.deepEqual(placesOf({ text: `違法性은 ${one} 2030다1`, at: 0 }, `위법성은 ${one}.`).map((x) => x.parts), [[[5, 5 + one.length]]]);
+  });
+
+  test(dir + ' 각주에서 누른 판결과 결정은 그 각주의 말을 가지고 열린다', async () => {
+    const part = () => ({ dataset: {}, classList: { add() {}, toggle() {}, contains: () => false }, removeAttribute() {}, querySelector: () => part(), append() {} }), box = part(), went = [], stood = [], d = { no: '2030다1', courtName: '대법원', date: '2031. 1. 2.', reason: '', decision: '' };
+    const rd = Object.assign(Object.create(Reader.prototype), { o: { courtCase: async () => d, decision: async () => ({ no: '2030헌마1', src: 'x' }) }, pages: [{ flat: '가상의 본문' }], root: part(), $: () => box, noteTrail: [], notePlace() {}, reasoningPanel() {}, noteForward: (to) => went.push(to), standAtSaid: (_, v) => stood.push(v.said?.text) });
+    rd.noteShow({ kind: 'footnote', no: 7, page: 0, text: '대법원 2031. 1. 2. 선고 2030다1 판결; 헌재 2031. 1. 2. 2030헌마1.' });
+    for (const k of ['court', 'case']) box.onclick({ detail: 0, target: { closest: (q) => (q.includes(`[data-${k}]`) ? { dataset: { [k]: '1' } } : null) } });
+    assert.deepEqual(went.map((x) => [x.kind, x.said.text.startsWith('가상의 본문\n7) 대법원'), x.said.at]), [['court', true, 7], ['case', true, 7]]);
+    const body = { querySelector: () => null, querySelectorAll: () => [], addEventListener() {} };
+    for (const [fill, v] of [['courtFill', went[0]], ['caseFill', went[1]]]) { rd.noteView = v; await rd[fill](v, {}, body); }
+    assert.deepEqual(stood, went.map((x) => x.said.text));
+  });
+
+  // the same on the screen: marked, the place by the number pressed in view, the whole text opened where it alone has the words
+  test(dir + ' 옮긴 대목을 칠하고 그 자리를 보인다', async () => {
+    const { show } = await import(new URL(dir + '/quoted.js', import.meta.url)), had = { ...globalThis }, was = Object.getOwnPropertyDescriptor(globalThis, 'CSS');
+    const a = '가상시설을 설치한 사람은 이용자의 안전을 위하여 필요한 조치를 모두 다하였는지를 스스로 밝혀야 할 책임을 진다', b = '손해를 입은 사람에게도 잘못이 있으면 배상액을 정할 때에 그 정도를 참작하되 비율은 형평의 원칙에 비추어 정한다', c = '가상시장은 신고를 받은 날부터 이레 안에 그 수리 여부를 신고한 사람에게 서면으로 알려 주어야 할 의무가 있다';
+    const far = '이 글은 지어낸 시험용 글이다. '.repeat(60), marks = new Map(), top = 100, said = (text) => ({ text, at: text.length }), both = said(`“${a}” ${far.slice(0, 300)}“${b}” 2030다1`);
+    // (a box where each paragraph is 1000 high, seen from the third of its own scrolling)
+    const box = ({ safari = false, scroll = 0 } = {}) => {
+      const sc = { isConnected: true, scrollTop: scroll, clientHeight: 400, heard: {}, shift: 0, closest: (q) => (q.includes('.note-t') ? sc : null), getBoundingClientRect: () => ({ top }), addEventListener: (e, fn) => { sc.heard[e] = fn; },
+        prepend: (x) => { sc.bar = x; sc.shift = 36; }, querySelectorAll: (q) => (q === 'p' ? ps : open), querySelector: () => fold };
+      const p = (t, i, inFold) => { const x = { closest: (q) => (inFold && q === 'details' ? fold : null), getBoundingClientRect: () => ({ top: top + sc.shift + i * 1000 - sc.scrollTop, bottom: top + sc.shift + (i + 1) * 1000 - sc.scrollTop }) }; x.words = { data: t, parentElement: x }; return x; };
+      const open = [`[1] ${a}.`, `[2] ${b}.`].map((t, i) => p(t, i)), fold = { open: false, fill() { ps.push(...this.querySelectorAll()); }, querySelectorAll: () => (fold.ps ||= [p('주문과 이유', 2, true), p(`나아가 ${c}.`, 3, true)]) }, ps = [...open];
+      Object.defineProperty(globalThis, 'CSS', { configurable: true, value: { highlights: marks, supports: () => !safari } });
+      return Object.assign(sc, { fold });
+    };
+    Object.assign(globalThis, { NodeFilter: { SHOW_TEXT: 4 }, StaticRange: class { constructor(x) { Object.assign(this, x); } }, Highlight: class { constructor(...r) { this.words = r.map((x) => x.startContainer.data.slice(x.startOffset, x.endOffset)); } }, requestAnimationFrame: (fn) => setTimeout(fn),
+      document: { createTreeWalker: (e) => { let i = 0; return { nextNode() { this.currentNode = e.words; return !i++; } }; }, createRange: () => ({ setStart(n) { this.n = n; }, setEnd() {}, getBoundingClientRect() { return this.n.parentElement.getBoundingClientRect(); } }),
+        createElement: () => ({ children: [{}, {}, {}] }) } });
+    try {
+      const d = { reason: `주문과 이유\n나아가 ${c}.` };
+      // both of the open part's: the one by the number pressed first, counted down the text
+      let sc = box(); await show(sc, d, said(`“${a}” ${far}“${b}” 2030다1`)); assert.deepEqual([sc.scrollTop, marks.get('cs-said').words.at(-1), sc.bar], [1000 - 100, b, undefined]);
+      sc = box(); await show(sc, d, both);
+      const [count, back, next] = sc.bar.children; assert.equal(count.textContent, '논문과 같은 대목 2/2'); assert.equal(sc.scrollTop, 1000 + 36 - 100); assert.deepEqual(marks.get('cs-said').words.slice(-2).sort(), [a, b]);
+      back.onclick(); assert.deepEqual([count.textContent, sc.scrollTop], ['논문과 같은 대목 1/2', 36 - 100]); next.onclick(); next.onclick(); assert.equal(count.textContent, '논문과 같은 대목 1/2'); assert.equal(sc.fold.open, false);
+      sc = box(); await show(sc, d, said(`“${b}” ${far.slice(0, 300)}“${a}” 2030다1`)); assert.deepEqual([sc.bar.children[0].textContent, sc.scrollTop], ['논문과 같은 대목 1/2', 36 - 100]);
+      // in the closed whole text alone: it opens there
+      sc = box(); await show(sc, d, said(`“${c}” 2030다1`)); assert.deepEqual([sc.fold.open, sc.scrollTop, marks.get('cs-said').words.at(-1)], [true, 3000 - 100, c]);
+      // nothing in common, or already moved by hand: where it was; on Safari too, the bar pushes nothing
+      sc = box(); await show(sc, d, said(far)); assert.deepEqual([sc.scrollTop, sc.fold.open, sc.bar], [0, false, undefined]);
+      sc = box(); { const done = show(sc, d, said(`“${b}” 2030다1`)); sc.heard.touchstart(); await done; } assert.equal(sc.scrollTop, 0);
+      sc = box({ safari: true, scroll: 300 }); await show(sc, d, both); assert.equal(sc.scrollTop, 336);
+      sc = box({ scroll: 300 }); await show(sc, d, both); assert.equal(sc.scrollTop, 300);
+    } finally {
+      for (const k of ['NodeFilter', 'StaticRange', 'Highlight', 'requestAnimationFrame', 'document']) if (k in had) globalThis[k] = had[k]; else delete globalThis[k];
+      if (was) Object.defineProperty(globalThis, 'CSS', was); else delete globalThis.CSS;
+    }
+  });
+}

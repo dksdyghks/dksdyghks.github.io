@@ -177,7 +177,6 @@ export const diagnose = () => call('/diag');   // which outside sources (KCI, �
 export const publicData = (path, params) => call('/data/' + path + '?' + new URLSearchParams(params));
 export const publicDataText = (path, params) => call('/data/' + path + '?' + new URLSearchParams(params), { raw: true }).then((r) => r.text());   // an answer in XML (법제처)   // 공공데이터포털 (헌재 판례정보 and the like), through the server, which holds the key
 export const lawSearch = (params) => call('/law/search?' + new URLSearchParams(params));   // 국가법령정보 OPEN API (법령·판례 목록)
-export const lawItem = (params) => call('/law/item?' + new URLSearchParams(params));       // … and one law or one judgment in full
 export const nlib = (op, params) => call('/nl/' + op + '?' + new URLSearchParams(params));   // 국립중앙도서관 (소장자료 검색 …)
 export const nanet = (op, params) => call('/nanet/' + op + '?' + new URLSearchParams(params));   // 국회도서관 국가학술정보 클라우드 (통합검색 search, 상세보기 view)
 // The outside sources the server may not be able to ask yet — its key not set, or the source refusing it (KCI):

@@ -5,13 +5,12 @@ import { loadPart, loadShelf } from './lib-module-harness.mjs';
 const no='2021누10084';
 const seoul='서울고등법원', busan='부산고등법원', suwon='수원고등법원';
 const record=JSON.parse(readFileSync(new URL('../1502/prec/2021.json',import.meta.url),'utf8'))[no];
-// courtCase as shipped (laws.js): its lookups — the 법제처 API (drf), the mirror's front matter, the device's cache, the
+// courtCase as shipped (laws.js): its lookups — the mirror's front matter, the device's cache, the
 // public index (fetch) — are played here
-async function lookup(path, {idx=record, cache={}, rows=[], detail={}, online=true, header, day}={}) {
+async function lookup(path, {idx=record, cache={}, online=true, header, day}={}) {
   const requests=[];
   const env={store:{async get(_,key){return cache[key]},async put(_,key,val){cache[key]=val}},api:{},
-    navigator:{onLine:online},drfReady:()=>true,
-    drf:async(type,params)=>type==='search'?{PrecSearch:{prec:rows}}:{PrecService:detail[params.ID]},
+    navigator:{onLine:online},
     PREC:'https://example.invalid/',front:()=>({head:{'법원명':header,'선고일자':day},body:''}),
     fetch:async url=>{requests.push(String(url));return {ok:true,status:200,json:async()=>({[no]:idx}),text:async()=>''}}};
   return {query:(await loadPart(new URL(path,import.meta.url),'laws.js',env,{swapDeclared:true})).courtCase,requests};
@@ -98,16 +97,6 @@ for(const path of ['site/shelf','../1502','../0608']){
     assert.equal((await (await lookup(path,{cache})).query('부산고법 '+no)).courtName,busan);
     assert.equal((await (await lookup(path,{cache,online:false})).query('부산고법 '+no)).courtName,busan);
   });
-  test(path+' API fallback checks court and number on both list and detail',async()=>{
-    const rows=[seoul,busan].map((법원명,i)=>({사건번호:no,법원명,판례일련번호:i+1}));
-    const detail={1:rows[0],2:rows[1]};
-    const run=async()=>await (await lookup(path,{idx:'',rows,detail})).query('부산고법 '+no);
-    assert.equal((await run()).courtName,busan);
-    detail[2]=rows[0];assert.equal(await run(),null);
-    detail[2]={...rows[1],사건번호:'2016누1234'};assert.equal(await run(),null);
-    rows.pop();assert.equal(await run(),null);
-  });
-
   test(path+' exact public identity: dated 수원고등법원 citation cannot silently substitute another decision',async()=>{
     const exact='수원고법 2022. 1. 14. 선고 '+no+' 판결';
     const day='2022-01-14';
@@ -126,16 +115,10 @@ for(const path of ['site/shelf','../1502','../0608']){
     await card(box,laws.courtQuery(wrong),()=>true);
     assert.match(box.innerHTML,/선고일과 일치하는 판례를 확인하지 못했습니다/);
   });
-  test(path+' dated cache and DRF list/detail both respect explicit day',async()=>{
+  test(path+' a dated cache respects the explicit day',async()=>{
     const day='2022-01-14', ref=suwon+' '+day+' '+no;
     const cache={['court:'+no+'@'+suwon]:{v:5,d:{no,courtName:suwon,date:day}}};
     assert.equal((await (await lookup(path,{cache,online:false})).query(ref)).date,day);
     await assert.rejects((await lookup(path,{cache,online:false})).query(suwon+' 2022-01-15 '+no),/offline/);
-    const rows=['20220113','20220114'].map((선고일자,i)=>({사건번호:no,법원명:suwon,선고일자,판례일련번호:i+1}));
-    const detail={1:rows[0],2:rows[1]};
-    const run=async()=>await (await lookup(path,{idx:'',rows,detail})).query(ref);
-    assert.equal((await run()).date,'2022. 1. 14.');   // (the 14th's record, as courtCase writes its date)
-    detail[2]=rows[0];assert.equal(await run(),null);
-    detail[2]=rows[1];rows.push({...rows[1]});assert.equal(await run(),null);
   });
 }

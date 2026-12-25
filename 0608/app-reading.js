@@ -1,7 +1,7 @@
 // 책장 (app.js's part): reading — opening a paper over the shelf, related papers
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, pdfkit, A, Reader, cases, laws, moleg, precq, pfind, papers, naming, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
+import { shared, pdfkit, A, Reader, cases, laws, moleg, rules, precq, pfind, papers, naming, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { render, hasDrafts, labnext } from './app-draw.js';
@@ -11,8 +11,8 @@ import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet,
 import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './app-papers-find.js';
 import { paperLinks, readableMark, matchingFile, shelfTitles, kciSheet } from './app-paper-sheet.js';
 import * as match from './kci-match.js';
-import { citedCase, lawRow } from './app-law-screens.js';
-import { appendShelfCites, courtSheet, lawGo, caseSheet } from './app-bills.js';
+import { citedCase, lawRow, ruleRows } from './app-law-screens.js';
+import { appendShelfCites, courtSheet, lawGo, caseSheet, ruleSheet } from './app-bills.js';
 import { textOf } from './app-tables.js';
 import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
@@ -82,6 +82,7 @@ function readerAdmin(body,law,a) {
     if (!fold.open || fold.dataset.ready) return;
     fold.dataset.ready='1';
     const exp = el('div','law-list','해석례 조회 중…'), aj=el('section','aj-wrap','재결례 조회 중…');
+    exp.onclick = (e) => { const r = ruleRows.get(e.target.closest('[data-rule]')?.dataset.rule); if (r) ruleSheet('expc', r); };
     fold.append(exp,aj);
     moleg.articleInterps(law.full,a.art,a.sub).then(r => {
       if (exp.isConnected) exp.innerHTML = r.rows.slice(0,8).map(lawRow.expc).join('') || '조회 범위에서 해석례 없음';
@@ -496,6 +497,7 @@ async function openFile(id, at = {}) {
       },
       onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
       onCited: openCited, onShelf: (work) => !!shelfCopy(work),
+      interp: (ask) => rules.interp(ask), onInterp: (row) => ruleSheet('expc', row),
       doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,
       citeTitle: () => citeName(fileById(id) || f), sourceLine: () => citeLine(fileById(id) || f), citeOf: () => citedAs(fileById(id) || f),
       passages: passageDesk(id),   // (메모: the passage chosen, kept at the press)

@@ -1141,7 +1141,7 @@ function joinLines(lines, dropped, inWord) {
     const t = lines[i].text;
     if (!out) { out = t; continue; }
     if (/[A-Za-z]-$/.test(out) && /^[A-Za-z0-9]/.test(t)) {
-      const drop = /^[a-z]/.test(t) && !KEEP_HYPHEN.test(out) && !COPY_ID.test(out);
+      const drop = /^[a-z]/.test(t) && !KEEP_HYPHEN.test(out) && !COPY_ID.test(out) && !/(?:https?:\/\/|www\.)(?:[^\s가-힣]*[^\s가-힣.,;] ){0,2}[^\s가-힣]*[/=&][^\s가-힣]*$/i.test(out);   // (the last: an address's third line)
       if (drop && dropped) dropped.add(i - 1);
       out = drop ? out.slice(0, -1) + t : out + t;
       continue;

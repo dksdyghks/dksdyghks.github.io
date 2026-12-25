@@ -8,18 +8,21 @@
    bodies above it is rulesidx.json's (made each week from the mirror: shelf/_tools/rule_index.py). Each file is read and
    checked against the row asked (its 일련번호, else its ID) before it is shown: a file of another rule is never shown as this
    one. Only the rules in force are kept there: one no longer in force (연혁, 폐지) still opens at 국가법령정보센터. A text read
-   is kept here three days and shown offline. */
+   is kept here three days and shown offline.
+   법제처's interpretations (expc) are read the same way from interpretation-kr: kr/0000/<안건번호>.md has the text and no day,
+   kr/<회신연도>/<안건번호>.md the day and no text; both the 법령해석례일련번호. */
 import * as store from './store.js';
 import { linkCases } from './cases.js';
 
-const REPO = { admrul: 'https://raw.githubusercontent.com/legalize-kr/admrule-kr/main/', ordin: 'https://raw.githubusercontent.com/legalize-kr/ordinance-kr/main/' };
-export const MIRROR = { admrul: 'admrule-kr', ordin: 'ordinance-kr' };
+const REPO = { admrul: 'https://raw.githubusercontent.com/legalize-kr/admrule-kr/main/', ordin: 'https://raw.githubusercontent.com/legalize-kr/ordinance-kr/main/', expc: 'https://raw.githubusercontent.com/wellsa-ai/interpretation-kr/main/kr/' };
+export const MIRROR = { admrul: 'admrule-kr', ordin: 'ordinance-kr', expc: 'interpretation-kr' };
 const KEEP = 3 * 864e5, MAXB = 180;
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fail = (code) => Object.assign(new Error(code), { code });
 
 // a row that can be read here: one in force, with what finds and checks its file
 export function readable(t, r) {
+  if (t === 'expc') return !!r && /^\d\d-\d{4}$/.test(r.no || '') && !!r.seq;
   if (!r || !REPO[t] || !r.name || !(r.seq || r.id)) return false;
   return t === 'admrul' ? !!r.dept && !/연혁|폐지/.test(r.now || '') : !!r.org && !!r.kind && !r.past && !/폐지/.test(r.how || '');
 }
@@ -78,6 +81,7 @@ function region(org, known) {
   return [top, rest.length ? rest.join(' ') : '_본청'];
 }
 async function paths(t, r) {
+  if (t === 'expc') return [`0000/${r.no}.md`];
   const idx = await index();
   if (t === 'admrul') {
     const dept = String(r.dept || '').normalize('NFC').replace(/\s+/g, '');
@@ -180,6 +184,7 @@ function blocks(body) {
 const day = (s) => { const m = /^(\d{4})-?(\d{2})-?(\d{2})$/.exec(String(s || '').trim()); return m && m[1] !== '9999' ? `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.` : ''; };
 function record(t, md, path) {
   const { head: h, att, body } = front(md);
+  if (t === 'expc') return { v: 1, t, path, at: Date.now(), name: h['안건명'] || '', no: h['안건번호'] || '', asker: h['질의기관명'] || '', seq: h['법령해석례일련번호'] || '', byls: [], body: blocks(body) };
   const adm = t === 'admrul';
   return {
     v: 1, t, path, at: Date.now(),
@@ -192,6 +197,7 @@ function record(t, md, path) {
 }
 // the file is this row's: its 일련번호 (this very version), or its ID (the rule, in a version newer than the list's)
 function same(t, r, rec) {
+  if (t === 'expc') return rec.seq === r.seq && rec.no === r.no;
   if (r.seq && rec.seq === r.seq) return true;
   if (r.id && rec.id === r.id) return true;
   // (a row that gives no ID: the same 발령 (번호 and day) of the same name is the same version)
@@ -222,8 +228,17 @@ export async function open(t, r) {
   }
 }
 
+// the interpretation a paper names by its number, and its day where the paper prints one → its row, once its text is read;
+// null when the mirror has none of that number and day
+export async function interp({ no, date }) {
+  const { head: h } = front(await raw('expc', `${date ? date.slice(0, 4) : '0000'}/${no}.md`) || '');
+  if (h['안건번호'] !== no || (date && day(h['회신일자']) !== date)) return null;
+  const r = { no, date, seq: h['법령해석례일련번호'], name: h['안건명'], asker: h['질의기관명'] };
+  return await open('expc', r) ? r : null;
+}
+
 /* ---------------- as it is shown ---------------- */
-const metaOf = (t, x) => [x.kind, x.by, x.date ? `${x.date} ${t === 'admrul' ? '발령' : '공포'}${x.no ? ` 제${x.no}호` : ''}` : '', x.eff && x.eff !== x.date ? `${x.eff} 시행` : '', x.how].filter(Boolean);
+const metaOf = (t, x) => (t === 'expc' ? [`안건번호 ${x.no}`, x.asker ? `질의 ${x.asker}` : '', x.date ? `${x.date} 회신` : ''] : [x.kind, x.by, x.date ? `${x.date} ${t === 'admrul' ? '발령' : '공포'}${x.no ? ` 제${x.no}호` : ''}` : '', x.eff && x.eff !== x.date ? `${x.eff} 시행` : '', x.how]).filter(Boolean);
 // an amendment's note, "<개정 2010. 5. 26.>", reads as one piece: never "…같다.< | 개정 …>" (and a shade quieter than the text)
 const notes = (h) => h.replace(/&lt;((?:전문|일부|타법|본조|제목)?(?:개정|신설|삭제|폐지|이동|종전)[^&<>]{0,40})&gt;/g, '<span class="rl-am">&lt;$1&gt;</span>');
 function blocksHtml(list) {
@@ -253,6 +268,6 @@ export function view(rec) {
 }
 // what the sheet says when the text cannot be had here
 export function missHtml(t, r, e) {
-  const why = e && e.code === 'offline' ? '인터넷에 연결되면 볼 수 있습니다.' : e ? '지금은 본문 저장소에 닿지 않습니다. 잠시 뒤 다시 열어 보세요.' : '이 규칙의 현행 본문을 공개 저장소에서 찾지 못했습니다. 국가법령정보센터에서 볼 수 있습니다.';
-  return `<div class="cs-meta">${esc([r.kind, t === 'admrul' ? r.dept : r.org, r.date ? `${r.date} ${t === 'admrul' ? '발령' : '공포'}` : ''].filter(Boolean).join(' · '))}</div><p class="cs-wait">${why}</p>`;
+  const why = e && e.code === 'offline' ? '인터넷에 연결되면 볼 수 있습니다.' : e ? '지금은 본문 저장소에 닿지 않습니다. 잠시 뒤 다시 열어 보세요.' : `${t === 'expc' ? '' : '이 규칙의 현행 '}본문을 공개 저장소에서 찾지 못했습니다. 국가법령정보센터에서 볼 수 있습니다.`;
+  return `<div class="cs-meta">${esc((t === 'expc' ? metaOf(t, r) : [r.kind, t === 'admrul' ? r.dept : r.org, r.date ? `${r.date} ${t === 'admrul' ? '발령' : '공포'}` : '']).filter(Boolean).join(' · '))}</div><p class="cs-wait">${why}</p>`;
 }

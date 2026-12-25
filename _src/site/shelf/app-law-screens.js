@@ -400,7 +400,7 @@ async function caseAsks(q) {
       ['court', '법원 판결', (pg, only) => precq.search(name, pg, 20, null, only).then(named ? exactOnly : (x) => x)]];
     if (key !== '헌법' && (on || asLaw(q))) secs.push(['law', `${on ? esc(on.name) : '이 법률'} 헌재 사건 전체 <small>심리중 포함</small>`, (pg) => cases.byLaw(on ? on.name : q.replace(/\s+/g, ''), 0, 0, pg), true]);
     secs.push(['panel', '헌재 지정재판부 결정 <small>사건명 · 각하 등</small>', (pg) => cases.byName(q, pg, '지정재판부'), true]);
-    // and after the courts, 법제처's interpretations whose 안건명 holds the words or the law's name (each opens at 국가법령정보센터)
+    // and after the courts, 법제처's interpretations whose 안건명 holds the words or the law's name
     if (key !== '헌법') secs.splice(2, 0, ['expc', '법령해석례 <small>법제처</small>', (pg) => moleg.interps(name, pg)]);
     if (named) { way = lawWay(name, '법령 보기', key ? q : name); none = '이 법령을 다룬 판례를 찾지 못했습니다'; }
   }
@@ -720,9 +720,8 @@ const lawRow = {
   panel: (r) => caseRow(r.no, r.name, [caseNo(r), r.date, r.court], r.result, '', r),
   // (a decision found only under a name the law had before: its article as it was named then — 구 공직선거및선거부정방지법 …)
   law: (r) => caseRow(r.no, r.name, [caseNo(r), r.date, r.oldName && r.target && !/^구\s/.test(r.target) ? '구 ' + r.target : r.target], r.result, r.order, r),
-  // 법제처's lists: a list is all the service gives, so each row opens its own page at 국가법령정보센터
-  expc: (r) => moRow(moleg.page.expc, r.seq, r.title, [r.no ? `안건번호 ${r.no}` : '', r.asker ? `질의 ${r.asker}` : '', r.date ? `${r.date} 회신${r.by && r.by !== '법제처' ? ` (${r.by})` : ''}` : '']),
-  // (one in force opens its text here, from the public mirrors: ruleSheet; one no longer in force, at 국가법령정보센터)
+  expc: (r) => ruleRow('expc', { ...r, no: r.nos[0], name: r.title }, moRow(moleg.page.expc, r.seq, r.title, [r.no ? `안건번호 ${r.no}` : '', r.asker ? `질의 ${r.asker}` : '', r.date ? `${r.date} 회신${r.by && r.by !== '법제처' ? ` (${r.by})` : ''}` : ''])),
+  // (a rule in force opens its text here too, from the public mirrors: ruleSheet; one no longer in force, at 국가법령정보센터)
   admrul: (r) => ruleRow('admrul', r, moRow(moleg.page.admrul, r.seq, r.name, [r.kind, r.date ? `${r.date} 발령${r.no ? ` 제${r.no}호` : ''}` : '', r.dept, r.now])),
   ordin: (r) => ruleRow('ordin', r, moRow(moleg.page.ordin, r.seq, r.name, [r.org, r.kind, r.date ? `${r.date} 공포` : '', r.past ? '연혁 · 폐지' : ''])),   // (moleg puts the ones no longer in force last, past)
 };
@@ -733,7 +732,7 @@ const leadTitle = (r) => {
   const name = String(r.name || ''), nicks = [...new Set(String(r.nick || '').split(' · ').map((x) => x.trim()).filter((x) => x && tightW(x) !== tightW(name) && !tightW(name).includes(tightW(x))))];
   return nicks.length ? `${nicks.join(' · ')} · ${name}` : name;
 };
-// a 행정규칙 or 자치법규 whose text the app can read: the same row, a button that opens it (the rows on screen: ruleRows)
+// what the app can read the text of (rules.readable): the same row, a button that opens it (the rows on screen: ruleRows)
 const ruleRows = new Map();
 function ruleRow(t, r, link) {
   if (!rules.readable(t, r)) return link;
@@ -961,7 +960,7 @@ async function articleCard(box, a, live, old = null) {
   // (the 위헌·헌법불합치 band is drawn with the card when the list is at hand within a moment — not put in above the text later)
   const ucP = typeof laws.unconstList === 'function' ? Promise.resolve().then(() => laws.unconstList()).catch(() => null) : Promise.resolve(null);
   let law;
-  try { law = await laws.lawText(a.law); } catch (e) { if (live()) box.innerHTML = e && /unregistered|nolaw|repealed/.test(e.code) ? lawLinkCard(a, e.code, e) : `<div class="law-card">${artCardFav(a)}<p class="none">${lawErr(e)}</p></div>`; return null; }
+  try { law = await laws.lawText(a.law); } catch (e) { if (live()) box.innerHTML = e && /nolaw|repealed/.test(e.code) ? lawLinkCard(a, e.code, e) : `<div class="law-card">${artCardFav(a)}<p class="none">${lawErr(e)}</p></div>`; return null; }
   if (!live()) return null;
   const context = old ? cases.caseLawNote(old.by, old.caseDate) : '';
   const contextHtml = context ? `<p class="law-note faint">${esc(context)}</p>` : '';

@@ -1712,7 +1712,7 @@ export class Reader {
       for (let i = 0; i < n.data.length; i++) { flat += n.data[i]; map.push([n, i]); }
     }
     // (HWP's ｢ ｣ and 뺷 뺸 read as 「 」 and 『 』, one letter for one: each place found is still the letter laid on the page)
-    flat = corners(flat);
+    flat = p.flat = corners(flat);
     const found = [
       ...scanCases(flat).map((c) => ({ ...c, kind: 'case' })),
       ...scanCourtCases(flat).map((c) => ({ ...c, kind: 'court' })),
@@ -2766,7 +2766,7 @@ export class Reader {
     const fx = (x - pr.left) / pr.width, fy = (y - pr.top) / pr.height;
     // the small targets first (a cited case or article), then the marks they may lie in
     const c = this.caseAt(p, fx, fy);
-    if (c) { this.refPop(c, x, y); return; }
+    if (c) { this.refPop(c, x, y, { text: p.flat, at: c.i }); return; }
     const m = this.markAt(p, fx, fy);
     if (m) { this.markPop(m, x, y); return; }
     this.hidePop();

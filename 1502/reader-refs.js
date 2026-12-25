@@ -261,7 +261,7 @@ export class ReaderRefs {
         this.hideNote(true);
         this.noteTrail=[]; this.noteFrom={x,y}; this.noteSide=null;
         const rect=Number.isFinite(n.x0) && n.x1>n.x0 ? [n.x0/p.items.W, n.y0/p.items.H, (n.x1-n.x0)/p.items.W] : null;
-        this.noteShow({kind:'footnote',no:n.no,text,page:p.n,y:n.y0/p.items.H,...(rect ? {rect} : {})});
+        this.noteShow({kind:'footnote',no:n.no,text,cut:n.cut,page:p.n,y:n.y0/p.items.H,...(rect ? {rect} : {})});
         return;
       }
       let to;
@@ -301,6 +301,7 @@ export class ReaderRefs {
     const {inWord} = this.lineEnds?.() || {}, two = (q) => this.A.twoColumns(q,this.stats || undefined);
     let text = n.text, end = n.run.end, at = p, c = n.run.col, items = p.items;
     const rests = n.rests = [];
+    n.cut = +!!end;
     try {
       for (let k = 0; k < 3; k++) {
         if (c === 0 && two(items)) c = 1;
@@ -314,7 +315,7 @@ export class ReaderRefs {
         text += (inWord?.(text,rest.text) ? '' : ' ')+rest.text; end = rest.end; rests.push({page:at.n,...rest});
         if (!end) break;
       }
-      n.whole = text;
+      n.whole = text; n.cut = +!!end;
     } catch { /* the next page cannot be read: the note as far as this one has it */ }
     return n.whole || n.text;
   }
@@ -325,9 +326,9 @@ export class ReaderRefs {
     if (!this.A?.footnotes || !p.items) return [];
     const spans = this.ocr?.[p.n] ? p.tl.querySelectorAll('span') : p.spans, out = [];
     if (!spans) return out;
-    const all = [...(p.tails || []), ...this.notesOf(p).notes.filter(n=>n.no && n.ks).map(n=>({no:n.no,page:p.n,text:n.whole || n.text,parts:[{page:p.n,...n},...(n.rests || [])]}))];
-    for (const {no,page,text,parts} of all) {
-      const links = noteLinks(text,no).filter(this.opens,this);
+    const all = [...(p.tails || []), ...this.notesOf(p).notes.filter(n=>n.no && n.ks).map(n=>({no:n.no,page:p.n,text:n.whole || n.text,cut:n.cut ?? +!!n.run?.end,parts:[{page:p.n,...n},...(n.rests || [])]}))];
+    for (const {no,page,text,cut,parts} of all) {
+      const links = noteLinks(text,no,this.ocr?.[page] ? 2 : cut).filter(this.opens,this);
       if (!links.length) continue;
       // (spaces and the hyphens of a line's end aside, the letters of the note are those laid on the page, one for one)
       const at = [], whole = solid(text);
@@ -341,9 +342,9 @@ export class ReaderRefs {
         }
         from += mine.length;
       }
-      for (const {i,len,cited,note} of links) {
+      for (const {i,len,attr:_,...to} of links) {
         const here = whole.flatMap((j,k)=>j >= i && j < i+len && at[k] != null ? [at[k]] : []);
-        if (here.length) out.push({kind:'cited',...(cited ? {cited} : {note}),no,page,i:here[0],at:here});
+        if (here.length) out.push({kind:'cited',...to,no,page,i:here[0],at:here});
       }
     }
     return out;
@@ -370,7 +371,7 @@ export class ReaderRefs {
         if (this.dead) return;
         if (!n.rests?.length) continue;
         n.whole = text;
-        const tail = {no:n.no,page:at.n,text,parts:[{page:at.n,...n},...n.rests]};
+        const tail = {no:n.no,page:at.n,text,cut:n.cut,parts:[{page:at.n,...n},...n.rests]};
         for (const m of new Set(tail.parts.map(x=>x.page))) {
           const to = this.pages[m], had = m === at.n ? n.laid : to.tails?.find(x=>x.no === n.no && x.page === at.n)?.text;
           if (had === text) continue;
