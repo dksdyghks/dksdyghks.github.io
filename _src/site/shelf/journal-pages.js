@@ -3,13 +3,17 @@
    database that carries it. A page is a place to look, never a promise of the file: nothing here says a paper can be read.
    A fifth value 1: the publisher's own papers were seen there free to anyone (2026-12-22, FREE-COPY-20261222.md), not every issue — or the owner gave the
    page as where they stand (2026-12-22, SOCIETY-PAGES-20261222.md).
+   A sixth: the publisher's own post of a volume, where the page is one list of everything it prints.
    jams(host): the title search of a society's JAMS site.
    Journals with a route of their own (app-paper-sheet.js societySites), and those only DBpia or KISS carry — both are searched
    by title for every paper — are not listed. */
 const jams = (host) => `https://${host}.jams.or.kr/co/com/EgovMenu.kci?s_url=/po/search/poArtiSear.kci&s_MenuId=MENU-000000000051000`;
+const bar = (post) => `https://www.seoulbar.or.kr/cop/bbs/selectBoardList.do?${post ? `nttId=${post}&` : ''}bbsId=BBSMSTR_000000000045&menuId=137&menuSide=135`;
 const PAGES = [
   ["서울법학", "서울시립대학교법학연구소", "", "https://lriuos.jams.or.kr/po/search/poArtiSearList.kci"],
   ["조세와법", "서울시립대학교법학연구소", "", "https://lriuos.jams.or.kr/po/search/poArtiSearList.kci"],
+  // (its post of each volume lists what is in it; the file there answers 404, and one paper alone is for members)
+  ["변호사", "서울지방변호사회", "", bar(), 0, { 56: bar(31383), 57: bar(33192), 58: bar(35064) }],
   ["피해자학연구", "한국피해자학회", "", "https://www.victimology.or.kr/bbs/board.php?bo_table=0203"],
   ["가천법학", "법학연구소", "", "https://gachonlaw.jams.or.kr/po/search/poArtiSearList.kci"],
   ["과학기술법연구", "과학기술법연구원", "", "https://hnuilst.jams.or.kr/po/search/poArtiSearList.kci"],
@@ -25,7 +29,7 @@ const PAGES = [
   ["JournalofEastAsiaandInternationalLaw", "(사)이준국제법연구원", "", "http://journal.yiil.org/home/current_issues", 1],
   ["JournalofKoreanLaw", "법학연구소", "", "http://jkl.snu.ac.kr/archive/"],
   ["KHU글로벌기업법무리뷰", "법학연구소", "교보 스콜라", "https://scholar.kyobobook.co.kr/article/external/list/-GconutKDYqC-bFCmqNY53FGmHDmYG4Vng/hrZYMpphPaOcqTugygT_VsSovUZDmelg", 1],
-  ["TheAsianJournalforPublicOpinionResearch", "아시아여론연구소", "", "https://www.ajpor.org/issues"],
+  ["TheAsianJournalforPublicOpinionResearch", "아시아여론연구소", "KoreaScience", "https://koreascience.kr/journal/ORJSBL.do", 1],
   ["國際去來와法", "법학연구소", "", "https://dms.donga.ac.kr/lawlab/9893/subview.do", 1],
   ["서강법률논총", "법학연구소", "", "https://lawinst.sogang.ac.kr/lawinst/13042/subview.do", 1],
   ["건설법연구", "사단법인건설법학회", "", "https://www.cudla.or.kr/datasearch", 1],
@@ -49,7 +53,7 @@ const PAGES = [
   ["국제법무연구", "법무부", "", "https://www.moj.go.kr/moj/419/subview.do"],
   ["국제법평론", "국제법평론회", "교보 스콜라", "https://scholar.kyobobook.co.kr/journal/detail/2199"],
   ["동북아법연구", "동북아법연구소", "eArticle", "https://www.earticle.net/Journal/Issues/556/29809"],
-  ["미디어와인격권", "언론중재위원회", "", "https://www.pac.or.kr/kor/pages/?p=221"],
+  ["미디어와인격권", "언론중재위원회", "", "https://www.pac.or.kr/kor/pages/?p=58&magazine=M03&cate=ST01", 1],
   ["민사법의이론과실무", "민사법의이론과실무학회", "eArticle", "https://m.earticle.net/Journal/Issues/705/15445"],
   ["민사집행법연구", "한국민사집행법학회", "eArticle", "https://www.earticle.net/Journal/Issues/660"],
   ["법과기업연구", "법학연구소", "", "https://scc.sogang.ac.kr/front/cmsboardlist.do?bbsConfigFK=424&siteId=lawinst", 1],
@@ -104,13 +108,13 @@ const PAGES = [
 ];
 const key = (s) => String(s || '').normalize('NFKC').replace(/[\s·ㆍ・･⋅.,:()]/g, '').toLowerCase();
 const at = new Map();
-for (const [j, p, service, url, free] of PAGES) { const k = key(j); at.set(k, [...(at.get(k) || []), { pub: key(p), name: p, service, url, free: !!free }]); }
+for (const [j, p, service, url, free, posts] of PAGES) { const k = key(j); at.set(k, [...(at.get(k) || []), { pub: key(p), name: p, service, url, free: !!free, posts }]); }
 // the page of a paper's journal, or null. Journals share names: another publisher's is never given, and a paper that names no
 // publisher (KCI's yearly list) has the page only where the name is one journal's
 const SHARED = new Set(['법과정책', '법학논총', '성균관법학', 'journalofkoreanlaw']);
-export function journalPage(journal, publisher) {
+export function journalPage(journal, publisher, volume) {
   const k = key(journal), all = at.get(k), p = key(publisher);
   if (!all) return null;
   const hit = p ? all.find((e) => e.pub === p) : all.length === 1 && !SHARED.has(k) ? all[0] : null;
-  return hit ? { service: hit.service, url: hit.url, free: hit.free, name: hit.name } : null;
+  return hit ? { service: hit.service, url: hit.posts?.[volume] || hit.url, free: hit.free, name: hit.name } : null;
 }

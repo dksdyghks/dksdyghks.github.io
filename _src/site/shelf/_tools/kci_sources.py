@@ -802,7 +802,8 @@ def refresh(src, docs, get=None, today=None):
     except Exception:
         failures+=1
     try:
-        from kci_newissues import refresh_new_issues   # (it uses this file's own matching)
+        from kci_newissues import numbered_since, refresh_new_issues   # (they use this file's own matching)
+        numbered_since(src,docs,data)
         refresh_new_issues(docs,data,day,get)
     except Exception:
         failures+=1

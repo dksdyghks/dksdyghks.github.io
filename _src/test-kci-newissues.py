@@ -1,5 +1,5 @@
 """A new issue's papers find their own pages on the societies' lists, without calling a society."""
-import datetime, json, sys, unittest
+import datetime, json, sys, tempfile, unittest
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 sys.path.insert(0, str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
@@ -98,6 +98,22 @@ class NewIssueTests(unittest.TestCase):
         other = dict(row, id='ART000000008', t='가상 자산의 신탁과 수탁자의 의무', a=['최가상'])
         self.assertEqual(self.find([row, trust, other], site)['official'], {row['id']: ['dflf', '36', '1'], trust['id']: ['dflf', '35', '1']})
         self.assertEqual(len(asked), 2)
+
+    def test_a_paper_kci_numbers_later_keeps_the_file_its_title_led_to(self):
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, 'early.json').write_text(json.dumps({'journals': [['가상매체법', '가상위원회', 'pac'], ['가상법학', '가상학회', 10055]], 'papers': [
+                [0, '초상권과성명권의범위', '홍길동', 2025, '8001'], [0, '성명권의범위', '홍길동', 2025, '1100 2'],
+                [0, '판례평석', '홍길동', 2025, '8003'], [0, '판례평석', '성춘향', 2025, '8004'], [1, '초상권의한계', '홍길동', 2025, '00000001']]}))
+            row = lambda n, t, **o: dict(dict(id='ART%09d' % n, j='가상매체법', y='2025', t=t), **o)
+            data = {'official': {'ART000000005': ['pac', '1', '1']}}
+            new.numbered_since(folder, [row(1, '초상권과 성명권의 범위 - 비교법적 검토'), row(2, '성명권의 범위', y='2024'), row(3, '판례평석'), row(4, '초상권의 한계', j='가상법학'),
+                                        row(5, '성명권의 범위'), dict(j='가상매체법', y='2025', t='성명권의 범위')], data)
+            self.assertEqual(data['official'], {'ART000000005': ['pac', '1', '1'], 'ART000000001': ['pac', '8001', '1']})
+            new.numbered_since(folder, [row(6, '성명권의 범위')], data)
+            self.assertEqual(data['official']['ART000000006'], ['pac', '1100', '2'])   # (the whole issue)
+        empty = {}
+        new.numbered_since('/nowhere', [dict(id='ART000000001', j='가상매체법', y='2025', t='초상권의 범위')], empty)
+        self.assertEqual(empty, {'official': {}})
 
 
 if __name__ == '__main__':

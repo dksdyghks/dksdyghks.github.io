@@ -122,14 +122,20 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const {openIds, paperAccess, readable} = await loadShelf(at, 'app-paper-sheet.js', {journalPage, papers, kciJn: (x) => x.j, kciPub: (x) => x.p});
     const early = await import(new URL('early-papers.js', at)); early.read(JSON.parse(readFileSync(new URL('../1502/kci/early.json', import.meta.url))));
     const {also, not, journal} = openIds(data), ix = JSON.parse(published('index.json')), wrong = [];
-    let n = 0;
+    // (order.bin: runs of the rows that stand. A row written anew leaves its old self in its place, for nobody to read)
+    const stands = new Set(), runs = published('order.bin'); let read = 0;
+    const next = () => { let v = 0, by = 1; for (;;) { const c = runs[read++]; v += (c & 127) * by; if (c < 128) return v; by *= 128; } };
+    while (read < runs.length) for (let first = next(), many = next(); many--; first++) stands.add(first);
+    assert.equal(stands.size, ix.n);
+    let n = 0, slot = -1;
     for (let b = 0; b * ix.block < ix.slots; b++) for (const line of published(`m/${b}.tsv`).toString().split('\n')) {
       const [id, o, j, ym, v, i, fp, lp, open, , , a, t] = line.split('\t');
+      if (line) slot++;
       if (!ix.journals[j]) continue;   // (a place kept for a paper that is gone)
       const [jn, p, , sere] = ix.journals[j], x = {id, o, j: jn, p, journal: jn, publisher: p, sere, y: ym.slice(0, 4), v, i, fp, lp, open: open === '1', a: a.split('·'), t};
       n++;
       // (a paper without a KCI number: marked where the app knows a free page of its own text)
-      if (!id) { if (x.open !== !!early.earlyPaper({t, a: x.a, y: x.y, journal: jn, publisher: p})) wrong.push(t); continue; }
+      if (!id) { if (stands.has(slot) && x.open !== !!early.earlyPaper({t, a: x.a, y: x.y, journal: jn, publisher: p})) wrong.push(t); continue; }
       if ((!!id && journal(x) || (x.open || also.has(id)) && !not.has(id)) !== readable(paperAccess(x, data))) wrong.push(id);
     }
     assert.ok(n > 100000); assert.deepEqual(wrong, []);

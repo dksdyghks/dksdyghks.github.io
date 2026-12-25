@@ -4,6 +4,7 @@ Links and paper numbers only. Weekly for a journal, and only while a paper of it
 import datetime
 from html import unescape
 import json
+from pathlib import Path
 import re
 from urllib import parse
 
@@ -108,3 +109,24 @@ def refresh_new_issues(docs, data, day, get):
             if number:
                 official[row['id']] = [source, number, '1']
                 taken.add(number)
+
+
+def numbered_since(src, docs, data):
+    """A paper that KCI's yearly list alone knew stands in early.json, told by its title (early-papers.js), with the record of
+    its file. Once KCI has given it a number, the record goes under that number, or its file would be lost to the reader."""
+    path = Path(src) / 'early.json'
+    known = json.loads(path.read_text(encoding='utf-8')) if path.is_file() else {'journals': [], 'papers': []}
+    place = {n: (name, where) for n, (name, _, where) in enumerate(known['journals']) if where in ('pac', 'ks')}
+    records = {}
+    for n, title, _, year, node in known['papers']:
+        if n in place:
+            name, where = place[n]
+            records.setdefault((name, str(year)), []).append((title, (where, *(node + ' 1').split()[:2])))
+    official = data.setdefault('official', {})
+    for row in docs:
+        if row.get('id') and row['id'] not in official and row.get('t'):
+            titles = normal(row['t']), normal(re.sub(r'<[^<>]*>', '', row['t']))   # (a name in <> is left out of the app's key)
+            record = unique(rec for key, rec in records.get((row.get('j'), str(row.get('y'))), ())
+                            if key in titles or len(key) > 7 and any(t.startswith(key) for t in titles))
+            if record and list(record) not in official.values():
+                official[row['id']] = list(record)

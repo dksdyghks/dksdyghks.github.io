@@ -37,6 +37,10 @@ for (const dir of ['site/shelf', '../1502']) {
       [0, '학교규칙의법적성질', '홍길동', 1995, '2490001'], [1, '저작권법개정의방향', '성춘향', 1990, '4010025780001 10330001']] });
     const at = (t, a, y, journal) => m.earlyPaper({ t, a, y, journal }) || {}, ed = at('學校規則의 法的 性質', ['홍길동'], '1995', '敎育法學硏究'), kc = at('저작권법 개정의 방향', ['성춘향'], '1990', '계간 저작권');
     assert.deepEqual([ed.type, ed.label, ed.url], ['article', '대한교육법학회 논문 페이지', 'https://journal.kstudy.com/service-journal/view.asp?PdfOK=True&langType=KOR&clientKey=3023&pubKey=2124&detailKEYN=2490001']);
+    // a paper KCI's yearly list knows without a number: the record of its own file, opened as the numbered ones' are
+    m.read({ journals: [['가상매체법', '가상위원회', 'pac'], ['Journal of Imagined Studies', '가상연구소', 'ks']], papers: [[0, '초상권의범위', '홍길동', 2025, '8001'], [0, '성명권의범위', '홍길동', 2025, '1100 2'], [1, 'imaginedopinion', 'hansmuster', 2024, '202400000000001']] });
+    assert.deepEqual(['초상권의 범위', '성명권의 범위'].map((t) => at(t, ['홍길동'], '2025', '가상매체법').record), [['pac', '8001', '1'], ['pac', '1100', '2']]);
+    assert.deepEqual(at('Imagined Opinion', ['Hans Muster'], '2024', 'Journal of Imagined Studies'), { record: ['ks', '202400000000001', '1'] });
     assert.deepEqual([kc.type, kc.label, kc.url], ['pdf', '계간 저작권 PDF · 교보 스콜라', 'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010025780001&artlNum=10330001&mmbrId=external&termlDvsnCode=P']);
   });
 }
@@ -57,9 +61,10 @@ test('the list is made from a society\'s rows: titles without occasion, series a
 test('the list served has the shape the app reads', { skip: !existsSync(new URL('../1502/kci/early.json', import.meta.url)) }, () => {
   const d = JSON.parse(readFileSync(new URL('../1502/kci/early.json', import.meta.url), 'utf8')), seen = new Set();
   assert.ok(d.papers.length > 3000);
-  for (const [name, society, pub] of d.journals) assert.ok(name && society && (Number.isInteger(pub) || pub === 'kyobo' || pub.length === 2));
+  for (const [name, society, pub] of d.journals) assert.ok(name && society && (Number.isInteger(pub) || ['kyobo', 'pac', 'ks'].includes(pub) || (Array.isArray(pub) && pub.length === 2)));
   for (const [j, key, by, year, node] of d.papers) {
     assert.ok(d.journals[j] && key.length > 1 && typeof by === 'string' && year > 1949 && year < 2030, node);
-    assert.match(node, d.journals[j][2] === 'kyobo' ? /^40\d{11} \d{6,10}$/ : Array.isArray(d.journals[j][2]) ? /^\d{6,8}$/ : /^\d{8}$/); assert.ok(!seen.has(node), node); seen.add(node);
+    const place = d.journals[j][2];
+    assert.match(node, { kyobo: /^40\d{11} \d{6,10}$/, pac: /^\d{4,5}(?: 2)?$/, ks: /^20\d{13}$/ }[place] || (Array.isArray(place) ? /^\d{6,8}$/ : /^\d{8}$/)); assert.ok(!seen.has(node), node); seen.add(node);
   }
 });

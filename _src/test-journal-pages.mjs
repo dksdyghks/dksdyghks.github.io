@@ -13,6 +13,12 @@ test('a journal without KCI originals leads to where its issues stand',()=>{
     const page=journalPage(j,p); assert.ok(page.free,j); assert.equal(new URL(page.url).hostname,host);
   }
 });
+test('a society that lists each issue with its contents opens at the issue of the paper, and never as the paper itself',()=>{
+  const at=v=>journalPage('변호사','서울지방변호사회',v), posts=['56','57','58'].map(v=>at(v).url);
+  assert.equal(new Set(posts).size,3); for(const url of posts) assert.match(url,/^https:\/\/www\.seoulbar\.or\.kr\/.*\d{5}/);
+  for(const v of [undefined,'','99']) assert.equal(at(v).url,journalPage('변호사','서울지방변호사회').url);
+  assert.ok(!posts.includes(at('99').url)); assert.ok(!at('57').free);
+});
 test('a namesake of another or an unnamed publisher gets none',()=>{
   assert.equal(journalPage('법학논총','법학연구소'),null);
   assert.equal(journalPage('국제법평론','').service,'교보 스콜라');

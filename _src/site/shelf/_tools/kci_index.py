@@ -314,7 +314,8 @@ def bulk_papers(src, gathered):
 
 def early_papers(path, docs):
     """The papers printed before KCI's numbers begin (early_papers.mjs), under the journal and publisher the index has for them,
-    without those KCI has as well. No id: the app finds their page by journal, title, author and year (early-papers.js)."""
+    without those KCI has as well. No id: the app finds their page by journal, title, author and year (early-papers.js).
+    A paper of KCI's yearly list that stands there too is marked as they are: another site gives its text."""
     plain = lambda t: tkey(kci_words.soft(kci_words.hangulize(t or '')))
     house = lambda p: re.sub(r'^사단법인|^\(사\)|^사(?=한국|대한)|부설|[^\w가-힣]', '', p)
     def told(r):
@@ -342,11 +343,15 @@ def early_papers(path, docs):
             if n not in known:
                 known[n] = collections.defaultdict(list)
                 for x in of[n]:
-                    known[n][num(x.get('y'))].append(told(x))
+                    known[n][num(x.get('y'))].append((told(x), x))
         mine = told(r)
         r = {**r, 'v': re.sub(r'\s*[ㆍ·]\s*', '·', r.get('v', '')), 'i': '' if r.get('i', '').endswith('S') else r.get('i', '')}   # (4ㆍ5: two volumes in one; 1S: a special issue, no 1)
-        if not any(one(mine, x) for n in names for y in (-1, 0, 1) for x in known[n].get(num(r['y']) + y, ())):
+        same = [(k, x) for n in names for y in (-1, 0, 1) for k, x in known[n].get(num(r['y']) + y, ()) if one(mine, k)]
+        if not same:
             out.append(r)
+        for k, x in same if r.get('open') else ():
+            if not x.get('id') and k[0] == mine[0] and k[2] == mine[2]:   # (its title, volume, first page and year)
+                x['open'] = 1
     return out
 
 

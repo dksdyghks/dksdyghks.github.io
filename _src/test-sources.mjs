@@ -15,7 +15,7 @@ for(const room of ['0608','1502']){
  const papers=await import(new URL('papers.js',dir)), kci=await import(new URL('kci.js',dir));
  // The paper sheet's sources and shelf matching (app-paper-sheet.js, with app-kci.js's kciJn) as shipped, each fixture with
  // its own catalogue, clock and shelf.
- async function fixture(catalogue=data,files=[]){
+ async function fixture(catalogue=data,files=[],more={}){
    const elements={},slots=[],uploads=[],alerts=[],links=[],api={paperPdf:async()=>null};
    let now=Date.now();
    class TestDate extends Date { static now(){return now;} }
@@ -25,11 +25,30 @@ for(const room of ['0608','1502']){
      document:{querySelectorAll:()=>slots,body:{appendChild(){}}},
      fetch:async()=>({ok:true,json:async()=>catalogue}),papers:{mainTitle:t=>t,tidyTitle:papers.tidyTitle,norm:s=>s,catalogueDoi:papers.catalogueDoi},unbidi:s=>s,
      kci,
-     esc:s=>s,safeHref:s=>s,stem:s=>s.split('.')[0],hasAuthor:s=>s.includes('_'),setTimeout:()=>0};
+     esc:s=>s,safeHref:s=>s,stem:s=>s.split('.')[0],hasAuthor:s=>s.includes('_'),setTimeout:()=>0,...more};
    const m=await loadShelf(dir,['app-paper-sheet.js','app-kci.js'],ctx,{expose:['paperActions','paperFileError']});
    const methods=Object.fromEntries(['publisherRoute','paperAccess','paperLinks','paperShortcut','paperActions','paperFileError','matchingFile','shelfTitles'].map(k=>[k,m[k]]));
    return {...methods,slots,api,uploads,links,alerts,$,advance:ms=>{now+=ms}};
  }
+ test(room+' a paper without a KCI number gets its own file once the list of them is there, and keeps it when KCI numbers it',async()=>{
+   let list=null, wake;const early={earlyPaper:({t})=>list?.[t],load:f=>{wake=f}};
+   const {paperAccess:access,paperShortcut:action,paperLinks,slots}=await fixture({...data,official:{}},[],{early});
+   const pac=(t,extra)=>({t,a:['홍길동'],y:'2025',v:'11',i:'1',fp:'3',journal:'미디어와 인격권',publisher:'언론중재위원회',free:true,...extra});
+   const rows=[pac('초상권의 범위'),pac('성명권의 범위',{fp:'43'}),{...pac('Imagined Opinion'),journal:'The Asian Journal for Public Opinion Research',publisher:'아시아여론연구소'},pac('음성권의 범위',{id:'ART000000099'})];
+   await paperLinks();
+   for(const x of rows){assert.notEqual(access(x).state,'file');const html=action(x),k=/data-k="([^"]*)"/.exec(html)[1],at=n=>(new RegExp(` data-${n}="([^"]*)"`).exec(html) || [])[1] || '';
+     slots.push({dataset:{k,article:x.id || '',journal:at('journal') || x.journal,pub:at('pub') || x.publisher,y:x.y,i:x.i,verified:'0',opened:''},innerHTML:html});}
+   list={'초상권의 범위':{record:['pac','8001','1']},'성명권의 범위':{record:['pac','1100','2']},'Imagined Opinion':{record:['ks','202400000000001','1']},'음성권의 범위':{record:['pac','8002','1']}};
+   wake();
+   for(const [n,url,word] of [[0,/_sub&sub_idx=8001"/,'>PDF<'],[1,/magazine&idx=1100&field=pdf_nm"/,'>권호 PDF<'],[2,/JAKO202400000000001\.pdf"/,'>PDF<'],[3,/_sub&sub_idx=8002"/,'>PDF<']]){
+     assert.match(slots[n].innerHTML,url);assert.ok(slots[n].innerHTML.includes(word));assert.equal(access(rows[n]).state,'file');
+   }
+   const paper=access(rows[2]).route;assert.equal(paper.label,'AJPOR PDF · KoreaScience');
+   assert.deepEqual([paper.site.label,paper.site.url],['AJPOR 논문 페이지 · KoreaScience','https://koreascience.kr/article/JAKO202400000000001.do']);
+   // KCI's own original, where it has one, comes first; a number alone is no word of this list's (that is sources.json's)
+   assert.equal(access({...rows[3],open:true}).state,'kci');
+   assert.notEqual(access({...rows[3],free:false}).state,'file');
+ });
  test(room+' official routes keep search, HWP, PDF and unconfirmed sources distinct',async()=>{
    const {publisherRoute:route,paperLinks,paperShortcut:action}=await fixture();
    assert.ok(src.includes((room==='0608'?'../1502/':'./')+'kci/sources.json'));
@@ -147,7 +166,8 @@ for(const room of ['0608','1502']){
    // The papers' own pages at a publisher whose files are not known: pages, never offered as a PDF nor counted as a readable file,
    // each only for its own journal and publisher.
    for(const [j,p,good,url,bads] of [
-     ['인권과 정의','대한변호사협회',['kba','1234','1'],/^https:\/\/www\.koreanbar\.or\.kr\/pages\/board\/view\.asp\?page=1&types=11&seq=1234$/,[['kba','1234','2'],['kba','1234&x=1','1']]]]){
+     ['인권과 정의','대한변호사협회',['kba','1234','1'],/^https:\/\/www\.koreanbar\.or\.kr\/pages\/board\/view\.asp\?page=1&types=11&seq=1234$/,[['kba','1234','3'],['kba','1234&x=1','1']]],
+     ['인권과 정의','대한변호사협회',['kba','1234','2'],/^https:\/\/www\.koreanbar\.or\.kr\/pages\/board\/view\.asp\?page=1&types=11&seq=1234$/,[['kbaf','1234','3']]]]){
      const x={...visible,id:'ART000000040',j,p}, r=route(x,{official:{[x.id]:good}});
      assert.equal(r.type,'article');assert.equal(r.format,undefined);assert.match(r.url,url);
      for(const bad of bads)assert.equal(route(x,{official:{[x.id]:bad}}).type,'search');
@@ -178,6 +198,7 @@ for(const room of ['0608','1502']){
      ['의정논총','한국의정연구회',['kpri','488344','1'],'http://kpri.co.kr/html/sub2_04.html?pageNm=article&journal=1&code=488344',false,[['kpri','4883/4','1'],['kassl','488344','1'],['kpri','488344','2']]],
      ['사회법연구','한국사회법학회',['kassl','491169','1'],'http://www.kassl.or.kr/html/sub3_01.html?pageNm=article&journal=1&code=491169',false,[]],
      ['보호관찰','한국보호관찰학회',['kapps','488304','1'],'http://www.kapps.kr/sub_html/sub_paper_search1.html?pageNm=article&journal=1&code=488304',false,[]],
+     ['토지공법연구','한국토지공법학회',['toji','4383','1'],'http://toji.or.kr/bbs/board.php?bo_table=menu03_02&wr_id=4383',false,[['toji','43/83','1'],['toji','4383','2'],['pac','4383','1']]],
      ['산업재산권','한국지식재산학회',['kipla','491362','1'],'http://kipla.or.kr/sub/sub0301.html?pageNm=article&journal=1&code=491362',false,[['kolex','491362','1']]],
      ['입법학연구','한국입법학회',['kolex','54483','1'],'http://www.kolex.or.kr/html/sub0301.html?pageNm=article&journal=2&code=54483',false,[['kolex','54483&x=1','1']]],
      ['토지공법연구','한국토지공법학회',['dbps','13059993','1'],'https://www.dbpia.co.kr/Society/articleDetail/NODE13059993?pubId=14976&selPid=&isView=N',true,[['dbps','1305999','1']]],
@@ -202,6 +223,12 @@ for(const room of ['0608','1502']){
      ['선진상사법률연구','법무부',['mojlaw','497656','1'],'pdf',,'https://www.moj.go.kr/bbs/moj/166/497656/download.do',[['mojlaw','497656','3'],['mojlaw','4976/6','1'],['sglaw','497656','1']]],
      ['선진상사법률연구','법무부',['mojlaw','497656','2'],'issue',,'https://www.moj.go.kr/bbs/moj/166/497656/download.do',[]],
      ['선진상사법률연구','법무부',['mojlaw','561537','0'],'article','hwp','https://www.moj.go.kr/bbs/moj/166/561537/artclView.do',[]],
+     ['인권법평론','공익인권법센터',['jnu','797166','1'],'pdf',,'https://lawschool.jnu.ac.kr/bbs/lawschool/1401/797166/download.do',[['jnu','797166','2'],['jnu','7971/66','1'],['pac','797166','1']]],
+     ['미디어와 인격권','언론중재위원회',['pac','8623','1'],'pdf',,'https://www.pac.or.kr/_common/new_download_file.asp?menu=magazine_sub&sub_idx=8623',[['pac','8623&x=1','1'],['pac','8623','3'],['jnu','8623','1']]],
+     ['미디어와 인격권','언론중재위원회',['pac','1162','2'],'issue',,'https://www.pac.or.kr/_common/new_download_file.asp?menu=magazine&idx=1162&field=pdf_nm',[]],
+     ['The Asian Journal for Public Opinion Research','아시아여론연구소',['ks','202400000000001','1'],'pdf',,'https://koreascience.kr/article/JAKO202400000000001.pdf',[['ks','2024','1'],['ks','202400000000001','2']]],
+     ['인권과 정의','대한변호사협회',['kbaf','12880','1'],'pdf',,'https://www.koreanbar.or.kr/pages/common/fileDown.asp?types=1&seq=12880',[['kbaf','12880&x=1','1'],['kbaf','12880','3'],['kbaf','0128','1']]],
+     ['인권과 정의','대한변호사협회',['kbaf','5578','2'],'article','hwp','https://www.koreanbar.or.kr/pages/common/fileDown.asp?types=1&seq=5578',[]],
      ['서강법률논총','법학연구소',['sglaw','176035','1'],'pdf',,'https://lawinst.sogang.ac.kr/bbs/lawinst/4177/176035/download.do',[['sogang','176035','1']]],
      ['Journal of East Asia and International Law','(사) 이준국제법연구원',['yiil','2026-19-2','08'],'pdf',,'http://journal.yiil.org/home/pdf/publications/2026_19_2_pdf/jeail_v19n2_08.pdf',[['yiil','2026-19-2','8'],['yiil','2026/19-2','08']]],
      ['법경제학연구','한국법경제학회',['klea','326','1'],'article','pdf','http://klea.ne.kr/papers/paper/?uid=326&mod=document',[['klea','326','3']]],
@@ -291,10 +318,11 @@ for(const room of ['0608','1502']){
      if(!x) continue; // the rolling catalogue can age out an older paper
      const given=route(unanswered(x)),out=['sila','ysl'].includes(host)?given.site:given,url=new URL(out.url);
      if(out!==given)assert.match(given.url,/^https:\/\/(?:sila|yla)\.jams\.or\.kr\/.*KCI_FI\d{9}$/);   // (the society's file first, that page beside it)
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.dbpia.co.kr','library.copyright.or.kr','www.kolex.or.kr','www.koreanbar.or.kr','oak.go.kr','db.koreascholar.com','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr','www.moj.go.kr','lawinst.sogang.ac.kr','lawinstitute.cbnu.ac.kr','kpri.co.kr','www.kassl.or.kr','www.kapps.kr','kipla.or.kr','www.dflf.or.kr','col.mju.ac.kr','ilaw.gnu.ac.kr','journal.yiil.org','klea.ne.kr','lawresearch.cau.ac.kr','wkulaw.jams.or.kr'].includes(url.host));
-     const issue=['cri','kulri','dongguk','skkui','mju'].includes(host) || (host==='mojlaw' && part==='2'), page=(host==='mojlaw' && part==='0') || (host==='wkulaw' && part==='hwp') || host==='mjuh';
-     assert.equal(out.type,issue?'issue':page?'article':['sila','ysl','kolex','kba','korcla','kosc','kyobop','jeju','celpu','kalp','kacl','kela','ksel','kfl','dbps','cbnu','klea','caulaw','kpri','kassl','kapps','kipla','kcopy'].includes(host)?'article':'pdf');
-     if(!issue && !['celpu','klea'].includes(host) && !(host==='mojlaw' && page) && host!=='mjuh'){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.dbpia.co.kr','library.copyright.or.kr','www.kolex.or.kr','www.koreanbar.or.kr','oak.go.kr','db.koreascholar.com','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr','www.moj.go.kr','lawinst.sogang.ac.kr','lawinstitute.cbnu.ac.kr','kpri.co.kr','www.kassl.or.kr','www.kapps.kr','kipla.or.kr','www.dflf.or.kr','col.mju.ac.kr','ilaw.gnu.ac.kr','journal.yiil.org','klea.ne.kr','lawresearch.cau.ac.kr','wkulaw.jams.or.kr','lawschool.jnu.ac.kr','www.pac.or.kr','toji.or.kr'].includes(url.host));
+     const issue=['cri','kulri','dongguk','skkui','mju'].includes(host) || (['mojlaw','pac'].includes(host) && part==='2'), page=(host==='mojlaw' && part==='0') || (host==='wkulaw' && part==='hwp') || (host==='kbaf' && part==='2') || host==='mjuh';
+     assert.equal(out.type,issue?'issue':page?'article':['sila','ysl','kolex','kba','korcla','kosc','kyobop','jeju','celpu','kalp','kacl','kela','ksel','kfl','dbps','cbnu','klea','caulaw','kpri','kassl','kapps','kipla','kcopy','toji'].includes(host)?'article':'pdf');
+     // (toji: one post, with one file, for a lecture and the discussion of it)
+     if(!issue && !['celpu','klea','toji'].includes(host) && !(host==='mojlaw' && page) && host!=='mjuh' && !(host==='kba' && part==='2')){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }
    assert.ok(pdf.size>=141);
    paperActions({isConnected:true},issue);await tick();

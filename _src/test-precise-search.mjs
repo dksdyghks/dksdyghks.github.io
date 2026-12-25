@@ -311,7 +311,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
     assert.equal(urls.size,39);
   });
   if (room==='1502')test('verified PDFs require the exact journal, full title, issue and article',async()=>{
-    const {checkedPdf,checkedPapers,humanRightsPapers,publisherRoute,kciCite}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{journalPage,papers:await import(new URL('papers.js',path)),naming:await import(new URL('naming.js',path))},{expose:['checkedPapers','humanRightsPapers','kciCite']});
+    const {checkedPdf,checkedPapers,publisherRoute,paperAccess,kciCite}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{journalPage,papers:await import(new URL('papers.js',path)),naming:await import(new URL('naming.js',path))},{expose:['checkedPapers','kciCite']});
     const dir=new URL('../1502/kci/',import.meta.url),read=k=>JSON.parse(readFileSync(new URL(k,dir)));
     const data=read('sources.json'), seen=new Set();
     // (KCI's word on its own copy may come any night, and decides nothing here)
@@ -424,17 +424,37 @@ for (const room of ['1502','0608','_src/site/shelf']) {
         assert.equal(checkedPdf({...a,sere:'001290'},data),undefined);
       }
     }
-    const fromIndex=await rowsOf('인권법평론',{size:500});
-    assert.equal(humanRightsPapers.length,12);
-    for(const [,i,fp,,,attachment] of humanRightsPapers) {
-      const a=fromIndex.find(r=>r.journal==='인권법평론' && r.i===i && r.fp===fp && r.y==='2025');
+    // 전남대학교 gives every paper of 인권법평론 as a file of its own; the one KCI has keeps KCI first.
+    const fromIndex=(await rowsOf('인권법평론',{size:500})).filter(r=>r.journal==='인권법평론');
+    assert.equal(fromIndex.length,94);
+    for(const a of fromIndex) {
       const pool=p.newPool();pool.add(p.partOf.idx(a),0);
-      const url='https://lawschool.jnu.ac.kr/bbs/lawschool/1401/'+attachment+'/download.do';
-      assert.equal(checkedPdf(a,data)?.url,url);
-      assert.equal(checkedPdf(pool.recs[0],data)?.url,url);
+      const url=`https://lawschool.jnu.ac.kr/bbs/lawschool/1401/${data.official[a.id][1]}/download.do`;
+      for(const x of [a,pool.recs[0]]) assert.deepEqual([publisherRoute(x,data).type,publisherRoute(x,data).url],['pdf',url]);
       assert.ok(!seen.has(url));seen.add(url);
-      for(const bad of [{i:'37'},{sere:'000000'},{a:['동명이인']},{t:a.t+' 정오표'},{fp:'999'},{y:2024},{v:1},{open:true}])
-        assert.equal(checkedPdf({...a,...bad},data),undefined);
+      assert.equal(paperAccess({...a,open:true},data).target.type,'kci');
+    }
+    // The papers of 미디어와 인격권 and AJPOR that have no KCI number are told by title, author and year: each its own file, as a
+    // row of the results too, and still when KCI's own answer has given the row its number.
+    const early=await import(new URL('early-papers.js',path));early.read(read('early.json'));
+    const told=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{journalPage,early,papers:await import(new URL('papers.js',path)),naming:await import(new URL('naming.js',path))});
+    for(const [journal,n,kind] of [['미디어와 인격권',58,/^https:\/\/www\.pac\.or\.kr\/_common\/new_download_file\.asp\?menu=magazine(?:_sub&sub_idx=\d{4}|&idx=1162&field=pdf_nm)$/],['The Asian Journal for Public Opinion Research',76,/^https:\/\/koreascience\.kr\/article\/JAKO20\d{13}\.pdf$/]]) {
+      const rows=(await rowsOf(journal,{size:500})).filter(r=>r.journal===journal);assert.equal(rows.length,n);
+      for(const a of rows) {
+        const pool=p.newPool();pool.add(p.partOf.idx(a),0);
+        const {url}=told.publisherRoute(a,data);assert.match(url,kind);assert.ok(!seen.has(url),a.t);seen.add(url);
+        assert.equal(told.publisherRoute(pool.recs[0],data)?.url,url,a.t);
+        if(!a.id) assert.equal(told.publisherRoute({...pool.recs[0],kci:'ART999999999'},data)?.url,url);
+      }
+    }
+    // 변호사 has only its yearly post to show, never the text: each paper leads to the post of its own volume, which the index has as an issue.
+    const {societyButton}=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{journalPage,esc:s=>s,safeHref:s=>s,papers:await import(new URL('papers.js',path)),naming:await import(new URL('naming.js',path))},{expose:['societyButton']});
+    const bar=(await rowsOf('변호사',{size:500})).filter(r=>r.journal==='변호사'), posts={2024:'31383',2025:'33192',2026:'35064'};
+    assert.ok(bar.length>=22);
+    for(const a of bar.filter(r=>r.y in posts)) {
+      const pool=p.newPool();pool.add(p.partOf.idx(a),0);
+      for(const x of [a,pool.recs[0]]) assert.ok(societyButton({word:'closed'},x).includes('nttId='+posts[a.y]+'&'),a.t);
+      assert.notEqual(told.paperAccess(a,data).state,'file');
     }
     const gnu=(await rowsOf('인공지능기본법의 제정에 따른',{size:500})).find(r=>r.fp==='167');
     assert.ok(gnu);

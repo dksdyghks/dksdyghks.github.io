@@ -63,6 +63,16 @@ class ExportTests(unittest.TestCase):
         self.assertEqual([(c[12], c[4], c[5], c[8]) for c in rows], [('가상 총회의 도입', '22', '3', '0'), ('가상국의 약관', '3', '', '0'),
             ('두 권을 한 책으로', '4·5', '', '1'), ('특별호의 글', '23', '', '0')])   # (neither volume 45 nor number 1)
 
+    def test_a_paper_of_the_yearly_list_is_marked_open_where_another_site_gives_its_text(self):
+        of = lambda **o: dict(dict(j='가상매체법', p='가상위원회', y='2025', v='11', i='1', fp='3', lp='20', a=['홍길동'], t='초상권의 범위'), **o)
+        numbered = of(id='ART000000001', fp='21', lp='40', t='성명권의 범위', open=False)
+        kept = [of(), of(fp='41', lp='60', t='음성권의 범위'), numbered]
+        early = [of(open=1), of(fp='41', lp='60', t='음성권의 범위'), of(fp='21', lp='40', t='성명권의 범위', open=1)]
+        path = self.folder / 'early.jsonl'
+        path.write_text('\n'.join(json.dumps(r, ensure_ascii=False) for r in early), encoding='utf-8')
+        self.assertEqual(early_papers(path, kept), [])   # (each is there already)
+        self.assertEqual([r.get('open') for r in kept], [1, None, False])   # (the numbered one answers by its number)
+
     def test_prior_records_win_and_no_access_assumption(self):
         self.new.write_text(json.dumps(dict(self.row, id='ART000000002', t='새로운 자료')))
         docs = [dict(self.row, id=self.aid, open=True)]
