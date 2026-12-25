@@ -434,7 +434,7 @@ async function casesView(box, q, live, commit = () => {}, early = null) {
      question is drawn at once (a moment longer while nothing has rows yet); a section that answers after that, with any
      section below it, comes in folded ('12건 ›', a tap opens it): nothing on screen is pushed down by a late answer. */
   box.innerHTML = head + (secs.length ? '' : way) + secs.map(([k, t], i) => lawSec(k, t, i ? '' : way)).join('') + `<p class="none law-empty" hidden>${none}</p>`
-    + `<p class="law-note faint cs-scope">${art ? '' : '결정문·판결문 전문은 검색하지 않습니다 · '}헌재 결정 출처 헌법재판소 판례정보 · 공공누리 제1유형</p>`;
+    + `<p class="law-note faint cs-scope">${art ? '' : laws.keepsOwn() ? '전문은 넣은 판결문만 검색합니다 · ' : '결정문·판결문 전문은 검색하지 않습니다 · '}헌재 결정 출처 헌법재판소 판례정보 · 공공누리 제1유형</p>`;
   // (drawn when every section has answered; or, from 600 ms on, once the first section — the one read first — has; at
   // 1.5 s whatever has come: the sections that answer later come folded, so the top ones are seldom folded)
   const st = { shown: false, t0: Date.now(), left: 0, any: false };
@@ -764,10 +764,12 @@ async function courtSnips(list, q, live, drop) {
       if (eb) eb.textContent = d.enbanc ? ' 전원합의체' : '';
       if (eb && whole && !eb.parentNode.querySelector('.cs-was') && laws.stoodUntil(whole, d.date, d.laws, name, a.art, a.sub)) eb.parentNode.insertAdjacentHTML('beforeend', ` · <span class="cs-was">구 ${esc(`${name} ${laws.artLabel(a)}`)}</span>`);
       // where the words were found: the 판결요지 when only it has them, else the 판시사항
-      const t = d && (x.dataset.at === 'summary' ? d.summary || d.points : d.points || d.summary), w = x.dataset.word;
+      // (one of ours, whose whole text is read for the words: there, where its 판시사항 do not have them or it has none)
+      const at = x.dataset.at, body = d?.own && (at === 'text' || (!(d.points || d.summary) && at !== 'name'));
+      const t = d && (body ? d.reason : at === 'summary' ? d.summary || d.points : d.points || d.summary), w = x.dataset.word;
       if (!t) bare.push(x);
       else if (drop && w && onlyPieces(w, [row.querySelector('b').textContent, d.points, d.summary].join('\n'))) apart.push(row);
-      else { x.innerHTML = (x.dataset.at === 'summary' ? '<em class="pq-at">판결요지</em> ' : '') + snipAt(t, x.dataset.syn ? [...ws, ...x.dataset.syn.split('|')] : ws); x.classList.add('on'); }
+      else { x.innerHTML = (body || at === 'summary' ? `<em class="pq-at">${body ? '본문' : '판결요지'}</em> ` : '') + snipAt(t, x.dataset.syn ? [...ws, ...x.dataset.syn.split('|')] : ws, body); x.classList.add('on'); }
     } catch (e) { bare.push(x); }
   };
   const next = () => {
@@ -789,10 +791,21 @@ const loose = (w, flags) => new RegExp([...w].map((ch) => ch.replace(/[.*+?^${}(
 // another law's article of the number, nor any '제2항' or '관한'
 const ANY = '[^0-9A-Za-z가-힣]{0,3}';
 const artIn = (names, a) => new RegExp(`(?<![가-힣])(${names.filter(Boolean).map((n) => [...n.replace(/[^0-9A-Za-z가-힣]/g, '')].join(ANY)).join('|')})(${ANY}(?:\\([^()]*\\)${ANY})?(?:제\\d+조(?:의\\d+)?(?:\\s*제\\d+[항호])*[\\s,·ㆍ및]+)*)(제${a.art}조${a.sub ? `의${a.sub}(?!\\d)` : '(?!의\\d)'}${a.para ? `(?:\\s*제${a.para}항)?` : ''})`, 'g');
-function snipAt(text, ws) {   // (ws: words, or an article: artIn)
+// where the most of them stand together in a judgment's reasons, not among its parties; -1: none of them there
+function together(flat, ws) {
+  const from = flat.search(/【\s*이\s*유\s*】/), at = ws.flatMap((w) => [...flat.matchAll(w.source ? new RegExp(w, 'g') : loose(w, 'gi'))].map((m) => [m.index, w])).filter(([i]) => i > from).sort((a, b) => a[0] - b[0]);
+  let best = -1, most = 0;
+  at.forEach(([i], k) => {
+    const near = new Set();
+    for (let j = k; j < at.length && at[j][0] < i + 110; j++) near.add(at[j][1]);
+    if (near.size > most) [best, most] = [i, near.size];
+  });
+  return best;
+}
+function snipAt(text, ws, whole) {   // (ws: words, or an article: artIn; whole: a judgment's whole text)
   const flat = String(text).replace(/\s+/g, ' ').replace(/^[\[［]\d+[\]］]\s*/, '').trim();
-  let at = -1;
-  for (const w of ws) { const i = flat.search(w.source ? w : loose(w, 'i')); if (i >= 0 && (at < 0 || i < at)) at = i; }
+  let at = whole ? together(flat, ws) : -1;
+  if (at < 0) for (const w of ws) { const i = flat.search(w.source ? w : loose(w, 'i')); if (i >= 0 && (at < 0 || i < at)) at = i; }
   let start = at > 60 ? flat.lastIndexOf(' ', at - 40) + 1 : 0;
   if (start < 0) start = 0;
   const piece = (start ? '… ' : '') + flat.slice(start, start + 150) + (flat.length > start + 150 ? ' …' : '');

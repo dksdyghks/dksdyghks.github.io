@@ -28,7 +28,7 @@ function kept(gather) {
 }
 // an article, and those a text names, as the index of judgments keys them
 const keyOf = async ({ law, art, sub }) => precq.citeKey(/^(?:대한민국)?헌법$/.test(law) ? '헌법' : ((await laws.lawOf(law).catch(() => null)) || {}).name || law, art, sub);
-const articlesOf = async (text) => [...new Set(await Promise.all(laws.scanArticles(text).filter((a) => a.art > 0).map(keyOf)))];
+export const articlesOf = async (text) => [...new Set(await Promise.all(laws.scanArticles(text).filter((a) => a.art > 0).map(keyOf)))];
 const rowOf = async (x) => {
   const points = [x.about, x.issue].filter(Boolean).join(' ');
   return { news: true, no: x.no, nos: x.nos, court: '대법원', day: x.date.replace(/-/g, ''), name: x.name, cat: AREAS[x.area] || '', eb: x.full ? 1 : 0, about: x.about || '', points, refs: await articlesOf(points) };

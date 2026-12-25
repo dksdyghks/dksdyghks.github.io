@@ -452,6 +452,12 @@ export async function textsBundle(onItem, { after = '', limit = 40, pages = 50, 
   }
   return { count, done: false };
 }
+// 판결문 of our own (/api/judg): the list ({ tag, same } when `tag` is it), null in a room that has none; texts as textsBundle gives them
+export const judg = (tag) => orNull(call('/judg?tag=' + tag));
+export const judgTexts = async (ids, onItem) => readFrames(await call('/judg/texts?ids=' + ids, { raw: true }), onItem);
+export const judgPdf = (id, blob) => xhrPut(base() + '/api/judg/f/' + id, blob, null, 'application/pdf');
+export const judgAdd = (blob) => call('/judg', { method: 'POST', body: blob });
+export const judgDrop = (id) => call('/judg/' + id, { method: 'DELETE' });
 // the mirror's history of a law's file, through the server's six-hour cache: GET /api/lawgit/commits?path=&until= → the
 // GitHub commits list (sha, commit.message, commit.author.date … as laws.js reads them); null when the server lacks it
 export const lawGitCommits = (path, until = '') => orNull(call('/lawgit/commits?' + new URLSearchParams({ path, ...(until ? { until } : {}) }))

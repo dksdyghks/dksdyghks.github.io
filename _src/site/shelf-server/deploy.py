@@ -148,6 +148,9 @@ def log_pass():
         if not r.get('success'): sys.exit(1)
 
 if __name__ == '__main__':
-    if '--check' in sys.argv: main(False, check=True)
-    elif '--log-pass' in sys.argv: log_pass()
-    else: main('--first' in sys.argv)
+    asked = sys.argv[1:]
+    # (anything else, --help too, must not put a server up)
+    if asked not in ([], ['--check'], ['--first'], ['--log-pass']): sys.exit('usage: deploy.py [--check | --first | --log-pass]   (nothing given: puts the server up)')
+    if asked == ['--check']: main(False, check=True)
+    elif asked == ['--log-pass']: log_pass()
+    else: main(asked == ['--first'])

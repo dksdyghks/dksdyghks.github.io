@@ -2,7 +2,7 @@
 // through the courts, and the judgments that cite it. What is there to say comes whole from precq.laterOf; here it is only drawn, and what is not
 // known is not said.
 import { laterOf } from './precq.js';
-import { courtCase, courtHeld, courtName, courtRef, courtDate, courtCite, DECISION } from './laws.js';
+import { courtCase, courtHeld, courtName, courtRef, courtDate, courtCite, courtNear, DECISION } from './laws.js';
 import { partOf, stay } from './cases.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -35,6 +35,14 @@ export async function show(body, d) {
     list.children[at].focus({ preventScroll: true });
   };
   return x;
+}
+// for a judgment that did not open, before the ways to look elsewhere: those it may be, to be pressed (the line that says there
+// is none goes when there are some under the very number)
+export async function offer(before, ref) {
+  const near = await courtNear(ref);
+  if (!before.isConnected) return;
+  if (near.some((g) => g.own)) before.previousElementSibling.remove();
+  before.insertAdjacentHTML('beforebegin', near.map((g) => `<p class="cs-wait">${g.say}</p><div class="cs-rels">${byRows(g.list)}</div>`).join(''));
 }
 
 /* ---------------- 1심 › 2심 › 3심 ----------------

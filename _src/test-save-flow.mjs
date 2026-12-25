@@ -20,7 +20,7 @@ async function shelf({fine=true,picker,kv={},folders={}}={}){
   const window=Object.assign(listeners(),picker?{showOpenFilePicker:picker}:{}), sheets={}, toasts=[], ops=[], opened=[], locked=live(false);
   const document={body:node(),querySelector:s=>sheets[s]||null,querySelectorAll:()=>[]};
   const S={view:{kind:'home',folder:null},uploads:[],prefs:{},index:{files:[]},info:{},cached:new Set(),readerId:null};
-  const env={setTimeout:timer,window,document,S,I:{up:''},A:{},naming,papers,biblio,liveFiles:()=>S.index.files,stem:n=>n.replace(/\.pdf$/,''),esc:s=>s,el:node,$:s=>s==='.app'?node():s==='.sheet-wrap .drop-zone'?null:null,matchMedia:()=>({matches:fine}),
+  const env={setTimeout:timer,window,document,S,I:{up:''},A:{},naming,papers,laws:{keepsOwn:()=>false},biblio,liveFiles:()=>S.index.files,stem:n=>n.replace(/\.pdf$/,''),esc:s=>s,el:node,$:s=>s==='.app'?node():s==='.sheet-wrap .drop-zone'?null:null,matchMedia:()=>({matches:fine}),
     lockShown:locked,isDoc:x=>/\.hwpx?$/i.test(x.name||''),toast:(m,ms,act)=>toasts.push({m,act}),closeSheet(){},openFile:id=>opened.push(id),CAP:1e9,rid:()=>String(Math.random()),
     fileById:id=>S.index.files.find(f=>f.id===id)||null,folderById:id=>folders[id]||null,INTO:'[data-fid]',shelfBare:()=>!sheets['.sheet-wrap .paper-sheet'],folderPath:()=>[],folderTrashed:()=>false,readings:new Map(),upNew:new Set(),upCheck(){},confirmLater:async()=>{},libSoon(){},takeIndex:async i=>{S.index=i},renderBg(){},paint(){},notePaper(){},stampPaper(){},paperOf:()=>null,
     store:{get:async(_,k)=>kv[k],put:async(_,k,v)=>{kv[k]=v}},morePages:async()=>[],nameFromBand:async(d,p1,p2,r)=>r,confirmOf:async()=>null,

@@ -1238,6 +1238,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .cs-rel span:empty { display: none; }
 .cs-fold > .cs-rels { padding-bottom: 12px; }
 .cs-fold[data-same] > p { padding-bottom: 14px; }
+.judg-pages img { display: block; width: 100%; margin: 8px 0; border: 1px solid var(--rule); border-radius: 6px; }   /* (the pages a judgment of ours has as pictures) */
 .case-sheet:has(> .row-btns) .cs-body .cs-out { position: static; margin: 22px 0 0; padding: 0; background: none; }
 @media (max-width: 699px) {
   .sheet-wrap:has(.case-sheet) { place-items: end stretch; padding: 0; }
@@ -2350,7 +2351,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .btn svg { width: 16px; height: 16px; }
   .btn.small { height: 32px; padding: 0 10px; font-size: 12.5px; }
   .btn.ghost { background: none; box-shadow: none; color: var(--n-ink2); }
-  .btn.primary, .case-sheet .cs-out .btn:first-child, .case-sheet > .row-btns a.btn, .jump-row .go, .sheet-find button.lf-ico:not(:disabled), .app .btn.primary:not(.danger, :disabled) {
+  .btn.primary, .case-sheet .cs-out .btn:first-child:not(.danger), .case-sheet > .row-btns a.btn, .jump-row .go, .sheet-find button.lf-ico:not(:disabled), .app .btn.primary:not(.danger, :disabled) {
     background: var(--n-pri); color: var(--n-dark-ink); box-shadow: var(--n-pri-e); font-weight: 600; }
   .btn.danger { background: var(--n-red-w); color: var(--n-red); box-shadow: none; }
   .btn.ghost.danger { background: none; box-shadow: none; color: var(--n-red); }

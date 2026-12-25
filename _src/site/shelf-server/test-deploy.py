@@ -4,6 +4,8 @@ import io
 import json
 import os
 import secrets
+import subprocess
+import sys
 import unittest
 import unittest.mock as mock
 import deploy
@@ -45,6 +47,12 @@ class DeployTests(unittest.TestCase):
         with mock.patch.object(deploy, 'call', return_value=self.settings) as call, contextlib.redirect_stdout(io.StringIO()):
             deploy.main(False, check=True)
             call.assert_called_once_with('GET', f'/accounts/{self.acc}/workers/scripts/bookshelf/settings')
+
+    def test_unknown_word_puts_nothing_up(self):
+        for asked in (['--help'], ['--chek'], ['--check', '--first'], ['x']):
+            done = subprocess.run([sys.executable, '-B', deploy.__file__, *asked], env={}, capture_output=True, text=True)
+            self.assertEqual((done.returncode, done.stdout), (1, ''))
+            self.assertIn('usage', done.stderr)
 
     def test_only_update_code(self):
         output = io.StringIO()

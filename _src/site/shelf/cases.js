@@ -1102,6 +1102,8 @@ if (typeof document !== 'undefined') document.addEventListener('keydown', (e) =>
 // 판시사항's "구 민간투자법 제4조" is the text the 판결요지 or the 참조조문 dates "(2011. 3. 31. … 개정되기 전의 것)"
 const versOf = (d) => articleScope([d.points, d.summary, d.laws, d.order].filter(Boolean).join('\n')).vers || [];
 // a court's judgment as a card, like a decision's: 판시사항 and 판결요지 open, the rest folded
+// (one of ours: its file told what is a paragraph, judg-read.js)
+const laid = (d, t) => (d.own ? t : unwrap(t));
 export function judgmentView(d) {
   const vs = versOf(d);
   const sec = (h, body) => (body ? `<section class="cs-sec"><h4>${h}</h4><p>${body}</p></section>` : '');
@@ -1113,13 +1115,14 @@ export function judgmentView(d) {
   return `<div class="cs-name">${esc(d.name || d.no)}</div>`
     + `<div class="cs-meta">${d.enbanc ? '<b class="cs-res cs-eb">전원합의체</b> · ' : ''}${[d.courtName, d.date && d.date + (d.kind === '결정' ? '자' : ' 선고'), d.kind].filter(Boolean).map(esc).join(' · ')}</div>`
     + sec('판시사항', linkCases(joinPoints(dropHead(d.points, '판시사항')), 'judgment', vs, d.date))
-    + sec(d.kind === '결정' ? '결정요지' : '판결요지', paras(linkCases(unwrap(dropHead(d.summary, '판결요지', '결정요지')), 'judgment', vs, d.date)))
+    + sec(d.kind === '결정' ? '결정요지' : '판결요지', paras(linkCases(laid(d, dropHead(d.summary, '판결요지', '결정요지')), 'judgment', vs, d.date)))
     + sec('주문', linkCases(order, 'judgment', vs, d.date))
     + (!d.points && !d.summary && !d.reason ? '<p class="cs-wait">공개된 판결문에 아직 내용이 실리지 않았습니다.</p>' : '')
     + fold('참조판례', 'cites', citedCount(d.cites))
     + fold('참조조문', 'laws')
     + fold('전문', 'reason').replace('<details', !d.points && !d.summary && !order ? '<details open' : '<details')   // the whole text, when that is all there is
-    + (d.url ? `<p class="cs-out"><a class="btn ghost small" href="${esc(d.url)}" target="_blank" rel="noopener">국가법령정보센터에서 보기</a></p>` : '');
+    + (d.url ? `<p class="cs-out"><a class="btn ghost small" href="${esc(d.url)}" target="_blank" rel="noopener">국가법령정보센터에서 보기</a></p>`
+      : d.pdf ? `<p class="cs-out"><button type="button" class="btn ghost small" data-judg-pdf="${esc(d.own)}">PDF 내려받기</button></p>` : '');   // (one of ours: app-judg.js)
 }
 const lines = (s) => String(s || '').split('\n').filter((l) => l.trim()).length;
 // how many decisions and judgments a 참조판례 names, each once: a judgment's are one line ('대법원 2005. 9. 9. 선고 2005도2014
@@ -1175,7 +1178,7 @@ export function partHeads(texts) {
     if (h) {
       const name = headName(h[1]);
       if (name === '주문' && !below) { const j = out.findIndex((x) => x?.name === '이유'); out.fill(null, 0, j < 0 ? i : j); }   // (above it, only who the parties are)
-      put(i, name); if (/^\s*1\s*\./.test(t.slice(h[0].length))) no = 1;
+      put(i, /\S\S/.test(h[1].trim()) ? h[1].trim() : name); if (/^\s*1\s*\./.test(t.slice(h[0].length))) no = 1;
       return;
     }
     if (/^\[별 ?지[^\]]*\]/.test(l) && l.length <= 60 && !/다\.$|생략/.test(l)) { annex = true; put(i, l, '별지'); return; }
@@ -1359,7 +1362,8 @@ export function wireCase(box, d, opts) {
     if ((!x.open && !now) || p.dataset.done) return;
     p.dataset.done = '1';
     const t = d[x.dataset.part] || '';
-    const html = linkCases(x.dataset.part === 'reason' ? unwrap(t) : t, d.court === true ? 'judgment' : 'decision', versOf(d), d.date);
+    let html = linkCases(x.dataset.part === 'reason' ? laid(d, t) : t, d.court === true ? 'judgment' : 'decision', versOf(d), d.date);
+    if (d.own) html = html.replace(/\[그림: 원본 PDF [\d~]+쪽\]/g, `<button type="button" class="law-eg" data-judg-pages="${esc(d.own)}">$&</button>`);   // (pressed: app-judg.js)
     p.innerHTML = x.dataset.part === 'reason' ? paras(html) : html;
   };
   box.querySelectorAll('details.cs-fold').forEach((x) => { x.addEventListener('toggle', () => fill(x)); x.fill = () => fill(x, true); fill(x); });

@@ -49,6 +49,9 @@
 //   diag/days.json                 the daily check, one entry a day, 14 days; cron/state.json what the cron did last
 //   rooms/<room>/…                 another 연구실 (0128.kr/0608: room 0608), asked as /r/<room>/api/…: the same layout as above
 //                                  for its own data, devices and tries, and auth/pin.json, its PIN's salted digest (roomBucket)
+//   judg/index.json                판결문: the judgments the owner had and no open source gives, one row each (judgRoute)
+//   judg/t/<id>.json.gz            a judgment's text, as the device that read the PDF made it; judg/f/<id>.pdf the PDF itself
+//                                  (<id>: of its court, day and number, judgId). One list for the owner's rooms, counted in 1502's space
 //   lab/rooms.json                 the list of 연구실: each one's id (its data hangs on it), number, state (labLoad); not there: 0608 and 0224
 //   lab/space.json                 the bytes each 연구실 holds, as last measured; lab/space/<id>/<what>/<bytes>: what was let in since (spaceNow)
 //   lab/asked/<day>/<service>/<room>/…  one small object for each question a room put to a keyed service that day (keyed)
@@ -75,6 +78,7 @@
 //   /api/texts/bundle       every live paper's page texts, forty a call, as stored (gzipped): a new device's 찾기 in 3 asks
 //   /api/lawgit/commits     the law mirror's history of one file (GitHub), kept six hours: env.GITHUB_TOKEN (optional)
 //   /api/write/history      다듬은 기록, the same last 20 answers on every device
+//   /api/judg               판결문 of our own: the list, texts, PDFs; the owner's rooms only (judgRoute)
 //   /api/space              the bytes used, and this 연구실's share
 //   /api/link               기기 추가 링크, for one more device of this 연구실
 //   /api/lab                the numbers of the 연구실, and /no/<number>, its id; for the owner's key, making them and their links (labRoute)
@@ -198,6 +202,7 @@ const SHELF = {
   'ANY files/**': filesRoute,
   'ANY meta/**': metaRoute,
   'GET texts/bundle': ({ env, ctx, url }) => textsBundle(env, ctx, url),   // every paper's page texts, forty a call (a new device's 찾기)
+  'ANY judg/**': judgRoute,
   'GET marks': ({ env, url }) => (url.searchParams.has('ids') ? marksOf(env, url) : marksTags(env)),
   'ANY marks/**': marksRoute,
   'GET sync/**': ({ env, url }) => pull(env, url),
@@ -2176,7 +2181,7 @@ async function roomRoute(req, env, ctx, url, p) {
   const renv = roomEnv(env, row);
   if (alone === 'GET room') return json({ pin: await hasPin(env, row.id) });
   if (alone === 'POST setup') return await roomSetup(req, renv);
-  if (m === 'PUT' && rest[1] !== 'files' && (await spacePast(renv))) return err('full', 507);   // (a PDF is counted as it comes)
+  if (m === 'PUT' && !['files', 'judg'].includes(rest[1]) && (await spacePast(renv))) return err('full', 507);   // (a PDF is counted as it comes)
   try {
     const res = await shelfRoute(req, renv, ctx, url, rest);
     if (res.ok || !renv.spent) return res;
@@ -2855,14 +2860,15 @@ function parseRange(h, size) {
   return { offset: start, length: end - start + 1 };
 }
 
-async function getFile(req, env, id, headOnly) {
-  const key = 'files/' + id + '.pdf';
+// (the id is the content's hash: the bytes never change)
+const getFile = (req, env, id, headOnly) => givePdf(req, env, 'files/' + id + '.pdf', headOnly, 'private, max-age=31536000, immutable');
+async function givePdf(req, env, key, headOnly, cache) {
   const head = await env.BUCKET.head(key);
   if (!head) return err('no_file', 404);
   const size = head.size;
   const base = {
     'content-type': 'application/pdf', 'accept-ranges': 'bytes', etag: head.httpEtag,
-    'cache-control': 'private, max-age=31536000, immutable',   // the id is the content's hash: the bytes never change
+    'cache-control': cache,
   };
   const range = parseRange(req.headers.get('range'), size);
   if (range === 'bad') return new Response(null, { status: 416, headers: { ...base, 'content-range': `bytes */${size}` } });
@@ -2960,12 +2966,12 @@ async function spaceTurn(env) {
   if (st && st.last) { st.last.err = [...errs, st.last.err].filter(Boolean).join('; ').slice(0, 300); await putJ(env, 'cron/state.json', st); }
 }
 
-async function putFile(req, env, ctx, id) {
-  const key = 'files/' + id + '.pdf';
+const putFile = (req, env, ctx, id) => keepPdf(req, env, 'files/' + id + '.pdf');
+async function keepPdf(req, env, key) {
   const len = Number(req.headers.get('content-length') || 0);
   if (!len) return err('length_required', 411);
   const have = await env.BUCKET.head(key);
-  if (have && have.size === len) { await req.body?.cancel?.(); return json({ ok: true, size: have.size, existed: true }); }   // the same bytes are already there
+  if (have && have.size === len && key.startsWith('files/')) { await req.body?.cancel?.(); return json({ ok: true, size: have.size, existed: true }); }   // the same bytes are already there (a paper's id is their hash)
   const full = await spaceTake(env, key, len);
   if (full) return full;   // the unread body is simply dropped
   const o = await env.BUCKET.put(key, req.body, { httpMetadata: { contentType: 'application/pdf' } });
@@ -3073,6 +3079,7 @@ const liveTexted = (idx) => {
   return idx.files.filter((f) => f && ID.test(f.id || '') && f.text && !f.trashed && !gone(f.folder)).map((f) => f.id).sort();
 };
 const enc8 = new TextEncoder();
+const framed = (id, body) => [enc8.encode(JSON.stringify({ id, n: body.length }) + '\n'), body];
 async function textsBundle(env, ctx, url) {
   const after = String(url.searchParams.get('after') || '');
   if (after && !ID.test(after)) return err('bad_cursor', 400);
@@ -3121,7 +3128,7 @@ async function textsBundle(env, ctx, url) {
   let count = 0;
   for (const p of parts) {
     if (!p.body) { none.push(p.id); continue; }
-    out.push(enc8.encode(JSON.stringify({ id: p.id, n: p.body.length }) + '\n'), p.body); count++;
+    out.push(...framed(p.id, p.body)); count++;
   }
   out.push(enc8.encode(JSON.stringify({ next, none, count }) + '\n'));
   // the bins brought up to date for the next device: the texts read alone go into a new bin (and, when this answer's papers
@@ -3160,6 +3167,82 @@ async function bundleKeep(env, pack, tags) {
   }
   await env.BUCKET.delete(BUNDLE_DIR + bin).catch(() => {});   // (another device's manifest won: this bin is nobody's)
   return false;
+}
+
+/* ---------------- 판결문 of our own ----------------
+   Judgments the owner had as PDFs and no open source gives. They lie once, at the bucket's root, and only the owner's rooms reach
+   them, by the room's id: a room handed to somebody gets a new id, so it is outside from its first day. For the others, and for
+   whoever is not signed in, there is no such address.
+     GET    judg[?tag=]        { tag, v, rows } — or { tag, same: true } when the device has that very list
+     GET    judg/texts?ids=    up to 20 texts, framed as /api/texts/bundle does, the last line { none: [ids without one] }
+     POST   judg               up to 20 judgments: {row, n: bytes}\n<the text, gzipped> one after another → { rows: as kept }
+     PUT    judg/f/<id>        its PDF (before its row, so a row never waits for one); GET, HEAD (Range too)
+     DELETE judg/<id>
+   A row: { id, court, day: 'yyyymmdd', no, also: [other numbers joined], name, kind, eb, refs: [the articles it is on], at: when it was
+   put here (last), n: its text's bytes, pdf: its PDF's or 0 } */
+const JUDG_ROOMS = ['0608', '0224'];
+const judgEnv = (env) => (!env.ROOM ? env : JUDG_ROOMS.includes(env.ROOM) ? env.MAIN : null);
+const JUDG = 'judg/index.json', JUDG_MANY = 20;
+const judgText = (id) => 'judg/t/' + id + '.json.gz', judgPdf = (id) => 'judg/f/' + id + '.pdf';
+const JUDG_NO = /^\d{2,4}[가-힣]{1,4}\d{1,7}$/;
+async function judgRow(x) {
+  const { court, day, no } = x || {}, some = (v, re, n) => (Array.isArray(v) ? v.filter((s) => typeof s === 'string' && re.test(s)).slice(0, n) : []);
+  if ([court, day, no].some((v) => typeof v !== 'string') || !/^[가-힣\d()]{3,40}$/.test(court) || !/^(?:19|20)\d{6}$/.test(day) || !JUDG_NO.test(no)) throw fault('bad_row', 400);
+  return {
+    id: (await sha256hex([court, day, no].join('|'))).slice(0, 24), court, day, no, also: some(x.also, JUDG_NO, 200).filter((n) => n !== no),
+    name: plainText(x.name, 300), kind: plainText(x.kind, 20), eb: x.eb ? 1 : 0, refs: some(x.refs, /^.{3,80}$/, 80),
+  };
+}
+async function judgRoute({ req, env: asked, url, p, m }) {
+  const env = judgEnv(asked), [what, id] = p.slice(2);
+  if (!env) return null;
+  if (!what) return m === 'GET' ? judgList(env, url) : m === 'POST' ? judgKeep(req, env) : null;
+  if (what === 'texts' && !id && m === 'GET') return judgTexts(env, url);
+  if (what === 'f' && ID.test(id) && p.length === 4) {
+    return m === 'PUT' ? keepPdf(req, env, judgPdf(id)) : m === 'GET' || m === 'HEAD' ? givePdf(req, env, judgPdf(id), m === 'HEAD', 'no-store') : null;
+  }
+  return m === 'DELETE' && ID.test(what) && !id ? judgDrop(env, what) : null;
+}
+async function judgList(env, url) {
+  const had = url.searchParams.get('tag');
+  if (had && ((await env.BUCKET.head(JUDG)) || { etag: '0' }).etag === had) return json({ tag: had, same: true });
+  const o = await env.BUCKET.get(JUDG), text = o ? await o.text() : '{"v":1,"rows":[]}';
+  return new Response('{"tag":"' + (o ? o.etag : '0') + '",' + text.slice(1), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+}
+async function judgTexts(env, url) {
+  const ids = [...new Set((url.searchParams.get('ids') || '').split(','))].filter((id) => ID.test(id)).slice(0, JUDG_MANY), none = [];
+  const texts = await Promise.all(ids.map((id) => env.BUCKET.get(judgText(id)).then((o) => o && o.arrayBuffer())));
+  const out = ids.flatMap((id, i) => (texts[i] ? framed(id, new Uint8Array(texts[i])) : (none.push(id), [])));
+  return new Response(new Blob([...out, JSON.stringify({ none }) + '\n']), { headers: { 'content-type': BUNDLE_TYPE, 'cache-control': 'no-store' } });
+}
+async function judgKeep(req, env) {
+  const len = Number(req.headers.get('content-length') || 0);
+  if (!len) return err('length_required', 411);
+  if (len > MAX_META) return err('too_large', 413);
+  const all = new Uint8Array(await req.arrayBuffer()), got = new Map();
+  for (let at = 0; at < all.length;) {
+    const end = all.indexOf(10, at), { row, n } = JSON.parse(new TextDecoder().decode(all.subarray(at, Math.max(at, end))) || '{}');
+    at = end + 1 + n;
+    if (!(n > 0) || at > all.length || got.size >= JUDG_MANY) throw fault('bad_request', 400);
+    const x = await judgRow(row);
+    got.set(x.id, { ...x, at: Date.now(), n, text: all.subarray(at - n, at) });
+  }
+  const bytes = [...got.values()].reduce((t, x) => t + x.n, 0), full = await spaceTake(env, JUDG, bytes);
+  if (full) return full;
+  const rows = await Promise.all([...got.values()].map(async ({ text, ...x }) => {
+    const [pdf] = await Promise.all([env.BUCKET.head(judgPdf(x.id)), env.BUCKET.put(judgText(x.id), text, { httpMetadata: { contentType: 'application/gzip' } })]);
+    return { ...x, pdf: pdf ? pdf.size : 0 };
+  }));
+  await judgSwap(env, (was) => [...was.filter((x) => !got.has(x.id)), ...rows]);
+  return json({ rows });
+}
+const judgSwap = (env, change) => swap(env, JUDG, async (o) => ({ v: 1, rows: change(o ? (await o.json()).rows : []) }));
+async function judgDrop(env, id) {
+  let gone = null;
+  await judgSwap(env, (was) => { gone = was.find((x) => x.id === id); return was.filter((x) => x.id !== id); });
+  await env.BUCKET.delete([judgText(id), judgPdf(id)]);
+  if (gone && gone.pdf) await spaceGive(env, judgPdf(id), gone.pdf);
+  return json({ ok: true });
 }
 
 /* ---------------- the law mirror's history of a file, kept six hours (GitHub's own allowance is 60 an hour an address) ----

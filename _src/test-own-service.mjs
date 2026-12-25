@@ -31,7 +31,7 @@ for (const dir of ['./site/shelf', ...OWNER.map((r) => '../' + r)]) {
     const { courtMissHtml, courtDayLine } = await loadShelf(at(dir), 'app-bills.js', { laws, esc: String, $: (q, box) => box[q], setText: (at, s) => { at.textContent = s; } }, { expose: ['courtMissHtml', 'courtDayLine'] });
     const links = (html) => [...html.matchAll(/<a [^>]*?href="([^"]*)" target="_blank" rel="([^"]*)"(?: data-copy-no="([^"]*)")?>([^<]*)</g)].map(([, href, rel, copy, text]) => ({ href: decodeURI(href), rel, copy, text }));
     const card = (ref) => links(courtMissHtml(ref, laws.courtQuery(ref)?.no || ref, '', ''));
-    const note = async (no) => { const v = { no }, body = {}; await ReaderCite.prototype.courtFill.call({ noteView: v, notePlace() {}, o: { courtCase: async () => null } }, v, {}, body); return links(body.innerHTML); };
+    const note = async (no) => { const v = { no }, body = {}; await ReaderCite.prototype.courtFill.call({ noteView: v, notePlace() {}, offerNear() {}, o: { courtCase: async () => null } }, v, {}, body); return links(body.innerHTML); };
     try {
       delete globalThis.SHELF_CONFIG;
       assert.deepEqual([card('대법원 2010두99859').length, (await note('대법원 2010두99859')).length], [2, 1]);

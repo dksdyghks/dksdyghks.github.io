@@ -78,7 +78,7 @@ export function courtDate(s) {
 }
 // A four-digit modern docket year must not postdate its own ruling.
 // Leave historical two-digit and Dangi numbering to the source's identity checks.
-function courtFiledBy(year, date) {
+export function courtFiledBy(year, date) {
   return !/^(?:19|20)\d{2}$/.test(year) || Number(year) <= Number(date.slice(0, 4));
 }
 export const courtRef = q => [q.court, q.date, q.no].filter(Boolean).join(' ');
@@ -1283,6 +1283,17 @@ const norm = (s) => String(s || '').replace(/[\s「」·ㆍ]/g, '');
 // a court's judgment (대법원 2000두7735, 서울고등법원 2019누1234 …): 판시사항, 판결요지, references, and the full text;
 // kept here once read. ref is a number, or a court and a number as a search or a paper writes them
 const courtAsking = new Map();
+// the judgments the owner had and no open source gives (judg-store.js): rows(no) → [{ id, court, day }], text(id) → as courtCase gives,
+// open() → whether this room keeps any at all (elsewhere there is no way to put one in)
+let ours = { rows: async () => [], open: () => false };
+export const takeOwn = (o) => { ours = o; };
+export const keepsOwn = () => ours.open();
+export const fileWay = () => (ours.open() ? '<button type="button" class="btn ghost small" data-judg-in>판결문 파일 넣기</button>' : '');   // (pressed: app-judg.js)
+const isAt = (x, court, date) => (!court || courtName(x.court) === courtName(court)) && (!date || courtDate(x.day) === date);
+// (of one the public index has too, that one alone)
+const withOurs = (list, mine) => { const at = (x) => courtName(x.court) + courtDate(x.day), held = new Set(list.map(at)); return [...list, ...mine.filter((x) => !held.has(at(x)))]; };
+const ourText = async (x, no, list) => ({ ...await ours.text(x.id), no, others: list.filter((o) => o !== x).map((o) => o.court) });
+export const isOwn = async ({ no, court, date }) => (await ours.rows(no)).some((x) => isAt(x, court, date));
 export function courtCase(ref) {
   const q = courtQuery(ref) || { no: String(ref || '').replace(/\s+/g, ''), court: '' };
   const k = (q.court ? `${q.no}@${q.court}` : q.no)+(q.date?'@'+q.date:'');
@@ -1305,15 +1316,19 @@ function precIndex(no) {
   if (!yearIdx[y]) yearIdx[y] = fetch(new URL(`./prec/${y}.json`, import.meta.url)).then((r) => { if (r.status === 404) return {}; if (!r.ok) throw new Error('index'); return r.json(); }).catch(() => { delete yearIdx[y]; return null; });
   return yearIdx[y];
 }
-// the one judgment of a number the mirror has, with the day it gives it; null for none, and for more than one
+// the judgments of a number there are to open, the mirror's and ours, each with the day it is given: [{ no, court, day }]
+async function bearing(no) {
+  const files = ((await precIndex(no))?.[no] || '').split(';').filter(Boolean).map((e) => { const [court, day] = e.split('|')[1].split('_'); return { court, day }; });
+  return withOurs(files, await ours.rows(no)).map((x) => ({ no, court: courtName(x.court), day: courtDate(x.day) }));
+}
+// the one of them that is this court's; null for none, and for more than one
 export async function courtHeld({ no, court, date }) {
-  const all = ((await precIndex(no)) || {})[no] || '', of = courtName(court), on = courtDate(date);
-  const has = all.split(';').filter(Boolean).map((e) => e.split('|')[1].split('_')).map(([c, day]) => [courtName(c), courtDate(day)]).filter(([c, day]) => c === of && (!on || !day || day === on));
-  return has.length === 1 ? { no, court: of, date: has[0][1] } : null;
+  const of = courtName(court), on = courtDate(date), has = (await bearing(no)).filter((x) => x.court === of && (!on || !x.day || x.day === on));
+  return has.length === 1 ? { no, court: of, date: has[0].day } : null;
 }
 const section = (body, name) => { const m = new RegExp(`^##\\s*${name}\\s*\\n([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, 'm').exec(body); return m ? m[1].trim() : ''; };
 export const DECISION = /^(?:\d{2,4})(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/;   // 결정 by the kind of case, when the text does not say
-async function mirrorCourt(no, court, date) {
+async function mirrorCourt(no, court, date, mine = []) {
   const idx = await precIndex(no);
   if (!idx) throw fail('unavailable');
   let all = idx[no];
@@ -1341,13 +1356,14 @@ async function mirrorCourt(no, court, date) {
     }
     all = entries.join(';');
   }
-  if (!all) return null;
+  if (!all && !mine.length) return null;
   // (a third part names the folder when the mirror keeps the judgment under the other level's: a 고등법원 judgment under 대법원/)
-  const list = all.split(';').map((e) => { const [cat, stem, lv] = e.split('|'); const [c, day] = stem.split('_'); return { cat, stem, lead: leads?.get(e) || no, court: c, day, sup: c === '대법원', lv }; });
+  const list = withOurs((all ? all.split(';') : []).map((e) => { const [cat, stem, lv] = e.split('|'); const [c, day] = stem.split('_'); return { cat, stem, lead: leads?.get(e) || no, court: c, day, sup: c === '대법원', lv }; }), mine);
   const matches = list.filter(x => (!want || courtName(x.court) === want) && (!date || courtDate(x.day) === date));
   if (matches.length > 1) return undefined; // ambiguous: do not retry a partial secondary index
   const pick = matches[0];
   if (!pick) return null;
+  if (pick.id) return ourText(pick, no, list);
   const r = await fetch(PREC + encodeURIComponent(pick.cat) + '/' + encodeURIComponent(pick.lv === '대법원' || pick.lv === '하급심' ? pick.lv : pick.sup ? '대법원' : '하급심') + '/' + encodeURIComponent(pick.stem) + '.md');
   if (r.status === 404) return null;
   if (!r.ok) throw fail('unavailable');
@@ -1371,8 +1387,32 @@ async function mirrorCourt(no, court, date) {
     url: /^https:\/\/www\.law\.go\.kr\//.test(head['출처'] || '') ? head['출처'] : '', others: list.filter((x) => x !== pick).map((x) => x.court), src: 'legalize-kr',
   };
 }
+// for a judgment that did not open: those it may be, to be pressed — [{ say, own: under the very number asked, list: [{ no, court, date }] }]
+export async function courtNear(ref) {
+  const q = courtQuery(ref);
+  if (!q) return [];
+  const all = await bearing(q.no), own = all.filter((x) => !q.court || x.court === q.court), away = all.filter((x) => !own.includes(x) && (!q.date || !x.day || x.day === q.date));
+  return [
+    { say: q.date && own.every((x) => x.day !== q.date) ? '이 번호의 판결은 선고일이 다릅니다.' : '같은 번호의 판결이 여럿입니다.', own: true,
+      list: own.length === 1 && (!q.date || own[0].day === q.date) ? [] : own },   // (one that was tried: not again)
+    { say: '같은 번호의 다른 법원 판결이 있습니다.', list: away },
+  ].filter((g) => g.list.length).map((g) => ({ ...g, list: g.list.slice(0, 5).map(({ day, ...x }) => ({ ...x, date: day && ymd(day.replace(/-/g, '')) })) }));
+}
+// a number alone that ours (mine) bear: the one judgment it can be, or null where there are more (courtNear). With no line, of what is here
+async function amongOurs(no, date, mine) {
+  try {
+    if (!navigator.onLine) throw fail('offline');
+    return await mirrorCourt(no, '', date, mine) || null;
+  } catch (e) {
+    const kept = (await store.get('kv', 'court:' + no).catch(() => null))?.d;
+    const all = withOurs(kept ? [{ court: kept.courtName, day: kept.date, d: kept }] : [], mine), [one, more] = all.filter((x) => isAt(x, '', date));
+    if (!one || more) throw e;
+    return one.d || ourText(one, no, all);
+  }
+}
 async function askCourt(no, court, k, date) {
-  const want = courtName(court);
+  const want = courtName(court), mine = (await ours.rows(no)).filter((x) => isAt(x, want, date));
+  if (mine.length) return want ? (mine.length > 1 ? null : ourText(mine[0], no, mine)) : amongOurs(no, date, mine);
   let kept = await store.get('kv', 'court:' + k).catch(() => null);
   // Bare numbers and explicit Supreme Court references used to share a key.
   // Keep correct offline copies, but never reuse a result for a different court.

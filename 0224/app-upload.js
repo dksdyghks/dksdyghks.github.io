@@ -2,7 +2,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import * as match from './kci-match.js';
-import { INBOX, pdfkit, A, naming, papers, kci, kciq, LOCAL_KCI, $, esc, el, noNet, offline, S, I, syncOn, lockShown, folderTrashed, liveFiles, fileById, folderById, folderPath } from './app.js';
+import { INBOX, pdfkit, A, naming, papers, laws, kci, kciq, LOCAL_KCI, $, esc, el, noNet, offline, S, I, syncOn, lockShown, folderTrashed, liveFiles, fileById, folderById, folderPath } from './app.js';
 import { renderBg, paint, patchList } from './app-draw.js';
 import { CAP } from './app-shelf.js';
 import { takeIndex } from './app-list.js';
@@ -37,12 +37,16 @@ function filesFromDrop(dt) {
 }
 /* ---------- a file dropped, or pasted, anywhere on the window ----------
    The browser opens a dropped PDF in place of the app wherever nobody takes it: over a sheet, the menu, a paper being read.
-   So the window takes every one. On a paper's sheet a single file is that paper's (box._put, app-paper-sheet.js); anywhere
-   else they go to the shelf: into the folder they are let go over, or else the one shown. */
+   So the window takes every one. On a paper's sheet a single file is that paper's (box._put, app-paper-sheet.js); on 검색 ›
+   판례, or where a judgment was not found, they are judgments (app-judg.js); anywhere else they go to the shelf: into the
+   folder they are let go over, or else the one shown. */
 const hasFiles = (dt) => [...(dt?.types || [])].includes('Files');
 const paperBox = () => { const b = document.querySelector('.sheet-wrap .paper-sheet'); return b && b._put ? b : null; };
+const judgHere = () => laws.keepsOwn() && !paperBox() && !$('.sheet-wrap .drop-zone')
+  && !!(S.readerId ? $(':is(.reader-host, .sheet-wrap) [data-judg-in]') : S.view.kind === 'cases' || $('[data-judg-in]'));
 function receive(files, to) {   // to: the folder they were let go over ('' the shelf itself), or undefined: the one shown
   if (!files.length) return;
+  if (judgHere()) { import('./app-judg.js').then((m) => m.putIn(files)); return; }
   const b = paperBox();
   if (b && files.length === 1) { b._put(files[0]); return; }
   if ($('.sheet-wrap .drop-zone')) closeSheet();
@@ -62,7 +66,7 @@ function dropVeil(on, at = null) {   // at: the folder it is held over
   if (!on) { v?.remove(); return; }
   dropT = setTimeout(() => dropVeil(false), 900);   // (a drag let go outside the window says nothing: the veil goes by itself)
   const b = paperBox(), shelf = !b && shelfBare(), into = shelf && folderById(at ? folderOf(at) : shownFolder());
-  const word = b ? '놓으면 이 논문의 원문으로 넣습니다' : into ? `놓으면 ‘${into.name}’에 올립니다` : shelf ? '놓으면 책장에 올립니다' : '여기에 놓으면 올립니다';
+  const word = b ? '놓으면 이 논문의 원문으로 넣습니다' : judgHere() ? '놓으면 판결문으로 넣습니다' : into ? `놓으면 ‘${into.name}’에 올립니다` : shelf ? '놓으면 책장에 올립니다' : '여기에 놓으면 올립니다';
   if (v && v._word === word) return;
   v?.remove();
   v = el('div', shelf ? 'drop-veil on-shelf' : 'drop-veil', `<div>${I.up}<b>${esc(word)}</b>${b ? `<span>${esc(b._name || '')}</span>` : ''}</div>`); v._word = word;

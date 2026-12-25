@@ -8,7 +8,7 @@ import * as hjq from './hjq.js';
 import { COPY_NO, caseLawNote, caseView, cite, citeCopy, judgmentView, linkCases, missingCites, missingView, oldBand, scanCases, struck, wireCase } from './cases.js';
 import * as bills from './bills.js';
 import * as lawsMod from './laws.js';
-import { artLabel, articleQuery, corners, courtCite, courtQuery, dateText, lawGoKr, ownWay, paras, pendingArt, pendingParas, scanCourtCases } from './laws.js';
+import { artLabel, articleQuery, corners, courtCite, courtQuery, dateText, fileWay, lawGoKr, ownWay, paras, pendingArt, pendingParas, scanCourtCases } from './laws.js';
 
 // What a footnote points to besides cases and articles, for linkCases: the title of a paper it cites → { i, len, attr, cited:
 // { title, by: [names], y, book } }, and an earlier note of this paper (앞의 글(주 31), 위의 글) → { i, len, attr, note: { no, by, y, book } }
@@ -403,14 +403,15 @@ export class ReaderCite {
   async courtFill(v, head, body) {
     const msg = (html) => { if (this.noteView === v) { body.innerHTML = html; this.notePlace(); } };
     // (a judgment the 법제처 mirror lacks is not at a /판례/ address either: the site's search, said to be one)
-    const out = `${ownWay(v.no)} <a class="btn ghost small" href="${lawGoKr.precSearch((courtQuery(v.no) || { no: v.no }).no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a>`;
+    const out = `${ownWay(v.no)} <a class="btn ghost small" href="${lawGoKr.precSearch((courtQuery(v.no) || { no: v.no }).no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a> ${fileWay()}`;
+    body._again = () => this.courtFill(v, head, body);   // (its file put in: app-judg.js)
     let d;
     try { d = await (this.o.courtCase ? this.o.courtCase(v.no) : Promise.reject(Object.assign(new Error('x'), { code: 'unavailable' }))); }
     catch (e) {
       const why = unreached(e, '판결을') || '지금은 판결을 불러오지 못했습니다. 잠시 뒤 다시 눌러 보세요.';
       msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return;
     }
-    if (!d) { const why = courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : '판례 한 건을 특정하지 못했습니다. 법원·선고일·사건번호를 함께 확인하세요.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return; }
+    if (!d) { const why = courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : '판례 한 건을 특정하지 못했습니다. 법원·선고일·사건번호를 함께 확인하세요.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); this.offerNear(v, body); return; }
     if (this.noteView !== v) return;
     head.textContent = courtCite(d); v.copy = courtCite(d);
     body.innerHTML = judgmentView(d); this.reasoningPanel(body,d); wireCase(body, d);
@@ -418,6 +419,8 @@ export class ReaderCite {
     import('./later.js').then((m) => this.noteView === v && m.course(body.querySelector('.cs-meta'), d)).catch(() => {});
     this.standAtSaid(body, v, d);
   }
+  // (those it may be: later.js offer)
+  offerNear(v, body) { import('./later.js').then((L) => L.offer(body.lastElementChild, v.no)).then(() => { if (this.noteView === v) this.notePlace(); }).catch(() => {}); }
   async artFill(v, head, body) {
     const r = v.ref;
     // the way out to 국가법령정보센터: an address only for what was found there (the law in force, the article it has);

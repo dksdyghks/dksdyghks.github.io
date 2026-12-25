@@ -254,7 +254,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
   });
   test(room + ' files dragged in from outside are taken after a drag of the page\'s own that was not let begin, or whose end was not heard', async () => {
     const ears = {}, node = { append() {}, appendChild() {}, remove() {}, classList: { add() {}, remove() {}, toggle() {} } };
-    const { takeDrops } = await loadShelf(new URL(room, import.meta.url), 'app-upload.js', { window: { addEventListener: (type, fn) => (ears[type] ||= []).push(fn), removeEventListener() {} }, lockShown: false, el: () => node, document: { body: node, querySelector: () => null, addEventListener() {} }, $: () => node, I: {}, INTO: '', shelfBare: () => false }); takeDrops();
+    const { takeDrops } = await loadShelf(new URL(room, import.meta.url), 'app-upload.js', { window: { addEventListener: (type, fn) => (ears[type] ||= []).push(fn), removeEventListener() {} }, lockShown: false, el: () => node, document: { body: node, querySelector: () => null, addEventListener() {} }, $: () => node, I: {}, INTO: '', shelfBare: () => false, laws: { keepsOwn: () => false } }); takeDrops();
     const fire = (type, o = {}) => { const e = { defaultPrevented: false, preventDefault() { e.defaultPrevented = true; }, ...o }; (ears[type] || []).forEach((f) => f(e)); return e; }, taken = () => fire('dragenter', { dataTransfer: { types: ['Files'] } }).defaultPrevented;
     assert.equal(taken(), true); fire('dragstart'); assert.equal(taken(), false); fire('dragend'); assert.equal(taken(), true);
     fire('dragstart', { defaultPrevented: true }); assert.equal(taken(), true);   // (words pulled in the 한글 editor, which lets no drag begin)

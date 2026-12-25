@@ -88,12 +88,11 @@ export function openIndex(base, id, more) {
   const drop = (v, name) => { const key = `${id}:${v.v}:${name}`; kept.delete(key); store.del('kv', key).catch(() => {}); };
   return { version, beside, part, drop, listsOf, anew: () => { verP = null; } };
 }
-const { version, beside, part, listsOf, anew } = openIndex(BASE, 'pq', async (v) => {
+const { version, beside, part, listsOf, anew: again } = openIndex(BASE, 'pq', async (v) => {
   v.stopSet = new Set(v.stop || []);
   // (changed.json, _tools/prec_later.py: the judgments a later 전원합의체 changed or gave up, by number)
   [v.late, v.now] = await Promise.all([beside(v, 'late', (d) => d.base === v.v), beside(v, 'changed', () => true).then((d) => d || {})]);
 });
-export { anew };
 // What later judgments say of an earlier one (_tools/prec_later.py; like late.json, added to every night)
 const roTo = (no) => no + (/[036]$/.test(no) ? '으로' : '로');   // (영 · 삼 · 육)
 const sayNow = (rows) => (rows || []).map(([no, , how, partly]) => `${roTo(no)} ${partly ? '일부 ' : ''}${how}`).join(', ');
@@ -117,20 +116,36 @@ export async function laterOf(court, no) {
 // them stand before it, and a line's own goes up by as many (withDocs, rowOf). One object while neither has changed
 export const NEW_DAYS = 91;
 const NO_NEWS = [];
-let news = async () => NO_NEWS, cur = null;
+let news = async () => NO_NEWS, ours = news, cur = null;
 export const takeNews = (f) => { news = f; };
+// the judgments the owner had and no open source gives (judg-store.js), as docs: own, its id there; held, as below; body, all its text
+export const takeOwn = (f) => { ours = f; };
+export const anew = () => { again(); ours.anew?.(); };
 async function current() {
-  const [v, come] = await Promise.all([version(), news()]);
-  if (!v || (cur && cur.of === v && cur.come === come)) return v && cur;
-  const { docs: rows = [], have = [], top = 0 } = v.late || {}, known = new Set(have);
-  const docs = [...rows.map(([at, no, court, day, name, cat, nos, eb, points, summary, refs]) => ({ at, no, court, day, name, cat, nos, eb, points, summary, refs })),
+  const [v, come, own] = await Promise.all([version(), news(), ours()]);
+  if (!v || (cur && cur.of === v && cur.come === come && cur.own === own)) return v && cur;
+  const { docs: rows = [], have = [], top = 0 } = v.late || {}, late = new Set(rows.map(([, no, court]) => court + no)), sup = (x) => x.court === '대법원';
+  const known = new Set([...have, ...own.filter(sup).map((x) => x.no)]);   // (the court's news of these is not shown beside them)
+  const [high, rest] = (!own.every(sup) && await endsOf(v)) || [v.n, v.n];
+  const place = (x) => (!sup(x) ? (/고등법원|특허법원/.test(x.court) ? high : rest) : x.eb ? 0 : top);
+  const docs = [...own.filter((x) => !late.has(x.court + x.no)).map((x) => ({ ...x, at: place(x) })), ...rows.map(([at, no, court, day, name, cat, nos, eb, points, summary, refs]) => ({ at, no, court, day, name, cat, nos, eb, points, summary, refs })),
     ...come.filter((x) => !known.has(x.no)).map((x) => ({ ...x, at: x.eb ? 0 : top, summary: '' }))];
   const lower = (x) => (x.court === '대법원' ? 0 : 1);
   docs.sort((a, b) => a.at - b.at || lower(a) - lower(b) || b.eb - a.eb || b.day - a.day);
-  for (const x of docs) x.held = [x.name, x.points, x.summary].map((t) => words(t).join(''));
+  for (const x of docs) x.held ||= [x.name, x.points, x.summary].map((t) => words(t).join(''));
   const since = new Date(Date.now() - NEW_DAYS * 864e5).toISOString().slice(0, 10).replace(/-/g, '');
   const lately = new Map(docs.map((x, j) => [x.at + j, x.day]).filter(([, day]) => day >= since));
-  return (cur = { ...v, n: v.n + docs.length, docs, lately, of: v, come, said: new Map() });
+  const mine = new Map(docs.flatMap((x, j) => (x.own ? [[x.at + j, x]] : [])));
+  return (cur = { ...v, n: v.n + docs.length, docs, lately, mine, of: v, come, own, said: new Map() });
+}
+// where the index's 고등법원 begin, and the courts below them (groupOf): found by halving, once an index; waited for a moment only
+const ENDS_WAIT = 700;
+async function endsOf(v) {
+  const key = `pq:${v.v}:ends`, had = await store.get('kv', key).catch(() => null);
+  if (had) return had;
+  const found = Promise.all([1, 3].map((g) => firstOf(0, v.n, async (i) => groupOf(v, await rowOf({ ...v, docs: [] }, i)) > g)));
+  found.then((ends) => { cur = null; return store.put('kv', key, ends); }).catch(() => {});
+  return Promise.race([found.catch(() => null), new Promise((ok) => setTimeout(ok, ENDS_WAIT))]);
 }
 // a list of the index's lines with the docs it holds too (lvlOf: where, -1 not)
 function withDocs(v, x, lvlOf) {
@@ -145,7 +160,7 @@ function withDocs(v, x, lvlOf) {
 // (an article's: below its leading judgments, a hundred of them, no one would see what is new)
 const newFirst = (v, ids) => [...ids.filter((id) => v.lately.has(id)).sort((a, b) => v.lately.get(b) - v.lately.get(a)), ...ids.filter((id) => !v.lately.has(id))];
 const dayOf = (d) => (/^\d{8}$/.test(d) && /[1-9]/.test(d) ? `${d.slice(0, 4)}. ${Number(d.slice(4, 6))}. ${Number(d.slice(6))}.` : '');
-const docRow = (x) => ({ no: x.no, court: x.court, date: dayOf(x.day), name: x.name, cat: x.cat, nos: x.nos || x.no, enbanc: !!x.eb, cited: 0, ...(x.news ? { text: x.points, about: x.about } : {}) });
+const docRow = (x) => ({ no: x.no, court: x.court, date: dayOf(x.day), name: x.name, cat: x.cat, nos: x.nos || x.no, enbanc: !!x.eb, cited: 0, ...(x.own ? { own: x.own } : {}), ...(x.news ? { text: x.points, about: x.about } : {}) });
 // one shard: its pieces and where each one's three lists are (사건명, 판시사항, 판결요지)
 const dirs = new WeakMap();
 function dirOf(buf) {
@@ -219,7 +234,7 @@ function minus(a, b) {
 // the name first, then the 판시사항, then the rest; each in the index's order (the ids are ascending): put into out from at
 // (often: those whose 판결요지 alone holds it, and which stand with the ones whose 판시사항 does)
 function tiers(x, often, out, at) {
-  const tier = (k) => (often.has(x.ids[k]) ? Math.min(x.lvl[k], 1) : x.lvl[k]);
+  const tier = (k) => Math.min(x.lvl[k], often.has(x.ids[k]) ? 1 : 2);
   for (let t = 0; t < 3; t++) for (let k = 0; k < x.ids.length; k++) if (tier(k) === t) { out.ids[at] = x.ids[k]; out.lvl[at++] = x.lvl[k]; }
   return at;
 }
@@ -247,6 +262,7 @@ const PIECES = 48, ACROSS = 4, NEAR_BELOW = 20;
 // '재량권 일탈 남용') are read as one (terms.concepts). At most VAR_MAX other ways an idea.
 const VAR_MAX = 6;
 const union = (a, b) => {   // ascending ids of either; of one in both, the nearer place
+  if (!b.ids.length) return a;
   const ids = new Uint32Array(a.ids.length + b.ids.length), lvl = new Uint8Array(ids.length);
   let i = 0, j = 0, n = 0;
   while (i < a.ids.length || j < b.ids.length) {
@@ -259,6 +275,26 @@ const union = (a, b) => {   // ascending ids of either; of one in both, the near
 };
 const asc = (x) => { const o = Array.from(x.ids, (id, k) => [id, x.lvl[k]]).sort((a, b) => a[0] - b[0]); return { ids: Uint32Array.from(o, (e) => e[0]), lvl: Uint8Array.from(o, (e) => e[1]) }; };
 const has = (x, id) => { let lo = 0, hi = x.ids.length; while (lo < hi) { const m = (lo + hi) >> 1; if (x.ids[m] < id) lo = m + 1; else hi = m; } return lo < x.ids.length && x.ids[lo] === id ? lo : -1; };
+// ours by the words themselves, their texts being here (lvl 3: only the judgment's own text says it): those that say what was asked
+// as it is, those that say each word somewhere, and of every word those that say it
+function inText(v, ws, left) {
+  const one = [], each = [], says = ws.map(() => []), list = (l) => ({ ids: Uint32Array.from(l, (e) => e[0]), lvl: Uint8Array.from(l, (e) => e[1]) });
+  for (const [id, x] of v.mine) {
+    const at = (t) => { const k = x.held.findIndex((h) => h.includes(t)); return k < 0 && x.body.includes(t) ? 3 : k; };
+    const whole = at(ws.join(''));
+    if (whole >= 0) { one.push([id, whole]); continue; }
+    const all = ws.map(at), asked = all.filter((_, i) => !left.includes(ws[i]));
+    all.forEach((k, i) => { if (k >= 0) says[i].push([id, k]); });
+    if (asked.length && !asked.includes(-1)) each.push([id, Math.max(...asked)]);
+  }
+  return { one: list(one), each: list(each), says: says.map(list) };
+}
+// the index out of reach (no line, and these words not asked before): ours alone, being here — or why, when none of them says it
+async function oursAlone(v, ws, why) {
+  const { one, each } = inText(v, ws, ws.filter((w) => !piecesOf(w).length)), n = one.ids.length + each.ids.length;
+  if (!n) throw why;
+  return { ...await ordered(v, false, one, each), exact: n, phrase: one.ids.length, miss: 'part' };
+}
 async function byPhrase(v, ws) {
   const own = ws.map(piecesOf), left = ws.filter((w, i) => !own[i].length);
   const phrase = piecesOf(ws.join(''));
@@ -282,7 +318,11 @@ async function byPhrase(v, ws) {
     all = intersect([...(all ? [all] : []), ...ps.map((p) => held.get(p))]);
   }
   if (!all || all.ids.length) { await early; await ask(phrase); one = intersect(phrase.map((p) => held.get(p))); }   // (each word's pieces are among the phrase's)
-  if (all && ws.length > 1) rest = minus(all, one);
+  const mine = { ids: [...v.mine.keys()] }, { one: whole, each: some, says } = inText(v, ws, left);
+  one = union(minus(one, mine), whole);
+  if (all && ws.length > 1) rest = minus(union(minus(all, mine), some), one);
+  // (among the like ones a word that ours say in their text counts as its pieces do)
+  own.forEach((ps, i) => { for (const p of ps) if (held.has(p)) held.set(p, union(held.get(p), says[i])); });
   const exact = await ordered(v, ideas.every((c) => c.vars.length), one, rest), n = exact.ids.length;
   // found by another way of saying an idea: every idea held as typed or another way, less those found as typed
   let alike = NONE;
@@ -341,12 +381,12 @@ async function onLaw(v, { name, rest }) {
   return new Set((await Promise.all([...names, ...cited])).flatMap((ids) => [...ids]));
 }
 // the judgments like the question (near): those holding the most of the words' pieces, each piece counting by how rare it
-// is (idf) and where it is held (the name above the 판시사항 above the 판결요지, WEIGHT) — so the judgments holding most of
+// is (idf) and where it is held (the name above the 판시사항 above the 판결요지 above the text of ours, WEIGHT) — so the judgments holding most of
 // the words asked, and the rarer ones, come first; of equal ones the index's order. Pieces held next to each other count as
 // far as they make up the word: k of its n, √(k/n) of their weight ('쟁의' of '권한쟁의'). A judgment that says an idea another
 // way (ideas: terms.concepts) counts as holding all of it, where it says it. Only those holding at least NEAR_SHARE of what
 // the words weigh (the rarity of all their pieces) are taken, at most NEAR_MAX; not those already found (not)
-const WEIGHT = [2.0, 1.25, 1.0], NEAR_SHARE = 0.25, NEAR_MAX = 200;
+const WEIGHT = [2.0, 1.25, 1.0, 0.8], NEAR_SHARE = 0.25, NEAR_MAX = 200;
 function scores(v, held, ideas) {
   const N = v.n, nums = () => new Float32Array(N), score = nums(), mass = nums(), at = new Uint8Array(N).fill(3);
   const got = nums(), had = nums(), sum = nums(), run = new Uint16Array(N), next = new Uint16Array(N);   // (of one idea; of a word's run)
@@ -427,8 +467,8 @@ async function matches(q, page) {
   const v = await current();
   if (!v) throw Object.assign(new Error('precq'), { code: 'unavailable' });
   if (had && had.v === v) return had;
-  const r = { v, ...((v.fmt || 1) >= 2 ? await byPhrase(v, ws) : await byWords(v, ws)) };
-  asked.set(key, r);
+  const r = { v, ...await ((v.fmt || 1) >= 2 ? byPhrase(v, ws) : byWords(v, ws)).catch((e) => oursAlone(v, ws, e)) };
+  if (!r.miss) asked.set(key, r);
   return r;
 }
 function sift(m, on) {
@@ -440,15 +480,19 @@ function sift(m, on) {
 // judgment being read: by number the index goes group by group (대법원's leading ones, its others, 고등법원's …), each newest first, so
 // where a group or a year begins is found by halving, and the newest of all are the groups' own firsts (as untilOf goes)
 const groupOf = (v, r) => (r.court === '대법원' ? 0 : /고등법원|특허법원/.test(r.court) ? 2 : 4) + (r.enbanc || r.cited >= (v.lead || Infinity) ? 0 : 1);
+const firstOf = async (lo, hi, past) => { while (lo < hi) { const m = (lo + hi) >> 1; if (await past(m)) hi = m; else lo = m + 1; } return lo; };
 async function narrowed(v, asked, { court = '', years = 0, newest = false }) {
-  const ids = [...asked].sort((a, b) => a - b), row = (i) => rowOf(v, ids[i]), day = (r) => Number(courtDate(r.date).replace(/\D/g, ''));
-  const first = async (lo, hi, past) => { while (lo < hi) { const m = (lo + hi) >> 1; if (past(await row(m))) hi = m; else lo = m + 1; } return lo; };
+  const ids = [...asked].filter((id) => !v.mine.has(id)).sort((a, b) => a - b), n = ids.length, row = (i) => rowOf(v, ids[i]), day = (r) => Number(courtDate(r.date).replace(/\D/g, ''));
+  const first = (lo, hi, past) => firstOf(lo, hi, async (i) => past(await row(i)));
   const from = years ? (new Date().getFullYear() - years + 1) * 1e4 : 0;
-  const ends = await Promise.all([0, 1, 2, 3, 4, 5].map((g) => first(0, ids.length, (r) => groupOf(v, r) > g)));
+  const ends = await Promise.all([0, 1, 2, 3, 4, 5].map((g) => first(0, n, (r) => groupOf(v, r) > g)));
   const runs = (await Promise.all(ends.map(async (hi, g) => {
     const lo = ends[g - 1] || 0;
     return court && (court === '대법원') !== g < 2 ? [lo, lo] : [lo, from ? await first(lo, hi, (r) => day(r) < from) : hi];
   }))).filter(([a, b]) => b > a);
+  // (ours stand at no day's place among them: each looked at, a run of their own)
+  const of = (id) => v.mine.get(id), own = asked.filter((id) => of(id) && of(id).day >= from && (!court || (court === '대법원') === (of(id).court === '대법원')));
+  if (own.length) { ids.push(...own.sort((a, b) => of(b).day - of(a).day)); runs.push([n, ids.length]); }
   const total = runs.reduce((n, [a, b]) => n + b - a, 0), out = [];
   if (!newest) { const on = new Set(runs.flatMap(([a, b]) => ids.slice(a, b))); out.push(...asked.filter((id) => on.has(id))); }
   const heads = out.length ? [] : await Promise.all(runs.map(async ([a]) => day(await row(a))));
@@ -493,12 +537,12 @@ async function rowOf(v, id) {
 // a page of the judgments found: { total, exact, rows: [{ no, court, date, name, cat, at, nos, enbanc, cited, near }], common,
 // left, phrase }   (text: of one only the court's news has yet, what it says was at issue: the judgment itself is nowhere to be read)
 // (no: the number that opens it — of joined numbers the first; nos: the numbers as the judgment writes them (2025다220617,
-// 220618); at: where the words are — 'name', 'points' (판시사항) or 'summary' (판결요지); enbanc: 전원합의체; cited: how many
+// 220618); at: where the words are — 'name', 'points' (판시사항), 'summary' (판결요지) or, of ours, 'text'; own: its id there; enbanc: 전원합의체; cited: how many
 // judgments in the mirror name it in their 참조판례; phrase: how many of the first hold the words as one phrase — the rest
 // have every word somewhere; exact: how many of all (total) hold every word — the rest (near: true on each) are the judgments
 // like it (비슷한 판결), those holding the most of the words first, there only when fewer than NEAR_BELOW hold them all;
 // alike: how many of the exact are found only by another way of saying a word (they follow those holding every word as
-// typed; each carries syn: the ways it says them, ['항고소송의 대상']);
+// typed; each carries syn: the ways it says them, ['항고소송의 대상']); miss: 'part' where the index was not reached (ours alone);
 // word: the one word asked, on each found by it — its two-letter pieces, that is, which may lie apart in the judgment
 // ('공소청' in '공소제기 … 소청심사'): only its text can tell (app-law-screens.js courtSnips);
 // left: the words too short to be asked on their own, so only the phrase holds them; common:
@@ -510,10 +554,10 @@ export async function search(q, page = 1, size = 20, among = null, only = null) 
   const from = (page - 1) * size, ids = few ? (await few.upTo(from + size)).slice(from) : m.ids.slice(from, from + size), ws = words(q), one = ws.length === 1 && ws[0].length > 2 ? ws[0] : '';
   const rows = (await Promise.all([...ids].map(async (id, k) => {
     const r = await rowOf(m.v, id), syn = m.synOf && m.synOf.get(id);
-    const near = !few && (m.nearOf ? m.nearOf.has(id) : from + k >= exact);
-    return r && { ...r, at: ['name', 'points', 'summary'][m.lvl[few ? m.ids.indexOf(id) : from + k]], ...(near ? { near: true } : {}), ...(syn && syn.length ? { syn } : one && !near ? { word: one } : {}) };
+    const at = ['name', 'points', 'summary', 'text'][m.lvl[few ? m.ids.indexOf(id) : from + k]], near = !few && (m.nearOf ? m.nearOf.has(id) : from + k >= exact);
+    return r && { ...r, at, ...(near ? { near: true } : {}), ...(syn && syn.length ? { syn } : one && !near && !r.own ? { word: one } : {}) };
   }))).filter(Boolean);
-  return { total: few ? exact : m.ids.length, exact, rows, common: m.common, left: m.left || [], phrase: m.phrase || 0, alike: m.alike || 0 };
+  return { total: few ? exact : m.ids.length, exact, rows, common: m.common, left: m.left || [], phrase: m.phrase || 0, alike: m.alike || 0, miss: m.miss };
 }
 // the judgments that name an article in their 참조조문 (공직선거법 제250조: '공직선거법', 250, 0), in the index's order (대법원
 // first, the leading judgments, then newest first): { total, rows }
@@ -559,6 +603,11 @@ export async function todayOf(law, art, sub) {
 // newest first, so the 전부개정 a judgment is older than changes a few times only: the lines at the list's quarters are read,
 // then at the quarters of each stretch whose ends differ — not a line a judgment
 async function untilOf(v, ids, whole) {
+  const rest = ids.filter((id) => !v.mine.has(id));
+  if (rest.length < ids.length) {   // (ours stand at no day's place: each by its own)
+    const until = await untilOf(v, rest, whole), of = new Map(rest.map((id, i) => [id, until[i]]));
+    return ids.map((id) => of.get(id) ?? stoodUntil(whole, dayOf(v.mine.get(id).day)));
+  }
   const out = new Array(ids.length).fill(''), seen = new Map();
   const at = (i) => { if (!seen.has(i)) seen.set(i, rowOf(v, ids[i]).then((r) => { const until = stoodUntil(whole, r.date); return { until, state: [r.court === '대법원' ? 0 : /고등법원|특허법원/.test(r.court) ? 1 : 2, r.enbanc || r.cited >= (v.lead || Infinity), until].join() }; })); return seen.get(i); };
   const walk = async (a, b) => {

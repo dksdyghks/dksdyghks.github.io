@@ -105,7 +105,7 @@ function billSheet(x, law) {
 }
 // a court's judgment (대법원 and the other courts, as 법제처 publishes them); a number two courts share shows the other too
 const COURT_NONE = '법제처가 공개한 판결 가운데 이 사건이 없습니다. 공개되지 않은 판결이거나 번호가 다를 수 있습니다.';
-/* A judgment 법제처 has not published (2010두23859, in 판례공보 but not in the public set): what can be known of it all the same.
+/* A judgment 법제처 has not published (2031두101, in 판례공보 but not in the public set): what can be known of it all the same.
    Its court and day, as the question or the shelf's papers cite it ('대법원 2011. 6. 30. 선고', in a line held from the start);
    the ways to it — 국가법령정보센터's search and 대법원 종합법률정보 (its number copied on the way, to paste there); and, in a sheet,
    the shelf's papers that cite it with their pages. */
@@ -123,10 +123,10 @@ function courtDayIn(texts) {   // the court and day most of the texts put just b
 const courtSaid = (q) => [q.court, q.date && laws.dateText(q.date.replace(/-/g, '')), q.no].filter(Boolean).join(' ');   // ('대법원 2022. 8. 25. 2020도6061': not known to be a 판결 or a 결정)
 const courtMissHtml = (ref, no, why, said) => `<div class="law-card court-miss"><div class="lc-h"><b>${esc(ref)}</b><span>법원 판결</span></div>
   <p class="law-note cm-day">${said ? esc(said) : '&nbsp;'}</p><p class="law-note">${why}</p>
-  <div class="lc-acts">${laws.ownWay(ref)}<a class="btn ghost small" href="${laws.lawGoKr.precSearch(no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a><a class="btn ghost small" href="${GLAW}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">대법원 종합법률정보에서 검색</a></div></div>`;
+  <div class="lc-acts">${laws.ownWay(ref)}<a class="btn ghost small" href="${laws.lawGoKr.precSearch(no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a><a class="btn ghost small" href="${GLAW}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">대법원 종합법률정보에서 검색</a>${laws.fileWay()}</div></div>`;
 function courtDayLine(box, q, results) {
   const line = $('.cm-day', box); if (!line) return;
-  const fromQ = courtDayIn([String(q || '').replace(/\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+[\s\S]*$/, '')]);   // ('대법원 2011. 6. 30. 선고 2010두23859 판결' pasted)
+  const fromQ = courtDayIn([String(q || '').replace(/\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+[\s\S]*$/, '')]);   // ('대법원 2011. 6. 30. 선고 2031두101 판결' pasted)
   const fromP = results && results.length ? courtDayIn(results.flatMap((r) => r.snips.map((x) => x.a))) : null;
   const hit = fromQ || fromP;
   if (!hit) return;
@@ -134,18 +134,21 @@ function courtDayLine(box, q, results) {
   const way = $('.lc-acts a', box), no = way?.dataset.copyNo;   // (asked by its number alone: its court is known now)
   if (no) way.outerHTML = laws.ownWay(`${hit[0]} ${no}`) || way.outerHTML;
 }
+// (beside it, those it may be: later.js offer)
+const courtOffer = (box, ref) => import('./later.js').then((L) => L.offer($('.court-miss .lc-acts', box), ref)).catch(() => {});
 async function courtCard(box, q, live, mineP = null, asked = '') {
   const ref = laws.courtRef(q);
   const plain = (why) => courtMissHtml(courtSaid(q), q.no, why, '');
+  box._again = () => live() && courtCard(box, q, live, mineP, asked);   // (its file put in: app-judg.js)
   box.innerHTML = `<h2 class="sec-h">법원 판결</h2><p class="none">판결 검색 중…</p>`;
   try {
     const d = await laws.courtCase(ref);
     if (!live()) return;
-    const head = d && (d.points || d.summary || d.reason || '').split('\n').find((l) => l.trim()) || '';
+    const head = d && (d.points || d.summary || cases.partOf(d.reason, '주문') || d.reason || '').split('\n').find((l) => l.trim()) || '';
     box.innerHTML = d ? `<h2 class="sec-h">법원 판결</h2>${caseCardFav(`<button type="button" class="case-card" data-court-open="${esc(ref)}"><b>${esc(d.name || d.no)}</b><span>${esc(laws.courtCite(d))}</span>${head ? `<em>${esc(head.length > 160 ? head.slice(0, 158) + '…' : head)}</em>` : ''}</button>`, d)}`
       + (d.others && d.others.length ? `<p class="law-note court-also">같은 번호의 다른 법원 판결 ${d.others.map((c) => `<button type="button" class="law-eg" data-cq="${esc(c + ' ' + d.no)}">${esc(c)}</button>`).join(' · ')}</p>` : '') : plain(q.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE);
     if (d) precq.nowOf(String(d.courtName || '').replace(/\s+/g, ''), d.no).then((now) => { if (now && live()) $('.case-card > span', box).insertAdjacentHTML('beforeend', ` · <span class="pq-now">${esc(now)}</span>`); }, () => {});
-    if (!d) { courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }
+    if (!d) { courtOffer(box, ref); box.onclick = (e) => { const b = e.target.closest('[data-court]'); if (b) courtSheet(b.dataset.court); }; courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }
   } catch (e) {
     if (live()) { box.innerHTML = plain(lawErr(e)); courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }
   }
@@ -333,9 +336,11 @@ function courtSheet(no, trail = [], said = null) {
   const box = sheetRec({ kind: 'court', no, trail }, `<div class="cs-head">${trail.length ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${esc(courtSaid(askedCourt))}</h2></div><div class="cs-body"><p class="cs-wait">불러오는 중…</p></div><div class="row-btns"><button class="btn ghost cs-copy" hidden>인용 복사</button><button type="button" class="btn ghost ev-add" hidden>근거 담기</button></div>`);
   box.classList.add('case-sheet', 'cs-tall');
   const body = $('.cs-body', box), h = $('h2', box), cp = $('.cs-copy', box);
+  box._again = () => courtSheet(no, trail, said);   // (its file put in: app-judg.js)
   // (not among the published judgments, or not reached: its day as the papers cite it, the two ways to it, and the papers)
   const missing = (why) => {
     body.innerHTML = courtMissHtml(courtSaid(askedCourt), bare, why, '');
+    courtOffer(body, no);
     courtDayLine(body, no, null);
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을', (rs) => { if (box.isConnected) courtDayLine(body, no, rs); });
     aboutSec(box, bare, null, here);
@@ -344,21 +349,23 @@ function courtSheet(no, trail = [], said = null) {
   // there when the collections do not have it
   const near = ccnews.known(askedCourt);
   const orNews = (why) => ccnews.find(askedCourt).catch(() => null).then((x) => { if (!box.isConnected) return; if (x) newsJudgment(box, x); else missing(why); });
-  if (near && ccnews.recent(near)) newsJudgment(box, near);
-  else laws.courtCase(no).then((d) => {
+  const read = () => laws.courtCase(no).then((d) => {
     if (!box.isConnected) return;
     if (!d) { orNews(askedCourt.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE); return; }
     h.textContent = laws.courtCite(d); body.innerHTML = cases.judgmentView(d); readOpen(box); cases.wireCase(body, d);
     if (said) import('./quoted.js').then((m) => m.show(body, d, said), () => {});
     if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 2/4 (what it cites)
     linkByl(body, '', d.date || '');
+    if (d.own) ($('.cs-out', body) || body.appendChild(el('p', 'cs-out'))).insertAdjacentHTML('beforeend', `<button type="button" class="btn ghost small danger" data-judg-del="${esc(d.own)}">삭제</button>`);
     cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d), d.date ? '' : '선고일 없음'); caseSheetFav(box, d);
     const add=$('.ev-add',box);
     add.hidden=false;
-    add.onclick=()=>keepPassage({kind:'판결',title:d.name||no,cite:laws.courtCite(d),url:laws.lawGoKr.case(bare)},box);
+    add.onclick=()=>keepPassage({kind:'판결',title:d.name||no,cite:laws.courtCite(d),url:d.own?'':laws.lawGoKr.case(bare)},box);
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을');
     aboutSec(box, bare, null, here);
   }, (e) => orNews(lawErr(e)));
+  if (near && ccnews.recent(near)) laws.isOwn({ ...askedCourt, court: '대법원' }).then((own) => { if (own) read(); else if (box.isConnected) newsJudgment(box, near); });
+  else read();
   const here = () => [...trail, { kind: 'court', no, ...placeOf(box) }];
   sheetLinks(box, (to) => courtSheet(to, here()), no, trailBack(trail), (to) => caseSheet(to, here()));
 }
