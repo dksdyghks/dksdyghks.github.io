@@ -69,7 +69,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
   });
 
   test(room + ' a paper opened at a passage found: the place it was being read at is the way back; with none, no page is called the one read', async () => {
-    const part = () => ({ style: {}, dataset: {}, classList: { add: noop }, appendChild: noop, setAttribute: noop, removeAttribute: noop, querySelectorAll: () => [], focus: noop });
+    const part = () => ({ style: {}, dataset: {}, classList: { add: noop, remove: noop, contains: () => false }, appendChild: noop, setAttribute: noop, removeAttribute: noop, querySelectorAll: () => [], focus: noop });
     const Reader = await readerWith(dir, { document: { createElement: part, createDocumentFragment: part }, HAS_HAN: /[一-龥]/, hangulize: String, soft: String, searchForm: String });
     const open = async (at, texts = Array(150).fill('가상').map((t, i) => (i === 101 ? '머리말 비례원칙' : t))) => {
       const parts = {}, scroller = { ...part(), clientHeight: 800, clientWidth: 600, scrollWidth: 600, scrollHeight: 150 * 1212, scrollLeft: 0, scrollTop: 0, scrollTo({ top }) { this.scrollTop = top; } };

@@ -11,7 +11,7 @@ import { afterSheet, confirmBox, hideToast, sheet, toast } from './app-ui.js';
 
 /* ================= 화면 설정 되돌리기 ================= */
 // what was chosen of how the app looks and is laid out, and nothing made: the pen in hand, the lock, 받아 두기 and the names stay
-const LOOK_PREFS = ['textSize', 'fitText', 'paper', 'contrast', 'cjFold'];   // (S.prefs)
+const LOOK_PREFS = ['textSize', 'fitText', 'paper', 'contrast', 'cjFold', 'toc', 'side', 'tocHalf', 'sideHalf'];   // (S.prefs)
 const LOOK_LOCAL = ['shelf.railFold', 'shelf.favs.open', 'shelf.srcTab', 'shelf.markFilter', 'shelf.paperView', 'shelf.citedYears',
   'shelf:cn-side', 'shelf:cn-tab', 'shelf:ct-tab', 'shelf:ct-area', 'hwp:zoom', 'hwp:size'];
 const forget = (ks) => { for (const k of ks) try { localStorage.removeItem(k); } catch (e) { /* blocked storage keeps nothing */ } };

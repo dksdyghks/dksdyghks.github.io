@@ -8,7 +8,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const items=lines.map((s,n)=>({s,x:60,y:170+n*18,h:12,w:360,f:'Test'}));
     const page={n:0,W:600,H:800,items}, p={tl:{},spans:[],items:page};
     const rd=Object.assign(Object.create(Reader.prototype),{
-      A,pages:[],findN(){},resetFind(){},pageName(){return '1쪽'},$:()=>({hidden:false}),
+      A,pages:[],findN(){},resetFind(){},panelOver:()=>true,pageName(){return '1쪽'},$:()=>({hidden:false}),
       pageTexts:async()=>[A.pageText(page)],current:()=>({page:0}),gotoHit(){}
     });
     await rd.find(query);

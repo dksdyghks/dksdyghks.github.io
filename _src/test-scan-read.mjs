@@ -162,7 +162,7 @@ for (const [n, dir] of ['site/shelf/', '../1502/', '../0608/'].entries()) {
   test(dir + ' a search in a scan not read yet offers its reading, never 없음; read, the hits are counted and the pages stay', async () => {
     const { Reader } = await import(new URL('reader.js', here)), els = {}; let left = { doing: '', read: () => { left.doing = '읽는 중 0/3쪽'; } }; const gone = [], told = [];
     const $ = (q) => (els[q] ||= { hidden: false, textContent: '', innerHTML: '', setAttribute: noop, removeAttribute: noop, insertAdjacentHTML: noop, querySelectorAll: () => [] });
-    const rd = Object.assign(Object.create(Reader.prototype), { $, o: { scan: () => left, toast: (...a) => told.push(a) }, N: 1, pages: [], root: { querySelectorAll: () => [] }, hits: [], texts: [''], pageName: () => '1쪽', current: () => ({ page: 0 }), gotoHit: (i) => gone.push(i) });
+    const rd = Object.assign(Object.create(Reader.prototype), { $, o: { scan: () => left, toast: (...a) => told.push(a) }, N: 1, pages: [], root: { classList: { contains: () => false }, querySelectorAll: () => [] }, colFit: noop, hits: [], texts: [''], pageName: () => '1쪽', current: () => ({ page: 0 }), gotoHit: (i) => gone.push(i) });
     const n = $('.rd-find-n');
     await rd.find('기본권'); assert.deepEqual([n.textContent, n.disabled], ['글자 읽기', false]);
     rd.askScan(); assert.deepEqual([told[0][0], told[0][2].label], ['아직 글자를 읽지 않은 스캔본입니다', '글자 읽기']);

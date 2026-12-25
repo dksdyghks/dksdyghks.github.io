@@ -119,7 +119,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const Reader=await readerWith(new URL(dir+'/',import.meta.url),{pageItems});
     const r=Object.create(Reader.prototype), input={value:'평등'};
     const search={hidden:false,querySelector:()=>input},fld={hidden:true,textContent:''},panel={hidden:true};
-    Object.assign(r,{N:360,pages:Array.from({length:360},()=>({})),A:{pageText:p=>p.text},findQ:'평등',findRequest:{},root:{classList:{toggle(){}},querySelectorAll:()=>[]},$:(sel)=>sel==='.rd-find'?search:sel==='.rd-panel'?panel:fld,scrimFit(){},cjFit(){},showTab(){},findN(){},clearSel(){},hidePop(){},listMarks:()=>[]});
+    Object.assign(r,{N:360,pages:Array.from({length:360},()=>({})),A:{pageText:p=>p.text},findQ:'평등',findRequest:{},root:{classList:{toggle(){},contains:()=>false},querySelectorAll:()=>[]},$:(sel)=>sel==='.rd-find'?search:sel==='.rd-panel'?panel:fld,scrimFit(){},cjFit(){},showTab(){},colFit(){},lit(){},findN(){},clearSel(){},hidePop(){},listMarks:()=>[]});
     const scan=r.pageTexts(r.findRequest);
     r.setPanel(true);finish();await scan;
     assert.equal(reads,1);assert.equal(r.findRequest,null);assert.equal(r.findPaused,true);assert.equal(input.value,'평등');

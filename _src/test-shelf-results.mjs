@@ -89,7 +89,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const pages=['머리말','헌법 제10조의 첫 곳. 헌법 제1조의 둘째 곳과 비례원칙 하나, 비례 원칙 둘, 셋째 비례원칙. 다시 헌법 제1','비례원칙 끝'];
     const h=await fixture(dir,[{...paper(1),text:{pages}}]), {Reader}=await import(new URL(dir+'/reader.js',import.meta.url));
     const land=async(q,page,nth)=>{
-      const parts={}, r=Object.assign(Object.create(Reader.prototype),{pages:[],root:{querySelectorAll:()=>[]},$:(k)=>parts[k]??={setAttribute(){},removeAttribute(){},insertAdjacentHTML(){}},current:()=>({page:0}),pageTexts:async()=>pages,pageName:String,gotoHit(i){this.hitI=i}});
+      const parts={}, r=Object.assign(Object.create(Reader.prototype),{pages:[],root:{classList:{contains:()=>false},querySelectorAll:()=>[]},$:(k)=>parts[k]??={setAttribute(){},removeAttribute(){},insertAdjacentHTML(){}},current:()=>({page:0}),pageTexts:async()=>pages,pageName:String,gotoHit(i){this.hitI=i}});
       await r.find(q,page,false,nth); const x=r.hits[r.hitI]; return [x.page,(x.snip+x.word+x.after).replace(/\s+/g,' ')];
     };
     for (const [q,n] of [['비례원칙',3],['헌법 제1',2]]) {

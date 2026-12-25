@@ -288,7 +288,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     r.po = 0; assert.deepEqual(r.citationPage(0), { where: '1쪽', printed: true });
     // (arriving from another device it is no reading: no place is saved, and the place it stands at is the same as before)
     let saved = 0; const panel = { hidden: true, querySelectorAll: () => [] };
-    Object.assign(r, { o: { onPosition: () => saved++ }, pages: [{ top: 0, ch: 100 }], N: 1, updateInd() {}, $: () => panel, scroller: { scrollTop: 0, clientHeight: 100 }, readingAt: () => ({ page: 0, f: 0 }), hits: [] });
+    Object.assign(r, { o: { onPosition: () => saved++ }, pages: [{ top: 0, ch: 100 }], N: 1, updateInd() {}, tocNew() {}, $: () => panel, scroller: { scrollTop: 0, clientHeight: 100 }, readingAt: () => ({ page: 0, f: 0 }), hits: [] });
     const before = r.place(); r.setPrinted(300);
     assert.equal(saved, 0); assert.deepEqual(r.place(), before); assert.equal(r.labelOff(), 300);
   });
@@ -318,7 +318,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       let job; const r = await reader({ setTimeout: (fn) => { job = fn; } });
       const sc = { scrollLeft: 0, y: top, get scrollTop() { return this.y; }, set scrollTop(v) { this.y = Math.max(0, v); }, getBoundingClientRect: () => ({ top: 50, left: 0, height: 700 }) };
       const list = { hidden: false, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, right: 900, bottom: 420 }) };
-      Object.assign(r, { scroller: sc, $: (s) => (s === '.rd-find-list' ? list : {}), root: { querySelectorAll: () => [] }, hits: [{ page: 0 }], pages: [{}], scale: 1, leave() {}, cancelFoot() {}, findN() {}, scrollToPage() {}, columnForBox() {},
+      Object.assign(r, { scroller: sc, $: (s) => (s === '.rd-find-list' ? list : {}), root: { querySelectorAll: () => [] }, hits: [{ page: 0 }], pages: [{}], scale: 1, leave() {}, cancelFoot() {}, findN() {}, scrollToPage() {}, columnForBox() {}, panelOver: () => true,
         markCur: () => ({ getBoundingClientRect: () => ({ top: hitAt + top - sc.y, left: 100, right: 200, width: 100 }) }) });
       r.gotoHit(0, first); job();
       assert.equal(list.hidden, !first);

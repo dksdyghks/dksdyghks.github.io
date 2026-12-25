@@ -11,7 +11,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     t.mock.method(globalThis,'clearTimeout',id=>timers.delete(id));
     const $=k=>elements[k]??={addEventListener:(name,fn)=>listeners[name]=fn,setAttribute(){},removeAttribute(){}};
     const r=Object.assign(Object.create(Reader.prototype),{
-      $,pages:[],root:{querySelectorAll:()=>[]},current:()=>({page:0}),
+      $,pages:[],root:{classList:{contains:()=>false},querySelectorAll:()=>[]},colFit(){},current:()=>({page:0}),
       pageTexts:async()=>{reads++;return ['법치주의','헌법 제1조, 헌법 제2조','judicial review']},
       gotoHit(i){this.hitI=i;jumps.push(this.hits[i].word)}
     });

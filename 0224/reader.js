@@ -149,7 +149,7 @@ const ICON = {
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
   side: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M12 5v14"/></svg>',
   undo: '<svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
-  erase: '<svg viewBox="0 0 24 24"><path d="M15.6 4.4l4 4a1.5 1.5 0 0 1 0 2.1L11 19H6.5l-3-3a1.5 1.5 0 0 1 0-2.1l10-9.5a1.5 1.5 0 0 1 2.1 0z"/><path d="M10 8.5l5.5 5.5M11 19h9"/></svg>',
+  memo: '<svg viewBox="0 0 24 24"><path d="M5 4h14v12l-5 5H5zM14 21v-5h5M8 9h8M8 13h5"/></svg>',
   minus: '<svg viewBox="0 0 24 24"><path d="M6 12h12"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 6v12M6 12h12"/></svg>',
   book: '<svg viewBox="0 0 24 24"><path d="M12 6.6C10.4 5.3 7.9 4.7 4 4.9v13.3c3.9-.2 6.4.4 8 1.7 1.6-1.3 4.1-1.9 8-1.7V4.9c-3.9-.2-6.4.4-8 1.7z"/><path d="M12 6.6v13.3"/></svg>',
@@ -158,8 +158,8 @@ const ICON = {
 const FIND_BAR = `<div class="rd-find" hidden>
   <input type="search" placeholder="이 문서에서 검색" enterkeyhint="search" autocomplete="off">
   <button type="button" class="rd-find-n" data-a="findlist" disabled></button>
-  <button class="ib" data-a="prev" aria-label="이전">${ICON.up}</button>
-  <button class="ib" data-a="next" aria-label="다음">${ICON.down}</button>
+  <button class="ib" data-a="prev" aria-label="이전" title="이전 (Shift+Enter)">${ICON.up}</button>
+  <button class="ib" data-a="next" aria-label="다음" title="다음 (Enter)">${ICON.down}</button>
   <button class="ib" data-a="closefind" aria-label="닫기">${ICON.close}</button>
   <div class="rd-find-list" hidden></div>
 </div>`;
@@ -173,6 +173,7 @@ export class Reader {
     this.texts = (o.index && o.index.pages) || null;
     // (the page texts go with it: a scan's chapters are mended by its printed 목차 box — analyze.tidyOutline)
     this.outlineData = o.analyze && o.analyze.tidyOutline ? o.analyze.tidyOutline((o.index && o.index.outline) || [], { pages: o.index && o.index.pages, ocr: !!(o.index && o.index.ocr) }) : (o.index && o.index.outline) || [];
+    this.outline = this.outlineData;   // (the PDF's own bookmarks may take its place: loadOutline)
     this.po = o.po ?? null;
     this.movedAt = Date.now();   // when the pages last moved (or were opened)
     this.allMarks = (o.marks || []).slice();   // includes deletions (kept for syncing)
@@ -187,6 +188,7 @@ export class Reader {
     // 여백 맞춤: the text column, not the page, fills the width, and the empty top and bottom of each page are cut (on unless
     // turned off on this device: the page whole on a phone was 6–7 px type)
     this.fitText = pref.fitText !== false;
+    this.kept = { toc: pref.toc, side: pref.side, tocHalf: pref.tocHalf, sideHalf: pref.sideHalf };   // the columns beside the pages (reader-panel.js keep)
     this.paper = pref.paper === true;         // 종이색 (off unless chosen: paper is white)
     this.contrast = pref.contrast === true;   // 대비 (off unless chosen)
     this.cjFold = pref.cjFold === true;       // the colour dots' own row on a phone, folded away (kept on this device)
@@ -214,6 +216,7 @@ export class Reader {
     r.innerHTML = `
       <header class="rd-top">
         <button class="ib rd-back" aria-label="책장으로">${ICON.back}<span>책장</span></button>
+        <button class="ib rd-side" data-a="toc" aria-label="목차" title="목차">${ICON.list}<span>목차</span></button>
         <div class="rd-title"><b></b></div>
         <div class="rd-tools" role="toolbar" aria-label="도구">
           <button data-a="panel" aria-label="목차·표시·메모·보기">${ICON.list}<span>목차<i>·표시·메모</i></span></button>
@@ -221,19 +224,21 @@ export class Reader {
           <div class="rd-cj" role="group" aria-label="형광펜 색별로 건너가기" hidden></div>
           <button type="button" class="cj-pal" data-cjpal aria-label="색 점 펼치기" title="색 점 펼치기"><i class="pal"></i></button>
           <button data-undo aria-label="되돌리기" title="되돌리기 (${/Mac|iP/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z'})" hidden>${ICON.undo}<span>되돌리기</span></button>
-          <button data-erase aria-label="표시 지우기" title="표시 지우기">${ICON.erase}<span>지우기</span></button>
-          <button data-top aria-label="맨 위로" title="맨 위로">${ICON.top}<span>맨 위로</span></button>
-          <button type="button" class="rd-tpg"></button>
-          <div class="rd-erase" hidden></div>
+          <button data-top aria-label="맨 위로" title="맨 위로">${ICON.top}</button>
+          <button class="rd-zoom" data-a="zout" aria-label="작게" title="작게">${ICON.minus}</button>
+          <button type="button" class="rd-tpg" title="쪽 이동 · 보기"></button>
+          <button class="rd-zoom" data-a="zin" aria-label="크게" title="크게">${ICON.plus}</button>
         </div>
         <div class="rd-acts">
-          <button class="ib" data-a="search" aria-label="검색">${ICON.search}</button>
-          <button class="ib" data-a="panel" aria-label="목차·표시·메모·보기">${ICON.list}</button>
+          <button class="ib" data-a="search" aria-label="검색" title="검색">${ICON.search}<span>검색</span></button>
+          <button class="ib rd-side" data-a="marks" aria-label="표시" title="표시">${ICON.hl}<span>표시</span></button>
+          <button class="ib rd-side" data-a="memos" aria-label="메모" title="메모">${ICON.memo}<span>메모</span></button>
           <button class="ib" data-a="share" aria-label="내려받기와 인쇄">${ICON.share}</button>
         </div>
       </header>
       ${FIND_BAR}
       <div class="rd-body">
+        <nav class="rd-toc" aria-label="목차" hidden></nav>
         <div class="rd-scroll" tabindex="0"><div class="rd-pages"></div></div>
         <div class="rd-scrim" hidden></div>
         <aside class="rd-panel" hidden>
@@ -283,7 +288,7 @@ export class Reader {
     // (a button clicked with the mouse keeps the focus, and the reading keys with it: given back to the pages unless the button
     // put it somewhere itself — 찾기's field, the 쪽 이동 box. Not after Enter or Space, so the toolbar can still be walked by Tab)
     const act = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; this.action(b.dataset.a, b); if (e.detail && document.activeElement === b) this.focusPages(); };
-    r.querySelector('.rd-acts').onclick = act;
+    r.querySelector('.rd-acts').onclick = this.$('.rd-top > .rd-side').onclick = act;
     r.querySelector('.rd-ind').onclick = act;
     this.wireFind();
     this.$('.rd-tools').onclick = (e) => {
@@ -294,10 +299,8 @@ export class Reader {
       const cj = e.target.closest('.cj-dot'); if (cj) { if (!e.detail) this.cjGo(cj.dataset.c, 1); return; }   // (Enter / Space: the next; a finger or the mouse is read by cjWire)
       if (e.target.closest('[data-walk]')) { this.walkStart(); return; }
       if (e.target.closest('[data-undo]')) { this.undo(); return; }
-      const er = e.target.closest('[data-er]'); if (er) { this.$('.rd-erase').hidden = true; this.erase(er.dataset.er); return; }
-      if (e.target.closest('[data-erase]')) { this.toggleErase(); return; }
-      if (e.target.closest('[data-top]')) { this.$('.rd-erase').hidden = true; this.clearSel(); this.leave(); this.scrollToPage(0, 0, false); }
-      if (e.target.closest('.rd-tpg')) { this.$('.rd-erase').hidden = true; this.jump(); }   // (the page number, in the pill on phones)
+      if (e.target.closest('[data-top]')) { this.clearSel(); this.leave(); this.scrollToPage(0, 0, false); if (e.detail) this.focusPages(); }
+      if (e.target.closest('.rd-tpg')) this.jump();   // (the page number: in the pill on phones, in the head of a wide reader)
     };
     this.cjWire();
     this.$('.rd-panel .seg').onclick = (e) => { const b = e.target.closest('[data-tab]'); if (b) { this.tabAuto = false; this.showTab(b.dataset.tab, true); } };
@@ -309,13 +312,19 @@ export class Reader {
       else if (b.dataset.w === 'prev') this.walkGo(this.walkI - 1);
       else this.walkStop();
     };
-    this.$('.rd-panel-in').onclick = (e) => this.panelClick(e);
+    this.$('.rd-panel-in').onclick = this.$('.rd-toc').onclick = (e) => this.panelClick(e);
     // (as with the tools: a button pressed with the mouse gives the reading keys back to the pages)
-    this.$('.rd-panel').addEventListener('click', (e) => { const a = document.activeElement; if (e.detail && a?.matches('button') && this.$('.rd-panel').contains(a)) this.focusPages(); });
+    for (const x of [this.$('.rd-panel'), this.$('.rd-toc')]) x.addEventListener('click', (e) => { const a = document.activeElement; if (e.detail && a?.matches('button') && x.contains(a)) this.focusPages(); });
+    this.$('.rd-toc').onkeydown = (e) => {   // (one entry of the 목차 takes the Tab key, tocTab; ↑ ↓ go from one to the next)
+      const d = { ArrowDown: 1, ArrowUp: -1 }[e.key], all = d && [...e.currentTarget.querySelectorAll('[data-toc]')], b = d && all[all.indexOf(e.target) + d];
+      if (d) e.preventDefault(); if (b) b.focus();
+    };
+    this.$('.rd-toc').addEventListener('wheel', (e) => this.onWheel(e), { passive: false });   // (Ctrl and the wheel over it: the paper's size, not the whole app's)
     this.$('.rd-panel-in').addEventListener('change', (e) => this.viewChange(e));
     r.classList.toggle('paper', this.paper); r.classList.toggle('contrast', this.contrast);
     this.$('.rd-scrim').onclick = () => this.setPanel(false);   // (a tap beside the panel, over the page, closes it)
     this.$('.rd-ret').onclick = (e) => { const b = e.target.closest('[data-ret]'); if (!b) return; if (b.dataset.ret === 'go') this.goBack(); else this.dropRet(); };
+    this.cjFit(true);   // (the columns stand before the pages are first laid)
     this.wire();
   }
 
@@ -449,7 +458,7 @@ export class Reader {
       for (const p of this.pages) if (p.casesSrc) this.casesFor(p, p.tl && p.casesSrc);   // (one let go: once its words are laid again)
     }
     if (index.labels && index.labels.confident) { this.labels = index.labels; this.updateInd(); }
-    if (index.outline && index.outline.length && (!this.outline || !this.outline.length || this.outline === this.outlineData)) { this.outlineData = this.A && this.A.tidyOutline ? this.A.tidyOutline(index.outline, { pages: index.pages, ocr: !!index.ocr }) : index.outline; this.outline = this.outlineData; if (!this.$('.rd-panel').hidden && this.tab === 'toc') this.showTab('toc'); }
+    if (index.outline && index.outline.length && (!this.outline || !this.outline.length || this.outline === this.outlineData)) { this.outlineData = this.A && this.A.tidyOutline ? this.A.tidyOutline(index.outline, { pages: index.pages, ocr: !!index.ocr }) : index.outline; this.outline = this.outlineData; this.tocNew(); }
     if (!this.$('.rd-panel').hidden && this.tab === 'marks') this.showTab('marks');
   }
 
@@ -753,7 +762,10 @@ export class Reader {
     this.pagesEl.style.height = y + 'px';
     const full = fit ? inner : Math.max(...this.pages.map((p) => p.cw)) + 2 * pad;
     this.pagesEl.style.width = full + 'px';
-    const left = Math.max(0, (w - full) / 2);
+    // (lean: the room the right column would take is left free, so that the lines stay where they are when it opens; as far as
+    // the margin of the page goes, which is all that may be hidden at the left)
+    const hang = fit && this.lean && this.col ? Math.max(0, Math.min(this.col.odd.l, this.col.even.l) * this.scale - pad) : 0;
+    const left = this.lead = full > w ? 0 : Math.max(-hang, (w - full - (this.lean || 0)) / 2);
     this.pagesEl.style.marginLeft = whole(at.left + left) - at.left + 'px';
     if (!fit) for (const p of this.pages) p.el.style.marginLeft = whole((full - p.cw) / 2) + 'px';
     // ResizeObserver runs after the viewport changes and may already see a clamped scrollLeft.
@@ -998,8 +1010,11 @@ export class Reader {
         away = left != null && Math.abs(s.scrollLeft - left) > (r.foot ? 3 : s.clientWidth * 0.6);
       }
     }
-    if (away) { const nm = this.pageName(r.rp), t = `읽던 ${nm}${/쪽$/.test(nm) ? '으로' : '로'}`; const g = box.querySelector('.rt-go'); if (g.textContent !== t) g.textContent = t; }
-    if (box.hidden === away) box.hidden = !away;
+    if (away) {
+      const nm = this.pageName(r.rp), by = /쪽$/.test(nm) ? '으로' : '로', t = `읽던 ${nm}${by}`, g = box.querySelector('.rt-go');
+      if (g.textContent !== t) { g.innerHTML = `<span>읽던 </span>${nm}<span>${by}</span>`; g.title = t; }
+    }
+    if (box.hidden === away) { box.hidden = !away; if (!this.o?.comparison) this.snugFit(); }
   }
   update(scrolling = false) {
     if (this.dead || !this.pages.length || !this.scale) return;
@@ -1904,7 +1919,7 @@ export class Reader {
     // Safari's own pinch gesture events: stop the page from zooming as a whole
     for (const t of ['gesturestart', 'gesturechange', 'gestureend']) s.addEventListener(t, (e) => e.preventDefault());
     // trackpads and ctrl+wheel
-    s.addEventListener('wheel', (e) => {
+    s.addEventListener('wheel', this.onWheel = (e) => {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       const batch = this.wheelZoom ||= { factor:1 };
@@ -1913,7 +1928,7 @@ export class Reader {
       // at most a quarter either way, however many notches a flick sends
       const notch = e.deltaMode > 0 || Math.abs(e.deltaY) >= 50;
       batch.factor *= notch ? (e.deltaY < 0 ? 1.1 : e.deltaY > 0 ? 1 / 1.1 : 1) : Math.exp(-e.deltaY * .01);
-      batch.x = e.clientX; batch.y = e.clientY;
+      batch.x = e.currentTarget === s ? e.clientX : undefined; batch.y = e.clientY;
       if (batch.frame == null) batch.frame = requestAnimationFrame(() => {
         this.wheelZoom = null;
         if (!this.dead) this.zoomBy(clamp(batch.factor, .8, 1.25), batch.x, batch.y);
@@ -1961,7 +1976,8 @@ export class Reader {
       if (!this.o?.comparison) {
         const narrow = this.root.clientWidth < 600;
         if (narrow !== this.tabsNarrow) { this.tabsNarrow = narrow; this.renderTabs(); }
-        if (this.root.clientWidth !== this.cjW) { this.cjW = this.root.clientWidth; this.cjFit(true); }
+        const room = this.root.clientWidth + ':' + this.$('.rd-body').clientWidth;   // (a law put beside the pages takes some of theirs)
+        if (room !== this.cjW) { this.cjW = room; this.cjFit(true); }
         this.scrimFit();
       }
       if (!this.pages.length || !this.scale) return;
@@ -2196,7 +2212,6 @@ export class Reader {
         if (this.drag && (active.lifted || active.pointerType === 'pen')) this.finishLift(active);
         else this.interruptDrag();
       }
-      if (!this.drag && !e.target.closest('.rd-pop, .rd-note, .rd-tools')) this.$('.rd-erase').hidden = true;
     };
     document.addEventListener('pointerdown', this.onDocDown, true);
   }
@@ -2883,7 +2898,7 @@ export class Reader {
     const docX = (s.scrollLeft + px) / this.scale, docY = (pinch?.top ?? s.scrollTop) + py;
     const pi = this.pageAtY(docY), p = this.pages[pi], within = (docY - p.top) / p.ch;
     // The gutters and cropped margins do not grow with the printed text.
-    const origin = () => this.pageLeft(p, s.scrollWidth) + (this.inner ? Math.max(0,(s.clientWidth-this.inner)/2) : 0);
+    const origin = () => this.pageLeft(p, s.scrollWidth) + (this.inner ? this.lead : 0);
     const column = pinch && (pinch.left + px - origin()) / p.cw;
     this.zoom = z;
     this.layout();
@@ -2915,7 +2930,7 @@ export class Reader {
     s.scrollBy({ top: dy, behavior: 'auto' }); return true;
   }
   key(e) {
-    if (!this.root.isConnected || this.memoDialog?.open || document.querySelector('.sheet-wrap, .ask')) return;
+    if (!this.root.isConnected || this.memoDialog?.open || document.querySelector('.sheet-wrap, .ask, .menu-wrap, dialog[open]')) return;
     // Only the primary reader registers a document key handler. Route
     // shortcuts by the focused pane, including on a hardware iPad keyboard.
     const peer=this.peer, ref=peer?.root.contains(e.target);
@@ -2925,11 +2940,16 @@ export class Reader {
     if (own==='f' && (ref || !e.target?.closest?.('select,.rd-note'))) { e.preventDefault(); (ref ? peer : this).action('search'); return; }
     if (own==='p') { e.preventDefault(); if (!e.repeat) (ref ? peer : this).o.onShare?.(null,true); return; }
     if (peer && (e.isComposing || e.defaultPrevented || field)) return;
+    // (Escape takes one thing away at a time, the last first: a note or the page's window, what is chosen, the search, what stands
+    // beside; the paper itself never, nor the 목차)
     if (e.key==='Escape') {
+      if (e.defaultPrevented || e.isComposing) return;
       const side=ref ? peer : this;
       if (side.noteView || !side.$('.rd-note').hidden) {side.hideNote(true);return;}
       if (peer && (peer.noteView || this.noteView)) return;
-      if (this.endCompare && (this.sel || this.popKind)) { this.clearSel(); this.hidePop(); return; }   // (the last thing first: the words chosen, then what stands beside)
+      if (side.jumpEnd) { side.jumpEnd(); return; }
+      if ((!field || this.endCompare) && (this.sel || this.popKind)) { this.clearSel(); this.hidePop(); return; }
+      if (!field && side.$('.rd-find') && !side.$('.rd-find').hidden) { side.action('closefind'); return; }   // (its key goes the same way from the pages as from its words)
       if (this.endCompare) {this.endCompare();return;}
     }
     if (ref) {
@@ -2949,8 +2969,8 @@ export class Reader {
       if (e.key === 'Escape') { this.walkStop(); return; }
     }
     if (e.key === 'Escape') {
-      if (!this.sel && !this.popKind && this.root.classList.contains('panel-open') && this.panelOver()) { this.setPanel(false); return; }   // (the panel over the pages: Escape closes it)
-      this.clearSel(); this.hidePop(); this.$('.rd-erase').hidden = true; return;
+      if (this.root.classList.contains('panel-open')) { if (this.panelOver()) this.setPanel(false); else this.colToggle(this.tab); }
+      return;
     }
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && this.sel && this.sel.range) { e.preventDefault(); this.copy(this.rangeCopy(this.sel.range)); return; }
     if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && this.sel && !this.drag && /^Arrow/.test(e.key)) { e.preventDefault(); this.extendBy(e.key.slice(5)); return; }

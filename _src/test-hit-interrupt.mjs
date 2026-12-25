@@ -15,7 +15,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       getBoundingClientRect:()=>({top:0,height:100})};
     const r=Object.assign(Object.create(Reader.prototype),{
       scroller,pages:[{top:0,ch:1000}],scale:1,hits:[{page:0},{page:0}],
-      root:{querySelectorAll:()=>[]},$:()=>({hidden:true,setAttribute(){},querySelectorAll:()=>[]}),
+      root:{classList:{contains:()=>false},querySelectorAll:()=>[]},$:()=>({hidden:true,setAttribute(){},querySelectorAll:()=>[]}),
       pageAtY:()=>0,readingAt:()=>({page:0,f:.07}),retFit(){},
       scrollToPage(){scroller.scrollTop=100},markCur(p,i){return {getBoundingClientRect:()=>({top:70+i*20})}},
       caretAt(){},clearSel(){},hidePop(){},loupeOff(){},stopBackground(){},watchContact(){}

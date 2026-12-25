@@ -79,14 +79,14 @@ html { -webkit-tap-highlight-color: transparent; }
   :is(.btn:not(.ghost), .pp-card, .cs-link, .sh-a, .sd-btn, .resume-links > button, .law-ex button, .cq-chips button, .ev-dialog button, .fab):not(:disabled, .pad *):hover { box-shadow: inset 0 0 0 99rem var(--over), var(--n-e1); }
 }
 :is(button, a, summary, select, .btn, label:has(> :is([type="radio"], [type="checkbox"])), .case-ln, .pp-jn, .sub-chk, .hw-fn, .hw-num):not(:disabled, [aria-disabled="true"], .pad *, .fgrid *, .kci-item > .pp-row):active:not(:has(:is(button, a, .pp-jn, .case-ln, .x):active)), .list .row:has(> .meta[role="button"]:active), .kci-item:has(> .pp-row:active):not(:has(.pp-jn:active)) { box-shadow: inset 0 0 0 99rem var(--press), calc(var(--bleed) * -1) 0 var(--press), var(--bleed) 0 var(--press) !important; transition-duration: 0s !important; }   /* (there at once, gone softly: a quick touch is seen too) */
-:is(.btn, .ib, .hw-t, .hw-tx, .rd-tools > button, .pick, .mm-chip, [data-writing])[aria-expanded="true"]:not(.rail-fold, .on), .rd.panel-open .rd-acts [data-a="panel"], .rd:has(.rd-find:not([hidden])) .rd-acts [data-a="search"] { box-shadow: inset 0 0 0 99rem var(--over); }   /* (its menu, panel or bar is open) */
+:is(.btn, .ib, .hw-t, .hw-tx, .rd-tools > button, .pick, .mm-chip, [data-writing])[aria-expanded="true"]:not(.rail-fold, .on), .rd:has(.rd-find:not([hidden])) .rd-acts [data-a="search"] { box-shadow: inset 0 0 0 99rem var(--over); }   /* (its menu, panel or bar is open) */
 :is(button, input, select, textarea):disabled:not(.rd-find-n) { opacity: .4; cursor: default; }
 .cj-dot:active i { scale: .86; }   /* (a disc, which a tint does not reach; the drawn boxes of the map: labnext.css) */
 /* pressable at rest: a word that acts is underlined; a bare button in a sheet or a panel has a hairline (취소 stays bare) */
 :is(.link, .law-eg, .lc-out, .cs-jn, .cs-search a, .mo-term a, .sub-chk, .pp-jn) { text-decoration: underline color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
 :is(.sheet, .uploads, .rd-panel) .btn.ghost:not(.cancel, .danger) { box-shadow: inset 0 0 0 1px var(--n-line); }
 /* the ring: on a dark pill in the pill's own ink, inside it; inside too where a scrolling box or a row's edge would cut it */
-:is(.rd-tools, .rd-erase, .rd-ret, .rd-walk, .rd-pop.slim, .toast) :focus-visible { outline-color: currentColor; outline-offset: -3px; }
+:is(.rd-tools, .rd-ret, .rd-walk, .rd-pop.slim, .toast) :focus-visible { outline-color: currentColor; outline-offset: -3px; }
 :is(.lrow, .cn-row, .vb-l, .src-sw button, .jl button, .rd-tabs button, .rd-find-list button, .toc button, .mlist button, .hw-bar button, .hw-pop button, .rd-grade button):focus-visible { outline-offset: -2px; }
 /* a fold: the same small chevron before its words, turned down when it is open */
 :where(summary) { display: flex; align-items: center; gap: 8px; list-style: none; }
@@ -389,6 +389,9 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-close1 svg { width: 15px; height: 15px; }
 .rd-title b { display: block; font-size: calc(15px * var(--fs, 1)); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rd-acts { display: flex; gap: 2px; }
+/* the doors of the columns (reader-panel.js): in the head of a wide reader, by name from 1280 */
+.rd:not(.tools-up) .rd-side, .rd:not(.named) .rd-top .ib:not(.rd-back) > span { display: none; }
+.rd.named .rd-top .ib:not(.rd-back):has(> span) { display: inline-flex; align-items: center; gap: 5px; width: auto; padding: 0 10px; font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; }
 .rd-find { position: relative; display: flex; align-items: center; gap: 4px; padding: 8px 10px; z-index: 6; }
 .rd-find input { flex: 1; min-width: 0; height: 38px; border: 0; padding: 0 12px; outline: 0; font-size: max(16px, calc(16px * var(--fs, 1))); }
 .rd-find-n { font-size: calc(13px * var(--fs, 1)); color: var(--faint); min-width: 54px; text-align: center; white-space: nowrap; }
@@ -453,9 +456,10 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-loupe.on > div { opacity: 1; transform: none; }
 .rd-loupe canvas { display: block; width: 100%; height: 100%; }
 
-/* side panel: contents and marks */
-.rd { --panel: clamp(300px, 100vw - 720px, 340px); --mid: 50%; }   /* (beside the pages; they keep 720 — and the middle of what they keep, for what floats over them) */
-.rd.wide.panel-open { --mid: calc(50% - var(--panel) / 2); }
+/* side panel: contents and marks. Beside the pages (.wide) the contents have a column of their own at the left */
+.rd { --panel: clamp(300px, 100vw - 720px, 340px); --mid: 50%; }   /* (the pages keep 720; the middle: of what floats over them) */
+@media (min-width: 1500px) { .rd { --panel: 315px; } }
+.rd-toc { width: 236px; flex: none; overflow: auto; overscroll-behavior: contain; padding: 8px 6px 20px; box-shadow: 1px 0 0 var(--n-line); z-index: 4; }
 .rd-panel { width: var(--panel); flex: none; display: flex; flex-direction: column; min-height: 0; z-index: 4; }
 .seg { display: flex; gap: 4px; margin: 10px; padding: 4px; border-radius: 12px; background: var(--chip); }
 .seg button { flex: 1; height: 34px; border-radius: 9px; font-weight: 600; font-size: calc(14px * var(--fs, 1)); color: var(--muted); }
@@ -487,12 +491,16 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-tools > button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 11px; }
 .rd-tools > button svg { width: 17px; height: 17px; }
 .rd.tools-up .rd-tools > .rd-cj { order: -1; } .rd.tools-up .rd-tools > [data-undo] { order: -2; }   /* (what comes with the first mark comes at the far left: no tool moves under the hand) */
-.rd:not(.tools-up) :is(.rd-tools > :is([data-erase], [data-top]), .rd-acts > [data-a="panel"]), .rd.tools-up :is(.rd-tools > [data-a="panel"], .mfoot [data-er], .jump-top) { display: none; }   /* (over the foot: the panel, the marks, the page — the rest is in the panel and the page's sheet; each stands once) */
+.rd:not(.tools-up) .rd-tools > :is([data-top], .rd-zoom), .rd.tools-up :is(.rd-tools > [data-a="panel"], .rd-ind), .rd.tools-up:not(.packed) .jump-top, .rd.packed .rd-tools > :is([data-top], .rd-zoom), .rd.snug :is(.rd-ret :is(span, .rt-x), .rd-tabs button:not(.on) .x), .rd.crowd:not(.rd-paired) .rd-mode :is([data-mode], span) { display: none; }   /* (over the foot: the panel, the marks, the page — the rest is in the panel and the page's sheet; each stands once) */
 .rd.tools-up .rd-tools > button { min-width: 40px; height: auto; }   /* (as high as the head's own buttons) */
+.rd.tools-up .rd-tools > .rd-zoom { min-width: 32px; width: 32px; padding: 0; }
+.rd.snug .rd-cj .cj-dot { width: 26px; } .rd.snug .rd-walk .wcolors { gap: 0; } .rd.snug .rd-walk .wcolors button { width: 30px; } .rd.snug .rd-walk .wn { min-width: 58px; } @media (pointer: coarse) { .rd.snug .rd-cj .cj-dot, .rd.snug .rd-walk .wcolors button { width: 36px; } }
 .rd.scrolling:not(.tools-up) .rd-tools, .rd.scrolling .rd-ind { opacity: .22; }
 .rd .rd-ind { transition: opacity .3s ease; }
 @media (pointer: fine) { .rd.scrolling .rd-tools:hover, .rd.scrolling .rd-ind:hover { opacity: 1; } }
-.rd-tools > button.rd-tpg { display: none; }   /* (the page number, in the pill on phones only) */
+.rd:not(.tools-up) .rd-tools > .rd-tpg { display: none; }   /* (the page number: in the head, and in the pill on phones) */
+.rd.tools-up .rd-tools > .rd-tpg { padding: 0 6px; font: 500 calc(12.5px * var(--fs, 1)) var(--n-mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--n-ink); }
+.rd-tpg b { display: inline-block; text-align: right; font-weight: inherit; }
 /* a dot for each highlighter colour in the paper, beside 넘겨 보기 — pulled up or down (or tapped) to its nearest highlight.
    They sit beside the tools while they fit (else the tools' labels go; a phone: the dots take a row of their own above
    the tools); past that the strip scrolls sideways. The pill keeps clear of the page card at its right. */
@@ -546,11 +554,6 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-tools.cj-row.cj-folded > button.cj-pal { display: inline-flex; }
 .cj-pal .pal { display: flex; align-items: center; padding-left: 5px; }
 .cj-pal .pal i { width: 13px; height: 13px; margin-left: -5px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 1.5px var(--n-dark); }
-.rd.tools-up .rd-erase { top: calc(100% + 8px); }
-.rd:not(.tools-up) .rd-erase { bottom: calc(100% + 8px); }
-.rd-erase { position: absolute; right: 0; display: flex; flex-direction: column; gap: 2px; padding: 6px; border-radius: 14px; background: var(--n-dark); box-shadow: var(--n-e3); min-width: 230px; }
-.rd-erase button { display: flex; justify-content: space-between; align-items: center; gap: 12px; height: 42px; padding: 0 12px; border-radius: 10px; color: var(--n-dark-ink); font-size: calc(14px * var(--fs, 1)); font-weight: 600; text-align: left; }
-.rd-erase em { font-style: normal; color: var(--n-dark-acc); font-weight: 500; }
 .rd-ind { position: absolute; right: 14px; bottom: calc(var(--safe-b) + 18px); display: flex; align-items: center; gap: 2px; padding: 3px; z-index: 7; }
 .rd-pg { height: 34px; padding: 0 10px; font-size: calc(13.5px * var(--fs, 1)); font-weight: 700; font-variant-numeric: tabular-nums; border-radius: 9px; }
 .rd-zoom { width: 34px; height: 34px; }
@@ -564,9 +567,8 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
   /* one floating thing over the text, not two: the page number joins the tools' pill (the card keeps only − and + where
      they are shown, which is not on touch) */
   .rd-ind .rd-pg, .touch .rd-ind { display: none; }
-  .rd-tools > button.rd-tpg { display: inline-flex; margin-left: 5px; padding: 0 10px 0 9px; font-size: calc(13px * var(--fs, 1)); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rd:not(.tools-up) .rd-tools > .rd-tpg { display: inline-flex; margin-left: 5px; padding: 0 10px 0 9px; font-size: calc(13px * var(--fs, 1)); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .rd-tools > button.rd-tpg::before { content: ""; position: absolute; left: -4px; top: 9px; bottom: 9px; width: 1px; background: var(--n-dark-line); }
-  .rd-tpg b { display: inline-block; text-align: right; font-weight: inherit; }
 }
 
 /* page jump */
@@ -585,6 +587,16 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .jump-at span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .jump-at em { flex: none; font-style: normal; font-variant-numeric: tabular-nums; color: var(--faint); }
 .jump-fit { margin: 12px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); color: var(--ink-2); }
+/* in a wide reader: under the number in the head, the paper not dimmed (its size and colour are chosen here) */
+.rd.tools-up > .rd-jump:has(.jump-size) { background: none; place-items: start end; padding: calc(var(--safe-t) + 54px) var(--at) 0 0; }
+.rd.tools-up > .rd-jump:has(.jump-size) .jump-card { width: 360px; }
+.jump-size { display: flex; align-items: center; margin-top: 12px; padding-top: 8px; border-top: 1px solid var(--rule); font-size: calc(14px * var(--fs, 1)); color: var(--ink-2); }
+.jump-size > span { flex: 1; }
+.jump-pct { min-width: 60px; height: 40px; font-size: calc(13px * var(--fs, 1)); font-variant-numeric: tabular-nums; }
+.jump-size + .jump-fit { margin-top: 8px; padding-top: 4px; }
+.jump-fit .vset { display: flex; justify-content: space-between; padding: 4px 0; }
+.jump-fit .vopt { border: 0; padding: 10px 0; gap: 7px; align-items: center; }
+.jump-fit .vopt b { font-weight: 500; font-size: calc(14px * var(--fs, 1)); }
 /* 여백 맞춤: the pages wider than their column, the margins cut off beside the text — no sideways scroll at the fitted size */
 .rd.fit-text .rd-pages { overflow: hidden; }
 @supports (overflow: clip) { .rd.fit-text .rd-pages { overflow: clip; } }
@@ -953,7 +965,6 @@ a.lrow { color: inherit; text-decoration: none; }
 .vopt b { font-weight: 600; font-size: calc(15px * var(--fs, 1)); color: var(--ink); }
 .vopt small { font-size: calc(12.5px * var(--fs, 1)); line-height: 1.45; }
 .mfoot > span { flex: 1; }
-.rd.tools-up .mfoot > span { order: -1; }   /* (모두 복사 alone, at the right) */
 .mfoot [data-er] { height: 44px; padding: 0 8px; font-size: calc(13.5px * var(--fs, 1)); font-weight: 500; color: var(--danger); }
 .mfoot em { font-style: normal; font-variant-numeric: tabular-nums; }
 .mfoot { display: flex; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
@@ -1801,9 +1812,19 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd:not(.wide) .rd-panel { position: absolute; inset: 0 0 0 auto; width: min(360px, 88%); z-index: 9; box-shadow: var(--n-e3); }
 .rd-tools i { font-style: normal; }
 .rd.panel-open:not(.wide) .rd-top { z-index: 10; }   /* (the foot's tools are in the head: they stay lit and in reach under the panel) */
-.rd.panel-open:not(.wide) :is(.rd-ind, .rd-walk, .rd-ret) { visibility: hidden; pointer-events: none; }
+.rd.panel-open:not(.wide, .tools-up) :is(.rd-ind, .rd-walk, .rd-ret) { visibility: hidden; pointer-events: none; }
 .rd-scrim { position: absolute; inset: 0; z-index: 8; background: var(--n-dim); }
-.rd.wide.panel-open .rd-ind { right: calc(var(--panel) + 14px); }   /* (beside the panel, not over its foot) */
+/* the search of a wide reader: the right column, its words at the top and the places under them */
+.rd-panel.finding > :not(.rd-find) { display: none; }
+.rd-panel > .rd-find { flex: 1; min-height: 0; display: grid; grid-template: "q q q x" auto "n n p s" auto "l l l l" minmax(0, 1fr) / 1fr auto auto auto; gap: 0; padding: 10px 6px 0 10px; }
+.rd-panel > .rd-find > input { grid-area: q; }
+.rd-panel > .rd-find > input::-webkit-search-cancel-button { display: none; }
+.rd-panel > .rd-find > [data-a="closefind"] { grid-area: x; }
+.rd-panel > .rd-find > .rd-find-n { grid-area: n; justify-self: start; padding: 0 4px; text-align: left; text-decoration: none; }
+.rd-panel > .rd-find > [data-a="prev"] { grid-area: p; }
+.rd-panel > .rd-find > [data-a="next"] { grid-area: s; }
+.rd-panel > .rd-find > .rd-find-list { grid-area: l; align-self: stretch; position: static; max-height: none; margin: 4px -6px 0 -10px; padding-bottom: 20px; border-radius: 0; box-shadow: inset 0 1px 0 var(--n-line); overscroll-behavior: contain; }
+.rd-panel > .rd-find > .rd-find-list button { padding-block: 9px; } .rd-panel > .rd-find > .rd-find-list span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 /* ---------- B5 · a finger's target: 44 × 44 at least (the look stays small where it must; the reach is a margin of air) ---------- */
 @media (pointer: coarse) {
@@ -2034,8 +2055,13 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 .rd-ret .rt-go::before { content: "↩"; margin-right: 6px; }
 .rd-ret .rt-x { display: grid; place-items: center; width: 32px; height: 34px; border-radius: 9px; color: var(--n-dark-ink); }
 .rd-ret .rt-x svg { width: 15px; height: 15px; }
-.rd.scrolling .rd-ret { opacity: .22; }
+.rd.scrolling:not(.tools-up) .rd-ret { opacity: .22; }
 .rd.walking .rd-ret { bottom: calc(var(--safe-b) + 72px); }
+/* … both in the head of a wide reader, where the tools are: in the head's own ink, nothing under them */
+.rd.tools-up :is(.rd-ret, .rd-walk) { position: static; transform: none; flex: none; max-width: none; padding: 0; background: none; box-shadow: none; color: var(--n-ink2); }
+.rd.tools-up .rd-walk { gap: 2px; } .rd.tools-up .rd-walk .wb { height: 40px; } .rd.tools-up .rd-walk .wn small { color: var(--n-mute); } .rd.tools-up .rd-walk .wsep { background: var(--n-line); }
+.rd.tools-up .rd-walk .wcolors button.on { box-shadow: inset 0 0 0 1.5px var(--n-acc); }
+.rd.tools-up .rd-ret .rt-go { padding: 0 6px 0 8px; color: var(--n-acc-ink); font-weight: 600; } .rd.tools-up .rd-ret .rt-x { width: 28px; color: var(--n-mute); }
 .jump-err { margin: 10px 0 0 !important; color: var(--danger) !important; font-weight: 600; }
 .jump-err[hidden] { display: none; }
 .copy-hand { display: block; width: 100%; box-sizing: border-box; border: 0; border-radius: 10px; padding: 10px 12px; background: var(--chip); color: var(--ink); font: inherit; font-size: calc(14px * var(--fs, 1)); line-height: 1.55; resize: vertical; outline: 0; }
@@ -2521,6 +2547,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .rd-tabs button { height: 44px; max-width: 300px; padding: 0 2px 0 12px; border-radius: 10px 10px 0 0; font-size: calc(13px * var(--fs, 1)); font-weight: 400; color: var(--n-mute); }
   .rd-tabs button.on { background: var(--n-bg); color: var(--n-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--n-line); clip-path: inset(-12px -2px 0 -2px); }
   .rd.tools-up .rd-tabs button.on { flex-shrink: 1; max-width: 240px; }   /* the open paper keeps its name longest */
+  .rd.crowd:not(.rd-paired) .rd-mode { margin: 0 0 4px; background: none; }
+  .rd.tools-up .rd-tabs button { min-width: 148px; } .rd.snug .rd-tabs button { min-width: 76px; } .rd.snug .rd-tabs button.on { max-width: 148px; } .rd.tools-up .rd-tabs button.on { position: sticky; left: 0; right: 0; z-index: 1; }
   .rd-tabs .x { width: 32px; height: 32px; border-radius: 8px; }
   .rd-tabs .x svg { width: 13px; height: 13px; }
   .rd-tabs button:not(.on) .x { opacity: .55; }
@@ -2550,6 +2578,10 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .rd-panel .seg button { height: 40px; position: relative; z-index: 0; background: none; box-shadow: none; }
   .rd-panel .seg button.on { background: none; box-shadow: none; color: var(--n-ink); }
   .rd-panel .seg button.on::before { content: ""; position: absolute; inset: 3px 1px; z-index: -1; border-radius: 9px; background: var(--n-key); box-shadow: var(--n-e1); }
+  /* (a column beside the pages: chosen in the head, only its name at the top) */
+  .rd.wide .rd-panel .seg { background: none; margin: 6px 14px 2px; padding: 0; }
+  .rd.wide .rd-panel .seg button { flex: none; pointer-events: none; font-weight: 600; } .rd.wide .rd-panel .seg button:not(.on), .rd.wide .rd-panel .seg button::before { display: none; }
+  .rd.wide .rd-scroll:focus-visible { outline: 0; border-radius: 0; }   /* (its edge would stand beside the words after any key) */
   .toc button, .mlist button { border-radius: 8px; font-size: calc(13px * var(--fs, 1)); color: var(--n-ink2); min-height: 34px; }
   .toc .lv1 button { font-weight: 600; color: var(--n-ink); }
   .toc em, .mlist em { font: 400 max(12px, calc(12px * var(--fs, 1))) var(--n-mono); color: var(--n-mute); }

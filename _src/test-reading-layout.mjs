@@ -21,13 +21,15 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     box.scrollWidth = 260;
     const rows = (width) => { at(width); return [tools.classList.contains('cj-row'), tools.classList.contains('cj-tight')]; };
     assert.deepEqual([1536, 820, 384].map(rows), [[false, true], [false, true], [true, false]]);
-    // (many papers open: where a name would keep less than 90 px the tools go to the foot, the panel stays beside the pages;
-    // settled as the paper opens and when tabs or width change — never while a mark is being made)
+    // (many papers open: where a name would keep less than 90 px the buttons' own names go, then 맨 위로 and 읽기 | 나란히 make
+    // room — never the tools to the foot, over the text; settled as the paper opens and when tabs or width change, not while a mark
+    // is being made)
     box.scrollWidth = 200;
     let names = [[90, 240], [30, 30]]; rd.root.querySelectorAll = () => names.map(([clientWidth, scrollWidth]) => ({ clientWidth, scrollWidth }));
-    const head = (place) => { rd.cjFit(place); return [rd.root.classList.contains('tools-up'), rd.panelOver()]; };
-    rd.root.clientWidth = 1180; assert.deepEqual(head(true), [true, false]);
-    names = [[89, 240]]; assert.deepEqual([head(false), head(true), head(false)], [[true, false], [false, false], [false, false]]);
+    const head = (place) => { rd.cjFit(place); return ['tools-up', 'wide', 'named', 'crowd', 'packed'].filter((c) => rd.root.classList.contains(c)).join(' '); };
+    rd.root.clientWidth = 1280; assert.equal(head(true), 'tools-up wide named');
+    names = [[89, 240]]; assert.deepEqual([head(false), head(true), head(false)], ['tools-up wide named', 'tools-up wide crowd packed', 'tools-up wide crowd packed']);
+    rd.root.clientWidth = 820; assert.equal(head(true), '');
   });
 
   test(dir + ' margins known only after the paper was laid out are fitted then, once; not in a paper left, fitted already or read whole', async () => {

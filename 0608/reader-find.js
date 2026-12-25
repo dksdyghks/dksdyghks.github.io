@@ -28,6 +28,7 @@ export class ReaderFind {
     fin.addEventListener('keydown', (e) => {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') { e.stopPropagation(); this.action('closefind'); this.focusPages(); }
+      if (e.key === 'PageDown' || e.key === 'PageUp') { e.preventDefault(); this.navKey(e); }   // (a line of words has no pages: the paper's)
       if (e.key !== 'Enter') return;
       e.preventDefault();
       clearTimeout(this.findT);
@@ -112,12 +113,13 @@ export class ReaderFind {
     this.hits = hits; this.hitsMore = more;
     const seen = hits.length ? this.wordsOf(texts) : null;
     n.textContent = more ? `${FIND_MAX}곳 넘음` : hits.length ? `${hits.length}곳` : '없음';
-    list.innerHTML = hits.slice(0, 200).map((h, i) => `<button data-hit="${i}"><em>${this.pageName(h.page)}</em><span>…${mendSplit([h.snip, h.word, h.after], seen).map((s, k) => k === 1 ? `<mark>${esc(s)}</mark>` : esc(s)).join('')}…</span></button>`).join('');
+    const lead = this.panelOver() ? 28 : 14;   // (two lines each in the column: the word stands in the first)
+    list.innerHTML = hits.slice(0, 200).map((h, i) => `<button data-hit="${i}"><em>${this.pageName(h.page)}</em><span>…${mendSplit([h.snip.slice(-lead), h.word, h.after], seen).map((s, k) => k === 1 ? `<mark>${esc(s)}</mark>` : esc(s)).join('')}…</span></button>`).join('');
     if (hits.length > 200) list.insertAdjacentHTML('beforeend', `<p class="rd-find-more" style="padding:10px 14px;font-size:13px;color:var(--faint)">${more ? `${FIND_MAX}곳이 넘어` : `${hits.length}곳 가운데`} 앞 200곳만 보입니다</p>`);
     // An asynchronous scan can finish in the middle of a Pencil stroke.
     // Keep the hits available without moving or covering the active page.
     const editing = stay || this.drag || this.press || this.two;
-    list.hidden = !hits.length || !!editing;
+    list.hidden = !hits.length || !!editing && this.panelOver();
     this.findN();
     for (const p of this.pages) { if (p.tl) this.paintHits(p); else if (this.o.comparison && p.canvas) this.textLayerSoon(p, this.scale); }
     if (hits.length && !editing) {
@@ -135,12 +137,12 @@ export class ReaderFind {
     }
     return (this.seen = { texts, words, pairs });
   }
-  findN() {   // the count's name for a screen reader, and whether it can open the list
+  findN() {   // the count's name for a screen reader, and whether it can open the list (in its column the list always stands)
     const n = this.$('.rd-find-n'), list = this.$('.rd-find-list'), k = (this.hits || []).length;
     const scan = !k && n.textContent && !this.findRequest && this.o?.scan?.();   // (a scan not read yet has its words still to come: '없음' is not known)
     if (scan) n.textContent = scan.doing || '글자 읽기';
-    n.disabled = !k && !(scan && !scan.doing);
-    if (k) { n.setAttribute('aria-label', `검색 결과 ${this.hitsMore ? k + '곳 넘게' : k + '곳'} ${list.hidden ? '보기' : '닫기'}`); n.setAttribute('aria-expanded', String(!list.hidden)); }
+    n.disabled = k ? !this.panelOver() : !(scan && !scan.doing);
+    if (k && this.panelOver()) { n.setAttribute('aria-label', `검색 결과 ${this.hitsMore ? k + '곳 넘게' : k + '곳'} ${list.hidden ? '보기' : '닫기'}`); n.setAttribute('aria-expanded', String(!list.hidden)); }
     else { n.removeAttribute('aria-label'); n.removeAttribute('aria-expanded'); }
   }
   // pressed long on such a scan: nothing to choose, so its reading is offered
@@ -151,7 +153,7 @@ export class ReaderFind {
   // what is looked for here and the hit stood at; and both again, the pages where they are (back from a paper this one cites)
   findState() { return this.findQ && !this.$('.rd-find').hidden ? { q: this.findQ, i: this.hitI } : null; }
   async findAgain({ q, i }) {
-    this.$('.rd-find').hidden = false; this.$('.rd-find input').value = q;
+    this.$('.rd-find').hidden = false; this.$('.rd-find input').value = q; this.colFit();
     await this.find(q, null, true);
     if (this.dead || this.findQ !== q || this.hitI != null || !this.hits[i]) return;
     this.atHit(i); this.markCur(this.pages[this.hits[i].page], i);
@@ -159,9 +161,15 @@ export class ReaderFind {
   atHit(i, keepList) {
     this.hitI = i;
     this.$('.rd-find-n').textContent = `${i + 1} / ${this.hits.length}${this.hitsMore ? '+' : ''}`;
-    if (!keepList || innerWidth < 1000) this.$('.rd-find-list').hidden = true;
-    this.$('.rd-find-list').querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) === i) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
+    const over = this.panelOver();
+    if (over && (!keepList || innerWidth < 1000)) this.$('.rd-find-list').hidden = true;
+    this.$('.rd-find-list').querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) !== i) { x.removeAttribute('aria-current'); return; } x.setAttribute('aria-current', 'true'); if (!over) this.inList(x); });
     this.findN();
+  }
+  // the list turned as far as the row stood at needs (its own scroll only: scrollIntoView would move the frames around it)
+  inList(x) {
+    const box = this.$('.rd-find-list'), r = x.getBoundingClientRect(), k = box.getBoundingClientRect();
+    if (r.top < k.top || r.bottom > k.bottom) box.scrollTop += r.top - k.top - (box.clientHeight - r.height) / 2;
   }
   gotoHit(i, keepList, opened) {   // (opened: the page the paper was just opened at for this word. Its top was never read: no place to come back to)
     const h = this.hits[i]; if (!h) return;
@@ -170,12 +178,14 @@ export class ReaderFind {
     this.atHit(i, keepList);
     this.scrollToPage(h.page, 0, false);
     this.root.querySelectorAll('.hit.cur').forEach((x) => x.classList.remove('cur'));
-    const sc = this.scroller, top = sc.scrollTop, left = sc.scrollLeft, scale = this.scale;
+    const sc = this.scroller, over = this.panelOver(), y = () => sc.scrollTop - (over ? 0 : this.pages[h.page].top), top = y(), left = sc.scrollLeft, scale = this.scale;
     // The text layer may paint late. Never recenter under a finger or a
     // Pencil, after a manual pan, or once another jump has taken precedence.
-    this.hitTimer = setTimeout(() => {
+    // (beside its list the hit is to be seen: its page's words are waited for, 3 seconds more, and a page laid anew has not been moved by hand)
+    let more = over ? 0 : 20;
+    const come = () => {
       if (this.dead || this.hits?.[i] !== h || this.hitI !== i || this.scale !== scale ||
-          this.drag || this.press || this.two || Math.abs(sc.scrollTop - top) > 2 || Math.abs(sc.scrollLeft - left) > 2) return;
+          this.drag || this.press || this.two || Math.abs(y() - top) > 2 || Math.abs(sc.scrollLeft - left) > 2) return;
       const target = this.markCur(this.pages[h.page], i);
       if (target) {
         const r = target.getBoundingClientRect(), s = sc.getBoundingClientRect();
@@ -184,10 +194,11 @@ export class ReaderFind {
         // (the list left open lies over the pages: the hit comes to rest under it, as far as the pages can move. The list stays
         // all the same — it closes when the reader goes on to a hit)
         const list = this.$('.rd-find-list'), lr = !list.hidden && list.getBoundingClientRect();
-        const over = lr && lr.left < r.right && lr.right > r.left ? lr.bottom - s.top + 20 : 0;
-        sc.scrollTop += (r.top - s.top) - Math.max(s.height * 0.35, Math.min(over, s.height * 0.75));
-      }
-    }, 300);
+        const under = lr && lr.left < r.right && lr.right > r.left ? lr.bottom - s.top + 20 : 0;
+        sc.scrollTop += (r.top - s.top) - Math.max(s.height * 0.35, Math.min(under, s.height * 0.75));
+      } else if (more-- > 0) this.hitTimer = setTimeout(come, 150);
+    };
+    this.hitTimer = setTimeout(come, 300);
   }
   // a page's hits, as find() counts them: in the letters of pageText (analyze.pageTextParts — no running head or foot, no
   // raised note marker), in its order; each hit's boxes carry its number on the page (data-h), and a box out of sight (cut

@@ -85,7 +85,7 @@ export class ReaderMarks {
     this.clearSel(); this.hidePop();
     this.walking = true; this.walkColor = null;
     this.root.classList.add('walking'); this.$('.rd-walk').hidden = false;
-    this.walkBuild();
+    this.walkBuild(); this.cjFit();
     const c = this.current(true);
     const i = this.walkList.findIndex((m) => m.p > c.page || (m.p === c.page && m.rects[0][1] >= c.y - 0.02));
     this.walkGo(i < 0 ? 0 : i);
@@ -218,22 +218,31 @@ export class ReaderMarks {
       pal.querySelector('.pal').innerHTML = cols.slice(0, 3).map((c) => `<i style="--c:${c}"></i>`).join('');
       pal.setAttribute('aria-label', `색 점 펼치기 (${cols.length}색)`); pal.title = `색 점 펼치기 (${cols.length}색)`;
       box.hidden = !cols.length; this.$('.rd-tools').classList.toggle('cj-on', !!cols.length);
-      this.cjFit(first);
+      this.cjFit(first || !this.undoStack?.length);   // (or its marks have come, read or from another device: nothing is being marked)
     }
     this.cjPaint();
   }
-  // where the panel and the tools stand (app.css) — place: settled anew, as the paper opens and when its width or the tabs
-  // change, never while it is being marked. .wide: the panel beside the pages; .tools-up: the tools in the head, as long as
-  // the open papers' names keep 90 px each. With the tools the dots, as long as they fit there; then the tools' labels are let
-  // go (in a narrow head always), or (a phone) the dots take a row of their own above the tools; only past that do they scroll
-  // sideways
+  // where the columns and the tools stand (app.css) — place: settled anew, as the paper opens and when its width or the tabs
+  // change, never while it is being marked. .tools-up (1000 px): the tools in the head, where nothing floats over the pages;
+  // .wide: the pages have those 1000 px themselves, and the columns beside them; .named (1280): the head's buttons by name, while
+  // the open papers' names keep 90 px each; .crowd: 읽기 | 나란히 one small button, for their sake, and
+  // .packed: 맨 위로 and − + in the page's window only (.snug: snugFit). With the tools the dots, as long as they fit there; then the tools' names are let
+  // go, or (a phone) the dots take a row of their own above the tools; only past that do they scroll sideways
   cjFit(place) {
     const t = this.$('.rd-tools'), box = this.$('.rd-cj'); if (!t || !box) return;
-    const w = this.root.clientWidth, root = this.root.classList, up = (v) => { root.toggle('tools-up', v); t.classList.toggle('cj-tight', v && w < 1280); };
+    const w = this.root.clientWidth, root = this.root.classList;
     root.remove('cj-row'); t.classList.remove('cj-row', 'cj-folded');
-    if (place) root.toggle('wide', w >= 1000);
-    up(place ? w >= 1000 : root.contains('tools-up'));
-    if (place && [...this.root.querySelectorAll('.rd-tabs span')].some((s) => s.clientWidth < Math.min(s.scrollWidth, 90))) up(false);
+    if (place) {
+      this.room = this.$('.rd-body')?.clientWidth ?? w;
+      root.toggle('tools-up', w >= 1000); root.toggle('wide', this.room >= 1000); root.toggle('named', w >= 1280); root.remove('crowd', 'packed');
+      this.headFit();
+      root.remove('snug');
+      if (this.namesCut()) root.remove('named');
+      if (this.namesCut()) root.add('crowd');
+      if (this.namesCut()) root.add('packed');
+    }
+    t.classList.toggle('cj-tight', w >= 1000 && !root.contains('named'));
+    this.snugFit();
     // (a pill: kept clear of the page card at the right, on both sides so it stays centred)
     const ind = this.$('.rd-ind'); t.style.setProperty('--cj-room', 2 * ((ind && ind.offsetWidth) || 0) + 2 * 24 + 'px');
     const pg = this.$('.rd-tools .rd-tpg'); this.cjTpg = pg ? pg.textContent.length : 0;
@@ -242,6 +251,32 @@ export class ReaderMarks {
       // (a phone: their own row — or, folded away there, the one small button that opens it; beside the tools the fold is not used)
       if (w <= 640) { t.classList.add('cj-row'); if (this.cjFold) t.classList.add('cj-folded'); else root.add('cj-row'); } else t.classList.add('cj-tight');
     }
+  }
+  namesCut() {
+    const strip = this.$('.rd-tabs');
+    return this.root.classList.contains('tools-up') && (!!strip && strip.scrollWidth > strip.clientWidth + 8 || [...this.root.querySelectorAll('.rd-tabs span')].some((s) => s.clientWidth < Math.min(s.scrollWidth, 90)));
+  }
+  // what comes into the head while one reads (읽던 쪽으로, a colour's dot) takes its room from the names: short of it, .snug has it
+  // small — ↩ 3쪽, the dots close together, ✕ on the open paper's tab only. If that is not enough the steps of cjFit follow, and
+  // stay until it is settled anew: the head changes once, not each time one jumps
+  snugFit() {
+    const r = this.root.classList; r.remove('snug');
+    for (const c of ['snug', ...(r.contains('named') ? [] : ['crowd', 'packed'])]) if (this.namesCut()) r.add(c);
+  }
+  // what floats over the pages of a narrow reader stands in the head of a wide one, its search in the column beside them
+  headFit() {
+    const head = this.$('.rd-top'), pn = this.$('.rd-panel'), f = this.$('.rd-find'); if (!head || !pn) return;
+    const up = this.root.classList.contains('tools-up'), wide = !this.panelOver();
+    for (const [x, by] of [['.rd-ret', '.rd-tools'], ['.rd-walk', '.rd-acts']]) {
+      const e = this.$(x); if ((e.parentNode === head) !== up) (up ? head : this.root).insertBefore(e, this.$(up ? by : '.rd-pop'));
+    }
+    const at = document.activeElement, moved = (f.parentNode === pn) !== wide, had = moved && f.contains(at);
+    if (moved) {
+      if (wide) pn.append(f); else this.root.insertBefore(f, this.$('.rd-body'));
+      const l = f.querySelector('.rd-find-list'); l.hidden = !wide || !l.childElementCount; this.findN();   // (never left over the pages of an iPad turned upright)
+    }
+    this.colFit();
+    if (had) at.focus({ preventScroll: true });   // (once its column is there to be seen)
   }
   // the dots' own row folded away or opened again (only while they need that row); the choice is kept on this device
   cjSetFold(v) {
@@ -327,7 +362,7 @@ export class ReaderMarks {
   cjGo(c, dir) {
     if (!this.pages.length) return;
     const m = this.cjFind(c, dir, this.cjFrom()); if (!m) return;
-    this.$('.rd-erase').hidden = true; this.clearSel();
+    this.clearSel();
     const rest = this.scrollToPage(m.p, m.rects[0][1], true, m.rects[0]); this.flash(m.id);
     // (going: still on the way there; the first scroll end that settles it checks it against where it came to rest)
     this.cjAnchor = { id: m.id, rest, ph: this.pagesEl.style.height, going: true };
@@ -377,13 +412,6 @@ export class ReaderMarks {
     }
     this.paintUndo();
     this.changed();
-  }
-  toggleErase() {
-    const box = this.$('.rd-erase');
-    if (!box.hidden) { box.hidden = true; return; }
-    const page = this.current().page, all = this.marks().length, here = this.marks().filter((m) => m.p === page).length;
-    box.innerHTML = `<button type="button" data-er="page" ${here ? '' : 'disabled'}>이 쪽의 표시 지우기<em>${here}</em></button><button type="button" data-er="all" ${all ? '' : 'disabled'}>이 문서의 표시 모두 지우기<em>${all}</em></button>`;
-    box.hidden = false;
   }
   sure(title, text, ok) { return this.o.confirm(title, text + ' 이 문서를 보는 동안 되돌릴 수 있습니다.', ok); }
   async erase(scope) {   // 'page': the page in view, 'all': the whole paper (the PDF itself stays as it is)

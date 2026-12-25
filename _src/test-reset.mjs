@@ -38,7 +38,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
   const FILE = 'a'.repeat(24), memoKey = `reading-memos:["${room}","${FILE}"]`, NEW = `evidence-sync:${room}:new`, evKey = `evidence:v1:["${room}",${ROWID}`, draftKey = `side-draft:v1:["${room}","d1"]`;
   const note = { id: 'm1', rev: 'v1', p: 0, end: 0, y: 0.5, category: '생각', body: '메모', quote: '', created: 1, updated: 1 };
   const draft = { v: 1, id: 'd1', title: '원고', blocks: [{ id: 'b', kind: 'body', text: '글', links: [] }], rev: 'r1', at: 1 };
-  const PREFS = { textSize: 'l', fitText: false, paper: 'sepia', contrast: 'soft', cjFold: true, rdV: 2, lockAfter: '5', keep: 'recent', autoName: false, hl: '#FFE461' };
+  const PREFS = { textSize: 'l', fitText: false, paper: 'sepia', contrast: 'soft', cjFold: true, toc: false, side: 'marks', tocHalf: true, sideHalf: 'memos', rdV: 2, lockAfter: '5', keep: 'recent', autoName: false, hl: '#FFE461' };
 
   // a device with everything on it and nothing unsent; answers: to each question in turn
   async function device({ answers = [], online = true, view = 'list', local = {}, kv = {}, uploads = [], stuck = {}, logout, me, others = false, inbox = [] } = {}) {
