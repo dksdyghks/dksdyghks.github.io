@@ -141,10 +141,12 @@
     if (!a || !seen(a)) { ind.style.opacity = 0; return; }
     ind.style.opacity = 1; ind.style.width = a.offsetWidth + 'px'; ind.style.transform = 'translateX(' + a.offsetLeft + 'px)';
     // (12.19, the owner) in a row that scrolls (a phone), the section's link comes to the row's middle when the section
-    // changes (as scrollIntoView's inline: "center", without moving the page itself)
+    // changes (as scrollIntoView's inline: "center", without moving the page itself); with the last section's the row goes to
+    // its end, so that the words after it (연구실, LOG) stand whole
     if (links.scrollWidth > links.clientWidth + 1 && links._on !== a) {
       links._on = a;
-      var x = Math.max(0, Math.min(links.scrollWidth - links.clientWidth, a.offsetLeft + a.offsetWidth / 2 - links.clientWidth / 2));
+      var n = a.nextElementSibling, x = n && n.classList.contains('nav-ext') ? links.scrollWidth : a.offsetLeft + a.offsetWidth / 2 - links.clientWidth / 2;
+      x = Math.max(0, Math.min(links.scrollWidth - links.clientWidth, x));
       if (Math.abs(links.scrollLeft - x) > 1) {
         if (links.scrollTo && !matchMedia('(prefers-reduced-motion: reduce)').matches) links.scrollTo({ left: x, behavior: 'smooth' }); else links.scrollLeft = x;
       }

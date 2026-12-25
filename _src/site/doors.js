@@ -1,12 +1,13 @@
 /* Three taps on the 0128. mark in the menu retain the existing shortcut. (12.24, the owner) the large 0128. at the foot
-   holds four doors, three presses each: 0 the Log's own tools, 12 the page of all 연구실 (closed until that page
-   is there), 8 the search, the dot 더에이아이. */
+   holds four doors, three presses each: 0 the Log's own tools, 12 the page of all 연구실 as its owner's, 8 the search,
+   the dot 더에이아이. */
 (function () {
   'use strict';
   // Every app owns its own access checks. Never put a PIN verifier on the landing page.
   var DOORS = {
     songgong: { path: '/psat/' },
     log: { path: '/log/', mark: 'log:tools' },
+    lab: { path: '/lab/', mark: 'lab:tools' },
     find: { path: '/1502/#find' },
     ai: { path: '/ai/' }
   };

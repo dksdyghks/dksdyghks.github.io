@@ -4,6 +4,7 @@ faces within them (8 KB), so that nothing is waited for before the first picture
 
 Run by itself (python3 -B _src/site/make_log.py: the repository's log/) or from build.py."""
 import base64, hashlib, re, shutil, subprocess, tempfile
+from os.path import normpath
 from pathlib import Path
 
 SRC = Path(__file__).resolve().parent / 'log'
@@ -125,20 +126,24 @@ def script(text):
     if not _js_same(text, small): raise ValueError('the shrunk script is not the same program')
     return small
 
-def sheet(site, href):
-    """A style sheet the page links, shrunk, as it stands in the page: the site's faces by their full address, the Log's own as they are."""
-    file = site / href[1:] if href[0] == '/' else SRC / href
+def sheet(site, src, href):
+    """A style sheet the page links, shrunk, as it stands in the page: the site's faces by their full address, those kept beside the sources as they are."""
+    file = site / href[1:] if href[0] == '/' else src / href
     def face(m):
-        f = file.parent / m.group(1)
-        return 'url(' + ('data:font/woff2;base64,' + base64.b64encode(f.read_bytes()).decode() if f.parent == SRC else '/' + f.relative_to(site).as_posix()) + ')'
+        f = Path(normpath(file.parent / m.group(1)))
+        return 'url(' + ('data:font/woff2;base64,' + base64.b64encode(f.read_bytes()).decode() if f.parent.parent == SRC.parent else '/' + f.relative_to(site).as_posix()) + ')'
     return re.sub(' +\n', '\n', re.sub(r'url\(([\w./-]+\.woff2)\)', face, mini_css(file.read_text())))
 
+def page(site, src):
+    """The index.html of a source folder without its comments, its style sheets in the page."""
+    html = re.sub(r'<!--.*?-->\n', '', (src / 'index.html').read_text())
+    return re.sub(r'(<link rel="stylesheet"[^>]*>\n)+', lambda m: '<style>' + ''.join(sheet(site, src, h) for h in re.findall(r'href="([^"]+)"', m.group(0))) + '</style>\n', html)
+
 def build(site):
-    files, html = {}, re.sub(r'<!--.*?-->\n', '', (SRC / 'index.html').read_text())
+    files, html = {}, page(site, SRC)
     for name in ('log.js', 'references.js'):
         files[name] = script((SRC / name).read_text())
         html = html.replace(name + '?v=__V__', name + '?v=' + digest(files[name]))
-    html = re.sub(r'(<link rel="stylesheet"[^>]*>\n)+', lambda m: '<style>' + ''.join(sheet(site, h) for h in re.findall(r'href="([^"]+)"', m.group(0))) + '</style>\n', html)
     v = digest(html)
     files['index.html'] = html.replace('<html ', f'<html data-v="{v}" ', 1)
     files['sw.js'] = script((SRC / 'sw.js').read_text().replace('__V__', v))

@@ -6,8 +6,8 @@ import { brotliDecompressSync } from 'node:zlib';
 // Every Korean letter the homepage shows is in its own font files (fonts/home): a word with a new letter would otherwise be
 // drawn, without a sign, in whatever face the reader's device has
 const root = new URL('../', import.meta.url), read = (p) => readFileSync(new URL(p, root));
-function letters(file) {   // the characters a woff2 file holds (its cmap, format 4 or 12)
-  const b = read(file), n = b.readUInt16BE(12); let p = 48, at = 0, cmap = null;
+function letters(b) {   // the characters a woff2 file holds (its cmap, format 4 or 12)
+  const n = b.readUInt16BE(12); let p = 48, at = 0, cmap = null;
   const len = () => { let v = 0; for (;;) { const c = b[p++]; v = v * 128 + (c & 127); if (!(c & 128)) return v; } };
   for (let i = 0; i < n; i++) {
     const f = b[p++], tag = (f & 63) === 63 ? b.toString('latin1', p, (p += 4)) : f & 63, size = len(), moved = tag === 10 || tag === 11 || tag === 'glyf' || tag === 'loca' ? f >> 6 !== 3 : f >> 6 !== 0;
@@ -27,9 +27,16 @@ for (const page of ['index.html', 'ko/index.html']) test(page + ' every Korean l
   const html = read(page).toString(), have = new Set();
   const files = [...html.matchAll(/url\(\/(fonts\/home\/[^)]+-ko[^)]*\.woff2)\)/g)].map((m) => m[1]);
   assert.ok(files.length >= 3);
-  for (const f of files) for (const c of letters(f)) have.add(c);
+  for (const f of files) for (const c of letters(read(f))) have.add(c);
   assert.ok(have.has(0xac00 + 0) || have.size > 200);
   const text = html.slice(html.indexOf('<body')).replace(/<(script|style)\b[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]+>/g, ' ');
   assert.deepEqual([...new Set(text)].filter((c) => /[\u1100-\u11ff\u3130-\u318f\u4e00-\u9fff\uac00-\ud7a3]/.test(c) && !have.has(c.codePointAt(0))), []);
   assert.doesNotMatch(html, /fonts\/pretendard/);
+});
+
+test('lab/index.html every letter is in the faces that stand in the page', () => {
+  const html = read('lab/index.html').toString(), have = new Set();
+  for (const [, f] of html.matchAll(/url\(data:font\/woff2;base64,([^)]+)\)/g)) for (const c of letters(Buffer.from(f, 'base64'))) have.add(c);
+  const text = html.slice(html.indexOf('<body')).replace(/<[^>]+>/g, '').replace(/\s/g, '');
+  assert.deepEqual([...new Set(text + '0123456789')].filter((c) => !have.has(c.codePointAt(0))), []);
 });

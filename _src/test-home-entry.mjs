@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 // the large mark at the foot, as the browser would measure it
-const glyphs=[['log',0,50],[null,50,140],['find',140,190],['ai',190,204]].map(([name,left,right])=>({getAttribute:()=>name,getBoundingClientRect:()=>({left,right})}));
+const glyphs=[['log',0,50],['lab',50,140],['find',140,190],['ai',190,204]].map(([name,left,right])=>({getAttribute:()=>name,getBoundingClientRect:()=>({left,right})}));
 const scene={querySelector:()=>({children:glyphs,getBoundingClientRect:()=>({top:0,bottom:90})})};
 for(const file of ['index.html','ko/index.html','_src/site/doors.js']){
   const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
@@ -25,10 +25,9 @@ for(const file of ['index.html','ko/index.html','_src/site/doors.js']){
     const at=(clientX,clientY=40)=>foot({clientX,clientY});
     at(20);at(20);at(20,200);at(20);at(20);at(60);assert.deepEqual(moves,['/psat/']);
     at(20);at(20);at(20);assert.deepEqual(moves,['/psat/','/log/']);
-    assert.deepEqual(marks,[['log:tools','1']]);
-    for(const [x,path] of [[160,'/1502/#find'],[230,'/ai/']]){at(x);at(x);at(x);assert.equal(moves.at(-1),path);}
-    for(const x of [60,130,60,260,260,260])at(x);assert.equal(moves.length,4);   // (12: closed until the page of all rooms is there)
-    assert.equal(marks.length,1);
+    for(const [x,path] of [[60,'/lab/'],[160,'/1502/#find'],[230,'/ai/']]){at(x);at(x);at(x);assert.equal(moves.at(-1),path);}
+    for(const x of [260,260,260])at(x);assert.equal(moves.length,5);
+    assert.deepEqual(marks,[['log:tools','1'],['lab:tools','1']]);   // (the two pages that open as the owner's)
     assert.deepEqual(run('#songgong').moves,['/psat/']);
     // An address opens none of the foot's doors.
     for(const key of ['#shelf','#paper-near-space','#log','#lab','#find','#ai','#constructor','#toString']){

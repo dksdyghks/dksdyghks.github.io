@@ -1,0 +1,66 @@
+/* 연구실 (0128.kr/lab/): the homepage's paper, bar, columns and serif; one line for each room.
+   The faces are cuts of the homepage's own (fonts/home), only the letters this page sets; the mark is the Log's cut */
+@font-face { font-family: "Yohan Serif Mark"; font-weight: 500; font-display: block; src: url(../log/log-mark.dae0f53b.woff2) format("woff2"); }
+@font-face { font-family: "Yohan Serif Display"; font-weight: 400; font-display: block; src: url(num.woff2) format("woff2"); }
+@font-face { font-family: "Lab Serif"; font-weight: 400; font-display: block; src: url(ko.woff2) format("woff2"); }
+@font-face { font-family: "Yohan Text KO"; font-weight: 500; font-display: block; src: url(name.woff2) format("woff2"); }
+:root { color-scheme: only light; --page: #FAF8F4; --ink: #1D1B18; --mute: #75706A; --line: rgba(29, 27, 24, .11); --gold: #B8955A;
+  --pad: clamp(16px, 3.4vw, 52px); --in: clamp(18px, 3.4vw, 48px); --bar: min(1432px, calc(100vw - 2 * var(--pad)));
+  /* the numerals, and their size from seven rooms on */
+  --n: clamp(72px, 23vw, 124px); --n7: 60px;
+  --ar: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 11'%3E%3Cpath d='M0 5.5h18.5M14 1l4.5 4.5L14 10' fill='none' stroke='%23000' stroke-width='1'/%3E%3C/svg%3E");
+  --serif: "Lab Serif", "Noto Serif KR", AppleMyungjo, "Nanum Myeongjo", Batang, serif; --ease: cubic-bezier(.2, .8, .2, 1); }
+*, *::before, *::after { box-sizing: border-box; }
+html { background: var(--page); scroll-padding-top: calc(92px + env(safe-area-inset-top, 0px)); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+body { margin: 0; color: var(--ink); font: 400 17px/1.5 var(--serif); word-break: keep-all; -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 2px solid #8A6A33; outline-offset: 3px; border-radius: 6px; }
+
+/* the homepage's bar */
+.top { position: sticky; top: 0; z-index: 2; padding-top: calc(12px + env(safe-area-inset-top, 0px)); }
+.top-in { display: flex; align-items: center; width: var(--bar); height: 56px; margin: 0 auto; padding: 0 22px; border-radius: 28px;
+  background: rgba(255, 255, 255, .66); -webkit-backdrop-filter: blur(28px) saturate(1.5) brightness(1.06); backdrop-filter: blur(28px) saturate(1.5) brightness(1.06);
+  box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .1), inset 0 1px 0 rgba(255, 255, 255, .9); }
+.top::after { content: ""; position: absolute; z-index: -1; top: calc(22px + env(safe-area-inset-top, 0px)); bottom: -6px; left: 50%; width: calc(var(--bar) - 28px); transform: translateX(-50%);
+  border-radius: 28px; background: rgba(19, 18, 16, .2); filter: blur(14px); pointer-events: none; }
+.home { display: inline-flex; align-items: center; min-height: 44px; padding-right: 8px; font: 500 25px/1 "Yohan Serif Mark", Georgia, serif; letter-spacing: -.025em; }
+.home i { font-style: normal; color: var(--gold); margin-left: .02em; }
+.home span { margin-left: 18px; font: 500 14px/1 "Yohan Text KO", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; letter-spacing: -.005em; color: #57524A; transition: color .25s; }
+
+/* the rooms: the whole line is the link (새 연구실 만들기 will be one more line of this list) */
+main { max-width: 1536px; margin: 0 auto; padding: 60px calc(var(--pad) + var(--in)) calc(72px + env(safe-area-inset-bottom, 0px)); }
+h1 { margin: 0 0 32px; font: 400 34px/1.22 var(--serif); letter-spacing: -.045em; }
+ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }
+ol:has(li:nth-child(7)) { --n: var(--n7); }
+li { border-bottom: 1px solid var(--line); }
+li a { position: relative; display: block; padding: calc(var(--n) * .21) 48px calc(var(--n) * .25) 0; font-size: max(16px, calc(var(--n) * .25)); line-height: 1; }
+b { margin: 0 .06em 0 -.04em; font: 400 var(--n)/.8 "Yohan Serif Display", var(--serif); font-variant-numeric: lining-nums proportional-nums; letter-spacing: -.018em; }
+/* the homepage's fine arrow, at the height of 호 */
+li a::before { content: ""; position: absolute; right: -1px; bottom: calc(var(--n) * .33 + 1px); width: 22px; height: 12px; background: var(--mute); transition: background-color .25s;
+  -webkit-mask: var(--ar) center / contain no-repeat; mask: var(--ar) center / contain no-repeat; }
+/* under the hand the line's hairline fills with ink */
+li a::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--ink); transform: scaleX(0); transform-origin: 0 50%; transition: transform .6s var(--ease); }
+li a:focus-visible { outline-offset: 7px; }
+li a:active { color: var(--mute); }
+li a:active::after { transform: none; transition-duration: .2s; }
+@media (hover: hover) {
+  .home:hover span { color: var(--ink); }
+  li a:hover::after { transform: none; }
+  li a:hover::before { background: var(--ink); }
+}
+/* a phone's bar: its shadow falls outside the glass, and the glass is whiter (style.css: .nav-in, --nav-bg) */
+@media (max-width: 720px) { .top::after { display: none; } .top-in { box-shadow: inset 0 0 0 .5px rgba(29, 27, 24, .1), inset 0 1px 0 rgba(255, 255, 255, .9), 2px 10px 28px -12px rgba(19, 18, 16, .35); } }
+@media (max-width: 560px) { .top-in { padding: 0 18px; background: rgba(255, 255, 255, .84); } }
+@media (min-width: 901px), (min-width: 640px) and (max-height: 480px) {
+  :root { --n: clamp(92px, 7.9vw, 124px); --n7: 64px; }
+  main { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: clamp(12px, 1.6vw, 24px); align-items: first baseline; padding-top: clamp(48px, 4.6vw, 80px); padding-bottom: 40px; }
+  h1 { grid-column: 1 / 5; margin: 0; font-size: clamp(34px, 3.3vw, 52px); }
+  ol { grid-column: 5 / 13; }
+}
+@media (min-width: 1400px) { :root { --in: clamp(48px, 4vw, 60px); } }
+/* a phone held sideways: all the rooms at one glance */
+@media (max-height: 480px) { :root { --n: 52px; --n7: 52px; } main { padding-top: 28px; } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; } }
+/* Windows' high contrast: the system's own link colour, for the arrow and the hairline too */
+@media (forced-colors: active) { li a { forced-color-adjust: none; color: LinkText; } li a::before, li a::after { background: LinkText; } }
+@media print { html { background: #fff; } .top { position: static; } .top-in { background: none; box-shadow: none; } .top::after, li a::before { display: none; } }
