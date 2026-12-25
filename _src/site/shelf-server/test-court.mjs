@@ -98,5 +98,18 @@ ok(x.status === 502 || x.status === 504, 'the court does not answer: an error, n
 ok((await get('/court/days')).status === 200, 'what was read before is still there');
 instead = null;
 
+// the cron asks for the newest 선고일 and the last week's postings before anyone does: once each, and the devices find them kept
+const seqs = () => asked.splice(0).filter((u) => u.includes('scourt')).map((u) => new URL(u).searchParams.get('seqnum') || 'days'), hourly = async (h) => { await worker.scheduled({ scheduledTime: Date.parse('2026-12-20T00:17:00+09:00') + h * 3600e3 }, env, ctx); await settle(); };
+const none = async () => bucket.delete((await bucket.list({ prefix: 'cache/ask/' })).objects.map((o) => o.key));
+caches.default.match = async () => undefined;   // (each of them at another edge: only the bucket is theirs in common)
+await none(); asked.length = 0;
+await hourly(0); await hourly(1); seqs();   // (the daily check and the 위헌 법령 list have a run to themselves)
+await hourly(2); same(seqs(), ['days', '9009'], 'the cron: the list of 선고일, and the one posting of the last week');
+instead = (u) => (u.includes('scourt') ? new Promise(() => {}) : null); const at = Date.now();
+ok((await get('/court/days')).j.days[0].date === '2026-12-18' && (await get('/court/day?seq=9009')).j.items.length > 0 && Date.now() - at < 1000, 'a device has both at once, though the court is slow to answer');
+instead = (u) => (u.includes('scourt') ? new Response('down', { status: 503 }) : null); await none();
+await hourly(4); ok(/court /.test(JSON.parse(await (await bucket.get('cron/state.json')).text()).last.err), 'the court away: written down, and the run goes on');
+instead = null;
+
 console.log(failures ? `${failures} FAILED` : 'all passed');
 process.exit(failures ? 1 : 0);

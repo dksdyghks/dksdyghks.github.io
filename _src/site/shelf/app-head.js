@@ -88,6 +88,7 @@ function headOn() {
   const box = theInput(), x = $('.bar .find-x');
   const ended = () => { if (composing) { composing = false; typed(); } };
   owner = null; stopAsking();
+  if (box.value) { owner = { id: /^#(papers|cases|law)\b/.exec(location.hash)?.[1] || 'all' }; fresh = false; askT = setTimeout(typed); }   // (0128.kr/search: words typed before this came stay as they are, and are asked)
   box.addEventListener('compositionstart', () => { composing = true; stopTimers(); });
   box.addEventListener('compositionend', ended);
   box.addEventListener('blur', () => { ended(); setTimeout(() => { if (document.activeElement !== box) owner?.names?.hide(); }, 150); });   // (a name being pressed is still there)

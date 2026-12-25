@@ -2,7 +2,7 @@
 import { naming, laws, research, $, esc, el, S } from './app.js';
 import { setText } from './app-draw.js';
 import { paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, ppSearchHidden, ppWhyNone, syncPaperShelf } from './app-papers-find.js';
-import { shelfTitles, paperLinks } from './app-paper-sheet.js';
+import { shelfTitles, paperLinks, elsewhereRow } from './app-paper-sheet.js';
 import { articleAsk, countOf, caseLike, caseCard, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, lawRow, slotState, slotFold, keepAnchor, refOf, courtSnips } from './app-law-screens.js';
 import { courtCard, srcGo } from './app-bills.js';
 import { dropRow } from './app-law-favs.js';
@@ -99,7 +99,7 @@ async function papersInto(at, q, { live, free, count, few = FEW }) {
 }
 async function casesInto(at, q, { live, count, seen, said = '' }) {
   const one = oneCase(q);
-  if (one && one.shape) return { n: 0, note: '그런 사건번호의 결정이 없습니다' };
+  if (one && one.shape) return { n: 0, none: '그런 사건번호의 결정이 없습니다' };
   if (one) {
     at.className = 'of-card';
     await (one.cno ? caseCard(at, one.cno, live, q) : courtCard(at, one.court, live, null, q));
@@ -164,6 +164,7 @@ async function allView(box, q, live, commit, early = null) {
   const secs = [...box.children], drawn = new Set();
   const seen = (sec) => { const r = sec.getBoundingClientRect(), v = c.getBoundingClientRect(); return r.height > 0 && r.bottom > v.top && r.top < v.bottom; };
   const two = roomy(), place = colsOf(secs.map((s) => s.dataset.sec), two && !one), cols = [{ above: Promise.resolve(), hold: null }, { above: Promise.resolve(), hold: null }];
+  let left = secs.length, none = '';
   let told; const meant = new Promise((ok) => { told = ok; });   // (what 논문 read a misspelt question as, or null)
   secs.forEach((sec, i) => {
     const kind = sec.dataset.sec, at = $('.law-list', sec), count = (t) => { if (drawn.has(sec)) setText($('.sec-n', sec), t.replace(/ · /g, '\u00a0· ')); }, mine = cols[place[i]];
@@ -173,7 +174,7 @@ async function allView(box, q, live, commit, early = null) {
     const ask = (x, said) => into[kind](at, x, { live, free, count, seen, named, said, few: two && i === (one ? 1 : 0) ? MORE : FEW }).catch(() => ({ n: 0, note: '불러오지 못했습니다' }));
     const start = async () => {
       if (kind === 'papers') return ask(q);
-      const r = await ask(read), x = r.n || r.note ? null : await Promise.race([meant, wait(6000)]);
+      const r = await ask(read), x = r.n || r.note || r.none ? null : await Promise.race([meant, wait(6000)]);
       if (!x || !live()) return r;
       $('.of-all', sec).dataset.q = x.to;   // (국가베상: none, and 논문 read it as 국가배상 — asked so once, and said)
       return ask(x.to, `<p class="pp-split pp-fix">${esc(x.text)}</p>`);
@@ -184,8 +185,10 @@ async function allView(box, q, live, commit, early = null) {
       keepAnchor(c, () => {
         at.hidden = false;
         if (r.n) { drawn.add(sec); count(r.label || ''); }
-        slotState(sec, r.n, r.note || '없음');
+        slotState(sec, r.n, r.note || r.none || '없음');
         if (late) slotFold(sec, r.label || '');
+        if (r.none) none = r.none;
+        if (!r.n && !r.note && !--left) box.innerHTML = `<p class="none law-empty">${none || '검색 결과가 없습니다 · 낱말을 바꾸거나 줄여 보세요'}</p>${none ? '' : elsewhereRow(q)}`;   // (nothing anywhere, every source asked: said once, not three times)
       });
       if (!i) commit();
     };

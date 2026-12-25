@@ -158,7 +158,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' an article of a law of no such name: said so, not that no case is on it; the court\'s own list names no kind it may not have', async () => {
     const {caseAsks} = await screens(), typo = await caseAsks('가상진홍법 제3조'), known = await caseAsks('가상진흥법 제3조'); assert.match(typo.none, /그 이름의 법령을 찾지 못했습니다/); assert.equal(known.none, '이 조문을 다룬 판례를 찾지 못했습니다');
-    assert.deepEqual(known.secs.map((x) => x[1]).slice(0, 2), ['헌재 결정', '그 밖의 헌재 사건']);
+    assert.deepEqual(known.secs.map((x) => x[1]).slice(0, 2), ['헌재 결정 <small>헌법재판소 판례정보</small>', '그 밖의 헌재 사건']);
   });
   test(dir + ' the results to choose from: their names alone, for how many there are is not known before each is read', async () => {
     const {box, n} = sectionOf(), {fillSec} = await screens({}, {expose: ['fillSec']});
@@ -355,6 +355,17 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       return ways[0];
     };
     assert.deepEqual(await drawn('가상진흥법 제22조'), ['가상진흥법 제22조', '가상진흥법 제22조 조문 보기']); assert.deepEqual(await drawn('가상의 낱말'), []);
+  });
+  // (each section told what its answer was; narrowed: a choice kept with the question's place)
+  test(dir + ' 판례 with nothing: said once under the heads — but what a source said of itself stays, and a choice that left nothing keeps what undoes it', async () => {
+    const PLAIN = '이 말로는 없음', drawn = async (notes, {narrowed = false, off = false} = {}) => {
+      const secOf = (t) => ({hidden: false, dataset: {}, classList: {contains: () => false}, st: {textContent: t}, querySelector(q) { return q === '.slot-st' ? this.st : null; }}), secs = notes.map(secOf), empty = {hidden: true, textContent: ''};
+      const box = {innerHTML: '', classList: {add() {}, remove() {}}, isConnected: true, querySelector: (q) => (q === '.law-empty' ? empty : q === '.cs-nar' ? (narrowed ? {} : null) : q === '[data-off]' ? (off ? {} : null) : /="acrc"|="court"/.test(q) ? null : secOf('')), querySelectorAll: (q) => (q === '.slot.is-empty' ? secs : [])}, none = async () => ({total: 0, rows: []});
+      const {casesView} = await screens({cases: {...cases, byLawAll: none, byLaw: none, byName: none}, hjq: {byArticle: none, search: none}, precq: {citingAll: none, search: none, words: () => []}, moleg: {interps: none}, setTimeout: () => 0}, {expose: ['casesView'], replace: {fillSec: async () => 0, slotFold() {}}});
+      await casesView(box, '가상의 낱말', () => true); await wait(5); return [secs.map((s) => (s.hidden ? '' : s.st.textContent)), empty.hidden ? '' : 'said'];
+    };
+    assert.deepEqual(await drawn([PLAIN, PLAIN]), [['', ''], 'said']); assert.deepEqual(await drawn([PLAIN, '일부 미확인']), [['', '일부 미확인'], 'said']);
+    assert.deepEqual(await drawn(['없음', PLAIN], {narrowed: true}), [['없음', PLAIN], '']); assert.deepEqual(await drawn([PLAIN, PLAIN], {narrowed: true, off: true}), [[PLAIN, PLAIN], 'said']);
   });
   test(dir + ' an answer put back again and again is watched once', async () => {
     let on = 0; const {tellSecs} = await screens({$: () => null, MutationObserver: class { observe() { on++; } disconnect() { on--; } }}, {expose: ['tellSecs']}), box = {};
@@ -643,7 +654,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     delete poor.lost; assert.ok((await p.search('가로등')).rows[0].says);
   });
   test(dir + ' the names lawyers use, one table: an article asked by one, and a word', async () => {
-    for (const [short, name] of [['국보법', '국가보안법'], ['정통망법', '정보통신망 이용촉진 및 정보보호 등에 관한 법률'], ['교특법', '교통사고처리 특례법'], ['성폭법', '성폭력범죄의 처벌 등에 관한 특례법'], ...terms.SHORT.filter((p) => p[0] === '집시법')]) assert.equal(real.articleQuery(`${short} 제7조`).full?.replace(/\s/g, ''), name.replace(/\s/g, ''), short);
+    for (const [short, name] of [['국보법', '국가보안법'], ['정통망법', '정보통신망 이용촉진 및 정보보호 등에 관한 법률'], ['교특법', '교통사고처리 특례법'], ['성폭법', '성폭력범죄의 처벌 등에 관한 특례법'], ['주임법', '주택임대차보호법'], ['상임법', '상가건물 임대차보호법'], ['도교법', '도로교통법'], ['부경법', '부정경쟁방지 및 영업비밀보호에 관한 법률'], ...terms.SHORT.filter((p) => p[0] === '집시법')]) assert.equal(real.articleQuery(`${short} 제7조`).full?.replace(/\s/g, ''), name.replace(/\s/g, ''), short);
     const rows = ['2091헌마9\t20911001\t인용\t1\t1\t\t\t교통사고처리특례법 제4조 위헌확인']; assert.deepEqual(nos(await (await hjq({'late.json': {base, rows}})).search('교특법')), ['2091헌마9']);
   });
   test(dir + ' the court\'s service silent: 판례 has 헌재\'s decisions all the same, by words and on a statute\'s article', async () => {

@@ -6,6 +6,14 @@ __STORAGE__
 Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return window.sessionStorage; } });
 /* Safari's colour for the top edge (app.css .top-tint) */
 (function () { var t = document.createElement('div'); t.className = 'top-tint'; t.setAttribute('aria-hidden', 'true'); document.documentElement.appendChild(t); })();
+/* how wide a scroll bar is here (Windows: 15px), so that the head stands over what is under it from the first picture (page.css --sb) */
+(function () { var root = document.documentElement, d = document.createElement('div'); d.style.cssText = 'position:absolute;width:99px;overflow-y:scroll;visibility:hidden'; root.appendChild(d); root.style.setProperty('--sb', d.offsetWidth - d.clientWidth + 'px'); d.remove(); })();
+/* one of the four kinds pressed before the modules have come: the page opens there, with the question of its address */
+addEventListener('click', function (e) {
+  var b = e.target.closest('.is-first [data-src]'), q = /=[^&]*/.exec(location.hash); if (!b) return;
+  history.replaceState(null, '', '#' + (b.dataset.src === 'all' ? 'find' : b.dataset.src) + (q ? q[0] : ''));
+  b.parentNode.childNodes.forEach(function (x) { x.classList.toggle('on', x === b); });
+});
 /* GitHub Pages keeps an old page ten minutes: one that meets newer modules is fetched afresh and read once more, once.
    Nothing of a room's is deleted */
 (function () {
@@ -21,12 +29,13 @@ Object.defineProperty(window, 'localStorage', { configurable: true, get: functio
   };
   var again = function () { document.documentElement.hidden = true; fresh(); };   // (by itself, the first time: nothing half made is shown meanwhile)
   var failed = function () {
-    if (up || going) return;
+    if (up || going || document.querySelector('.gate')) return;
     if (!once()) { again(); return; }
-    document.body.innerHTML = '<div class="gate"><div class="gate-card"><h1 class="brand-big">0128 Search</h1><p class="gate-s" role="status">지금은 열지 못했습니다</p><button type="button" class="btn primary gate-retry">다시 불러오기</button></div></div>';
+    document.querySelector('.app').hidden = true;   // (the page's own frame: app.js may still fill it)
+    document.body.insertAdjacentHTML('beforeend', '<div class="gate"><div class="gate-card"><h1 class="brand-big">0128 Search</h1><p class="gate-s" role="status">지금은 열지 못했습니다</p><button type="button" class="btn primary gate-retry">다시 불러오기</button></div></div>');
     document.querySelector('.gate-retry').onclick = fresh;
   };
-  window.__shelfUp = function () { var late = document.querySelector('.gate'); if (document.querySelector('.app')) { up = true; once(''); if (late) late.remove(); } else failed(); };
+  window.__shelfUp = function () { if (going) return; var late = document.querySelector('.gate'), app = document.querySelector('.app:not(.is-first)'); if (app) { up = true; once(''); app.hidden = false; if (late) late.remove(); } else failed(); };
   addEventListener('error', function (e) {
     var t = e.target || {};
     if (e instanceof ErrorEvent || t.tagName === 'SCRIPT') failed(); else if (t.rel === 'stylesheet' && !up && !once()) again();

@@ -2,18 +2,36 @@
 .app { grid-template-columns: minmax(0, 1fr); }
 .app > .main { grid-column: 1; }
 .app > .offline { left: 50%; max-width: calc(100vw - 32px); }
-@media (max-width: 699px) { .bar { grid-template-columns: 14px minmax(0, 1fr) auto 10px; } }
+/* the head: the rooms', with 0128's mark where a room has its own buttons, and the box as wide as the list under it.
+   --sb: the list's scroll bar (boot.js), so that the head and what is under it have the same two edges */
+@font-face { font-family: "0128 mark"; src: url(__MARK__) format("woff2"); font-weight: 500; font-display: block; }
+.hd-0128 { grid-area: mark; justify-self: end; position: relative; padding: 9px 0; font: 500 23px/1 "0128 mark"; letter-spacing: -.025em; white-space: nowrap; color: var(--n-ink); text-decoration: none; --bleed: 9px; }
+.hd-0128 i { font-style: normal; color: var(--n-gilt); }
+.main > .content { scrollbar-gutter: stable; }
+.main > .bar { padding-right: var(--sb); }
+@container hd (max-width: 929px) {
+  .main > .bar { grid-template: "mark box ." var(--hd) "row row row" var(--hd-row) / auto minmax(0, 1fr) var(--side); padding-left: var(--side); }
+  .hd-0128 { margin-right: 16px; }
+  .main > .names { left: var(--side); right: calc(var(--side) + var(--sb)); }
+}
+@media (max-width: 699px) { .main > .bar { --at: -10px; } }   /* (the row under the box begins at the edge of the screen, the box itself where the list does) */
+@container hd (min-width: 930px) {
+  .main > .bar { --Fr: max(20px, (100cqi - var(--sb) - var(--frame)) / 2); --end: max(var(--Fr), 104px);
+    grid-template: "row left box mark" var(--hd) / var(--in) calc(var(--Fr) + var(--col2) + var(--gut2) - var(--in)) minmax(0, 1fr) var(--end); }
+  .hd-0128 { margin-right: 20px; }
+  .main > .names { --Fr: max(20px, (100cqi - var(--sb) - var(--frame)) / 2); right: calc(var(--sb) + max(var(--Fr), 104px)); }
+}
+/* (the frame before the modules have come, in the device's own letters: the fonts would hold the modules up) */
+.is-first :is(.bar, input, button) { font-family: system-ui, sans-serif; } .is-first .find-x { display: none; }
+/* (the room held for a decision still coming: its two lines. Three columns have nothing under them to hold in place, and end near the window's end) */
+.lw-fresh .sk-pp { height: 74px; }
+@container home (min-width: 1100px) { .hm-three > .hm > .hm-rec { min-height: 0 !important; } }
+@container hd (min-width: 1140px) { .main > .content { padding-bottom: 20px; } }
 /* buttons of a room, drawn with the rows */
 .ev-add, .cs-select, .cs-select-issue, .cs-campus, .ct-put, .lc-watch, .pp-scope:not(:has(.pp-lateb)) { display: none !important; }
 /* (without 근거 담기 beside it, 인용 복사 has room on the line of the originals) */
 .paper-sheet .row-btns .cs-open.cs-orig { flex: 1 1 auto; }
-/* the newest decisions, in the frame of a room's list */
-.at-home .hm-h + .kci-list { border-top: 1px solid var(--hair); }
-.at-home .hm-h + .kci-list .lrow.lrow { padding: 13px 0; }
 /* a judgment not reached: its number stands in the head already */
 .case-sheet .court-miss .lc-h, .cm-day:empty { display: none; }
 /* the card shown when the page did not start: no picture of a room's own */
 .gate-card::before { display: none; }
-/* the foot, after whatever screen stands in the page */
-.content { padding-bottom: calc(var(--safe-b) + 28px); }
-.content::after { content: "0128 Search\A 출처 KCI · 헌법재판소 · 대법원 · 국가법령정보센터"; display: block; margin-top: 56px; white-space: pre-line; line-height: 1.7; text-align: center; font-size: 12px; color: var(--n-mute); }

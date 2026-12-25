@@ -361,6 +361,8 @@ const LEAD_WAIT = 4000;
 // what 판례 asks for a question that names no one case: its sections in order, [kind, title, ask(page, only), tap] (전체 asks some of
 // them; tap: asked only when it is opened). flow: a list with the decisions' flow by year above it
 const flow = (ask) => async (pg, only) => { const r = await ask(pg, only); return pg === 1 && !only ? { ...r, timeline: csTimeline(r.all) } : r; };
+// (its rows quote the court's digest: whose it is stands by the name, as 법제처's does)
+const hjTitle = (words = '') => `헌재 결정 <small>${words && esc(words) + ' ·\u00a0'}헌법재판소 판례정보</small>`;
 async function caseAsks(q) {
   const within = articleAsk(q) ? null : articleWords(q), art = within ? within.art : articleAsk(q);
   let unknown = false, secs, head = '', way = '', none = '판례 검색 결과가 없습니다 · 낱말을 바꾸거나 줄여 보세요';
@@ -385,8 +387,8 @@ async function caseAsks(q) {
     };
     let parted = null;
     const cited = async (pg, only) => { const r = await precq.citingAll(asked, art.art, art.sub, pg, 20, old, pg > 1 ? parted : null, only); parted = r.parted; return r; };
-    secs = within ? [['hj', `헌재 결정 <small>${esc(within.rest)}</small>`, (pg, only) => hjq.search(within.rest, pg, { only, among: hjq.among(onArt, old) })]]
-      : [['hj', '헌재 결정', flow((pg, only) => hjq.byArticle(onArt, pg, { old, only }))]];
+    secs = within ? [['hj', hjTitle(within.rest), (pg, only) => hjq.search(within.rest, pg, { only, among: hjq.among(onArt, old) })]]
+      : [['hj', hjTitle(), flow((pg, only) => hjq.byArticle(onArt, pg, { old, only }))]];
     if (!own && !within) secs.push(['law', '그 밖의 헌재 사건', rest]);
     if (art.law === '헌법' && old) secs = [];
     // (with words: only those of them that hold the words)
@@ -399,7 +401,7 @@ async function caseAsks(q) {
     // pending cases, the 지정재판부's dismissals — is asked of them when it is opened (tap)
     const key = laws.lawKey(q), named = key ? { name: laws.LAWS[key].full } : await laws.lawOf(q).catch(() => null);
     const name = named ? named.name : q, on = named || (key ? null : await laws.lawIn(q, true).catch(() => null));   // ('중대재해처벌법 경영책임자': what 헌재 has on that law, still pending too)
-    secs = [named && key !== '헌법' ? ['hj', '헌재 결정', flow((pg, only) => hjq.byArticle({ law: name }, pg, { only }))] : ['hj', '헌재 결정', (pg, only) => hjq.search(q, pg, { only })],
+    secs = [named && key !== '헌법' ? ['hj', hjTitle(), flow((pg, only) => hjq.byArticle({ law: name }, pg, { only }))] : ['hj', hjTitle(), (pg, only) => hjq.search(q, pg, { only })],
       ['court', '법원 판결', (pg, only) => precq.search(name, pg, 20, null, only).then(named ? exactOnly : (x) => x)]];
     if (key !== '헌법' && (on || asLaw(q))) secs.push(['law', `${on ? esc(on.name) : '이 법률'} 헌재 사건 전체 <small>심리중 포함</small>`, (pg) => cases.byLaw(on ? on.name : q.replace(/\s+/g, ''), 0, 0, pg), true]);
     secs.push(['panel', '헌재 지정재판부 결정 <small>사건명 · 각하 등</small>', (pg) => cases.byName(q, pg, '지정재판부'), true]);
@@ -438,7 +440,7 @@ async function casesView(box, q, live, commit = () => {}, early = null) {
      question is drawn at once (a moment longer while nothing has rows yet); a section that answers after that, with any
      section below it, comes in folded ('12건 ›', a tap opens it): nothing on screen is pushed down by a late answer. */
   box.innerHTML = head + (secs.length ? '' : way) + secs.map(([k, t], i) => lawSec(k, t, i ? '' : way)).join('') + `<p class="none law-empty" hidden>${none}</p>`
-    + `<p class="law-note faint cs-scope">${art ? '' : laws.keepsOwn() ? '전문은 넣은 판결문만 검색합니다 · ' : '결정문·판결문 전문은 검색하지 않습니다 · '}헌재 결정 출처 헌법재판소 판례정보 · 공공누리 제1유형</p>`;
+    + (art ? '' : `<p class="law-note faint cs-scope">${laws.keepsOwn() ? '전문은 넣은 판결문만 검색합니다' : '결정문·판결문 전문은 검색하지 않습니다'}</p>`);
   // (drawn when every section has answered; or, from 600 ms on, once the first section — the one read first — has; at
   // 1.5 s whatever has come: the sections that answer later come folded, so the top ones are seldom folded)
   const st = { shown: false, t0: Date.now(), left: 0, any: false };
@@ -449,8 +451,14 @@ async function casesView(box, q, live, commit = () => {}, early = null) {
   const check = () => { if (!st.shown && Date.now() - st.t0 >= 590 && st.any && first && !first.classList.contains('is-wait')) go(); };
   const done = (n) => {
     st.any = st.any || n > 0;
-    if (--st.left === 0) { if (!st.any && live()) { const p = $('.law-empty', box); if ($('[data-off]', box) && !unknown) setText(p, '일부 자료에 닿지 않아 결과가 빠질 수 있습니다 · 잠시 뒤 다시 검색해 보세요'); p.hidden = false; } go(); }
-    else check();
+    if (--st.left) { check(); return; }
+    if (!st.any && live()) {
+      const p = $('.law-empty', box), off = $('[data-off]', box) && !unknown, narrowed = !!$('.cs-nar', box);   // (narrowed to none: each head says so, beside what undoes it)
+      if (off) setText(p, '일부 자료에 닿지 않아 결과가 빠질 수 있습니다 · 잠시 뒤 다시 검색해 보세요');
+      else if (!narrowed) for (const s of box.querySelectorAll('.slot.is-empty')) if ($('.slot-st', s).textContent === NONE) { s.hidden = !$('.x-to', s); setText($('.slot-st', s), ''); }   // (none anywhere: said once, under them)
+      p.hidden = narrowed && !off;
+    }
+    go();
   };
   setTimeout(check, 600);
   // (the first section is what was asked about, 헌재's: at 1.5 s the screen comes once it has answered; until then, up to 4 s, the last answer stays dimmed rather than
@@ -840,12 +848,13 @@ function sayResult(row, said) {
 const hintOf = (el) => (el ? { name: el.dataset.cname || '', date: el.dataset.cdate || '', area: el.dataset.carea || '', nick: el.dataset.cnick || '', seq: el.dataset.cseq || '', joined: el.dataset.cjoined === 'true' } : {});   // (joined: its line wrote '2012헌마190등(병합)': cited with 등 even when its decision cannot be read)
 // a section of answers that keeps its place (.slot): its one-line head — title, count, state — is there from the start
 function lawSec(kind, title, way = '') { return `<section class="law-sec slot is-wait" data-sec="${kind}"><h2 class="sec-h slot-h">${title} <span class="sec-n"></span><span class="slot-st">검색 중</span>${way}</h2><div class="list law-list"></div></section>`; }
-// its state once answered: rows (the head says how many), or none ('이 말로는 없음' — the section stays, one quiet line)
+// its state once answered: rows (the head says how many), or none (the section stays, one quiet line)
+const NONE = OPEN ? '찾지 못했습니다' : '이 말로는 없음';
 function slotState(sec, n, note = '', why = '') {
   if (sec.classList.contains('is-wait')) sec.classList.remove('is-wait');
   if (sec.classList.contains('is-empty') !== !n) sec.classList.toggle('is-empty', !n);
   const st = $('.slot-st', sec);
-  if (st) { setText(st, n ? '' : OPEN && (!note || note === '없음') ? '찾지 못했습니다' : note || '이 말로는 없음'); setAttr(st, 'title', why || null); }
+  if (st) { setText(st, n ? '' : OPEN && note === '없음' ? NONE : note || NONE); setAttr(st, 'title', why || null); }
 }
 // a late answer, with sections under it already drawn: the rows wait behind 보기 in the head (a tap opens them)
 function slotFold(sec, label, open) {

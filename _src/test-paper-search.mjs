@@ -112,7 +112,7 @@ test("a month's paper says whose 법학연구 it is", async () => {
   const rows = months.map(([j, p, sn], i) => ({ id: 'ART90000000' + i, t: '권한의 배분*', a: ['洪 吉 童'], j, p, sn, y: '2026', m: '11', v: '3', i: '1' }));
   const { kciNew, kciRow } = await loadShelf(shelf, 'app-kci.js', { papers, naming, matchingFile: () => null, paperShortcut: () => '', fetch: async () => ({ ok: true, json: async () => rows }) });
   const line = (html) => /<span[^>]*>(.*?)<\/span>/.exec(html)[1].replace(/<[^>]+>/g, '|');
-  assert.deepEqual((await kciNew()).map((x) => line(kciRow(x, {}))), ['법학논총 · 전남대학교 법학연구소', '법학연구 · 연세대학교 법학연구원', '법학연구', '경희법학', '공법연구'].map((j, i) => `|洪吉童|||${j} ${papers.issueText({ journal: months[i][0], v: '3', i: '1', y: '2026' })} · 2026.\u00a011.`));
+  assert.deepEqual((await kciNew()).map((x) => line(kciRow(x, {}))), ['법학논총 · 전남대학교 법학연구소', '법학연구 · 연세대학교 법학연구원', '법학연구', '경희법학', '공법연구'].map((j, i) => `|洪吉童|||${j} ${papers.issueText({ journal: months[i][0], v: '3', i: '1', y: '2026' })}\u00a0·\u00a02026.\u00a011.`));
   assert.equal((await kciNew())[0].t, '권한의 배분');
   assert.match(kciRow({ ...rows[0], ab: '권한을 나누는 까닭을 본다.' }, {}, { snip: true }), /권한을 나누는 까닭/); assert.equal(kciRow({ ...rows[0], ab: '.' }, {}, { snip: true }), kciRow(rows[0], {}, { snip: true }));
   // (the other names several houses print, in their Chinese letters too; one of its own keeps its short line)

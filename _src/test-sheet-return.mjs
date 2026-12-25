@@ -89,8 +89,9 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     for (const [ms, own] of [[40, { no: '2090헌바1', name: '가상법 위헌소원' }], [0, null]]) {
       const drawn = [], no = '2090헌바1', view = (kind) => (d, hint, was, o) => { drawn.push([kind, d.failed || o?.failed || '', !!d.pending]); return {}; };
       const r = await room(dir, { hjq: { decision: () => wait(ms).then(() => own) }, cases: { decision: async () => { throw new Error('503'); }, missOf: () => null, missingCites: () => ({ short: no, full: no, dated: !!own }), caseView: view('own'), missingView: view('none') } });
-      r.bills.caseSheet(no); await wait(90); const [kind, failed, pending] = drawn.at(-1);
+      r.bills.caseSheet(no); const foot = []; r.box().at('.cs-copy').insertAdjacentHTML = (where, h) => foot.push(where + ' ' + h.replace(/<[^>]+>/g, '')); await wait(90); const [kind, failed, pending] = drawn.at(-1);
       assert.deepEqual([kind, !!failed, pending], [own ? 'own' : 'none', true, !!own]); assert.equal(r.box().at('.cs-copy').hidden, !own);
+      assert.deepEqual(foot, own ? ['beforebegin 결정문 전문'] : [], 'the way to its text is in the bar, not only at the end of a long digest');
     }
   });
   test(dir + ' forward to a decision gone back from, or closed: at the line read, its reasons open', async () => {

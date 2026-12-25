@@ -139,8 +139,8 @@ function titleHtml(t, marks = '', say = (s) => esc(unbroken(s))) {
   const { main, sub, sign } = papers.titleParts(t);
   return say(main) + (sub ? `<i class="pp-sub">\u00a0${sign} ${say(sub)}</i>` : '') + marks;
 }
-// who wrote it, then where and when (html)
-const byLine = (who, rest) => { const r = rest.filter(Boolean).join(' · '); return `${who ? `<em class="pp-by">${esc(who)}</em>` : ''}${who && r ? '<i class="pp-cut"></i>' : ''}${r}`; };
+// who wrote it, then where and when (html); no line begins or ends with a dot
+const byLine = (who, rest) => { const r = rest.filter(Boolean).join('\u00a0·\u00a0'); return `${who ? `<em class="pp-by">${esc(who)}</em>` : ''}${who && r ? '<i class="pp-cut"></i>' : ''}${r}`; };
 function kciRow(x, shelf, opts = {}) {
   // Annual records need distinct buttons even when the article ID is absent.
   const rowKey=x.id || JSON.stringify([kciJn(x),kciPub(x),x.y,x.v,x.i,x.fp,x.t,x.a]);

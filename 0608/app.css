@@ -3169,7 +3169,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 /* 자료 검색's own: '…으로 검색했습니다' stands where the rows under it do */
 .src-mode .law-list > .pp-fix:first-child { padding-left: 0; padding-right: 0; }
 /* … and a count with no room beside its heading ('11건 · 전부개정 전 114건' on a phone) goes under it */
-.src-mode .law-res:not(.of-res) .slot-h:has(> .sec-n:not(:empty), > .cs-nar):not(:has(> small, > .slot-more)) { flex-wrap: wrap; column-gap: 14px; padding-block: 7px; }
+.src-mode .law-res:not(.of-res) .slot-h:is(:has(> .cs-nar), :has(> .sec-n:not(:empty)):not(:has(> small, > .slot-more))) { flex-wrap: wrap; column-gap: 14px; padding-block: 7px; }
 .src-mode .law-res:not(.of-res) .slot-h:not(:has(> small, > .slot-more)) > .sec-n:not(:empty) { margin-left: 0; }
 .of-res .slot-h > .sec-n { white-space: normal; text-wrap: balance; text-align: right; }
 /* the touches of a computer (app-desk.js): the ring of the keys goes round the whole tile or row; papers carried with the mouse,
@@ -3245,7 +3245,11 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .pp-nar select { -webkit-appearance: none; appearance: none; field-sizing: content; height: 44px; min-height: 0; padding: 0 17px 0 0; border: 0; border-radius: 0; background: var(--i-down) right 1px center / 12px no-repeat; box-shadow: none; font: 500 calc(13.5px * var(--fs, 1)) var(--f); color: var(--n-ink2); cursor: pointer; }
   .pp-nar select.on { color: var(--n-ink); font-weight: 600; }
   .slot-h > .cs-nar { order: 0; flex: 1 0 auto; justify-content: flex-end; gap: 0 14px; } .slot.is-empty > .slot-h > .cs-nar { color: var(--n-ink); } .slot.is-folded > .slot-h > .cs-nar { display: none; } .slot.is-wait > .law-list { opacity: .55; }
-  @container hd (max-width: 760px) { .slot-h > .cs-nar { flex-basis: 100%; justify-content: flex-start; margin-bottom: -7px; } }
+  @container hd (max-width: 760px) { .slot-h > .cs-nar { order: 2; flex-basis: 100%; justify-content: flex-start; margin-bottom: -7px; } }
+  @container hd (max-width: 340px) { .slot-h > .cs-nar { column-gap: 4px; } }
+  /* (whose list it is: the first to give way, word by word, where one row does not hold them all) */
+  .src-mode .slot-h:has(> .cs-nar) > small { flex: 99 1 0; max-width: max-content; height: 1.5em; margin-left: -14px; line-height: 1.5; white-space: normal; word-break: keep-all; } .slot-h:has(> .cs-nar) > small::before { content: ""; display: inline-block; width: 8px; }
+  .cs-nar select { field-sizing: content; }
   .law-idx button, .pp-fc, .pp-fall { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 44px; font-size: calc(13.5px * var(--fs, 1)); font-weight: 500; color: var(--n-ink2); white-space: nowrap; }
   :is(.law-idx button, .pp-fc) > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .law-idx em, .pp-fc em { font-style: normal; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 500; color: var(--n-mute); font-variant-numeric: tabular-nums; }
@@ -3314,12 +3318,12 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .src-mode .law-res .sec-h :is(.sec-n, .slot-st, small) { font-family: var(--f); font-size: calc(13px * var(--fs, 1)); font-weight: 500; letter-spacing: 0; color: var(--n-mute); }
   .src-mode .slot-h { white-space: nowrap; }
   .src-mode .slot-h .slot-st:empty, .src-mode .slot.is-empty > .slot-h > small { display: none; }
-  .src-mode .slot-h .slot-more { gap: 7px; font-family: var(--f); font-weight: 500; color: var(--n-ink); }
+  .src-mode :is(.slot-h, .hm-h) .slot-more { gap: 7px; font-family: var(--f); font-weight: 500; color: var(--n-ink); }
   .slot-more::after { content: ""; flex: none; width: 6px; height: 6px; margin-right: 2px; border-top: 1.5px solid var(--n-mute); border-right: 1.5px solid var(--n-mute); transform: rotate(45deg); }
   .src-mode .law-res .slot:is(.is-empty, .is-wait) > .slot-h { color: var(--n-mute); }
   .src-mode .law-res .law-list { margin: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
   .src-mode .law-res :is(.slot:not(.is-empty), .names-sec, .mo-sec) > .law-list { border-top: 1px solid var(--hair); }
-  .src-mode :is(.cs-scope, .names-sec > :is(.law-note, .none), .mo-term) { margin-left: 0; margin-right: 0; }
+  .src-mode :is(.cs-scope, .law-empty, .names-sec > :is(.law-note, .none), .mo-term) { margin-left: 0; margin-right: 0; }
   .src-mode .law-res .law-list > .lrow { padding: 13px 0; border-radius: 0; border-top-color: var(--hair); }
   .src-mode .law-res .law-list > .lrow > b { font: 600 calc(15.5px * var(--fs, 1))/1.5 var(--f); letter-spacing: -.018em; color: var(--n-ink); word-break: keep-all; overflow-wrap: anywhere; }
   .src-mode .law-res .law-list > .lrow > span { font-size: calc(13px * var(--fs, 1)); line-height: 1.6; }
@@ -3338,6 +3342,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 
   /* 전체: the best few of each kind, and the way to all of it */
   .of-res .slot-h .sec-n { margin-left: auto; } .of-res .slot-h .slot-more { margin-left: 0; }
+  @container hd (min-width: 930px) { .src-mode .of-res > :is(.law-empty, .pp-else) { grid-column: 1 / -1; margin-left: calc(var(--col2) + var(--gut2)); } }   /* (none: said under the box) */
   .src-mode .of-res .slot-h { min-height: 48px; }
   .src-mode .of-res :is(.of-card > .law-card, .case-card) { margin: 0; padding: 12px 0 14px; border-radius: 0; background: none; box-shadow: none; }
   .src-mode .of-res .slot:not(.is-empty) > .of-card { border-top: 1px solid var(--hair); }
@@ -3455,7 +3460,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .pp-word:focus-within { z-index: 2; grid-column: 1 / -1; } .pp-word label:focus-within { width: auto; background: linear-gradient(var(--n-trk) 0 0), var(--n-bg); } .pp-word label:focus-within input { opacity: 1; } .law-cols:has(.pp-word :focus) .pp-sort { visibility: hidden; }
     .pp-near { flex-wrap: wrap; } .pp-near > .kci-month { order: -1; flex: 1 0 100%; padding: 8px 0 0 !important; text-align: left !important; }
     .law-cols[data-mode="cases"]:not(.at-home) > .law-body { margin-top: -10px; }
-    .src-mode .slot-h:has(> .x-to) { font-size: calc(17px * var(--fs, 1)); } .slot-h:has(> .x-to) > :is(small, .sec-n) { display: none; }
+    .src-mode .slot-h:has(> .x-to) { font-size: calc(17px * var(--fs, 1)); } .slot-h:has(> .x-to) > .sec-n { display: none; }
     .at-home > .law-body { margin-top: -4px; padding-top: 0; }
     .at-home .hm-own .kci-filter { margin-top: 2px; } .at-home .kci-new > .kci-foot { margin: 0 0 4px; }
   }
@@ -3578,6 +3583,8 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .cs-idx button[aria-current]::before { content: ""; position: absolute; left: 0; top: 14px; width: 4px; height: 4px; border-radius: 50%; background: var(--n-gilt); }
 .cs-idx button.in[aria-current]::before { left: 11px; }
 .page > .sheet.case-sheet > .row-btns > .btn { flex: none; height: 36px; padding: 0 8px; justify-content: flex-start; border-radius: 8px; background: none; box-shadow: none; font-size: calc(13.5px * var(--fs, 1)); font-weight: 500; }
+.page > .sheet.case-sheet > .row-btns > a.btn { display: flex; align-items: center; gap: 7px; color: var(--ink); }
+.page > .sheet.case-sheet > .row-btns > a.btn::before { content: ""; flex: none; width: 15px; height: 15px; background: currentColor; opacity: .8; -webkit-mask: var(--i-out) center / 14px no-repeat; mask: var(--i-out) center / 14px no-repeat; }
 .page .cs-steps { flex: none; display: flex; margin-bottom: 8px; padding-bottom: 8px; box-shadow: inset 0 -1px 0 var(--hair); }
 .cs-steps button { height: 36px; padding: 0 8px; border-radius: 8px; font-size: calc(13.5px * var(--fs, 1)); font-weight: 500; } .cs-steps button + button { margin-left: 8px; } .cs-steps button:disabled { opacity: .35; }
 .page .cs-steps:not(:has(:enabled)) { display: none; }

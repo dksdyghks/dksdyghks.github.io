@@ -63,6 +63,8 @@ def search_outputs(mapping, css):   # mapping: a module's name → its address i
     at = lambda n: '/%s/%s' % (MAIN, n)
     files = {n: (source / n).read_text() for n in ('closed.js', 'store.js', 'page.css')}
     files['store.js'] = files['store.js'].replace('__STORE__', at(mapping['store.js']))
+    mark = '/fonts/home/' + json.loads((ROOT / 'fonts/home/build.json').read_text())['files']['serif-mark']   # (the homepage's '0128.')
+    files['page.css'] = files['page.css'].replace('__MARK__', mark)
     own = {n: '/search/%s?v=%s' % (n, digest(t)) for n, t in files.items()}
     imports = {at(n): own['store.js'] if n == 'store.js' else at(to) if n[:-3] in SEARCH else own['closed.js'] for n, to in mapping.items()}
     imports_text = json.dumps({'imports': imports}, separators=(',', ':'))
@@ -71,7 +73,7 @@ def search_outputs(mapping, css):   # mapping: a module's name → its address i
     links = ['<link rel="modulepreload" href="%s">' % a for a in first] + ['<link rel="stylesheet" href="%s">' % a for a in [*css, own['page.css']]]
     html = (source / 'index.html').read_text()
     for spot, text in (('__HASHES__', ' '.join("'sha256-%s'" % base64.b64encode(hashlib.sha256(t.encode()).digest()).decode() for t in (imports_text, boot))),
-                       ('__MAP__', imports_text), ('__LINKS__', '\n'.join(links)), ('__BOOT__', boot), ('__ENTRY__', at(mapping['app.js']))):
+                       ('__MAP__', imports_text), ('__MARK__', mark), ('__LINKS__', '\n'.join(links)), ('__BOOT__', boot), ('__ENTRY__', at(mapping['app.js']))):
         html = html.replace(spot, text)
     for name, text in {**files, 'index.html': html}.items():
         yield ROOT / 'search' / name, text
@@ -156,7 +158,7 @@ def outputs(room):
         yield folder/name, content
     if room == MAIN:
         yield SOURCE/'config.js', files['config.js']   # (the source's own copy: the main room's)
-        css = re.findall(r'<link rel="stylesheet" href="([^"]+)">', html)
+        css = [c for c in re.findall(r'<link rel="stylesheet" href="([^"]+)">', html) if not c.startswith('kci-view.')]   # (of a module the search has not)
         yield from search_outputs({k[2:]: v[2:].replace(SPOT, release) for k, v in mapping.items()}, [c if c[0] == '/' else '/%s/%s' % (MAIN, c) for c in css])
 
 

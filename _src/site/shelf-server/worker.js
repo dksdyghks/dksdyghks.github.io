@@ -85,7 +85,7 @@
 //   /api/lab                the numbers of the 연구실, and /no/<number>, its id; for the owner's key, making and changing them (labRoute)
 //                           (these three: 공공데이터포털 with env.DATA_GO_KR_KEY, answers trimmed to what the app shows)
 // The cron (scheduled, hourly): the daily self-check (/api/diag/last: 14 days, sources failing two days in a row), the
-// 위헌 법령 list, 행정심판 재결례 a few asks a run, and the attic's sweep (papers deleted 60 days ago let go: atticSweep).
+// 위헌 법령 list, 대법원's newest judgments (courtWarm), 행정심판 재결례 a few asks a run, and the attic's sweep (papers deleted 60 days ago let go: atticSweep).
 // Their answers are kept at Cloudflare's edge for a while (kept()), but only real answers: an error, a daily-limit answer or a
 // maintenance page is never kept, so the next ask goes out again.
 
@@ -1316,6 +1316,13 @@ function ctLower(title, court) {
   // (특허법원 [대전] is where it sits; 서울고등법원 [춘천], which of its benches)
   return { ...(area ? { area } : {}), title: t.trim(), court: court.replace(/\s*\[\s*([^\[\]]+?)\s*\]$/, (m, w) => (court.startsWith('특허') ? '' : `(${w})`)), ...(no ? { no } : {}) };
 }
+// asked for by the cron, so that a new judgment stands on the first screen at once: the newest 선고일, and the postings of the
+// last week not kept yet (the court takes 3 to 15 seconds to answer, a device waits two)
+async function courtWarm(env, ctx, now) {
+  const ask = async (op, q) => (await courtApi(env, ctx, op, new URL('https://warm.invalid/?' + q))).json();
+  const { days } = await ask('days', 'page=1'), week = kstDay(now - 8 * 86400e3);
+  for (const p of days.filter((d) => d.date >= week).flatMap((d) => d.posts).slice(0, 4)) await ask('day', 'seq=' + p.seq);
+}
 async function courtApi(env, ctx, op, url) {
   const sp = url.searchParams, H = 3600, D = 86400;
   const old = (date) => (Date.parse(kstDay()) - Date.parse(date)) / 86400e3;   // days since
@@ -1323,7 +1330,7 @@ async function courtApi(env, ctx, op, url) {
     case 'days': {
       const page = pageOf(url, 200);
       if (!page) return err('bad_page', 400);
-      return shown(await keptJson(env, ctx, 'ct/days/' + page, (o) => (!o.days.length ? 300 : page === 1 ? H / 2 : D), async () => {
+      return shown(await keptJson(env, ctx, 'ct/days/' + page, (o) => (!o.days.length ? 300 : page === 1 ? H - 300 : D), async () => {
         const rows = ctList(await ctAsk(`${CT_NEWS}&pageIndex=${page}&searchWord=%BF%E4%C1%F6`, CT_LIST)), days = [];   // (요지, in EUC-KR)
         for (const x of rows) {
           const date = ctDate(x.title);
@@ -1735,6 +1742,7 @@ async function cronRun(env, ctx, now) {
   try {   // 쪽지: a sender's address kept past its 3 days taken out (even when no one sends or opens the box)
     await logNoteIpSweep(env, now);
   } catch (e) { errs.push('noteip'); }
+  if (!did.length) await courtWarm(env, ctx, now).catch((e) => errs.push('court ' + String((e && e.message) || e).slice(0, 120)));   // (a run has 50 asks: not beside the two above)
   await labCron(env, now, did, errs);
   try {
     const r = await acrcCollect(env, now, { left: Number(env.CRON_ACRC_CALLS) || CRON_ACRC_CALLS });

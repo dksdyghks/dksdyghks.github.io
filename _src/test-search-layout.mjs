@@ -83,7 +83,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal(titleHtml('<b>제목</b> - <i>부제</i> -'), '&lt;b&gt;제목&lt;/b&gt;<i class="pp-sub">\u00a0— &lt;i&gt;부제&lt;/i&gt;</i>');
     assert.equal(titleHtml('가상의 연구 : 이론과 쟁점', '', (s) => `[${s}]`), '[가상의 연구]<i class="pp-sub">\u00a0: [이론과 쟁점]</i>');   // (a sheet writes the numbers in it as links)
     assert.equal(titleHtml('가상의 연구 : 부제'), '가상의 연구\u00a0: 부제');   // (two letters are no subtitle)
-    assert.equal(byLine('가<나>', ['가상법학 제1호', '', '2026. 1.']), '<em class="pp-by">가&lt;나&gt;</em><i class="pp-cut"></i>가상법학 제1호 · 2026. 1.');
+    assert.equal(byLine('가<나>', ['가상법학 제1호', '', '2026. 1.']), '<em class="pp-by">가&lt;나&gt;</em><i class="pp-cut"></i>가상법학 제1호\u00a0·\u00a02026. 1.');   // (no line begins or ends with the dot)
     assert.equal(byLine('', ['가상법학']), '가상법학');
     // (a date, a bracket and what is written on to it, the years a paper spans: never parted at the end of a line)
     const unbroken = Function(`${/const unbroken = .*/.exec(readFileSync(new URL('app.js', at), 'utf8'))[0]}; return unbroken`)();

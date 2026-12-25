@@ -564,7 +564,7 @@ function caseSheet(no, trail = [], hint = {}, said = null) {
     told = true; hint = OPEN ? { ...hint, ...own } : { ...own, ...hint };
     const was = cases.missOf(no) || {}, mc = cases.missingCites(no, hint, was);   // (what an earlier answer told of it, if any)
     const failed = OPEN ? '결정문 전문은 국가법령정보센터에서 볼 수 있습니다' : offline(e) ? unreached('결정 내용을 볼 수 있습니다', '열어 보세요') : '지금은 헌법재판소 판례정보에서 결정을 불러오지 못했습니다';
-    if (own) show({ ...own, court: '전원재판부', pending: true, failed });
+    if (own) { show({ ...own, court: '전원재판부', pending: true, failed }); cp.insertAdjacentHTML('beforebegin', `<a class="btn ghost" href="${laws.lawGoKr.decision(no)}" target="_blank" rel="noopener">결정문 전문</a>`); }
     else { h.textContent = mc.short; body.innerHTML = cases.missingView(no, hint, was, { failed }); sayHere(body, file); }
     if (!OPEN) cases.askAgain(body, () => caseSheet(no, trail, hint, said));
     cp.hidden = !mc.dated; cp.onclick = () => copyText(mc.full, OPEN && !mc.joined && !own?.says.length ? '병합 사건이면 ‘등’을 붙이세요' : '');   // (the index does not know it of one the digest does not quote)
