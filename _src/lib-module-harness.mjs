@@ -57,7 +57,7 @@ class Live { constructor(value) { this.value = value; this.setters = []; } set(x
 export const live = (value) => new Live(value);
 let liveSeq = 0;
 // (app-beside.js as on a screen with no room for a sheet beside its list, unless the test plays or loads it)
-const QUIET = { beside: () => null, canBeside: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop };
+const QUIET = { beside: () => null, canBeside: () => false, canPage: () => false, roomy: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop, lineAt: () => null, toLine: noop, toList: noop, textSize: () => 'm' };
 // (app-law-favs.js: rows and cards without their 즐겨찾기 button, likewise)
 Object.assign(QUIET, { caseRowFav: (row) => row, artRowFav: (row) => row, caseCardFav: (card) => card, artCardFav: () => '', caseSheetFav: noop, favSec: noop, dropRow: (x) => x.remove() });
 const texts = new Map();   // (each shipped file is read once)

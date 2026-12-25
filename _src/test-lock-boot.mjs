@@ -79,12 +79,14 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
   });
   test(at + ' the page read again with a sheet open: the sheet is there again in its own place, and one that cannot be made again leaves no empty step', async () => {
     const nav = { kind: 'cases', cq: '비례' }, rec = { kind: 'case', no: '2090헌바1', scroll: 300 }, run = async (state, can) => {
-      const did = [], history = { state: { nav, depth: 3, ...state }, replaceState: (s) => did.push(['put', !!s.sheet]), go: (k) => did.push(['go', k]) };
+      const did = [], history = { state: { nav, depth: 3, ...state }, replaceState: (s) => did.push(['put', !!s.sheet, ...(s.only ? [s.only] : [])]), go: (k) => did.push(['go', k]) };
       await start(dir, { kv: { prefs: { lockAfter: 'off' } }, open: true, modules: { history, location: { hash: '#cases=비례', href: 'https://example.invalid/', origin: 'https://example.invalid', pathname: '/', search: '' },
         './app-law-screens.js': { caseLike: () => false, unhash: (x) => x }, './app-ui.js': { navNow: () => nav, navHash: () => '#cases', rid: () => 'r', sameNav: (a, b) => a === b, reopenSheet: (r) => { did.push(['sheet', r.no]); return can; } } } });
       await until(() => did.length, 'opened'); return did; };
     assert.deepEqual(await run({ sheet: true, rec, chain: 1 }, true), [['sheet', '2090헌바1']]); assert.deepEqual(await run({ sheet: true, rec: null }), [['go', -1]]);
     assert.deepEqual(await run({}), [['put', false]]);
+    // (what was chosen in the heads of its list stays with the question, and not with another)
+    const only = { court: { years: '5' } }; assert.deepEqual([await run({ only }), await run({ only, nav: { kind: 'cases', cq: '다른 물음' } })], [[['put', false, only]], [['put', false]]]);
   });
   test(at + ' the shelf is drawn under the lock, out of reach, and the server is asked nothing before the PIN', async () => {
     const v = await start(dir, { kv: { lockv: await digest('471902') } });

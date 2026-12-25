@@ -623,6 +623,17 @@ test('the papers on a decision write a subtitle as every list does', async () =>
   assert.match(node('.cs-about-l').innerHTML, /<b>가명정보의 처리<i class="pp-sub"> —\u00a0그 한계를 중심으로<\/i> <em class="pp-mine">내 책장<\/em> <em class="pp-open">PDF<\/em><\/b><span>홍길동 · 가상법학 제1호 · 2024\.<\/span>/);
 });
 
+test('how many papers are on a decision is said only when all of them have come', async () => {
+  const say = async (more) => {
+    const nodes = {}, node = (k) => nodes[k] ||= { dataset: {}, isConnected: true, appendChild() {}, addEventListener() {} }, rows = Array.from({ length: 9 }, (_, i) => ({ t: `가상 논문 ${i}` }));
+    const { aboutSec } = await loadShelf(shelf, 'app-bills.js', { $: node, el: () => node('section'), setText: (x, t) => { x.textContent = t; }, shelfTitles: () => new Map(), kciIssue: () => '', kciWhen: () => '', titleHtml: String, readableMark: () => '', paperLinks: async () => {}, pfind: { aboutCase() {}, caseResults: async () => ({ rows, failed: 0, ...more }) },
+      IntersectionObserver: class { constructor(f) { this.f = f; } observe(target) { this.f([{ isIntersecting: true, target }]); } unobserve() {} } }, { expose: ['aboutSec'] });
+    aboutSec(node('box'), '2020헌마1'); await new Promise(setImmediate); return [node('.sec-n').textContent, node('.cs-about-more').textContent];
+  };
+  assert.deepEqual(await say({}), ['9편', '논문 검색에서 ‘2020헌마1’ 더 보기 · 9편 ›']);
+  for (const x of [{ limited: true }, { failed: 1 }]) assert.deepEqual(await say(x), ['', '논문 검색에서 ‘2020헌마1’ 더 보기 ›']);
+});
+
 test('추천 is worked out only once the search under way has been answered', async () => {
   let answering = true, asked = 0; const tick = () => new Promise((ok) => setTimeout(ok, 5));
   const { recFresh } = await loadShelf(shelf, 'app-recs.js', { papers, research: { ME: '' }, LOCAL_KCI: true, shelfTitles: () => new Map(), uiWhen() {}, anySeed: () => true, seeds: () => [{ x: { t: '가명정보의 처리' } }], seedsKey: () => 'k', seedsReady: async () => {}, recordsReady: async () => {}, lead: async () => null, KH: { local: Promise.resolve() }, store: { get: async () => null }, navigator: {},

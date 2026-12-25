@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 
-const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
+const noop = () => {}, tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   const here = new URL(dir, import.meta.url), SRC = ['all', 'papers', 'cases', 'law'];
   async function room(more = {}) {
@@ -50,6 +50,13 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     await tick(800); assert.equal(r.buttons.anew.set.has('is-on'), true);
     r.content._staged = false; await tick(200); assert.equal(r.buttons.anew.set.has('is-on'), false);
     r.did.length = 0; r.env.S.view.kind = 'cases'; r.press('anew'); await tick(5); assert.equal(r.did.at(-1), 'law');
+  });
+  test(dir + ' over the list a decision is read in its place: the same question by Enter, or the tab that is on, comes back to the list; another question is asked', async () => {
+    let on = { _page: true }, box; const r = await room({ boxFor: (o) => { box = o; }, beside: () => on, closeSheet: () => { on = null; r.did.push('list'); }, askLaw: (v) => r.did.push('ask ' + v), askPapers: noop, worded: () => false, lawQ: () => '가상의 물음' });
+    r.env.S.view.kind = 'cases'; r.srcHead();
+    const tab = () => r.head.press({ target: { closest: (q) => (q === '[data-src]' ? { dataset: { src: 'cases' } } : null) } });
+    box.ask('가상의 물음 '); on = { _page: true }; tab(); assert.deepEqual(r.did, ['list', 'list']);
+    tab(); assert.equal(r.did.length, 2, 'nothing over it: nothing to do'); box.ask('가상의 물음'); on = { _page: true }; box.ask('다른 물음'); box.typing('가상의 물음'); assert.deepEqual(r.did.slice(2), ['ask 가상의 물음', 'ask 다른 물음', 'ask 가상의 물음']);
   });
   test(dir + ' without a network it says so and keeps the answer', async () => {
     const r = await room({ noNet: () => true }); r.press('anew'); await tick(5);

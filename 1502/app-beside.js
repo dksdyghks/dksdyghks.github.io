@@ -5,8 +5,9 @@ import { theBox } from './app-head.js';
 import { closeSheet } from './app-ui.js';
 
 const roomy = () => $('.main')?.clientWidth >= 930;   // (as app.css asks it: the room, not the window)
-const beside = () => $('.main > .beside');
-const canBeside = () => roomy() && !S.readerId && ['papers', 'all'].includes(S.view.kind) && !!$('.content .law-cols') && !$('.sheet-wrap:not(.beside), dialog[open]');
+const beside = () => $('.main > .sheet-wrap');   // (a paper beside the list, or a decision in the list's place)
+const canBeside = () => roomy() && !S.readerId && ['papers', 'all'].includes(S.view.kind) && !!$('.content .law-cols') && !$('body > .sheet-wrap, dialog[open]');
+const canPage = () => !S.readerId && !$('dialog[open]');   // (in the list's place where there is room, a window while there is none)
 
 /* ---------- the row whose paper is shown ---------- */
 let chosen = '', shown = '', wait = 0, hand = null;   // (rows by their own first mark: data-pr, data-kci, data-paper …; wait: the panel yet to follow the keys; hand: the row pressed last, of any kind)
@@ -43,25 +44,40 @@ function steady(fn) {
     paint();
   }
 }
+// a window over the page is a dialog; what stands in it, a part of it
+function roleOf(w, modal) { const box = $('.sheet', w); box.setAttribute('role', modal ? 'dialog' : 'region'); if (modal) box.setAttribute('aria-modal', 'true'); else box.removeAttribute('aria-modal'); }
 // a panel put in .main, beside its scroller (never in it: WebKit would cut it off)
 function seat(w) {
   const c = $('.content');
-  w.classList.add('beside', 'in');
+  w.classList.add(w._page ? 'page' : 'beside', 'in');
+  roleOf(w, false);
   w.style.setProperty('--sb', c.offsetWidth - c.clientWidth + 'px');
   $('.main').append(w);
   for (const x of [$('.main'), c]) seen.observe(x, { childList: true, subtree: x === c });
 }
 function besideIn(w) {
-  seat(w);
-  new ResizeObserver((_, me) => { if (!w.isConnected) me.disconnect(); else if (roomy() !== w.matches('.beside')) reseat(w); }).observe($('.main'));
+  if (roomy()) seat(w); else document.body.append(w);
+  new ResizeObserver((_, me) => { if (!w.isConnected) me.disconnect(); else if (roomy() !== w.matches('.main > *')) reseat(w); }).observe($('.main'));
+}
+// the line at the top of a text being read, as its paragraph and how far down that — the text may be set anew: turned, or in
+// larger letters — and back to it
+const downIn = (box, p) => { const r = p.getBoundingClientRect(); return [box.getBoundingClientRect().top - r.top, r.height]; };
+function lineAt(box) {
+  const ps = box.scrollTop ? [...box.querySelectorAll('.cs-para')] : [], i = ps.findIndex((p) => { const [d, h] = downIn(box, p); return h > d; });
+  return i < 0 ? null : [i, ...downIn(box, ps[i])];
+}
+function toLine(box, [i, d, h]) {
+  const p = box.querySelectorAll('.cs-para')[i]; if (!p) return;
+  const [to, now] = downIn(box, p); box.scrollTop += (d > 0 ? d / h * now : d) - to;
 }
 // no room for it any more: closed when something else has taken the room (원고); in a window made narrower a sheet over the page,
 // as any other, until there is room again (an iPad turned and turned back)
 function reseat(w) {
-  if (!roomy() && innerWidth >= 1000) { closeSheet(); return; }
-  const box = $('.sheet', w), y = box.scrollTop;
-  if (roomy()) seat(w); else { w.classList.remove('beside'); document.body.append(w); }
-  box.scrollTop = y; paint();
+  if (!roomy() && innerWidth >= 1000 && !w._page) { closeSheet(); return; }
+  const box = $('.sheet', w), y = box.scrollTop, line = lineAt(box);
+  if (roomy()) seat(w); else { w.classList.remove('beside', 'page'); roleOf(w, true); document.body.append(w); }
+  box.scrollTop = y; if (line) toLine(box, line);
+  paint();
 }
 
 /* ---------- the keys ---------- */
@@ -102,11 +118,11 @@ function toBox(e) {
   e.preventDefault();
 }
 addEventListener('keydown', (e) => {
-  if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.shiftKey || lockShown || typing(e.target) || $((beside() ? '.sheet-wrap:not(.beside)' : '.sheet-wrap') + ', .menu-wrap, dialog[open], .app.rail-open')) return;
+  if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.shiftKey || lockShown || typing(e.target) || $('body > .sheet-wrap, .menu-wrap, dialog[open], .app.rail-open')) return;
   const cmd = e.ctrlKey || e.metaKey;   // (code: the same key while the keyboard is on 한글)
   if (cmd ? e.code === 'KeyK' : e.key === '/' || e.code === 'Slash') toBox(e);
-  else if (cmd || e.target.matches?.('select') || S.readerId || !['papers', 'all', 'cases'].includes(S.view.kind)) return;
+  else if (cmd || e.target.matches?.('select') || S.readerId || !['papers', 'all', 'cases'].includes(S.view.kind) || beside()?._page) return;
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') step(e);
   else if (e.key === 'Enter') open(e);
 });
-export { roomy, beside, canBeside, steady, besideIn };
+export { roomy, beside, canBeside, canPage, steady, besideIn, lineAt, toLine };

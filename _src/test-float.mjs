@@ -78,6 +78,8 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   test(dir + ' in the reasons each heading and each opinion is a part; what stands above 주문, and a list within the reasons, is not', async () => {
     const { partHeads } = await import(new URL(dir + 'cases.js', import.meta.url));
     const parts = (...lines) => partHeads(lines).filter(Boolean).map((h) => [h.name, h.short]);
+    // (a long reason may open with its own table of contents: its lines are not the parts)
+    assert.deepEqual(partHeads(['1. 사건의 개요', '2. 판단', '3. 재판관 가나다의 반대의견', '1. 사건의 개요', '청구인은 가상의 처분을 다툰다.', '2. 판단', '이유 있다.', '3. 재판관 가나다의 반대의견', '나는 반대한다.']).flatMap((h, i) => (h ? [i] : [])), [3, 5, 7]);
     assert.deepEqual(parts('1. 홍길동', '2. 이몽룡', '주 문', '이 유', '1. 사건개요', '가. 청구인의 주장', '2. 심판대상', '1. 집회의 자유를 제한하는 경우에는 그러하지 아니하다.', '3. 판 단', '4. 재판관 홍길동, 재판관 이몽룡의 반대의견', '재판관 성춘향의 별개의견', '[별지] 관련조항', '1. 옥외집회', '2. 시위').map((p) => p[1]),
       ['사건개요', '심판대상', '판단', '반대의견', '별개의견', '별지']);
     // a court's headings, run on into the sentence that follows them in the record
@@ -94,10 +96,11 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const els = [part('h', '주문', 10), part('h', '결정요지', 400), part('h', '이유 전문', 900), part('cs-para', '1. 사건개요', 950, true), part('cs-para', '재판관 홍길동의 반대의견', 4000, true), part('h', '참조조문', 1200)];
     box.querySelectorAll = (q) => (/h4/.test(q) ? els : /reason/.test(q) ? [fold] : []);
     let made, asked, answer; const jumps = [], held = [];
-    const { floatOn } = await loadPart(new URL(dir, import.meta.url), ['app-outline.js'], { $: () => null, cases: { partHeads }, getComputedStyle: () => ({ scrollMarginTop: '0px' }),
+    const foot = { prepend: noop, append: noop, closest: () => null };
+    const { floatOn } = await loadPart(new URL(dir, import.meta.url), ['app-outline.js'], { $: () => null, el: () => ({ setAttribute: noop, children: [{}, {}] }), document: { querySelectorAll: () => [] }, MutationObserver: class { observe() {} disconnect() {} }, cases: { partHeads }, getComputedStyle: () => ({ scrollMarginTop: '0px' }),
       float: (frame, b, o) => { made = o; return { button: { getBoundingClientRect: () => ({ top: 0 }) }, hold: (el) => held.push(el) }; },
       menu: async (r, items, now) => { asked = { items, now }; return answer; }, spotTo: (b, y) => jumps.push([b.scrollTop, y]), spotLeft: () => false });
-    floatOn({}, box, true);
+    floatOn(foot, box, { kind: 'case', no: '2090헌바1' });
     assert.deepEqual(made.parts().map((p) => p.name), ['주문', '결정요지', '이유 전문', '참조조문'], 'a closed fold names nothing on the screen');
     box.scrollTop = 1100; answer = 4; await made.open(null, made.parts()[3]);
     assert.deepEqual([asked.items[0][1], asked.items.slice(2).map((i) => i[1]), asked.now, filled], ['맨 위로', ['주문', '결정요지', '이유 전문', '1. 사건개요', '재판관 홍길동의 반대의견', '참조조문'], 5, 1]);
@@ -105,6 +108,43 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     answer = 'top'; await made.open(null, null); assert.deepEqual(jumps[1], [6100, 0]);
   });
 
+  test(dir + ' the opinions of a court\'s judgment and of a 요지 are parts, each by whose it is; where the Court goes on after one, its point is a part again; the items of a statute are none', async () => {
+    const { partHeads, unwrap } = await import(new URL(dir + 'cases.js', import.meta.url)), parts = (text) => partHeads(unwrap(text).split('\n')).filter(Boolean).map((h) => h.short), whole = (text) => partHeads(unwrap(text).split('\n')).filter(Boolean).map((h) => h.name);
+    // (run together with its first words, in one line with another number, and said by a sentence alone)
+    assert.deepEqual(parts('【이 유】\n1. 상고이유에 대하여\n이유 없다.\n2. 결론\n기각한다.\n3. 대법관 홍길동, 대법관 이몽룡의 반대의견\n다수의견에 찬성할 수 없다.\n4. 다수의견에 대한 대법관 성춘향의 보충의견'), ['이유', '상고이유에 대하여', '결론', '반대의견', '보충의견']);
+    assert.deepEqual(parts('【이 유】\n1. 판단\n제3조는 다음과 같다.\n2. 다음 각 목의 자\n3. 그 밖의 자\n4. 결론\n5. 재판관 홍길동의 반대의견 및 합헌의견'), ['이유', '판단', '결론', '반대의견 및 합헌의견']);
+    assert.deepEqual(whole('【이 유】\n1. 처분의 근거에 대하여\n이유 있다.\n2. 재량의 한계를 넘었다는 주장에 대하여  원심은 다음과 같이 판단하였다.\n3. 결론\n파기한다.\n4. 위 2.항의 판단에 관한 대법관 홍길동, 대법관 이몽룡의 별개의견  다수의견은 재량을 좁게 본다.'), ['이유', '1. 처분의 근거에 대하여', '2. 재량의 한계를 넘었다는 주장에 대하여', '3. 결론', '4. 위 2.항의 판단에 관한 대법관 홍길동, 대법관 이몽룡의 별개의견']);
+    const digest = '[1] [다수의견] 처분은 위법하다.\n[대법관 홍길동의 반대의견] 처분은 적법하다.\n[2] [다수의견] 손해는 배상되어야 한다.\n[3] 이자는 판결이 선고된 날부터 붙는다.';
+    assert.deepEqual(whole(digest), ['대법관 홍길동의 반대의견', '[2] 다수의견'], 'what follows the opinion is not left under its name');
+    assert.deepEqual(parts('1. 처분은 재량을 벗어났다.\n2. 재판관 홍길동의 반대의견\n처분은 재량 안에 있다.\n3. 그러므로 처분을 취소하는 것이 옳다는 점은 달리 볼 수 없다.'), ['반대의견', '3. 그러므로 처분을 취소하는 것이 옳다는 점은 달리 볼 수 없다.']);
+  });
+  test(dir + ' a decision read as a page: its parts beside it, the one being read marked; 이전 · 다음, in one place, open the rows before and after it in the list, also past the last one shown', async () => {
+    const did = [], watch = [], attrs = () => { const a = {}; return { a, setAttribute: (k, v) => { a[k] = v; }, removeAttribute: (k) => { delete a[k]; } }; };
+    const el = (tag, cls, html = '') => ({ tag, cls, html, ...attrs(), offsetTop: 0, offsetHeight: 30, children: html.includes('<button') ? [{}, {}] : [], replaceChildren(...x) { this.children = x; x.forEach((b, i) => { b.offsetTop = i * 300; }); }, querySelector() { return this.children.find((b) => b.a['aria-current']); }, scrollTop: 0, clientHeight: 400 });
+    const list = { querySelectorAll: () => rows, querySelector: () => rows.find((r) => r.matches('.more')) }, line = (no, cls) => ({ dataset: no ? { caseOpen: no } : {}, parentNode: list, matches: (q) => q === cls, closest: () => list, scrollIntoView: noop, focus: noop, click: () => did.push(no) }), rows = ['2091헌바1', '2090헌바1', '2089헌마1'].map((no) => line(no, '.lrow'));
+    const fold = { setAttribute: (k) => { if (k === 'open') did.push('fold'); } }, part = (name, y) => ({ name, level: 0, el: { getBoundingClientRect: () => ({ top: y - box.scrollTop }), closest: () => (name === '참조조문' ? fold : null) } });
+    const body = { before: (x) => { foot.nextElementSibling = body; order.push('before'); }, after: (x) => { foot.nextElementSibling = null; order.push('after'); } }, order = [], box = { scrollTop: 0, getBoundingClientRect: () => ({ top: 0 }), focus: () => did.push('text') };
+    const parts = [part('주문', 100), part('결정요지', 900), part('참조조문', 5000)]; let idx, steps, made, page = true, reach = true;
+    const foot = { isConnected: true, prepend: (...x) => { [steps, idx] = x; }, append: noop, closest: () => page };
+    const open = async (no) => { const { floatOn } = await loadPart(new URL(dir, import.meta.url), ['app-outline.js'], { $: (q) => (q === '.cs-body' ? body : q === '.content' ? {} : null), el, esc: String, cases: {}, toast: (t) => did.push(t), closeSheet: () => did.push('closed'), document: { querySelectorAll: () => rows },
+      MutationObserver: class { constructor(f) { watch.push(f); } observe() {} disconnect() {} }, moreOf: async (at) => { assert.equal(at, list); if (!reach) return false; rows.splice(rows.length - 1, 1, line('2088헌가1', '.lrow')); return true; },
+      float: (f, b, o) => { made = o; return { hold: noop }; } }); floatOn(foot, box, { kind: 'case', no }); };
+    await open('2090헌바1'); made.told(parts, parts[1]);
+    assert.deepEqual([steps.cls, idx.a['aria-label'], idx.children.map((b) => [b.html, b.a['aria-current']]), steps.html.replace(/<[^>]+>/g, '|')], ['cs-steps', '목차', [['주문', undefined], ['결정요지', 'true'], ['참조조문', undefined]], '|‹ 이전||다음 ›|']);
+    made.told(parts, parts[0]); assert.deepEqual(idx.children.map((b) => b.a['aria-current']), ['true', undefined, undefined]);
+    idx.children[2].onclick(); assert.deepEqual([box.scrollTop, did], [4988, ['fold', 'text']], 'the keys move the text from here');
+    // (beside the text the parts are come to before it by Tab; in a window they are its foot. Turned, the marked one is in sight again)
+    made.told(parts, parts[2]); assert.equal(idx.scrollTop, 400); page = false; made.told(parts, parts[2]); idx.scrollTop = 0; page = true; made.told(parts, parts[2]); assert.deepEqual([order, idx.scrollTop], [['before', 'after', 'before'], 400]);
+    assert.deepEqual(steps.children.map((b) => b.disabled), [false, false]); did.length = 0;
+    const press = async (i) => { await steps.onclick({ target: steps.children[i] }); return did.splice(0); };
+    assert.deepEqual([await press(1), await press(0)], [['closed', '2089헌마1'], ['closed', '2091헌바1']]);
+    // (the last row shown: on over 더 보기, and where it was not reached it says so)
+    await open('2089헌마1'); assert.deepEqual(steps.children.map((b) => b.disabled), [false, true]);
+    rows.push(line('', '.more')); watch.at(-1)(); assert.equal(steps.children[1].disabled, false, 'the list has grown');
+    reach = false; assert.deepEqual([await press(1), steps.children[1].disabled], [['불러오지 못했습니다'], false]);
+    reach = true; assert.deepEqual(await press(1), ['closed', '2088헌가1']);
+    page = false; rows.length = 0; await open('2090헌바1'); made.told(parts, parts[1]); assert.deepEqual(idx.children, [], 'a window has the one button for them');
+  });
   test(dir + ' after a jump, back comes to the line left, and forward to the part again', async () => {
     const past = [{ nav: null, depth: 1, key: 'a' }]; let n = 0;
     const history = { get state() { return past[n]; }, pushState(s) { past.splice(++n, 9, s); }, replaceState(s) { past[n] = s; } };

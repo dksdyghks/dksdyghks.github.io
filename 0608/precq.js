@@ -436,6 +436,37 @@ function sift(m, on) {
   const exact = m.exact ?? m.ids.length;
   return { ...m, ids: m.ids.filter((id) => on.has(id)), lvl: at.map((k) => m.lvl[k]), exact: upTo(exact), alike: upTo(exact) - upTo(exact - (m.alike || 0)), phrase: upTo(m.phrase || 0) };
 }
+// those of a list that only asks for — { court: '대법원' | '하급심', years: 5 (this one the first), newest: true } — without a line a
+// judgment being read: by number the index goes group by group (대법원's leading ones, its others, 고등법원's …), each newest first, so
+// where a group or a year begins is found by halving, and the newest of all are the groups' own firsts (as untilOf goes)
+const groupOf = (v, r) => (r.court === '대법원' ? 0 : /고등법원|특허법원/.test(r.court) ? 2 : 4) + (r.enbanc || r.cited >= (v.lead || Infinity) ? 0 : 1);
+async function narrowed(v, asked, { court = '', years = 0, newest = false }) {
+  const ids = [...asked].sort((a, b) => a - b), row = (i) => rowOf(v, ids[i]), day = (r) => Number(courtDate(r.date).replace(/\D/g, ''));
+  const first = async (lo, hi, past) => { while (lo < hi) { const m = (lo + hi) >> 1; if (past(await row(m))) hi = m; else lo = m + 1; } return lo; };
+  const from = years ? (new Date().getFullYear() - years + 1) * 1e4 : 0;
+  const ends = await Promise.all([0, 1, 2, 3, 4, 5].map((g) => first(0, ids.length, (r) => groupOf(v, r) > g)));
+  const runs = (await Promise.all(ends.map(async (hi, g) => {
+    const lo = ends[g - 1] || 0;
+    return court && (court === '대법원') !== g < 2 ? [lo, lo] : [lo, from ? await first(lo, hi, (r) => day(r) < from) : hi];
+  }))).filter(([a, b]) => b > a);
+  const total = runs.reduce((n, [a, b]) => n + b - a, 0), out = [];
+  if (!newest) { const on = new Set(runs.flatMap(([a, b]) => ids.slice(a, b))); out.push(...asked.filter((id) => on.has(id))); }
+  const heads = out.length ? [] : await Promise.all(runs.map(async ([a]) => day(await row(a))));
+  return { total, async upTo(n) {
+    while (out.length < Math.min(n, total)) {
+      const k = heads.indexOf(Math.max(...heads)), run = runs[k];
+      out.push(ids[run[0]++]);
+      heads[k] = run[0] < run[1] ? day(await row(run[0])) : -1;
+    }
+    return out.slice(0, n);
+  } };
+}
+// (kept with the list it is of: its pages are of one order)
+function fewOf(of, only, ids, part = 0) {
+  const key = part + JSON.stringify(only), kept = (of.few ||= new Map());
+  if (!kept.has(key)) { const p = narrowed(of.v, ids, only); kept.set(key, p); p.catch(() => kept.delete(key)); }
+  return kept.get(key);
+}
 async function block(v, b) {
   return part(v, `m/${b}.tsv`, (r) => r.text());
 }
@@ -472,17 +503,17 @@ async function rowOf(v, id) {
 // ('공소청' in '공소제기 … 소청심사'): only its text can tell (app-law-screens.js courtSnips);
 // left: the words too short to be asked on their own, so only the phrase holds them; common:
 // (an index made before fmt 2) every piece asked was too common to be in it)
-// (among: only of these — an article's, as citingAll parted them)
-export async function search(q, page = 1, size = 20, among = null) {
+// (among: only of these — an article's, as citingAll parted them; only: as narrowed takes it, the like ones then left out)
+export async function search(q, page = 1, size = 20, among = null, only = null) {
   const m = among ? sift(await matches(q, page), new Set(among.map((x) => x.id))) : await matches(q, page);
-  const from = (page - 1) * size, ids = m.ids.slice(from, from + size), ws = words(q), one = ws.length === 1 && ws[0].length > 2 ? ws[0] : '';
-  const exact = m.exact ?? m.ids.length;
+  const all = m.exact ?? m.ids.length, few = only && await fewOf(m, only, [...m.ids.slice(0, all)]), exact = few ? few.total : all;
+  const from = (page - 1) * size, ids = few ? (await few.upTo(from + size)).slice(from) : m.ids.slice(from, from + size), ws = words(q), one = ws.length === 1 && ws[0].length > 2 ? ws[0] : '';
   const rows = (await Promise.all([...ids].map(async (id, k) => {
     const r = await rowOf(m.v, id), syn = m.synOf && m.synOf.get(id);
-    const near = m.nearOf ? m.nearOf.has(id) : from + k >= exact;
-    return r && { ...r, at: ['name', 'points', 'summary'][m.lvl[from + k]], ...(near ? { near: true } : {}), ...(syn && syn.length ? { syn } : one && !near ? { word: one } : {}) };
+    const near = !few && (m.nearOf ? m.nearOf.has(id) : from + k >= exact);
+    return r && { ...r, at: ['name', 'points', 'summary'][m.lvl[few ? m.ids.indexOf(id) : from + k]], ...(near ? { near: true } : {}), ...(syn && syn.length ? { syn } : one && !near ? { word: one } : {}) };
   }))).filter(Boolean);
-  return { total: m.ids.length, exact, rows, common: m.common, left: m.left || [], phrase: m.phrase || 0, alike: m.alike || 0 };
+  return { total: few ? exact : m.ids.length, exact, rows, common: m.common, left: m.left || [], phrase: m.phrase || 0, alike: m.alike || 0 };
 }
 // the judgments that name an article in their 참조조문 (공직선거법 제250조: '공직선거법', 250, 0), in the index's order (대법원
 // first, the leading judgments, then newest first): { total, rows }
@@ -580,7 +611,7 @@ async function allCiting(v, law, art, sub, old) {
   return { v, list: out, now: old ? out.length : fresh.length, names, miss };
 }
 // (parted: the list a page before came with — the pages after are of that one, though the article was asked again since)
-export async function citingAll(law, art, sub, page = 1, size = 20, old = false, parted = null) {
+export async function citingAll(law, art, sub, page = 1, size = 20, old = false, parted = null, only = null) {
   const v = await current();
   if (!v || !v.arts) throw Object.assign(new Error('precq'), { code: 'unavailable' });
   const key = [citeKey(law, art, sub), old].join('|');
@@ -588,6 +619,11 @@ export async function citingAll(law, art, sub, page = 1, size = 20, old = false,
   const had = allP.get(key);
   if (!had || (page === 1 && (had.miss || had.v !== v))) { const p = Object.assign(allCiting(v, law, art, sub || 0, old), { v }); allP.set(key, p); p.then((r) => { p.miss = r.miss; }, () => allP.delete(key)); }
   const of = parted || await allP.get(key), { list, now, names, miss } = of, start = (page - 1) * size;
+  if (only) {   // (those from before a 전부개정 after the others still)
+    const [few, was] = await Promise.all([list.slice(0, now), list.slice(now)].map((l, i) => fewOf(of, only, l.map((x) => x.id), i))), at = new Map(list.map((x) => [x.id, x]));
+    const ids = [...await few.upTo(start + size), ...await was.upTo(Math.max(0, start + size - few.total))].slice(start);
+    return { total: few.total + was.total, now: few.total, rows: (await Promise.all(ids.map(async (id) => { const r = await rowOf(of.v, id); return r && { ...r, at: 'points', ...at.get(id) }; }))).filter(Boolean), names, miss, parted: of };
+  }
   const rows = (await Promise.all(list.slice(start, start + size).map(async ({ id, ...more }) => { const r = await rowOf(of.v, id); return r && { ...r, at: 'points', ...more }; }))).filter(Boolean);
   return { total: list.length, now, rows, names, miss, parted: of };
 }

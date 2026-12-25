@@ -124,6 +124,6 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     const ask = () => showEvidence({ kind: '헌재결정', cite: '가' }, box);
     await ask(); at = {}; await ask(); at = inBox; said = ''; await ask(); said = null; await ask(); said = '나'; await showEvidence({ kind: '법령', cite: '가' });
     assert.deepEqual(got, ['“청구를 기각한다.”', null, null, null, null]);
-    for (const f of ['app-bills.js', 'app-law-screens.js', 'app-paper-sheet.js']) for (const m of text(f).matchAll(/showEvidence\(\{[^;]*\);/g)) assert.match(m[0], /\}, ?box\);$/);
+    for (const f of ['app-bills.js', 'app-law-screens.js', 'app-paper-sheet.js']) for (const m of text(f).matchAll(/showEvidence\(\{[^;]*\);/g)) assert.match(m[0], /\}, ?box\);$|memo:/);   // (or has the passage with it: a judge's own opinion, named)
   });
 }

@@ -33,6 +33,11 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal(await say('2013헌바990', {}, () => [{eventNo: '2013헌바990', mrgNms: '(병합)'}]), '헌재 2018. 5. 31. 2013헌바990등');
     assert.equal(await say('2013헌바990', {}, () => [{eventNo: '2013헌바990', mrgNms: ''}]), '헌재 2018. 5. 31. 2013헌바990');
   });
+  test(dir + ' the outcome of a decision read before, for its line in a list: by its 주문, and none of one not read', async () => {
+    const at = (order) => ({v: 1, at: 1, d: {no: '2013헌바322', name: '가상 사건', date: '2018. 5. 31.', result: '합헌', order}});
+    const c = await court({}, {'case:2013헌바322': at('1. 가상법 제1조는 헌법에 위반되지 아니한다.\n2. 나머지 청구를 각하한다.'), 'case:2013헌바323': at('')});
+    assert.deepEqual([await c.readResult('2013헌바322'), await c.readResult('2013헌바323'), await c.readResult('2013헌바324'), c.asked], ['합헌, 각하', '', '', []]);
+  });
   test(dir + ' the result is what the 주문 says: none before it is read, whatever the lists file it under', async () => {
     const order = '1. 가상법 별표1의 “가나구” 부분은 헌법에 위반된다.\n2. 나머지 청구를 기각한다.', c = await court({getKorPrcdntList: () => [row('95헌마990', {rstaRsta: '기각'})], getKorPrcdntDetail: () => [record({textOfDecision: order})]});
     assert.deepEqual([(await c.byName('가상')).rows[0].result, (await c.brief('95헌마990')).result], ['', '']);
@@ -45,6 +50,15 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     // every outcome the 주문 says, though the lists file one; a 합헌 of one reading alone is the 한정합헌 it is filed as
     assert.deepEqual([c.resultOf('합헌', '1. 가상법 제1조는 헌법에 위반되지 아니한다.\n2. 갑의 청구를 각하한다.'), c.resultOf('기각', '1. 갑의 청구를 기각한다.\n2. 가상법 제1조는 헌법에 위반되지 아니한다.'), c.resultOf('합헌', '제1조에 대한 청구는 각하하고, 제2조는 헌법에 위반되지 아니한다.'),
       c.resultOf('한정합헌', '가상법 제1조는 이를 좁게 해석하는 한 헌법에 위반되지 아니한다.')], ['합헌, 각하', '합헌, 기각', '합헌, 각하', '한정합헌']);
+  });
+  test(dir + ' the reasons, filed by mistake where the 주문 stands, are not shown as one', async () => {
+    const c = await court({getKorPrcdntList: () => [row('2020헌마990', {rstaRsta: '헌법불합치,기각'})], getKorPrcdntDetail: () => [record({eventNo: '2020헌마990', rstaRsta: '헌법불합치,기각', textOfDecision: '(4) 환경권 침해 여부\n가상법 제8조는 청구인들의 권리를 침해한다.'})]}), d = await c.decision('2020헌마990');
+    assert.deepEqual([d.order, d.result], ['', '헌법불합치, 기각'], 'what it was filed as stands');
+    const {orderText} = await court({}); assert.deepEqual([orderText('(4) 그러므로 청구인의 주장은 이유 없다.'), orderText('1. 심판청구를 기각한다.'), orderText('심판청구를 기각한다.')], ['', '1. 심판청구를 기각한다.', '심판청구를 기각한다.']);
+  });
+  test(dir + ' the opinions of a court\'s 판결요지 stand each from its own line', async () => {
+    const {judgmentView} = await court({}), html = judgmentView({no: '2090다1', name: '가상 사건', courtName: '대법원', date: '2090. 1. 2.', kind: '판결', points: '가상의 요건', summary: '[다수의견] 요건을 갖추었다.\n[대법관 홍길동의 반대의견] 요건을 갖추지 못하였다.'});
+    assert.deepEqual([...html.matchAll(/class="cs-para[^>]*>([^<]*)/g)].map((m) => m[1]), ['[다수의견] 요건을 갖추었다.', '[대법관 홍길동의 반대의견]', '요건을 갖추지 못하였다.']);
   });
   test(dir + ' filed with no 주문 to read, only a 각하 with its ground is taken as it is', async () => {
     const say = async (rstaRsta) => { const c = await court({getKorPrcdntList: () => [row('2020헌마990', {rstaRsta})]}); return [(await c.byName('가상')).rows[0].result, (await c.brief('2020헌마990')).result]; };

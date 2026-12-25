@@ -16,6 +16,7 @@ import { saveFile } from './app-share.js';
 import { settings } from './app-settings.js';
 import { namesOn } from './app-recent.js';
 import { floatOn } from './app-outline.js';
+import { toList } from './app-steps.js';
 import { spotTo, scrollBackTo, secScroll, secKey, nav, noteScroll, backCloses, toast, confirmBox, menuAt, size } from './app-ui.js';
 // a menu, or a folder of the shelf: each comes back scrolled where it was left
 function goTo(kind, folder = null) {
@@ -33,6 +34,7 @@ function onMenu(e) {
   const kind = e.target.closest('[data-view]')?.dataset.view, src = kind === 'find', c = $('.content'); if (!kind) return;
   closeRail(); draftAway();
   if (S.q || S.view.folder || (src ? !isSrc(S.view.kind) : kind !== S.view.kind)) { goTo(src ? srcLast : kind); return; }
+  if (toList()) return;
   if (c.scrollTop >= 4) { spotTo(c, 0); return; }
   if (!src) goTo(kind);
   if (src || finePointer()) theBox()?.focus();

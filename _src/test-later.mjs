@@ -83,7 +83,7 @@ test('the sheet: each is a link its judgment opens by, ten of those citing it an
   assert.equal(q.upHtml({ up: [{ no: '2020마1', date: '2020. 1. 2.', end: '' }] }).replace(/<[^>]+>/g, ''), '재항고심 2020마1');
   const by = Array.from({ length: 23 }, (_, i) => ({ no: `2020다${i + 1}`, court: '대법원', date: '2021. 1. 2.', enbanc: !i, now: i === 1 ? '2022다9로 변경' : '' }));
   const html = q.byHtml({ by }, '판결');
-  assert.match(html.replace(/<[^>]+>/g, ' '), /이 판결을 인용한 판결 +23 +대법원 2021\. 1\. 2\. 선고 2020다1 전원합의체 판결 +대법원 2021\. 1\. 2\. 선고 2020다2 판결 +2022다9로 변경/);
+  assert.match(html.replace(/<[^>]+>/g, ' '), /이 판결을 인용한 판결 +대법원 2021\. 1\. 2\. 선고 2020다1 전원합의체 판결 +대법원 2021\. 1\. 2\. 선고 2020다2 판결 +2022다9로 변경/);
   assert.equal((html.match(/class="cs-rel"/g) || []).length, 10); assert.match(html, /더 보기/);
   assert.equal(q.byHtml({ by: [] }, '판결'), '');
   for (const m of (html + q.nowHtml(x)).matchAll(/data-court="([^"]+)"/g)) assert.ok(laws.courtQuery(m[1])?.date, m[1]);

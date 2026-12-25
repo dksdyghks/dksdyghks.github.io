@@ -789,9 +789,9 @@ function openHash() {
     else if (S.q) render();
     // (the page read again with a sheet open: the sheet keeps its place — a second one would be an empty step back. One that cannot
     // be made again leaves its place)
-    const st = history.state;
-    if (st?.sheet && sameNav(st.nav, navNow())) { if (!st.rec || !reopenSheet(st.rec)) history.go(-1 - (st.chain || 0)); return; }
-    history.replaceState({ nav: navNow(), depth: shared.lastDepth }, '', location.pathname + location.search + (navHash(navNow()) === '#' ? '' : navHash(navNow())));
+    const st = history.state, same = st && sameNav(st.nav, navNow());
+    if (st?.sheet && same) { if (!st.rec || !reopenSheet(st.rec)) history.go(-1 - (st.chain || 0)); return; }
+    history.replaceState({ nav: navNow(), depth: shared.lastDepth, ...(same && st.only ? { only: st.only } : {}) }, '', location.pathname + location.search + (navHash(navNow()) === '#' ? '' : navHash(navNow())));
     if (openNo) { if (cases.caseQuery(openNo)) caseSheet(cases.caseQuery(openNo)); else if (laws.courtQuery(openNo)) courtSheet(openNo); }
   }
 }

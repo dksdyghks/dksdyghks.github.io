@@ -10,7 +10,8 @@ import { renderPapers, askPapers, paperRef, worded } from './app-papers-find.js'
 import { srcGo } from './app-bills.js';
 import { kciAnew } from './app-kci.js';
 import { linksAnew } from './app-paper-sheet.js';
-import { asAsked, toast } from './app-ui.js';
+import { asAsked, closeSheet, toast } from './app-ui.js';
+import { beside } from './app-beside.js';
 const NEXT_ICO = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 const ANEW_ICO = '<svg viewBox="0 0 24 24"><path d="M19 12.2a7 7 0 1 1-2.1-5.2L19.4 9.4"/><path d="M19.6 4.6v4.9h-4.9"/></svg>';
 const STEPS = { back: ['이전 페이지', () => I.back], next: ['다음 페이지', () => NEXT_ICO], anew: ['새로고침', () => ANEW_ICO] };
@@ -18,7 +19,9 @@ const stepsHtml = (...ks) => ks.map((k) => { const [name, ico] = STEPS[k]; retur
 // how long the typing rests before it is asked: the courts' servers are given more time than the index of papers
 const KIND = { all: ['논문 · 판례 · 법령', '검색', 1000], papers: ['제목 · 저자 · DOI · KCI', '논문 검색', 380], cases: ['사건번호 · 낱말 · 조문', '판례 검색', 720], law: ['법령 이름 · 조문', '법령 검색', 460] };
 const words = () => (S.view.kind === 'papers' ? S.pq || '' : lawQ());
-const ask = (v, how) => (S.view.kind === 'papers' ? askPapers : askLaw)(v, how);
+// (over the list a decision is read in its place: the same question, or the menu that is on, comes back to it)
+const toList = () => { const on = !!beside()?._page; if (on) closeSheet(); return on; };
+const ask = (v, how) => (how === 'push' && v.trim() === words().trim() && toList() ? undefined : (S.view.kind === 'papers' ? askPapers : askLaw)(v, how));
 const kindsHtml = () => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}">${t}</button>`).join('')}</div>`;
 function srcHead() {
   const kind = S.view.kind, [hint, label, rest] = KIND[kind];
@@ -33,7 +36,7 @@ function srcHead() {
 // one of the four pressed: it takes the words of the box along, typed and not yet asked too
 function onPress(e) {
   const kind = e.target.closest('[data-src]')?.dataset.src, box = $('.bar .find input');
-  if (!kind) onStep(e); else if (kind !== S.view.kind) { box.blur(); srcGo(kind, box.value, true); }
+  if (!kind) onStep(e); else if (kind === S.view.kind) toList(); else { box.blur(); srcGo(kind, box.value, true); }
 }
 /* The places of the history by their depth, as far as this page has seen them: the browser does not say what 다음 would open.
    shut: a sheet that cannot be opened again (a menu's question) — the history passes over it. */
@@ -69,4 +72,4 @@ async function askAnew(b) {
   seen();
 }
 const onStep = (e) => { const b = e.target.closest('[data-step]'); if (b) ({ back: () => history.back(), next: () => history.forward(), anew: askAnew })[b.dataset.step](b); };
-export { srcHead, paintSteps, stepOver };
+export { srcHead, toList, paintSteps, stepOver };

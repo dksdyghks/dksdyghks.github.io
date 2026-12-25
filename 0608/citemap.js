@@ -1,165 +1,137 @@
-// 인용 관계 지도: the decisions and judgments one decision cites, and the judgments that cite it, laid out by
-// court and by day. Only what the decision's own text says: its 참조판례 field and the case numbers its reasons name, read
-// with the app's own readers (cases.scanCases · cases.citesIn · laws.scanCourtCases, handed in). Nothing is counted, ranked
-// or guessed: a decision whose text names no other shows no map at all, and a citation that gives no day is drawn apart,
-// marked as placed by the year of its number only.
-// Pure but for nothing: it returns data and an SVG string; tested in node (test-citemap.mjs).
+// what one decision or judgment cites, as a list at its end and, over it, drawn by court and by day (인용 관계 지도): only what its own text says — its 참조판례 field and the numbers its
+// reasons name with their day — read with the app's own readers (cases.scanCases · cases.citesIn · laws.scanCourtCases, handed in).
+// The two are of one reading (citesOf); the map has with it the judgments that cite this one (later.js), as that list has them.
+// A number said without a day may be a party's own case or the one being tried: it is not listed. No count is said.
+import { courtCite, courtRef, enbancOf, DECISION } from './laws.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
-const LANES = [['cc', '헌법재판소'], ['sc', '대법원'], ['lower', '각급 법원']];
-const laneOf = (court) => (/헌법재판소|헌재/.test(court || '') ? 'cc' : !court || /대법원/.test(court) ? 'sc' : 'lower');
+const isHj = (court) => /헌법재판소|헌재/.test(court || '');
 const dayOf = (s) => { const m = /^(\d{4})[-.]\s*(\d{1,2})[-.]\s*(\d{1,2})\.?$/.exec(String(s || '').trim()); return m ? `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}` : ''; };
-const noOf = (n) => n.no + (n.joined ? '등' : '');
 const dots = (d) => (d ? `${d.slice(0, 4)}. ${Number(d.slice(5, 7))}. ${Number(d.slice(8))}.` : '');
-// the year a case was filed, from its number: 2018헌바223 → 2018, 99헌마1 → 1999, 2021도4472 → 2021, 4294형상1 (단기) → 1961
-export function filedYear(no) {
-  const m = /^(\d{2,4})/.exec(String(no || ''));
-  if (!m) return 0;
-  const y = Number(m[1]);
-  if (m[1].length === 4) return y >= 4200 ? y - 2333 : y;
-  return y >= 48 ? 1900 + y : 2000 + y;
-}
-const idOf = (lane, no) => `${lane}:${String(no).replace(/\s+/g, '')}`;
+// ('1995.10.26. 선고한 92헌바45', '1993. 5. 13. 선고, 92헌가10': the day right before a number)
+const saidOn = (t) => { const m = /(\d{4}\s*\.\s*\d{1,2}\s*\.\s*\d{1,2})\s*\.?\s*(?:자|선\s*고(?:한|된)?)?\s*,?\s*$/.exec(t); return m ? dayOf(m[1]) : ''; };
+const idOf = (hj, no) => (hj ? 'hj:' : '') + no;
+
+// what stands right after a number: a court's ruling written out to its end — the numbers joined with it, 전원합의체, 판결 or 결정 —
+// or 헌재's 등. Not written out, it is not said to be a 판결
+const JOINED = '(?:-\\d{1,2}(?!\\d))?(?:\\s*\\([^()\\n]{1,8}\\))?', RULING = new RegExp(`^(${JOINED}(?:\\s*[,·ㆍ]\\s*\\d[\\d가-힣]*${JOINED})*)\\s*(전원합의체)?\\s*(판결|결정)`);
+const WITH = /^\s*(?:등(?![가-힣])|\(\s*병합\s*\))/;
+
+// the reasons without the outline of the case (사건의 개요): from its heading to the next one of its rank or above, whatever that says —
+// '1.' to '2.', '가.' to '나.', an annex to the next annex. The words within a sentence are no heading
+const noOutline = (text) => {
+  let out = 0;   // (the rank passed over now: 1 an annex, 2 a number, 3 a letter)
+  return text.split('\n').filter((line) => {
+    const [head, no] = /^\s*(?:【이\s*유】\s*)?(?:(\d{1,2}|[가-하])\s*\.(?!\s*\d)|\[\s*별지[^\]]*\])/.exec(line) || [], rank = !head ? 9 : !no ? 1 : /\d/.test(no) ? 2 : 3;
+    if (rank <= out) out = 0;
+    if (head && /^[^.]{0,30}사건의?\s*개요/.test(line.slice(head.length))) out = rank;
+    return !out;
+  }).join('\n');
+};
 
 // d: the decision shown ({ no, info (its heading), date, court: true for a court's judgment, courtName, cites (참조판례), reason, summary, points })
-// read: { scanCases(text), citesIn(text), scanCourtCases(text) } — the app's readers
-// incoming: [{ no, court ('헌법재판소' | '대법원' | …), date }] — the judgments whose text names this one (precq.laterOf)
-// → null when there is nothing to draw; else { center, nodes, edges, lanes, dropped }
-export function build(d, read, incoming = [], opt = {}) {
-  if (!d || !d.no) return null;
-  const max = opt.max || 14;
-  const self = { no: String(d.no).replace(/\s+/g, ''), court: d.court === true ? (d.courtName || '대법원') : '헌법재판소', day: dayOf(d.date) };
-  self.lane = laneOf(self.court); self.id = idOf(self.lane, self.no);
+// → [{ no, court ('' when the text does not say), day, joined, ref (in 참조판례), said ({ rest, enbanc, kind }: as RULING) }], the newest first, those without a day last
+export function citesOf(d, read) {
+  if (!d || !d.no) return [];
+  const hj = d.court !== true, day = dayOf(d.date);
   // (the numbers joined with this one are this decision, as its heading says)
-  const own = new Set(self.lane === 'cc' && read.scanCases ? read.scanCases(String(d.info || '').replace(/[‧⋅•]/g, '·')).map((c) => idOf('cc', c.no)) : []); own.add(self.id);
-  // (the numbers a citation joins under one day — 2011헌바379, 383, 2012헌가17 — are one decision: its first number's box)
-  const whole = [d.cites, d.points, d.summary, d.reason].filter(Boolean).join('\n'), first = new Map();
-  for (const c of (read.citesIn ? read.citesIn(whole) : [])) for (const no of c.nos || []) if (!first.has(no)) first.set(no, c.no);
-  const leads = new Set(first.values());
-  const nodes = new Map();
-  const add = (said, court, day, src, dir) => {
-    const no = laneOf(court) === 'cc' && first.get(said) || said;
-    const lane = laneOf(court), id = idOf(lane, no);
-    if (own.has(id) || !no) return;
-    const had = nodes.get(id);
-    if (had) {   // (the same decision named twice: its day once known stays; 참조판례 outranks the running text)
-      if (!had.day && day) had.day = day;
-      if (src === 'ref') had.src = 'ref';
-      if (had.dir !== dir) had.both = true;
-      return;
+  const own = new Set(hj ? read.scanCases(String(d.info || '').replace(/[‧⋅•]/g, '·')).map((c) => idOf(true, c.no)) : []); own.add(idOf(hj, String(d.no).replace(/\s+/g, '')));
+  // (the numbers a citation joins under one day — 2011헌바379, 383, 2012헌가17 — are one decision: its first number's line)
+  const first = new Map();
+  const reason = String(d.reason || '').split(/\n\s*【\s*하급심/)[0];   // (the judgments below, printed after it, cite for themselves)
+  for (const c of read.citesIn([d.cites, d.points, d.summary, reason].filter(Boolean).join('\n'))) for (const no of c.nos || []) if (!first.has(no)) first.set(no, c.no);
+  const leads = new Set(first.values()), found = new Map();
+  const add = (one, court, when, more, ref) => {
+    const at = isHj(court), no = at && first.get(one) || one, id = idOf(at, no), had = found.get(id), joined = at && (leads.has(no) || more), said = !at && more || null;
+    if (own.has(id)) return;
+    if (!had) { found.set(id, { no, court, day: when, joined, said, ref }); return; }
+    had.day ||= when; had.court ||= court; had.joined ||= joined;
+    if (said) had.said = { ...had.said || said, enbanc: said.enbanc || !!had.said?.enbanc };
+  };
+  const scan = (text, ref) => {
+    const dated = new Map(read.citesIn(text).map((c) => [c.no, dayOf(c.date) || (c.day ? `${c.day.slice(0, 4)}-${c.day.slice(4, 6)}-${c.day.slice(6, 8)}` : '')]));
+    for (const c of read.scanCases(text)) { const when = dated.get(c.no) || saidOn(text.slice(Math.max(0, c.i - 30), c.i)); if (ref || when) add(c.no, '헌법재판소', when, WITH.test(text.slice(c.i + c.len, c.i + c.len + 12)), ref); }
+    let end = 0;
+    for (const c of read.scanCourtCases(text)) {
+      if (c.i < end) continue;   // (joined with the one before: '2013다30301, 30325 판결' is one judgment)
+      const m = RULING.exec(text.slice(c.i + c.len, c.i + c.len + 120)); if (m) end = c.i + c.len + m[1].length;
+      if (ref || c.date || /선고\s*,?\s*$/.test(text.slice(Math.max(0, c.i - 8), c.i))) add(c.no, c.court || '', dayOf(c.date) || saidOn(text.slice(Math.max(0, c.i - 30), c.i)), m && { rest: m[1].replace(/\s+/g, ' '), enbanc: !!m[2], kind: m[3] }, ref);
     }
-    nodes.set(id, { id, no, court: lane === 'cc' ? '헌법재판소' : court || '', lane, day: day || '', src, dir, ...(lane === 'cc' && leads.has(no) ? { joined: true } : {}) });
   };
-  const scan = (text, src) => {
-    if (!text) return;
-    const dated = new Map();
-    for (const c of (read.citesIn ? read.citesIn(text) : [])) dated.set(c.no, dayOf(c.date) || (c.day ? `${c.day.slice(0, 4)}-${c.day.slice(4, 6)}-${c.day.slice(6, 8)}` : ''));
-    // (정○훈(2016헌바360): a party and the number of his own case)
-    for (const c of (read.scanCases ? read.scanCases(text) : [])) if (dated.get(c.no) || !/\p{S}[가-힣]?\($/u.test(text.slice(Math.max(0, c.i - 4), c.i))) add(c.no, '헌법재판소', dated.get(c.no) || '', src, 'out');
-    // a court's judgment is cited with its day; a number the running text gives without one is the case being tried (당해사건).
-    // One that has its court's name in one place and not in another is one judgment
-    const courts = (read.scanCourtCases ? read.scanCourtCases(text) : []).filter((c) => c.date || src === 'ref' || /선고\s*,?\s*$/.test(text.slice(Math.max(0, c.i - 8), c.i)));
-    const named = new Map(courts.filter((c) => c.court).map((c) => [c.no, c.court]));
-    for (const c of courts) add(c.no, c.court || named.get(c.no) || '', dayOf(c.date), src, 'out');
-  };
-  scan(d.cites, 'ref');
-  // (the judgment under appeal and the one before it are this case's own, not cited)
-  scan([d.points, d.summary, String(d.reason || '').replace(/【[^】]*(?:[원윈]\s*심|제\s*[12]\s*심|환\s*송)[^】]*】\s*[^【\n]*/g, '')].filter(Boolean).join('\n'), 'text');
-  // (a judgment cannot cite one decided after it: a number read out of a later note or an editor's remark is not a citation)
-  if (self.day) for (const [id, n] of nodes) if (n.dir === 'out' && n.day && n.day > self.day) nodes.delete(id);
-  for (const c of incoming || []) { const day = dayOf(c.date); if (self.day && day && day < self.day) continue; add(String(c.no).replace(/\s+/g, ''), c.court || '', day, 'later', 'in'); }
-  if (!nodes.size) return null;
-  // too many to read at once: the 참조판례 first, then those with a day, newest first; the rest are counted, not drawn
-  // (of those that cite it, one without a day stands by the year in its number)
-  const when = (n) => n.day || String(filedYear(n.no) || '');
-  const all = [...nodes.values()].sort((a, b) => (a.dir === 'in' ? 0 : 1) - (b.dir === 'in' ? 0 : 1) || (a.src === 'ref' ? 0 : 1) - (b.src === 'ref' ? 0 : 1) || (a.dir === 'out' && (a.day ? 0 : 1) - (b.day ? 0 : 1)) || when(b).localeCompare(when(a)) || a.no.localeCompare(b.no));
-  // (those that cite it, of which there may be hundreds, take no more than half the places the ones it cites could fill)
-  const out = all.filter((n) => n.dir === 'out'), inn = all.filter((n) => n.dir === 'in').slice(0, Math.max(max >> 1, max - out.length));
-  const shown = [...inn, ...out].slice(0, max), dropped = all.length - shown.length;
-  const edges = shown.map((n) => (n.dir === 'in' ? { from: n.id, to: self.id, dir: 'in' } : { from: self.id, to: n.id, dir: 'out' }));
-  const lanes = LANES.filter(([k]) => k === self.lane || shown.some((n) => n.lane === k)).map(([key, name]) => ({ key, name }));
-  return { center: self, nodes: shown, all, edges, lanes, dropped, total: all.length };
+  if (d.cites) scan(d.cites, true);
+  // (the judgment under appeal, the one before it and those the outline of the case tells of are this case's own, not cited)
+  scan([d.points, d.summary, noOutline(reason.replace(/【[^】]*(?:[원윈]\s*심|제\s*[12]\s*심|환\s*송)[^】]*】\s*[^【\n]*/g, ''))].filter(Boolean).join('\n'), false);
+  // (nothing cites what was decided after it: such a number is out of a later note or an editor's remark)
+  return [...found.values()].filter((n) => !(day && n.day > day)).sort((x, y) => y.day.localeCompare(x.day));
 }
+const say = (n) => (isHj(n.court) ? `헌재 ${n.day ? dots(n.day) + ' ' : ''}${n.no}${n.joined ? '등' : ''}`
+  : n.day && n.court && n.said ? courtCite({ courtName: n.court, date: dots(n.day), no: n.no + n.said.rest, enbanc: n.said.enbanc || enbancOf({ courtName: n.court, no: n.no }), kind: n.said.kind })
+    : courtRef({ court: n.court, date: dots(n.day), no: n.no }));
+const link = (n) => (isHj(n.court) ? `data-case="${esc(n.no)}"${n.day ? ` data-cdate="${dots(n.day)}"` : ''}` : `data-court="${esc(courtRef({ court: n.court, date: dots(n.day), no: n.no }))}"`);
+const row = (n) => `<button type="button" class="cs-rel" ${link(n)}><b>${esc(say(n))}</b></button>`;
+export const citesHtml = (list, kind) => (list.length ? `<details class="cs-fold cs-out-to"><summary>이 ${kind}이 인용한 결정·판결</summary><div class="cs-rels">${list.map(row).join('')}</div></details>` : '');
 
-/* ---------------- placing ---------------- */
-const NW = 108, NH = 38, GAP = 8, PAD = 14, LANE_HEAD = 22, ROW = NH + 10;
-// → { width, height, lanes: [{ key, name, y, h }], boxes: Map(id → { x, y, w, h }), years: [{ x, y }] }
-export function layout(g, width = 720) {
-  const items = [{ ...g.center, center: true }, ...g.nodes];
-  const t = (n) => (n.day ? Date.parse(n.day + 'T00:00:00Z') : Date.UTC(filedYear(n.no) || 2000, 6, 1));
-  const ts = items.map(t), lo = Math.min(...ts), hi = Math.max(...ts);
-  const span = Math.max(hi - lo, 864e5 * 30);
-  const x0 = PAD + NW / 2, x1 = width - PAD - NW / 2;
-  const xOf = (n) => x0 + ((t(n) - lo) / span) * (x1 - x0);
-  const boxes = new Map(), lanes = [];
-  let y = 6;
-  for (const lane of g.lanes) {
-    const mine = items.filter((n) => n.lane === lane.key).sort((a, b) => xOf(a) - xOf(b) || (a.center ? -1 : 1));
-    const rows = [];   // the right edge of the last box in each row
+/* ---------------- 인용 관계 지도 ---------------- */
+const LANES = ['헌법재판소', '대법원', '각급 법원'], laneOf = (n) => (isHj(n.court) ? 0 : !n.court || /대법원/.test(n.court) ? 1 : 2);
+const MAX = 14;   // (more than that is not read at once: 참조판례 first, then the newest; the lists have them all, and the map says so)
+// cites: citesOf(d); later: the judgments that cite it ([{ no, court, date, enbanc }], in their list's order). What has no day has no place here
+// → null when there is nothing to draw; else { self, nodes: [the citation, dir: 'out' (this one cites it) | 'in' (it cites this one)], more: some are not drawn }
+export function mapOf(d, cites, later = []) {
+  const self = d && { no: String(d.no || '').replace(/\s+/g, ''), court: d.court === true ? d.courtName || '대법원' : '헌법재판소', day: dayOf(d.date), joined: d.joined };
+  if (!self?.day) return null;
+  const inn = later.map((b) => ({ no: b.no, court: b.court, day: dayOf(b.date), dir: 'in', said: { rest: '', enbanc: b.enbanc, kind: DECISION.test(b.no) ? '결정' : '판결' } })).filter((n) => n.day >= self.day);
+  const out = cites.filter((n) => n.day).map((n) => ({ ...n, dir: 'out' })).sort((a, b) => !!b.ref - !!a.ref);
+  // (of those that cite it, hundreds at times: half the places, or those the others leave)
+  const nodes = [...inn.slice(0, Math.max(MAX / 2, MAX - out.length)), ...out].slice(0, MAX);
+  return nodes.length ? { self, nodes, more: cites.length + later.length > nodes.length } : null;
+}
+// a box each, at its day, in its court's band; where two would lie over each other the later one goes a row down
+const W = 108, H = 44, GAP = 8, PAD = 14, HEAD = 24;
+export function layout({ self, nodes }, width) {
+  const all = [self, ...nodes], at = (n) => Date.parse(n.day), lo = Math.min(...all.map(at)), hi = Math.max(...all.map(at));
+  const x0 = PAD + W / 2, xOf = (t) => x0 + (t - lo) / Math.max(hi - lo, 864e5 * 30) * (width - 2 * x0);
+  const boxes = new Map(), lanes = [], years = [];
+  let y = 0;
+  LANES.forEach((name, k) => {
+    const mine = all.filter((n) => laneOf(n) === k).sort((a, b) => at(a) - at(b)), rows = [];   // (rows: how far right each is taken)
+    if (!mine.length) return;
     for (const n of mine) {
-      const cx = xOf(n);
-      let r = rows.findIndex((right) => cx - NW / 2 >= right + GAP);
-      if (r < 0) { r = rows.length; rows.push(-Infinity); }
-      rows[r] = cx + NW / 2;
-      boxes.set(n.id, { x: cx - NW / 2, y: y + LANE_HEAD + r * ROW, w: NW, h: NH });
+      const x = xOf(at(n)) - W / 2;
+      let r = rows.findIndex((right) => x >= right + GAP);
+      if (r < 0) r = rows.length;
+      rows[r] = x + W;
+      boxes.set(n, { x, y: y + HEAD + r * (H + GAP) });
     }
-    const h = LANE_HEAD + Math.max(1, rows.length) * ROW + 6;
-    lanes.push({ ...lane, y, h });
-    y += h;
-  }
-  const years = [];
-  const y0 = new Date(lo).getUTCFullYear(), y1 = new Date(hi).getUTCFullYear(), step = Math.max(1, Math.ceil((y1 - y0 + 1) / 8));
-  for (let yr = y0; yr <= y1 + 1; yr += step) { const tt = Date.UTC(yr, 0, 1); if (tt < lo || tt > hi) continue; years.push({ x: x0 + ((tt - lo) / span) * (x1 - x0), y: yr }); }
-  return { width, height: y + 18, lanes, boxes, years };
+    const h = HEAD + rows.length * (H + GAP) + GAP;
+    lanes.push({ name, y, h }); y += h;
+  });
+  const first = new Date(lo).getUTCFullYear(), last = new Date(hi).getUTCFullYear(), step = Math.ceil((last - first + 1) / 8);
+  for (let yr = first; yr <= last; yr += step) if (Date.UTC(yr, 0) >= lo) years.push({ x: xOf(Date.UTC(yr, 0)), year: yr });
+  return { width, height: y + 20, lanes, boxes, years };
 }
-
-/* ---------------- drawing ---------------- */
-// an SVG: a box a decision (a link the sheet already answers: data-case for 헌재, data-court for a court's), an arrow from
-// the citing to the cited. id: a prefix for the arrowheads' ids (two maps on one page)
-export function svg(g, opt = {}) {
-  const L = layout(g, opt.width || 720), id = opt.id || 'cm';
-  const box = (n) => L.boxes.get(n.id);
-  const mid = (b) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
-  const edge = (e) => {
-    const a = L.boxes.get(e.from), b = L.boxes.get(e.to);
-    if (!a || !b) return '';
-    const A = mid(a), B = mid(b);
-    // from the edge of one box to the edge of the other, bowed a little so arrows between the same pair of rows part
-    const dx = B.x - A.x, dy = B.y - A.y;
-    const out = (bx, m, sx, sy) => { const kx = Math.abs(sx) > 0.01 ? (bx.w / 2) / Math.abs(sx) : Infinity, ky = Math.abs(sy) > 0.01 ? (bx.h / 2) / Math.abs(sy) : Infinity, k = Math.min(kx, ky); return { x: m.x + sx * k, y: m.y + sy * k }; };
-    const len = Math.hypot(dx, dy) || 1, ux = dx / len, uy = dy / len;
-    const p = out(a, A, ux, uy), q = out(b, B, -ux, -uy);
-    const bend = Math.min(26, len * 0.16) * (dx >= 0 ? 1 : -1);
-    const cx = (p.x + q.x) / 2 - uy * bend, cy = (p.y + q.y) / 2 + ux * bend;
-    return `<path class="cm-e cm-${e.dir}" d="M${p.x.toFixed(1)} ${p.y.toFixed(1)}Q${cx.toFixed(1)} ${cy.toFixed(1)} ${q.x.toFixed(1)} ${q.y.toFixed(1)}" marker-end="url(#${id}-${e.dir})"/>`;
+const px = (n) => n.toFixed(1);
+export function svg(g, L, kind) {
+  // an arrow from the citing to the cited, from the edge of one box to the edge of the other, bowed a little so that those between the same rows
+  // part — by the gap between the boxes, not their middles: bowed more than it is long, its head would point back
+  const arrow = (n) => {
+    const [a, b] = (n.dir === 'in' ? [n, g.self] : [g.self, n]).map((x) => { const p = L.boxes.get(x); return { x: p.x + W / 2, y: p.y + H / 2 }; });
+    const len = Math.hypot(b.x - a.x, b.y - a.y) || 1, ux = (b.x - a.x) / len, uy = (b.y - a.y) / len;
+    const k = Math.min(W / 2 / Math.abs(ux || 1e-9), H / 2 / Math.abs(uy || 1e-9)), bend = Math.min(26, Math.max(0, len - 2 * k) * .16) * (ux < 0 ? -1 : 1);
+    return `<path class="cm-e cm-${n.dir}" d="M${px(a.x + ux * k)} ${px(a.y + uy * k)}Q${px((a.x + b.x) / 2 - uy * bend)} ${px((a.y + b.y) / 2 + ux * bend)} ${px(b.x - ux * k)} ${px(b.y - uy * k)}" marker-end="url(#cm-${n.dir})"/>`;
   };
-  const node = (n, center) => {
-    const b = box(n); if (!b) return '';
-    const when = n.day ? dots(n.day) : `${filedYear(n.no) || ''}년 접수`;
-    const link = center ? '' : n.lane === 'cc' ? ` data-case="${esc(n.no)}"` : ` data-court="${esc([n.court, n.day ? dots(n.day) : '', n.no].filter(Boolean).join(' '))}"`;
-    const what = `${n.lane === 'cc' ? '헌재' : n.court || '법원'} ${noOf(n)}${n.day ? ', ' + dots(n.day) : ', 선고일은 본문에 없음'}${center ? ' (이 결정)' : n.dir === 'in' ? ' — 이 결정을 인용' : n.src === 'ref' ? ' — 참조판례' : ' — 본문에서 인용'}`;
-    return `<g class="cm-n${center ? ' cm-c' : ''} cm-${center ? 'self' : n.dir}${n.day ? '' : ' cm-undated'}"${link}${center ? '' : ' role="button" tabindex="0"'}><title>${esc(what)}</title><rect x="${b.x.toFixed(1)}" y="${b.y.toFixed(1)}" width="${b.w}" height="${b.h}" rx="8"/><text x="${(b.x + b.w / 2).toFixed(1)}" y="${(b.y + 15).toFixed(1)}" text-anchor="middle" class="cm-no">${esc(noOf(n))}</text><text x="${(b.x + b.w / 2).toFixed(1)}" y="${(b.y + 29).toFixed(1)}" text-anchor="middle" class="cm-day">${esc(when)}</text></g>`;
+  const box = (n) => {
+    const { x, y } = L.boxes.get(n), text = (cls, dy, t) => `<text class="${cls}" x="${px(x + W / 2)}" y="${px(y + dy)}" text-anchor="middle">${esc(t)}</text>`;
+    return `<g class="cm-n ${n.dir ? `cm-${n.dir}" ${link(n)} role="button" tabindex="0"` : 'cm-self"'}><title>${esc(say(n))}${n.dir === 'in' ? `, 이 ${kind}을 인용` : ''}</title><rect x="${px(x)}" y="${px(y)}" width="${W}" height="${H}" rx="8"/>${text('cm-no', 19, n.no + (n.joined ? '등' : ''))}${text('cm-day', 35, dots(n.day))}</g>`;
   };
-  const lanes = L.lanes.map((l, i) => `<rect class="cm-lane${i % 2 ? ' alt' : ''}" x="0" y="${l.y}" width="${L.width}" height="${l.h}"/><text class="cm-ln" x="12" y="${l.y + 15}">${esc(l.name)}</text>`).join('');
-  const years = L.years.map((yv) => `<line class="cm-yl" x1="${yv.x.toFixed(1)}" x2="${yv.x.toFixed(1)}" y1="4" y2="${L.height - 16}"/><text class="cm-yr" x="${yv.x.toFixed(1)}" y="${L.height - 4}" text-anchor="middle">${yv.y}</text>`).join('');
-  const head = (k) => `<marker id="${id}-${k}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" class="cm-h cm-${k}"/></marker>`;
-  const n = g.nodes.length;
-  return `<svg class="cm-svg" viewBox="0 0 ${L.width} ${L.height}" width="${L.width}" height="${L.height}" style="width:${L.width}px;height:${L.height}px" role="img" aria-label="인용 관계 지도: ${esc(g.center.no)}${n ? `와 결정·판결 ${n}건` : ''}"><defs>${head('out')}${head('in')}</defs>${lanes}${years}${g.edges.map(edge).join('')}${g.nodes.map((x) => node(x, false)).join('')}${node(g.center, true)}</svg>`;
+  const head = (dir) => `<marker id="cm-${dir}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="cm-h cm-${dir}" d="M0 0L10 5L0 10z"/></marker>`;
+  return `<svg class="cm-svg" style="width:${L.width}px;height:${L.height}px"><defs>${head('out')}${head('in')}</defs>${L.lanes.map((l, i) => (i % 2 ? `<rect class="cm-lane" y="${l.y}" width="${L.width}" height="${l.h}"/>` : '')).join('')}`
+    + `${L.years.map((t) => `<path class="cm-yl" d="M${px(t.x)} 0V${L.height - 18}"/><text class="cm-yr" x="${px(t.x)}" y="${L.height - 4}" text-anchor="middle">${t.year}</text>`).join('')}${g.nodes.map(arrow).join('')}${[...g.nodes, g.self].map(box).join('')}</svg>`;
 }
-// the same as a list (a small screen, a screen reader): each a link the sheet answers
-export function listHtml(g) {
-  const row = (n) => `<li><span class="case-ln" role="button" tabindex="0" ${n.lane === 'cc' ? `data-case="${esc(n.no)}"` : `data-court="${esc([n.court, n.day ? dots(n.day) : '', n.no].filter(Boolean).join(' '))}"`}>${esc(`${n.lane === 'cc' ? '헌재' : n.court || '법원'} ${n.day ? dots(n.day) + ' ' : ''}${noOf(n)}`)}</span><small>${n.dir === 'in' ? '이 결정을 인용' : n.src === 'ref' ? '참조판례' : '본문에서 인용'}${n.day ? '' : ' · 선고일은 본문에 없음'}</small></li>`;
-  return `<ul class="cm-list">${g.nodes.map(row).join('')}</ul>`;
-}
-// the whole section: '' when there is nothing honest to draw
-export function sectionHtml(g, opt = {}) {
-  if (!g || !g.nodes.length) return '';
-  const of = (dir, list) => list.filter((n) => n.dir === dir).length, all = g.all || g.nodes, self = g.center.lane === 'cc' ? '결정' : '판결';
-  const out = of('out', all), inn = of('in', all), left = out - of('out', g.nodes), drawn = of('in', g.nodes);
-  const count = [out ? `인용한 결정·판결 ${out}건` : '', inn ? `이 ${self}을 인용한 판결 ${inn}건` : ''].filter(Boolean).join(' · ');
-  return `<section class="cs-sec cm" aria-label="인용 관계 지도"><h4>인용 관계 지도<span class="cm-count">${esc(count)}</span></h4>
-    <div class="cm-scroll" tabindex="0">${svg(g, opt)}</div>
-    <p class="cm-key"><span class="cm-k out">이 ${self}이 인용</span>${inn ? `<span class="cm-k in">이 ${self}을 인용</span>` : ''}<span class="cm-k undated">점선: 선고일이 본문에 없어 사건번호의 연도에 둠</span></p>
-    <p class="cm-note">${self}문의 참조판례와 본문에 적힌 사건번호만으로 그렸습니다.${inn ? '' : ' 피인용 횟수나 이후 판례의 변경 여부는 담지 않습니다.'}${left ? ` 이 밖에 ${left}건은 아래 목록에 있습니다.` : ''}${inn > drawn ? ` 이 ${self}을 인용한 판결은 새것부터 ${drawn}건만 그렸습니다.` : ''}</p>
-    <details class="cm-fold"><summary>목록으로 보기</summary>${listHtml({ ...g, nodes: all.filter((n) => n.dir === 'out' || g.nodes.includes(n)) })}</details></section>`;
+// room: the width of the text. On a phone the map is wider, up to 560, as far as its boxes would pile up else: it scrolls in itself, and
+// the courts' names stand still
+export function mapHtml(g, kind, room) {
+  if (!g) return '';
+  const L = layout(g, Math.min(960, Math.max(room, Math.min(560, 2 * PAD + (g.nodes.length + 1) * (W + GAP))))), both = new Set(g.nodes.map((n) => n.dir)).size > 1;
+  return `<section class="cs-sec cm"><h4>인용 관계 지도</h4><div class="cm-scroll"><div class="cm-lns">${L.lanes.map((l) => `<span style="top:${l.y}px">${l.name}</span>`).join('')}</div>${svg(g, L, kind)}</div>`
+    + `${both || g.more ? `<div class="cm-key">${both ? `<span class="out">이 ${kind}이 인용</span><span class="in">이 ${kind}을 인용</span>` : ''}${g.more ? '<small>나머지는 목록에 있습니다</small>' : ''}</div>` : ''}</section>`;
 }

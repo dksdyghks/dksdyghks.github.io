@@ -24,9 +24,11 @@ function indexOf(js) {
   all.forEach(([p, lists], i) => { const o = 2 + i * 28; dv.setUint16(o, p.charCodeAt(0), true); dv.setUint16(o + 2, p.charCodeAt(1), true); lists.forEach((l, f) => { dv.setUint32(o + 4 + f * 8, l.length, true); dv.setUint32(o + 8 + f * 8, l.length, true); l.forEach((x, k) => dv.setUint8(off++, x - (k ? l[k - 1] : 0))); }); });
   return {'v.json': {v: 't', fmt: 2, n: js.length, shards: 1, block: 128, arts: 1, courts: COURTS, cats: ['민사'], lead: 10}, 'late.json': {base: 't', have: [], docs: [], top: js.findIndex((x) => !x[1])}, 'p/0.bin': buf, 'm/0.tsv': tsv.join('\n')};
 }
+// the head's choices as they are made: [name, its words]; pick changes one
+const picks = (tag, cls, html = '') => ({html, children: [...html.matchAll(/<select name="(\w+)"[^>]*>(.*?)<\/select>/g)].map(([, name, x]) => ({name, value: '', words: x.replace(/<option[^>]*>/g, '').split('</option>').slice(0, -1), classList: {toggle() {}}})), pick(k, v) { this.children.find((x) => x.name === k).value = v; this.onchange(); }});
 // a section and its list as the screens fill it: the rows read back from their HTML, each with its line of text (.pq-snip)
 function sectionOf() {
-  const rows = [], cls = new Set(['slot']), n = {textContent: ''}, st = {textContent: '', getAttribute: () => null, setAttribute() {}, removeAttribute() {}}; let more = null, notes = '';
+  const rows = [], cls = new Set(['slot']), n = {textContent: '', after(x) { n.bar = x; }}, st = {textContent: '', getAttribute: () => null, setAttribute() {}, removeAttribute() {}}; let more = null, notes = '';
   const rowOf = (h) => {
     const at = (k) => (new RegExp(` ${k}="([^"]*)"`).exec(h) || [])[1], row = {dataset: {courtOpen: at('data-court-open')}, isConnected: true, querySelector: (s) => (s === 'b' ? {textContent: /<b>([^<]*)/.exec(h)[1]} : null)};
     row.remove = () => { rows.splice(rows.indexOf(row), 1); row.isConnected = row.snip.isConnected = false; };
@@ -38,7 +40,7 @@ function sectionOf() {
     get lastElementChild() { return more; }, get firstChild() { return rows[0] || null; },
     querySelector: (q) => (q === '.more' ? more : q === '.lrow' ? rows[0] || null : null),
     querySelectorAll: (q) => (/^\.(?:lrow|pq-row)$/.test(q) ? rows.slice() : q === '.pq-snip:not([data-done])' ? rows.map((r) => r.snip).filter((x) => !x.dataset.done) : [])};
-  const sec = {dataset: {}, hidden: false, nextElementSibling: null, classList: {contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c))}, querySelector: (q) => ({'.law-list': list, '.sec-n': n, '.slot-st': st})[q] || null};
+  const sec = {dataset: {}, hidden: false, nextElementSibling: null, classList: {contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c))}, querySelector: (q) => ({'.law-list': list, '.sec-n': n, '.slot-st': st, '.cs-nar': n.bar})[q] || null};
   return {box: {querySelector: () => sec}, list, n, st, cls};
 }
 // the rows watched for coming near the view; near(k): the next k of them do
@@ -54,8 +56,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const KNOWN = new Set(['가상진흥법', '가상안전에관한규칙']);
   const lawsOf = (more) => ({...real, lawKey: () => '', lawOf: async (q) => (KNOWN.has(String(q).replace(/\s/g, '')) ? {name: String(q)} : null), ...more});
   const row = (k, i) => ({no: `20${k === 'court' ? '11다' : '12헌가'}${i}`, name: '가상 사건', date: '2015. 1. 2.', court: '대법원', cat: '민사'});
-  const page = (k, n) => ({total: n, rows: Array.from({length: Math.min(n, 5)}, (_, i) => row(k, i + 1)), kinds: []});
-  const screens = (env = {}, opts = {}) => loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {setTimeout: (f, ms) => setTimeout(f, ms / 10), cases, naming, precq: {words: () => []}, hjq: {decision: async () => null}, laws: lawsOf(), api: {isOffline: () => false}, setText: (x, t) => { x.textContent = t; }, setAttr() {}, paperLinks() {}, roomy: () => false, boxWait() {}, loadRecent: async () => {}, isStep: () => false, worded: (q) => /[\p{L}\p{N}]/u.test(q), ...env}, {...opts, expose: [...(opts.replace?.casesInto ? [] : ['casesInto']), 'lawish', ...(opts.expose || [])]});
+  const page = (k, n) => ({total: n, rows: Array.from({length: Math.min(n, 5)}, (_, i) => row(k, i + 1)), kinds: [], marks: []});
+  const screens = (env = {}, opts = {}) => loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {setTimeout: (f, ms) => setTimeout(f, ms / 10), cases, naming, precq: {words: () => []}, hjq: {decision: async () => null}, laws: lawsOf(), el: picks, api: {isOffline: () => false}, history: {state: null, replaceState(s) { this.state = s; }}, navNow: () => ({q: 1}), sameNav: (a, b) => !!a && a.q === b.q, setText: (x, t) => { x.textContent = t; }, setAttr() {}, paperLinks() {}, roomy: () => false, boxWait() {}, loadRecent: async () => {}, isStep: () => false, worded: (q) => /[\p{L}\p{N}]/u.test(q), ...env}, {...opts, expose: [...(opts.replace?.casesInto ? [] : ['casesInto']), 'lawish', ...(opts.expose || [])]});
 
   const index = (js, reach = () => true, more = {}, env = {}) => {
     const files = {...indexOf(js), ...more}, fetch = async (u) => { const name = String(u).replace(/^.*\/precq\//, '').replace(/\?.*$/, ''), x = files[name]; if (!reach(name)) throw new TypeError('Failed to fetch'); return {ok: x !== undefined, json: async () => structuredClone(x), text: async () => x, arrayBuffer: async () => x}; };
@@ -99,12 +101,22 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const cite = await index([...js.slice(0, 3), ['대법원', 0, 0, '가상재해처벌법위반', '', ''], ['대법원', 0, 0, '가상 사건', '경영 재해', ''], ...others], undefined, {'a/0.json': {'가상재해처벌등에관한법률|4': [4]}}, {...names, lawText: async () => ({arts: [{art: 4, sub: 0, title: '경영', text: ''}]})});
     assert.deepEqual((await cite.search('가상재해처벌법 경영')).rows.map((x) => x.no).sort(), ['2015다4', '2015다5']);
   });
+  test(dir + ' the courts\' judgments by court and years, the newest first: the exact ones alone, and an article\'s from before a 전부개정 still after the others', async () => {
+    // (as the index numbers them: 대법원's leading ones, its others, the lower courts' — each newest first)
+    const js = [['대법원', 1], ['대법원', 1], ['대법원', 0], ['대법원', 0], ['가상지방법원', 0], ['가상지방법원', 0]].map(([c, eb]) => [c, eb, 0, '가상 사건', '이웃주민', '']), days = [20240101, 20100101, 20250101, 20150101, 20260101, 20200101];
+    const m = {'m/0.tsv': indexOf(js)['m/0.tsv'].split('\n').map((l, i) => l.replace('20150102', days[i])).join('\n'), 'a/0.json': {'가상법|5': [0, 1, 2, 3, 4, 5]}};
+    const Then = class extends Date { getFullYear() { return 2026; } }, q = await index(js, undefined, m, {Date: Then}), of = async (only, p = 1, size = 20) => { const r = await q.search('이웃주민', p, size, null, only); return [r.total, r.rows.map((x) => Number(x.no.slice(5)))]; };
+    assert.deepEqual([await of(null), await of({newest: '1'}), await of({newest: '1'}, 2, 4)], [[6, [1, 2, 3, 4, 5, 6]], [6, [5, 3, 1, 6, 4, 2]], [6, [4, 2]]]);
+    assert.deepEqual([await of({court: '대법원'}), await of({court: '하급심'}), await of({years: '3'}), await of({court: '대법원', years: '5', newest: '1'}), await of({years: '1', court: '대법원'})], [[4, [1, 2, 3, 4]], [2, [5, 6]], [3, [1, 3, 5]], [2, [3, 1]], [0, []]]);
+    const on = async (only) => { const r = await q.citingAll('가상법', 5, 0, 1, 20, false, null, only); return [r.total, r.now, r.rows.map((x) => Number(x.no.slice(5)))]; };
+    assert.deepEqual([await on({newest: '1'}), await on({court: '하급심'})], [[6, 6, [5, 3, 1, 6, 4, 2]], [2, 2, [5, 6]]]);
+  });
   test(dir + ' an article with words: of the judgments on it, those that hold the words', async () => {
     const m = await index([['대법원', 0, 0, '가상 사건', '이웃주민의 이익', ''], ['대법원', 0, 0, '가상 사건', '이웃주민', ''], ['대법원', 0, 0, '가상 사건', '다른 말', ''], ...others]);
     const r = await m.search('이웃주민', 1, 20, [{id: 1}, {id: 2}]); assert.deepEqual([r.total, r.exact, r.rows.map((x) => x.no)], [1, 1, ['2015다2']]);
     const asked = [], {caseAsks} = await screens({precq: {words: () => [], citingAll: async (...a) => { asked.push(a.slice(0, 3)); return {total: 9, rows: [], parted: {list: [{id: 7}]}}; }, search: async (...a) => { asked.push(a); return {total: 1, rows: []}; }}});
     const {art, way, secs} = await caseAsks('가상진흥법 제12조 이웃 주민'), court = secs.find((s) => s[0] === 'court');
-    await court[2](1); assert.deepEqual([art.art, asked], [12, [['가상진흥법', 12, 0], ['이웃 주민', 1, 20, [{id: 7}]]]]);
+    await court[2](1); assert.deepEqual([art.art, asked], [12, [['가상진흥법', 12, 0], ['이웃 주민', 1, 20, [{id: 7}], undefined]]]);
     assert.match(way, /data-lq="가상진흥법 제12조"/); assert.match(court[1], /이웃 주민/);
   });
   test(dir + ' a question that begins with a law\'s name: the decisions that say it first; the court\'s own list of cases on that law when it is opened', async () => {
@@ -149,10 +161,45 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(known.secs.map((x) => x[1]).slice(0, 2), ['헌재 결정', '헌재 사건 더']);
   });
   test(dir + ' the results to choose from: their names alone, for how many there are is not known before each is read', async () => {
-    const {box, n} = sectionOf(), sec = box.querySelector(), find = sec.querySelector, {fillSec} = await screens({}, {expose: ['fillSec']}); let html = '', select = null;
-    n.insertAdjacentHTML = (w, x) => { html = x; select = {}; }; sec.querySelector = (q) => (q === 'select' ? select : find(q));
-    await fillSec(box, 'hj', async () => ({...page('hj', 5), kinds: ['위헌', '각하']}), () => true);
-    assert.match(html, /<option value="위헌">위헌<\/option><option value="각하">각하<\/option>/);
+    const {box, n} = sectionOf(), {fillSec} = await screens({}, {expose: ['fillSec']});
+    await fillSec(box, 'hj', async () => ({...page('hj', 5), kinds: ['위헌', '각하'], marks: ['헌마']}), () => true);
+    assert.deepEqual(n.bar.children.map((x) => [x.name, x.words]), [['res', ['모든 결과', '위헌', '각하']], ['years', ['모든 기간', '올해', '최근 3년', '최근 5년', '최근 10년', '최근 20년']], ['newest', ['관련도순', '최신순']]], 'one kind of case alone: nothing to choose');
+  });
+  test(dir + ' a line whose outcome the index has in part, or not, says it whole once its decision has been read here', async () => {
+    const {sayResult} = await screens({$: (q, w) => w.querySelector(q), el: (tag) => ({tag, isConnected: false})}), line = (em) => { const put = [], at = {querySelector: () => em, append: (...x) => put.push(...x)}; return {put, querySelector: () => at}; };
+    const part = {isConnected: true, textContent: '합헌', className: ''}; sayResult(line(part), '합헌, 각하'); assert.equal(part.textContent, '합헌, 각하');
+    const blank = line(null); sayResult(blank, '위헌, 기각'); assert.deepEqual([blank.put[0], blank.put[1].textContent, blank.put[1].className], [' · ', '위헌, 기각', 'cn-res cn-hot']);
+    const none = line(null); sayResult(none, ''); assert.deepEqual(none.put, []);
+  });
+  test(dir + ' a list narrowed from its head is asked for again as chosen, also its next page; a late answer to the last choice is not shown; a few rows have no choices', async () => {
+    const asked = [], {box, n, list} = sectionOf(), {fillSec} = await screens({}, {expose: ['fillSec'], replace: {courtSnips() {}}});
+    await fillSec(box, 'court', async (p, only) => { asked.push([p, only && {...only}]); if (only?.court && !only.newest) await wait(30); return {...page('court', 9), total: only?.newest ? 7 : 9}; }, () => true);
+    assert.deepEqual(n.bar.children[0].words, ['모든 법원', '대법원', '하급심']);
+    n.bar.pick('court', '대법원'); n.bar.pick('newest', '1'); await wait(60); assert.equal(n.textContent, '7건');
+    list.more.click(); await wait(5); n.bar.pick('court', ''); n.bar.pick('newest', ''); await wait(5);
+    assert.deepEqual(asked, [[1, null], [1, {court: '대법원'}], [1, {court: '대법원', newest: '1'}], [2, {court: '대법원', newest: '1'}], [1, {newest: '1'}], [1, null]]);
+    const st = sectionOf(), all = [{...page('hj', 5), kinds: ['위헌', '각하']}, {total: 0, rows: []}, null]; await fillSec(st.box, 'hj', async () => all.shift() || Promise.reject(new TypeError('Failed to fetch')), () => true);
+    st.n.bar.pick('res', '위헌'); await wait(5); assert.deepEqual([st.n.textContent, st.st.textContent, st.list.rows.length], ['', '없음', 0]);
+    st.n.bar.pick('res', '각하'); await wait(5); assert.deepEqual([st.n.textContent, st.list.rows.length, /없음/.test(st.st.textContent)], ['', 0, false], 'one that could not be asked: not the rows of the last choice');
+    const few = sectionOf(); await fillSec(few.box, 'court', async () => page('court', 4), () => true); assert.equal(few.n.bar, undefined);
+  });
+  test(dir + ' the first answer to a list may come in folded; what is chosen in its head never does, nor what was chosen before: it says 검색 중 until its rows have come, and is kept with the question', async () => {
+    const folds = [], history = {state: {nav: {q: 1}, depth: 3}, replaceState(s) { this.state = s; }};
+    const make = async () => { const s = sectionOf(), sec = s.box.querySelector(); s.box.querySelector = (q) => (q === 'section.law-sec' ? {} : sec); s.box._slots = {shown: true}; sec.dataset.sec = 'court'; sec.nextElementSibling = {hidden: false, matches: () => true}; return [s, sec, await screens({history}, {expose: ['fillSec', 'chosen'], replace: {courtSnips() {}, slotFold: () => folds.push(1), anchorOf: () => () => {}}})]; };
+    const [{box, n, st, cls}, , {fillSec, chosen}] = await make(), ask = async (p, only) => { await wait(5); return only ? {total: 0, rows: []} : page('court', 9); };
+    await fillSec(box, 'court', ask, () => true); assert.equal(folds.length, 1, 'late, with another section under it');
+    n.bar.pick('court', '대법원'); assert.deepEqual([st.textContent, n.textContent, cls.has('is-wait')], ['검색 중', '', true]);
+    await wait(20); n.bar.pick('court', ''); await wait(20); n.bar.pick('years', '5'); await wait(20);
+    assert.deepEqual([folds.length, cls.has('is-wait'), history.state], [1, false, {nav: {q: 1}, depth: 3, only: {court: {years: '5'}}}]);
+    // (the page read again: as it was chosen, though nothing is left of it, and open)
+    const [again, sec, s] = await make(); assert.deepEqual([chosen('court'), chosen('hj')], [{years: '5'}, null]);
+    await s.fillSec(again.box, 'court', ask, () => true, false, 1, sec._only = s.chosen('court'));
+    assert.deepEqual([again.n.bar.children.map((x) => [x.name, x.value]), again.st.textContent, folds.length], [[['court', ''], ['years', '5'], ['newest', '']], '없음', 1]);
+    history.state = {nav: {q: 2}, only: {court: {years: '5'}}}; assert.equal(s.chosen('court'), null, 'another question begins anew');
+  });
+  test(dir + ' 더 보기 pressed for one who reads on past the last row: true once its rows have come, false where there is none or it was not reached', async () => {
+    const {moreOf} = await screens(), of = (more) => ({querySelector: () => more}), press = (after) => { const b = {isConnected: true, onclick: 1, click() { b.onclick = null; setTimeout(() => after(b), 20); }}; return b; };
+    assert.deepEqual([await moreOf(of(null)), await moreOf(of(press((b) => { b.isConnected = false; }))), await moreOf(of(press((b) => { b.onclick = 1; })))], [false, true, false]);
   });
   test(dir + ' 전체 asks 헌재\'s decisions and the courts\' judgments, and nothing of the court\'s service', async () => {
     const asked = [], ask = (k, n) => [k, k, async () => { asked.push(k); return page(k, n); }];
@@ -489,7 +536,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const at = new URL(dir, import.meta.url), [real, terms] = await Promise.all([import(`./${dir}/laws.js`), import(`./${dir}/terms.js`)]);
   // (files: put in the place of the index's own; net.up: whether it can be reached; kept: this device's store)
   // (net.slow: ms before it answers; net.lost: what it cannot reach)
-  const hjq = (files = {}, net = {up: true}, kept = new Map(), HJ_ = HJ) => {
+  const hjq = (files = {}, net = {up: true}, kept = new Map(), HJ_ = HJ, year = 0) => {
     const fetch = async (u) => {
       const name = String(u).replace(/^.*\/hjq\//, '').replace(/\?.*$/, ''), f = path.join(net.dir || HJ_, name), b = name in files ? Buffer.from(JSON.stringify(files[name])) : existsSync(f) && readFileSync(f);
       net.asked = [...net.asked || [], name];
@@ -497,7 +544,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       if (!net.up || (net.lost && net.lost.test(name))) throw new TypeError('Failed to fetch');
       return {ok: !!b, json: async () => JSON.parse(b), text: async () => String(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length)};
     };
-    return loadPart(at, ['hjq.js', 'precq.js'], {...real, lawOf: async (n) => ({name: n}), terms, fetch, store: {get: async (_, k) => structuredClone(kept.get(k) ?? null), put: async (_, k, v) => { kept.set(k, v); }, keys: async () => [...kept.keys()], del: async (_, k) => { kept.delete(k); }}, navigator: {get onLine() { return net.up; }}});
+    return loadPart(at, ['hjq.js', 'precq.js'], {...real, lawOf: async (n) => ({name: n}), terms, fetch, store: {get: async (_, k) => structuredClone(kept.get(k) ?? null), put: async (_, k, v) => { kept.set(k, v); }, keys: async () => [...kept.keys()], del: async (_, k) => { kept.delete(k); }}, navigator: {get onLine() { return net.up; }}, ...(year ? {Date: class extends Date { getFullYear() { return year; } }} : {})});
   };
   const plain = () => hjq({}, undefined, undefined, PLAIN);
   const nos = (r) => r.rows.map((x) => x.no), base = JSON.parse(readFileSync(path.join(HJ, 'v.json'), 'utf8')).v;
@@ -506,8 +553,18 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const q = await hjq(), r = await q.search('가로등 집회'); assert.deepEqual([r.rows[0].no, r.exact, r.kinds], ['2090헌가1', 1, ['위헌']]);
     assert.deepEqual([r.rows[0].result, r.rows[0].date, r.rows[0].nick, r.rows[0].says.op, r.rows[0].says.text], ['위헌', '2090. 9. 1.', '가로등 집회 사건', '', '가로등 아래에서 모일 자유는 집회의 자유에 든다.']);
     const all = await q.search('가로등'); assert.deepEqual([nos(all), all.kinds], [['2090헌가1', '2089헌마3'], ['위헌', '기각', '각하']]);
-    assert.deepEqual(nos(await q.search('가로등', 1, {only: '각하'})), ['2089헌마3']); assert.deepEqual(nos(await q.search('가로등 2089년')), ['2089헌마3']);
+    assert.deepEqual(nos(await q.search('가로등', 1, {only: {res: '각하'}})), ['2089헌마3']); assert.deepEqual(nos(await q.search('가로등 2089년')), ['2089헌마3']);
     assert.deepEqual((await q.search('가로등 어두우면')).rows[0].says.op, '반대의견', 'said by a dissent: so told'); assert.equal((await q.search('없는낱말')).total, 0);
+  });
+  test(dir + ' 헌재 narrowed by the kind of case (any of those decided together), by years, and the newest first', async () => {
+    const q = await hjq({}, undefined, undefined, HJ, 2090), of = async (only) => nos(await q.search('가로등', 1, {only})), law = async (only) => nos(await q.byArticle({law: '가상진흥법'}, 1, {only}));
+    assert.deepEqual((await q.search('가로등')).marks, ['헌가', '헌마', '헌바']);
+    assert.deepEqual([await of({kind: '헌바'}), await of({kind: '헌마'}), await of({years: '1'}), await of({years: '3', res: '각하'}), await of({kind: '헌라'})], [['2090헌가1'], ['2089헌마3'], ['2090헌가1'], ['2089헌마3'], []]);
+    assert.deepEqual([await law({newest: '1'}), await law({newest: '1', res: '헌법불합치'})], [['2091헌바5', '2088헌마4'], ['2088헌마4']]);
+  });
+  test(dir + ' 헌재 narrowed by its results: no number is said where the index does not know one decision’s', async () => {
+    const q = await hjq({'late.json': {base, rows: ['2089헌마3\t20890801\t\t\t0\t\t\t가로등 설치 처분 취소']}}, undefined, undefined, HJ, 2090), cut = async (only) => { const r = await q.search('가로등', 1, {only}); return [!!r.cut, nos(r)]; };
+    assert.deepEqual([await cut(null), await cut({res: '위헌'}), await cut({res: '위헌', years: '1'}), await cut({kind: '헌바', res: '위헌'})], [[false, ['2090헌가1', '2089헌마3']], [true, ['2090헌가1']], [false, ['2090헌가1']], [false, ['2090헌가1']]], 'one that falls outside the years, or is of another kind, does not matter');
   });
   test(dir + ' 헌재 by words: letters that only lie near each other are not the word', async () => {
     const r = await (await hjq()).search('재판소원'); assert.deepEqual([nos(r), r.total], [['2087헌마6'], 1]);
@@ -516,7 +573,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const q = await hjq(), on = async (...a) => nos(await q.byArticle(...a));
     assert.deepEqual([await on({law: '헌법', art: 21, sub: 0, para: 0}), await on({law: '헌법', art: 21, sub: 0, para: 1}), await on({law: '헌법', art: 21, sub: 0, para: 2})], [['2090헌가1'], ['2090헌가1'], []]);
     assert.deepEqual([await on({law: '가상진흥법', art: 3, sub: 0, para: 0}), await on({law: '가상진흥법', art: 3, sub: 0, para: 1}), await on({law: '가상진흥법'}), await on({law: '진흥법'})], [['2091헌바5', '2088헌마4'], ['2091헌바5'], ['2091헌바5', '2088헌마4'], []]);
-    assert.deepEqual(await on({law: '가상진흥법'}, 1, {only: '헌법불합치'}), ['2088헌마4']);
+    assert.deepEqual(await on({law: '가상진흥법'}, 1, {only: {res: '헌법불합치'}}), ['2088헌마4']);
     assert.deepEqual(nos(await q.search('가로등', 1, {among: q.among({law: '헌법', art: 21, sub: 0, para: 0})})), ['2090헌가1']);
   });
   test(dir + ' 헌재 by number: its result and what the digest quotes from it; a number the index has not, nothing', async () => {

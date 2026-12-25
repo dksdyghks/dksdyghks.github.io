@@ -1,7 +1,7 @@
 /* ===== labnext.css — 그때 조문 (.lt) · 인용 관계 지도 (.cm) · 내 원고 창 (.sd) · 참고문헌 내보내기 (.rx)
    Drawn on N1's tokens (app.css: --n-*): hairline edges as shadows (--n-e1…e3), the radii --n-r1…r4, one accent; every
    colour here is one of those tokens. The sheet one writes on is paper: light in both schemes (app.css, the first block). Touch targets ≥ 40px, text ≥ 12px. ===== */
-.lt-host, .cm, .sd, .rx-dialog, .sd-main {
+.lt-host, .sd, .rx-dialog, .sd-main {
   --ln-bg: var(--n-bg); --ln-card: var(--n-sf0); --ln-sf1: var(--n-sf1); --ln-ink: var(--n-ink); --ln-ink2: var(--n-ink2); --ln-muted: var(--n-mute);
   --ln-rule: var(--n-line); --ln-rule2: var(--n-line2); --ln-chip: var(--n-hov); --ln-accent: var(--n-acc-ink); --ln-acc: var(--n-acc); --ln-acc-w: var(--n-acc-w);
   --ln-danger: var(--n-red); --ln-del-bg: var(--n-red-w); --ln-add: var(--n-ok); --ln-add-bg: var(--n-ok-w);
@@ -81,39 +81,25 @@
   .lt { padding: 12px; }
 }
 
-/* ---------- 인용 관계 지도 */
-.cm { margin-top: 14px; }
-.cm h4 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
-.cm-count { font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 400; color: var(--ln-muted); letter-spacing: 0; }
-.cm-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-.cm-svg { display: block; max-width: none; }
-.cm-lane { fill: transparent; } .cm-lane.alt { fill: var(--ln-sf1); }
-.cm-ln { fill: var(--ln-muted); font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; font-family: inherit; }
-.cm-yl { stroke: var(--ln-rule); stroke-width: 1; stroke-dasharray: 2 4; }
-.cm-yr { fill: var(--ln-muted); font-size: max(12px, calc(12px * var(--fs, 1))); font-family: var(--ln-mono); }
-.cm-e { fill: none; stroke: var(--ln-muted); stroke-width: 1.2; }
-.cm-e.cm-in { stroke: var(--ln-acc); }
-.cm-h { fill: var(--ln-muted); } .cm-h.cm-in { fill: var(--ln-acc); }
-.cm-n rect { fill: var(--ln-card); stroke: var(--ln-rule); stroke-width: 1; }
-.cm-n[role=button] { cursor: pointer; }
-.cm-n[role=button]:hover rect, .cm-n[role=button]:focus-visible rect { fill: var(--ln-acc-w); stroke: var(--ln-acc); stroke-width: 1.5; }
-.cm .cm-n:focus-visible { outline: none; }
-.cm-n[role=button]:active rect { fill: color-mix(in srgb, var(--n-ink) 11%, var(--n-sf0)); }
-.cm-n.cm-c rect { fill: var(--ln-pri); stroke: var(--ln-pri); }
-.cm-n.cm-c text { fill: var(--n-dark-ink); }
-.cm-n.cm-in rect { stroke: var(--ln-acc); }
-.cm-n.cm-undated rect { stroke: var(--ln-muted); stroke-dasharray: 4 3; }
-.cm-no { fill: var(--ln-ink); font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; font-family: inherit; }
-.cm-day { fill: var(--ln-muted); font-size: max(12px, calc(12px * var(--fs, 1))); font-family: inherit; }
-.cm .cm-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 8px 0 0; font-size: max(12px, calc(12px * var(--fs, 1))); color: var(--ln-muted); white-space: normal; }
-.cm-k::before { content: ""; display: inline-block; width: 14px; height: 10px; margin-right: 5px; border: 1px solid var(--ln-muted); border-radius: 3px; vertical-align: -1px; }
-.cm-k.in::before { border-color: var(--ln-acc); } .cm-k.undated::before { border-style: dashed; }
-.cm .cm-note { margin: 4px 0 0; font-size: max(12px, calc(12px * var(--fs, 1))); line-height: 1.6; color: var(--ln-muted); white-space: normal; }
-.cm-fold { margin-top: 6px; }
-.cm-fold > summary { min-height: 40px; display: flex; align-items: center; font-size: calc(13px * var(--fs, 1)); font-weight: 500; color: var(--ln-accent); }
-.cm-list { margin: 0; padding: 0; list-style: none; }
-.cm-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 40px; border-top: 1px solid var(--ln-rule2); font-size: calc(13.5px * var(--fs, 1)); }
-.cm-list small { font-size: max(12px, calc(12px * var(--fs, 1))); color: var(--ln-muted); }
+/* ---------- 인용 관계 지도: scrolls in itself (a phone); the courts' names stay at its left */
+.cm-scroll { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+.cm-lns { position: sticky; left: 0; width: 0; height: 0; }
+.cm-lns span { position: absolute; margin: 5px 0 0 8px; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; white-space: nowrap; color: var(--n-mute); }
+.cm-svg { display: block; }
+.cm-svg text { stroke: none; font-size: max(12px, calc(12px * var(--fs, 1))); fill: var(--n-mute); font-variant-numeric: tabular-nums; }
+.cm-lane { stroke: none; fill: var(--n-sf1); }
+.cm-yl { stroke: var(--n-line); stroke-width: 1; stroke-dasharray: 2 4; }
+.cm-e { stroke: var(--n-mute); stroke-width: 1.2; } .cm-e.cm-in { stroke: var(--n-acc); }
+.cm-h { stroke: none; fill: var(--n-mute); } .cm-h.cm-in { fill: var(--n-acc); }
+.cm-n rect { fill: var(--n-sf0); stroke: var(--n-line); stroke-width: 1; } .cm-n.cm-in rect { stroke: var(--n-acc); }
+.cm-n[role] { cursor: pointer; } .cm-n:focus-visible { outline: none; }
+.cm-n[role]:focus-visible rect { fill: var(--n-acc-w); stroke: var(--n-acc); stroke-width: 1.5; }
+@media (pointer: fine) { .cm-n[role]:hover rect { fill: var(--n-acc-w); stroke: var(--n-acc); stroke-width: 1.5; } }   /* (a finger leaves its mark on what it last touched) */
+.cm-n[role]:active rect { fill: color-mix(in srgb, var(--n-ink) 11%, var(--n-sf0)); }
+.cm-n .cm-no { fill: var(--n-ink); font-weight: 600; }
+.cm-self rect { fill: var(--n-pri); stroke: var(--n-pri); } .cm-self.cm-self text { fill: var(--n-dark-ink); }
+.cm-key { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: max(12px, calc(12px * var(--fs, 1))); color: var(--n-mute); }
+.cm-key span::before { content: ""; display: inline-block; width: 14px; height: 10px; margin-right: 5px; border: 1px solid var(--n-mute); border-radius: 3px; vertical-align: -1px; } .cm-key .in::before { border-color: var(--n-acc); }
 
 /* ---------- 원고 창 (beside the reader: the comparison pane's place) */
 .rd-panel > .sd-open { margin: 6px 12px 12px; min-height: 44px; flex: none; font-size: calc(13px * var(--fs, 1)); }
@@ -233,5 +219,5 @@ p.sd-r { text-indent: 1em; } h4.sd-r { margin-top: 32px; font-size: calc(17px * 
 
 /* (the app styles every svg as a line icon: not these) */
 .cm-svg, .lt-line { stroke: none; stroke-width: 0; fill: none; }
-.cm-svg text, .lt-line text { stroke: none; }
+.lt-line text { stroke: none; }
 @media print { .lt-host, .cm, .sd, .rx-dialog, .sd-open { display: none !important; } }

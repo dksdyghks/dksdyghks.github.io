@@ -20,10 +20,10 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
       const on = new Set(), r = { names: ['.pp-row', '.lrow'], dataset: { kci: 'ART' + i }, offsetParent: {}, isConnected: true, on, classList: { toggle: (c, v) => (v ? on.add(c) : on.delete(c)) }, setAttribute() {}, removeAttribute() {},
         matches: (q) => is(r, q), closest: (q) => (q === '.of-res > .slot' ? slot : is(r, q) ? r : null), scrollIntoView() {}, focus() { document.activeElement = r; },
         getBoundingClientRect: () => ({ top: 68 + i * tall() - top }),
-        click() { let gone = false; heard.click({ target: r, stopPropagation() { gone = true; } }); if (gone) return; did.push('paper ' + i); inner = false; part.steady(() => { if (part.canBeside()) part.besideIn({ isConnected: true, classList: { add() {}, remove() {} }, matches: () => !!panel, style: { setProperty() {} }, querySelector: (q) => (q === '.sheet' ? { scrollTop: 40 } : q.startsWith('.paper-sheet') ? (inner ? null : {}) : q === '.btn.primary' ? { click: () => did.push('original ' + i) } : null) }); }); } };
+        click() { let gone = false; heard.click({ target: r, stopPropagation() { gone = true; } }); if (gone) return; did.push('paper ' + i); inner = false; part.steady(() => { if (part.canBeside()) part.besideIn({ isConnected: true, classList: { add() {}, remove() {} }, matches: () => !!panel, style: { setProperty() {} }, querySelector: (q) => (q === '.sheet' ? { scrollTop: 40, querySelectorAll: () => [], setAttribute() {}, removeAttribute() {} } : q.startsWith('.paper-sheet') ? (inner ? null : {}) : q === '.btn.primary' ? { click: () => did.push('original ' + i) } : null) }); }); } };
       rows.push(r);
     }
-    const S = { view: { kind }, readerId: '' }, $ = (q, w) => w ? w.querySelector(q) : ({ '.main > .beside': panel, '.bar .find input': box, '.content': content, '.content .law-cols': {}, '.content .pp-row': rows[0], '.main': { get clientWidth() { return wide.room; }, append: (w) => { panel = w; } } })[q] || (q.startsWith('.sheet-wrap,') ? panel || sheet : null);
+    const S = { view: { kind }, readerId: '' }, $ = (q, w) => w ? w.querySelector(q) : ({ '.main > .sheet-wrap': panel, '.bar .find input': box, '.content': content, '.content .law-cols': {}, '.content .pp-row': rows[0], '.main': { get clientWidth() { return wide.room; }, append: (w) => { panel = w; sheet = null; } } })[q] || (q.startsWith('body > .sheet-wrap') ? sheet : null);
     const part = await loadPart(new URL(dir, import.meta.url), ['app-beside.js', 'app-head.js'], { S, $, document, innerWidth: width, ResizeObserver: class { constructor(f) { wide.turn = () => f([], this); } observe() {} disconnect() { wide.turn = null; } }, closeSheet: () => { did.push('closed'); panel = null; }, innerHeight: 730, lockShown: false, setTimeout, clearTimeout, addEventListener: (t, f) => { heard[t] = f; }, MutationObserver: class { observe() {} disconnect() {} } });
     const key = (k, more = {}) => { const e = { key: k, code: '', target: document.activeElement, preventDefault() { e.defaultPrevented = true; }, ...more }; heard.keydown(e); return !!e.defaultPrevented; };
     return { ...part, S, did, wide, more, heard, goIn: () => { inner = true; }, rows, box, content, document, key, marked: () => rows.flatMap((r, i) => (r.on.has('is-on') ? [i] : [])), y: (i) => rows[i].getBoundingClientRect().top, shut: () => part.steady(() => { panel = null; }) };
@@ -69,6 +69,20 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const r = await room({ width: 1020 }); r.rows[2].click(); r.wide.turn(); assert.ok(r.beside(), 'there is room'); r.wide.room = 480; r.wide.turn(); assert.deepEqual([r.did.at(-1), r.beside(), r.canBeside()], ['closed', null, false]);
     const n = await room({ width: 980 }); n.rows[2].click(); n.wide.room = 820; n.wide.turn(); assert.deepEqual([n.did.at(-1), n.beside()], ['over the page', null]);
     n.document.activeElement = n.document.body; for (const k of ['ArrowDown', '/', 'Enter']) assert.equal(n.key(k), false, 'no key acts in the list it covers');
+  });
+  test(dir + ' a decision in the list\'s place: the arrows leave the list under it alone; turned upright it is a window, turned back a page, at the line read', async () => {
+    const r = await room({ width: 1180 }), at = new Set(); let top = 3000;
+    // (its text is as long again in the window: the paragraph read begins at 2000, 4000 there)
+    const long = () => (at.has('page') ? 1 : 2), para = { getBoundingClientRect: () => ({ top: 2000 * long() - top, height: 4000 * long(), bottom: 6000 * long() - top }) };
+    const is = { role: 'dialog', 'aria-modal': 'true' };
+    const box = { setAttribute: (k, v) => { is[k] = v; }, removeAttribute: (k) => { delete is[k]; }, get scrollTop() { return top; }, set scrollTop(y) { top = y; }, getBoundingClientRect: () => ({ top: 0 }), querySelectorAll: (q) => (q === '.cs-para' ? [para] : []) };
+    const w = { _page: true, isConnected: true, classList: { add: (...c) => c.forEach((x) => at.add(x)), remove: (...c) => c.forEach((x) => at.delete(x)) }, matches: () => at.has('page'), style: { setProperty() {} }, querySelector: (q) => (q === '.sheet' ? box : null) };
+    assert.equal(r.canPage(), true); r.besideIn(w); assert.deepEqual([[...at], r.key('ArrowDown'), r.key('Enter')], [['page', 'in'], false, false]); assert.deepEqual(is, { role: 'region' }, 'a part of the page, heard as one');
+    r.wide.room = 820; r.wide.turn(); assert.deepEqual([at.has('page'), r.did.at(-1), top], [false, 'over the page', 6000]); assert.deepEqual(is, { role: 'dialog', 'aria-modal': 'true' });
+    r.wide.room = 1180; r.wide.turn(); assert.deepEqual([at.has('page'), r.beside() === w, top], [true, true, 3000]); assert.deepEqual(is, { role: 'region' });
+    r.S.readerId = 'x'; assert.equal(r.canPage(), false, 'over a paper it is a window');
+    const n = await room({ width: 820 }), low = new Set(); n.besideIn({ ...w, classList: { add: (...c) => c.forEach((x) => low.add(x)), remove() {} }, matches: () => low.has('page') }); assert.equal(n.did.at(-1), 'over the page');
+    n.wide.room = 1180; n.wide.turn(); assert.ok(low.has('page'), 'opened upright, a page once the screen is turned');
   });
   test(dir + ' the screen turned upright and back: the paper is over the page, then beside its list again', async () => {
     const r = await room({ width: 980 }), view = (w) => { r.wide.room = w; r.wide.turn(); }; r.rows[2].click(); view(820); assert.deepEqual([r.did.at(-1), r.beside()], ['over the page', null]);

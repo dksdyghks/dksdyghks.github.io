@@ -1,12 +1,12 @@
 // 책장 (app.js's part): going back (the history), small UI parts (toast, sheet, menus) and formats
 import * as api from './api.js';
-import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, fileById } from './app.js';
+import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, fileById, textSize } from './app.js';
 import { marksNamed, markName } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
 import { stopAsking } from './app-head.js';
 import { paintSteps } from './app-steps.js';
-import { beside, canBeside, steady, besideIn } from './app-beside.js';
+import { roomy, beside, canBeside, canPage, steady, besideIn, lineAt, toLine } from './app-beside.js';
 import { paperOrigins } from './app-paper-sheet.js';
 import { courtSheet, courtPost, ruleSheet, holdingSheet, caseSheet } from './app-bills.js';
 import { doOps } from './app-list.js';
@@ -93,7 +93,7 @@ function onPop(e) {
   try { if (open) open.click(); else closeSheet(); } finally { sheetQuiet = false; }
   closeMenus();
   // a place a sheet had that cannot be made again (a menu's question, settings …): passed over, never an empty stop
-  if (st.sheet && (!st.rec || (st.rec.kind==='paper' && !paperOrigins.has(st.rec.key)))) { sheetBack = true; history.back(); return; }
+  if (st.sheet && (!st.rec || (st.rec.kind==='paper' && !paperOrigins.has(st.rec.key)))) { sheetBack = !st.above; history.back(); return; }
   if (!sameNav(st.nav, navNow()) || !sameChoice(st.nav, navNow())) {
     // (a search box still holding the cursor keeps what is typed in it: let go of, it shows the question gone back to)
     const at = document.activeElement; if (at && at.closest && at.closest('.bar .find')) at.blur();
@@ -334,20 +334,24 @@ function sheetRec(rec, html) {
   sheetChain = !S.readerId && !!(st0 && st0.nav && st0.sheet && st0.rec && document.querySelector('.sheet-wrap'))
     && (rec.trail || []).length > (st0.rec.trail || []).length;
   let box;
-  try { box = typeof html === 'function' ? html() : sheet(html); } finally { sheetChain = false; }
+  const text = /^(?:case|court|post|holding)$/.test(rec.kind);   // (a decision and the like: read in the list's place where there is room)
+  try { box = typeof html === 'function' ? html() : sheet(html, text && 'page'); } finally { sheetChain = false; }
   const st = history.state;
   if (!S.readerId && st && st.sheet && st.nav) {
     const h = navHash(st.nav), open = rec.no && /^#(?:find|cases|law)/.test(h) ? '&open=' + encodeURIComponent(rec.no) : '';
     history.replaceState({ ...st, rec: { ...rec, trail: (rec.trail || []).slice(-6) } }, '', location.pathname + location.search + (h === '#' ? '' : h) + open);
     paintSteps();
   }
-  if (/^(?:case|court|post|holding)$/.test(rec.kind)) setTimeout(() => { const foot = $('.row-btns', box); if (foot) floatOn(foot, box, true); }, 0);
+  let still;   // (the line it is read at, for the page read again or put away by the phone)
+  if (text) box.addEventListener('scroll', () => { clearTimeout(still); still = setTimeout(() => { if (box.isConnected) noteSheet(); }, 600); }, { passive: true });
+  if (text) setTimeout(() => { const foot = $('.row-btns', box); if (foot) floatOn(foot, box, rec); }, 0);
   return box;
 }
 // where a sheet is being read: how far down, and which of its folds are open — each by its own name and its turn among those
 // of that name, so a part that is drawn late (what the decision cites, as a map) never stands for another
 const foldsOf = (box) => { const n = {}; return [...box.querySelectorAll('details')].map((d) => { const k = d.dataset.part || d.className; n[k] = (n[k] || 0) + 1; return [k + ':' + n[k], d]; }); };
-const placeOf = (box) => ({ scroll: box.scrollTop, open: foldsOf(box).filter(([, d]) => d.open).map(([k]) => k) });
+// (line, size: its paragraph, and the 글 크기 it was read in, for a text whose letters have been made larger since)
+const placeOf = (box) => ({ scroll: box.scrollTop, open: foldsOf(box).filter(([, d]) => d.open).map(([k]) => k), line: lineAt(box), size: textSize() });
 function noteSheet() {
   const st = history.state, box = document.querySelector('.sheet-wrap .sheet');
   if (!S.readerId && st && st.sheet && st.rec && box) history.replaceState({ ...st, rec: { ...st.rec, ...placeOf(box) } }, '');
@@ -365,41 +369,48 @@ function reopenSheet(rec) {
   reopening = true; try { go(); } finally { reopening = false; }
   const box = document.querySelector('.sheet-wrap .sheet'), y = rec.scroll || 0, open = rec.open || [];
   if (box && (y > 0 || open.length)) {
-    // (its text comes a moment later: its folds as they were, then — filled by then — back to where it was once it is long
-    // enough, for up to 4 s; given up when the reader begins to read)
-    const t0 = Date.now(), set = new Set();
+    // (its text comes a moment later: its folds as they were, then back to where it was once it is long enough,
+    // for up to 4 s; given up when the reader begins to read)
+    const t0 = Date.now(), set = new Set(), line = rec.size !== textSize() && rec.line;
     let touched = false;
     for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) box.addEventListener(ev, () => { touched = true; }, { once: true, capture: true, passive: true });
     const tick = () => {
       if (!box.isConnected || touched) return;
       let n = 0;
       if (rec.open) for (const [k, d] of foldsOf(box)) if (!set.has(k)) { set.add(k); if (d.open !== open.includes(k)) { d.open = !d.open; n++; } }
-      const late = Date.now() - t0 > 4000;
-      if (late || (!n && open.every((k) => set.has(k)) && box.scrollHeight - box.clientHeight >= y - 2)) { box.scrollTop = y; return; }
+      const late = Date.now() - t0 > 4000, long = line ? box.querySelectorAll('.cs-para').length > line[0] : box.scrollHeight - box.clientHeight >= y - 2;
+      if (late || long) { box.scrollTop = y; if (line) toLine(box, line); }   // (at its line as soon as there is one, and kept there while the rest comes)
+      if (late || (long && !n && Date.now() - t0 > 700 && open.every((k) => set.has(k)))) return;
       setTimeout(tick, 80);
     };
     setTimeout(tick, 60);
   }
   return true;
 }
-// side: a paper, a researcher — beside the list of 검색 on a wide screen (app-beside.js), over it elsewhere
+// side: a paper, a researcher — beside the list of 검색 on a wide screen (app-beside.js), over it elsewhere; false: gone on to from
+// the sheet open now, with its own ‹; none: a window of the app's own (설정, 파일 올리기, a name asked for)
 let reopening = false;
-const sheet = (html, side) => (side && canBeside() ? steady(() => putSheet(html, true)) : putSheet(html));
+const sheet = (html, side) => (side === 'page' ? putSheet(html, canPage() && side) : side && canBeside() ? steady(() => putSheet(html, true)) : putSheet(html));
 function putSheet(html, side) {
   const was = document.querySelector('.sheet-wrap'), from = was && !(beside() && !was.contains(document.activeElement)) ? sheetFrom : document.activeElement;
-  if (side && beside() && !reopening && history.state?.rec) history.replaceState({ ...history.state, rec: null }, '');   // (another paper in the place of one that could be opened again)
-  if (sheetChain) noteSheet();
+  const page = side === 'page', set = side && (!page || roomy());
+  if (side && !page && beside() && !reopening && history.state?.rec) history.replaceState({ ...history.state, rec: null }, '');   // (another paper in the place of one that could be opened again)
+  // (such a window over a decision read in the list's place has a place of its own in the history: closed, as by Back, it gives
+  // the decision back at its line)
+  const above = side === undefined && !!beside()?._page;
+  if (sheetChain || above) noteSheet();
   closeSheet(true);
   sheetFrom = from;
   const st = history.state;
-  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, spots: 0, ...(side ? { from: st.nav.kind, under: st.key } : {}), depth: (st.depth || 0) + 1, chain: st.sheet ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; hereKey = history.state.key; paintSteps(); }
-  const w = el('div', 'sheet-wrap', `<div class="sheet" ${side ? 'role="region"' : 'role="dialog" aria-modal="true"'} tabindex="-1"><button class="ib sheet-x" aria-label="닫기">${I.close}</button>${html}</div>`);
+  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain || above)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, spots: 0, ...(side ? { from: st.nav.kind } : {}), ...(set && !page ? { under: st.key } : {}), depth: (st.depth || 0) + 1, above, chain: st.sheet && !above ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; hereKey = history.state.key; paintSteps(); }
+  const w = el('div', 'sheet-wrap', `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><button class="ib sheet-x" aria-label="닫기">${I.close}</button>${html}</div>`);
+  w._page = page;
   if (side) besideIn(w); else (document.querySelector('dialog[open]') || document.body).appendChild(w);   // (asked in a memo's window it goes in there: nothing outside stands above a native window)
   if (S.readerId) w._free = backCloses(() => closeSheet());   // (over a paper it has no place in the history)
   const box = $('.sheet', w), h = $('h2, h3', box);
   if (h) { h.id = h.id || 'sh-' + rid(6); box.setAttribute('aria-labelledby', h.id); }
   requestAnimationFrame(() => w.classList.add('in'));
-  if (!side) box.focus({ preventScroll: true });   // (beside: the keys stay in the list)
+  if (!set || page) box.focus({ preventScroll: true });   // (beside: the keys stay in the list)
   w.addEventListener('click', (e) => {
     // (이전 · 다음 · 새로고침 stand under the backdrop: a tap there is theirs, not one beside the sheet)
     const step = e.target === w && document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.matches('[data-step]'));
@@ -412,28 +423,31 @@ function closeSheet(keepFocus) {
   if (!keepFocus && !sheetQuiet) noteSheet();   // (so Forward opens it again at its line)
   const had = document.querySelectorAll('.sheet-wrap'), drop = () => had.forEach((w) => { w.remove(); if (w._free) w._free(); if (w._closed) w._closed(); });
   if (beside() && !beside().contains(document.activeElement)) sheetFrom = null;   // (the keys are elsewhere: left there)
-  if (beside()) steady(drop); else drop();
+  if (beside() && !beside()._page) steady(drop); else drop();
   if (keepFocus || !had.length) return;
   // its place in the history goes too — unless the same moment opens another sheet, or goes on to another screen (nav: that
   // screen takes the place)
   if (sheetQuiet) return;   // (closed by the history itself: it is already where it should be)
-  setTimeout(() => { if (!document.querySelector('.sheet-wrap') && !S.readerId && history.state && history.state.sheet) { sheetBack = true; history.go(-1 - (history.state.chain || 0)); } }, 0);
+  setTimeout(() => { if (!document.querySelector('.sheet-wrap') && !S.readerId && history.state && history.state.sheet) { sheetBack = !history.state.above; history.go(-1 - (history.state.chain || 0)); } }, 0);
   const f = sheetFrom; sheetFrom = null;
   if (f && f.isConnected && f.focus) f.focus({ preventScroll: true });
 }
 // the screen is left with a paper open beside its list: that goes, and what comes takes its place in the history
-function leaveBeside() { if (!beside()) return; closeSheet(true); history.replaceState({ ...history.state, rec: null }, ''); }
+function leaveBeside() { if (!beside()) return; if (beside()._page) { leaveSheet(); return; } closeSheet(true); history.replaceState({ ...history.state, rec: null }, ''); }
 // a choice made in a sheet, acted on once the sheet's own place in the history is gone
 function afterSheet(fn) {
+  const { key, sheet } = history.state || {};
   closeSheet();
-  const t0 = Date.now(), go = () => { if (history.state?.sheet && Date.now() - t0 < 1000) setTimeout(go, 16); else fn(); };
+  const t0 = Date.now(), go = () => { if (sheet && history.state?.key === key && Date.now() - t0 < 1000) setTimeout(go, 16); else fn(); };
   setTimeout(go, 0);
 }
 const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
 window.addEventListener('keydown', (e) => {
   if (lockShown || e.target?.closest?.('.ev-dialog, .ask')) return;   // the foreground dialog owns focus
   const ws = document.querySelectorAll('.sheet-wrap'); const w = ws[ws.length - 1];
-  if (!w || document.querySelector('.menu-wrap')) return;   // (a menu over the sheet handles its own keys)
+  if (document.querySelector('.menu-wrap')) return;   // (a menu over the sheet handles its own keys)
+  if (e.key === 'Escape' && (!w || w === beside()) && $('.app.rail-open')) { e.preventDefault(); closeRail(); return; }   // (the left menu out over the page goes first)
+  if (!w) return;
   const box = $('.sheet', w);
   if (e.key === 'Escape' && (e.isComposing || e.keyCode === 229)) return;   // (a word still being put together — 한글 입력 — takes its Esc itself; Tab is still kept in the sheet)
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); const x = $('.sheet-x', box); if (x) x.click(); else closeSheet(); return; }

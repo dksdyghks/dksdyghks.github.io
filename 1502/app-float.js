@@ -9,8 +9,8 @@ const writing = () => !!document.activeElement?.matches?.('input, textarea');
 const shown = (el) => el.getClientRects().length > 0;
 // parts(): [{ el, name, short, level }] in the text's order; open(button, part): the outline; text(): the text they are parts of
 // (once its end is on the screen the button is away: it covers no last line, and names nothing of what follows); fixed: it
-// stands in a row of its own; line: how far down the screen the reading is (28 % when not said)
-export function float(frame, scroller, { parts = () => [], open, text = () => null, up = () => false, fixed = false, line } = {}) {
+// stands in a row of its own, with a mouse too; told(parts, part): said each time; line: how far down the screen the reading is (28 % when not said)
+export function float(frame, scroller, { parts = () => [], open, text = () => null, up = () => false, fixed = false, line, told } = {}) {
   const page = scroller === document.scrollingElement, b = document.createElement('button');
   b.type = 'button'; b.className = 'fab' + (fixed ? ' in-row' : '');
   frame.append(b);
@@ -32,9 +32,10 @@ export function float(frame, scroller, { parts = () => [], open, text = () => nu
   const look = () => {
     frameAt = 0;
     if (!b.isConnected) { off.abort(); seen.disconnect(); return; }
-    const y = scroller.scrollTop, h = high(), d = y - last, hand = touch.matches && narrow.matches && scroller.scrollHeight > h * 2;
+    const y = scroller.scrollTop, h = high(), d = y - last, hand = (fixed || (touch.matches && narrow.matches)) && scroller.scrollHeight > h * 2;
     last = y;
     if (Math.abs(y - pinned) > 1) pin = null;
+    told?.(list, reading());
     const outline = hand && list.length > 2, whole = fixed ? null : text();
     now = outline ? reading() : null;
     if (outline) {

@@ -7,8 +7,8 @@ import { loadPart } from './lib-module-harness.mjs';
 const noop = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // a sheet as a browser lays it out: as tall as what it shows, a fold's text put in just after it opens, never scrolled past
 // its end. The decision's text comes 30 ms after its sheet, its map (a fold of its own) later still
-async function room(dir, { reader = false, cases = {}, paper = '', hjq = { decision: async () => null }, offline = () => false } = {}) {   // (paper: the title of one written on every decision)
-  let wrap = null, ui;
+async function room(dir, { rail = null, reader = false, cases = {}, paper = '', hjq = { decision: async () => null }, offline = () => false, page = false } = {}) {   // (page: a wide screen, a decision in the list's place; paper: the title of one written on every decision)
+  let wrap = null, ui, fs = 1; const keys = [];   // (fs: 글 크기)
   const about = { isConnected: true, nodes: {}, at(q) { return this.nodes[q] ||= {}; }, addEventListener(t, f) { this[t] = f; } };
   const names = new Set(), cls = { add: (...c) => { for (const x of c) names.add(x); }, remove: noop, contains: () => false };
   const fold = (part, name, size) => { let open = false; return { dataset: part ? { part } : {}, className: name, size, filled: false,
@@ -16,15 +16,16 @@ async function room(dir, { reader = false, cases = {}, paper = '', hjq = { decis
   const make = (html) => {
     let top = 0;
     const box = { isConnected: true, clientHeight: 600, tall: 700, folds: [], html, dataset: {}, classList: cls, heard: {},
-      get scrollHeight() { return box.tall + box.folds.reduce((n, f) => n + (f.filled ? f.size : 0), 0); },
+      get scrollHeight() { return fs * box.tall + fs * box.folds.reduce((n, f) => n + (f.filled ? f.size : 0), 0); },
       get scrollTop() { return top; }, set scrollTop(y) { top = Math.max(0, Math.min(y, box.scrollHeight - 600)); },
-      querySelectorAll: (q) => (q === 'details' ? box.folds : []), addEventListener: (t, f) => { (box.heard[t] ||= []).push(f); }, setAttribute: noop, focus: noop, contains: () => true };
+      querySelectorAll: (q) => (q === 'details' ? box.folds : q === '.cs-para' && box.tall > 700 ? paras : []), getBoundingClientRect: () => ({ top: 0 }), addEventListener: (t, f) => { (box.heard[t] ||= []).push(f); }, setAttribute: noop, focus: noop, contains: () => true, closest: () => null };
+    const paras = Array.from({ length: 33 }, (_, i) => ({ getBoundingClientRect: () => ({ top: 1000 * fs * i - top, height: 1000 * fs }) }));
     const body = { set innerHTML(v) { if (v.folds) { box.tall = 4000; box.folds = v.folds.map((f) => fold(...f)); setTimeout(() => box.folds.unshift(fold('', 'cm-fold', 90)), 100); } }, appendChild: noop };
-    const nodes = { '.cs-body': body }, w = { box, classList: cls, addEventListener: noop, remove() { box.isConnected = false; wrap = null; } };
+    const nodes = { '.cs-body': body }, w = { box, classList: cls, contains: () => true, addEventListener: noop, remove() { box.isConnected = false; wrap = null; } };
     box.at = (q) => nodes[q] ||= { classList: cls, dataset: {}, set onclick(f) { this.click = f; } };
     return w;
   };
-  const $ = (q, at) => (at ? (at.box && q === '.sheet' ? at.box : at.at ? at.at(q) : null) : null);
+  const $ = (q, at) => (q === '.app.rail-open' ? rail?.out && rail : at ? (at.box && q === '.sheet' ? at.box : at.at ? at.at(q) : null) : null);
   const document = { activeElement: null, body: { appendChild: (w) => { wrap = w; } }, documentElement: { style: {} }, querySelector: (q) => (q === '.sheet-wrap' ? wrap : q === '.sheet-wrap .sheet' ? wrap && wrap.box : null),
     querySelectorAll: (q) => (q === '.sheet-wrap' && wrap ? [wrap] : []), addEventListener: noop };
   const past = [{ nav: { kind: 'cases', cq: '낙태' }, depth: 0 }];
@@ -33,18 +34,20 @@ async function room(dir, { reader = false, cases = {}, paper = '', hjq = { decis
   const S = { readerId: reader ? 'paper' : '', view: { kind: 'cases', folder: null }, cq: '낙태', select: null };
   const view = (d) => ({ folds: [['cites', 'cs-fold', 300], ['laws', 'cs-fold', 200], ['reason', 'cs-fold', 29000]], d });
   const later = (v) => wait(30).then(() => v);
-  const parts = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js', 'app-bills.js', 'app-paper-sheet.js'], { paintSteps: noop,
+  const { lineAt, toLine } = await loadPart(new URL(dir + '/', import.meta.url), 'app-beside.js', { MutationObserver: class {} });
+  const parts = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js', 'app-bills.js', 'app-paper-sheet.js'], { paintSteps: noop, textSize: () => 's' + fs, lineAt, toLine, window: { addEventListener: (t, f) => { if (t === 'keydown') keys.push(f); } }, ...(rail ? { closeRail: () => { rail.out = false; } } : {}),
+    ...(page ? { canPage: () => true, roomy: () => true, beside: () => wrap, besideIn: (w) => { wrap = w; } } : {}),
     S, $, document, history, el: (t, c, html) => (t === 'section' ? about : make(html)), setText: noop, shelfTitles: () => new Map(), pfind: { aboutCase: noop, caseResults: async () => ({ rows: [{ t: paper }], failed: 0 }) }, kciIssue: () => '', kciWhen: () => '', titleHtml: String,
     IntersectionObserver: class { constructor(f) { this.f = f; } observe(target) { this.f([{ isIntersecting: true, target }]); } unobserve() {} }, openPaper: (x, back) => { ui.sheet(x.t).heard.click = [(e) => { if (e.target.closest('.cs-back')) back(); }]; }, esc: String, I: { back: '', close: '' }, shared: {}, location: { pathname: '/', search: '', hash: '' }, requestAnimationFrame: noop, crypto,
     cases: { scanCases: () => [], decision: (no) => later({ no }), caseView: view, wireCase: noop, cite: (d) => d.no, holding: (seq) => later({ seq }), holdingView: view, wireHolding: noop, caseQuery: () => null, judgmentView: view, caseLawNote: () => '', ...cases }, hjq,
     laws: { courtCase: (no) => later({ no }), courtQuery: () => null, courtCite: (d) => d.no, lawGoKr: { decision: () => '', case: () => '' } },
     ccnews: { known: () => null, recent: () => false, find: async () => null },   // (none of these judgments is in the Supreme Court's news)
-    VIEWS: [], isSrc: (k) => /^(?:all|papers|cases|law)$/.test(k), lockShown: false, linkByl: noop, showEvidence: noop, copyText: noop, labnext: noop, hintOf: () => ({}), closeRail: noop, render: noop, closeReader: noop, fileById: () => null, offline,
+    VIEWS: [], isSrc: (k) => /^(?:all|papers|cases|law)$/.test(k), stopAsking: noop, lockShown: false, linkByl: noop, showEvidence: noop, copyText: noop, labnext: noop, hintOf: () => ({}), ...(rail ? {} : { closeRail: noop }), render: noop, closeReader: noop, fileById: () => null, offline,
   }, { replace: { appendShelfCites: noop, ...(paper ? { readableMark: () => '', paperLinks: async () => {} } : { aboutSec: noop }), noteScroll: noop, lawGo: () => history.pushState({ nav: { kind: 'law', lq: '형법 제270조' }, depth: 2 }) } });
   ui = parts;
   const box = () => wrap && wrap.box;
   const openAbout = () => { const b = { dataset: { about: '0' } }; about.click({ target: { closest: (q) => (q === '[data-about]' ? b : null) } }); };
-  return { bills: parts, names, box, openAbout, back: () => history.back(), forward: () => history.forward(), close: () => ui.closeSheet(), tap(data) { const t = { dataset: data, closest: (q) => (Object.keys(data).some((k) => q === '[data-' + k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ']' || q === data.at) ? t : null) }; for (const f of box().heard.click) f({ target: t, preventDefault: noop, stopPropagation: noop }); },
+  return { bills: parts, S, history, names, box, openAbout, back: () => history.back(), forward: () => history.forward(), close: () => ui.closeSheet(), ui, size: (x) => { fs = x; }, escape() { const e = { key: 'Escape', preventDefault: () => { e.defaultPrevented = true; }, stopPropagation: noop }; box().at('.sheet-x').click = () => ui.closeSheet(); for (const f of keys) f(e); }, tap(data) { const t = { dataset: data, closest: (q) => (Object.keys(data).some((k) => q === '[data-' + k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase()) + ']' || q === data.at) ? t : null) }; for (const f of box().heard.click) f({ target: t, preventDefault: noop, stopPropagation: noop }); },
     place: () => ({ top: box().scrollTop, open: box().folds.filter((f) => f.open).map((f) => f.dataset.part || f.className) }) };
 }
 const read = async (r) => { await wait(140); r.box().folds.find((f) => f.dataset.part === 'reason').open = true; await wait(5); r.box().scrollTop = 22000; };
@@ -57,6 +60,9 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(r.place(), { top: 0, open: [] });
     r.back(); await wait(420);
     assert.deepEqual(r.place(), { top: 22000, open: ['reason'] });
+    // (as soon as its text is long enough, not once all of it has come)
+    r.box().scrollTop = 1000; r.tap({ case: '2080헌가2' }); await wait(140); r.back(); await wait(90); assert.equal(r.place().top, 1000);
+    r.box().scrollTop = 22000; await wait(400); r.history.state.rec.scroll = 22000; r.box().scrollTop = 22000;
     r.tap({ art: '형법 제270조' });
     assert.equal(r.box(), null);
     r.back(); await wait(420);
@@ -109,6 +115,33 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(r.place(), { top: 22000, open: ['reason'] });
     r.tap({ at: '.cs-back' }); await wait(420);
     assert.deepEqual(r.place(), { top: 22000, open: ['reason'] });
+  });
+  test(dir + ' a decision in the list\'s place: its line is kept while it is read, and it is there to come back to from the next question', async () => {
+    const r = await room(dir, { page: true }); r.bills.caseSheet('2090헌바1'); await read(r);
+    assert.equal(r.history.state.from, 'cases', '‹ goes back to the list');
+    for (const f of r.box().heard.scroll) f();
+    await wait(700); assert.deepEqual([r.history.state.rec.no, r.history.state.rec.scroll, r.history.state.rec.open], ['2090헌바1', 22000, ['reason:1']], 'for the page read again');
+    r.S.cq = '다른 물음'; r.bills.nav(); assert.deepEqual([r.box(), r.history.state.nav.cq, r.history.state.sheet || false], [null, '다른 물음', false]);
+    r.back(); await wait(420); assert.deepEqual(r.place(), { top: 22000, open: ['reason'] });
+  });
+  test(dir + ' 설정 over a decision in the list\'s place: closed or gone back from, it leaves the decision at its line; the decision\'s own ✕ goes to the list', async () => {
+    const r = await room(dir, { page: true }), here = { top: 22000, open: ['reason'] }, sheet = (h) => r.ui.sheet(`<h2>${h}</h2>`); r.bills.caseSheet('2090헌바1'); await read(r);
+    for (const shut of [r.close, r.back, () => { sheet('앱으로 설치'); r.close(); }]) {
+      sheet('설정'); assert.match(r.box().html, /설정/); r.box().scrollTop = 40;
+      shut(); await wait(420); assert.deepEqual([r.place(), r.history.state.rec.no], [here, '2090헌바1']);
+    }
+    // (a choice made in it is acted on at once, with the decision back in its place)
+    let done = 0; const t0 = Date.now(); sheet('초기화하지 않았습니다'); r.ui.afterSheet(() => { done = Date.now() - t0; }); await wait(420); assert.ok(done > 0 && done < 300, String(done)); assert.deepEqual(r.place(), here);
+    r.close(); await wait(5); assert.deepEqual([r.box(), r.history.state.sheet || false], [null, false]);
+  });
+  test(dir + ' the letters made larger in 설정: the decision comes back at the line read, not as many px down', async () => {
+    const r = await room(dir, { page: true }); r.bills.caseSheet('2090헌바1'); await read(r); r.box().scrollTop = 22500;
+    r.ui.sheet('<h2>설정</h2>'); r.size(1.2); r.close(); await wait(420); assert.deepEqual(r.place(), { top: 27000, open: ['reason'] });
+    r.ui.sheet('<h2>설정</h2>'); r.size(.9); r.close(); await wait(420); assert.equal(r.place().top, 20250);
+  });
+  test(dir + ' the left menu out over a decision in the list\'s place: Escape puts the menu away, and only then closes the decision', async () => {
+    const rail = { out: true }, r = await room(dir, { page: true, rail }); r.bills.caseSheet('2090헌바1'); await wait(140);
+    r.escape(); assert.deepEqual([rail.out, !!r.box()], [false, true]); r.escape(); assert.equal(r.box(), null);
   });
   test(dir + ' papers read one after another beside their list are one place in the history, and what comes next takes it', async () => {
     const past = [{ nav: { kind: 'papers', pq: '가상의 물음' }, key: 'a', depth: 3 }], S = { view: { kind: 'papers' }, pq: '가상의 물음' }; let n = 0, wrap = null;

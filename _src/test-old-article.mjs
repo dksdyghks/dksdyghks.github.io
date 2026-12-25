@@ -175,7 +175,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' a count of two parts is read whole on a phone: under its heading, or in two lines at the head of 전체\'s part', () => {
     const css = readFileSync(new URL(dir + '/app.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, ''), rule = (s) => [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter((m) => m[1].trim() === s).map((m) => m[2]).join(' ');
-    assert.match(rule('.src-mode .law-res:not(.of-res) .slot-h:has(> .sec-n:not(:empty)):not(:has(> small, > .slot-more))'), /flex-wrap: wrap/); assert.match(rule('.of-res .slot-h > .sec-n'), /white-space: normal/);
+    assert.match(rule('.src-mode .law-res:not(.of-res) .slot-h:has(> .sec-n:not(:empty), > .cs-nar):not(:has(> small, > .slot-more))'), /flex-wrap: wrap/); assert.match(rule('.of-res .slot-h > .sec-n'), /white-space: normal/);
   });
   test(dir + ' the flow by year is of the article asked, not of the number\'s old ones', async () => {
     const {csTimeline} = await screens(), all = rowsOf(3, [NEW + '제22조', 4, 2015]), hjq = {byArticle: async () => ({total: 7, now: 3, rows: all, all: all.slice(0, 3)})}, {caseAsks} = await screens({hjq});

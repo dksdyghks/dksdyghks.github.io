@@ -30,9 +30,9 @@ for (const room of ['site/shelf','../1502','../0608']) {
 
   test(room+' working judicial and bill capture uses existing citations, no case text or summary',async()=>{
     const controls={}, $=k=>controls[k]??={};
-    const box={isConnected:true,classList:{add:noop},addEventListener:noop};
+    const box={isConnected:true,classList:{add:noop},addEventListener:noop,closest:()=>null};
     const captured=[];
-    const env={sheetRec:()=>box,sheet:()=>box,sheetLinks:noop,chainBack:noop,esc:String,$,
+    const env={getSelection:()=>null,sheetRec:()=>box,sheet:()=>box,sheetLinks:noop,chainBack:noop,esc:String,$,
       linkByl:noop,copyText:noop,appendShelfCites:noop,aboutSec:noop,showEvidence:x=>captured.push(x),
       laws:{courtQuery:no=>({no}),courtCase:async()=>({name:'사건명',reason:'private'}),
         courtCite:()=>'법원 1',lawGoKr:{case:()=>'/c',decision:()=>'/d'}},
@@ -58,9 +58,27 @@ for (const room of ['site/shelf','../1502','../0608']) {
     b.dataset={}; await line({total:0,missing:0,at:1,rows:[]}); assert.match(b.innerHTML,/개정안 없음/); assert.equal(b.dataset.lq,undefined);
   });
 
+  test(room+' words chosen in a judge\'s own opinion are kept with whose they are; those of the Court, or none, as they are',async()=>{
+    const nodes={}, kept=[], reasons={}, at=n=>({n,parentNode:reasons,textContent:'',matches:q=>q==='.cs-para',closest:q=>(q==='.cs-para'?at_[n]:null),compareDocumentPosition:o=>(o.n>n?4:2)}), at_=[], heads=[{name:'1. 판단',short:'판단'},null,{name:'2. 대법관 홍길동의 반대의견',short:'반대의견'},null];
+    for(let i=0;i<4;i++) at_.push(at(i)); at_.forEach(x=>{x.parentElement=reasons;});
+    let chosen=null; const box={isConnected:true,classList:{add:noop},addEventListener:noop,closest:()=>null,contains:()=>true,querySelectorAll:()=>at_}, $=k=>(k==='.law-whole'?null:nodes[k]??={});
+    const env={sheetRec:()=>box,sheet:()=>box,sheetLinks:noop,chainBack:noop,esc:String,$,linkByl:noop,copyText:noop,appendShelfCites:noop,aboutSec:noop,showEvidence:(x,from)=>kept.push([x.memo||'',!!from]),
+      partsOf:(b,all)=>{ assert.equal(all,true,'also in a part the reader has closed'); return at_.flatMap((el,i)=>heads[i]?[{el,...heads[i]}]:[]); },
+      getSelection:()=>chosen==null?null:{rangeCount:1,getRangeAt:()=>({startContainer:{parentElement:at_[chosen]}}),toString:()=>'고른 문장'},
+      laws:{courtQuery:no=>({no}),courtCase:async()=>({date:'2090. 1. 2.'}),courtCite:()=>'가상법원 1',lawGoKr:{case:()=>'/c'}},cases:{judgmentView:noop,wireCase:noop},ccnews:{known:()=>null,recent:()=>false,find:async()=>null}};
+    (await handler(room,'courtSheet',env))('1',[]); await new Promise(r=>setImmediate(r));
+    for(chosen of [3,1,null]) nodes['.ev-add'].onclick();
+    assert.deepEqual(kept,[['[대법관 홍길동의 반대의견] “고른 문장”',false],['',true],['',true]]);
+  });
+  test(room+' a judgment not come yet is named by its court, day and number, and not said to be a 판결 or a 결정',async()=>{
+    let head=''; const {dateText}=await import(path('laws.js')), $=()=>({}), box={isConnected:true,classList:{add:noop},addEventListener:noop,closest:()=>null}, env={sheetRec:(r,html)=>{ head=/<h2>([^<]*)/.exec(html)[1]; return box; },sheetLinks:noop,chainBack:noop,esc:String,$,linkByl:noop,copyText:noop,appendShelfCites:noop,aboutSec:noop,
+      laws:{courtQuery:()=>({no:'2090도1',court:'대법원',date:'2090-08-25'}),courtCase:()=>new Promise(noop),dateText},ccnews:{known:()=>null,recent:()=>false,find:async()=>null}};
+    (await handler(room,'courtSheet',env))('대법원 2090-08-25 2090도1',[]); assert.equal(head,'대법원 2090. 8. 25. 2090도1');
+  });
+
   test(room+' a judgment whose day is not known says so as its citation is copied',async()=>{
     const nodes={}, $=k=>nodes[k]??={}, said=[], open=async date=>{ const env={sheetRec:()=>box,sheet:()=>box,sheetLinks:noop,chainBack:noop,esc:String,$,linkByl:noop,copyText:(...a)=>said.push(a),appendShelfCites:noop,aboutSec:noop,
-      laws:{courtQuery:no=>({no}),courtCase:async()=>({date}),courtCite:()=>'가상법원 1'},cases:{judgmentView:noop,wireCase:noop},ccnews:{known:()=>null,recent:()=>false,find:async()=>null}}, box={isConnected:true,classList:{add:noop},addEventListener:noop};
+      laws:{courtQuery:no=>({no}),courtCase:async()=>({date}),courtCite:()=>'가상법원 1'},cases:{judgmentView:noop,wireCase:noop},ccnews:{known:()=>null,recent:()=>false,find:async()=>null}}, box={isConnected:true,classList:{add:noop},addEventListener:noop,closest:()=>null};
       (await handler(room,'courtSheet',env))('1',[]); await new Promise(r=>setImmediate(r)); nodes['.cs-copy'].onclick(); };
     await open(''); await open('2026. 1. 2.'); assert.deepEqual(said,[['가상법원 1','선고일 없음'],['가상법원 1','']]);
   });

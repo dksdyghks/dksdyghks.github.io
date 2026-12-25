@@ -346,7 +346,7 @@ for (const dir of DIRS) {
     const asks = { lit: (b, m) => m, promptBox: async () => ask.name, confirmBox: async (...x) => { did.push(x); return ask.confirm; }, menu: async (at, list) => { ask.menus.push(list.map(([, t]) => t)); return ask.menu.shift(); } }, P = await desk([], [], asks);
     const V = await loadShelf(new URL(dir, import.meta.url), ['app-memo-view.js', 'memos.js'], { ...(await import(new URL(dir + 'store.js', import.meta.url))), ...naming, shared: {}, S: { index: {}, view: { kind: 'memos' } }, I: {}, $, el: () => root, esc: (s) => String(s ?? '').replace(/[<>&"]/g, ''), setAttr() {}, setText() {}, narrow: () => true, document: { querySelectorAll: () => [] }, stopAsking() {}, fileById: (id) => ({ id }), paperCite: () => ask.whole || '', tidy: P.tidy, nameNow: P.nameNow, askDrop: P.askDrop, askIssue: P.askIssue, boxFor: (x) => { ask.box = x; }, headFor: (x) => { ask.head = x; }, IntersectionObserver: watch, ResizeObserver: watch,
       checkNotebook() {}, notebookLabel() {}, queueEvidence() {}, queueNotebook() {}, fetchAllMarks: async () => false, closeWords() {}, forgetWords() {}, openWords() {}, keepWords: async () => {}, lateWords: async () => {}, openCard: () => null, memosSeen: () => null, wordsNow: () => [], whenSaved() {}, spanOf: () => '',
-      readMemos: async () => now, hasDrafts: () => ask.drafts, labnext: async (...x) => { did.push(x); return ask.made; }, ...asks, act: async (make, say) => did.push([say, make()]), toast: (t) => said.push(t), backCloses: (shut) => { ask.back = shut; return () => { ask.back = null; }; } });
+      readMemos: async () => now, hasDrafts: () => ask.drafts, labnext: async (...x) => { did.push(x); return ask.made; }, ...asks, act: async (make, say) => did.push([say, make()]), toast: (t) => said.push(t), backCloses: (shut) => { ask.back = shut; return () => { ask.back = null; }; }, toList: () => { ask.away = html(); } });
     V.renderMemoView(c); await new Promise(setImmediate);
     const html = () => parts['.mm-list'].innerHTML, press = (part, mm, data = {}, sec) => { const card = cards.find((x) => x.id.includes(part)), art = parts['.mm-c.open'] = { dataset: { id: card.id, is: card.issues[0] || M.NONE }, classList: { contains: () => /mm-c open/.test(html()) }, getBoundingClientRect: () => ({ top: 0 }) };
       const b = { dataset: { mm, ...data }, closest: (q) => (q === '.mm-c' ? (sec ? null : art) : { dataset: { is: sec } }), getBoundingClientRect: () => ({}) }; ears.click({ target: { closest: () => b } }); return new Promise((ok) => setTimeout(ok, 5)); };
@@ -365,6 +365,10 @@ for (const dir of DIRS) {
     const s = await screen(shelfCards({ docs: docs(note('a', '선거 관리의 독립', ''), note('b', '입법 형성', '', [], { p: 4, end: 4 })), rows: [] })), n = () => (s.html().match(/<article/g) || []).length;
     s.ask.box.typing('선거관리'); assert.deepEqual([n(), s.ask.box.words], [1, '선거관리']); s.ask.box.ask('없는 말'); assert.match(s.html(), /맞는 메모가 없습니다/); s.ask.box.clear(); assert.deepEqual([n(), s.ask.box.words, s.ask.back], [2, '', null]);
     s.ask.box.typing('입법'); assert.equal(n(), 1); s.ask.back(); assert.deepEqual([n(), s.ask.box.words], [2, '']);
+  });
+  test(dir + ' 화면: 메모에서 연 결정이 목록 자리에 있을 때 보는 방법을 바꾸거나 검색하면 메모로 돌아온다. 같은 말이면 그대로다', async () => {
+    const s = await screen(shelfCards({ docs: docs(note('a', '선거 관리의 독립', '')), rows: [] })), left = (fn) => { s.ask.away = null; fn(); return s.ask.away !== null; };
+    assert.deepEqual([left(() => s.bar({ by: 'recent' })), left(() => s.ask.box.typing('선거')), left(() => s.ask.box.ask('선거')), left(() => s.ask.box.clear())], [true, true, false, true]);
   });
   test(dir + ' 화면: 폰의 뒤로는 펼친 카드를 먼저 접고, 손으로 접으면 기다리는 뒤로가 없다', async () => {
     const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] })), tap = () => s.press(':a', 'card'), isOpen = () => /mm-c open/.test(s.html());

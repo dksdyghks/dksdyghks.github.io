@@ -383,7 +383,8 @@ const lawOfT = (t) => (/^(.*?)\s*제\s*\d/.exec(t) || [, ''])[1];
 // the 주문 as the court's lists give it may begin with what is left of the parties' lines ('2. 주○○⏎3. 나○○⏎⏎공직선거법 …
 // 헌법에 위반되지 아니한다.' — 2021헌바292): those lines left out, so its first line is what was decided
 const PARTY = /^(?:[ \t]*(?:\d{1,3}|[가-하])[ \t]*\.[ \t]*(?:(?:주식회사|사단법인|재단법인|학교법인)[ \t]*)?[가-힣A-Za-z]{0,8}[ \t]*[○◯Ｏ〇]{1,4}[가-힣]{0,3}(?:[ \t]*외[ \t]*\d+[ \t]*(?:인|명))?[ \t]*(?:\n|$)|[ \t]*\n)+/;
-export const orderText = (t) => String(t || '').replace(PARTY, '').replace(/^\s+/, '');
+// (one that begins as a part of the reasons does — '(4) … 침해 여부 및 결정 주문', 2020헌마389 — is not the 주문: none is shown)
+export const orderText = (t) => { const o = String(t || '').replace(PARTY, '').replace(/^\s+/, ''); return /^\(\s*\d+\s*\)/.test(o) ? '' : o; };
 // the result the court's records give, against its 주문: 2000헌마91 is filed '한정위헌', but its 주문 1 holds two provisions
 // unconstitutional outright (2 is the 한정위헌). A 단순위헌 or 헌법불합치 the 주문 says and the record leaves out is put first:
 // '위헌, 한정위헌'. (A 주문 that says it only of a reading or a reach — '해석하는 한', '범위에서', '…하는 것은' — is 한정위헌.)
@@ -585,10 +586,13 @@ const nameOf = (s) => one(s).replace(/(\d조(?:의\d+)?|\d항|\d호)\s+(의|에)
 // its 주문 1, is filed '기각'
 function mend(d) {
   if (!d || typeof d !== 'object') return d;
-  if (d.order) d.order = orderText(dropHead(d.order, '주문'));
-  d.result = d.order ? resultOf(d.result, d.order) : sure(d.result);
+  const filled = !!d.order;   // (with another text in its place, as 2020헌마389 has, the record is a whole one: its result stands)
+  if (filled) d.order = orderText(dropHead(d.order, '주문'));
+  d.result = filled ? resultOf(d.result, d.order) : sure(d.result);
   return d;
 }
+// the outcome of a decision already read here, by its 주문 ('' of any other): the index has some of them in part, 합헌 of 합헌, 각하
+export const readResult = async (no) => { const k = await kept(no); return k && k.d && k.d.order ? mend({ ...k.d }).result : ''; };
 function shape(no, row, det, code) {
   const g = (k) => (det ? clean(det[k]) : '');
   // (2004. 10. 21. 2004헌마554·566(병합) 전원재판부) — or after the title: [2018. 5. 31. 2013헌바322, …(병합)], (1995.12.27. 95헌마224·…)
@@ -981,7 +985,10 @@ const HPOINT = /^\s*[가나다라마바사아자차카타파하]\s*\.\s/;   // �
 const ENDS = /(?:[다음함것임됨요까]\.|[?!。])\s*$/;
 // (a line that is only its point's number — '[1]', '［2］' — goes on with the point's text, after a space; a line that ends
 // in an opening quote — ‘ “ 「 『 — goes on with what it quotes: 판시사항 are printed so)
-const WHOSE = /^\s*(?:(?:\d{1,2}|[가-하])\s*\.\s*|\(\s*(?:\d{1,2}|[가-하])\s*\)\s*)*재판관\s.*의견\s*$/;   // (the line over an opinion, of however many judges)
+const WHOSE = /^\s*(?:(?:(?:\d{1,2}|[가-하])\s*\.\s*|\(\s*(?:\d{1,2}|[가-하])\s*\)\s*)+(?:[^.\n]*\s)?)?(?:재판관|대법관|대법원장)\s.*의견\s*$/;   // (the line over an opinion, of however many judges, on whatever point)
+// (and one the source has run together with the opinion's first words: '(1) 재판관 …의 보충의견법률이 …')
+const GLUED = /^([ \t]*(?:(?:\d{1,2}|[가-하])[ \t]*\.|\([ \t]*(?:\d{1,2}|[가-하])[ \t]*\))[ \t]*(?:(?:[^.\n]|\.(?=항)){0,80}[ \t])?(?:재판관|대법관)[ \t][가-힣]{2,4}(?:[ \t]*[,，][ \t]*(?:(?:동|재판관|대법관)[ \t]+)?[가-힣]{2,4})*의[ \t](?:[^.\n]{0,60}[대관]한[ \t])?[가-힣]{0,6}의견)[ \t]*(?=[^\s은는이가을를과와도에의로처및만까쪽측(,.\]]|이[ \t]사건)/gm;
+const SAID_BY = /^((?:[^[\n]{0,4}|\[\d{1,2}\][ \t]*)\[(?!다수의견\])[^\][\n]{0,220}의견\])[ \t]*(?=\S)/gm;   // (a 요지's: '[대법관 …의 반대의견] 구 …법은', '[반대의견] …')
 const LONE_NO = /^\s*[[［]\s*\d{1,2}\s*[\]］]\s*$/, OPEN_Q = /[‘“「『]\s*$/;
 // 판시사항 as the court lists them, an item a line ('다. … 침해 여부⏎라. …' — items that end without a period, which unwrap would
 // run together: '여부라.'): only those two joins, every other line as it was
@@ -1007,7 +1014,7 @@ export function unwrap(s) {
     const keep = !a.trim() || !b.trim() || POINT.test(b) || (HPOINT.test(b) && (ENDS.test(a) || /[.)]\s*$/.test(a) || heading)) || heading || ENDS.test(a) || /^\S{1,10}\s?:\s/.test(b);
     out += (keep ? '\n' : /[.,;:]$/.test(a) && /^[\p{L}\p{N}]/u.test(b) ? ' ' : '') + b;   // 2004. 10. | 21. → 2004. 10. 21.
   }
-  return out;
+  return out.replace(GLUED, '$1\n').replace(SAID_BY, '$1\n');
 }
 // text with what it cites as links: 헌재 decisions, courts' judgments, and articles of laws. The text is read with its corner
 // brackets as HWP writes them made plain (｢ ｣ → 「 」, one letter for one) and shown as it is. An article cited as it read
@@ -1089,7 +1096,7 @@ export function linkCases(text, by = '', vers = null, caseDate = '', law = '', m
 // citation stood as a block of its own in the middle of the 주문. As a button, it is reached by Tab and opened by Enter or Space)
 if (typeof document !== 'undefined') document.addEventListener('keydown', (e) => {
   const t = e.target;
-  if ((e.key === 'Enter' || e.key === ' ') && t && t.matches && t.matches('span.case-ln[role="button"]')) { e.preventDefault(); if (!e.repeat) t.click(); }   // (a key held down opens it once)
+  if ((e.key === 'Enter' || e.key === ' ') && t && t.matches && t.matches('span.case-ln[role="button"], .cm-n[role="button"]')) { e.preventDefault(); if (!e.repeat) t.dispatchEvent(new MouseEvent('click', { bubbles: true })); }   // (a key held down opens it once; a box of the map, drawn, has no click())
 });
 // what the version notes of a decision's or judgment's short parts say of each law ([law, '2011. 3. 31. 개정 전'] …): the
 // 판시사항's "구 민간투자법 제4조" is the text the 판결요지 or the 참조조문 dates "(2011. 3. 31. … 개정되기 전의 것)"
@@ -1106,7 +1113,7 @@ export function judgmentView(d) {
   return `<div class="cs-name">${esc(d.name || d.no)}</div>`
     + `<div class="cs-meta">${d.enbanc ? '<b class="cs-res cs-eb">전원합의체</b> · ' : ''}${[d.courtName, d.date && d.date + (d.kind === '결정' ? '자' : ' 선고'), d.kind].filter(Boolean).map(esc).join(' · ')}</div>`
     + sec('판시사항', linkCases(joinPoints(dropHead(d.points, '판시사항')), 'judgment', vs, d.date))
-    + sec(d.kind === '결정' ? '결정요지' : '판결요지', linkCases(unwrap(dropHead(d.summary, '판결요지', '결정요지')), 'judgment', vs, d.date))
+    + sec(d.kind === '결정' ? '결정요지' : '판결요지', paras(linkCases(unwrap(dropHead(d.summary, '판결요지', '결정요지')), 'judgment', vs, d.date)))
     + sec('주문', linkCases(order, 'judgment', vs, d.date))
     + (!d.points && !d.summary && !d.reason ? '<p class="cs-wait">공개된 판결문에 아직 내용이 실리지 않았습니다.</p>' : '')
     + fold('참조판례', 'cites', citedCount(d.cites))
@@ -1141,32 +1148,63 @@ const OPINION = /^\s*(?:\d{1,2}\s*\.\s*|[가-하]\s*\.\s*|\(\s*\d{1,2}\s*\)\s*)?
 // reasons quote statutes and lists numbered the same way. (own: what the record has run on after a heading, or closes it with, taken off)
 const NUMBERED = /^(\d{1,2})\s*\.\s*(?=\D)([^\n]{1,110})$/;
 const TITLED = /(?:개요|경위|대상|주장|요지|이유|취지|판\s*단|결\s*정|결\s*론|대하여|관하여|의\s*견|쟁점|여부|답변|적법요건)(?:\s*\([^()]*\))?$/;
-const VIEW = /[^\s]*[^의\s] ?의견$/;
+const VIEW = /[^\s]*[^의\s] ?의견$/, OWN_VIEW = /(?:재판관|대법관) [^()]*(?:\([^()]*\))?의 의견$/;
+// ('반대의견 및 합헌의견' of one that dissents on a part; '재판관 5인의 의견')
+const shortView = (l) => (l.replace(/^.*의견에 대한 /, '').match(/[^\s]*[^의\s] ?의견(?= ?(?:및|과|,|·|$))/g)?.map((x) => x.replace(' ', '')).join(' 및 ') || l.replace(/^.*?(?=(?:재판관|대법관) )|\([^()]*\)/g, ''));
+// (an opinion said by a sentence alone: '다수의견은 … 다음과 같이 보충의견을 밝힌다.', '대법관 …은 반대의견에 덧붙인다.')
+const SAID = /^(?:\d{1,2} ?\. ?)?(?:다수의견|(?:재판관|대법관) [가-힣, ]{2,60})[은는] [^.]{0,60}의견[^.]{0,60}다\.$/;
+export const LOWER = /^\s*【\s*(하급심[^】\n]*)】/;
+// how a line is numbered: [how deep, which] of 1. · 가. · (1) · (가)
+const RANKS = [/^(\d{1,2}) ?\.(?! ?\d)/, /^([가-하]) ?\./, /^\( ?(\d{1,2}) ?\)/, /^\( ?([가-하]) ?\)/];
+const rankOf = (l) => RANKS.flatMap((re, k) => { const m = re.exec(l); return m ? [[k, '가나다라마바사아자차카타파하'.indexOf(m[1]) + 1 || +m[1]]] : []; })[0];
+const SAID_LINE = /^((?:\d{1,2}|[가-하])\. ?|\[\d{1,2}\] ?)?\[(?!다수의견\])([^\][]*의견)\]$/;
 export function partHeads(texts) {
-  const out = texts.map(() => null), skipped = [];   // skipped: numbered lines that may be headings, since the last one
-  let no = 0, annex = false;
-  const put = (i, name, short = name) => { out[i] = { name, short }; };
+  const out = texts.map(() => null), skipped = [], lines = texts.map((t) => t.replace(/\s+/g, ' ').trim()), said = lines.map((l) => SAID_LINE.exec(l)), ranks = lines.map(rankOf);   // skipped: numbered lines that may be headings, since the last one
+  let no = 0, annex = false, below = false, inside = 0, top = 0, last = false;   // inside: the rank of the opinion being read, when it stands within a part; top: the last number of the text's own 1. 2. 3. (NaN within an opinion numbered for itself)
+  const at = [0, 0, 0, 0];   // the last line of each rank
+  const put = (i, name, short = name, whose = false) => { out[i] = { name, short }; last = whose; }, cut = (l) => (l.length > 110 ? l.slice(0, 60) + '…' : l);   // last: the last one is an opinion
+  // (the contents list some reasons open with: short lines alone, up to where the first of them stands again)
+  const flat = texts.map((t) => t.replace(/\s+/g, '')), from = flat.findIndex((l, i) => /^1\./.test(l) && flat.indexOf(l, i + 2) > 0), to = flat.indexOf(flat[from], from + 1);
+  const listed = from >= 0 && from < 9 && flat.slice(from, to).every((l) => l.length <= 90 && !/다\.$/.test(l));
+  const item = (i) => ranks[i] && ranks[i + 1] && ranks[i + 1][0] === 0 && ranks[i + 1][1] === ranks[i][1] + 1 && !/의견/.test(lines[i + 1]) && !(lines[i + 1].length <= 20 && TITLED.test(lines[i + 1]));   // (the next number right after it, itself no heading: the items of a statute quoted)
   texts.forEach((t, i) => {
-    const l = t.replace(/\s+/g, ' ').trim(), h = HEAD_AT.exec(t);
+    const by = said[i], l = by ? (by[1] || '') + by[2] : lines[i], h = HEAD_AT.exec(t);
+    if (listed && i >= from && i < to) return;
+    const low = LOWER.exec(l);
+    if (low) { below = true; no = inside = top = 0; skipped.length = 0; at.fill(0); put(i, low[1]); return; }   // (the judgments below, printed after it: each its own)
     if (h) {
       const name = headName(h[1]);
-      if (name === '주문') out.fill(null);   // (above it, only who the parties are)
+      if (name === '주문' && !below) { const j = out.findIndex((x) => x?.name === '이유'); out.fill(null, 0, j < 0 ? i : j); }   // (above it, only who the parties are)
       put(i, name); if (/^\s*1\s*\./.test(t.slice(h[0].length))) no = 1;
       return;
     }
     if (/^\[별 ?지[^\]]*\]/.test(l) && l.length <= 60 && !/다\.$|생략/.test(l)) { annex = true; put(i, l, '별지'); return; }
     if (annex) return;
-    const own = l.replace(/(대하여|관하여|의견|판단|여부|주장|이유|요지)(?:은 다음과 같다\.?|(?:가\.|우리는|나는) .*)$/, '$1'), view = own.length <= 260 && /재판관|대법관|대법원장/.test(own) && !/\S다\. |일치/.test(own) && VIEW.exec(own);
+    const own = (/^\s*(\d{1,2} ?\. ?\S.{0,108}?) {2,}\S/.exec(t)?.[1].match(TITLED)?.input || l).replace(/(대하여|관하여|의견|판단|여부|주장|이유|요지)(?:은 다음과 같다\.?|(?:가\.|우리는|나는) .*)$/, '$1');
+    const told = SAID.test(l), view = told ? ['', l.replace(/^\d+ ?\. ?|\.$/g, '')] : own.length <= 260 && (by || /재판관|대법관|대법원장/.test(own)) && !/\S다\. |일치/.test(own) && (VIEW.exec(own) || OWN_VIEW.exec(own));
+    const [rank, k] = ranks[i] || [];
+    if (view && !ranks[i] && last && out[i - 1] && (told || out[i - 1].short === shortView(own))) return;   // (the heading once more, in other words)
+    if (rank && view) { inside = rank; at[rank] = k; }
+    else if (rank && rank <= inside && k === at[rank] + 1) { inside = rank; at[rank] = k; put(i, cut(l)); return; }   // (the opinion has ended: this is the court's again)
+    else if (rank && !(k === 1 && rank <= inside) && (k === 1 || k === at[rank] + 1)) { at[rank] = k; at.fill(0, rank + 1); }
+    // (so in a 요지, whose numbers — 5. or [2] — are its points)
+    if (rank === 0 && k === 1 && last) top = NaN;
+    else if (rank === 0 && k === top + 1) {
+      if (last && !view && !TITLED.test(own) && !item(i) && !ranks.some((x, j) => j > i && x && x[0] === 0 && x[1] === k)) { put(i, cut(l)); no = Math.max(no, k); top = k; return; }
+      top = k;
+    }
+    const point = last && !view && /^(\[\d{1,2}\] ?)?(\[다수의견\])?/.exec(l);
+    if (point?.[0]) { put(i, point[2] ? `${point[1] || ''}다수의견` : cut(l), point[2] ? '다수의견' : undefined); return; }
     const m = NUMBERED.exec(own), n = m ? +m[1] : view ? parseInt(own, 10) || 0 : 0;
-    if (!view && (!m || n <= no || /[다함음]\s*\.$/.test(l))) return;
+    if (!view && (!m || n <= no || item(i) || /[다함음]\s*\.$/.test(own))) return;
     if (!view && !TITLED.test(own)) { skipped.push([n, i, own]); return; }
     if (n) {
       if (n <= no) return;
       for (const [k, j, name] of skipped) if (k === no + 1 && k < n) { put(j, name, name.replace(/^\d+ ?\. ?/, '')); no = k; }
-      skipped.length = 0; no = n;
+      skipped.length = 0; no = top = n; inside = 0; at.fill(0);
     }
     const name = own.replace(/판 단$/, '판단').replace(/결 론$/, '결론');
-    put(i, name, view ? view[0].replace(/\s+/g, '') : name.replace(/^\d+ ?\. ?/, ''));
+    put(i, name, told ? view[1] : view ? shortView(own) : name.replace(/^\d+ ?\. ?/, ''), !!view);
   });
   return out;
 }

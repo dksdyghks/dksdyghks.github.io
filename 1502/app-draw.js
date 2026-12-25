@@ -185,7 +185,7 @@ function placeWriting() {
     if (!b && drafts) nav.insertAdjacentHTML('beforeend', `<button type="button" data-writing title="원고">${I.polish}<span>원고</span></button>`);
   }
 }
-/* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 원고 창 · 참고문헌 내보내기): loaded when first used */
+/* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용한 결정 · 원고 창 · 참고문헌 내보내기): loaded when first used */
 const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, queueDrafts, cards: async () => (await readMemos(() => {})).cards, narrow, draftStands, confirm: confirmBox, backCloses, menu: () => $('.app').classList.toggle('rail-open'),
   openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 

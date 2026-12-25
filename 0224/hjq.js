@@ -148,29 +148,35 @@ const unlessMoved = (e) => { if (e && e.code === 'moved') throw e; return null; 
 const asAt = (ask) => async (...a) => { try { return await ask(...a); } catch (e) { if (!e || e.code !== 'moved') throw e; anew(); cur = null; (await current()).half = true; return ask(...a); } };
 const KIND = [['위헌', /(?:^|[\s,])위헌/], ['헌법불합치', /헌법불합치/], ['한정위헌', /한정위헌/], ['한정합헌', /한정합헌/], ['합헌', /(?:^|[\s,])합헌/], ['인용', /인용/], ['기각', /기각/], ['각하', /각하/]];
 const isKind = (r, k) => (KIND.find((x) => x[0] === k) || [0, / /])[1].test(r.result);
+// only: what narrows a list — { res: '위헌', kind: '헌마' (of the numbers decided together, any), years: 5 (this one the first), newest: true }
+const MARKS = ['헌가', '헌나', '헌다', '헌라', '헌마', '헌바'];
+const yearOf = (years) => (years ? `${new Date().getFullYear() - years + 1}` : '');
+const passes = (r, { res, kind, years }) => (!res || isKind(r, res)) && (!kind || [r.no, ...r.also].some((n) => n.includes(kind))) && r.day >= yearOf(years);
+const narrows = (only) => !!only && !!(only.res || only.kind || only.years);
 // a page of a list of decisions, each with the passage that answers: { total, exact, rows, kinds, cut }
-// (kinds: the results there are, ['위헌', …]; only: of one of them; cut: many of them turned out not to say it, so how
+// (kinds, marks: the results and the kinds of case there are, ['위헌', …], ['헌마', …]; cut: many of them turned out not to say it, so how
 // many do is not known)
-async function page(x, list, { exact = list.length, only = '', n = 1, size = 20, ideas = [] }) {
-  const some = only ? list.slice(0, exact).filter((e) => isKind(x.rows[e.d], only)) : list, near = new Set(only ? [] : list.slice(exact)), good = [];
+async function page(x, list, { exact = list.length, only = null, n = 1, size = 20, ideas = [] }) {
+  const few = narrows(only), fit = few ? list.slice(0, exact).filter((e) => passes(x.rows[e.d], only)) : list, near = new Set(few ? [] : list.slice(exact)), good = [];
+  const past = (e) => (near.has(e) ? 2 : e.more && e.more.was ? 1 : 0), some = only && only.newest ? [...fit].sort((a, b) => past(a) - past(b) || x.rows[b.d].day.localeCompare(x.rows[a.d].day) || a.d - b.d) : fit;
   let read = 0;
   for (let step = size; read < some.length && good.length < n * size; step *= 2) { const next = some.slice(read, read += step), ok = await Promise.all(next.map((e) => told(x, e, ideas))); good.push(...next.filter((e, i) => ok[i])); }
-  const seen = Math.min(read, some.length), out = some.slice(0, seen).filter((e) => !e.ok).length, cut = out > seen / 4 && seen < some.length;
-  const kept = list.slice(0, exact).filter((e) => e.ok !== false);
+  const seen = Math.min(read, some.length), out = some.slice(0, seen).filter((e) => !e.ok).length, many = out > seen / 4 && seen < some.length;
+  const kept = list.slice(0, exact).filter((e) => e.ok !== false), cut = many || !!(only && only.res && kept.some((e) => !x.rows[e.d].result && passes(x.rows[e.d], { ...only, res: '' })));   // (one whose outcome the index does not have: how many are 위헌 is not known)
   const rows = good.slice((n - 1) * size, n * size).map((e) => {
     return { ...x.rows[e.d], ...(e.more || {}), ...(e.says ? { says: e.says } : {}), ...(near.has(e) ? { near: true } : {}) };
   });
-  return { total: some.length - out, exact: only ? some.length - out : kept.length, rows, cut, kinds: cut ? [] : KIND.map((k) => k[0]).filter((k) => kept.some((e) => isKind(x.rows[e.d], k))) };
+  return { total: some.length - out, exact: few ? some.length - out : kept.length, rows, cut, ...(many ? { kinds: [], marks: [] } : { kinds: KIND.map((k) => k[0]).filter((k) => kept.some((e) => isKind(x.rows[e.d], k))), marks: MARKS.filter((kind) => kept.some((e) => passes(x.rows[e.d], { kind }))) }) };
 }
 const YEAR = /^((?:19|20)\d{2})년?$/;
 // among: only the decisions of an article (byArticle's); a year among several words is the year decided
-export const search = asAt(async (q, n = 1, { only = '', among = null } = {}) => {
+export const search = asAt(async (q, n = 1, { only = null, among = null } = {}) => {
   const x = await current(), typed = words(terms.shorten(q)), year = typed.length > 1 ? (typed.map((w) => YEAR.exec(w)).find(Boolean) || [])[1] : '', kept = typed.filter((w) => !LINK.test(w)), ws = (kept.length ? kept : typed).filter((w) => !year || !YEAR.test(w));
   const key = ws.join(' ');
   const { list, whole, ideas } = await foundOnce(x, key, ws), on = among && new Map((await among).map((e) => [e.d, e])), fits = (e) => (!year || x.rows[e.d].day.startsWith(year)) && (!on || on.has(e.d));
   const some = year || on ? list.filter(fits) : list, exact = year || on ? list.slice(0, whole).filter(fits).length : whole;
   const got = await page(x, some, { exact, only, n, ideas });
-  return { ...!got.total && !only && ideas.length === 1 && await tail(x, ideas[0].text, fits, n) || got, year: year || '' };
+  return { ...!got.total && !narrows(only) && ideas.length === 1 && await tail(x, ideas[0].text, fits, n) || got, year: year || '' };
 });
 // one word that nothing says: what says the end of it, from the start of a word ('가산점' for 군가산점), as decisions like those asked for
 async function tail(x, word, fits, n) {
@@ -222,9 +228,9 @@ async function ofArticle(a, old) {
 }
 //   → { total, now, rows, kinds, all, nos }   (nos: their numbers, every way they are filed; now: on the article asked, not on what the number was before a 전부개정; all: every one's
 //   number, day and result, for the flow by year)
-export const byArticle = asAt(async (a, n = 1, { old = false, only = '' } = {}) => {
+export const byArticle = asAt(async (a, n = 1, { old = false, only = null } = {}) => {
   const { x, p } = await ofArticle(a, old), list = await p, now = list.filter((e) => old || !(e.more && e.more.was));
-  return { ...await page(x, list, { only, n }), now: only ? undefined : now.length, all: now.map((e) => x.rows[e.d]), nos: list.flatMap((e) => [x.rows[e.d].no, ...x.rows[e.d].also]) };
+  return { ...await page(x, list, { only, n }), now: narrows(only) ? undefined : now.length, all: now.map((e) => x.rows[e.d]), nos: list.flatMap((e) => [x.rows[e.d].no, ...x.rows[e.d].also]) };
 });
 export const among = async (a, old = false) => (await ofArticle(a, old)).p;
 // one decision by its number, with what the digest quotes from it ([{ title, text, op }]); null when the index has none

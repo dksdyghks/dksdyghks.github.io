@@ -43,25 +43,24 @@ export async function lawCard(env, box, { law, x, old, live } = {}) {
   host.firstChild.onclick = () => start('');
 }
 
-/* ---------- 인용 관계 지도: in a decision's sheet, from what the decision itself says; before it, in a court's judgment, what
-   later judgments say of it (later.js) */
+/* ---------- in a decision's sheet, what it cites, drawn (인용 관계 지도) and listed (citemap.js); before it, in a court's judgment,
+   what later judgments say of it (later.js), which the map has too */
+const across = new Map();   // (how far a phone's map was moved, by the decision: back from one of its boxes it stands there again)
 export async function caseSheet(env, box, d) {
-  if (!box || !d || d.pending || box.querySelector('.cm')) return;
-  const body = box.querySelector('.cs-body') || box;
-  const x = d.court === true ? await import('./later.js').then((L) => L.show(body, d)).catch(() => null) : null;   // (not reached: nothing said)
+  if (!box || !d || d.pending || box.querySelector('.cs-out-to, .cm')) return;
+  const body = box.querySelector('.cs-body') || box, court = d.court === true, kind = court && d.kind !== '결정' ? '판결' : '결정';
+  const x = court ? await import('./later.js').then((L) => L.show(body, d)).catch(() => null) : null;   // (not reached: nothing said)
   const M = await import('./citemap.js');
-  if (!box.isConnected || box.querySelector('.cm')) return;
-  const g = M.build(d, { scanCases: env.cases.scanCases, citesIn: env.cases.citesIn, scanCourtCases: env.laws.scanCourtCases }, x ? x.by : []);
-  // drawn at the sheet's width (a narrow screen scrolls the map, not the page), and opened with the decision itself in view
-  const width = Math.max(560, Math.min(960, Math.round(body.clientWidth || 720)));
-  const html = g ? M.sectionHtml(g, { id: 'cm' + Math.random().toString(36).slice(2, 8), width }) : '';
-  if (!html) return;   // nothing the decision cites: nothing is drawn
-  body.insertAdjacentHTML('beforeend', html);
-  const sc = body.querySelector('.cm .cm-scroll'), self = sc && sc.querySelector('.cm-c rect');
-  if (sc && self && sc.scrollWidth > sc.clientWidth) {
-    const x = Number(self.getAttribute('x')) + Number(self.getAttribute('width')) / 2;
-    sc.scrollLeft = Math.max(0, Math.min(sc.scrollWidth - sc.clientWidth, x - sc.clientWidth / 2));
-  }
+  if (!box.isConnected || box.querySelector('.cs-out-to, .cm')) return;
+  const cites = M.citesOf(d, { scanCases: env.cases.scanCases, citesIn: env.cases.citesIn, scanCourtCases: env.laws.scanCourtCases });
+  const html = M.mapHtml(M.mapOf(d, cites, x?.by), kind, body.clientWidth) + M.citesHtml(cites, kind);
+  const next = body.querySelector('.cs-shelf, .cs-about');
+  if (next) next.insertAdjacentHTML('beforebegin', html); else body.insertAdjacentHTML('beforeend', html);
+  const sc = body.querySelector('.cm-scroll');   // (wider than a phone: the decision shown comes to its middle)
+  if (!sc) return;
+  const a = sc.querySelector('.cm-self').getBoundingClientRect(), b = sc.getBoundingClientRect();
+  sc.scrollLeft = across.get(d.no) ?? a.left + a.width / 2 - b.left - b.width / 2;
+  sc.onscroll = () => across.set(d.no, sc.scrollLeft);
 }
 
 /* ---------- 원고: the writing pane, beside a paper or without one */

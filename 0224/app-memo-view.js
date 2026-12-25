@@ -9,6 +9,7 @@ import { citeOf as paperCite } from './app-paper-info.js';
 import { openFile } from './app-reading.js';
 import { backupSheet, importFile } from './app-memo-files.js';
 import { act, askDrop, askIssue, closeWords, forgetWords, keepPassage, keepWords, lateWords, memosSeen, nameNow, openCard, openWords, readMemos, sameWords, spanOf, tidy, whenSaved, wordsNow, writePassage, writeWords } from './app-memo-store.js';
+import { toList } from './app-steps.js';
 import { backCloses, lit, menu, noteScroll, promptBox, toast } from './app-ui.js';
 import { NONE, MOST, besideOf, byIssue, bySource, inIssue, isIt, issuesOf, marked, matches, maxPassage, maxWords, move, newMemo, readCards, remove, rename, sourced, termsOf, usesOf, wordsOf } from './memos.js';
 
@@ -243,7 +244,8 @@ async function hwpxList(key) {
 }
 
 /* ---------- the head (app-head.js): the box, the ways of looking, the menu */
-function look(set) { shutCard(); Object.assign(ui, set, { limit: 40 }); paint(); root.parentElement.scrollTop = 0; }
+// (over the list a decision is read in its place: what is asked of the memos comes back to them, as in 검색)
+function look(set) { toList(); shutCard(); Object.assign(ui, set, { limit: 40 }); paint(); root.parentElement.scrollTop = 0; }
 async function pickOnly(b) {
   const names = ['', ...(data.cards.some((c) => !c.issues.length) ? [NONE] : []), ...issuesOf(data.cards)];
   const k = await lit(b, menu(b.getBoundingClientRect(), [...names.map((x, i) => ['i' + i, x || '모든 쟁점']), ...(hasDrafts() ? [['-'], ['unused', '안 쓴 것만']] : [])], ['i' + names.indexOf(ui.only), ui.unused && 'unused']));
