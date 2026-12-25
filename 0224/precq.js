@@ -70,7 +70,8 @@ export function openIndex(base, id, more) {
       if (have != null) return have;
       if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
       // (asked under the index's version, so a part of the index before, still in the browser's cache, is never taken for it)
-      const r = await fetch(new URL(`${name}?v=${encodeURIComponent(v.v)}`, base), { signal: AbortSignal.timeout(PART_WAIT) });
+      const get = () => fetch(new URL(`${name}?v=${encodeURIComponent(v.v)}`, base), { signal: AbortSignal.timeout(PART_WAIT) });
+      const r = await get().then((a) => (a.status >= 500 ? get() : a));   // (the site's host stumbles now and then: asked once more)
       if (!r.ok) throw Object.assign(new Error('index'), { code: 'unavailable' });
       const d = await read(r);
       store.put('kv', key, d).catch(() => {});
@@ -110,6 +111,7 @@ export async function laterOf(court, no) {
     now: changesOf(v, court, no).map((row) => ({ no: row[0], date: dayOf(row[1]), say: sayNow([row]), partly: !!row[3] })),
     by: [...by.filter((b) => b.enbanc), ...by.filter((b) => !b.enbanc)],
     up: (x.up || []).map(([n, d, end]) => ({ no: n, date: dayOf(d), end })), rep: typeof x.rep === 'string' ? x.rep : '',
+    day: dayOf(x.day || ''), first: x.first || '',   // (of a judgment the collection has not: the day those that cite it name it with, and the one it is joined to)
   };
 }
 // the index with what came after it: docs, each before the line `at` of the index — so its number here is that and how many of

@@ -2,7 +2,7 @@
 // 헌법재판소 판례정보 (공공데이터포털), asked through the 책장 server once and kept on this device (a decision does not change).
 import * as api from './api.js';
 import * as store from './store.js';
-import { scanArticles, articleScope, scanCourtCases, artLabel, lawGoKr, corners, lawOf, oldLaw, oldArticlesOf, successor, wasArticles, wholeOf, stoodUntil, oldLabel, sameLaw } from './laws.js';
+import { scanArticles, articleScope, figuresApart, scanCourtCases, artLabel, lawGoKr, corners, lawOf, oldLaw, oldArticlesOf, successor, wasArticles, wholeOf, stoodUntil, oldLabel, sameLaw } from './laws.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
@@ -55,7 +55,8 @@ export function scanCases(text) {
     }
     CASE_RE.lastIndex = at;
   }
-  return out;
+  for (const c of figuresApart(text, '헌[가나다라마바사아]')) out.push({ no: c.year.replace(/^19/, '') + c.kind + c.num, i: c.i, len: c.len });
+  return out.sort((a, b) => a.i - b.i);
 }
 // a search that is one case number (2004헌마554, 헌재 2004헌마554, 2004헌마554등): that number. And a decision of joined cases
 // as papers write it — 2004헌마554·566(병합), 2004헌마554, 566, 2004헌마554, 2004헌마566(병합) — its first number, the one it is
@@ -1114,6 +1115,7 @@ export function judgmentView(d) {
   const order = !d.points && !d.summary ? partOf(d.reason, '주문') : '';
   return `<div class="cs-name">${esc(d.name || d.no)}</div>`
     + `<div class="cs-meta">${d.enbanc ? '<b class="cs-res cs-eb">전원합의체</b> · ' : ''}${[d.courtName, d.date && d.date + (d.kind === '결정' ? '자' : ' 선고'), d.kind].filter(Boolean).map(esc).join(' · ')}</div>`
+    + (d.note ? `<p class="cs-wait">${esc(d.note)}</p>` : '')   // (the day cited is not this one's: laws.js mirrorCourt)
     + sec('판시사항', linkCases(joinPoints(dropHead(d.points, '판시사항')), 'judgment', vs, d.date))
     + sec(d.kind === '결정' ? '결정요지' : '판결요지', paras(linkCases(laid(d, dropHead(d.summary, '판결요지', '결정요지')), 'judgment', vs, d.date)))
     + sec('주문', linkCases(order, 'judgment', vs, d.date))

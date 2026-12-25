@@ -419,7 +419,7 @@ export class ReaderCite {
     import('./later.js').then((m) => this.noteView === v && m.course(body.querySelector('.cs-meta'), d)).catch(() => {});
     this.standAtSaid(body, v, d);
   }
-  // (those it may be: later.js offer)
+  // (those it may be, and those that cite it: later.js offer)
   offerNear(v, body) { import('./later.js').then((L) => L.offer(body.lastElementChild, v.no)).then(() => { if (this.noteView === v) this.notePlace(); }).catch(() => {}); }
   async artFill(v, head, body) {
     const r = v.ref;

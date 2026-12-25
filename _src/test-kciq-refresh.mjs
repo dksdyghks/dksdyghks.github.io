@@ -68,6 +68,12 @@ for (const dir of ['site/shelf','../0608']) {
     await new Promise(ok=>setTimeout(ok,20));
     assert.ok([...d.saved.keys()].filter(k=>k.startsWith('kq:')).every(k=>k==='kq:index' || manifest(1).files[k.split(':')[1]]===k.split(':')[2]));
   });
+  test(dir+' a file the host stumbles over once is asked for again, and the answer is whole',async()=>{
+    const d=device(), first=new Set();
+    d.network.files=name=>{ if(name==='index.json' || first.has(name)) return filesOf(0)(name); first.add(name); return null; };
+    assert.deepEqual(await (await open(d)).search('헌법'),await (await open(device(filesOf(0)))).search('헌법'));
+    assert.ok(first.size>2);
+  });
   test(dir+' files of two releases never mix: the index last opened answers until the new one is whole',async()=>{
     for(const stale of ['order.bin','m/6.tsv']){   // (a cache on the way still has the day before)
       const d=device(filesOf(0)), first=await answers(await open(d));

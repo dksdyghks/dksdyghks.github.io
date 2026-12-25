@@ -54,11 +54,11 @@ export const settledAsk = (q) => q.replace(/^(.*(?:법|령|규칙|법률|규정)
 export function courtQuery(q) {
   // Only explicit trailing pagination is stripped from an exact copied query.
   const QUERY_PAGES = /[,，]\s*\d{1,7}(?:\s*[,，]\s*\d{1,7})*(?:\s*[-–—~∼～〜－]\s*\d{1,7})?\s*(?:쪽|면|페이지|p{1,2}\.|pages?)\s*(?:참조|이하|이상)?\s*\.?$/i;
-  const m = /^(대법원|대판|대법|[가-힣]{2,12}\s?(?:고등법원|지방법원|행정법원|가정법원|특허법원|회생법원|법원|고법|지법|행법|가법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}|\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일)\s*(?:선고|자)?\s*)?((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})(?:\s*(?:전원합의체\s*)?(?:판결|결정))?$/.exec(courtPrint(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\]|〔\s*\d{1,3}\s*〕|【\s*\d{1,3}\s*】)\s*/, '').replace(/\s*참조[.。]?$/, '').replace(QUERY_PAGES, '').trim().replace(/\.$/, '').trim().replace(/\s+/g, ' '));
-  if (!m || !Number(m[5]) || /^헌|^(?:년|월|일|조|항|호|쪽|면)$/.test(m[4])) return null;
+  const m = /^(대법원|대판|대법|[가-힣]{0,4}제\d{1,2}[가-힣]{2,10}군사법원|[가-힣]{2,16}\s?(?:고등법원|지방법원|행정법원|가정법원|특허법원|회생법원|법원|고법|지법|행법|가법|회법)(?:\s?\(?[가-힣]{2,4}(?:지원|재판부|부)?\)?)?)?\s*((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}|\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일)\s*(?:선고|자)?\s*)?(?:\((창원|울산|춘천|인천|청주|전주|제주)\)\s*)?((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,3})\s*(\d{1,7})(?:\s*(?:전원합의체\s*)?(?:판결|결정))?$/.exec(courtPrint(q).trim().replace(/^(?:\d{1,3}\s*\)|\(\s*\d{1,3}\s*\)|\[\s*\d{1,3}\s*\]|〔\s*\d{1,3}\s*〕|【\s*\d{1,3}\s*】)\s*/, '').replace(/\s*참조[.。]?$/, '').replace(QUERY_PAGES, '').trim().replace(/\.$/, '').trim().replace(/\s+/g, ' '));
+  if (!m || !Number(m[6]) || /^헌|^(?:년|월|일|조|항|호|쪽|면)$/.test(m[5])) return null;
   const date = courtDate((m[2] || '').replace(/(?:선고|자)\s*$/, ''));
-  if (m[2] && (!date || !courtFiledBy(m[3], date))) return null;
-  return { no: m[3] + m[4] + Number(m[5]), court: courtName(m[1] || ''), ...(date ? { date } : {}) };
+  if (m[2] && (!date || !courtFiledBy(m[4], date))) return null;
+  return { no: m[4] + m[5] + Number(m[6]), court: courtName(m[1], m[3]), ...(date ? { date } : {}) };
 }
 // Match mixed-width PDF citations without changing UTF-16 offsets or the displayed text.
 // A fullwidth digit must not turn a complete docket into a different, shorter one.
@@ -1290,9 +1290,10 @@ export const takeOwn = (o) => { ours = o; };
 export const keepsOwn = () => ours.open();
 export const fileWay = () => (ours.open() ? '<button type="button" class="btn ghost small" data-judg-in>판결문 파일 넣기</button>' : '');   // (pressed: app-judg.js)
 const isAt = (x, court, date) => (!court || courtName(x.court) === courtName(court)) && (!date || courtDate(x.day) === date);
-// (of one the public index has too, that one alone)
-const withOurs = (list, mine) => { const at = (x) => courtName(x.court) + courtDate(x.day), held = new Set(list.map(at)); return [...list, ...mine.filter((x) => !held.has(at(x)))]; };
-const ourText = async (x, no, list) => ({ ...await ours.text(x.id), no, others: list.filter((o) => o !== x).map((o) => o.court) });
+// the files of a number (filesOf) and ours of it, as those are (of one the public index has too, that one alone)
+const withOurs = (list, mine, no) => [...list, ...mine.map((x) => ({ id: x.id, said: x.court, court: courtName(x.court), day: courtDate(x.day), no })).filter((x) => !list.some((y) => y.court === x.court && y.day === x.day))];
+const othersOf = (list, one) => list.filter((x) => x !== one).map((x) => (x.court === one.court && x.day ? `${x.said} ${dayDots(x.day)}` : x.said));
+const ourText = async (x, no, list) => ({ ...await ours.text(x.id), no, others: othersOf(list, x) });
 export const isOwn = async ({ no, court, date }) => (await ours.rows(no)).some((x) => isAt(x, court, date));
 export function courtCase(ref) {
   const q = courtQuery(ref) || { no: String(ref || '').replace(/\s+/g, ''), court: '' };
@@ -1301,12 +1302,17 @@ export function courtCase(ref) {
   return courtAsking.get(k);
 }
 // a court as papers write it: 대판 → 대법원, 서울고법 → 서울고등법원, 서울중앙지법 → 서울중앙지방법원, 서울행법 → 서울행정법원
-export function courtName(s) {
+// (a 고등법원's bench in another city, in brackets: 부산고법(창원), 부산고등법원 창원재판부, '(창원)' before the number → 부산고등법원(창원))
+const BENCH_OF = { 창원: '부산', 울산: '부산', 춘천: '서울', 인천: '서울', 청주: '대전', 전주: '광주', 제주: '광주' };
+export function courtName(s, bench = '') {
   const t = String(s || '').replace(/\s+/g, '');
-  if (!t) return '';
+  if (!t) return bench ? `${BENCH_OF[bench]}고등법원(${bench})` : '';
   if (/^대(?:법원|판|법)$/.test(t)) return '대법원';
-  return t.replace(/고법/, '고등법원').replace(/지법/, '지방법원').replace(/행법$/, '행정법원').replace(/가법$/, '가정법원').replace(/\(([^)]+)\)$/, '$1');
+  const name = t.replace(/고법/, '고등법원').replace(/지법/, '지방법원').replace(/행법/, '행정법원').replace(/가법/, '가정법원').replace(/회법/, '회생법원').replace(/(법원)(?:원|판결)$/, '$1').replace(/\(([^)]+)\)$/, '$1');
+  return (/고등법원$/.test(name) ? name + bench : name).replace(/(고등법원)(창원|울산|춘천|인천|청주|전주|제주)(?:재판부|부)?$/, '$1($2)');
 }
+// 광주고등법원 and its bench 광주고등법원(전주) number their cases apart, and papers write either for the bench's
+const sameHouse = (a, b) => a !== b && (a.startsWith(b + '(') || b.startsWith(a + '('));
 // the courts' judgments: an index by the year in the number (shipped with the app: prec/2000.json …; 대법원 first, then any
 // other court's judgment under the same number) finds the file in the public mirror precedent-kr (법제처's texts)
 const yearIdx = {};
@@ -1316,87 +1322,97 @@ function precIndex(no) {
   if (!yearIdx[y]) yearIdx[y] = fetch(new URL(`../1502/prec/${y}.json`, import.meta.url)).then((r) => { if (r.status === 404) return {}; if (!r.ok) throw new Error('index'); return r.json(); }).catch(() => { delete yearIdx[y]; return null; });
   return yearIdx[y];
 }
-// the judgments of a number there are to open, the mirror's and ours, each with the day it is given: [{ no, court, day }]
-async function bearing(no) {
-  const files = ((await precIndex(no))?.[no] || '').split(';').filter(Boolean).map((e) => { const [court, day] = e.split('|')[1].split('_'); return { court, day }; });
-  return withOurs(files, await ours.rows(no)).map((x) => ({ no, court: courtName(x.court), day: courtDate(x.day) }));
-}
+// the judgments of a number there are to open, the mirror's and ours
+const bearing = async (no) => withOurs(filesOf(await precIndex(no), no), await ours.rows(no), no);
 // the one of them that is this court's; null for none, and for more than one
 export async function courtHeld({ no, court, date }) {
-  const of = courtName(court), on = courtDate(date), has = (await bearing(no)).filter((x) => x.court === of && (!on || !x.day || x.day === on));
-  return has.length === 1 ? { no, court: of, date: has[0].day } : null;
+  const of = courtName(court), on = courtDate(date);
+  const x = only((await bearing(no)).filter((f) => f.court === of && (!on || !f.day || f.day === on)));
+  return x && { no, court: of, date: x.day };
 }
 const section = (body, name) => { const m = new RegExp(`^##\\s*${name}\\s*\\n([\\s\\S]*?)(?=^##\\s|(?![\\s\\S]))`, 'm').exec(body); return m ? m[1].trim() : ''; };
 export const DECISION = /^(?:\d{2,4})(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/;   // 결정 by the kind of case, when the text does not say
+// the files under a number (_tools/prec_index.py), each { court, day, no: the first number of its joined ones, said: the court as filed, cat, lv, stem }
+const filesOf = (idx, no) => (idx && idx[no] ? idx[no].split(';') : []).map((e) => {
+  const [cat, stem, lv] = e.split('|'), [said, on, ...rest] = stem.split('_'), num = (/(?<!\d)(\d{2,4})\s*([가-힣]{1,4})\s*(\d{1,7})/.exec(rest.join('_')) || []).slice(1), day = courtDate(on);
+  const none = !courtFiledBy(num[0], day) || (day === '2005-01-13' && said !== '대법원' && num[0] !== '2004');   // (as _tools/prec_search.py true_day)
+  return { cat, stem, lv: lv || (said === '대법원' ? said : '하급심'), said, court: courtName(said), day: none ? '' : day, no: num.join('') };
+});
+const only = (list) => (list.length === 1 ? list[0] : null);
+// the day over the signatures at a judgment's end, for a file without one (as _tools/prec_search.py day_of)
+function dayWritten(reason) {
+  const m = /\n[ \t]*((?:19|20)\d{2})[.,][ \t]*(\d{1,2})\.[ \t]*(\d{1,2})\.?[ \t]*(?:\n\s*(?:재판장|대법(?:원장|관)|주심|판사)[^\n]{0,60})*\s*$/.exec(('\n' + reason).split(/\n\s*-{10,}\s*\n(?=\s*(?:【|환송판결))/)[0]);
+  return m ? courtDate(m.slice(1).join('.')) : '';
+}
+const dayDots = (day) => ymd(day.replace(/-/g, ''));
+// 대법원's judgment kept under the number and the name of the court below (some thirty of the mirror's)
+const OF_TOP = /【\s*주\s*문\s*】\s*(?:상고를\s*(?:모두\s*)?기각|원심\s*판결을\s*파기하고,?\s*사건을\s*[가-힣]*고등법원에\s*환송)[^]*원심/;
+// → the judgment; null: none here; undefined: it cannot be told which (courtNear offers them)
 async function mirrorCourt(no, court, date, mine = []) {
   const idx = await precIndex(no);
   if (!idx) throw fail('unavailable');
-  let all = idx[no];
-  // A joined docket may exist only in the lead case's filename. Only
-  // consult this year's local index, with an explicit court and date.
-  // Another court can use a joined docket as its own lead number.
-  // Only a direct entry matching BOTH constraints takes precedence.
-  const want = courtName(court);
-  const joined = want && date && (!all || !all.split(';').some(entry => {
-    const [name, day] = entry.split('|')[1].split('_');
-    return courtName(name) === want && courtDate(day) === date;
-  }));
-  const leads = joined ? new Map() : null;
-  if (joined) {
-    const marker = '_' + no + '_병합';
-    const entries = [];
-    for (const key in idx) if (idx[key].includes(marker)) {
-      for (const entry of idx[key].split(';')) {
-        const fields = entry.split('|')[1].split('_');
-        if (fields.some((n, i) => i >= 3 && n === no && fields[i+1] === '병합')) {
-          entries.push(entry);
-          leads.set(entry, key);
-        }
-      }
-    }
-    all = entries.join(';');
-  }
-  if (!all && !mine.length) return null;
-  // (a third part names the folder when the mirror keeps the judgment under the other level's: a 고등법원 judgment under 대법원/)
-  const list = withOurs((all ? all.split(';') : []).map((e) => { const [cat, stem, lv] = e.split('|'); const [c, day] = stem.split('_'); return { cat, stem, lead: leads?.get(e) || no, court: c, day, sup: c === '대법원', lv }; }), mine);
-  const matches = list.filter(x => (!want || courtName(x.court) === want) && (!date || courtDate(x.day) === date));
-  if (matches.length > 1) return undefined; // ambiguous: do not retry a partial secondary index
-  const pick = matches[0];
-  if (!pick) return null;
-  if (pick.id) return ourText(pick, no, list);
-  const r = await fetch(PREC + encodeURIComponent(pick.cat) + '/' + encodeURIComponent(pick.lv === '대법원' || pick.lv === '하급심' ? pick.lv : pick.sup ? '대법원' : '하급심') + '/' + encodeURIComponent(pick.stem) + '.md');
+  const want = courtName(court), all = withOurs(filesOf(idx, no), mine, no);
+  const own = want ? all.filter((x) => x.court === want) : all, house = want ? all.filter((x) => sameHouse(x.court, want)) : [];
+  const on = (list) => list.filter((x) => date && x.day === date);
+  const pick = only(on(own)) || only(on(house)) || (on(own).length ? null : only([...own, ...house]) || (date ? null : only(own)));
+  if (!pick) return own.length || house.length ? undefined : null;
+  if (date && pick.day && pick.day !== date) return undefined;   // (another day than the one cited: it may be another judgment, the number misprinted)
+  if (pick.id) return ourText(pick, no, all);
+  const r = await fetch(PREC + [pick.cat, pick.lv, pick.stem].map(encodeURIComponent).join('/') + '.md');
   if (r.status === 404) return null;
   if (!r.ok) throw fail('unavailable');
   const { head, body } = front(await r.text());
-  // A matching court and day alone do not identify a decision. Reject
-  // conflicting lead numbers even if the filename matches the index.
-  const numbers = String(head['사건번호'] || '').normalize('NFKC').replace(/\s+/g, '').split(/[,·ㆍᆞ]/);
-  const lead = pick.lead;
-  if (/^\d{2,4}[가-힣]+\d+$/.test(numbers[0]) && numbers[0] !== lead) return null;
-  if (joined && (!head['법원명'] || numbers[0] !== lead || !numbers.includes(no + '(병합)'))) return null;
-  if (head['법원명'] && courtName(head['법원명']) !== courtName(pick.court)) return null;
-  if (date && courtDate(head['선고일자']) !== date) return null;
+  // A matching court and day alone do not identify a decision: the head must have the file's number and the one asked.
+  const numbers = String(head['사건번호'] || '').normalize('NFKC').replace(/(\d)\s+(?=\d+[가-힣])/g, '$1,').replace(/\s+/g, ''), bench = (/^\((창원|울산|춘천|인천|청주|전주|제주)\)/.exec(numbers) || [])[1];
+  const has = (n) => new RegExp(`(?<!\\d)(?:19)?${n.replace(/^19(?=\d\d\D)/, '').replace(/(\D)0*(?=\d+$)/, '$10*')}(?!\\d)`).test(numbers);
+  if (/\d[가-힣]+\d/.test(numbers) && !has(pick.no)) return null;
+  if (no !== pick.no && !has(no) && !has(/\d+$/.exec(no)[0]) && !/[~∼-]|내지/.test(numbers)) return null;
+  if (no !== pick.no && date !== pick.day && new RegExp(`\\D${/\d+$/.exec(no)[0]}-\\d(?!\\d)`).test(numbers)) return undefined;   // ('418-1(분리)': only a part of that number's defendants)
+  if (head['법원명'] && courtName(head['법원명']) !== pick.court) return null;
+  if (pick.day && head['선고일자'] && courtDate(head['선고일자']) !== pick.day) return null;
+  const said = section(body, '판례내용'), top = pick.court !== '대법원' && !/\d(?:다|도|민상|형상)\d/.test(pick.no) && OF_TOP.test(said), last = pick.day || dayWritten(said), day = courtFiledBy(/^\d+/.exec(pick.no)[0], last) ? last : '', here = courtName(pick.court, bench);
+  if (!date && want && pick.court !== want && here !== want) return undefined;
+  if (date && date !== day && (day || top || pick.court !== want || all.some((x) => x.day === date) || (await nearNos(no, want, date)).length)) return undefined;
+  const note = top ? '이 글은 이 사건의 상고심 판결입니다.' : !date || day === date ? '' : `원문에서 선고일을 확인하지 못했습니다. 인용된 선고일은 ${dayDots(date)}입니다.`;
   const plain = (t) => t.split('\n').map(mdLine).join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  const reason = plain(section(body, '판례내용'));
-  const said = /(?:주문과\s*같이|다음과\s*같이)\s*(판결|결정)한다/.exec(reason);
-  const day = String(head['선고일자'] || '');
+  const reason = plain(said);
+  const kind = /(?:주문과\s*같이|다음과\s*같이)\s*(판결|결정)한다/.exec(reason);
   return {
-    no, court: true, name: head['사건명'] || '', date: /^0{4}/.test(day) ? '' : ymd(day.replace(/-/g, '')), courtName: head['법원명'] || pick.court,
-    kind: said ? said[1] : DECISION.test(no) ? '결정' : '판결', points: plain(section(body, '판시사항')), summary: plain(section(body, '판결요지')),
-    laws: plain(section(body, '참조조문')), cites: plain(section(body, '참조판례')), reason,
-    url: /^https:\/\/www\.law\.go\.kr\//.test(head['출처'] || '') ? head['출처'] : '', others: list.filter((x) => x !== pick).map((x) => x.court), src: 'legalize-kr',
+    no, court: true, name: head['사건명'] || '', date: day && !top ? dayDots(day) : '', courtName: here === pick.court ? head['법원명'] || pick.said : here,
+    kind: kind ? kind[1] : DECISION.test(no) ? '결정' : '판결', points: plain(section(body, '판시사항')), summary: plain(section(body, '판결요지')),
+    laws: plain(section(body, '참조조문')), cites: plain(section(body, '참조판례')), reason, ...(note ? { note } : {}), filed: { court: pick.court, no: pick.no },
+    url: /^https:\/\/www\.law\.go\.kr\//.test(head['출처'] || '') ? head['출처'] : '', src: 'legalize-kr',
+    others: othersOf(all, pick),
   };
+}
+// the judgments of that court and day whose number is one slip from the one asked: a figure (or a letter of its kind of case) other,
+// left out or put in, or two beside each other changed about
+async function nearNos(no, want, date) {
+  const slip = (a) => {
+    let i = 0, j = 0;
+    while (i < a.length && a[i] === no[i]) i++;
+    while (j < Math.min(a.length, no.length) - i && a.at(-1 - j) === no.at(-1 - j)) j++;
+    const x = a.slice(i, a.length - j), y = no.slice(i, no.length - j);
+    return x !== y && ((x.length < 2 && y.length < 2) || (x.length === 2 && x === y[1] + y[0]));
+  };
+  const [, y, rest] = /^(\d+)(.+)$/.exec(no), found = new Map();
+  const years = [0, 1, 2, 3].map((n) => String(Number(date.slice(0, 4)) - n)).map((Y) => (y.length === 2 ? Y.slice(2) : Y)).filter((Y) => slip(Y + rest));
+  const like = [...Object.entries(await precIndex(no) || {}).filter(([n]) => slip(n)), ...await Promise.all(years.map(async (Y) => [Y + rest, (await precIndex(Y + rest) || {})[Y + rest]]))];
+  for (const [n, files] of like) for (const x of filesOf({ [n]: files }, n)) if (x.day === date && (!want || x.court === want || sameHouse(x.court, want)) && !found.has(x.stem)) found.set(x.stem, { ...x, no: n });
+  return [...found.values()];
 }
 // for a judgment that did not open: those it may be, to be pressed — [{ say, own: under the very number asked, list: [{ no, court, date }] }]
 export async function courtNear(ref) {
   const q = courtQuery(ref);
   if (!q) return [];
-  const all = await bearing(q.no), own = all.filter((x) => !q.court || x.court === q.court), away = all.filter((x) => !own.includes(x) && (!q.date || !x.day || x.day === q.date));
+  const all = await bearing(q.no), own = all.filter((x) => !q.court || x.court === q.court), one = all.length === 1 && only(own);
+  const away = all.filter((x) => !own.includes(x) && (!q.date || !x.day || x.day === q.date)), near = q.date ? await nearNos(q.no, q.court, q.date) : [];
   return [
-    { say: q.date && own.every((x) => x.day !== q.date) ? '이 번호의 판결은 선고일이 다릅니다.' : '같은 번호의 판결이 여럿입니다.', own: true,
-      list: own.length === 1 && (!q.date || own[0].day === q.date) ? [] : own },   // (one that was tried: not again)
-    { say: '같은 번호의 다른 법원 판결이 있습니다.', list: away },
-  ].filter((g) => g.list.length).map((g) => ({ ...g, list: g.list.slice(0, 5).map(({ day, ...x }) => ({ ...x, date: day && ymd(day.replace(/-/g, '')) })) }));
+    { say: one && !one.day ? '이 번호의 판결은 선고일을 확인하지 못했습니다.' : q.date && own.every((x) => x.day && x.day !== q.date) ? '이 번호의 판결은 선고일이 다릅니다.' : '같은 번호의 판결이 여럿입니다.', own: true,
+      list: (one && (!q.date || one.day === q.date) ? [] : own).map((x) => ({ ...x, no: q.no })) },   // (one that was tried and is not it: not again)
+    { say: '같은 날 선고된 비슷한 번호의 판결이 있습니다.', list: near },
+    { say: '같은 번호의 다른 법원 판결이 있습니다.', list: away.map((x) => ({ ...x, no: q.no })) },
+  ].filter((g) => g.list.length).map((g) => ({ ...g, list: g.list.slice(0, 5).map(({ no, court, day }) => ({ no, court, date: day && dayDots(day) })) }));
 }
 // a number alone that ours (mine) bear: the one judgment it can be, or null where there are more (courtNear). With no line, of what is here
 async function amongOurs(no, date, mine) {
@@ -1405,33 +1421,32 @@ async function amongOurs(no, date, mine) {
     return await mirrorCourt(no, '', date, mine) || null;
   } catch (e) {
     const kept = (await store.get('kv', 'court:' + no).catch(() => null))?.d;
-    const all = withOurs(kept ? [{ court: kept.courtName, day: kept.date, d: kept }] : [], mine), [one, more] = all.filter((x) => isAt(x, '', date));
+    const all = withOurs(kept ? [{ said: kept.courtName, court: courtName(kept.courtName), day: courtDate(kept.date), d: kept }] : [], mine, no), [one, more] = all.filter((x) => isAt(x, '', date));
     if (!one || more) throw e;
     return one.d || ourText(one, no, all);
   }
 }
 async function askCourt(no, court, k, date) {
   const want = courtName(court), mine = (await ours.rows(no)).filter((x) => isAt(x, want, date));
-  if (mine.length) return want ? (mine.length > 1 ? null : ourText(mine[0], no, mine)) : amongOurs(no, date, mine);
+  if (mine.length) return want ? (mine.length > 1 ? null : ourText(mine[0], no, [])) : amongOurs(no, date, mine);
   let kept = await store.get('kv', 'court:' + k).catch(() => null);
+  if (kept?.v === 9 && (kept.d || Date.now() - kept.at < 3 * 864e5)) return kept.d;   // (what was found, or not, for these very words)
   // Bare numbers and explicit Supreme Court references used to share a key.
   // Keep correct offline copies, but never reuse a result for a different court.
-  if (!kept && date) { const prior = await store.get('kv', 'court:' + (want ? no+'@'+want : no)).catch(() => null); if (prior?.d && courtDate(prior.d.date) === date) kept = prior; }
-  if (!kept && want === '대법원' && !date) {
+  if (!kept?.d && date) { const prior = await store.get('kv', 'court:' + (want ? no+'@'+want : no)).catch(() => null); if (prior?.d && courtDate(prior.d.date) === date) kept = prior; }
+  if (!kept?.d && want === '대법원' && !date) {
     const legacy = await store.get('kv', 'court:' + no).catch(() => null);
     if (legacy?.d) kept = legacy;
   }
   if (kept?.d && ((want && courtName(kept.d.courtName) !== want) || (date && courtDate(kept.d.date) !== date))) kept = null;
   // Before v8 an undated lookup could select the first of several courts.
-  if (kept && kept.v !== 8 && !date && (!want || kept.d?.others?.some(c=>courtName(c)===want))) kept=null;
-  if (kept?.v===8 && (kept.d || Date.now()-kept.at < 3*864e5)) return kept.d;
-  if (kept && (([3,4,5,6,7].includes(kept.v) && kept.d) ||
-      ((kept.v === 7 || (!(want && date) && [5,6].includes(kept.v)) || (!want && kept.v === 4)) && Date.now() - kept.at < 3 * 864e5))) return kept.d;
+  if (kept && !(kept.v >= 8) && !date && (!want || kept.d?.others?.some(c=>courtName(c)===want))) kept=null;
+  if (kept?.d && kept.v >= 3) return kept.d;
   if (!navigator.onLine) { if (kept && kept.d) return kept.d; throw fail('offline'); }
   let d;
   try { d = await mirrorCourt(no, court, date); } catch (e) { if (kept && kept.d) return kept.d; throw e; }
   if (d===undefined) return null;
-  await store.put('kv', 'court:' + k, { v: 8, at: Date.now(), d }).catch(() => {});
+  await store.put('kv', 'court:' + k, { v: 9, at: Date.now(), d }).catch(() => {});
   return d;
 }
 // 대법원 2004. 4. 22. 선고 2000두7735 판결 · 대법원 2010. 3. 2.자 2009마1234 결정
@@ -1470,7 +1485,7 @@ export function enbancOf(d) {
   const n = signers(reason);
   if (n !== null && n >= 9) return true;
   if (n !== null && n >= 3 && n <= 5 && yearOf(d) >= 1961) return false;
-  return EN_BANC.has(String(d.no || '').replace(/\s+/g, ''));
+  return [d.no, d.filed?.no].some((no) => EN_BANC.has(String(no || '').replace(/\s+/g, '')));
 }
 // (a judgment kept here before this was read from it is told so too: the reading is the text's own)
 const enbanced = (d) => { if (d && typeof d === 'object') { d.enbanc = enbancOf(d); if (d.enbanc && /전원합의체/.test(d.kind || '')) d.kind = String(d.kind).replace(/\s*전원합의체\s*/, '') || '판결'; } return d; };
@@ -1983,7 +1998,20 @@ const COURT_RE = new RegExp(`((?:19|20|42)\\d{2}|[4-9]\\d)\\s{0,3}(${COURT_KINDS
 // "…, 2004헌마554") or a date ("…, 2010. 1. 1. 선고")
 const CITE_SUFFIX = /^\s*(?:(?:페이지|쪽|면|년|월|일|권|호|집|조|항)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
 const CITE_PAGES = /^(?:\s*[,，·ㆍ]\s*\d{1,7})+\s*(?:(?:쪽|면|페이지)(?=$|[^가-힣]|참조|이하|이상|까지|부터|에서|으로|[은는이가을를에의로도와과])|p{1,2}\.|pages?\b|[-–—~∼～〜－]\s*\d)/i;
+// '81다901,902': two numbers, not one with its thousands marked off (four figures have it, '61다2,345'; six never do), when the second is the higher
+const grouped = (n, tail) => { const g = /^,(\d{3})(?!\d)(\s*(?:[,·;)\](]|각|판결|결정|전원|사건|$))?/.exec(tail); return !!g && !(n.length === 3 && g[1] > n && g[2] !== undefined); };
 const CONT_NUM = /\s*[,，·ㆍ]\s*(\d{1,7})(?!\d)(?!\.\d)(?!\s*헌\s*[가나다라마바사아])(?!\s*[가-힣]{1,3}\s*\d)(?!\s*\.\s*\d{1,2}\s*\.)/y;
+// a citation whose figures the print keeps apart from its letters: '대법원 선고 두 판결2019. 1. 10. 2018 101' (HWP's PDFs lay each line's
+// letters first, then its figures) — read only where one kind, one day and one number follow each other with nothing between
+export function* figuresApart(text, kinds) {
+  const RE = new RegExp(`(대법원|대법|[가-힣]{2,10}(?:법원|고법|지법|행법|가법)(?:\\s?[가-힣]{2,4}지원)?)?\\s(?:선고|자)\\s(${kinds})\\s(?:등\\s)?(?:전원(?:합의체|재판부)\\s)?(?:판결|결정)(?:\\s?등)?\\s?((?:19|20)\\d{2}\\.\\s?\\d{1,2}\\.\\s?\\d{1,2})\\.[\\s,]{0,4}((?:19|20)\\d{2}|[4-9]\\d)\\s(\\d{1,6})(?![\\d)]|[\\s,.]*(?:19|20)\\d{2}\\.\\s?\\d)`, 'g');
+  for (const m of text.matchAll(RE)) {
+    const date = courtDate(m[3]), i = m.index + (m[1] || '').length + 1;
+    if (date && courtFiledBy(m[4], date) && Number(m[5])) yield { court: m[1] || '', kind: m[2], date, year: m[4], num: Number(m[5]), i, len: m.index + m[0].length - i };
+  }
+}
+// (what stands before a number, and the bench of a 고등법원 written on to it: '광주고등법원 2010. 1. 1. 선고 (전주)2009나1')
+const BEFORE = /^([^]*?)(?:\(\s*(창원|울산|춘천|인천|청주|전주|제주)\s*\)\s*)?$/;
 export function scanCourtCases(textIn) {
   const out = [];
   if (!textIn) return out;
@@ -1995,19 +2023,19 @@ export function scanCourtCases(textIn) {
     const end = m.index + m[0].length, tail = textIn.slice(end);
     // A compact thousands separator is not a docket. A number followed
     // directly by explicit pagination, however, is a complete docket.
-    if (m[3].length <= 3 && /^,\d{3}(?!\d)/.test(tail) && !CITE_PAGES.test(tail)) continue;
-    const before = textIn.slice(Math.max(0, m.index - 68), m.index), after = textIn.slice(m.index + m[0].length, m.index + m[0].length + 14);
+    if (m[3].length <= 3 && grouped(m[3], tail) && !CITE_PAGES.test(tail)) continue;
+    const [, before, bench] = BEFORE.exec(textIn.slice(Math.max(0, m.index - 68), m.index)), after = textIn.slice(m.index + m[0].length, m.index + m[0].length + 14);
     if (/[가-힣]$/.test(textIn.slice(Math.max(0, m.index - 1), m.index)) && !/(?:[원판]|선고|\d\s*\.?\s*자)$/.test(before)) continue;
-    const named = /(대법원|대판|대법|특허법원|[가-힣]{2,10}\s?(?:고등법원|지방법원|행정법원|가정법원|회생법원|고법|지법|행법|가법)(?:\s?[가-힣]{2,4}지원)?)[^가-힣\d]{0,4}(?:((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}|\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일))\s*(?:자|선고)?\s*)?$/.exec(before);
+    const named = /(대법원|대판|대법|특허법원|[가-힣]{2,10}\s?(?:고등법원|지방법원|행정법원|가정법원|회생법원|군사법원|고법|지법|행법|가법|회법)(?:\s?[가-힣]{2,4}(?:지원|재판부)|\s?\((?:창원|울산|춘천|인천|청주|전주|제주)(?:재판부)?\))?)[^가-힣\d]{0,4}(?:((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}|\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일))\s*(?:자|선고)?\s*)?$/.exec(before);
     // A date without a named court is still explicit if marked as the ruling date.
     const dated = named?.[2] || /((?:19|20|42)\d{2}(?:\s*\.\s*\d{1,2}\s*\.\s*\d{1,2}\s*\.?|-\d{2}-\d{2}|\s*년\s*\d{1,2}\s*월\s*\d{1,2}\s*일))\s*(?:자|선고)\s*$/.exec(before)?.[1];
     if (!dated && /\d[\d.년월일\s/-]{3,28}(?:선고|자)\s*$/.test(before)) continue;
     const last = out[out.length - 1];
-    const joined = !named && !dated && last?.court && last.date && /^\s*\(\s*병합\s*\)/.test(after) &&
-      /^\s*(?:\(\s*병합\s*\)\s*)?[,·ㆍ]\s*$/.test(textIn.slice(last.i + last.len, m.index));
+    const joined = !named && !dated && last?.court && last.date && /^\s*\((?:\s*(?:병합|분리)\s*,?)+\)/.test(after) &&
+      /^\s*(?:\((?:\s*(?:병합|분리)\s*,?)+\)\s*)?[,·ㆍ]\s*$/.test(textIn.slice(last.i + last.len, m.index));
     if (!joined && !/(?:법원|대판|선고|판결|결정)/.test(before + after) &&
         !/^(?:대법|(?:서울(?:중앙|동부|남부|북부|서부)?|수원|의정부|인천|춘천|청주|대전|대구|부산|울산|창원|광주|전주|제주)\s?(?:고법|지법|행법|가법))$/.test(named?.[1] || '')) continue;
-    const court = named ? courtName(named[1]) : joined ? last.court : '', date = joined ? last.date : courtDate(dated), yr = m[1], kind = m[2];
+    const court = named || bench ? courtName(named?.[1], bench) : joined ? last.court : '', date = joined ? last.date : courtDate(dated), yr = m[1], kind = m[2];
     if (!Number(m[3]) || (dated && !date) || (date && !courtFiledBy(yr, date))) continue;
     const push = (digits, i, len) => { const no = yr + kind + Number(digits); out.push({ no, court, ...(date ? { date } : {}), ref: courtRef({ no, court, date }), i, len }); };
     push(m[3], m.index, m[0].length);
@@ -2016,13 +2044,14 @@ export function scanCourtCases(textIn) {
       const tail = textIn.slice(CONT_NUM.lastIndex);
       if (CITE_SUFFIX.test(tail) || (/^\s*[,，]/.test(c[0]) && CITE_PAGES.test(tail))) break;
       // Don't split a formatted number into additional case IDs.
-      if (c[1].length <= 3 && /^,\d{3}(?!\d)/.test(tail)) break;
+      if (c[1].length <= 3 && grouped(c[1], tail)) break;
       if (Number(c[1])) { const k = c[0].search(/\d/); push(c[1], c.index + k, c[0].length - k); }
       at = CONT_NUM.lastIndex;
     }
     COURT_RE.lastIndex = at;
   }
-  return out;
+  for (const { i, len, ...c } of figuresApart(textIn, COURT_KINDS)) { const q = { no: c.year + c.kind + c.num, court: courtName(c.court), date: c.date }; out.push({ ...q, ref: courtRef(q), i, len }); }
+  return out.sort((a, b) => a.i - b.i);
 }
 
 /* ---------------- 위헌·헌법불합치 결정 (헌법재판소 통계 + 미개정 법령현황, through the server) ----------------

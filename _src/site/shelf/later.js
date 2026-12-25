@@ -2,7 +2,7 @@
 // through the courts, and the judgments that cite it. What is there to say comes whole from precq.laterOf; here it is only drawn, and what is not
 // known is not said.
 import { laterOf } from './precq.js';
-import { courtCase, courtHeld, courtName, courtRef, courtDate, courtCite, courtNear, DECISION } from './laws.js';
+import { courtCase, courtHeld, courtName, courtRef, courtDate, courtCite, courtNear, courtQuery, DECISION } from './laws.js';
 import { partOf, stay } from './cases.js';
 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
@@ -17,7 +17,7 @@ export const byHtml = (x, kind) => (x.by.length ? `<details class="cs-fold cs-by
 
 // → what was drawn from (its by: the judgments that cite it)
 export async function show(body, d) {
-  const x = await laterOf(courtName(d.courtName), d.no);
+  const x = await laterOf(d.filed?.court || courtName(d.courtName), d.filed?.no || d.no);   // (of joined ones, known by the first number)
   const meta = body.querySelector('.cs-meta');
   if (!body.isConnected || !meta) return;
   course(meta, d, x);
@@ -27,6 +27,10 @@ export async function show(body, d) {
     meta.insertAdjacentHTML('beforeend', repHtml(x) + nowHtml(x));
     if (next) next.insertAdjacentHTML('beforebegin', html); else body.insertAdjacentHTML('beforeend', html);
   });
+  wireMore(body, x);
+  return x;
+}
+function wireMore(body, x) {
   const more = body.querySelector('.cs-by-more');
   if (more) more.onclick = () => {
     const list = more.previousElementSibling, at = list.children.length;
@@ -34,15 +38,18 @@ export async function show(body, d) {
     more.hidden = list.children.length >= x.by.length;
     list.children[at].focus({ preventScroll: true });
   };
-  return x;
 }
 // for a judgment that did not open, before the ways to look elsewhere: those it may be, to be pressed (the line that says there
-// is none goes when there are some under the very number)
+// is none goes when there are some under the very number), and the judgments that cite it
 export async function offer(before, ref) {
-  const near = await courtNear(ref);
+  const q = courtQuery(ref) || {}, none = { by: [] };
+  const [near, x] = await Promise.all([courtNear(ref).catch(() => []), q.court ? laterOf(q.court, q.no).catch(() => none) : none]);
   if (!before.isConnected) return;
-  if (near.some((g) => g.own)) before.previousElementSibling.remove();
-  before.insertAdjacentHTML('beforebegin', near.map((g) => `<p class="cs-wait">${g.say}</p><div class="cs-rels">${byRows(g.list)}</div>`).join(''));
+  const cited = x.day && (!q.date || courtDate(x.day) === q.date);
+  const may = cited && x.first ? [{ say: '함께 선고된 사건의 판결이 있습니다.', own: true, list: [{ no: x.first, court: q.court, date: x.day }] }] : near;
+  if (may.some((g) => g.own)) before.previousElementSibling.remove();
+  before.insertAdjacentHTML('beforebegin', may.map((g) => `<p class="cs-wait">${g.say}</p><div class="cs-rels">${byRows(g.list)}</div>`).join('') + (cited ? byHtml(x) : ''));
+  wireMore(before.parentElement, x);
 }
 
 /* ---------------- 1심 › 2심 › 3심 ----------------

@@ -107,12 +107,17 @@ for(const path of ['site/shelf','../1502','../0608']){
     assert.equal(laws.scanCourtCases('특허법원 2023. 4. 20. 선고 2022허3229 판결')[0].ref,'특허법원 2023-04-20 2022허3229');
     assert.equal((await (await lookup(path,{day,header:suwon})).query(exact)).courtName,suwon);
     assert.equal(await (await lookup(path,{day,header:suwon})).query(wrong),null);
+    assert.equal((await (await lookup(path,{day,header:suwon})).query(exact)).note,undefined);
     assert.equal(await (await lookup(path,{day:'2022-01-15',header:suwon})).query(exact),null);
     assert.equal(await (await lookup(path,{day,header:busan})).query(exact),null);
     assert.equal(await (await lookup(path,{day,header:suwon})).query('부산고법 2022. 1. 14. 선고 '+no+' 판결'),null);
     const missing=await lookup(path,{day,header:suwon}); const box={};
     const card=await courtCardWith(missing.query,(_ref,_no,why)=>why);
     await card(box,laws.courtQuery(wrong),()=>true);
+    assert.match(box.innerHTML,/선고일과 일치하는 판례를 확인하지 못했습니다/);
+    await (await courtCardWith(async()=>({no,note:'원문에서 선고일을 확인하지 못했습니다.'}),()=>''))(box,laws.courtQuery(wrong),()=>true);
+    assert.match(box.innerHTML,/<p class="law-note">원문에서 선고일을 확인하지 못했습니다\./);
+    await card(box,laws.courtQuery('대법원 2022. 1. 14. 선고 '+no+' 판결'),()=>true);
     assert.match(box.innerHTML,/선고일과 일치하는 판례를 확인하지 못했습니다/);
   });
   test(path+' a dated cache respects the explicit day',async()=>{

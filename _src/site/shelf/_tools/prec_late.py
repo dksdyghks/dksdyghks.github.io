@@ -35,13 +35,15 @@ def order(court, lead, day, no):   # as prec_search.py sorts them
 
 
 def new_files(listing, dst):
-    have = {(court, no) for court, no, _, _ in base(dst)[1]}
+    have = ps.Seen()
+    for court, no, day, _ in base(dst)[1]:
+        have.add((court, no), day)
     for line in open(listing, encoding='utf-8'):
         seg = line.strip().split('/')
         if len(seg) != 3 or seg[1] not in ('대법원', '하급심') or not seg[2].endswith('.md'):
             continue
         key = ps.key_of(seg[2][:-3])
-        if key and key not in have:
+        if key and not have.has(key, ps.file_day(seg[2])):
             print(line.strip())
 
 

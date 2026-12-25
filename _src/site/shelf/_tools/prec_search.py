@@ -41,7 +41,71 @@ NUM = re.compile(r'((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,4})\s*(\d{1,7})
 # a judgment named in 참조판례: 대법원 2006. 3. 16. 선고 2006두330 전원합의체 판결, 서울고법 2005. 12. 21. 선고 2005누4412 판결
 CITE = re.compile(r'(대법원|[가-힣]+(?:고등|지방|행정|가정|특허|회생)법원(?:\s*[가-힣]+지원)?|[가-힣]+(?:고법|지법|행법|가법))\s*\d{4}\s*\.\s*\d{1,2}\s*\.'
                   r'\s*\d{1,2}\s*\.?\s*(?:선고|자)\s*(\d{2,4}\s*[가-힣]{1,3}\s*\d+)(\s*전원합의체)?')
-SHORT = (('고법', '고등법원'), ('지법', '지방법원'), ('행법', '행정법원'), ('가법', '가정법원'))
+SHORT = (('고법', '고등법원'), ('지법', '지방법원'), ('행법', '행정법원'), ('가법', '가정법원'), ('회법', '회생법원'))
+# a 고등법원's bench in another city: 부산고등법원창원재판부, 부산고법(창원), 광주고등법원전주부
+BENCH = re.compile(r'(고등법원)\(?(창원|울산|춘천|인천|청주|전주|제주)(?:재판부|부)?\)?$')
+ONE_NO = re.compile(r'(?:(?<!\d)((?:19|20)\d{2}|42\d{2}|\d{2})\s*([가-힣]{1,4})\s*|(?<![\d가-힣]))(\d{1,7})(?!\d)')
+
+
+def court_name(s):
+    """a court's one name, however it is written (as laws.js courtName)"""
+    s = re.sub(r'\s+', '', s or '')
+    for a, b in SHORT:
+        s = s.replace(a, b)
+    return BENCH.sub(r'\1(\2)', re.sub(r'(법원)(?:원|판결)$', r'\1', s))
+
+
+def plain(year, kind, no):   # 1999두0012 → 99두12
+    return (year[2:] if re.fullmatch(r'19\d\d', year) else year) + kind + str(int(no))
+
+
+def numbers(written):
+    """every number a 사건번호 holds: '2006다1, 9, 2006다17(병합)' → 2006다1, 2006다9, 2006다17; '80다101 ~ 106' → six"""
+    t, out = unicodedata.normalize('NFKC', written or ''), []
+    for _ in range(2):   # (in brackets stands a word, 병합, or the case it came from: 2007카기1(2007다2))
+        t = re.sub(r'\([^()]*\)', ' ', t)
+    at, year, kind, end = 0, '', '', 0
+    for m in ONE_NO.finditer(t):
+        gap, end, n = t[end:m.start()], m.end(), int(m.group(3))
+        if m.group(1):
+            year, kind = m.group(1), m.group(2)
+        elif not kind:
+            continue
+        elif re.search(r'[~∼]|내지', gap):
+            if at < n <= at + 300:
+                out += [plain(year, kind, i) for i in range(at + 1, n)]
+        elif '-' in gap and not at < n <= at + 100:   # (192-197 is six numbers, 1202-1 a part of one)
+            continue
+        elif '-' in gap:
+            out += [plain(year, kind, i) for i in range(at + 1, n)]
+        at = n
+        out.append(plain(year, kind, n))
+    return list(dict.fromkeys(out))
+
+
+# the day over the signatures at a judgment's end, for a file that has none (right in 459 of 463 of those that have both)
+LAST_DAY = re.compile(r'\n[ \t]*((?:19|20)\d{2})[.,][ \t]*(\d{1,2})\.[ \t]*(\d{1,2})\.?[ \t]*(?:\n\s*(?:재판장|대법(?:원장|관)|주심|판사)[^\n]{0,60})*\s*$')
+SPLIT = re.compile(r'\n\s*-{10,}\s*\n(?=\s*(?:【|환송판결))')   # what the mirror adds after a judgment: the lower court's text, a note (not the rule over a footnote or round a table)
+
+
+def true_day(stem, day):
+    """yyyymmdd, '' for one that is none: 0000-00-00, one before the case was filed, or the 2005-01-13 that stands for no day in
+    the lower courts' files (2002구합1, 2008구합1: but four filed in 2004 are of that day)"""
+    court, no = key_of(stem) or ('', '')
+    none = not day.strip('0') or int(day[:4]) < year_of(no) or (day == '20050113' and court != '대법원' and year_of(no) != 2004)
+    return '' if none else day
+
+
+def file_day(stem):
+    return true_day(stem, re.sub(r'\D', '', (stem.split('_') + [''])[1])[:8])
+
+
+def day_of(stem, reason):
+    """a judgment's day: its file's, else the one written at its end, else ''"""
+    if file_day(stem):
+        return file_day(stem)
+    m = LAST_DAY.search(SPLIT.split('\n' + (reason or ''))[0])
+    return true_day(stem, '%s%02d%02d' % (m.group(1), int(m.group(2)), int(m.group(3)))) if m and 1 <= int(m.group(2)) <= 12 and 1 <= int(m.group(3)) <= 31 else ''
 
 
 def refs(text):
@@ -75,10 +139,7 @@ def cites(text):
     """the judgments 참조판례 names, as 'court|number' ('대법원|2006두330'), and those of them it calls 전원합의체"""
     out, eb = set(), set()
     for m in CITE.finditer(text or ''):
-        court = re.sub(r'\s+', '', m.group(1))
-        for a, b in SHORT:
-            court = court.replace(a, b)
-        k = court + '|' + re.sub(r'\s+', '', m.group(2))
+        k = court_name(m.group(1)) + '|' + re.sub(r'\s+', '', m.group(2))
         out.add(k)
         if m.group(3):
             eb.add(k)
@@ -180,46 +241,57 @@ def varint(n, out):
 def key_of(stem):
     """the court and the number a file of the mirror is indexed by ('대법원_2026-09-29_2025다1' → 대법원, 2025다1), or None"""
     seg = stem.split('_')
-    if len(seg) < 3 or not seg[0].endswith('법원'):
+    if len(seg) < 3:
         return None
     no = '_'.join(seg[2:])
     m = NO.match(no) or NUM.search(no)
-    return seg[0], ''.join(m.groups()) if m else no
+    return (court_name(seg[0]), ''.join(m.groups()) if m else no) if '법원' in court_name(seg[0]) else None
+
+
+class Seen:
+    """the judgments taken already, by court and number: a court has two under one number only when their days differ, and so do a
+    고등법원 and its bench, which count apart; one without a day may be any of the court's own"""
+    def __init__(self):
+        self.days, self.dated = {}, set()
+
+    def add(self, key, day):
+        self.days.setdefault(key, set()).add(day)
+        if day:
+            self.dated.add((key[0].split('(')[0], key[1], day))
+
+    def has(self, key, day):
+        days = self.days.get(key, ())
+        return '' in days or (bool(days) if not day else (key[0].split('(')[0], key[1], day) in self.dated)
 
 
 def read(src):
-    """every judgment once, as shelf/prec/ opens it (the first file of a court and number, in the mirror's own order), with
-    the judgments its 참조판례 names"""
-    docs, seen = [], set()
-    for cat in sorted(os.listdir(src)):
-        for level in ('대법원', '하급심'):
-            d = os.path.join(src, cat, level)
-            if not os.path.isdir(d):
-                continue
-            for name in sorted(os.listdir(d)):
-                if not name.endswith('.md'):
-                    continue
-                key = key_of(name[:-3])
-                if not key or key in seen:
-                    continue
-                seg, first = name[:-3].split('_'), key[1]
-                try:
-                    text = open(os.path.join(d, name), encoding='utf-8').read()
-                except (OSError, UnicodeDecodeError):
-                    continue
-                seen.add(key)
-                head, secs = parse(text)
-                day = re.sub(r'\D', '', seg[1])[:8]
-                day = '' if not day.strip('0') else day
-                written = re.sub(r'\s*,\s*', ', ', re.sub(r'\s+', ' ', head.get('사건번호', ''))).strip()
-                named, eb = cites(secs.get('참조판례', ''))
-                docs.append(dict(court=seg[0], day=day, at=int(day) if day else year_of(first) * 10000, no=first,
-                                 written=written if NO.match(written) and written != first else '', cat=cat,
-                                 title=re.sub(r'\s+', ' ', head.get('사건명', '')).strip(),
-                                 texts=(head.get('사건명', ''), secs.get('판시사항', ''), secs.get('판결요지', '')),
-                                 refs=refs(secs.get('참조조문', '') or applied(secs.get('판례내용', ''))), named=named, eb=eb,
-                                 self_eb=enbanc(secs.get('판례내용', '') or text, secs.get('판시사항', '') + '\n' + secs.get('판결요지', ''),
-                                                int(day[:4]) if day else year_of(first)) if seg[0] == '대법원' else None))
+    """every judgment once, as shelf/prec/ opens it (the first file of a court, number and day, in the mirror's own order),
+    with the judgments its 참조판례 names"""
+    docs, seen = [], Seen()
+    paths = [(cat, level, name) for cat in sorted(os.listdir(src)) for level in ('대법원', '하급심') if os.path.isdir(os.path.join(src, cat, level))
+             for name in sorted(os.listdir(os.path.join(src, cat, level))) if name.endswith('.md')]
+    paths.sort(key=lambda p: not file_day(p[2][:-3]))   # (of one kept twice, the file with its day)
+    for cat, level, name in paths:
+        key = key_of(name[:-3])
+        if not key or seen.has(key, file_day(name[:-3])):
+            continue
+        try:
+            text = open(os.path.join(src, cat, level, name), encoding='utf-8').read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        seen.add(key, file_day(name[:-3]))
+        court, first = key
+        head, secs = parse(text)
+        day = day_of(name[:-3], secs.get('판례내용', ''))
+        written = re.sub(r'\s*,\s*', ', ', re.sub(r'\s+', ' ', head.get('사건번호', ''))).strip()
+        named, eb = cites(secs.get('참조판례', ''))
+        docs.append(dict(court=court, day=day, at=int(day) if day else year_of(first) * 10000, no=first,
+                         written=written if NO.match(written) and written != first else '', cat=cat,
+                         title=re.sub(r'\s+', ' ', head.get('사건명', '')).strip(),
+                         texts=(head.get('사건명', ''), secs.get('판시사항', ''), secs.get('판결요지', '')),
+                         refs=refs(secs.get('참조조문', '') or applied(secs.get('판례내용', ''))), named=named, eb=eb,
+                         self_eb=enbanc(secs.get('판례내용', '') or text, secs.get('판시사항', '') + '\n' + secs.get('판결요지', ''),
+                                        int(day[:4]) if day else year_of(first)) if court == '대법원' else None))
     return docs
 
 

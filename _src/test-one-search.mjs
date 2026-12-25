@@ -32,7 +32,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' two screens asking the same at once ask once; a failure is asked again', async () => {
     let n = 0, fail = false, blank = false;
     const api = {publicData: async () => { n++; await tick(); if (fail) throw new Error('down'); if (blank) return {header: {resultCode: '00'}, body: {totalCount: 0, items: ''}}; return {header: {resultCode: '00'}, body: {totalCount: 1, items: {item: [{eventNo: '2001헌가1', eventNm: '가상 사건', rstaDate: '20010101'}]}}}; }};
-    const {byName} = await loadPart(at, 'cases.js', {api});
+    const {byName} = await loadPart(at, 'cases.js', {api, figuresApart: laws.figuresApart});
     const [a, b] = await Promise.all([byName('가상'), byName('가상')]);
     assert.equal(n, 1); assert.deepEqual(a, b); await byName('가상'); assert.equal(n, 1);
     fail = true; await assert.rejects(byName('다른')); fail = false; const m = n;

@@ -135,7 +135,7 @@ function courtDayLine(box, q, results) {
   const way = $('.lc-acts a', box), no = way?.dataset.copyNo;   // (asked by its number alone: its court is known now)
   if (no) way.outerHTML = laws.ownWay(`${hit[0]} ${no}`) || way.outerHTML;
 }
-// (beside it, those it may be: later.js offer)
+// (beside it, those it may be and those that cite it: later.js offer)
 const courtOffer = (box, ref) => import('./later.js').then((L) => L.offer($('.court-miss .lc-acts', box), ref)).catch(() => {});
 async function courtCard(box, q, live, mineP = null, asked = '') {
   const ref = laws.courtRef(q);
@@ -147,8 +147,9 @@ async function courtCard(box, q, live, mineP = null, asked = '') {
     if (!live()) return;
     const head = d && (d.points || d.summary || cases.partOf(d.reason, '주문') || d.reason || '').split('\n').find((l) => l.trim()) || '';
     box.innerHTML = d ? `<h2 class="sec-h">법원 판결</h2>${caseCardFav(`<button type="button" class="case-card" data-court-open="${esc(ref)}"><b>${esc(d.name || d.no)}</b><span>${esc(laws.courtCite(d))}</span>${head ? `<em>${esc(head.length > 160 ? head.slice(0, 158) + '…' : head)}</em>` : ''}</button>`, d)}`
-      + (d.others && d.others.length ? `<p class="law-note court-also">같은 번호의 다른 법원 판결 ${d.others.map((c) => `<button type="button" class="law-eg" data-cq="${esc(c + ' ' + d.no)}">${esc(c)}</button>`).join(' · ')}</p>` : '') : plain(q.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE);
-    if (d) precq.nowOf(String(d.courtName || '').replace(/\s+/g, ''), d.no).then((now) => { if (now && live()) $('.case-card > span', box).insertAdjacentHTML('beforeend', ` · <span class="pq-now">${esc(now)}</span>`); }, () => {});
+      + (d.others && d.others.length ? `<p class="law-note court-also">같은 번호의 다른 판결 ${d.others.map((c) => `<button type="button" class="law-eg" data-cq="${esc(c + ' ' + d.no)}">${esc(c)}</button>`).join(' · ')}</p>` : '')
+      + (d.note ? `<p class="law-note">${esc(d.note)}</p>` : '') : plain(q.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : COURT_NONE);
+    if (d) precq.nowOf(String(d.courtName || '').replace(/\s+/g, ''), d.filed?.no || d.no).then((now) => { if (now && live()) $('.case-card > span', box).insertAdjacentHTML('beforeend', ` · <span class="pq-now">${esc(now)}</span>`); }, () => {});
     if (!d) { courtOffer(box, ref); box.onclick = (e) => { const b = e.target.closest('[data-court]'); if (b) courtSheet(b.dataset.court); }; courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }
   } catch (e) {
     if (live()) { box.innerHTML = plain(lawErr(e)); courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }

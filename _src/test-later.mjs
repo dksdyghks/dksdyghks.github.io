@@ -56,13 +56,14 @@ const chain = [
   ['대법원', '1995-04-01', '94다3', { head: '【원심판결】 가상군사법원에서 한 판결\n' }],
 ];
 for (const x of chain) put(...x);
+put('대법원', '2014-02-07', '2013다15', { refs: '대법원 1999. 4. 13. 선고 98다1003, 90001 판결, 대법원 1999. 5. 3. 선고 98다90002 판결' });
 const save = () => { git('add', '-A'); git('commit', '-qm', 'x'); return git('rev-parse', 'HEAD').trim(); };
 mkdirSync(at('precq')); py('prec_search.py', src, at('precq'), save()); py('prec_later.py', src, at('precq'));
 
 const laws = await import('./site/shelf/laws.js'), terms = await import('./site/shelf/terms.js');
-const shelf = (reach = () => true) => loadShelf(new URL('site/shelf/', import.meta.url), ['precq.js', 'later.js'], { ...laws, terms, navigator: { onLine: true },
+const shelf = (reach = () => true, more = {}) => loadShelf(new URL('site/shelf/', import.meta.url), ['precq.js', 'later.js'], { ...laws, terms, navigator: { onLine: true },
   store: { get: async () => null, put: async () => {}, keys: async () => [] },
-  fetch: async (u) => { const f = at('precq/' + String(u).replace(/^.*\/precq\//, '').replace(/\?.*$/, '')); if (!reach(f)) throw new TypeError('Failed to fetch'); return { ok: existsSync(f), json: async () => JSON.parse(readFileSync(f, 'utf8')) }; } });
+  fetch: async (u) => { const f = at('precq/' + String(u).replace(/^.*\/precq\//, '').replace(/\?.*$/, '')); if (!reach(f)) throw new TypeError('Failed to fetch'); return { ok: existsSync(f), json: async () => JSON.parse(readFileSync(f, 'utf8')) }; }, ...more });
 
 test('a judgment is said to be changed only where the whole court itself says so of it, and how far', async () => {
   const q = await shelf(), say = (no) => q.nowOf('대법원', no);
@@ -86,11 +87,11 @@ test('its page only where all agree, its appeal with the outcome, and the judgme
   assert.deepEqual((await q.laterOf('가상고등법원', '2008나7')).up, [{ no: '2012다13', date: '2013. 1. 7.', end: '상고기각' }]);
   assert.deepEqual(await Promise.all(['2008나8', '2008나9', '2008나10'].map(async (no) => (await q.laterOf('가상고등법원', no)).up[0].end)), ['일부 파기환송', '파기환송', '일부 파기환송']);
   assert.deepEqual((await q.laterOf('대법원', '98다1002')).by.map((b) => b.no), ['2015누9', '2015누10', '2012누8'], 'undated by the year in the number, newest first; after a footnote\'s rule too');
-  assert.deepEqual(await q.laterOf('대법원', '98다1000'), { now: [], by: [], up: [], rep: '' });
+  assert.deepEqual(await q.laterOf('대법원', '98다1000'), { now: [], by: [], up: [], rep: '', day: '', first: '' });
 });
 test('not reached, nothing is said', async () => {
   const q = await shelf((f) => !/changed|\/l\//.test(f));
-  assert.deepEqual(await q.laterOf('대법원', '2000다1'), { now: [], by: [], up: [], rep: '' });
+  assert.deepEqual(await q.laterOf('대법원', '2000다1'), { now: [], by: [], up: [], rep: '', day: '', first: '' });
 });
 test('the sheet: each is a link its judgment opens by, ten of those citing it and the rest asked for', async () => {
   const q = await shelf(), x = await q.laterOf('대법원', '2000다1');
@@ -139,6 +140,19 @@ test('what the 대법원 made of the judgment below is the same word from the te
   const line = await courts();
   assert.match((await line('가상고등법원 96나1'))[0], / › 대법원 1998\. 2\. 1\. 97다1 상고기각\(일부 각하\)$/);
   for (const [no, end] of [['2012다16', '파기환송'], ['2012다17', '일부 파기환송'], ['2013다14', '일부 파기환송'], ['97다1', '상고기각(일부 각하)']]) assert.ok((await line(`대법원 ${no}`))[2].endsWith(`${no} ${end}`), no);
+});
+test('a judgment the collection has not: who cites it, the one it was decided with, and those it may be, each to be pressed', async () => {
+  const near = [{ say: '이 번호의 판결은 선고일이 다릅니다.', own: true, list: [{ no: '98다9', court: '대법원', date: '1999. 1. 2.' }] }];
+  const offered = async (ref, found = []) => {
+    const q = await shelf(undefined, { courtNear: async () => found }), out = { html: '', none: true };
+    await q.offer({ isConnected: true, previousElementSibling: { remove() { out.none = false; } }, parentElement: { querySelector: () => null }, insertAdjacentHTML: (_, html) => { out.html = html; } }, ref);
+    return [out.none, out.html.replace(/<button [^>]*data-court="([^"]+)"[^>]*>/g, '[$1] ').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()];
+  };
+  const by = '이 판결을 인용한 판결 [대법원 2014-02-07 2013다15] 대법원 2014. 2. 7. 선고 2013다15 판결';
+  assert.deepEqual(await offered('대법원 1999-04-13 98다90001'), [false, '함께 선고된 사건의 판결이 있습니다. [대법원 1999-04-13 98다1003] 대법원 1999. 4. 13. 선고 98다1003 판결 ' + by]);
+  assert.deepEqual(await offered('대법원 98다90002'), [true, by]);
+  assert.deepEqual(await offered('대법원 1999-05-04 98다90002'), [true, ''], 'cited there with another day');
+  assert.deepEqual(await offered('대법원 1999-01-03 98다9', near), [false, '이 번호의 판결은 선고일이 다릅니다. [대법원 1999-01-02 98다9] 대법원 1999. 1. 2. 선고 98다9 판결']);
 });
 test('a night: the new judgments alone read, what they say of the old added once, as the whole made again says it', async () => {
   put('대법원', '2026-10-08', '2025다20', { refs: `${D}(변경), ${A}`, sign: bench, why: `이와 다른 ${D}은 변경하기로 한다.`, head: '【원심판결】 가상고법 2009. 2. 2. 선고 2008나8 판결\n' });

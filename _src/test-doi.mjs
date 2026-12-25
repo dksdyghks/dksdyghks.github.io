@@ -33,7 +33,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     await assert.rejects(find('10.1234/a'),{code:'unavailable'});
     network.failed=null;
     assert.equal((await find('10.1234/a')).id,'ART0');
-    assert.deepEqual(calls.slice(4),['m/1.tsv']);
+    assert.deepEqual(calls.slice(4),['m/1.tsv','m/1.tsv'],'once more at once, and when the paper is asked for again');
   });
   test(dir+' a stale DOI answer cannot replace a newer query or expose a resolver tracking parameter',async()=>{
     const box={isConnected:true,innerHTML:''}, c={dataset:{}}, {doiInput}=await fixture().open();

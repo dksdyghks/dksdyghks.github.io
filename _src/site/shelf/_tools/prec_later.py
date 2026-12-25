@@ -7,6 +7,8 @@
                                by    the judgments that cite it, "number|yyyymmdd|court|1 for 전원합의체", newest first (대법원 and
                                      what is empty at the end left out)
                                up    [number, yyyymmdd, outcome]: the 대법원 judgments whose 【원심판결】 it is, and their 주문
+                               day   for one the mirror has not: the day those that cite it name it with
+                               first and the number it is joined to there, of a judgment the mirror has
                                rep   its page in the reporter as those that cite it write it ('공2018상, 1009'); 0: they disagree,
                                      or it cannot be; [page, who]: only one says so (one in fifty is a slip), not to be shown
 
@@ -24,9 +26,9 @@ import collections, json, os, re, subprocess, sys, threading
 import prec_search as ps
 
 SHARDS = 512
-SPLIT = re.compile(r'\n\s*-{10,}\s*\n(?=\s*(?:【|환송판결))')   # what the mirror adds after a judgment: the lower court's text, a note (not the rule over a footnote or round a table)
-NAMED = re.compile(r'(?<!\d)((?:19|20|42)?\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?\s*(?:선고한?|고지|자|판결)?\s*,?\s*(?:\([가-힣]+\)\s*)?(\d{2,4}\s*[가-힣]{1,4}\s*\d+)(?!\d)')
-COURT = re.compile(r'(대법원|당원|본원|[가-힣]{2,8}(?:법원|고법|지법|행법|가법)(?:\s*[가-힣]{2,4}지원)?)\s*$')
+NAMED = re.compile(r'(?<!\d)((?:19|20|42)?\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?\s*(?:선고한?|고지|자|판결)?\s*,?\s*(?:\(([가-힣]+)\)\s*)?(\d{2,4}\s*[가-힣]{1,4}\s*\d+)(?!\d)')
+COURT = re.compile(r'(대법원|당원|본원|[가-힣]{2,8}(?:법원|고법|지법|행법|가법)(?:\s*[가-힣]{2,4}지원|\s*\([가-힣]{2}\))?)\s*$')
+ALONG = re.compile(r'(?:\s*\([가-힣]+\))?(?:\s*,\s*(?:\d{2,4}\s*[가-힣]{1,4}\s*)?\d{1,7}(?:\s*\([가-힣]+\))?)+(?=\s*(?:전원\s*합의체\s*)?(?:판결|결정))')   # ('… 선고 93므1, 18 판결': the numbers joined to the first)
 OWN_CASE = re.compile(r'환송|파기|확정|상고\s*기각|심리불속행|재심대상|이송')
 OWN_BEFORE = re.compile(r'(?:환송|재심대상|확정)\s*판결[^.]{0,12}$')   # ('당원의 환송판결(당원 1986.4.8. 선고 82누242 판결)')
 WHY = re.compile(r'[【\[]\s*(?:범죄\s*사실|이\s*유)')
@@ -51,6 +53,7 @@ def texts(repo, listing=None):
     wanted = set(open(listing, encoding='utf-8').read().split('\n')) if listing else None
     files = [(path, about.split()[2]) for about, path in (line.split('\t') for line in lines)
              if path.endswith('.md') and path.count('/') == 2 and (wanted is None or path in wanted)]
+    files.sort(key=lambda f: not ps.file_day(f[0].rsplit('/', 1)[1]))   # (as prec_search.py reads them)
     job = subprocess.Popen(git + ['cat-file', '--batch'], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
 
     def ask():
@@ -69,39 +72,35 @@ def tight(s):
     return re.sub(r'\s+', '', s or '')
 
 
-def court_of(s):
-    s = tight(s)
-    for a, b in ps.SHORT:
-        s = s.replace(a, b)
-    return s
-
-
 def named(text):
     """the judgments a text names: (number, yyyymmdd, court or '', the match)"""
     for m in NAMED.finditer(text or ''):
         y = int(m.group(1))
         c = COURT.search(text[max(0, m.start() - 24):m.start()])
-        yield (tight(m.group(4)), '%04d%02d%02d' % (y - 2333 if y >= 4200 else y + 1900 if y < 100 else y, int(m.group(2)), int(m.group(3))),
-               '대법원' if c and c.group(1) in ('당원', '본원') else court_of(c.group(1)) if c else '', m)
+        court = '대법원' if c and c.group(1) in ('당원', '본원') else ps.court_name(c.group(1)) if c else ''
+        bench = ps.court_name(court + (m.group(4) or ''))   # ('광주고등법원 … 선고 (전주)2009나1')
+        yield (tight(m.group(5)), '%04d%02d%02d' % (y - 2333 if y >= 4200 else y + 1900 if y < 100 else y, int(m.group(2)), int(m.group(3))),
+               bench if ps.BENCH.search(bench) else court, m)
 
 
 class Known:
     """the judgments of the mirror by number: each as (court, number, day)"""
     def __init__(self):
-        self.by = collections.defaultdict(set)
+        self.by, self.courts = collections.defaultdict(set), set()
 
     def add(self, court, no, day, written=''):
-        self.by[no].add((court, no, day))
-        head = ps.NO.match(tight(written))
-        for part in tight(written).split(',')[1:]:   # ('2005다44879, 44886': known by either)
-            part = re.sub(r'\(.*', '', part)
-            other = part if ps.NO.fullmatch(part) else head.group(1) + head.group(2) + part if head and part.isdigit() else ''
-            if other:
-                self.by[other].add((court, no, day))
+        self.courts.add(court)
+        for one in {no, *ps.numbers(written)}:   # ('2006다1, 9': known by either)
+            self.by[one].add((court, no, day))
 
     def find(self, no, day, court):
-        same = [x for x in self.by.get(no, ()) if (x[2] == day or not x[2]) and (not court or tight(x[0]).startswith(court) or court.startswith(tight(x[0])))]
-        return same[0] if len(same) == 1 else None
+        fit = lambda x: (x[2] == day, x[0] == court, x[1] == no)
+        same = sorted((x for x in self.by.get(no, ()) if (x[2] == day or not x[2]) and (x[0].startswith(court) or court.startswith(x[0]))), key=fit)
+        return same[-1] if same and (len(same) == 1 or fit(same[-2]) < fit(same[-1])) else None
+
+    def lacks(self, no, court):
+        """a court's judgment the mirror has not"""
+        return court in self.courts and not any(x[0].startswith(court) or court.startswith(x[0]) for x in self.by.get(no, ()))
 
     def meant(self, no, day, court):
         """the 대법원 judgment of that number when the day it is named with is one slip off its own (1964. 11. 20. for 1964. 11. 24.;
@@ -173,17 +172,23 @@ def changed(refs, points, reason, enbanc):
 
 
 def cited(refs, reason):
-    """the judgments a judgment cites: those its 참조판례 lists and those its 이유 names, its own case's history apart"""
+    """the judgments a judgment cites, each with the numbers joined to it there: those its 참조판례 lists and those its 이유
+    names, its own case's history apart"""
+    def along(s, m):
+        more = ALONG.match(s, m.end())
+        return ps.numbers(m.group(5) + more.group())[1:] if more else []
+    of = ''   # (one without its court is of the court named before it)
     for no, day, court, m in named(refs):
-        yield no, day, court
+        of = court or of
+        yield no, day, court, of, along(refs, m)
     why = WHY.search(reason)
     text = reason[why.end():] if why else ''
     for no, day, court, m in named(text):
         tail = text[m.end():m.end() + 260]
         if SEEN.match(tail):
-            yield no, day, court
+            yield no, day, court, court, along(text, m)
         elif court in ('', '대법원') and not OWN_CASE.search(tail[:60]) and not OWN_BEFORE.search(text[max(0, m.start() - 24):m.start()]):
-            yield no, day, '대법원'   # (named without 참조, a lower court's is mostly this case's own)
+            yield no, day, '대법원', '대법원', along(text, m)   # (named without 참조, a lower court's is mostly this case's own)
 
 
 def page(refs, m):
@@ -234,18 +239,18 @@ def main(repo, dst, listing=None):
     if listing:
         for line in indexed(dst):
             known.add(*line)
-    seen = set()
+    seen = ps.Seen()
     for path, text in texts(repo, listing):
-        key = ps.key_of(path.rsplit('/', 1)[1][:-3])
-        if not key or key in seen:
+        stem = path.rsplit('/', 1)[1][:-3]
+        key = ps.key_of(stem)
+        if not key or seen.has(key, ps.file_day(stem)):
             continue
-        seen.add(key)
+        seen.add(key, ps.file_day(stem))
         head, secs = ps.parse(text)
-        day = re.sub(r'\D', '', path.rsplit('/', 1)[1].split('_')[1])[:8]
-        day = day if day.strip('0') else ''
+        day = ps.day_of(stem, secs.get('판례내용', ''))
         court, no = key
-        known.add(court, no, day, head.get('사건번호', ''))
-        refs, reason = secs.get('참조판례', ''), SPLIT.split(secs.get('판례내용', ''))[0]
+        known.add(court, no, ps.file_day(stem), head.get('사건번호', ''))
+        refs, reason = secs.get('참조판례', ''), ps.SPLIT.split(secs.get('판례내용', ''))[0]
         top = court == '대법원'
         points = secs.get('판시사항', '') + '\n' + secs.get('판결요지', '')
         eb = ps.enbanc(reason, points, int(day[:4]) if day else ps.year_of(no)) if top else False
@@ -253,12 +258,19 @@ def main(repo, dst, listing=None):
                      changed(refs, points, reason, eb) if top else [], below(reason) if top else [], outcome(reason) if top else ''))
     if not listing and len(docs) < 1000:
         sys.exit('too few judgments read: %d' % len(docs))
+    lacked, first = collections.defaultdict(lambda: collections.defaultdict(set)), {}   # (court, number) → the day it is named with → who; → the judgment it is joined to
     was = lambda f: json.load(open(os.path.join(dst, f), encoding='utf-8')) if listing and os.path.exists(os.path.join(dst, f)) else {}
     new, turned, order = collections.defaultdict(dict), was('changed.json'), lambda x: ((x + '|').split('|')[1] or str(ps.year_of(x)), x)
-    entry = lambda x: new['|'.join((tight(x[0]), x[1]))]
+    entry = lambda x: new['|'.join(x[:2])]
     for court, no, day, eb, cites, pages, changes, under, end in docs:
         me = '|'.join((no, day, '' if court == '대법원' else court, '1' if eb else '')).rstrip('|')
-        for x in {known.find(*c) for c in cites}:
+        for *c, of, along in cites:
+            for one in (c[0], *along):
+                if known.lacks(one, of):
+                    lacked[of, one][c[1]].add(me)
+                    if one != c[0] and known.find(*c):
+                        first[of, one] = known.find(*c)[1]
+        for x in {known.find(*c[:3]) for c in cites}:
             if x and x[:2] != (court, no) and (not x[2] or not day or x[2] <= day):
                 entry(x).setdefault('by', set()).add(me)
         for c, at in pages:
@@ -274,6 +286,9 @@ def main(repo, dst, listing=None):
             x = known.find(*c)
             if x and x[0] != '대법원':
                 entry(x).setdefault('up', set()).add((no, day, end))
+    for x, days in lacked.items():   # (known by the day most name it with)
+        day = max(sorted(days), key=lambda d: len(days[d]))
+        entry(x).update(by=days[day], day=day, **({'first': first[x]} if x in first else {}))
     os.makedirs(os.path.join(dst, 'l'), exist_ok=True)
     parts = collections.defaultdict(dict)
     for key, e in new.items():
@@ -282,10 +297,13 @@ def main(repo, dst, listing=None):
         data = was('l/%d.json' % k)
         for key, e in parts[k].items():
             old = data.get(key, {})
+            if 'day' in e and old.get('day', e['day']) != e['day']:
+                continue
+            told = {k: e.get(k) or old[k] for k in ('day', 'first') if k in e or k in old}
             by, up = e.get('by', set()) | set(old.get('by', [])), e.get('up', set()) | {tuple(u) for u in old.get('up', [])}
             rep = {'rep': agreed(e['rep'], old.get('rep'))} if 'rep' in e else {k: old[k] for k in old if k == 'rep'}
-            data[key] = {**({'by': sorted(by, key=order, reverse=True)} if by else {}), **({'up': sorted(up, key=lambda u: u[1])} if up else {}),
-                         **rep}
+            data[key] = {**({'by': sorted(by, key=order, reverse=True)} if by else {}), **({'up': sorted(up, key=lambda u: (u[1], u[0]))} if up else {}),
+                         **rep, **told}
         dump(os.path.join(dst, 'l', '%d.json' % k), data)
     dump(os.path.join(dst, 'changed.json'), turned)
     print(len(docs), 'judgments read;', len(turned), 'changed or given up;', len(new), 'cited, appealed or paged')

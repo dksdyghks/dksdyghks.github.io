@@ -124,7 +124,7 @@ function part(v, name, read) {
     if (!navigator.onLine) throw broken('offline');
     const url = new URL(name, BASE);
     url.searchParams.set('v', v.files[name]);
-    const r = await fetch(url);
+    const r = await fetch(url).then((a) => (a.status >= 500 ? fetch(url) : a));   // (the site's host stumbles now and then: asked once more)
     if (!r.ok && r.status !== 404) throw broken('unavailable');
     const bytes = r.ok && await r.arrayBuffer();
     // (another release's file, or none: this manifest is no longer, or not yet, the site's)

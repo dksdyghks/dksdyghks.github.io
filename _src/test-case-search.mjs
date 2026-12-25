@@ -546,6 +546,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       net.asked = [...net.asked || [], name];
       if (net.slow) await new Promise((ok) => setTimeout(ok, net.slow));
       if (!net.up || (net.lost && net.lost.test(name))) throw new TypeError('Failed to fetch');
+      if (net.stumbles?.(name)) return {ok: false, status: 503};
       return {ok: !!b, json: async () => JSON.parse(b), text: async () => String(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length)};
     };
     return loadPart(at, ['hjq.js', 'precq.js'], {...real, lawOf: async (n) => ({name: n}), terms, fetch, store: {get: async (_, k) => structuredClone(kept.get(k) ?? null), put: async (_, k, v) => { kept.set(k, v); }, keys: async () => [...kept.keys()], del: async (_, k) => { kept.delete(k); }}, navigator: {get onLine() { return net.up; }}, ...(year ? {Date: class extends Date { getFullYear() { return year; } }} : {})});
@@ -590,6 +591,10 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const old = await hjq({'late.json': {base: 'x', rows}}); assert.ok(!nos(await old.search('가로등')).includes('2091헌마9')); assert.equal((await old.decision('2087헌마6')).result, '기각');
     q.takeNews(async () => [{no: '2091헌마9', nos: ['2091헌마9'], name: '가로등 철거', date: '2091-10-01', result: '인용'}, {no: '2091헌마10', nos: ['2091헌마10'], name: '가로등 소등', date: '2091-10-02', result: '기각'}]);
     const got = nos(await q.search('가로등')); assert.deepEqual([got.length, got.filter((n) => n === '2091헌마9').length, got.includes('2091헌마10')], [4, 1, true]);
+  });
+  test(dir + ' a part the host stumbles over once is asked for again', async () => {
+    const once = new Set(), net = {up: true, stumbles: (name) => name !== 'v.json' && !name.startsWith('late') && !once.has(name) && once.add(name)};
+    assert.deepEqual(nos(await (await hjq({}, net)).search('가로등')), ['2090헌가1', '2089헌마3']); assert.ok(once.size > 1);
   });
   test(dir + ' a question asked once is answered with no line, and one the line is lost for says so', async () => {
     const net = {up: true}, kept = new Map(); await (await hjq({}, net, kept)).search('가로등'); net.up = false;
@@ -685,4 +690,22 @@ test('the nightly part takes in only what the mirror has got since: found by its
   assert.equal((await q.citingAll('아동ㆍ청소년 가상법', 3, 2)).total, 1);
   // (one with no 참조조문: the articles it punished by, and those alone)
   assert.deepEqual([(await q.citingAll('가상벌칙법', 9, 0)).rows.map((r) => r.no), (await q.citingAll('가상법', 7, 0)).total], [['2026가합5'], 0]);
+
+  // joined numbers, a bench in another city, a branch, a day before the case was filed, and one whose day stands at its end alone:
+  // each opens as papers cite it, and what is not surely so is said
+  put('대법원', '대법원', '2026-10-09', '2026다81, 82, 2026다90(병합)', '나무 다툼', ''); put('하급심', '부산고등법원창원재판부', '2026-10-02', '2026노5', '나무 다툼', '');
+  put('하급심', '춘천지방법원강릉지원', '2026-10-03', '2026고합6', '나무 다툼', ''); put('하급심', '가상지방법원', '2005-01-13', '2026구합7', '나무 다툼', '');
+  put('하급심', '가상지방법원', '2005-01-13', '2002구합8', '나무 다툼', ''); put('하급심', '대법관', '0000-00-00', '2026두99', '나무 다툼', '');   // (the day that stands for none; no court's name)
+  put('대법원', '대법원', '0000-00-00', '2026다95', '나무 다툼', '', '【이 유】 상고를 기각한다.\n2026. 9. 3.\n재판장 대법관 이가상'); save('third'); night();
+  const app = await loadPart(here, 'laws.js', {store: {get: async () => null, put: async () => {}}, navigator: {onLine: true}, fetch: async (u) => {
+    const p = decodeURIComponent(String(u)), f = p.includes('/main/') ? path.join(src, p.split('/main/')[1]) : at('1502' + p.slice(p.lastIndexOf('/prec/'))), ok = existsSync(f);
+    return {ok, status: ok ? 200 : 404, json: async () => JSON.parse(readFileSync(f, 'utf8')), text: async () => readFileSync(f, 'utf8')}; }});
+  const opened = async (cite) => { const d = await app.courtCase(app.scanCourtCases(cite)[0].ref); return d && [d.no, d.filed.no, d.date, d.note || '']; };
+  for (const [cite, ...d] of [['대법원 2026. 10. 9. 선고 2026다82 판결', '2026다82', '2026다81', '', ''], ['대법원 2026. 10. 9. 선고 2026다90 판결', '2026다90', '2026다81', '', ''],
+    ['부산고법(창원) 2026. 10. 2. 선고 2026노5 판결', '2026노5', '2026노5', '', ''], ['부산고등법원 2026. 10. 2. 선고 (창원)2026노5 판결', '2026노5', '2026노5', '', ''], ['부산고등법원 2026. 10. 2. 선고 2026노5 판결', '2026노5', '2026노5', '', ''],
+    ['춘천지법 강릉지원 2026. 10. 3. 선고 2026고합6 판결', '2026고합6', '2026고합6', '', ''], ['가상지방법원 2026. 9. 1. 선고 2026구합7 판결', '2026구합7', '2026구합7', '', '원문에서 선고일을 확인하지 못했습니다. 인용된 선고일은 2026. 9. 1.입니다.'],
+    ['대법원 2026. 9. 3. 선고 2026다95 판결', '2026다95', '2026다95', '2026. 9. 3.', '']]) { const got = await opened(cite); assert.deepEqual([got[0], got[1], d[2] ? got[2] : '', got[3]], d, cite); }
+  for (const cite of ['부산고법(울산) 2026. 10. 2. 선고 2026노5 판결', '춘천지방법원 2026. 10. 3. 선고 2026고합6 판결', '대구고법 2026. 10. 2. 선고 2026노5 판결']) assert.equal(await opened(cite), null, cite);
+  assert.deepEqual((await (await loadPart(here, 'precq.js', {...laws, terms, fetch, store: {get: async () => null, put: async () => {}, keys: async () => []}, navigator: {onLine: true}})).search('나무 다툼')).rows.map((r) => `${r.court} ${r.date} ${r.no}`).sort(),
+    ['가상지방법원  2002구합8', '가상지방법원  2026구합7', '대법원 2026. 10. 9. 2026다81', '대법원 2026. 9. 3. 2026다95', '부산고등법원(창원) 2026. 10. 2. 2026노5', '춘천지방법원강릉지원 2026. 10. 3. 2026고합6']);
 });
