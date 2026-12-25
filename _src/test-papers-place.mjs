@@ -51,7 +51,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const {ppBarHtml, ppNarHtml, ppNarrowed} = await loadShelf(at, 'app-papers-find.js', {papers, S, openIds: () => open, paperLinks: async () => {}}, {expose: ['ppBarHtml', 'ppNarHtml', 'ppNarrowed']});
     const bar = (kind, n) => ppBarHtml('rel', true, kind, false, n) + ppNarHtml(kind, '', n), html = bar('ARTICLE', {years: '5', open: true}), year = new Date().getFullYear();
     assert.equal(html.match(/<select/g).length, 2); assert.match(html, /<option value="5" selected>최근 5년</); assert.match(html, /<option value="ARTICLE" selected>/);
-    assert.match(html, /data-nk="open" [^>]*aria-pressed="true">원문 있는 것만</);
+    assert.match(html, /data-nk="open" [^>]*aria-pressed="true"><span>원문<i> 있는 것<\/i>만</);
     assert.doesNotMatch(bar('BOOK', {}), /data-nk="open"/); assert.match(bar('', {}), /data-nk="open"[^>]*aria-pressed="false"/);
     // (nothing found: no orders to choose among, and nothing to narrow — but the way back out of 원문 있는 것만 stays)
     assert.match(ppBarHtml('rel', false, 'ARTICLE', true, {}), /^<div class="pp-bar" hidden>/); assert.doesNotMatch(html, /hidden/);

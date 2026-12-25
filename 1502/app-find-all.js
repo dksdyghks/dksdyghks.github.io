@@ -54,7 +54,6 @@ function redraw(c, row, html, bare) {
 /* Each of these fills `at` (out of sight until its turn) and resolves to { n, label, note }: how many rows, the count for the
    head, and what the head says when there are none. count(t): a count that changed later. free(): rows may still be added. */
 async function papersInto(at, q, { live, free, count, few = FEW }) {
-  paperLinks();   // (where each can be read, as 논문 knows it)
   const a = await paperAsk(q, live);
   if (!a) return { n: 0 };
   const { f, v } = a, busy = () => v.srcs.some((s) => s.state === 'busy');
@@ -73,6 +72,7 @@ async function papersInto(at, q, { live, free, count, few = FEW }) {
   const rows = (l, line) => l.map((r) => (own(r) || line ? '' : (line = `<div class="pp-div">${esc(v.label(v.g(r)))}</div>`)) + html(r)).join('');   // (line: the one over the similar ones is there)
   at.classList.add('kci-list');
   // (asked again as it was meant: said, as in 논문)
+  paperLinks();   // (where each can be read, as 논문 knows it. After the papers have come: the list is long, and on a phone's line it held them up)
   at.innerHTML = (v.fixed ? `<p class="pp-split pp-fix">${esc(v.fixed.text)}</p>` : '') + rows(best());
   at.onclick = (e) => { ppPress(e.target, f); };
   let files = S.index.files;

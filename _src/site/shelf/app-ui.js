@@ -161,7 +161,7 @@ function scrollBackTo(y) {
 // how far each menu's screen was scrolled when it was left (책장 and each folder on its own), for coming back to it
 const secScroll = new Map();
 const secKey = () => S.view.kind + ':' + (S.view.kind === 'home' ? S.view.folder || '' : '');
-// what the question on screen is narrowed to: { q, years, open, raw, near } — its years, only papers whose text is open, the words
+// what the question on screen is narrowed to: { q, years, open, words, raw, near } — its years, only papers whose text is open, more words, the question
 // kept as typed (never asked as they were meant), and the paper a name was pressed on (pfind.pressedOn). It belongs to its question: another one asked, it is let go
 const narrowedTo = () => (S.nar && S.nar.q === (S.pq || '').trim() ? S.nar : {});
 // the screen one is on, as history keeps it
@@ -169,14 +169,14 @@ const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, q: S.q
   lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
 const navHash = (n) => (n.kind === 'all' ? '#find' + (n.aq ? '=' + encodeURIComponent(n.aq) : '') : n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
 const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.q || '') === (b.q || '') && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw && String(a.nar?.near || '') === String(b.nar?.near || '') && JSON.stringify(a.lo || null) === JSON.stringify(b.lo || null);
-// what the papers on screen are narrowed to: the first narrowing takes a place of its own, so going back undoes it
-const narrowIn = (n) => (n.kind === 'papers' ? [n.pk ?? 'ARTICLE', n.pj || '', n.nar?.years || '', !!n.nar?.open] : []);
+// what the papers on screen are narrowed to: the first narrowing, and each word looked for in the answer, takes a place of its own, so going back undoes it
+const narrowIn = (n) => (n.kind === 'papers' ? [n.pk ?? 'ARTICLE', n.pj || '', n.nar?.years || '', !!n.nar?.open, (n.nar?.words || []).join('\n')] : []);
 const sameChoice = (a, b) => narrowIn(a).join('|') === narrowIn(b).join('|');
 const isNarrow = (n) => { const [k, ...x] = narrowIn(n); return !!k && (k !== 'ARTICLE' || x.some(Boolean)); };
 // how: 'push' (a question asked, a view or folder opened: going back returns to the screen before) or 'typing' (what is
 // being typed: one passing place on top of the history, taken over by the question once it is asked — so going back never
 // stops at half a word), or 'view' (the same question in another order, kind or journal: its own place says so, no new one), or
-// 'narrow' (narrowed for the first time: a place over the whole answer's, marked so that widening it again goes back there)
+// 'narrow' (narrowed: a place over the answer's before it, marked with what that was held to, so that widening it again goes back there)
 function nav(how = 'push') {
   if (S.readerId) return;
   const n = navNow();
@@ -189,7 +189,7 @@ function nav(how = 'push') {
   const put = (typed) => history.replaceState({ nav: n, depth: st.depth || 0, typed, key, from: st.from || '' }, '', url);
   if (!cur) history.replaceState({ nav: n, depth: st.depth || 0, typed: how === 'typing', key, from: st.from || '' }, '', url);
   else if (how === 'view' && !st.sheet && cur.kind === n.kind) history.replaceState({ ...st, nav: n, typed: false }, '', url);
-  else if (how === 'narrow' && !st.sheet && cur.kind === n.kind) { if (st.typed) history.replaceState({ ...st, typed: false }, ''); push(false); history.replaceState({ ...history.state, narrow: true }, ''); }
+  else if (how === 'narrow' && !st.sheet && cur.kind === n.kind) { if (st.typed) history.replaceState({ ...st, typed: false }, ''); push(false); history.replaceState({ ...history.state, narrow: narrowIn(cur).join('|') }, ''); }
   else if (st.sheet && st.rec) push(how === 'typing');   // from a decision's sheet: it keeps its place, to come back to
   else if (st.sheet) { if (!sameNav(cur, n)) put(how === 'typing'); }   // from another sheet: its place is taken
   else if (st.typed) {
@@ -713,4 +713,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { sameNav, pullDown, applyNav, isStep, asAsked, backCloses, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { sameNav, sameChoice, narrowIn, pullDown, applyNav, isStep, asAsked, backCloses, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

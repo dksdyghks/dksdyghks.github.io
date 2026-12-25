@@ -299,8 +299,10 @@ export const journalLike = (s) => /^[가-힣·\s]{2,24}$/.test(s) && JOURNALISH.
 // as often what the papers are about ('1987 헌법', '2050 탄소중립', '1997-1998 외환위기'): `lead` — nothing is left out for it, and the
 // papers that name it in their title, then those of that year, come first)
 const YEAR = '((?:19|20)\\d{2})', SPAN = YEAR + '년?\\s*[-~–—∼〜]\\s*' + YEAR;
+// (a footnote's own end, '공법연구 제45집 제3호, 한국공법학회, 2017. 2, 245-260면 이하': of what follows the issue the year counts)
+const NOTE = /^([^\d,]{2,24}\s\D{0,5}\d[^,.()]*?[집권호])[\s,(]*(?:[가-힣]+(?:학회|연구소|연구원|협회)\s*,\s*)?((?:19|20)\d{2})?(?:년|[.\s]+\d{1,2}월?)*[\s,.)]*(?:\d+\s*(?:[-~–]\s*\d+)?\s*[면쪽](?:\s*이하)?[\s.]*)?$/;
 export function recordScope(input) {
-  let q = String(input || '').normalize('NFKC').replace(/^[「『]([^」』]+)[」』]/, '$1').replace(/([권집호])(\((?:19|20)\d{2}(?:년도?)?\)\.?)$/, '$1 $2').trim();
+  let q = String(input || '').normalize('NFKC').replace(/^[「『]([^」』]+)[」』]/, '$1').replace(NOTE, (all, at, year) => (year ? `${at} ${year}` : at)).replace(/([권집호])(\((?:19|20)\d{2}(?:년도?)?\)\.?)$/, '$1 $2').trim();
   const all = q; let year = '', vol = '', iss = '', span = null, ahead = null;
   const take = (re) => { const m = re.exec(q); if (!m) return ''; q = q.slice(0, m.index).trim().replace(/,$/, ''); return m[1]; };
   const years = (m) => m && +m[1] <= +m[2] && { year: m[1] + '-' + m[2], y0: +m[1], y1: +m[2] };

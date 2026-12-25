@@ -11,7 +11,7 @@ const data={pdf:{},jams:{},official:{[id]:['knu','95','1'],[vol]:['cri','13','1'
 for(const room of ['1502','0608','_src/site/shelf']){
  const dir=new URL(room.startsWith('_src')?'./site/shelf/':'../'+room+'/',import.meta.url);
  // The paper sheet's sources (app-paper-sheet.js paperLinks, paperActions, with app-kci.js's kciJn) as shipped, each fixture with its own catalogue.
- async function fixture(catalogue=data,late=false){
+ async function fixture(catalogue=data,late=false,slots=()=>[]){
    const elems=new Map(),uploads=[],alerts=[];
    let complete;
    const el=()=>({dataset:{},isConnected:true,append(){},remove(){},click(){},replaceChildren(){},writes:0,
@@ -20,7 +20,7 @@ for(const room of ['1502','0608','_src/site/shelf']){
    const fetch=()=>late?new Promise(r=>complete=()=>r({ok:true,json:async()=>catalogue})):Promise.resolve({ok:true,json:async()=>catalogue});
    const api={paperPdf:async()=>{throw Error('fixture offline provider');}};
    const ctx={isDoc:()=>false,journalPage,naming:await import(new URL('naming.js',dir)),api,el,$,toast:s=>alerts.push(s),upload:(fs,original)=>uploads.push({names:fs.map(x=>x.name),original}),closeSheet(){},
-     document:{querySelectorAll:()=>[],querySelector:()=>null},fetch,papers:{mainTitle:t=>t,norm:s=>s},unbidi:s=>s,
+     document:{querySelectorAll:s=>s.startsWith('.pp-direct')?slots():[],querySelector:()=>null},fetch,papers:{mainTitle:t=>t,norm:s=>s},unbidi:s=>s,
      kci:{artiIdOf:n=>n.match(/KCI_FI(\d{9})/)?.[1]?'ART'+n.match(/KCI_FI(\d{9})/)[1]:''},
      esc:s=>s,safeHref:s=>s};
    const m=await loadShelf(dir,['app-paper-sheet.js','app-kci.js'],ctx,{expose:['paperActions']});
@@ -63,6 +63,16 @@ for(const room of ['1502','0608','_src/site/shelf']){
    const d=await fixture();await d.paperLinks();d.paperActions({isConnected:true},make(preview,'학술지','학회'));await tick();
    assert.equal(d.$('.cs-select-issue').hidden,true);
    assert.equal(d.$('.cs-select').textContent,'받은 PDF 책장에 넣기');
+ });
+ test(room+' a list drawn before the catalogue came keeps the PDF of a society that gives its own from a year on',async()=>{
+   const slots=[],f=await fixture(data,true,()=>slots);
+   for (const [n,y,word] of [[1,'2026','PDF'],[2,'1999','학회에서 검색']]) {
+     const html=f.paperShortcut(make('ART00000090'+n,'공법연구','한국공법학회',{y,m:'2',t:'모의 논문 '+n}));
+     const at=name=>new RegExp('data-'+name+'="([^"]*)"').exec(html)?.[1];
+     slots.push({word,innerHTML:/<span[^>]*>(.*)<\/span>$/.exec(html)[1],dataset:{k:at('k'),opened:'',o:'',article:at('article'),sere:'',verified:'0',journal:at('journal'),pub:at('pub'),searchTitle:at('search-title')}});
+   }
+   const said=()=>slots.map(x=>x.innerHTML.replace(/<[^>]*>/g,'')); assert.deepEqual(said(),['PDF','학회에서 검색']);
+   const p=f.paperLinks(); f.complete(); await p; assert.deepEqual(said(),slots.map(x=>x.word));
  });
  // Every kind of evidence and what the list button, the sheet, 원문 있는 것만 and the marks on other lists make of it.
  test(room+' one answer on free full text: unknown is not "none", a search, page or preview is not a file',async()=>{

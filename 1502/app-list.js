@@ -78,7 +78,7 @@ function onContentClick(e) {
   const lq = t.closest('[data-lq], [data-cq]'); if (lq) { if (lq.dataset.cq !== undefined) lawGo(lq.dataset.cq, 'cases'); else lawGo(lq.dataset.lq); return; }   // a law (법령) or its cases (판례)
   const ho = t.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q); return; }
   const bl = t.closest('[data-bill]'); if (bl) { const b = billRows.get(bl.dataset.bill); if (b) billSheet(b.x, b.law); return; }
-  const jn = t.closest('.pp-jn'); if (jn) { openJournal(jn.dataset.jn, jn.dataset.jp); return; }
+  const jn = t.closest('.pp-jn'); if (jn) { openJournal(jn.dataset.jn, jn.dataset.jp, jn.dataset.jy, jn.dataset.ji); return; }
   const kc = t.closest('[data-kci]'); if (kc) { const x = kciRows.get(kc.dataset.kci); if (x) { openCheckedPdf(x,kc); kciSheet(x); } return; }
   if (t.closest('[data-selall]')) { pickAll(); return; }
   const mfb = t.closest('[data-mf]'); if (mfb) { setMarkFilter(mfb.dataset.mf); return; }

@@ -1312,6 +1312,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .of-card :is(.fav-card, .law-card) > .pp-fav { right: -13px; }
 /* 논문 창: 초록·소속·원문 */
 .paper-sheet .cs-jn { padding: 0; margin-right: 4px; }
+@media (pointer: coarse) { .paper-sheet .cs-jn { position: relative; margin-right: 8px; } .paper-sheet .cs-jn::after { content: ""; position: absolute; inset: -11px -4px; } }
 .paper-sheet .pp-meta a { padding: 10px 0; color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
 .paper-sheet .cs-ab { white-space: pre-wrap; line-height: 1.6; margin: 4px 0 0; }
 .paper-sheet .cs-aff { margin-top: 2px; font-size: calc(12.5px * var(--fs, 1)); color: var(--faint); }
@@ -3218,6 +3219,29 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
   .pp-n .pp-reset::before { content: ""; position: absolute; inset: -12px -10px; }
   .law-told .pp-scope { height: auto; min-width: 0; margin: 0; white-space: normal; font-size: calc(12.5px * var(--fs, 1)); line-height: 1.5; color: var(--n-mute); }
   .law-told .pp-jcov { margin: 0; font-size: calc(12.5px * var(--fs, 1)); }
+  .pp-n i, .pp-lateb i { font-style: normal; } .pp-n .sec-n:empty, .pp-lateb i { display: none; }
+  .pp-lateb { white-space: nowrap; }
+  /* one more word for the answer at hand */
+  .pp-word label { position: relative; display: flex; align-items: center; width: 168px; height: 32px; border-radius: 8px; background: var(--n-trk); color: var(--n-mute); cursor: text; }
+  .pp-word label:focus-within { box-shadow: inset 0 0 0 1.5px var(--n-pri); }
+  .pp-word svg { flex: none; width: 14px; height: 14px; margin: 0 0 0 10px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+  .pp-word input { flex: 1; min-width: 0; height: 100%; padding: 0 10px 0 7px; border: 0; outline: 0; border-radius: inherit; background: none; box-shadow: none; -webkit-appearance: none; appearance: none; font: 500 calc(13px * var(--fs, 1)) var(--f); color: var(--n-ink); }
+  .src-mode .pp-only i { font-style: normal; }
+  .pp-word input::placeholder { color: var(--n-mute); }
+  .pp-word input::-webkit-search-cancel-button { display: none; }
+  /* the words chosen, each with its × (the journals only on a phone: elsewhere their own row is beside or under them) */
+  .pp-held:not(:has([data-off^="w"])), .pp-held [data-off^="j"] { display: none; }
+  .pp-held { display: flex; flex-wrap: wrap; gap: 6px; width: 100%; }
+  .pp-held button { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; height: 30px; padding: 0 8px 0 10px; border-radius: 8px; background: var(--n-trk); font-size: calc(13px * var(--fs, 1)); font-weight: 500; color: var(--n-ink); }
+  .pp-held span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pp-held svg { flex: none; width: 11px; height: 11px; fill: none; stroke: var(--n-mute); stroke-width: 2.4; stroke-linecap: round; }
+  .pp-own { display: flex; align-items: center; gap: 5px; height: 44px; color: var(--n-mute); }
+  .pp-own input { width: 50px; height: 30px; padding: 0; border: 0; outline: 0; border-radius: 8px; background: var(--n-trk); box-shadow: none; font: 500 calc(13.5px * var(--fs, 1)) var(--f); text-align: center; color: var(--n-ink); font-variant-numeric: tabular-nums; }
+  .pp-own input:focus { box-shadow: inset 0 0 0 1.5px var(--n-pri); }
+  @media (pointer: coarse) {   /* (16 px: see .rd-find input) */
+    .pp-word label { height: 40px; } .pp-word input, .pp-own input { font-size: max(16px, calc(16px * var(--fs, 1))); }
+    .pp-held { gap: 8px; } .pp-held button { position: relative; height: 36px; } .pp-held button::after { content: ""; position: absolute; inset: -4px; }
+  }
   /* what narrows it, and the sections of 판례 · 법령: a line to scroll through; a column on a wide screen */
   .law-idx, .pp-fcs { flex: none; box-sizing: border-box; display: flex; gap: 0 16px; width: calc(100% + var(--side) * 2); margin: 0 calc(var(--side) * -1); padding: 0 var(--side); overflow-x: auto; scrollbar-width: none; }
   .law-idx::-webkit-scrollbar, .pp-fcs::-webkit-scrollbar { display: none; }
@@ -3269,6 +3293,12 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
   .src-mode .pp-none { display: inline-flex; align-items: center; min-height: calc(36px + var(--tap) * 2); font-size: calc(13px * var(--fs, 1)); font-weight: 400; color: var(--n-mute); }
   .src-mode .kci-list :is(.kci-month, .pp-div) { padding: 18px 0 8px; border-color: var(--hair); background: none; font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; letter-spacing: 0; color: var(--n-mute); }
   .src-mode .kci-list .kci-month:first-child { padding-top: 6px; }
+  /* one issue: its name between those beside it */
+  .pp-near { display: flex; align-items: center; justify-content: space-between; gap: 0 16px; border-bottom: 1px solid var(--hair); }
+  .src-mode .pp-near + .kci-item { border-top: 0; }
+  .src-mode .pp-near.pp-near > .kci-month { padding: 0; border: 0; font-size: calc(14px * var(--fs, 1)); color: var(--n-ink); text-align: center; }
+  .pp-near button { height: 44px; font-size: calc(13px * var(--fs, 1)); font-weight: 500; color: var(--n-ink2); white-space: nowrap; }
+  .pp-near button:first-child::before { content: "‹ "; } .pp-near button:last-child::after { content: " ›"; }
   .src-mode .kci-month a { margin-left: 2px; font-weight: 500; color: var(--n-ink2); text-decoration-color: color-mix(in srgb, var(--n-ink) 30%, transparent); text-decoration-thickness: 1px; text-underline-offset: 3px; }
   .src-mode .sk-pp { background-position: 0 17px, 0 42px; }
   .src-mode .law-list > .none { margin: 16px 0; }
@@ -3381,14 +3411,29 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
     .pp-n:not(:has(.pp-reset)):has(.sec-n:empty) { display: none; }
     .law-body { padding-top: 6px; }
     /* (the first line 22 px under the kinds, whichever is shown) */
-    .law-cols[data-mode="papers"]:not(.at-home) > .law-body { padding-top: 0; } .law-cols[data-mode="papers"]:not(.at-home) > .law-side { padding-top: 12px; }
+    .law-cols[data-mode="papers"]:not(.at-home) > .law-body { padding-top: 0; } .law-cols[data-mode="papers"]:not(.at-home) > .law-side { padding-top: 12px; } .law-side.law-side:has(.pp-word) { margin-top: -8px; padding-top: 2px; }
     .at-home > .law-body { margin-top: -10px; }
+    /* (papers: the orders, and only what can be read, at the end of the line that says how many) */
+    .law-told:has(.pp-word) { display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr) 280px; align-items: center; gap: 0 12px; box-shadow: inset 0 -1px 0 var(--hair); }
+    .law-told .pp-n:has(+ .pp-word) { display: flex; flex-wrap: nowrap; align-items: center; height: 40px; white-space: nowrap; } .pp-n:has(+ .pp-word) .sec-n { overflow: hidden; text-overflow: ellipsis; }
+    .pp-word + .pp-scope { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .pp-res > .pp-bar + .pp-note { padding-top: 12px; } .pp-word ~ :is(.pp-held, .pp-fcs) { grid-column: 1 / -1; } .pp-held { order: -1; padding: 2px 0 6px; }
+    .pp-res > .pp-bar { position: relative; z-index: 1; width: max-content; min-height: 40px; margin: -80px 0 40px auto; box-shadow: none; } .pp-res > .pp-bar.pp-bar.pp-bar button, .pp-word ~ .pp-fcs :is(select, button, form) { height: 40px; }
   }
   @container hd (max-width: 599px) {
-    /* (of a question's journals only the one chosen: the rest are behind 학술지 …) */
-    .pp-fcs, .pp-bar { margin-top: -5px; }
-    .pp-fc[data-jpick]:is([data-jpick=""], :not(.on)), .pp-fc[data-jpick] em { display: none; }
-    .pp-nar + .pp-js :is(.pp-facet, .pp-fc) { flex: 0 1 auto; min-width: 0; }
+    /* (two lines: how many, and the orders; what narrows it. A question's journals are behind 학술지 …, its sources unsaid while all is well) */
+    .law-told:has(.pp-word) { grid-template: "held held held" "n word ." 40px "nar nar nar" / minmax(0, 1fr) 36px 150px; gap: 0 6px; }
+    .pp-held:has(button), .pp-held [data-off^="j"] { display: flex; } .pp-held { grid-area: held; } .pp-n:has(+ .pp-word), .pp-word + .pp-scope { grid-area: n; } .pp-word { grid-area: word; } .pp-word ~ .pp-fcs { grid-area: nar; }
+    /* (under the number, in its line: the similar ones, or what came late) */
+    .pp-n .sec-n > i { display: block; font-size: max(12px, calc(12px * var(--fs, 1))); line-height: 1.4; } .pp-n .sec-n > i > i { display: none; }
+    .pp-word + .pp-scope { align-self: end; padding-bottom: 3px; font-size: max(12px, calc(12px * var(--fs, 1))); line-height: 1.4; } .pp-n:has(~ .pp-scope > .pp-lateb) { padding-bottom: 17px; box-sizing: border-box; } .pp-n:has(~ .pp-scope > .pp-lateb) .sec-n > i { display: none; }
+    .pp-res > .pp-bar { flex-direction: column; align-items: flex-end; height: 80px; margin-bottom: 0; pointer-events: none; } .pp-res > .pp-bar + .pp-note { padding-top: 0; } .pp-res > .pp-bar button { pointer-events: auto; }
+    .src-mode .pp-only i { display: none; }
+    .law-told .pp-fcs:has(> .pp-nar) { width: calc(100% + var(--side) - 78px); margin-right: 0; padding-right: 0; gap: 0 14px; } .pp-nar { gap: 0 14px; }
+    .pp-fc[data-jpick], .pp-scope .pp-src { display: none; } .pp-lateb i { display: inline; }
+    .pp-word label { width: 36px; height: 40px; background: none; } .pp-word svg { width: 17px; height: 17px; } .pp-word input { width: 0; opacity: 0; font-size: max(16px, calc(16px * var(--fs, 1))); }
+    .pp-word:focus-within { z-index: 2; grid-column: 1 / -1; } .pp-word label:focus-within { width: auto; background: linear-gradient(var(--n-trk) 0 0), var(--n-bg); } .pp-word label:focus-within input { opacity: 1; } .law-cols:has(.pp-word :focus) .pp-sort { visibility: hidden; }
+    .pp-near { flex-wrap: wrap; } .pp-near > .kci-month { order: -1; flex: 1 0 100%; padding: 8px 0 0 !important; text-align: left !important; }
     .law-cols[data-mode="cases"]:not(.at-home) > .law-body { margin-top: -10px; }
     .src-mode .slot-h:has(> .x-to) { font-size: calc(17px * var(--fs, 1)); } .slot-h:has(> .x-to) > :is(small, .sec-n) { display: none; }
     .at-home > .law-body { margin-top: -4px; padding-top: 0; }
@@ -3415,8 +3460,11 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
     .law-side { position: sticky; top: 8px; align-self: start; margin: 0 -8px; padding: 0 8px; max-height: calc(100vh - var(--hd-h) - 16px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
     .law-side::-webkit-scrollbar { display: none; }
     .law-told { display: block; }
-    .pp-n { align-items: center; min-height: 44px; font-size: calc(14.5px * var(--fs, 1)); }   /* (its line is there while the number is still coming: what stands under it does not move) */
-    .law-told .pp-scope { display: block; margin-top: -6px; }
+    .pp-n { align-items: center; min-height: 38px; padding-top: 6px; box-sizing: border-box; font-size: calc(14.5px * var(--fs, 1)); }   /* (its line is there while the number is still coming: what stands under it does not move) */
+    .law-told .pp-scope { display: block; }
+    .law-told:has(.pp-word) { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; }
+    .pp-word { order: 1; margin: 12px 0 0; } .pp-word label { width: auto; } .pp-held { order: 2; margin-top: 12px; } .pp-word ~ .pp-fcs { order: 3; }
+    .pp-fc.pp-fi { padding-left: 14px; font-size: calc(13px * var(--fs, 1)); } .pp-res .pp-lack { display: none; } .pp-own { height: 36px; } .pp-own input { width: 44px; }
     .law-idx, .pp-fcs { flex-direction: column; align-items: flex-start; width: auto; margin: 0; overflow: visible; -webkit-mask: none; mask: none; }
     .law-idx { padding: 6px 0 0; } .pp-fcs { padding: 12px 0 0; }
     .pp-facet { flex-direction: column; align-items: flex-start; max-width: 100%; margin-top: 8px; padding-top: 8px; box-shadow: inset 0 1px 0 var(--hair); }

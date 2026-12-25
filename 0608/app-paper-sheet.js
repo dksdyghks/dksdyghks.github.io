@@ -3,7 +3,7 @@ import { journalPage } from './journal-pages.js';
 import * as early from './early-papers.js';
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, papers, naming, kci, pfind, $, unbidi, esc, safeHref, el, S, I, lockShown, liveFiles } from './app.js';
+import { cases, laws, papers, naming, kci, kciq, pfind, $, unbidi, esc, safeHref, el, S, I, lockShown, liveFiles } from './app.js';
 import { closeRail } from './app-shell.js';
 import { setText, patchList, render } from './app-draw.js';
 import { stopAsking } from './app-head.js';
@@ -895,8 +895,8 @@ function refreshShortcuts(id) {
     if (id && d.article!==id) continue;
     if (d.verified==='1' && d.journal==='법학연구' && !checkedPapers[d.article] && !publicLinks.kci?.ART003203036 &&
         kciWord({id:d.article})!=='open') continue;
-    const x={id:d.article,j:d.journal,p:d.pub,sere:d.sere,open:d.opened==='1',o:d.o};
     const known=rowPapers.get(d.k);
+    const x={id:d.article,j:d.journal,p:d.pub,sere:d.sere,y:known?.y,open:d.opened==='1',o:d.o};   // (y: some societies give their own files from a year on)
     if (known && unnumbered(known)) Object.assign(x,{t:known.t,a:known.a,y:known.y,free:known.free});
     const ref=d.verified==='1' && checkedPapers[d.article];
     if (ref) Object.assign(x,{a:ref[9]||[discussionAuthors[d.article]],t:ref[3],y:ref[4],v:ref[5],i:ref[6],fp:ref[7],lp:ref[10]});
@@ -1395,7 +1395,7 @@ function kciSheet(x, back) {
   const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${titleHtml(x.t, '', paperCaseText)}</h2></div><div class="cs-body">
     ${(x.a || []).length ? `<div class="pp-by">${x.a.map((a) => `<button type="button" class="pp-au" data-pq="${esc(a)}" title="${esc(a)}의 글 검색">${esc(a)}${affOf[a] ? ` <small class="pp-aff">${esc(affOf[a])}</small>` : ''}</button>`).join('')}</div>` : ''}
     <div class="cs-aff"${!tied && (x.affs?.length || x.o || wantsKci(x, kciWord(x)==='open')) ? '' : ' hidden'}>${esc((x.affs || []).join(' · '))}</div>
-    <p class="pp-meta">${j ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}" data-jy="${esc(x.y || '')}">${esc(j + house)}</button>` : ''}${[...[kciIssue(x), house ? '' : naming.publisherOf(j, pub), kciWhen(x), kciPg(x)].map(esc), x.c && (paperArt(x) ? `<a href="${safeHref(kciRecordUrl(paperArt(x)))}" target="_blank" rel="noopener">피인용 ${x.c}</a>` : `피인용 ${x.c}`)].filter(Boolean).join(' · ')}</p>
+    <p class="pp-meta">${j ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}" data-jy="${esc(x.y || '')}">${esc(j + house)}</button>` : ''}${j && x.y && kciIssue(x) ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}" data-jy="${esc(x.y)}" data-ji="${esc(kciq.issueKey(x))}">${esc(kciIssue(x))}</button>` : ''}${[...[j && x.y ? '' : kciIssue(x), house ? '' : naming.publisherOf(j, pub), kciWhen(x), kciPg(x)].map(esc), x.c && (paperArt(x) ? `<a href="${safeHref(kciRecordUrl(paperArt(x)))}" target="_blank" rel="noopener">피인용 ${x.c}</a>` : `피인용 ${x.c}`)].filter(Boolean).join(' · ')}</p>
     ${lack ? `<p class="law-note pp-partial">${lack.replace('없음', '미상')} · 원문에서 확인한 뒤 쓰세요</p>` : ''}
     <div class="cs-access">
       ${closedHtml(x)}
@@ -1429,7 +1429,7 @@ function kciSheet(x, back) {
     if (e.target.closest('.cs-access a[href], .cs-orig a[href], .cs-src a[href], a.cs-lead')) goneTo(x);
     const au = e.target.closest('.pp-au[data-pq]'); if (au) { closeSheet(); paperGo(au.dataset.pq, pfind.pressedOn({ t: x.t, journal: j, kw: x.kw })); return; }
     const k = e.target.closest('[data-kw]'); if (k) { closeSheet(); paperGo(k.dataset.kw); return; }
-    const jn = e.target.closest('.cs-jn'); if (jn) { closeSheet(); openJournal(jn.dataset.jn, jn.dataset.jp, jn.dataset.jy); }
+    const jn = e.target.closest('.cs-jn'); if (jn) { closeSheet(); openJournal(jn.dataset.jn, jn.dataset.jp, jn.dataset.jy, jn.dataset.ji); }
   });
   // the whole record from KCI: the full abstract and the authors' affiliations replace the stored start
   supplementKci(x,kciWord(x)==='open').then((r) => {

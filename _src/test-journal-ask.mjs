@@ -1,6 +1,6 @@
 // a journal asked with its university or society (pfind.js journalAsk), the answer's journals, 피인용's years, the way back
 import test from 'node:test'; import assert from 'node:assert/strict'; import {readFileSync} from 'node:fs'; import {dirname, join} from 'node:path'; import {fileURLToPath} from 'node:url';
-import {loadShelf} from './lib-module-harness.mjs';
+import {loadPart, loadShelf} from './lib-module-harness.mjs';
 const root = dirname(fileURLToPath(import.meta.url)), shelf = join(root, 'site/shelf'), read = (f) => readFileSync(join(shelf, f), 'utf8');
 const pfind = await import(join(shelf, 'pfind.js'));
 const journals = JSON.parse(readFileSync(join(root, '../1502/kciq/index.json'), 'utf8')).journals.filter((j) => j[2]);
@@ -53,5 +53,22 @@ test('narrowing takes one place in the history, widening again gives it back', a
   const wide = navNow(); assert.equal(isNarrow(wide), false);
   S.pj = '법조'; const one = navNow(); assert.equal(isNarrow(one), true); assert.equal(sameChoice(wide, one), false);
   S.pj = ''; S.nar = {q: '선거', raw: true}; assert.equal(isNarrow(navNow()), false); S.nar.years = '3'; assert.equal(isNarrow(navNow()), true);
-  assert.match(read('app-papers-find.js'), /if \(stepping\(\)\) return;[^]{0,200}st\.narrow && !now\) \{ stepBack/);   // (two quick choices: one step back)
+  S.nar = {q: '선거', words: ['구역표']}; const word = navNow(); assert.equal(isNarrow(word), true); assert.equal(sameChoice(wide, word), false);
+});
+// a history as a browser keeps it: ‹ comes a moment later
+function places(first) {
+  const h = {list: [first], at: 0, get state() { return h.list[h.at]; }, replaceState(x) { h.list[h.at] = x; }, pushState(x) { h.list.length = ++h.at; h.list.push(x); }, back() { queueMicrotask(() => { h.at--; h.popped(); }); }};
+  return h;
+}
+test('each word looked for in the answer is a step of its own: back undoes the last, and letting go of the last is that step back', async () => {
+  const S = {view: {kind: 'papers'}, pk: 'ARTICLE', pq: '선거', pj: '', nar: null, index: {}}, history = places({nav: null}), content = {scrollTop: 0, getAttribute: () => null, querySelector: () => null};
+  const ctx = {S, history, I: {}, VIEWS: [], stopAsking() {}, closeReader() {}, closeMenus() {}, setAsked() {}, render() {}, location: {pathname: '/', search: ''}, paintSteps() {}, papers: {norm: (x) => x}, beside: () => null, shared: {}, pfind: {facetKey: (x) => x, facetKeys: (x) => x.split('\n').filter(Boolean)}, $: (at, f) => (at === 'input' ? f.input : content)};
+  const {ppWord, ppPick, nav, navNow, onPop} = await loadPart(shelf, ['app-ui.js', 'app-papers-find.js'], ctx, {expose: ['ppWord', 'ppPick', 'nav', 'navNow', 'onPop'], replace: {renderPapers() {}, finePointer: () => true, leaveBeside() {}}});
+  history.popped = () => onPop({state: history.state}); nav('push');
+  const add = (value) => ppWord({preventDefault() {}, target: {input: {value}}}), kept = () => [history.at, ...(navNow().nar?.words || [])].join(' ');
+  const off = async (w) => { ppPick({closest: (at) => (at === '[data-off]' ? {dataset: {off: 'w' + w}} : null)}); await new Promise((ok) => setTimeout(ok)); };
+  add('구역표'); add('인구'); assert.equal(kept(), '2 구역표 인구');
+  assert.deepEqual(history.list.map((x) => (x.nav.nar?.words || []).join(' ')), ['', '구역표', '구역표 인구']);
+  await off('인구'); assert.equal(kept(), '1 구역표'); await off('구역표'); assert.equal(kept(), '0');
+  add('구역표'); add('인구'); await off('구역표'); assert.equal(kept(), '2 인구'); await off('인구'); assert.equal(kept(), '0');
 });

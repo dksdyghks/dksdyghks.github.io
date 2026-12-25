@@ -170,6 +170,8 @@ export function facetKey(value) {
   const [name, pub] = String(value || '').split('\u0001');
   return jkey(name) + (pub ? '\u0001' + pubKey(pub) : '');
 }
+// (several journals chosen together stand on a line each)
+export const facetKeys = (value) => [...new Set(String(value || '').split('\n').map(facetKey).filter(Boolean))].sort();
 export function facetName(name, pub) {
   if (!homonym(name)) return name;
   return !pub || shortPublisher(pub) ? '' : name + '\u0001' + pub;
@@ -394,6 +396,7 @@ function gradeLabel(value) {
 function enrich(r, p, seq) {
   r.srcs.add(p.src);
   if (p.row != null) (r.rows ||= new Set()).add(p.row);
+  if (p.said) (r.said ||= new Set()).add(p.said);   // (an answer asked with these words too: View.within)
   if (!p.relax) r.exact = true;   // (a paper the question itself found, not only one of its words: see View.relax)
   if (p.apart) r.apart = true;   // (nor one that has the letters of the one word asked in pieces only)
   if (!r.parts[p.src]) r.parts[p.src] = p;
@@ -683,7 +686,8 @@ export function widerQuestions(q) {
   }
   return { nanet, singles, idx: asks };
 }
-// What a view is narrowed to: the years, and whether the text is open — { y0, y1, open: { also, not, journal } } as kciq.search takes them
+// What a view is narrowed to: the years, and whether the text is open — { y0, y1, open: { also, not, journal } } as kciq.search takes them —
+// and words its papers must hold besides the question's (words)
 const range = (o) => [Number(o?.y0) || 0, Number(o?.y1) || 9999];
 const tags = new WeakMap();
 function tagOf(set) {   // (a Set by what is in it, whatever order it was filled in)
@@ -694,11 +698,12 @@ function tagOf(set) {   // (a Set by what is in it, whatever order it was filled
   tags.set(set, { size: set.size, tag: set.size + '.' + h });
   return tags.get(set).tag;
 }
-const narrowKey = (o) => { const [a, b] = range(o); return (a || b < 9999 ? `|${a}-${b}` : '') + (o?.open ? `|open:${[o.open.also, o.open.not].map((x) => (x ? tagOf(x) : '')).join('/')}${o.open.journal ? '/j' : ''}` : ''); };
+const narrowKey = (o) => { const [a, b] = range(o); return (a || b < 9999 ? `|${a}-${b}` : '') + (o?.open ? `|open:${[o.open.also, o.open.not].map((x) => (x ? tagOf(x) : '')).join('/')}${o.open.journal ? '/j' : ''}` : '') + (o?.words ? `|with:${o.words}` : ''); };
 const inSet = (set, kci) => !!set && !!kci && (set.has(kci) || set.has(Number(String(kci).replace(/^ART/, ''))));
 function narrowed(o, r) {
   const [a, b] = range(o), y = Number(r.y) || 0;
   if ((a || b < 9999) && (y < a || y > b || !y)) return false;
+  if (o.words && !r.said?.has(o.words) && !holds(r, o.words)) return false;
   return !o.open || (!!r.kci && !!o.open.journal?.(r)) || ((r.open || r.free || inSet(o.open.also, r.kci)) && !inSet(o.open.not, r.kci));
 }
 const rx = (s) => !!(s && s.opts && s.opts.relax);
@@ -770,8 +775,19 @@ const ASK = {
 function topicHolds(p, topic) {
   const ws = wordsOf(topic).filter((w) => w.length >= 2);
   if (!ws.length) return true;
-  const T = norm(p.t), K = (p.kw || []).map(norm).join('|'), B = norm(p.ab), A = (p.a || []).map(akey), J = norm(p.journal);
+  const { T, K, B, A, J } = fieldsOf(p);
   return ws.every((w) => T.includes(w) || K.includes(w) || B.includes(w) || A.includes(w) || J.includes(w) || halves(T, w) > 0 || halves(K, w) > 0);
+}
+// … and every number ('5·18', '37조', '2023': a year is the paper's own as well), which the index leaves out of what it is asked
+// (it knows an article by '제37조')
+const numbersOf = (words) => words.split(/\s+/).filter((w) => /\d/.test(w) && !/^제\d+조/.test(w));
+const lessNumbers = (words) => words.split(/\s+/).filter((w) => !numbersOf(w).length).join(' ');
+function holds(p, words) {
+  const { T, K, B } = fieldsOf(p);
+  return topicHolds(p, lessNumbers(words)) && numbersOf(words).every((w) => {
+    const year = /^(?:19|20)\d\d(?=년?$)/.exec(w)?.[0], n = year || norm(w);
+    return year === String(p.y) || [T, K, B].some((f) => f.includes(n));
+  });
 }
 // 국회도서관 for a person's papers on a topic: asked by the author (its author search, newest first), those of exactly that name
 // and holding every word of the topic kept — a page holding none goes on to the next, three pages a time at most. `seen`: a
@@ -849,8 +865,9 @@ class Feed {
       ok();
     }, wait); });
     const request = this.filter && s.base !== 'idx' ? this.filter.remote : this.scope?.lead && s.base !== 'idx' ? this.scope.key : this.q;   // (a year put first may be what the papers are about: asked with the words)
-    const work = ASK[s.base]((s.opts && s.opts.rq) || request, { ...s.opts, kind: this.kind, scope: this.scope }, page).then((r) => {
+    const work = ASK[s.base]([s.opts?.rq ?? request, s.opts?.sift ? lessNumbers(s.opts.said) : s.opts?.said].filter(Boolean).join(' '), { ...s.opts, kind: this.kind, scope: this.scope }, page).then((r) => {
       if (s.gen !== gen || this.srcs.get(s.id) !== s) return;
+      if (s.opts.sift) r = { rows: r.rows.filter((x) => holds(x, s.opts.said)), kept: true, more: page * s.opts.size < r.total };
       const rows = r.rows || [];
       // (r.kept: only some of what the source gave are this question's — a person's papers on a topic — so its count is of
       // those kept so far, and the source says itself whether it has more, and up to which page it read)
@@ -858,7 +875,7 @@ class Feed {
       if (r.jf) s.jf = r.jf;
       if (r.seen) s.seen = true;
       s.more = r.more != null ? !!r.more : rows.length > 0 && page * (s.opts.size || SIZE[s.base]) < s.total;
-      for (const p of rows) this.pool.add(rx(s) ? { ...p, relax: true, apart: false } : p, this.seq++);
+      for (const p of rows) this.pool.add(rx(s) ? { ...p, relax: true, apart: false } : s.opts?.said ? { ...p, said: s.opts.said } : p, this.seq++);
       if (rows.length) s.last = ym(rows[rows.length - 1]);
       this.tell(s);
     }, (e) => { if (s.gen !== gen || this.srcs.get(s.id) !== s) return; s.state = 'err'; s.err = e; this.tell(s); }).finally(() => clearTimeout(timer));
@@ -923,6 +940,8 @@ function nearTo([journal, ...ks]) {
 class View {
   constructor(f, sort, journal, idxJournals, o = {}) {
     this.o = { ...(o.y0 || o.y1 ? { y0: o.y0, y1: o.y1 } : {}), ...(o.open ? { open: o.open } : {}) };
+    this.nk0 = narrowKey(this.o); this.o0 = this.o;
+    if (o.words) this.o = { ...this.o, words: o.words };
     this.nk = narrowKey(this.o);
     this.setup(f, sort, journal, idxJournals);
     f.hear.add(() => { if (f.cur === this) { this.person(); this.fill(); if (!this.mend()) this.relax(); } });   // (before the screen hears of an answer: see person())
@@ -930,9 +949,8 @@ class View {
   setup(f, sort, journal, idxJournals) {
     this.again = () => this.setup(f, sort, journal, idxJournals);
     Object.assign(this, { topic: '', probed: false, relaxed: 0, later: null, notName: '', failed: false });
-    Object.assign(this, { f, sort, j: journal ? jkey(journal) : '', jname: journal ? String(journal).split('\u0001')[0] : '', shown: [], set: new Set(), who: '', addedAt: 0 });
-    this.publisher = String(journal || '').split('\u0001')[1] || '';
-    this.facetKey = facetKey(journal);
+    Object.assign(this, { f, sort, js: facetKeys(journal), shown: [], set: new Set(), who: '', addedAt: 0 });
+    this.j = this.js.length > 0;
     const scoring = f.filter?.remote || f.q;
     // (a journal's own name asked: that journal's papers, not those another source finds with its letters)
     this.journalName = kciq.journalLike?.(String(f.q).trim()) && (idxJournals || []).some((j) => jkey(j[0]) === jkey(f.q)) ? jkey(f.q) : '';
@@ -957,7 +975,7 @@ class View {
       return [T,K,B].some(text => tokens.every(t => text.includes(t)));
     };
     this.ofSubject = f.filter?.subject ? holder(f.filter.subject) : null;
-    this.lv = (r) => (this.ofSubject && this.relaxed ? +!f.accepts(r) : !r.exact && (r.apart || (this.relaxed && !direct(r))) ? 1 : 0);
+    this.lv = (r) => (this.ofSubject && this.relaxed ? +!f.accepts(r) : !r.exact && (r.apart || !direct(r)) ? 1 : 0);
     // the group: [level, not the person's own, no citation count (피인용)] as one number
     this.g = (r) => this.lv(r) * 4 + (this.who && !this.own(r) ? 2 : 0) + (sort === 'cited' && r.c == null ? 1 : 0);
     // (a person's own papers newest first — but those on a topic asked with the name by how well they hold it; similar
@@ -972,32 +990,48 @@ class View {
     if (sort === 'rel') for (const k of f.near?.ask || []) this.add('idx:near:' + k, 'idx', { sort: by, rq: f.q + ' ' + k, near: true, size: FEW });
     this.add('nanet:' + by, 'nanet', { sort: by });
     if (art) this.add('kci', 'kci', {});   // (one answer for every order: they are put in order here)
-    if (this.j && art) {   // one journal: the index asked for that journal alone, so its list is whole there
-      for (const [nm, pb] of idxJournals || []) if (jkey(nm) === this.j && (!this.publisher || pubKey(pb) === pubKey(this.publisher))) this.add('idx:' + by + ':j:' + nm + '\u0001' + pb, 'idx', { sort: by, journal: nm + '\u0001' + (pb || '') });
+    if (this.j && art) {   // the journals chosen: the index asked for each of them alone, so their lists are whole there
+      for (const [nm, pb] of idxJournals || []) if (this.ofJournals(nm, pb)) this.add('idx:' + by + ':j:' + nm + '\u0001' + pb, 'idx', { sort: by, journal: nm + '\u0001' + (pb || '') });
+    }
+    if (this.o.words) this.within(idxJournals);
+  }
+  /* Words looked for in the answer (o.words) narrow it as the years do: of the papers here only those that hold them are kept,
+     the similar ones too, and each source is asked for the question with those words besides, for the papers of its later pages.
+     A question that is a journal's name (or its volume and issue: f.scope) stays that journal's: the index is asked for the words in it. */
+  within(idxJournals) {
+    const twin = (s, id, more) => { this.f.source(id, s.base, { ...s.opts, nk: this.nk, said: this.o.words, ...(s.base === 'idx' && numbersOf(this.o.words).length ? { sift: true, size: 200 } : {}), ...more }); this.ids.push(id); };
+    for (const s of this.srcs) {
+      const id = `${s.id}|with:${this.o.words}`;
+      if (s.opts.size === FEW || (this.journalName && s.base === 'kci')) continue;
+      if (!this.journalName || s.base !== 'idx') twin(s, id);
+      else if (s.opts.journal) twin(s, id, { rq: '' });
+      else if (!this.j) for (const [nm, pb] of idxJournals) if (jkey(nm) === this.journalName) twin(s, `${id}:j:${nm}\u0001${pb}`, { rq: '', journal: nm + '\u0001' + (pb || '') });
     }
   }
   add(id, base, opts) {   // (the index is asked for the narrowed question itself; what the servers give is held to it by keep())
-    if (base === 'idx' && this.nk) { id += this.nk; opts = { ...opts, ...this.o, nk: this.nk }; }
+    if (base === 'idx' && this.nk0) { id += this.nk0; opts = { ...opts, ...this.o0, nk: this.nk0 }; }
     this.f.source(id, base, opts); if (!this.ids.includes(id)) this.ids.push(id);
   }
   get srcs() { return this.ids.map((id) => this.f.srcs.get(id)); }
-  keep(r) {
-    if (!isPaper(r) || (this.nk && !narrowed(this.o, r))) return false;
+  get asked() { return this.srcs.filter((s) => !s.opts.said); }   // (for the question itself)
+  // (own: a paper of the question, whether or not it has the words looked for in its answer)
+  keep(r, own) {
+    if (!isPaper(r) || (this.nk && !narrowed(own ? this.o0 : this.o, r))) return false;
     if ((this.f.filter || this.f.scope) && !this.f.accepts(r) && !(this.relaxed && this.f.filter?.subject && this.ofSubject(r))) return false;
     if (this.journalName && jkey(r.journal) !== this.journalName) return false;
     // Journal and sort views share the feed. A related record from the old
     // view must not become an exact hit before this one has widened.
     if (this.concept && !this.relaxed && !r.exact && !r.apart) return false;
-    if (this.j && jkey(r.journal) !== this.j) return false;
-    if (this.publisher && pubKey(r.publisher) !== pubKey(this.publisher)) return false;
+    if (this.j && !this.ofJournals(r.journal, r.publisher)) return false;
     // (what only a widened ask found: a paper holding some of the words in its title, subjects or abstract — one that says
     // something by itself among them — not one that has them only in its full text)
-    if (this.relaxed && !r.exact && !r.apart && !this.wideHeld(r)) return false;
+    if (!r.exact && !r.apart && !this.wideHeld(r)) return false;
     const k = this.f.kind;
     if (k && k !== 'ARTICLE') return r.kind === k;
     if (k === 'ARTICLE') return !r.kind || r.kind === 'ARTICLE';
     return true;
   }
+  ofJournals(name, pub) { return this.js.some((k) => k === jkey(name) || k === facetKey(name + '\u0001' + (pub || ''))); }
   own(r) { return !!this.who && (r.a || []).some((a) => akey(a) === this.who); }
   // a person asked: some paper here was written by someone of exactly that name (선거 never is; 임지봉 is). Their own papers
   // come first from then on
@@ -1047,7 +1081,7 @@ class View {
     const ws = String(this.f.q || '').trim().split(/\s+/).filter(Boolean);
     if (ws.length < 2) return false;
     const holds = holder(this.f.q);
-    if (this.f.pool.recs.some((r) => this.keep(r) && holds(r))) return false;
+    if (this.f.pool.recs.some((r) => this.keep(r, true) && holds(r))) return false;
     return [ws[0], ws[ws.length - 1]].some(NAMELIKE);
   }
   async probeName() {
@@ -1056,7 +1090,7 @@ class View {
     const ws = String(this.f.q || '').trim().split(/\s+/).filter(Boolean);
     if (ws.length < 2) return false;
     const holds = holder(this.f.q);
-    if (this.f.pool.recs.some((r) => this.keep(r) && holds(r))) return false;
+    if (this.f.pool.recs.some((r) => this.keep(r, true) && holds(r))) return false;
     const cands = [...new Set([ws[0], ws[ws.length - 1]])].filter(NAMELIKE).sort((a, b) => WORDLIKE(a) - WORDLIKE(b));   // (a word that reads as a name first)
     if (!cands.length) return false;
     this.probed = true;
@@ -1087,11 +1121,11 @@ class View {
      True while that is being found out (nothing similar is looked for until then). */
   get fixed() { return this.f.fixed || null; }
   mend() {
-    const f = this.f, own = this.srcs.filter((s) => !rx(s) && !s.opts?.author);
+    const f = this.f, own = this.asked.filter((s) => !rx(s) && !s.opts?.author);
     if (f.fixed || f.offer === null || this.relaxed || !kciq.respelled || !(f.kind === 'ARTICLE' || f.kind === '')) return false;
     const idx = own.filter((s) => s.base === 'idx');
     if (f.offer === undefined && idx.some((s) => s.state === 'busy' || s.state === 'idle')) return true;   // (this device's index says first)
-    if (!idx.length || idx.some((s) => s.state !== 'ok' || s.total) || this.who || f.pool.recs.some((r) => this.keep(r) && r.exact)) return false;
+    if (!idx.length || idx.some((s) => s.state !== 'ok' || s.total) || this.who || f.pool.recs.some((r) => this.keep(r, true) && r.exact)) return false;
     if (f.offer === undefined) {
       if (!f.mending) f.mending = this.meant().catch(() => null).then((offer) => { f.offer = offer; f.mending = null; if (f.cur === this) f.tell(idx[0]); });
       return true;
@@ -1128,22 +1162,22 @@ class View {
     if (this.relaxed) return this.relaxMore();
     if (this.f.filter) return this.relaxCase();
     if (!this.concept && (wordsOf(this.f.q).length < 2 || kciq.exactReference?.(this.f.q))) return false;
-    if (this.concept && this.srcs.some(s => s.base === 'idx' && !rx(s) && s.state !== 'ok')) return false;
+    if (this.concept && this.asked.some(s => s.base === 'idx' && !rx(s) && s.state !== 'ok')) return false;
     // (the library asked for the question itself has answered — the others may still come: what they bring joins the
     // question's own papers above)
-    const lib = this.srcs.filter((s) => s.base === 'nanet' && !rx(s) && !(s.opts && (s.opts.author || s.opts.probe)));
+    const lib = this.asked.filter((s) => s.base === 'nanet' && !rx(s) && !(s.opts && (s.opts.author || s.opts.probe)));
     // Whole concepts use the local index only. A slow library need not block them.
     const waiting = lib.some(s => s.state === 'busy' || s.state === 'idle');
-    const localOnly = waiting && this.srcs.some(s => s.base === 'idx' && !rx(s) && s.state === 'ok' && !s.total);
+    const localOnly = waiting && this.asked.some(s => s.base === 'idx' && !rx(s) && s.state === 'ok' && !s.total);
     if (!this.concept && (!lib.length || (waiting && !localOnly))) return false;
     const libOff = localOnly || lib.every(s => s.state === 'err');
     if (this.srcs.some((s) => s.opts && (s.opts.author || s.opts.probe) && (s.state === 'busy' || s.state === 'idle'))) return false;
-    if (this.who && (!this.topic || this.f.pool.recs.some((r) => this.keep(r) && this.own(r)))) return false;
+    if (this.who && (!this.topic || this.f.pool.recs.some((r) => this.keep(r, true) && this.own(r)))) return false;
     // (a word that may be a name, nothing holding every word, and the name not asked about yet — '김대인 공법상 계약': the
     // probe decides first (probe() asks it, then widens if it must), so a person's papers on a topic are not widened into
     // the papers holding the name or the topic alone)
     if (!this.who && !this.probed && this.mayBeName()) return false;
-    if (this.f.pool.recs.filter((r) => this.keep(r) && r.exact).length >= 10) return false;
+    if (this.f.pool.recs.filter((r) => this.keep(r, true) && r.exact).length >= 10) return false;
     const qs = this.concept
       ? { idx: this.concept.queries, nanet: [], singles: [] }
       : widerQuestions(this.f.q);
@@ -1159,8 +1193,8 @@ class View {
   }
   // a case and a subject ('양심적 병역거부 2016도10912') that few papers hold both: those on the subject come under them
   relaxCase() {
-    const idx = this.srcs.filter((s) => s.base === 'idx');
-    if (!idx.length || idx.some((s) => s.state !== 'ok') || this.f.pool.recs.filter((r) => this.keep(r)).length >= 5) return false;
+    const idx = this.asked.filter((s) => s.base === 'idx');
+    if (!idx.length || idx.some((s) => s.state !== 'ok') || this.f.pool.recs.filter((r) => this.keep(r, true)).length >= 5) return false;
     this.relaxed = 2;
     this.add('idx:rx:' + this.f.filter.subject, 'idx', { relax: true, rq: this.f.filter.subject, sort: 'rel' });
     this.addedAt = Date.now();
@@ -1172,7 +1206,7 @@ class View {
   relaxMore() {
     if (this.relaxed !== 1 || !this.later || !this.later.length) return false;
     if (this.srcs.some((s) => rx(s) && (s.state === 'busy' || s.state === 'idle'))) return false;
-    if (this.f.pool.recs.filter((r) => this.keep(r) && this.lv(r) === 1).length >= 10) { this.relaxed = 2; return false; }
+    if (this.f.pool.recs.filter((r) => this.keep(r, true) && this.lv(r) === 1).length >= 10) { this.relaxed = 2; return false; }
     this.relaxed = 2;
     for (const q of this.later) this.add('nanet:rx:' + q, 'nanet', { relax: true, rq: q, sort: 'rel' });
     this.addedAt = Date.now();
@@ -1184,7 +1218,7 @@ class View {
   nameNote() {
     if (!this.who || !this.topic || PEOPLE.has(this.who)) return null;   // (one the app knows for a person: a person)
     const by = this.srcs.filter((s) => /^nanet:by:/.test(s.id));
-    if (!by.length || by.some((s) => s.state === 'busy' || s.state === 'idle') || this.f.pool.recs.some((r) => this.keep(r) && this.own(r))) return null;
+    if (!by.length || by.some((s) => s.state === 'busy' || s.state === 'idle') || this.f.pool.recs.some((r) => this.keep(r, true) && this.own(r))) return null;
     return { who: this.who, text: `‘${this.who}’${josa(this.who, '을', '를')} 사람 이름으로 검색했습니다`, again: '낱말로 다시 검색' };
   }
   // … and taken: the word is a word again (for this question), the person's own sources left, the question widened
@@ -1252,10 +1286,12 @@ class View {
   // for the words alone: its papers of that journal are kept) — and the index when it does not know the journal by name
   // (국회도서관 does not say which texts are open: none of its papers can be added to those that are)
   pageable(s) {
+    if (!this.says(s)) return false;
     if (this.o.open && s.base === 'nanet') return false;
     if (!this.j || /:j:/.test(s.id)) return true;
     return s.base === 'nanet' || (s.base === 'idx' && !this.ids.some((id) => id.startsWith('idx:') && /:j:/.test(id)));
   }
+  says(s) { return (s.opts.said || '') === (this.o.words || ''); }   // (one asked for this very answer, the words looked for in it included)
   live(s) { return this.pageable(s) && s.more && s.state !== 'delayed' && !(s.state === 'err' && refused(s.err)); }   // may request another page
   left(hidden) { return this.f.pool.recs.filter((r) => !this.set.has(r) && this.keep(r) && !(hidden && hidden(r))); }
   // what may be shown now: a held group only once no source can give more of the groups before it
@@ -1334,12 +1370,13 @@ class View {
   // n counts them all (the denominator of '더 보기 · 22 / 39'); exact: the question's own papers, sim: the similar ones (a
   // widened question) — countLine() says it as one line ('2편 · 비슷한 논문 37편')
   count(hidden) {
-    const got = this.srcs.filter((s) => s.page > 0 && !rx(s) && !(s.state === 'err' && refused(s.err)) && (!this.j || /:j:/.test(s.id)));
+    const each = this.j || (this.journalName && this.o.words);
+    const got = this.srcs.filter((s) => s.page > 0 && this.says(s) && !rx(s) && !(s.state === 'err' && refused(s.err)) && (!each || /:j:/.test(s.id)));
     const here = this.shown.length + this.left(hidden).length;
     const sim = this.f.pool.recs.filter((r) => this.keep(r) && !(hidden && hidden(r)) && this.lv(r) === 1).length;
     // The selected journal has one disjoint index query per name/publisher pair.
     // Other sources (and the unfiltered index sorted different ways) overlap.
-    const indexed = this.j ? got.reduce((n, s) => n + (s.base === 'idx' ? s.total : 0), 0) : 0;
+    const indexed = each ? got.reduce((n, s) => n + (s.base === 'idx' ? s.total : 0), 0) : 0;
     // An external catalogue reports its unfiltered total. Count only papers we can actually show, or the local filtered
     // catalogue count. (국회도서관 counts magazine pieces among its articles: that count is no count of papers)
     const mixed = this.f.kind === 'ARTICLE' || this.f.kind === '';
@@ -1348,14 +1385,14 @@ class View {
     const several = !this.j && new Set(got.filter((s) => s.total > 0 && this.pageable(s)).map((s) => s.base)).size > 1;
     const unread = (mixed || this.nk || this.f.strict) && got.some((s) => s.base === 'nanet' && s.more && this.pageable(s));
     const partial = !!this.j && this.srcs.some((s) => this.pageable(s) && !/:j:/.test(s.id) && s.more);
-    return { n: exact + sim, exact, sim, more: several || unread || partial };
+    return { n: exact + sim, exact, sim, more: several || unread || partial || got.some((s) => s.opts.sift && s.more) };
   }
   countLine(hidden) {
     const k = this.count(hidden);
     if (!k.n) return '';
     return [`${k.exact.toLocaleString()}편${k.more ? ' 이상' : ''}`, k.sim ? `비슷한 논문 ${k.sim.toLocaleString()}편` : ''].filter(Boolean).join(' · ');
   }
-  state(base) { const l = this.srcs.filter((s) => s.base === base); return l.find((s) => s.state === 'ok') || l.find((s) => s.state === 'busy') || l[0] || null; }
+  state(base) { const l = this.srcs.filter((s) => s.base === base && this.says(s)); return l.find((s) => s.state === 'ok') || l.find((s) => s.state === 'busy') || l[0] || null; }
   hasCites() { return this.f.pool.recs.some((r) => r.c != null && this.keep(r)); }
   // the line above a group of rows (none above the first)
   label(g) {
@@ -1366,7 +1403,7 @@ class View {
 }
 // (o: { y0, y1, open } — the years, and only papers whose text is open: kciq.search's own words for them)
 export function view(f, sort, journal, idxJournals, o = {}) {
-  const key = sort + '\u0001' + facetKey(journal) + narrowKey(o);
+  const key = sort + '\u0001' + facetKeys(journal).join('\n') + narrowKey(o);
   if (!f.views.has(key)) f.views.set(key, Object.assign(new View(f, sort, journal, idxJournals, o), { key }));
   return f.views.get(key);
 }
