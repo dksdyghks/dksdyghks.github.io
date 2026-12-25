@@ -35,20 +35,21 @@ export const doOps = later, lazyThumbs = no, lastPointer = '', openFile = no, co
 export const locked = not, infoOf = () => null, pubText = none, suggestLess = no, askedInfo = new Set(), fillPaperInfo = no, hasAuthor = not, notePaper = no;
 export const showEvidence = null, readMemos = later, renderMemoView = no, renderTabsBtn = no, renderTree = no, renderUsage = no, renderFolder = no, renderTrash = no, atticLoad = later, atticPaint = no, fileRow = none;
 export const renderSearch = no, snipsHtml = none, pageHits = async (k, live, fn) => fn([], 0, 0), printedPage = none, upload = no, fileKinds = none, pickPdf = no, seek = later;
-export const downNote = no;   // (what a room could not reach is not said here)
+export const fetchAllMarks = later, downNote = no;   // (what a room could not reach is not said here)
 /* the frame: app-shell.js, app-shelf.js's head */
 import { $, I, S, cases, esc, isSrc } from '/1502/app.js';
-import { srcHead } from '/1502/app-steps.js';
+import { srcHead, stepsHtml, onStep } from '/1502/app-steps.js';
 import { headOn } from '/1502/app-head.js';
 import { namesOn } from '/1502/app-recent.js';
 import { floatOn } from '/1502/app-outline.js';
 import { answerClick } from '/1502/app-answer-clicks.js';
 export const closeRail = no, renderHead = () => { if (isSrc(S.view.kind)) srcHead(); };
 export function renderShell() {
-  document.body.insertAdjacentHTML('afterbegin', `<div class="app"><i class="trash-btn" hidden></i><i class="views" hidden><i class="nv-c"></i></i><main class="main"><header class="bar"><div class="hd-left"></div>
+  document.body.insertAdjacentHTML('afterbegin', `<div class="app"><i class="trash-btn" hidden></i><i class="views" hidden><i class="nv-c"></i></i><main class="main"><header class="bar"><div class="hd-steps">${stepsHtml()}</div><div class="hd-left"></div>
     <label class="find">${I.search}<input type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"><button type="button" class="find-x" aria-label="지우기">${I.close}</button></label>
-    <div class="hd-name"></div><div class="hd-acts"></div><div class="hd-kinds"></div><div class="hd-end"></div></header>
+    <div class="hd-name"></div><div class="hd-acts"></div><div class="hd-kinds"></div><div class="hd-line"></div></header>
     <section class="content"></section><div class="names" hidden></div></main><div class="offline" hidden></div><div class="toast" hidden></div></div>`);
   headOn(); namesOn(); floatOn($('.app'), $('.content'));
+  $('.hd-steps').onclick = onStep;
   $('.content').addEventListener('click', answerClick);
 }

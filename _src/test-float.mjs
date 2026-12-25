@@ -130,7 +130,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
       MutationObserver: class { constructor(f) { watch.push(f); } observe() {} disconnect() {} }, moreOf: async (at) => { assert.equal(at, list); if (!reach) return false; rows.splice(rows.length - 1, 1, line('2088헌가1', '.lrow')); return true; },
       float: (f, b, o) => { made = o; return { hold: noop }; } }); floatOn(foot, box, { kind: 'case', no }); };
     await open('2090헌바1'); made.told(parts, parts[1]);
-    assert.deepEqual([steps.cls, idx.a['aria-label'], idx.children.map((b) => [b.html, b.a['aria-current']]), steps.html.replace(/<[^>]+>/g, '|')], ['cs-steps', '목차', [['주문', undefined], ['결정요지', 'true'], ['참조조문', undefined]], '|‹ 이전||다음 ›|']);
+    assert.deepEqual([steps.cls, idx.a['aria-label'], idx.children.map((b) => [b.html, b.a['aria-current']]), steps.html.replace(/<[^>]+>/g, '|')], ['cs-steps', '목차', [['주문', undefined], ['결정요지', 'true'], ['참조조문', undefined]], '|↑ 이전||↓ 다음|']);
     made.told(parts, parts[0]); assert.deepEqual(idx.children.map((b) => b.a['aria-current']), ['true', undefined, undefined]);
     idx.children[2].onclick(); assert.deepEqual([box.scrollTop, did], [4988, ['fold', 'text']], 'the keys move the text from here');
     // (beside the text the parts are come to before it by Tab; in a window they are its foot. Turned, the marked one is in sight again)
@@ -149,7 +149,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const past = [{ nav: null, depth: 1, key: 'a' }]; let n = 0;
     const history = { get state() { return past[n]; }, pushState(s) { past.splice(++n, 9, s); }, replaceState(s) { past[n] = s; } };
     const box = { scrollTop: 700, isConnected: true };
-    const ui = await loadPart(new URL(dir, import.meta.url), ['app-ui.js'], { S: { readerId: '', view: {} }, isSrc: () => false, history, shared: {}, $: () => null, location: { href: '/' }, crypto, VIEWS: [], I: {}, paintSteps: noop, stepOver: noop, onStep: noop }, { replace: { noteScroll: noop, closeMenus: noop } });
+    const ui = await loadPart(new URL(dir, import.meta.url), ['app-ui.js'], { S: { readerId: '', view: {} }, isSrc: () => false, history, shared: {}, $: () => null, location: { href: '/' }, crypto, VIEWS: [], I: {}, paintSteps: noop, onStep: noop }, { replace: { noteScroll: noop, closeMenus: noop } });
     past[0].nav = ui.navNow();
     ui.spotTo(box, 5200); assert.deepEqual([box.scrollTop, past.length, ui.spotLeft(box)], [5200, 2, true]);
     box.scrollTop = 5600; n--; ui.onPop({ state: past[n] }); assert.equal(box.scrollTop, 700);
@@ -175,7 +175,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     cls.add('wide'); r.setPanel(true); assert.deepEqual([scrim.hidden, pn.style.bottom], [true, '']);
   });
   test(dir + ' a panel at the foot of a phone, pulled down by its top, closes; a short pull, a text read on and a pull lower down do not', async () => {
-    const { pullDown } = await loadPart(new URL(dir, import.meta.url), ['app-ui.js'], { S: {}, shared: {}, getSelection: () => ({ isCollapsed: true }), VIEWS: [], I: {}, paintSteps: noop, stepOver: noop, onStep: noop });
+    const { pullDown } = await loadPart(new URL(dir, import.meta.url), ['app-ui.js'], { S: {}, shared: {}, getSelection: () => ({ isCollapsed: true }), VIEWS: [], I: {}, paintSteps: noop, onStep: noop });
     const heard = {}, m = { scrollTop: 0, style: {}, getBoundingClientRect: () => ({ top: 300 }), addEventListener: (k, f) => { heard[k] = f; } };
     let shut = 0; pullDown(m, () => shut++);
     const pull = (from, to, end = 'touchend') => { heard.touchstart({ touches: [{ clientY: from }] }); let kept = 0; heard.touchmove({ touches: [{ clientY: to }], preventDefault: () => kept++ }); heard[end]({ type: end }); return kept; };

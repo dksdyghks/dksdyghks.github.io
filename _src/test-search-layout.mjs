@@ -23,7 +23,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
      enough to scroll (12.24: 전체 showed 논문 · 판례 · 법령, the long list of 논문 lost them). So there is one switch, in the bar itself. */
   test(dir + ' the box, the four kinds and the arrows are written once, for the bar; no part writes a box of its own outside a sheet', () => {
     const shell = read('app-shell.js'), bar = shell.slice(shell.indexOf('<header class="bar">'), shell.indexOf('</header>')), rest = shell.slice(shell.indexOf('</header>'));
-    for (const c of ['find', 'hd-kinds', 'hd-acts', 'hd-end']) assert.equal(bar.split(`class="${c}"`).length, 2, c);
+    for (const c of ['find', 'hd-kinds', 'hd-acts', 'hd-steps', 'hd-line']) assert.equal(bar.split(`class="${c}"`).length, 2, c);
+    assert.match(bar, /hd-steps">\$\{stepsHtml\(\)\}<\/div>/); assert.ok(bar.indexOf('hd-steps') < bar.indexOf('hd-left') && bar.indexOf('hd-steps') < bar.indexOf('class="find'), 'the three before the name and the box');
     assert.match(rest, /<section class="content"><\/section>\s*<div class="names" hidden><\/div>\s*<\/main>/);   // (the list under the box: beside the scroller, not in it)
     for (const f of readdirSync(at).filter((x) => /^app.*\.(?:js|css)$/.test(x))) { const t = read(f); assert.doesNotMatch(t, /law-find|law-top|law-sugg|mm-find|\bpagers\b/, f); if (!['app-steps.js', 'app-memo-view.js', 'app.css'].includes(f)) assert.doesNotMatch(t, /class="src-sw|data-src="/, f); }
   });
@@ -48,14 +49,12 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     // each rule with the conditions it stands under
     const css = read('app.css').replace(/\/\*[^]*?\*\//g, ''), under = [], rules = [];
     for (const [, sel, end] of css.matchAll(/([^{};]*)([{};])/g)) { if (end === '{') under.push(sel.trim()); else if (end === '}') under.pop(); if (end === '{' && !sel.trim().startsWith('@')) rules.push([sel.trim(), under.slice(0, -1).filter((x) => x.startsWith('@')).join(' ')]); }
-    const of = (re) => rules.filter(([sel]) => re.test(sel)).map((x) => x[1]), wide = of(/^\.(?:bar|hd-left|hd-end|hd-acts|names)$|\.names$|\.law-cols$/).filter((x) => /min-width/.test(x));
+    const of = (re) => rules.filter(([sel]) => re.test(sel)).map((x) => x[1]), wide = of(/^\.(?:bar|hd-left|hd-line|hd-acts|names)$|\.names$|\.law-cols$/).filter((x) => /min-width/.test(x));
     assert.ok(wide.length > 3, String(wide.length)); for (const x of wide) assert.match(x, /@container hd/, x);
     assert.match(css, /\.main \{[^}]*container: hd \/ inline-size/); assert.match(css, /\.bar \.find input \{[^}]*font-size: (?:max\()?16px/);
   });
-  test(dir + ' the three arrows stand at the end of the bar; on a phone ↻ beside the box, the two others at the end of the line of kinds', async () => {
-    const steps = (html = '') => [...html.matchAll(/data-step="(\w+)"/g)].map((m) => m[1]);
-    const wide = await headOf('law'), phone = await headOf('law', {phone: true});
-    assert.deepEqual([steps(wide.has.acts), steps(wide.has.end)], [['back', 'next', 'anew'], []]); assert.deepEqual([steps(phone.has.acts), steps(phone.has.end)], [['anew'], ['back', 'next']]);
+  test(dir + ' the three arrows are the bar\'s own, alike on every screen: 검색 puts only its four kinds beside the box', async () => {
+    for (const phone of [false, true]) for (const kind of ['all', 'papers', 'cases', 'law']) assert.deepEqual(Object.keys((await headOf(kind, {phone})).has), ['kinds', 'press']);
   });
   test(dir + ' each kind waits its own time while one types, none for an empty box or a paper pasted; only what is meant is kept', async () => {
     const waits = []; for (const kind of ['papers', 'law', 'cases', 'all']) { const {own} = await headOf(kind); waits.push(own.wait('집회', false)); assert.deepEqual([own.wait('', false), own.wait('ART1', true), own.id], [0, 0, kind]); }

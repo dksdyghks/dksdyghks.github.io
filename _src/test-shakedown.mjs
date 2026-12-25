@@ -142,9 +142,9 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
   });
 
   test(room + ' an address opened in this very window is gone to; Back is Back', () => {
-    const at = slice(text('app.js'), "window.addEventListener('popstate', ", '\n'), went = [], S = { readerId: null };
-    Function('window', 'S', 'openHash', 'onPop', at)({ addEventListener: (k, fn) => { S.pop = fn; } }, S, () => went.push('open'), () => went.push('back'));
-    S.pop({ state: null }); S.pop({ state: { nav: 1 } }); S.readerId = 'a'; S.pop({ state: null }); assert.deepEqual(went, ['open', 'back', 'back']);
+    const at = slice(text('app.js'), "window.addEventListener('popstate', ", '\n'), went = [], S = { readerId: null }, shared = { lastDepth: 1 }, history = { replaceState(st) { this.state = st; } };
+    Function('window', 'S', 'shared', 'history', 'openHash', 'onPop', at)({ addEventListener: (k, fn) => { S.pop = fn; } }, S, shared, history, () => went.push('open'), () => went.push('back'));
+    S.pop({ state: null }); S.pop({ state: { nav: 1 } }); S.readerId = 'a'; S.pop({ state: null }); assert.deepEqual([went, shared.lastDepth, history.state], [['open', 'back', 'back'], 2, { depth: 2 }], 'one place on from the one left');
   });
 
   // a reader wired as shipped, its boxes stood in for: the parts it asks for are kept by their name

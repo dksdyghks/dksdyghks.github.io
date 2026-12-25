@@ -1,6 +1,6 @@
-// 책장 (app.js's part): the head — one row on every screen, with the one search box in it. On every drawing a screen says whose
-// the box is (boxFor) and what stands beside it (headFor). The box is made once (app-shell.js) and never drawn again, so the
-// caret, the keyboard and a half-written syllable stay
+// 책장 (app.js's part): the head, the same on every screen, with 이전 · 다음 · 새로고침 (app-steps.js) and the one search box in it. On
+// every drawing a screen says whose the box is (boxFor) and what stands beside it (headFor). The three and the box are made once
+// (app-shell.js) and never drawn again, so nothing jumps, and the caret, the keyboard and a half-written syllable stay
 import { $ } from './app.js';
 import { imeWhole, IME_PAUSE } from './naming.js';
 import { paint, setAttr } from './app-draw.js';
@@ -38,12 +38,14 @@ const boxWait = (on) => $('.bar .find')?.classList.toggle('is-wait', !!on);
 const theBox = () => [theInput()].find((x) => x?.offsetParent);
 
 /* ---------- what stands beside it ----------
-   { left, name, kinds, end, acts }: the HTML of each place (a place not named is empty), press(e): a click anywhere in the row */
-const PLACES = ['left', 'name', 'acts', 'kinds', 'end'];
+   { left, name, kinds, acts, line }: the HTML of each place (a place not named is empty), press(e): a click anywhere in the row.
+   line: the list's own line under the box; null: filled by the list itself (lineFor) */
+const put = (k, html = '') => { const at = $('.hd-' + k); if (at.hidden !== !html) at.hidden = !html; paint(at, html); };
+function lineFor(html) { put('line', html); $('.main').classList.toggle('has-line', !!html); }
 function headFor(has) {
   press = has.press;
-  for (const k of PLACES) { const at = $('.hd-' + k), html = has[k] || ''; if (at.hidden !== !html) at.hidden = !html; paint(at, html); }
-  $('.main').classList.toggle('has-kinds', !!has.kinds);
+  for (const k of ['left', 'name', 'kinds', 'acts']) put(k, has[k]);
+  if (has.line !== null) lineFor(has.line);
 }
 
 /* ---------- the one set of listeners ---------- */
@@ -97,4 +99,4 @@ function headOn() {
   $('.bar').addEventListener('click', (e) => press?.(e));
   $('.main').addEventListener('click', (e) => { if (e.target.closest(OPENS)) { composing = false; stopTimers(); } }, true);   // (what was opened is not shut by the question still waiting, nor by the syllable closed after it)
 }
-export { headOn, boxFor, headFor, stopAsking, boxWait, theBox, askFor, boxRests };
+export { headOn, boxFor, headFor, lineFor, stopAsking, boxWait, theBox, askFor, boxRests };

@@ -20,6 +20,7 @@ import { infoOf, hasAuthor } from './app-paper-info.js';
 import { uiGet, uiSet, uiWhen } from './app-prefs.js';
 import { beside, canBeside } from './app-beside.js';
 import { isDoc, nav, noteScroll, toast, reopenSheet, sheet, closeSheet, stem, rid } from './app-ui.js';
+import { paintSteps } from './app-steps.js';
 // one KCI paper: who wrote it and from where, the abstract (its whole text fetched from KCI on open), the citation ready to
 // copy, and the ways to the full text — KCI's page (its PDF where 원문 공개), the journal's own list, 국회도서관
 const kciPg = (x) => (x.fp ? `${x.fp}${x.lp && x.lp !== x.fp ? '–' + x.lp : ''}면` : '');   // (in 면, as the copied citation writes it: kciCite)
@@ -1376,7 +1377,7 @@ function wirePaperCases(box, restore) {
     if (!t || !box.isConnected) return;
     e.stopPropagation();
     const from={kind:'paper',key:keepOrigin(restore),scroll:box.scrollTop}, st=history.state;
-    if (!S.readerId && st?.nav && st.sheet) history.replaceState({...st,rec:from},'');
+    if (!S.readerId && st?.nav && st.sheet) { history.replaceState({...st,rec:from},''); paintSteps(); }
     const text=t.parentElement.textContent, said={text,at:text.indexOf(t.textContent)};
     if (t.dataset.judicial==='case') caseSheet(t.dataset.paperRef,[from],{},said);
     else courtSheet(t.dataset.paperRef,[from],said);

@@ -37,10 +37,10 @@ async function fixture(dir, files, phone = false, more = {}) {
 }
 
 for (const dir of ['site/shelf','../1502','../0608']) {
-  test(dir+' the names found: on a phone 정렬 stands at their heading, from a small tablet up it is in the head',async()=>{
+  test(dir+' the names found stand under their heading alone: 정렬 is in the head, on a phone too',async()=>{
     for (const phone of [true,false]) {
       const h=await fixture(dir,[],phone); await h.search('선거'); const at=h.$('.name-h').html;
-      assert.equal(at,'<h2 class="sec-h">이름</h2>'+(phone?'<정렬>':''));
+      assert.equal(at,'<h2 class="sec-h">이름</h2>');
     }
   });
   test(dir+' cached matches publish the first hit immediately and coalesce same-frame progress',async()=>{

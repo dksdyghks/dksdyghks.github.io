@@ -3,6 +3,7 @@
 import { shared, $, esc, el, S, I, fileById, folderById, childFolders } from './app.js';
 import { render } from './app-draw.js';
 import { doOps } from './app-list.js';
+import { paintSteps } from './app-steps.js';
 import { MI, marksRow, placeMenu, pressOn, closeMenus, onMenuPop, pullDown, noteScroll, toast, promptBox, rid } from './app-ui.js';
 
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
@@ -165,7 +166,7 @@ function askSheet(o) {
       const st = history.state; if (S.readerId || !st || !st.nav) return;
       if (!st.sheet) noteScroll();
       history.pushState({ ...history.state, sheet: true, rec: null, typed: false, depth: (st.depth || 0) + 1, key: Math.random().toString(36).slice(2) }, '', location.href);
-      shared.lastDepth = history.state.depth; depth++;
+      shared.lastDepth = history.state.depth; depth++; paintSteps();
     };
     function fwd(html, by) { quiet = performance.now() + 320; const p = pages[pages.length - 1], g = add(html, by); void g.offsetWidth; g.classList.remove('is-right'); p.classList.add('is-left'); p.inert = true; step(); ($('.lp-back', g) || g).focus({ preventScroll: true }); }
     function pageBack() {   // one page back; false when this is the first

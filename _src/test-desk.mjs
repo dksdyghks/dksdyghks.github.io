@@ -23,7 +23,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
       querySelector: () => null, append() {}, remove: () => { n.gone = true; }, ...ear(marks[0]), ...more };
     return n;
   };
-  const body = node(['body']), app = node(['.app'], body), content = node(['.content'], app, { getBoundingClientRect: () => ({ top: 48, bottom: 700, left: 236, right: 1536 }), querySelector: () => ({ getBoundingClientRect: () => ({ bottom: 100 }) }) });   // (seen from 100 on: under the list's first line)
+  const body = node(['body']), app = node(['.app'], body), content = node(['.content'], app, { getBoundingClientRect: () => ({ top: 100, bottom: 700, left: 236, right: 1536 }) });
   const tree = node(['.tree'], app, { getBoundingClientRect: () => ({ top: 300, bottom: 660, left: 0, right: 235 }) }), grid = node(['.fgrid'], content, { offsetTop: 40, offsetLeft: 20 }), lines = at.split('/');
   const list = node(['.list'], content, { offsetTop: 84 + lines.length * 200, offsetLeft: 20 }), folders = [], cells = {}, all = new Map();
   const row = (id, kind, box, x, y, w, h) => { const r = node(['shown', '.row', ...(kind === 'fid' ? ['goal'] : [])], box, { offsetLeft: x, offsetTop: y, offsetWidth: w, offsetHeight: h }); r.dataset[kind] = id; r.meta = node(['.meta'], r); r.more = node(['.more', 'button'], r); r.ck = node(['.ck', '[data-ck]', 'button'], r); all.set(id, r); };

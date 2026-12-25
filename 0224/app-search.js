@@ -2,9 +2,9 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { shared, naming, cases, laws, $, esc, el, S, liveFiles, folderPath, folderTrashed, texted } from './app.js';
-import { paint, setText, setAttr, patchList, narrow, render } from './app-draw.js';
+import { paint, setText, setAttr, patchList, render } from './app-draw.js';
 import { boxWait } from './app-head.js';
-import { sortBtn, sorted, patchShelfRows, fileRow } from './app-shelf.js';
+import { sorted, patchShelfRows, fileRow } from './app-shelf.js';
 import { caseCard, articleCard } from './app-law-screens.js';
 import { courtCard, citedPassage } from './app-bills.js';
 import { textOf } from './app-tables.js';
@@ -93,7 +93,7 @@ function renderSearch(c) {
     const folderHits = S.index.folders.filter((f) => !f.trashed && !folderTrashed(f.id) && nameRank(k2, words, f.name));
     patchShelfRows(nameList, folderHits, nameHits.slice(0, sv.names), activeFiles);
     sv.named = nameHits.length + folderHits.length;
-    paint($('.name-h', root), `<h2 class="sec-h">이름${sv.named ? ` <span class="sec-n">${sv.named}개</span>` : ''}</h2>${narrow() ? sortBtn() : ''}`);
+    paint($('.name-h', root), `<h2 class="sec-h">이름${sv.named ? ` <span class="sec-n">${sv.named}개</span>` : ''}</h2>`);
     moreNames.hidden = nameHits.length <= sv.names;
     if (!moreNames.hidden) setText(moreNames, `더 보기 · ${sv.names} / ${nameHits.length}편`);
     noNames();

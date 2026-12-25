@@ -25,7 +25,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const document = { activeElement: null, addEventListener: noop, removeEventListener: noop, querySelector: (q) => wraps.find((w) => q.startsWith('.' + w.cls.split(' ')[0])) || null, querySelectorAll: (q) => wraps.filter((w) => q === '.' + w.cls.split(' ')[0]),
       body: { appendChild: (w) => { wraps.push(w); w.remove = () => { if (wraps.includes(w)) wraps.splice(wraps.indexOf(w), 1); }; } } };
     const env = { S, I: {}, document, wraps, stopAsking: noop, window: { CloseWatcher }, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' ? coarse : true, addEventListener: noop }), innerWidth: 1000, innerHeight: 800, requestAnimationFrame: noop, setTimeout: noop, esc: String,
-      history: { state: { nav: {}, depth: 0 }, pushState(st) { this.state = st; } }, location: { href: '' }, shared: {}, paintSteps: noop, stepOver: noop, el: (tag, cls) => element(cls), $: (q, root) => (root ? root.querySelector(q) : q === '.ask' ? document.querySelector(q) : null), ...more };
+      history: { state: { nav: {}, depth: 0 }, pushState(st) { this.state = st; } }, location: { href: '' }, shared: {}, paintSteps: noop, el: (tag, cls) => element(cls), $: (q, root) => (root ? root.querySelector(q) : q === '.ask' ? document.querySelector(q) : null), ...more };
     return env;
   };
   const press = (w, k) => w.on.click({ target: { closest: (q) => (q === '[data-k]' ? { dataset: { k } } : null) } });
@@ -98,8 +98,9 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       env.document.body.classList = marks(); env.S.cached = new Set(); env.S.tabs = []; env.S.view = { kind: 'home', folder: 'f' }; env.el = (tag, cls) => ({ ...element(cls), remove: noop, appendChild: noop, replaceChildren: noop });
       env.location = { get hash() { return past[n].r ? '#r=' + past[n].r : ''; }, href: '', pathname: '/', search: '' };
       env.history = { get state() { return past[n]; }, pushState(st) { past.splice(++n, 9, st); }, replaceState(st) { past[n] = st; }, go(k) { n += k; ui.onPop({ state: past[n] }); }, back() { this.go(-1); } };
+      const told = []; env.paintSteps = () => told.push(env.history.state.r || '');
       ui = await loadPart(here, ['app-ui.js', 'app-reading.js'], env);
-      await ui.openFile('p1'); assert.deepEqual([n, past[n].nav.folder, env.S.readerId, env.shared.lastDepth], [1, 'f', null, 1]);
+      await ui.openFile('p1'); assert.deepEqual([n, past[n].nav.folder, env.S.readerId, env.shared.lastDepth], [1, 'f', null, 1]); assert.deepEqual([told[0], told.at(-1)], ['p1', ''], '이전 and 다음 are told of both');
       // (the page read again on a paper: the place is the shelf's from then on, as far in as it was)
       env.history.pushState({ r: 'p1', depth: 2 }); await ui.openFile('p1', { replace: true }); assert.deepEqual([n, past[n].nav.folder, past[n].depth], [2, 'f', 2]); env.history.back();
       env.history.back(); assert.deepEqual([n, env.S.view.folder], [0, null]);

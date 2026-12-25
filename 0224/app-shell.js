@@ -16,7 +16,7 @@ import { saveFile } from './app-share.js';
 import { settings } from './app-settings.js';
 import { namesOn } from './app-recent.js';
 import { floatOn } from './app-outline.js';
-import { toList } from './app-steps.js';
+import { toList, stepsHtml, onStep } from './app-steps.js';
 import { spotTo, scrollBackTo, secScroll, secKey, nav, noteScroll, backCloses, toast, confirmBox, menuAt, size } from './app-ui.js';
 // a menu, or a folder of the shelf: each comes back scrolled where it was left
 function goTo(kind, folder = null) {
@@ -60,13 +60,14 @@ function renderShell() {
     <main class="main">
       <header class="bar">
         <button class="ib menu-btn" aria-label="폴더 · 휴지통 · 설정">${I.menu}</button>
+        <div class="hd-steps">${stepsHtml()}</div>
         <div class="hd-left"></div>
         <label class="find"${finePointer() ? ' title="Ctrl+K"' : ''}>${I.search}<input type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"><button type="button" class="find-x" aria-label="지우기">${I.close}</button></label>
         <div class="hd-name"></div>
         <button class="tabs-btn" hidden></button>
         <div class="hd-acts"></div>
         <div class="hd-kinds"></div>
-        <div class="hd-end"></div>
+        <div class="hd-line"></div>
       </header>
       <section class="content"></section>
       <div class="names" hidden></div>
@@ -91,6 +92,7 @@ function renderShell() {
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
   $('.tabs-btn').onclick = (e) => tabsPanel(e.currentTarget);
   $('.trash-btn').onclick = () => goTo('trash');
+  $('.hd-steps').onclick = onStep;
   $('.menu-btn').onclick = () => app.classList.toggle('rail-open');
   // the rail folded to its icons (.rail-mini, app.css): the owner's choice on a wide screen (kept on this device); between a
   // phone and that it is folded already, and the same button brings it out over the page, as ≡ does on a phone

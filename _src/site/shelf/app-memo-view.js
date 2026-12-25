@@ -128,6 +128,7 @@ function paint() {
   const list = $('.mm-list', root), html = draw(0, Math.min(ui.limit, plan.length))[1] || `<p class="none">${data.cards.length ? '맞는 메모가 없습니다.' : '메모가 없습니다.'}</p>`;
   if (list._html !== html) list.innerHTML = list._html = html;   // (read again and the same: what the finger or the keys are on stays)
   $('.mm-col', root).innerHTML = column();
+  setText($('.pick span', root), (ui.only || '모든 쟁점') + (ui.unused ? ' · 안 쓴 것' : ''));
   memoHead();
   over('card', !!ui.open, () => press($('.mm-c.open', root)));
   list.querySelectorAll('textarea').forEach(grow);
@@ -263,21 +264,19 @@ async function moreMenu(b) {
   if (k === 'sync') toggleNotebook();
 }
 const KINDS = `<div class="src-sw" role="group" aria-label="보는 방법">${WAYS.map(([k, t]) => `<button type="button" data-by="${k}">${t}</button>`).join('')}</div>`;
-const PICK = `<button type="button" class="pick" data-mm="pick"><span></span>${DOWN}</button>`, OFF = '<button type="button" class="btn ghost" data-mm="unused">안 쓴 것</button>';
+const OFF = '<button type="button" class="btn ghost" data-mm="unused">안 쓴 것</button>';
 const NEW = `<button type="button" class="ib" data-mm="new" aria-label="새 메모" title="새 메모">${I.plus}</button>`, MORE = `<button type="button" class="ib" data-mm="more" aria-label="더 보기" title="더 보기">${I.more}</button>`;
 function memoHead() {
   const seek = (query) => { if (query !== ui.query) look({ query }); };
   boxFor({ id: 'memos', hint: '메모 검색', words: ui.query, wait: 80, typing: seek, ask: seek, clear: () => seek(''), undo: () => seek('') });
-  headFor({ press: onHead, ...(wide() ? { kinds: KINDS, acts: (hasDrafts() ? OFF : '') + MORE } : narrow() ? { kinds: KINDS + PICK, acts: NEW, end: MORE } : { kinds: KINDS + PICK, acts: MORE + NEW }) });
+  headFor({ press: onHead, ...(wide() ? { kinds: KINDS, acts: (hasDrafts() ? OFF : '') + MORE } : narrow() ? { kinds: KINDS + MORE, acts: NEW } : { kinds: KINDS, acts: MORE + NEW }) });
   for (const b of document.querySelectorAll('.src-sw [data-by]')) { const on = b.dataset.by === ui.by; b.classList.toggle('on', on); setAttr(b, 'aria-pressed', String(on)); }
-  setText($('.bar .pick span'), (ui.only || '모든 쟁점') + (ui.unused ? ' · 안 쓴 것' : ''));
   setAttr($('.bar [data-mm="unused"]'), 'aria-pressed', String(ui.unused));
   over('find', !!ui.query, () => { stopAsking(); look({ query: '' }); });
 }
 function onHead(e) {
   const b = e.target.closest('button'), what = b?.dataset.mm; if (!b || !data) return;
   if (b.dataset.by) look({ by: b.dataset.by });
-  if (what === 'pick') pickOnly(b);
   if (what === 'unused') look({ unused: !ui.unused });
   if (what === 'new') fresh();
   if (what === 'more') moreMenu(b);
@@ -303,6 +302,7 @@ const DOES = {
   drop: (b, art, c) => drop(c.id),
   sec: (b) => onSecMenu(b.closest('.mm-sec').dataset.is, b),
   new: () => fresh(),
+  pick: (b) => pickOnly(b),
   retry: () => { if (notebookState?.enabled === false) toggleNotebook(); else { queueEvidence(1); syncNotebook(); } },
 };
 function onPress(e) {
@@ -367,7 +367,7 @@ whenSaved((was, next) => {
 function renderMemoView(c) {
   if (root?.isConnected && root.parentElement === c) { if (shared.memoSnapshotDirty || root._index !== S.index) load(); return; }
   shutCardLeft();
-  root = el('section', 'mm', '<p class="mm-state" role="status" hidden><span></span> <button type="button" class="link" data-mm="retry">지금 다시 시도</button></p><nav class="mm-col" aria-label="쟁점"></nav><div class="mm-list"><p class="none">메모를 불러오는 중…</p></div><div class="mm-end"></div><input type="file" class="mm-file" accept=".json,.evault,application/json" hidden>');
+  root = el('section', 'mm', `<button type="button" class="pick" data-mm="pick"><span></span>${DOWN}</button>` + '<p class="mm-state" role="status" hidden><span></span> <button type="button" class="link" data-mm="retry">지금 다시 시도</button></p><nav class="mm-col" aria-label="쟁점"></nav><div class="mm-list"><p class="none">메모를 불러오는 중…</p></div><div class="mm-end"></div><input type="file" class="mm-file" accept=".json,.evault,application/json" hidden>');
   root._reload = load;
   c.replaceChildren(root); c._html = null; c._first = undefined; setAttr(c, 'aria-busy', null);
   data ||= memosSeen();

@@ -1,6 +1,6 @@
 // 책장 (app.js's part): going back (the history), small UI parts (toast, sheet, menus) and formats
 import * as api from './api.js';
-import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, fileById, textSize } from './app.js';
+import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, liveFiles, folderGone, fileById, textSize } from './app.js';
 import { marksNamed, markName } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
@@ -36,7 +36,7 @@ function spotTo(box, y) {
   if (!S.readerId && st && st.nav && Math.abs(box.scrollTop - y) > 1) {
     if (st.sheet) noteSheet(); else noteScroll();
     spots.set(st.key, { box, y: box.scrollTop });
-    history.pushState({ ...history.state, key: rid(11), depth: (st.depth || 0) + 1, spots: (st.spots || 0) + 1, ...(st.sheet ? { chain: (st.chain || 0) + 1 } : { from: S.view.kind }) }, '', location.href);
+    history.pushState({ ...history.state, key: rid(11), depth: (st.depth || 0) + 1, spots: (st.spots || 0) + 1, ...(st.sheet ? { chain: (st.chain || 0) + 1 } : {}) }, '', location.href);
     shared.lastDepth = history.state.depth; hereKey = history.state.key;
     spots.set(hereKey, { box, y });
     paintSteps();
@@ -51,6 +51,11 @@ function spotBack(st) {
   closeMenus(); to.box.scrollTop = to.y; paintSteps();
   return true;
 }
+// a place that cannot be made again — a sheet of its moment (a menu's question, settings …), a paper or a folder in the trash or
+// deleted since: passed over, never an empty stop. (The first place is not: beyond it is no app)
+const isPassed = (st) => (st.r ? !liveFiles().some((f) => f.id === st.r)
+  : st.sheet ? !st.rec || (st.rec.kind === 'paper' && !paperOrigins.has(st.rec.key))
+  : st.depth > 0 && S.indexKnown && !!st.nav?.folder && folderGone(st.nav.folder));
 function onPop(e) {
   if (lockShown && !popThen && !sheetBack) return;
   const asked = $('.ask');
@@ -85,15 +90,18 @@ function onPop(e) {
     return;
   }
   // a paper's place reached by going back (from 다듬기, where its passage was sent): the paper again, at the page it was left
-  if (!S.readerId && st && st.r && !st.nav && fileById(st.r)) { document.querySelectorAll('.sheet-wrap').forEach((w) => w.remove()); openFile(st.r, { tab: true, replace: true }); return; }
+  if (!S.readerId && st && st.r && !st.nav) {
+    document.querySelectorAll('.sheet-wrap').forEach((w) => w.remove());
+    if (isPassed(st)) { sheetBack = !back; history.back(); } else openFile(st.r, { tab: true, replace: true });
+    return;
+  }
   if (S.readerId || !st || !st.nav) return;
   // a sheet open now closes (as its ✕ does: whoever waits on it hears 'no') — the history is already where it should be
   const open = document.querySelector('.sheet-wrap .sheet-x');
   sheetQuiet = true;
   try { if (open) open.click(); else closeSheet(); } finally { sheetQuiet = false; }
   closeMenus();
-  // a place a sheet had that cannot be made again (a menu's question, settings …): passed over, never an empty stop
-  if (st.sheet && (!st.rec || (st.rec.kind==='paper' && !paperOrigins.has(st.rec.key)))) { sheetBack = !st.above; history.back(); return; }
+  if (isPassed(st)) { sheetBack = !back && !st.above; history.back(); return; }
   if (!sameNav(st.nav, navNow()) || !sameChoice(st.nav, navNow())) {
     // (a search box still holding the cursor keeps what is typed in it: let go of, it shows the question gone back to)
     const at = document.activeElement; if (at && at.closest && at.closest('.bar .find')) at.blur();
@@ -184,10 +192,9 @@ function nav(how = 'push') {
   const st = history.state || {}, cur = st.nav;
   const url = location.pathname + location.search + (navHash(n) === '#' ? '' : navHash(n));
   const key = Math.random().toString(36).slice(2);
-  // (from: the menu of the place before this one — the ‹ in a search box goes back only within its own menu)
-  const push = (typed) => history.pushState({ nav: n, depth: (st.depth || 0) + 1, typed, key, from: cur.kind || '' }, '', url);
-  const put = (typed) => history.replaceState({ nav: n, depth: st.depth || 0, typed, key, from: st.from || '' }, '', url);
-  if (!cur) history.replaceState({ nav: n, depth: st.depth || 0, typed: how === 'typing', key, from: st.from || '' }, '', url);
+  const push = (typed) => history.pushState({ nav: n, depth: (st.depth || 0) + 1, typed, key }, '', url);
+  const put = (typed) => history.replaceState({ nav: n, depth: st.depth || 0, typed, key }, '', url);
+  if (!cur) history.replaceState({ nav: n, depth: st.depth ?? shared.lastDepth, typed: how === 'typing', key }, '', url);
   else if (how === 'view' && !st.sheet && cur.kind === n.kind) history.replaceState({ ...st, nav: n, typed: false }, '', url);
   else if (how === 'narrow' && !st.sheet && cur.kind === n.kind) { if (st.typed) history.replaceState({ ...st, typed: false }, ''); push(false); history.replaceState({ ...history.state, narrow: narrowIn(cur).join('|') }, ''); }
   else if (st.sheet && st.rec) push(how === 'typing');   // from a decision's sheet: it keeps its place, to come back to
@@ -394,7 +401,7 @@ const sheet = (html, side) => (side === 'page' ? putSheet(html, canPage() && sid
 function putSheet(html, side) {
   const was = document.querySelector('.sheet-wrap'), from = was && !(beside() && !was.contains(document.activeElement)) ? sheetFrom : document.activeElement;
   const page = side === 'page', set = side && (!page || roomy());
-  if (side && !page && beside() && !reopening && history.state?.rec) history.replaceState({ ...history.state, rec: null }, '');   // (another paper in the place of one that could be opened again)
+  if (side && !page && beside() && !reopening && history.state?.rec) { history.replaceState({ ...history.state, rec: null }, ''); paintSteps(); }   // (another paper in the place of one that could be opened again)
   // (such a window over a decision read in the list's place has a place of its own in the history: closed, as by Back, it gives
   // the decision back at its line)
   const above = side === undefined && !!beside()?._page;
@@ -402,7 +409,7 @@ function putSheet(html, side) {
   closeSheet(true);
   sheetFrom = from;
   const st = history.state;
-  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain || above)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, spots: 0, ...(side ? { from: st.nav.kind } : {}), ...(set && !page ? { under: st.key } : {}), depth: (st.depth || 0) + 1, above, chain: st.sheet && !above ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; hereKey = history.state.key; paintSteps(); }
+  if (!S.readerId && st && st.nav && (!st.sheet || sheetChain || above)) { if (!st.sheet) noteScroll(); history.pushState({ ...history.state, sheet: true, rec: null, typed: false, spots: 0, ...(set && !page ? { under: st.key } : {}), depth: (st.depth || 0) + 1, above, chain: st.sheet && !above ? (st.chain || 0) + 1 : 0, key: Math.random().toString(36).slice(2) }, '', location.href); shared.lastDepth = history.state.depth; hereKey = history.state.key; paintSteps(); }
   const w = el('div', 'sheet-wrap', `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><button class="ib sheet-x" aria-label="닫기">${I.close}</button>${html}</div>`);
   w._page = page;
   if (side) besideIn(w); else (document.querySelector('dialog[open]') || document.body).appendChild(w);   // (asked in a memo's window it goes in there: nothing outside stands above a native window)
@@ -412,8 +419,8 @@ function putSheet(html, side) {
   requestAnimationFrame(() => w.classList.add('in'));
   if (!set || page) box.focus({ preventScroll: true });   // (beside: the keys stay in the list)
   w.addEventListener('click', (e) => {
-    // (이전 · 다음 · 새로고침 stand under the backdrop: a tap there is theirs, not one beside the sheet)
-    const step = e.target === w && document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.matches('[data-step]'));
+    // (이전 · 다음 stand under the backdrop: a tap there is theirs, not one beside the sheet — but for a paper, which covers them)
+    const step = !S.readerId && e.target === w && document.elementsFromPoint(e.clientX, e.clientY).find((n) => n.matches('[data-step]:enabled:not([data-step="anew"])'));
     if (step && !w._leave) step.click(); else if (e.target === w || e.target.closest('.sheet-x')) (w._leave || closeSheet)();   // (_leave: asks first)
   });
   pullDown(box, () => closeSheet(), () => box.matches('.case-sheet') && innerWidth < 700);
@@ -728,4 +735,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { sameNav, sameChoice, narrowIn, pullDown, applyNav, isStep, asAsked, backCloses, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { sameNav, sameChoice, narrowIn, pullDown, applyNav, isStep, isPassed, asAsked, backCloses, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

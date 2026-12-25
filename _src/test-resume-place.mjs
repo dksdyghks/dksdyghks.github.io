@@ -15,17 +15,17 @@ async function shelf(dir) {
   const a = {id:'a',page:17,y:.12,zoom:1.2}, b = {id:'b',page:6,y:.4,zoom:1.5};
   const S = {index:{files:[]},state:{files:{}},lastPair:{a,b}};
   const opened = [], files = [{id:'a',name:'선거구 획정',pages:42},{id:'b',name:'비교법',pages:30}];
-  const env = { S, el, liveFiles:()=>files, stem:s=>s,
+  const env = { S, el, render(){}, $:()=>({}), liveFiles:()=>files, stem:s=>s,
     store:{async put(){}}, setTimeout(){}, clearTimeout(){}, pushState(){},
     openFile:async(...args)=>{ opened.push(args); return S.reader={}; },
     compareFile:async(...args)=>opened.push(args) };
-  const { readingWidget,savePosition } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js','app-marks.js','app-places.js'], env,
+  const { readingWidget,openResume,savePosition } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js','app-marks.js','app-places.js'], env,
     { expose: ['readingWidget'], swapDeclared: true });
+  openResume();
   function show(id, page, y) {
     savePosition(id, {page,y,o:100}, files.find(f=>f.id===id).pages);
-    const container = el('details'); container.open = true;
-    readingWidget(container, true);
-    return container.children[1].children;
+    const links = el('div'); readingWidget(links, true);
+    return links.children;
   }
   return { show, opened, files };
 }
@@ -60,7 +60,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     class Reader { constructor(host,o){asked.push(o.at);} async start(){ throw Error('enough'); } destroy(){} }
     const { document } = browserDefaults(); document.body.appendChild=noop;
     const { openFile,rested } = await loadShelf(new URL(dir,import.meta.url),['app-reading.js','app-places.js'],{ S,Reader,document,shared:{},
-      fileById:id=>({id,name:id+'.pdf'}),isDoc:()=>false,tabInfo:()=>[],addTab:()=>({page:21,y:.5}),noteScroll:noop,noteGone:noop,toast:noop,passageDesk:noop,shownName:f=>f.name,stepOver:noop,leaveBeside:noop,
+      fileById:id=>({id,name:id+'.pdf'}),isDoc:()=>false,tabInfo:()=>[],addTab:()=>({page:21,y:.5}),noteScroll:noop,noteGone:noop,toast:noop,passageDesk:noop,shownName:f=>f.name,leaveBeside:noop,
       el:()=>({style:{},classList:{remove(){}},remove(){}}),history:{pushState:noop,replaceState:noop},navigator:{onLine:false},store:{get:async k=>k==='files'?new Blob(['x']):null},
       pdfkit:{openBytes:async()=>({numPages:50,destroy:noop})},api:{serverDown:()=>false},setTimeout:()=>0,clearTimeout:noop,window:{addEventListener:noop} },{ expose:['rested'] });
     const open=async(days,at,more)=>{ files.a={page:36,y:.4,at:Date.now()-days*day,...more}; S.readerId=null; asked.length=0; await openFile('a',at); return asked[0]; };

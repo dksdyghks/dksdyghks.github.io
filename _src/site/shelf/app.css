@@ -160,13 +160,7 @@ summary::-webkit-details-marker { display: none; }
 .sec-h { margin: 18px 2px 10px; font-size: 13px; font-weight: 700; color: var(--faint); letter-spacing: .02em; }
 .list-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 2px 6px; min-height: 30px; }
 .list-h .sec-h { margin: 0; }
-/* the shelf's first line (app-shelf.js listLine): one height whatever stands in it, so no row moves */
-:is(.content, .find-res) > .list-h { box-sizing: border-box; height: 44px; margin: 0 0 2px; white-space: nowrap; }
-.content > .list-h > .sec-h { margin-right: auto; }
-.bin-h .btn { margin-right: -12px; }
-/* (이어 읽기 shown: its words and what stands at the right are one line) */
-.content > .list-h.beside { position: relative; width: max-content; margin: 0 0 -44px auto; }
-.list-h.beside > .sec-h { display: none; }
+.find-res > .list-h { box-sizing: border-box; height: 44px; margin: 0 0 2px; white-space: nowrap; }
 .sec-act { font-size: 13px; font-weight: 600; color: var(--accent); padding: 5px 9px; margin-right: -9px; }
 .sec-n { font-weight: 500; margin-left: 6px; }
 .none { color: var(--faint); font-size: 14px; margin: 4px 4px 18px; }
@@ -1586,15 +1580,17 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   --sk: color-mix(in srgb, var(--ink) 7%, var(--card));   /* a place held for what is coming */
 }
 
-/* ---------- the head (app-head.js): one row on every screen, the search box in one place of it. It is measured by the room
-   it stands in (.main, the container), not by the window. What stands under it reads --hd-h ---------- */
-:root { --hd: 52px; --hd-row: 44px; --hd-box: 40px; --hd-ico: 40px; --hd-acts: 128px; --frame: 1260px; --col2: clamp(196px, 17vw, 264px); --gut2: clamp(32px, 3vw, 48px); }
-@media (pointer: coarse) { :root { --hd-ico: 44px; --hd-acts: 140px; } }
+/* ---------- the head (app-head.js), the same on every screen: ‹ › ↻ at its left, the search box in one place of it; its second
+   row (.hd-line, .hd-kinds) where a list has a line of its own (.has-line), and always in a room under 930. It is measured by the
+   room it stands in (.main, the container), not by the window. What stands under it reads --hd-h ---------- */
+:root { --hd: 52px; --hd-row: 44px; --hd-box: 40px; --hd-ico: 40px; --hd-acts: 128px; --step: 36px; --frame: 1260px; --gut2: clamp(32px, 3vw, 48px);
+  --col2: max(clamp(196px, 17vw, 264px), 2.5 * var(--step) + 94px + 104px * var(--fs, 1) - var(--gut2)); }   /* (at least the room of ‹ › ↻ and the kinds before the box, at the largest letters too) */
+@media (pointer: coarse) { :root { --hd-ico: 44px; --hd-acts: 140px; --step: 44px; } }
 .main { position: relative; container: hd / inline-size; }
 .main > * { --hd-h: calc(var(--safe-t) + var(--hd)); }
-.main:not(.law-mode) > .content { padding-top: 6px; }
-@media (max-width: 699px) { .main:not(.law-mode) > .content { padding-top: 2px; } }
-.bar { position: relative; z-index: 7; flex: none; display: grid; align-items: center; box-sizing: border-box; height: var(--hd-h); padding: var(--safe-t) 0 0; background: var(--n-bg); }
+:is(.has-line, .boot-shell > .main) > * { --hd-h: calc(var(--safe-t) + var(--hd) + var(--hd-row)); }
+.main:not(.law-mode) > .content { padding-top: 8px; }
+.bar { --at: calc(24px - var(--step) / 2); position: relative; z-index: 7; flex: none; display: grid; align-items: center; box-sizing: border-box; height: var(--hd-h); padding: var(--safe-t) 0 0; background: var(--n-bg); }
 .bar::after { content: ""; position: absolute; inset: 100% 0 auto; height: 8px; pointer-events: none; background: linear-gradient(var(--n-bg), transparent); }
 .bar .find { grid-area: box; position: relative; display: flex; align-items: center; min-width: 0; height: var(--hd-box); padding: 0 4px 0 2px; border-radius: 20px; background: var(--n-sf0); box-shadow: var(--n-well); color: var(--n-mute); cursor: text; }
 .bar .find::before { content: ""; position: absolute; inset: calc((var(--hd-box) - var(--hd)) / 2) 0; }   /* (a finger has the row's whole height) */
@@ -1610,26 +1606,23 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .find-x svg { width: 17px; height: 17px; }
 @media (pointer: coarse) { .bar .find-x { width: 44px; height: var(--hd); margin: calc((var(--hd-box) - var(--hd)) / 2) -4px; } }
 /* what stands beside it: the shelf's own name or a title · the open papers, by their number · the screen's icons */
-.hd-left { grid-area: left; min-width: 0; padding-left: 20px; }
+.hd-steps { grid-area: row; justify-self: start; display: flex; margin-left: var(--at); }
+.hd-left { grid-area: left; min-width: 0; padding-left: 10px; }
 .hd-name { grid-area: box; display: flex; align-items: center; gap: 12px; min-width: 0; white-space: nowrap; }
 .hd-left > *, .hd-name > b { font-family: var(--n-head, inherit); font-size: 17px; font-weight: 600; letter-spacing: -.015em; color: var(--n-ink); }
 .hd-left > button { margin-left: -6px; padding: 4px 6px; }
-:is(.hd-name, .bin-h) .hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 13px; color: var(--n-mute); }
-.hd-name .btn { flex: none; margin-left: auto; }
 .bar .tabs-btn { grid-area: docs; justify-self: center; position: relative; display: grid; place-items: center; width: var(--hd-ico); height: var(--hd-ico); border-radius: 50%; font-size: 12px; font-weight: 600; color: var(--n-ink2); }
 .bar .tabs-btn::before { content: ""; position: absolute; width: 22px; height: 22px; border-radius: 7px; box-shadow: inset 0 0 0 1.6px currentColor; }
 .hd-acts { grid-area: acts; display: flex; align-items: center; justify-content: flex-end; }
-.hd-acts .ib { width: var(--hd-ico); height: var(--hd-ico); border-radius: 50%; color: var(--n-ink2); }
-.hd-acts .ib svg { width: 21px; height: 21px; stroke-width: 1.7; }
-.hd-kinds, .hd-end { display: flex; align-items: center; min-width: 0; }
-.hd-kinds { grid-area: kinds; align-self: stretch; }
-.hd-end { grid-area: end; }
+:is(.hd-steps, .hd-acts, .hd-kinds, .hd-line) .ib { flex: none; width: var(--hd-ico); height: var(--hd-ico); border-radius: 50%; color: var(--n-ink2); }
+.hd-steps .ib { width: var(--step); height: var(--step); }
+:is(.hd-steps, .hd-acts, .hd-kinds, .hd-line) .ib svg { width: 21px; height: 21px; stroke-width: 1.7; }
+.hd-kinds, .hd-line { grid-area: row; align-self: stretch; display: flex; align-items: center; min-width: 0; margin-left: calc(var(--at) + 3 * var(--step)); }
+:is(.hd-kinds, .hd-line) .ib { margin-left: auto; }
 .src-sw { display: flex; align-self: stretch; }
 .src-sw button { position: relative; height: 100%; padding: 0 10px; font-size: 15px; font-weight: 500; color: var(--n-mute); white-space: nowrap; }
 .src-sw button.on { color: var(--n-ink); font-weight: 600; }
 .src-sw button.on::after { content: ""; position: absolute; left: 50%; bottom: 7px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: var(--n-gilt); }
-.hd-end .ib { width: 40px; height: var(--hd-row); border-radius: 50%; color: var(--n-ink2); }
-.hd-end .ib svg { width: 20px; height: 20px; }
 .bar .is-on svg { animation: anew .8s linear infinite; }
 @keyframes anew { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .bar .is-on svg { animation: none; opacity: .45; } }
@@ -1651,60 +1644,55 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .nm-row > .nm-x { flex: none; justify-content: center; width: 44px; }
 .nm-x svg { width: 15px; height: 15px; }
 @media (pointer: fine) { .nm-row > button { height: 36px; } }
-.hd-kinds .pick { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; height: 100%; margin-left: auto; padding: 0; font-size: 14.5px; font-weight: 500; white-space: nowrap; color: var(--n-ink2); }
-.pick span { overflow: hidden; text-overflow: ellipsis; }
-.pick svg { flex: none; width: 14px; height: 14px; }
 .hd-acts [aria-pressed="true"] { background: var(--n-acc-w); color: var(--n-acc-ink); font-weight: 600; }
-/* the folder one is in, over its list, after those over it: these give way first. It stays in sight while anything is dragged */
-.hd-path { display: flex; align-items: center; flex: 1 1 0; min-width: 0; overflow: hidden; margin-left: -14px; font-size: 14px; color: var(--n-mute); }
-.hd-path > * { flex: none; overflow: hidden; text-overflow: ellipsis; }
-.hd-path > button { height: 44px; border-radius: 10px; }
-.hd-path .up { display: grid; place-items: center; width: 44px; border-radius: 50%; color: var(--n-ink2); }
-.hd-path .up svg { width: 20px; height: 20px; }
-.hd-path .top, .hd-path .mid { padding: 0 6px; }
-.hd-path .mid { flex: 0 99999 auto; min-width: 3.6em; }   /* (so its own name gives way last: a hair less and it would end in …) */
+/* a list's own line (app-shelf.js listLine): 이어 읽기, how many, or the folder one is in, after those over it — these give way
+   first, and how many goes where there is no room for it */
+.hd-line { gap: 8px; padding-left: 10px; white-space: nowrap; }
+.hd-line > :is(.sec-h, .hint, .lt-open) { min-width: 0; margin: 0 auto 0 0; overflow: hidden; text-overflow: ellipsis; }
+.hd-line > .hint { font-size: 13px; color: var(--n-mute); }
+.hd-line > .btn { flex: none; margin-right: -12px; }
+.hd-line > .lt-open { display: flex; align-items: center; gap: 8px; height: 100%; padding-right: 12px; font-size: 14px; font-weight: 600; color: var(--ink-2); }
+.lt-open > small { font-size: 12px; font-weight: 450; color: var(--muted); }
+/* (its chevron after its words, as 메모's 모든 쟁점: before them it stands beside 다음, and looks like it) */
+.hd-line > .lt-open::before { order: 1; margin: -4px 2px 0; transform: rotate(45deg); }
+.hd-line > .lt-open[aria-expanded="true"]::before { margin-top: 4px; transform: rotate(225deg); }
+.hd-path { display: flex; flex-wrap: wrap; flex: 1 1 0; min-width: 0; height: 44px; margin-left: -6px; overflow: hidden; font-size: 14px; line-height: 44px; color: var(--n-mute); }
+.hd-path > span { display: flex; min-width: 0; max-width: 100%; }
+.hd-path > span > * { flex: none; overflow: hidden; text-overflow: ellipsis; }
+.hd-path button { height: 44px; padding: 0 6px; border-radius: 10px; }
+.hd-path button:not(.top) { flex: 0 99999 auto; min-width: 3.6em; }   /* (so its own name gives way last: a hair less and it would end in …) */
 .hd-path i { font-style: normal; }
-.hd-path h2 { flex: 0 1 auto; min-width: 0; margin: 0 0 0 6px; font-family: var(--n-head, inherit); font-size: 16px; font-weight: 600; letter-spacing: -.015em; color: var(--n-ink); }
-.hd-path .up + h2 { margin-left: 0; }
-.hd-path .up + button { margin-left: -6px; }
+.hd-path h2 { flex: 0 1 auto; min-width: 0; margin: 0 0 0 6px; font-family: var(--n-head, inherit); font-size: 16px; font-weight: 600; letter-spacing: -.015em; line-height: inherit; color: var(--n-ink); }
 .hd-path em { margin-left: 8px; font-size: 13px; font-style: normal; font-variant-numeric: tabular-nums; }
-:is(.app.carrying, .app:has(.dragging), body:has(> .drop-veil.on-shelf) .app) .content > .list-h:has(.hd-path) { position: sticky; z-index: 6; top: 0; border-image: conic-gradient(var(--n-bg) 0 0) fill 0 // 6px 24px 0; }   /* (its ground to the edges: nothing shows beside or over it) */
 /* choosing (.app.picking): how many in the box's place, what is done with them at the right, over the room of the box */
 .picking .hd-acts { grid-column: box-start / acts-end; }
 .picking .tabs-btn { display: none; }
 .sel-acts { display: flex; gap: 8px; margin-right: 8px; }
 /* a room under 930: the box first, what kind under it */
 @container hd (max-width: 929px) {
-  .has-kinds > * { --hd-h: calc(var(--safe-t) + var(--hd) + var(--hd-row)); }
-  .bar { grid-template: "box docs acts" var(--hd) / minmax(0, 1fr) 52px 132px; padding-left: 20px; padding-right: max(12px, env(safe-area-inset-right, 0px)); }
-  .has-kinds > .bar { grid-template: "box docs acts" var(--hd) "kinds kinds kinds" var(--hd-row) / minmax(0, 1fr) 52px 132px; }
+  .main > * { --hd-h: calc(var(--safe-t) + var(--hd) + var(--hd-row)); }
+  .bar { --at: calc(4px - var(--step) / 2); grid-template: "box docs acts" var(--hd) "row row row" var(--hd-row) / minmax(0, 1fr) 52px 132px; padding-left: 20px; padding-right: max(12px, env(safe-area-inset-right, 0px)); }
   .hd-left { display: none; }
-  .hd-kinds { margin-left: -10px; }
-  .hd-name > :not(b) { display: none; }
+  .hd-line { padding-right: 10px; }
 }
 /* (the list as wide as the box, where that is wide enough) */
 @container hd (min-width: 600px) and (max-width: 929px) { .main > .names { right: 196px; } .rc-sec { margin-right: 176px; } }
-/* a room of 930 and more: one row, the box over the wide column */
+/* a room of 930 and more: all of it in one row, the box over the wide column; a list's line under it */
 @container hd (min-width: 930px) {
-  .bar { --Fr: max(20px, (100cqi - var(--frame)) / 2); grid-template: "left box docs acts" var(--hd) / calc(var(--Fr) + var(--col2) + var(--gut2)) minmax(0, 1fr) 56px calc(var(--hd-acts) + var(--Fr)); }
-  .hd-kinds { grid-area: left; margin-left: calc(var(--Fr) - 10px); }
-  .hd-end, .hd-self, .bin-h, .hd-path .top, .hd-path .top + i { display: none; }
+  .bar { --Fr: max(20px, (100cqi - var(--frame)) / 2); --in: max(var(--at) + 3 * var(--step), var(--Fr) - 10px); grid-template: "row left box docs acts" var(--hd) "line line line line line" var(--hd-row) / var(--in) calc(var(--Fr) + var(--col2) + var(--gut2) - var(--in)) minmax(0, 1fr) 56px calc(var(--hd-acts) + var(--Fr)); }
+  .hd-kinds { grid-area: left; margin-left: 0; }
+  .hd-line { grid-area: line; margin-left: 0; padding: 0 22px; }
+  .hd-self, .hd-path .top, .hd-path .top + i { display: none; }
   .hd-acts { padding-right: max(14px, env(safe-area-inset-right, 0px)); }
   .main > .names { --Fr: max(20px, (100cqi - var(--frame)) / 2); left: calc(var(--Fr) + var(--col2) + var(--gut2)); right: calc(var(--Fr) + var(--hd-acts) + 56px); }
-  .content > .list.bin { margin-top: 12px; }
 }
 @media (max-width: 699px) {
-  .bar { grid-template: "left box docs acts" var(--hd) / 48px minmax(0, 1fr) auto auto; padding-left: 0; padding-right: 4px; }
-  .has-kinds > .bar { grid-template: "left box docs acts" var(--hd) "kinds kinds kinds kinds" var(--hd-row) / 48px minmax(0, 1fr) auto auto; }
+  .bar { --at: 4px; grid-template: "left box docs acts" var(--hd) "row row row row" var(--hd-row) / 48px minmax(0, 1fr) auto minmax(44px, auto); padding-left: 0; padding-right: 4px; }
   .bar .menu-btn { grid-area: left; width: 44px; height: 44px; margin-left: 4px; }
-  .hd-kinds { margin: 0 0 0 4px; }
-  .hd-kinds:has(.pick) { padding-right: 44px; }
-  .hd-end { grid-area: kinds; justify-self: end; }
   .main > .names { top: calc(var(--hd-h) + 2px); left: 14px; right: 14px; }
-  .hd-path { margin: 0 auto 0 -10px; }   /* (‹ under ≡, the name under the box) */
-  .hd-path h2 { margin: 0; }
-  .hd-path > :is(.top, .mid, i) { display: none; }
-  .list-h > .ib { flex: none; width: 44px; height: 44px; margin-right: -10px; border-radius: 50%; color: var(--n-ink2); }   /* (정렬: under the head's own icon) */
+  .hd-line { gap: 0; padding-right: 0; }
+  .hd-line > .btn { margin: 0; }
+  .lt-open > small { display: none; }
   /* what is done with the choice: in the place of the menus' bar, each with its name */
   .picking > .tabbar { visibility: hidden; }
   .sel-acts { margin: 0; }
@@ -1917,8 +1905,8 @@ a[data-byl] { color: var(--accent); font-weight: 600; text-decoration: underline
 :root:not(.boot-first) .gate.boot { display: block; place-items: normal; min-height: 100%; padding: 0; background: var(--bg); }
 .boot-shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); min-height: 100vh; }
 .boot-rail { padding: calc(var(--safe-t) + 18px) 14px 0; }
-.boot-list { margin: 52px 24px 0; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); }   /* (under the list's first line: its place in .content) */
-@media (max-width: 699px) { .boot-rail { display: none; } .boot-list { margin-top: 48px; } }
+.boot-list { margin: 8px 24px 0; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); }   /* (its place in .content) */
+@media (max-width: 699px) { .boot-rail { display: none; } }
 /* a device that asks its PIN (index.html: html.boot-first): the pad comes next, so the first screen is
    its navy one with the card, as before */
 .boot-first .gate.boot > .boot-shell { display: none; }
@@ -2225,9 +2213,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .kci-filter select { font:inherit; font-size:13px; min-height:36px; padding:0 5px; }
 .kci-new .kci-foot { color:var(--ink-2); margin:7px 4px 10px; line-height:1.55; }
 
-.resume-read { margin-bottom:2px; font-size:14px; color:var(--ink-2); }
-.resume-read summary { width:max-content; padding:0 12px 0 0; font-weight:600; line-height:44px; }
-.resume-links { display:grid; }
+.resume-links { display:grid; gap:10px; margin-bottom:12px; font-size:14px; }
 .resume-links button { display:flex; flex-direction:column; align-items:stretch; gap:5px; min-width:0; background:var(--card); box-shadow:var(--shadow); padding:12px 14px; text-align:left; color:var(--ink); border-radius:10px; }
 .resume-links small { font-size:12px; color:var(--ink-2); }
 .resume-links span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -2242,8 +2228,6 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .paper-sheet .cs-society,.paper-sheet .cs-kci { display:contents; }
 .paper-sheet .cs-access .btn { min-height:42px; white-space:normal; height:auto; padding:8px 12px; line-height:1.45; }
 .paper-sheet .cs-access .cs-source-note { line-height:1.6; margin:6px 0; }
-.resume-read summary small { margin-inline-start:8px; font-weight:450; color:var(--muted); }
-.resume-links { gap:10px; }
 .resume-pair { display:grid; align-content:center; min-width:0; padding:6px 14px; border-radius:10px; background:var(--card); box-shadow:var(--shadow); }
 .resume-pair button { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:10px; min-height:42px; background:none; box-shadow:none; padding:6px 0; }
 .resume-pair small { white-space:nowrap; font-variant-numeric:tabular-nums; }
@@ -2444,7 +2428,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .row.cur, .list .row.cur:not(.sel) { background: var(--n-rowh); box-shadow: inset 2.5px 0 0 var(--n-acc); }
   /* a paper's cover: a sheet on two more, a hairline round it; one with no picture yet is drawn as lines of text with a mark */
   .row .thumb { width: 46px; height: 62px; border-radius: 3px; }
-  .list .row.file .thumb, .tp-go .thumb, .resume-read .thumb { background-color: var(--n-paper);
+  .list .row.file .thumb, .tp-go .thumb { background-color: var(--n-paper);
     box-shadow: 0 0 0 1px #D7D9DE, 3px 3px 0 -1px var(--n-paper), 3px 3px 0 0 #D7D9DE, 5px 6px 0 -1px var(--n-paper), 5px 6px 0 0 #E1E3E7; }
   .list .row.file .thumb:not(.has):not([style*="background-image"]) {
     background: linear-gradient(#CBD5EA, #CBD5EA) 8px 21px / 22px 4px no-repeat, repeating-linear-gradient(#CCCFD5 0 1.5px, transparent 1.5px 6px) 8px 9px / 30px 44px no-repeat, var(--n-paper); }
@@ -3068,8 +3052,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
    이어 읽기 keeps its place while choosing, faint and out of use */
 .mk-f button { position: relative; }
 .mk-f button::after { content: ''; position: absolute; inset: -8px -1px; }
-.resume-read[inert] { opacity: .45; }
-.resume-read[open] { margin-bottom: 12px; }
+.resume-links[inert] { opacity: .45; }
 /* the room of a row's ⋯ is kept while choosing: no title gets wider, no row moves */
 .picking .list .row:not(.hits)::after { content: ""; flex: none; width: var(--hd-ico); }
 /* a folder as a row: its height stays when its 44 px ⋯ goes away while choosing. From 700 px it is one line */
@@ -3118,7 +3101,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
 .fgrid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); grid-auto-rows: 1fr; gap: 16px 8px; padding: 8px 0 20px; }
 /* the browser keeps its place in the shelf by the grid, not by a tile of it, which may go to another cell; and by nothing while one is
    carried, and lands (its four parts by name: for `> *` all that stands in them would be styled anew at each step of a drop) */
-.fgrid > *, .content:has(.dragging, .landing) > :is(.list-h, .resume-read, .fgrid, .list) { overflow-anchor: none; }
+.fgrid > *, .content:has(.dragging, .landing) > :is(.resume-links, .fgrid, .list) { overflow-anchor: none; }
 .app .fgrid .row.folder { display: flex; flex-direction: column; align-items: center; justify-self: start; gap: 0; width: min(136px, 100%); min-width: 0; min-height: 0; padding: 2px 0; border: 0; background: none; box-shadow: none; text-align: center; touch-action: pan-y; -webkit-touch-callout: none; }
 .app .fgrid .row.folder .ficon.ficon { width: 108px; height: 93px; margin: 0; filter: drop-shadow(0 1px 1px #0000001F) drop-shadow(0 7px 9px #0000001C); transition: scale .2s cubic-bezier(.2, .8, .2, 1); }
 .app .fgrid .row.folder .meta { flex: none; width: 100%; align-items: center; margin-top: 8px; border-radius: 8px; }
@@ -3599,7 +3582,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
 /* ---------- 메모 (app-memo-view.js): every memo a card, under its issue. Wide (.mm-wide, 930 px of room): the issues at the
    left, under the ways of looking, the cards under the box */
 @media screen {
-  .main:not(.mm-wide) .mm-col { display: none; }
+  .main:not(.mm-wide) .mm-col, .mm-wide .mm > .pick { display: none; }
   .mm-wide .mm { display: grid; grid-template-columns: var(--col2) minmax(0, 1fr); padding-right: calc(56px + var(--hd-acts)); column-gap: var(--gut2); align-items: start; }
   .mm-wide :is(.mm-state, .mm-list, .mm-end) { grid-column: 2; }
   .mm-wide .mm-col { position: sticky; top: 0; grid-row: 1 / 9; display: flex; flex-direction: column; gap: 1px; max-height: calc(100dvh - 100px); margin: -2px; padding: 2px; overflow-y: auto; }
@@ -3610,6 +3593,9 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
   @media (min-width: 700px) {   /* (the shelf's own margins) */
     .main:not(.mm-wide):has(.mm) > .content { padding-left: 20px; padding-right: 20px; }
   }
+  .mm > .pick { display: flex; align-items: center; gap: 4px; max-width: 100%; height: 44px; padding: 0 4px; font-size: 14.5px; font-weight: 500; white-space: nowrap; color: var(--n-ink2); }
+  .pick span { overflow: hidden; text-overflow: ellipsis; }
+  .pick svg { flex: none; width: 14px; height: 14px; }
   .mm-state { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 10px; min-height: 40px; margin: 0; padding: 0 4px; font-size: 13px; color: var(--n-ink2); }
   .mm-state[hidden] { display: none; }
   .mm-r { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 4px 12px; border-radius: var(--n-r2); font-size: 13.5px; line-height: 1.45; color: var(--n-ink2); text-align: left; }
@@ -3678,7 +3664,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
 @media print {
   .app[data-view="memos"] { display: block; }   /* (no rail, no column of its own) */
   :is(.mm-src, .mm-sec) em { font-style: normal; margin-left: 6pt; }
-  .mm-col, .mm-chips, .mm-do, .mm-state, .mm-sec .ib, .mm-marks:not([open]), .mm-end { display: none; }
+  .pick, .mm-col, .mm-chips, .mm-do, .mm-state, .mm-sec .ib, .mm-marks:not([open]), .mm-end { display: none; }
   .mm-c { padding: 8pt 0; border-top: 1px solid var(--n-line); break-inside: avoid; }
   .mm-c :is(p, a, button) { display: block; margin: 0 0 4pt; text-align: left; }
 }

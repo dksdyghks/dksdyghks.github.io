@@ -173,15 +173,13 @@ function follow() {
   const dx = d.icons ? d.x - d.ox - at.left - b.offsetLeft : 0, dy = d.y - d.oy - at.top - b.offsetTop;
   b.style.transform = `translate(${dx}px,${dy}px)`;
 }
-// the part of a scrolling box where its rows are in sight: under the first line of the shelf's, which stays while a folder of it is open and something is dragged
-const inSight = (box) => { const { left, right, top, bottom } = box.getBoundingClientRect(), line = box.querySelector(':scope > .list-h'); return { left, right, top: Math.max(top, line ? line.getBoundingClientRect().bottom : top), bottom }; };
 // a part of the path over the list, or 책장 in the head, under the hand: the folder goes there when it is let go
 function aimUp() {
   const n = document.elementFromPoint(d.x, d.y)?.closest('.hd-path [data-folder], .hd-left [data-folder]'), to = n && (n.dataset.folder || null) !== d.parent ? n : null;
   if (to !== d.into) light(to);
 }
 function light(to) { d.into?.classList.remove('into'); to?.classList.add('into'); $('.app').classList.toggle('filing', !!to); d.into = to; }
-const strip = () => { if (d.into) return 0; const r = inSight(d.scroll); return d.y < r.top + EDGE ? d.y - r.top - EDGE : d.y > r.bottom - EDGE ? d.y - r.bottom + EDGE : 0; };   // how far into the one at its head (-) or its foot (+)
+const strip = () => { if (d.into) return 0; const r = d.scroll.getBoundingClientRect(); return d.y < r.top + EDGE ? d.y - r.top - EDGE : d.y > r.bottom - EDGE ? d.y - r.bottom + EDGE : 0; };   // how far into the one at its head (-) or its foot (+)
 function edge() {   // each frame while held: in such a strip the shelf scrolls, faster the nearer. However it has scrolled (the wheel), the folder stays under the hand
   if (!held()) return;
   if (gone(d)) { letGo(false); return; }
@@ -278,4 +276,4 @@ function folderDrag(c) {   // c: .content, which scrolls
 // (a finger that holds a folder does not scroll the shelf: heard on the icons alone, so the rest scrolls untouched)
 const holdStill = (grid) => grid.addEventListener('touchmove', (e) => { if (held()) e.preventDefault(); }, { passive: false });
 
-export { colorJoin, colorOf, keepColors, folderIcon, folderArt, asIcons, setFolderView, colorSheet, held, spread, inSight, eatClick, folderDrag, holdStill };
+export { colorJoin, colorOf, keepColors, folderIcon, folderArt, asIcons, setFolderView, colorSheet, held, spread, eatClick, folderDrag, holdStill };

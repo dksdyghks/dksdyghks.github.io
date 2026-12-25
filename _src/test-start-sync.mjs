@@ -16,7 +16,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const nil = () => {}, env = { S, api, store: { get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); } }, navigator: { onLine: true }, document: {},
       applyPending: (q) => laid.push(q), noteGone: nil, noteLastN: nil, renderUsage: nil, readerSync: nil, render: nil, renderBg: nil, prefetch: nil, preparePending: nil, renderOffline: nil, liveFiles: () => [], needsOcr: nil, ocrSoon: nil,
       stateDirty: new Set(), mergeState: (st) => Object.assign(S.state.files, st.files), setTimeout: nil, UI: {}, uiPull: nil, toast: (m) => said.push(m), ...more };
-    const run = Function(...Object.keys(env), 'let pulling = false, syncOn = true;' + part('const syncTags =', 'let pullT') + part('async function pull()', '// the paper being read went') + part('async function refresh(', 'const liveFiles =')
+    const run = Function(...Object.keys(env), 'let pulling = null, syncOn = true;' + part('const syncTags =', 'let pullT') + part('const pull = async', '// the paper being read went') + part('async function refresh(', 'const liveFiles =')
       + part('let taken = 0', 'let clockSkew', list) + ';return { refresh, pull, syncTags, takeIndex }')(...Object.values(env));
     return { ...run, asked, kv, S, said, laid };
   }

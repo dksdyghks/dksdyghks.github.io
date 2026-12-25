@@ -23,7 +23,7 @@ import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLa
 import { ocrData, scanOf } from './app-ocr.js';
 import { infoOf, citeLine, citeOf, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition, rested, goOn } from './app-places.js';
-import { stepOver, paintSteps } from './app-steps.js';
+import { paintSteps } from './app-steps.js';
 import { isDoc, nav, navNow, navHash, noteScroll, stepBack, toShelf, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 // what a sentence copied from a paper is footnoted with: none for a scan, whose words were read by machine
@@ -461,9 +461,8 @@ async function openFile(id, at = {}) {
   const hs = history.state, again = hs?.r === id, own = at.replace || again || (hs && hs.sheet && !hs.rec), depth = (hs?.depth || 0) + (own ? 0 : 1);
   const over = hs?.r ? (hs.over || 0) + (own ? 0 : 1) : 0, place = (r) => ({ r, depth, ...(over ? { over } : {}) });   // (over: the papers under this one, toShelf)
   if (old && !own && hs?.r) history.replaceState({ ...hs, find: old.reader.findState(), pair: !!old.reader.peer }, '');   // (what was looked for in the paper read, and the one beside it: there again when it comes back)
-  stepOver(own);
   if (own) history.replaceState(place(id), '', '#r=' + id); else history.pushState(place(id), '', '#r=' + id);
-  shared.lastDepth = depth;
+  shared.lastDepth = depth; paintSteps();
   const host = el('div', 'reader-host rh-next');
   host.style.visibility = 'hidden'; host._depth = depth;
   document.body.appendChild(host);
@@ -664,7 +663,7 @@ async function polishFrom(text, at, id) {
 function openFrom(f) {
   if (!f || !f.fileId || !fileById(f.fileId)) { toast('그 논문이 책장에 없습니다'); return; }
   const st = history.state;
-  if (st && st.from === 'reader' && st.reader === f.fileId && S.view.kind === 'write') { history.back(); return; }
+  if (st && st.from === 'reader' && !st.spots && st.reader === f.fileId && S.view.kind === 'write') { history.back(); return; }
   openFile(f.fileId, Number.isInteger(f.at) ? { page: f.at } : { tab: true });
 }
 // a 한글 file: its own page over the shelf (app-hwp.js), in the reader's place in the history; no tab of its own

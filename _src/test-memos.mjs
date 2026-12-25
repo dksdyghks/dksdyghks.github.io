@@ -413,8 +413,8 @@ for (const dir of DIRS) {
     s.ask.menu = ['hwpx']; await s.press(':a', 'sec', {}, '나'); assert.deepEqual(s.said, []); assert.deepEqual(made(), ['나', [['나', '고른 대목', '다른 대목']]]);
     const more = async () => { s.ask.menu = ['hwpx']; s.bar({ mm: 'more' }); await new Promise(setImmediate); return made(); };
     assert.deepEqual(await more(), ['', [['쟁점 없음', '출처 없는 생각'], ['가', '고른 대목'], ['나', '고른 대목', '다른 대목']]]);
-    s.ask.menu = ['i2']; s.bar({ mm: 'pick' }); await new Promise(setImmediate); assert.deepEqual(await more(), ['가', [['가', '고른 대목']]]);
-    s.ask.menu = ['i0']; s.bar({ mm: 'pick' }); await new Promise(setImmediate); s.bar({ by: 'source' });
+    s.ask.menu = ['i2']; await s.press('', 'pick'); assert.deepEqual(await more(), ['가', [['가', '고른 대목']]]);
+    s.ask.menu = ['i0']; await s.press('', 'pick'); s.bar({ by: 'source' });
     s.ask.menu = ['hwpx']; await s.press(':a', 'sec', {}, 'p1'); assert.deepEqual(made(), ['가상의 논문', [['가상의 논문', '고른 대목', '다른 대목']]]);
     assert.deepEqual(s.ask.menus.at(-1), ['목록 복사', '한글 파일로']);
     s.cardsShown(); s.bar({ mm: 'new' }); assert.match(s.html(), /mm-c open/); assert.deepEqual((await more())[1].map((x) => x.length), [2, 2, 3]);
@@ -433,7 +433,7 @@ for (const dir of DIRS) {
     s.ask.whole = whole; const its = of(await list()), rec = refs.parse(its.cite, its.kind); assert.deepEqual([its.cite, rec.type, rec.pages.last, rec.authors.length], [whole, 'article', 88, 4]);
   });
   test(dir + ' 화면: 원고가 없으면 안 쓴 것도 없고, 있으면 전과 같다', async () => {
-    const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] })), names = async () => { s.bar({ mm: 'pick' }); await new Promise(setImmediate); return s.ask.menus.at(-1); };
+    const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] })), names = async () => { await s.press('', 'pick'); return s.ask.menus.at(-1); };
     s.wide(); s.bar({ by: 'issue' }); assert.equal(s.off(), false); assert.deepEqual(await names(), ['모든 쟁점', '가']);
     // (known while the screen is open: the head is not made anew, so its search goes on)
     s.ask.drafts = true; s.V.renderMemoView(s.c); s.bar({ by: 'recent' }); assert.equal(s.off(), true); assert.deepEqual(await names(), ['모든 쟁점', '가', undefined, '안 쓴 것만']);

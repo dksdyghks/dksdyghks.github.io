@@ -118,7 +118,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' a decision in the list\'s place: its line is kept while it is read, and it is there to come back to from the next question', async () => {
     const r = await room(dir, { page: true }); r.bills.caseSheet('2090헌바1'); await read(r);
-    assert.equal(r.history.state.from, 'cases', '‹ goes back to the list');
+    assert.ok(r.history.state.depth > 0, '‹ goes back to the list');
     for (const f of r.box().heard.scroll) f();
     await wait(700); assert.deepEqual([r.history.state.rec.no, r.history.state.rec.scroll, r.history.state.rec.open], ['2090헌바1', 22000, ['reason:1']], 'for the page read again');
     r.S.cq = '다른 물음'; r.bills.nav(); assert.deepEqual([r.box(), r.history.state.nav.cq, r.history.state.sheet || false], [null, '다른 물음', false]);
@@ -147,11 +147,12 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const past = [{ nav: { kind: 'papers', pq: '가상의 물음' }, key: 'a', depth: 3 }], S = { view: { kind: 'papers' }, pq: '가상의 물음' }; let n = 0, wrap = null;
     const history = { get state() { return past[n]; }, pushState(s) { past.splice(++n, 9, structuredClone(s)); }, replaceState(s) { past[n] = structuredClone(s); }, back() { n--; } };
     const el = () => { const w = { classList: { add: noop }, addEventListener: noop, contains: () => false, remove: () => { wrap = null; } }; w.box = { setAttribute: noop, addEventListener: noop, focus() { assert.fail('the keys stay in the list'); } }; return w; };
-    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { paintSteps: noop, S, el, $: (q, w) => (q === '.sheet' ? w.box : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, stopAsking: noop, location: { hash: '', pathname: '/', search: '' }, I: {}, history, requestAnimationFrame: noop,
+    let told; const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { paintSteps: () => { told = history.state.rec; }, S, el, $: (q, w) => (q === '.sheet' ? w.box : null), shared: {}, VIEWS: [], isSrc: () => true, closeRail: noop, stopAsking: noop, location: { hash: '', pathname: '/', search: '' }, I: {}, history, requestAnimationFrame: noop,
       beside: () => wrap, canBeside: () => true, besideIn: (w) => { wrap = w; }, leaveBeside: undefined,
       document: { activeElement: null, addEventListener: noop, querySelector: () => wrap, querySelectorAll: () => (wrap ? [wrap] : []), documentElement: { style: {} } } }, { replace: { closeMenus: noop, noteScroll: noop } });
     ui.sheet('<h2>가상의 논문</h2>', true); ui.sheet('<h2>다른 논문</h2>', true); ui.sheet('<h2>또 다른 논문</h2>', true);
-    assert.deepEqual([past.length, past[1].sheet, past[1].depth, past[1].from], [2, true, 4, 'papers']);   // (from: 이전 of 검색 closes it)
+    assert.deepEqual([past.length, past[1].sheet, past[1].depth], [2, true, 4]);   // (이전 closes it)
+    history.replaceState({ ...history.state, rec: { kind: 'paper', key: 'k' } }); told = 0; ui.sheet('<h2>마지막 논문</h2>', true); assert.equal(told, null, 'the one before could be opened again; this one cannot, and 다음 is told');
     S.view = { kind: 'cases' }; S.cq = '가상의 물음'; ui.nav();
     assert.deepEqual([wrap, past.length, past[1].nav.kind, !!past[1].sheet], [null, 2, 'cases', false]);
   });
@@ -184,13 +185,14 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     long = 1300; step(-1); assert.equal(c.scrollTop, 600); busy = true; step(1); busy = false; long = 9000; step(-1); assert.equal(c.scrollTop, 5400);
     c.isConnected = false;
   });
-  test(dir + ' the page buttons under an open sheet do their own work; anywhere else beside the sheet closes it', async () => {
-    const done = [], cls = {add: noop, remove: noop}, ears = {}, box = {focus: noop, setAttribute: noop, addEventListener: noop}, step = {matches: (q) => q === '[data-step]', click: () => done.push('step')}; let under = [step], wrap = null;
+  test(dir + ' 이전 and 다음 under an open sheet do their own work; anywhere else beside the sheet closes it: on 새로고침, and over a paper, which covers them', async () => {
+    const done = [], cls = {add: noop, remove: noop}, ears = {}, box = {focus: noop, setAttribute: noop, addEventListener: noop}, button = (k) => ({ matches: (q) => q.startsWith('[data-step]:enabled') && !(k === 'anew' && q.includes(':not([data-step="anew"])')), click: () => done.push(k) }), S = {readerId: '', view: {}}; let under = [button('back')], wrap = null;
     const w = {classList: cls, addEventListener: (t, f) => { ears[t] = f; }, remove() { wrap = null; done.push('closed'); }, matches: () => false, closest: () => null};
     const document = {activeElement: null, body: {appendChild: () => { wrap = w; }}, documentElement: {style: {}}, addEventListener: noop, querySelector: (q) => (q === '.sheet-wrap' ? wrap : null), querySelectorAll: (q) => (q === '.sheet-wrap' && wrap ? [wrap] : []), elementsFromPoint: () => [w, ...under]};
-    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { paintSteps: noop, S: {readerId: '', view: {}}, $: (q, at) => (at === w ? box : null), document, el: () => w, I: {}, history: {state: null}, requestAnimationFrame: noop});
-    ui.sheet('<h2>가상</h2>'); ears.click({target: w, clientX: 1, clientY: 1}); assert.deepEqual([done, !!wrap], [['step'], true]);
-    under = [{matches: () => false}]; ears.click({target: w, clientX: 9, clientY: 9}); assert.deepEqual([done, !!wrap], [['step', 'closed'], false]);
+    const ui = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js'], { paintSteps: noop, S, $: (q, at) => (at === w ? box : null), document, el: () => w, I: {}, history: {state: null}, requestAnimationFrame: noop});
+    ui.sheet('<h2>가상</h2>'); const press = () => { done.length = 0; ears.click({target: w, clientX: 1, clientY: 1}); return [...done, !!wrap]; }; assert.deepEqual(press(), ['back', true]);
+    under = [button('anew')]; assert.deepEqual(press(), ['closed', false]); ui.sheet('<h2>가상</h2>'); under = [{matches: () => false}]; assert.deepEqual(press(), ['closed', false]);
+    S.readerId = 'a'; ui.sheet('<h2>가상</h2>'); under = [button('back')]; assert.deepEqual(press(), ['closed', false]);
   });
   test(dir + ' a reader who begins to read meanwhile is not moved', async () => {
     const r = await room(dir);

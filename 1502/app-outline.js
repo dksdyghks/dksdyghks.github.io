@@ -47,7 +47,7 @@ function rowsBy({ kind, no }) {
   return [all[i - 1], all[i + 1] || one?.closest('.law-list').querySelector(':scope > .more')];
 }
 function partsBeside(foot, box, rec, hold) {
-  const idx = el('nav', 'cs-idx'), steps = el('div', 'cs-steps', '<button type="button">‹ 이전</button><button type="button">다음 ›</button>'), body = $('.cs-body', box);
+  const idx = el('nav', 'cs-idx'), steps = el('div', 'cs-steps', '<button type="button">↑ 이전</button><button type="button">↓ 다음</button>'), body = $('.cs-body', box);
   let shown = [], at = -1;
   idx.setAttribute('aria-label', '목차');
   foot.prepend(steps, idx);

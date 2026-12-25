@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet;
+let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, nav, navNow, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -106,7 +106,7 @@ function loadRest() {
     ({ morePages, nameFromBand, needsOcr, ocrSoon, ocrData } = m[39]);
     ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon } = m[40]);
     ({ stateDirty, restorePositions, mergeState, pushState, prefetch } = m[41]);
-    ({ onPop, navNow, navHash, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet } = m[43]);
+    ({ onPop, nav, navNow, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet } = m[43]);
   }).catch((e) => { restP = null; throw e; });
   return restP;
 }
@@ -739,7 +739,7 @@ async function openLibrary(opened, up) {
       queueNotebook(800);lastTouch = Date.now(); if (!pullT) pullLoop();
       sendKept(); pull();
     });
-    window.addEventListener('popstate', (e) => { if (!e.state && !S.readerId) openHash(); else onPop(e); });   // (none: an address opened in this very window)
+    window.addEventListener('popstate', (e) => { if (!e.state && !S.readerId) { history.replaceState({ depth: ++shared.lastDepth }, ''); openHash(); } else onPop(e); });   // (none: an address opened in this very window, over the place left)
   }
   // the place in the address: at once when this device has it, else when the server's list is in
   const named = /^#[rf]=(.+)$/.exec(location.hash)?.[1], here = S.indexKnown && (!named || !!folderById(named) || S.cached.has(named) && !!fileById(named));
@@ -779,8 +779,8 @@ async function openSearch() {
 }
 // the screen the address names: a paper, a folder, a search …
 function openHash() {
-  const m = /#r=([0-9a-f]{24})/.exec(location.hash);
-  if (m && fileById(m[1])) openFile(m[1], { replace: true, resume: true });
+  const m = /#r=([0-9a-f]{24})/.exec(location.hash), known = !!history.state;
+  if (m && fileById(m[1])) { if (!known) nav(); openFile(m[1], { replace: known, resume: true }); }   // (by its address: the shelf is put under it, for ‹ 책장 to go to)
   else {
     const h = /^#(find|law|cases|papers)(?:=(.*))?$/.exec(location.hash), f = /^#f=(.+)$/.exec(location.hash);
     if (!h && history.state?.nav?.q) S.q = history.state.nav.q;   // (책장's search, the page read again: only the history has its words)
@@ -811,13 +811,14 @@ function openHash() {
     // be made again leaves its place)
     const st = history.state, same = st && sameNav(st.nav, navNow());
     if (st?.sheet && same) { if (!st.rec || !reopenSheet(st.rec)) history.go(-1 - (st.chain || 0)); return; }
-    history.replaceState({ nav: navNow(), depth: shared.lastDepth, ...(same && st.only ? { only: st.only } : {}) }, '', location.pathname + location.search + (navHash(navNow()) === '#' ? '' : navHash(navNow())));
+    if (!same) history.replaceState(null, '');
+    nav();
     if (openNo) { if (cases.caseQuery(openNo)) caseSheet(cases.caseQuery(openNo)); else if (laws.courtQuery(openNo)) courtSheet(openNo); }
   }
 }
 
 const syncTags = { lib: '', state: '', marks: '', marksId: '' };
-let pullT = null, pulling = false, syncOn = false, wired = false;
+let pullT = null, pulling = null, syncOn = false, wired = false;
 let lastTouch = Date.now();
 function pullLoop() {
   clearTimeout(pullT); pullT = null;
@@ -832,9 +833,9 @@ function touched() {
   if (asleep && syncOn && !document.hidden) { pull(); pullLoop(); }
 }
 ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => document.addEventListener(ev, touched, { passive: true, capture: true }));
-async function pull() {
-  if (!syncOn || pulling || document.hidden || !navigator.onLine) return;
-  pulling = true;
+// what the other devices have put, now (asked for again meanwhile: the same answer) → true; null: no answer
+const pull = async () => (!syncOn || document.hidden || !navigator.onLine ? undefined : pulling ||= pullNow().finally(() => { pulling = null; }));
+async function pullNow() {
   try {
     const id = S.readerId || '', held = { ...S.state.files };
     const r = await api.sync({ lib: syncTags.lib, state: syncTags.state, marks: id, mtag: id && id === syncTags.marksId ? syncTags.marks : '' });
@@ -853,7 +854,8 @@ async function pull() {
     if (r.stateTag) syncTags.state = r.stateTag;
     if (id && r.marks && S.readerId === id) await takeMarks(id, r.marks.marks || [], r.marksTag);
     if (id && r.marksTag && S.readerId === id) { syncTags.marks = r.marksTag; syncTags.marksId = id; }
-  } catch (e) { /* offline or busy: the next round */ } finally { pulling = false; }
+    return true;
+  } catch (e) { return null; /* offline or busy: the next round */ }
 }
 // the paper being read went to the trash on another device (the library came from the server: pull, refresh, flushOps) —
 // said once, with 되살리기; reading goes on. This device's own changes (doOps) are taken in quietly. again: a 한글 document is
@@ -1099,10 +1101,7 @@ async function syncNotebook(){
       e.status===409?'다른 기기에서 변경됨 · 잠시 후 재시도':NOT_YET+'2분 후 재시도';
   }finally{
     notebookBusy=false;notebookLabel();
-    if(notebookState?.enabled&&api.hasToken()){
-      if(notebookAgain)queueNotebook(1600);
-      else notebookTimer=setTimeout(syncNotebook,wait);
-    }
+    if(api.hasToken())queueNotebook(notebookAgain?1600:wait);
   }
 }
 

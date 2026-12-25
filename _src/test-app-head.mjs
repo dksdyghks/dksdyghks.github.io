@@ -98,9 +98,11 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     h.type('결'); h.m.askFor('결사의 자유'); h.rest(2000); assert.deepEqual([did.slice(2), h.box.value, h.document.activeElement], [['논문 ask 결사의 자유'], '결사의 자유', null]);
   });
   test(dir + ' beside the box only what changed is drawn, an empty place is gone, and a press goes to the screen shown', async () => {
-    const h = await head(), did = []; h.m.headFor({ acts: '<b>1</b>', press: () => did.push('a') });
-    assert.deepEqual([h.$('.hd-acts').hidden, h.$('.hd-kinds').hidden, h.$('.main').on.has('has-kinds')], [false, true, false]);
-    h.m.headFor({ acts: '<b>1</b>', kinds: '<i>2</i>', press: () => did.push('b') }); assert.deepEqual([h.$('.hd-acts').drawn, h.$('.hd-kinds').hidden, h.$('.main').on.has('has-kinds')], [1, false, true]);
+    const h = await head(), did = [], line = () => [h.$('.hd-line').hidden, h.$('.main').on.has('has-line')]; h.m.headFor({ acts: '<b>1</b>', press: () => did.push('a') });
+    assert.deepEqual([h.$('.hd-acts').hidden, h.$('.hd-kinds').hidden, ...line()], [false, true, true, false]);
+    h.m.headFor({ acts: '<b>1</b>', kinds: '<i>2</i>', press: () => did.push('b') }); assert.deepEqual([h.$('.hd-acts').drawn, h.$('.hd-kinds').hidden], [1, false]);
+    // (a list's own line: filled by the list itself, or by the head)
+    h.m.lineFor('<i>전체 3개</i>'); h.m.headFor({ line: null, press: () => did.push('b') }); assert.deepEqual([...line(), h.$('.hd-line').innerHTML], [false, true, '<i>전체 3개</i>']); h.m.headFor({ press: () => did.push('b') }); assert.deepEqual(line(), [true, false]);
     h.$('.bar').say('click'); assert.deepEqual(did, ['b']); h.m.headFor({}); h.$('.bar').say('click'); assert.deepEqual([did.length, h.$('.hd-acts').hidden], [1, true]);
   });
 

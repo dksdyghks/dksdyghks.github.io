@@ -54,7 +54,7 @@ async function start(dir, { kv = {}, localStorage = new Map(), server = () => ne
   const parts = Object.fromEntries([...readFileSync(new URL('app.js', dir), 'utf8').matchAll(/import\('(\.\/[\w.-]+)'\)/g)].map((m) => [m[1], quiet()]));
   const env = { document, store, localStorage: { getItem: (k) => localStorage.get(k) ?? null, setItem: (k, v) => localStorage.set(k, v), removeItem: noop }, navigator: { onLine: online }, history: { replaceState: noop }, BroadcastChannel: class {}, setTimeout: (f, ms) => setTimeout(ms < 100 ? f : noop, Math.min(ms || 0, 20)),
     fetch: async (url, o) => { const path = new URL(url).pathname.replace('/api', ''); asked.push(path); return server(path, o.body && JSON.parse(o.body)); }, ...parts,
-    './app-prefs.js': { UI: {}, uiLoad: noop, uiPull: noop, watchSoon: noop }, './app-places.js': { stateDirty: new Set(), restorePositions: noop, pushState: noop }, './app-ui.js': { navNow: () => ({}), navHash: () => '#', rid: () => 'r' },
+    './app-prefs.js': { UI: {}, uiLoad: noop, uiPull: noop, watchSoon: noop }, './app-places.js': { stateDirty: new Set(), restorePositions: noop, pushState: noop }, './app-ui.js': { nav: noop, navNow: () => ({}), rid: () => 'r' },
     './app-shell.js': { renderShell() { page.filter((x) => !x.matches('.lock-wrap')).forEach((x) => x.remove()); page.unshift(put(node('app'))); } },
     './app-draw.js': { render() { if (find('.app')) drawn.push(1); }, renderBg: noop }, ...modules };
   const config = globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG = room;
@@ -74,19 +74,32 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     const v = await start(dir, { kv: { index, prefs: { lockAfter: 'off' } }, open: true, modules: { history, location } });
     await until(() => v.app.S.q, 'the search'); assert.deepEqual([v.app.S.view.folder, v.app.S.q], ['f', '선거']);
   });
+  test(at + ' the address of a paper: at the start the shelf is put under it; in this very window it is one place on from the screen left, and no second one', async () => {
+    const id = 'a'.repeat(24), did = [], ears = {}, location = { hash: '#r=' + id, href: 'https://example.invalid/', origin: 'https://example.invalid', pathname: '/', search: '' }, history = { state: null, replaceState: (s) => { history.state = s; } };
+    await start(dir, { kv: { index: { folders: [], files: [{ id, name: '가.pdf' }] }, prefs: { lockAfter: 'off' } }, open: true, server: async () => json({}), modules: { history, location, window: { addEventListener: (k, f) => { ears[k] = f; } },
+      './app-reading.js': { openFile: (x, o) => did.push(['open', x === id, o.replace]) }, './app-ui.js': { nav: () => { did.push(['nav']); history.state = { nav: {}, depth: 0 }; }, navNow: () => ({}), rid: () => 'r', sameNav: () => true, onPop: noop } } });
+    await until(() => did.length > 1); assert.deepEqual(did.splice(0), [['nav'], ['open', true, false]]);
+    history.state = null; ears.popstate({ state: null }); assert.deepEqual([did, history.state], [[['open', true, true]], { depth: 1 }]);
+  });
+  test(at + ' the shelf asked for now, as 새로고침 does: once though asked twice, and no answer is told from an answer', async () => {
+    let down = false; const v = await start(dir, { kv: { prefs: { lockAfter: 'off' } }, open: true, server: async () => { if (down) throw new TypeError('Failed to fetch'); return json({}); } });
+    await until(() => v.app.syncOn, 'the shelf is in'); await until(() => !v.app.pulling); v.asked.length = 0;
+    assert.deepEqual(await Promise.all([v.app.pull(), v.app.pull()]), [true, true]); assert.equal(v.asked.filter((p) => p === v.asked[0]).length, 1);
+    down = true; assert.equal(await v.app.pull(), null);
+  });
   test(at + ' the shelf starts in the order last chosen on this device; none chosen: the newest first', async () => {
     for (const [prefs, order] of [[{ lockAfter: 'off', sort: 'name' }, 'name'], [{ lockAfter: 'off' }, 'added']]) { const v = await start(dir, { kv: { prefs }, open: true }); assert.equal(v.app.S.sort, order); }
   });
   test(at + ' the page read again with a sheet open: the sheet is there again in its own place, and one that cannot be made again leaves no empty step', async () => {
     const nav = { kind: 'cases', cq: '비례' }, rec = { kind: 'case', no: '2090헌바1', scroll: 300 }, run = async (state, can) => {
-      const did = [], history = { state: { nav, depth: 3, ...state }, replaceState: (s) => did.push(['put', !!s.sheet, ...(s.only ? [s.only] : [])]), go: (k) => did.push(['go', k]) };
+      const did = [], history = { state: { nav, depth: 3, ...state }, replaceState: (s) => { history.state = s; }, go: (k) => did.push(['go', k]) };
       await start(dir, { kv: { prefs: { lockAfter: 'off' } }, open: true, modules: { history, location: { hash: '#cases=비례', href: 'https://example.invalid/', origin: 'https://example.invalid', pathname: '/', search: '' },
-        './app-law-screens.js': { caseLike: () => false, unhash: (x) => x }, './app-ui.js': { navNow: () => nav, navHash: () => '#cases', rid: () => 'r', sameNav: (a, b) => a === b, reopenSheet: (r) => { did.push(['sheet', r.no]); return can; } } } });
+        './app-law-screens.js': { caseLike: () => false, unhash: (x) => x }, './app-ui.js': { nav: () => did.push(['nav', history.state]), navNow: () => nav, rid: () => 'r', sameNav: (a, b) => a === b, reopenSheet: (r) => { did.push(['sheet', r.no]); return can; } } } });
       await until(() => did.length, 'opened'); return did; };
     assert.deepEqual(await run({ sheet: true, rec, chain: 1 }, true), [['sheet', '2090헌바1']]); assert.deepEqual(await run({ sheet: true, rec: null }), [['go', -1]]);
-    assert.deepEqual(await run({}), [['put', false]]);
+    assert.deepEqual(await run({}), [['nav', { nav, depth: 3 }]]);
     // (what was chosen in the heads of its list stays with the question, and not with another)
-    const only = { court: { years: '5' } }; assert.deepEqual([await run({ only }), await run({ only, nav: { kind: 'cases', cq: '다른 물음' } })], [[['put', false, only]], [['put', false]]]);
+    const only = { court: { years: '5' } }; assert.deepEqual([await run({ only }), await run({ only, nav: { kind: 'cases', cq: '다른 물음' } })], [[['nav', { nav, depth: 3, only }]], [['nav', null]]]);
   });
   test(at + ' the shelf is drawn under the lock, out of reach, and the server is asked nothing before the PIN', async () => {
     const v = await start(dir, { kv: { lockv: await digest('471902') } });
@@ -174,7 +187,7 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     const v = await start(dir, { files: ['app-reading.js'], kv: { lockv: await digest('471902'), index: { folders: [], files: [{ id, name: '가.pdf' }] } },
       server: (p) => { in_ ||= p === '/login'; return p === '/unlock' ? json({ ok: true }) : in_ ? json(p === '/login' ? { token: 'u' } : {}) : json({ error: 'auth' }, 401); },
       modules: { './app-reading.js': new Promise((r) => { reading = r; }), './reader.js': { Reader, migratePrefs: noop }, './pdfkit.js': { warm: noop, openBytes: async () => ({ numPages: 3, destroy: noop }) }, location: { href: 'https://home.invalid/', hash: '#r=' + id, pathname: '/', search: '' },
-        isDoc: () => false, passageDesk: noop, addTab: () => ({}), tabInfo: () => [], stepOver: noop, shownName: (f) => f.name, savePosition: noop, rested: () => false, letSleep: noop, upSay: noop, watchList: () => [], paperLinks: noop, labnext: noop, hasDrafts: () => false, nav: noop, toast: noop, history: { pushState: noop, replaceState: noop } } });
+        isDoc: () => false, passageDesk: noop, addTab: () => ({}), tabInfo: () => [], noteScroll: noop, paintSteps: noop, shownName: (f) => f.name, savePosition: noop, rested: () => false, letSleep: noop, upSay: noop, watchList: () => [], paperLinks: noop, labnext: noop, hasDrafts: () => false, nav: noop, toast: noop, history: { pushState: noop, replaceState: noop } } });
     v.db.files.set(id, new Blob(['x'])); reading(v.app);
     await v.type('471902'); await until(() => v.find('.login'), 'signed out'); await until(() => readers.length || v.find('.login'));
     await new Promise((r) => setTimeout(r, 30)); readers[0]?.drawn(); await new Promise((r) => setTimeout(r, 30));

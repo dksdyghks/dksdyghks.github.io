@@ -5,7 +5,7 @@ import { shared, bulk, $, noNet, unreached, offline, S, noteGone, readerSync, li
 import { markName, markFilter, mfHere, mfLabel, setMarkFilter } from './app-prefs.js';
 import { goTo } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
-import { renderUsage, SORTS, pickAll, pickedFiles, atticBack } from './app-shelf.js';
+import { renderUsage, SORTS, pickAll, pickedFiles, atticBack, openResume } from './app-shelf.js';
 import { answerClick } from './app-answer-clicks.js';
 import { fgWait } from './app-tables.js';
 import { uploadBox } from './app-upload.js';
@@ -57,13 +57,10 @@ function onContentClick(e) {
   if (pickClick(e)) return;   // (Ctrl or Shift held: picked, never opened)
   const t = e.target;
   if (answerClick(e)) return;
-  if (t.closest('[data-selall]')) { pickAll(); return; }
-  const mfb = t.closest('[data-mf]'); if (mfb) { setMarkFilter(mfb.dataset.mf); return; }
   if (t.closest('[data-go-trash]')) { $('.trash-btn').click(); return; }
   const ck = t.closest('[data-ck]');
   if (ck) { const row = ck.closest('.row'); if (row) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); } return; }
-  const at = t.closest('.hd-path [data-folder]'); if (at) { goTo('home', at.dataset.folder || null); return; }
-  const tb = t.closest(':is(.list-h, .empty-big) [data-t]'); if (tb) { toolDo(tb.dataset.t, tb); return; }
+  const tb = t.closest('.empty-big [data-t]'); if (tb) { toolDo(tb.dataset.t, tb); return; }
   const ab = t.closest('[data-attic-back]'); if (ab) { atticBack(ab.dataset.atticBack); return; }
   const r = t.closest('[data-restore]'); if (r) { doOps([{ op: 'restoreFile', id: r.dataset.restore }], '되살렸습니다'); return; }
   const rf = t.closest('[data-restore-folder]'); if (rf) { doOps([{ op: 'restoreFolder', id: rf.dataset.restoreFolder }], '되살렸습니다'); return; }
@@ -129,6 +126,7 @@ async function toolDo(t, b) {
   else if (t === 'cite' && S.select) citeCopy(pickedFiles(), true);
   else if (t === 'endsel') { S.select = null; render(); }
   else if (t === 'selall') pickAll();
+  else if (t === 'resume') openResume();
   else if (t === 'trash' && S.select) {
     const files = [...S.select.files], folders = [...S.select.folders];
     toTrash(files, folders, () => { S.select = null; });   // (picking ends once they go; Esc or 취소 on the question keeps it)

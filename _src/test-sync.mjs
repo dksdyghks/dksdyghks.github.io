@@ -141,4 +141,6 @@ test("marks whose shared answer fails still come one by one, and what came befor
     getMarks:async id=>{if(id==='c')throw new Error('500');return {marks:[mark('m'+id)],tag:'t'};}});
   assert.equal(await v.fetchAllMarks(true),true);
   assert.deepEqual((await v.store.keys()).filter(id=>ids.includes(id)).sort(),['a','b']);
+  // (nothing new and nothing lost, or no answer: told apart, for 새로고침)
+  const w=await setup();w.S.index={files:[]};w.api.marksTags=async()=>({});assert.equal(await w.fetchAllMarks(true),false);w.api.marksTags=async()=>{throw new Error('500')};assert.equal(await w.fetchAllMarks(true),null);
 });

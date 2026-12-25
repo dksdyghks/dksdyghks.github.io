@@ -425,7 +425,7 @@ test('resume shows the two independent pages, no recent mark, and reopens both p
       get childElementCount(){return this.children.length},get lastElementChild(){return this.children.at(-1)},
       append(...v){this.children.push(...v)},prepend(...v){this.children.unshift(...v)},replaceChildren(...v){this.children=v}};
   }
-  const c=el('details');c.open=true;
+  const c=el('div');
   const files=[{id:'a',name:'가',pages:42},{id:'b',name:'나',pages:30}];
   const a={id:'a',page:17,y:.12,zoom:1.2,x:.61}, b={id:'b',page:6,y:.4,zoom:1.5};
   const S={state:{files:{a:{page:17,at:4}}},lastPair:{a,b}};
@@ -433,14 +433,15 @@ test('resume shows the two independent pages, no recent mark, and reopens both p
   const env={el,S,liveFiles:()=>files,stem:s=>s,shownName:f=>f.name,pageLabel:(_,n)=>n+1+'쪽',
     openFile:async(...args)=>{calls.push(args);return S.reader={}},
     compareFile:async(...args)=>calls.push(args)};
-  const {readingWidget:widget}=await loadShelf(shelf,'app-shelf.js',env,{expose:['readingWidget']});
-  widget(c,true);await tick();
-  const [pair,...rest]=c.children[1].children;
+  const {readingWidget:widget,openResume}=await loadShelf(shelf,'app-shelf.js',{...env,render(){},$:()=>({})},{expose:['readingWidget']});
+  assert.match(widget(c,true),/aria-expanded="false">이어 읽기<small>두 편 함께 열기/);assert.equal(c.childElementCount,0);
+  openResume();assert.match(widget(c,true),/aria-expanded="true"/);
+  const [pair,...rest]=c.children;
   assert.equal(pair.children[0].children[1].textContent,'18 / 42');
   assert.equal(pair.children[1].children[1].textContent,'7 / 30');
   assert.equal(rest.length,0);   // (the owner wants no 최근 표시 here)
   await pair.children[2].onclick();assert.deepEqual(calls,[['a',{page:17,y:.12,zoom:1.2,x:.61,resume:true}],['b',6,b,a]]);
-  widget(c,false);assert.equal(c.childElementCount,0);
+  assert.equal(widget(c,false),'');assert.equal(c.childElementCount,0);assert.match(widget(c,true),/aria-expanded="false"/);
 });
 
 test('a captured tap released across the split cannot open a main citation or complete a double tap',async()=>{

@@ -109,7 +109,7 @@ function fetchAllMarks(force) {
   if (allMarksP) return allMarksP;
   if (!syncOn || !navigator.onLine || (!force && Date.now() - allMarksAt < 60e3)) return Promise.resolve(false);
   allMarksP = (async () => {
-    let changed = false;
+    let changed = false, lost = false;
     try {
       const tags = await api.marksTags();
       allMarksAt = Date.now();
@@ -127,9 +127,9 @@ function fetchAllMarks(force) {
           changed = true;
         }
       }
-    } catch (e) { /* offline or busy: next time */ }
+    } catch (e) { lost = true; /* offline or busy: next time */ }
     if (changed) marksCache = null;
-    return changed;
+    return changed || (lost ? null : false);
   })().finally(() => { allMarksP = null; });
   return allMarksP;
 }

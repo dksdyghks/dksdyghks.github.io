@@ -26,10 +26,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       get trashed() { checks++; return false; } }));
     const S = { index: { files, folders: [{ id: 'law', name: '공법' }] }, view: { kind: 'home' },
       select: { files: new Set(['0']) }, state: { files: {} }, cached: new Set(), q: '' };
-    const frame = { head: { classList: { toggle() {} } }, resume: {}, grid: {}, list: [] };
+    const frame = { resume: {}, grid: {}, list: [] };
     const env = { isDoc: () => false, wipFile: () => false, wipTag: () => '', folderIcon: () => '', asIcons: () => false, keepColors() {}, held: () => false, holdStill() {},
       S, I: {}, MI: {}, esc: x => x, localStorage: { getItem: () => 'star' }, markName: () => '인용',
-      sorted: a => a, libFrame: () => frame, narrow: () => false, setAttr() {}, paint() {},
+      sorted: a => a, libFrame: () => frame, narrow: () => false, setAttr() {}, paint() {}, lineFor() {}, paintSteps() {},
       readingWidget() {}, boxes: () => false, subBits: (f, where) => where, nameHtml: f => f.name, titleText: f => f.name, authorText: () => '',
       drawNow() {}, coverMark: () => '', readBar: () => '', isScan: () => false,
       patchList: (list, items, key, html) => items.forEach(item => list.push(html(item)))
@@ -59,36 +59,40 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
   // the head as the shelf fills it: whose the box is, what stands in each place
   const headOf = async (S, phone = false) => {
-    const seen = {}, { renderHead } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, narrow: () => phone, boxFor: (o) => { seen.box = o; }, headFor: (h) => { seen.at = h; }, I: {}, MI: {}, esc: (x) => x, liveFiles: () => [], mfOn: () => null, citeOf: () => null, citeReady() {}, searchFor() {}, endSearch() {}, onTools() {} });
+    const seen = {}, { renderHead } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, narrow: () => phone, boxFor: (o) => { seen.box = o; }, headFor: (h) => { seen.at = h; }, I: {}, MI: {}, esc: (x) => x, liveFiles: () => [], mfOn: () => null, citeOf: () => null, citeReady() {}, searchFor() {}, endSearch() {}, paintSteps: () => { seen.told = (seen.told || 0) + 1; }, goTo: (...to) => seen.went = to, setMarkFilter: (k) => { seen.went = ['mark', k]; }, onTools: () => { seen.went = ['tool']; } });
     return () => { renderHead(); return seen; };
   };
   const plain = (h) => (h || '').replace(/<[^>]*>/g, ''), does = (h) => [...h.matchAll(/data-(?:t="(\w+)"|(selall|mf(?=="")))/g)].map((m) => m[1] || m[2]).join(' ');
   test(dir + ' the head of the shelf: its search, one and the same in every folder, the order by its name; while choosing and in 휴지통 their own words in the place of the box', async () => {
     const S = { view: { kind: 'home', folder: null }, q: '', sort: 'opened', select: null, index: { files: [], folders: [] } }, head = await headOf(S), phone = await headOf(S, true);
     let h = head(); assert.equal(h.box.hint, '책장 검색'); assert.equal(plain(h.at.left), '책장'); assert.match(h.at.acts, /data-t="sort" aria-label="정렬: 최근 읽은 순" title="정렬: 최근 읽은 순"/);
-    assert.deepEqual([does(h.at.acts), does(phone().at.acts)], ['sort add', 'add']);   // (a phone: 정렬 is in the list's first line)
-    S.view.folder = 'x'; assert.equal(head().box.id, h.box.id); S.q = '선거'; assert.equal(head().box.words, '선거'); S.q = '';
+    assert.deepEqual([does(h.at.acts), does(phone().at.acts)], ['sort add', 'add']); assert.deepEqual([h.at.line, phone().at.line], [null, null]);   // (the line is the list's; a phone has 정렬 in it)
+    S.view.folder = 'x'; assert.equal(head().box.id, h.box.id); S.q = '선거'; assert.equal(head().box.words, '선거'); assert.deepEqual([head().at.line, does(phone().at.line)], ['', 'sort']); S.q = '';
     S.select = { files: new Set(['a']), folders: new Set() }; h = head(); assert.equal(h.box, null); assert.equal(plain(h.at.name), '1개 선택'); assert.doesNotMatch(h.at.acts, /전체 선택/); assert.match(phone().at.acts, /^<button[^>]*data-t="selall">전체 선택/);
-    S.select = null; S.view = { kind: 'trash' }; h = head(); assert.equal(h.box, null); assert.match(plain(h.at.name), /^휴지통7일 뒤 자동 삭제$/); assert.doesNotMatch(h.at.name, /data-t="empty"/);
-    S.index.files.push({ id: 'a', trashed: 1 }); assert.match(head().at.name, /data-t="empty">휴지통 비우기/);
+    S.select = null; S.view = { kind: 'trash' }; h = head(); assert.equal(h.box, null); assert.deepEqual([h.at.left, h.at.name, h.at.line].map(plain), ['휴지통', '휴지통', '7일 뒤 자동 삭제']); assert.doesNotMatch(h.at.line, /data-t="empty"/);
+    S.index.files.push({ id: 'a', trashed: 1 }); assert.match(head().at.line, /data-t="empty">휴지통 비우기/);
+    // (drawn anew, as when a folder has gone to the trash: 이전 and 다음 are told)
+    const n = head().told; assert.equal(head().told, n + 1);
+    S.view = { kind: 'home' }; h = head(); const press = (q, dataset) => { h.at.press({ target: { closest: (x) => (x === q ? { dataset } : null) } }); return h.went; };
+    assert.deepEqual([press('[data-folder]', { folder: 'x' }), press('[data-folder]', { folder: '' }), press('[data-mf]', { mf: 'star' }), press('[data-t]', { t: 'resume' })], [['home', 'x'], ['home', null], ['mark', 'star'], ['tool']]);
   });
   // the list's first line as it is drawn: `line` its words and what it does, `html` as it is
   const lineOf = async (o = {}) => {
     const S = { index: { files: [], folders: [], ...o.index }, indexKnown: true, indexSrc: 'server', view: { kind: 'home', folder: null }, q: '', sort: 'added', select: null, state: { files: {} }, cached: new Set() }, c = { children: [] };
-    const fr = { head: { classList: { toggle() {} } }, resume: { hidden: true }, grid: { hidden: true }, list: { classList: { contains: () => false, add() {} } } };
-    const { renderFolder } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-prefs.js'], { S, narrow: () => !!o.phone, localStorage: { getItem: () => o.mark || null }, held: () => false, libFrame: () => fr, readingWidget() {}, gridShow() {}, patchList() {}, keepColors() {}, spread() {}, asIcons: () => true, setAttr() {}, wipFile: () => false, wipFolder: () => false, I: new Proxy({}, { get: () => '' }), MI: {}, esc: (x) => x, paint: (at, h) => { at.html = h; } }, { swapDeclared: true });
-    return (folder = null) => { S.view.folder = folder; c.html = fr.head.html = ''; renderFolder(c, folder); const html = c.html || fr.head.html; return { html, words: plain(html), does: does(html), goes: [...html.matchAll(/data-folder="(\w*)"/g)].map((m) => m[1]).join() }; };
+    let line = ''; const fr = { resume: { hidden: true }, grid: { hidden: true }, list: { classList: { contains: () => false, add() {} } } };
+    const { renderFolder } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-prefs.js'], { S, narrow: () => !!o.phone, localStorage: { getItem: () => o.mark || null }, held: () => false, libFrame: () => fr, lineFor: (h) => { line = h; }, readingWidget: (at, show) => (show && o.left ? '<button data-t="resume">이어 읽기</button>' : ''), gridShow() {}, patchList() {}, keepColors() {}, spread() {}, asIcons: () => true, setAttr() {}, wipFile: () => false, wipFolder: () => false, I: new Proxy({}, { get: () => '' }), MI: {}, esc: (x) => x, paint: (at, h) => { at.html = h; } }, { swapDeclared: true });
+    return (folder = null) => { S.view.folder = folder; c.html = ''; renderFolder(c, folder); const html = line; return { empty: plain(c.html), html, words: plain(html), does: does(html), goes: [...html.matchAll(/data-folder="(\w*)"/g)].map((m) => m[1]).join() }; };
   };
   const law = { folders: [{ id: 'law', name: '공법' }, { id: 'vote', name: '선거', parent: 'law' }, { id: 'none', name: '빈 폴더' }], files: [{ id: 'a', name: 'a', stars: 1 }, { id: 'b', name: 'b', folder: 'vote' }] };
-  test(dir + ' the list\'s first line is always there: the folder open, the way up, how many; on a phone 정렬 is the last in it, from a small tablet up 전체 선택', async () => {
+  test(dir + ' the list\'s first line is always there: the folder open and the ones over it, or 이어 읽기, or how many; on a phone 정렬 is the last in it, from a small tablet up 전체 선택', async () => {
     const wide = await lineOf({ index: law }), phone = await lineOf({ index: law, phone: true });
     for (const [folder, count, does] of [[null, '전체 2개', 'sort'], ['law', '공법1개', 'sort'], ['vote', '선거1개', 'sort']]) {
       const l = phone(folder); assert.ok(l.words.endsWith(count), l.words); assert.equal(l.does, does); assert.match(l.html, /data-t="sort"[^>]*><\/button>$/);
     }
     assert.match(wide().words, /^전체 2개전체/); assert.equal(wide().does, 'mf selall');   // (as in a folder and on a phone)
-    assert.match(wide('vote').words, /책장›공법›선거1개전체 선택$/); assert.equal(wide('vote').goes, 'law,,law'); assert.match(wide('vote').html, /class="up" data-folder="law" aria-label="위로: 공법"/);
-    assert.match(wide('law').html, /class="up" data-folder="" aria-label="위로: 책장"/); assert.equal(wide('law').goes, '', 'one level down ‹ alone goes to 책장');
-    for (const at of [wide, phone]) { const l = at('none'); assert.match(l.html, /class="up" data-folder=""/); assert.match(l.words, /빈 폴더/); assert.match(l.words, /이 폴더는 비어 있습니다/); assert.doesNotMatch(l.does, /selall/); }
+    assert.match(wide('vote').words, /책장›공법›선거1개전체 선택$/); assert.deepEqual([wide('vote').goes, wide('law').goes], [',law', '']); assert.equal(phone('vote').words, '공법›선거1개', 'the one right over it, one press away'); assert.equal(phone('vote').goes, 'law');
+    for (const at of [wide, phone]) { const l = at('none'); assert.match(l.html, /class="top" data-folder=""[^>]*>책장</); assert.match(l.words, /빈 폴더/); assert.match(l.empty, /이 폴더는 비어 있습니다/); assert.doesNotMatch(l.does, /selall/); assert.doesNotMatch(l.html, /class="up"/); }
+    const left = await lineOf({ index: law, left: true, phone: true }); assert.deepEqual([left().words, left().does, left('law').words], ['이어 읽기', 'resume sort', '책장›공법1개']);
   });
   test(dir + ' the list\'s first line while one mark is seen: how many, and on a phone the way back to all of them', async () => {
     const wide = await lineOf({ index: law, mark: 'star' }), phone = await lineOf({ index: law, mark: 'star', phone: true });

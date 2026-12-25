@@ -8,7 +8,7 @@ import { pick, toolDo, toTrash, renameFolder, orderFolders } from './app-list.js
 import { VIEWS2, pickAll } from './app-shelf.js';
 import { renameFile } from './app-paper-info.js';
 import { moveTo, lastPointer } from './app-move.js';
-import { asIcons, setFolderView, held, inSight, eatClick } from './app-folders.js';
+import { asIcons, setFolderView, held, eatClick } from './app-folders.js';
 import { MI, menu, menuAt, titleText } from './app-ui.js';
 
 const OVER = '.sheet-wrap, .menu-wrap, .reader-host, dialog[open], .app.rail-open';
@@ -113,7 +113,7 @@ function walk(e) {
   goal = at >= 0 && /Up|Down/.test(e.key) ? [all[to].id, x] : null;
   $('.meta', all[to].row).focus({ preventScroll: true });
   const c = $('.content'); if (all[to].y === all[0].y) c.scrollTop = 0;   // (the first line: with what stands over it)
-  const v = inSight(c), b = all[to].row.getBoundingClientRect();
+  const v = c.getBoundingClientRect(), b = all[to].row.getBoundingClientRect();
   if (b.bottom > v.bottom - 14) c.scrollTop += b.bottom - v.bottom + 14; else if (b.top < v.top + 14) c.scrollTop += b.top - v.top - 14;
 }
 // nothing has the focus (a paper was read, a folder gone back from, the one it was on put in the trash): the one that last had it
@@ -121,7 +121,7 @@ function walk(e) {
 const lastAt = new Map(), level = () => `${S.view.folder || ''}|${mfOn() ? markFilter : ''}`;
 document.addEventListener('focusin', (e) => { const r = onShelf() ? rowOf(e.target) : null; if (r) lastAt.set(level(), [idOf(r), rows().map(idOf)]); });
 function begin(all) {
-  const v = inSight($('.content')), box = (i) => all[i].row.getBoundingClientRect(), [id, then = []] = lastAt.get(level()) || [], k = then.indexOf(id);
+  const v = $('.content').getBoundingClientRect(), box = (i) => all[i].row.getBoundingClientRect(), [id, then = []] = lastAt.get(level()) || [], k = then.indexOf(id);
   const near = [...then.slice(k), ...then.slice(0, k).reverse()].find((x) => all.some((b) => b.id === x)), i = near ? all.findIndex((b) => b.id === near) : -1;
   if (i >= 0 && box(i).bottom > v.top && box(i).top < v.bottom) return i;
   return Math.max(0, all.findIndex((b, j) => box(j).top >= v.top));
@@ -157,10 +157,10 @@ function follow() {   // the card beside the pointer, and the folder under it li
   card.style.transform = `translate(${Math.max(8, Math.min(x + 14, innerWidth - card.offsetWidth - 8))}px, ${Math.max(8, Math.min(y + 14, innerHeight - card.offsetHeight - 8))}px)`;
   const lit = t && files.some((id) => { const f = fileById(id); return f && (f.folder ?? null) !== to; }) ? t : null;
   if (lit !== p.lit) { if (p.lit) p.lit.classList.remove('into'); if (lit) lit.classList.add('into'); p.lit = lit; }
-  p.to = to; p.line = !!n?.closest('.list-h');
+  p.to = to; p.line = !!n?.closest('.hd-line');
 }
 // how far the pointer is into the strip at the foot of a box (+) or at its head (-), there on either side of the edge
-const edge = (box) => { const r = inSight(box); return p.x < r.left || p.x > r.right ? 0 : p.y > r.bottom - EDGE ? p.y - r.bottom + EDGE : Math.abs(p.y - r.top) < EDGE ? p.y - r.top - EDGE : 0; };
+const edge = (box) => { const r = box.getBoundingClientRect(); return p.x < r.left || p.x > r.right ? 0 : p.y > r.bottom - EDGE ? p.y - r.bottom + EDGE : Math.abs(p.y - r.top) < EDGE ? p.y - r.top - EDGE : 0; };
 function tick() {   // each frame while carried: in such a strip of the list or of the tree it scrolls, the nearer the edge the faster
   if (!carrying()) return;
   if (!bare()) { putDown(); return; }   // (the shelf has gone from under it: 뒤로, the lock)
