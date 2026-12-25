@@ -31,6 +31,19 @@ async function hand(room, at = 'ab/c.d', C = 6) {
   return t;
 }
 
+// the memos' cards on the same hand: a (80 px high), b (300), c (80), d (80), 10 apart, let go in their places or over an issue
+async function deck(room, more = {}) {
+  const ears = [], did = [], tall = { a: 80, b: 300, c: 80, d: 80 }, ear = (f) => (type, fn) => ears.push({ f, type, fn }), S = { view: { kind: 'memos' }, readerId: null }; let under = null, frame = null;
+  const c = { scrollTop: 0, _lib: null, addEventListener: ear('content'), getBoundingClientRect: () => ({ top: 0, bottom: 700, left: 0, right: 900 }) };
+  const box = { classList: marks('mm-sheet'), style: {}, children: [], getBoundingClientRect: () => ({ left: 0, top: 100 - c.scrollTop, bottom: 90 - c.scrollTop + box.children.reduce((y, x) => y + x.offsetHeight + 10, 0) }) }, topOf = (n) => box.children.slice(0, box.children.indexOf(n)).reduce((y, x) => y + x.offsetHeight + 10, 0);
+  const shift = (n, list, after) => { box.children = box.children.filter((x) => !list.includes(x)); box.children.splice(box.children.indexOf(n) + after, 0, ...list); };
+  for (const id of 'abcd') { const n = { dataset: { id }, style: {}, classList: marks('mm-c'), isConnected: true, parentElement: box, offsetHeight: tall[id], offsetLeft: 0, get offsetTop() { return topOf(n); }, getAnimations: () => [], animate: () => ({}), before: (...l) => shift(n, l, 0), after: (...l) => shift(n, l, 1), getBoundingClientRect: () => ({ left: 0, top: 100 + n.offsetTop - c.scrollTop + +(/,(-?[\d.]+)px/.exec(n.style.transform)?.[1] || 0), bottom: 0 }), closest: () => null }; box.children.push(n); }
+  const m = await loadShelf(new URL(room, import.meta.url), ['app-folders.js', 'arrange.js'], { S, lockShown: live(false), el: () => ({}), $: () => ({ classList: marks(), offsetHeight: 60 }), document: { elementFromPoint: () => under }, addEventListener: ear('window'), removeEventListener() {}, navigator: {}, innerHeight: 700, matchMedia: () => ({ matches: false, addEventListener() {} }), requestAnimationFrame: (f) => { frame = f; }, ResizeObserver: class { observe() {} }, render: () => did.push('drawn') });
+  m.folderDrag(c); m.cardsIn((n) => ({ b: n, ...more, put: (to) => { did.push(to ? n.dataset.id + ' to ' + to.name : names()); return n; }, back: () => { did.push('back'); return n; } }));
+  const names = () => box.children.map((x) => x.dataset.id).join(''), at = {}, fire = (type, o) => { for (const f of ['window', 'content']) for (const x of ears.filter((x) => x.f === f && x.type === type)) x.fn({ type, pointerId: 1, isPrimary: true, button: 0, preventDefault() {}, stopPropagation() {}, ...at, ...o }); };
+  return { ...m, did, names, c, S, box, eaten: () => ears.some((x) => x.type === 'click'), end: () => box.getBoundingClientRect().bottom, tick: () => frame?.(), over: (x) => { under = x; }, down: (id, dy = 20, pointerType = 'mouse') => { const n = box.children.find((x) => x.dataset.id === id); Object.assign(at, { pointerType, target: n, clientX: 50, clientY: n.getBoundingClientRect().top + dy }); fire('pointerdown'); }, move: (dy) => { at.clientY += dy; fire('pointermove'); }, up: () => fire('pointerup'), key: () => fire('keydown', { key: 'Escape' }) };
+}
+
 // a finger, or the mouse, on the rows of papers p, q, r (app-shell.js and app-list.js as shipped), told as a browser tells it
 async function rows(room) {
   const ears = [], did = [], ear = (f) => (type, fn, o) => ears.push({ f, type, fn, once: !!o?.once }), quiet = () => {}, nodes = {}, S = { view: { kind: 'home', folder: null }, q: '', select: null, prefs: {}, index: { files: [], folders: [] } };
@@ -64,6 +77,26 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     carry(top); s.up(); assert.equal(s.kept[1], 'a to null');
     carry(own); assert.equal(own.classList.contains('into'), false); s.under = null; s.up(); assert.doesNotMatch(s.kept.slice(2).join(), / to /);
     const n = s.kept.length; carry(over); s.S.view.kind = 'memos'; s.up(); assert.equal(s.kept.length, n);
+  });
+  test(room + ' a memo in the hand goes round the others once its edge is over their middle, tall or low, and stands still while the hand does; let go where it was, or given up, nothing is kept', async () => {
+    const s = await deck(room); s.down('a'); s.move(100); assert.equal(s.names(), 'abcd'); s.move(70); assert.equal(s.names(), 'bacd');   // (its foot at 250, the middle of the tall one: 240)
+    for (let i = 0; i < 6; i++) { s.move(i % 2 ? 1 : -1); assert.equal(s.names(), 'bacd'); } s.move(-40); assert.equal(s.names(), 'abcd'); s.move(400); assert.equal(s.names(), 'bcda'); s.up(); assert.deepEqual(s.did, ['bcda']);
+    s.down('c'); s.move(40); s.move(-40); s.up(); assert.equal(s.did[1], 'back'); s.down('a'); s.move(-200); s.key(); assert.equal(s.did[2], 'back'); assert.equal(s.held(), false);
+    s.down('b'); s.move(30); s.S.view = { kind: 'home', folder: null }; s.tick(); assert.deepEqual([s.held(), s.did.slice(3)], [false, ['back', 'drawn']]);
+  });
+  test(room + ' a finger takes a memo up after resting on it half a second, and before that scrolls; let go over an issue the memo goes there; where there is no order nothing makes way', async () => {
+    const s = await deck(room, { aims: '.mm-r' }), issue = { name: '가', classList: marks(), closest: (q) => (q === '.mm-r' ? issue : null) }, rest = (ms) => new Promise((r) => setTimeout(r, ms));
+    s.down('a', 20, 'touch'); s.move(30); await rest(520); assert.equal(s.held(), false); s.up(); assert.deepEqual(s.did, []);
+    s.down('a', 20, 'touch'); await rest(430); assert.equal(s.held(), false); s.move(30); await rest(90); assert.equal(s.held(), false); s.up(); assert.deepEqual([s.did, s.eaten()], [[], false]);   // (rested on while it was read, then the list pulled)
+    s.down('a', 20, 'touch'); await rest(520); assert.equal(s.held(), true); s.up(); assert.deepEqual([s.held(), s.did, s.eaten(), s.box.children.some((x) => x.classList.contains('held')), s.box.classList.contains('dragging')], [false, [], false, false, false]);   // (let go unmoved: the press opens it)
+    s.down('a', 20, 'touch'); await rest(520); assert.equal(s.held(), true); s.move(170); assert.equal(s.names(), 'bacd'); s.over(issue); s.move(5); assert.ok(issue.classList.contains('into')); s.up(); assert.deepEqual(s.did, ['a to 가']); assert.ok(!issue.classList.contains('into'));
+    const still = await deck(room, { still: true, aims: '.mm-r' }); still.down('a'); still.move(400); assert.equal(still.names(), 'abcd'); still.up(); assert.deepEqual(still.did, ['back']);
+  });
+  test(room + ' the list goes on by itself under a memo at its edge, over the bar of a phone and as far as the end of its own issue; what comes under a hand held still is lit; more cards drawn below meanwhile are no new order', async () => {
+    const s = await deck(room, { aims: '.mm-r' }), issue = { name: '나', classList: marks(), closest: (q) => (q === '.mm-r' ? issue : null) };
+    s.down('a'); s.move(10); s.move(470); assert.equal(s.end(), 670); for (let i = 0; i < 60; i++) s.tick(); assert.ok(s.end() <= 584 && s.end() > 560, String(s.end())); assert.equal(s.names(), 'bcda');   // (the hand at 600, the bar from 640)
+    s.over(issue); s.c.scrollTop += 100; s.tick(); assert.ok(issue.classList.contains('into')); s.over(null); s.c.scrollTop -= 100; s.tick(); assert.ok(!issue.classList.contains('into')); s.key(); assert.deepEqual(s.did, ['back']);
+    const t = await deck(room, { still: true }), more = t.box.children[3]; t.box.children.pop(); t.down('a'); t.move(60); t.box.children.push(more); t.up(); assert.deepEqual(t.did, ['back']);
   });
   test(room + ' a finger resting on a paper picks it, however long it stays, and opens no menu over it; the next tap counts at once', async () => {
     const s = await rows(room), now = () => [s.sel(), s.did.join()];

@@ -3192,7 +3192,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .carry { position: fixed; z-index: 90; top: 0; left: 0; max-width: 264px; padding: 8px 13px; border-radius: 10px; background: var(--n-sf0); box-shadow: var(--n-e2); color: var(--n-ink); font-size: 13px; font-weight: 600; line-height: 1.45; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; transition: opacity .12s; }
 .carry.gone { opacity: 0; }
 @media (prefers-color-scheme: dark) { .carry { background: var(--n-dark); } }   /* (off the rows it passes over, which are --n-sf0 too) */
-.app.carrying, .app.carrying * { cursor: grabbing !important; }
+.app:is(.carrying, .filing), .app:is(.carrying, .filing) * { cursor: grabbing !important; }
 .app .row.carried > * { opacity: .45; }
 .app.carrying .row.file:not(.sel, .cur, .dim):hover { background-color: transparent; }
 .app.carrying:not(.picking) .row:not(.sel) .ck, .app.carrying .fgrid .row.folder .more { opacity: 0; }
@@ -3648,7 +3648,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .mm-r span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .mm-r em, .mm-sec em { font: 500 12.5px/1.5 var(--f); letter-spacing: 0; color: var(--n-mute); font-variant-numeric: tabular-nums; }
   .mm-r.on { background: var(--n-sf0); box-shadow: var(--n-e1); color: var(--n-ink); font-weight: 600; }
-  .mm-r.over { box-shadow: inset 0 0 0 1.5px var(--n-acc); background: var(--n-acc-w); }
   .mm-new { position: sticky; bottom: -2px; flex: none; margin-top: 17px; background: var(--n-bg); color: var(--n-ink); font-weight: 600; }   /* (always at the foot of the column, however many issues) */
   .mm-new::before { content: ""; position: absolute; left: 0; right: 0; top: -9px; border-top: 1px solid var(--n-line); }
   .mm-new svg { flex: none; width: 17px; height: 17px; margin-left: -2px; }
@@ -3657,12 +3656,18 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .mm-sec:first-child { margin-top: 0; }
   .mm-sec span { min-width: 0; overflow-wrap: anywhere; }
   .mm-sec .ib { flex: none; width: 44px; height: 44px; margin: 0 -8px 0 auto; }
-  .mm-sheet { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .mm-sheet { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+  .mm-sheet.dragging { overflow-anchor: none; }
   .mm-c, .mm-marks { border-radius: var(--n-r3); background: var(--n-sf0); box-shadow: var(--n-e1); }
   .mm-c { padding: 17px 18px 9px; scroll-margin: 60px 0 80px; }
-  .mm-c.open { box-shadow: var(--n-e2); }
-  @media (pointer: fine) { .mm-c:not(.open):has(> .mm-t:hover) { box-shadow: inset 0 0 0 99rem var(--over), var(--n-e1); } }
-  .mm-c:has(> .mm-t:active) { box-shadow: inset 0 0 0 99rem var(--press), var(--n-e1); transition-duration: 0s; }
+  .mm-c:is(.open, .held) { box-shadow: var(--n-e2); }
+  .mm-c.free { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .mm-c:is(.held, .landing) { position: relative; z-index: 5; }
+  .mm-c.held { background: var(--n-key); }
+  .dragging .mm-c { pointer-events: none; }   /* (the one in the hand is let go on what lies under it) */
+  .mm-sheet.into { border-radius: var(--n-r3); background: var(--n-acc-w); box-shadow: 0 0 0 1.5px var(--n-acc); }
+  @media (pointer: fine) { .mm-c:not(.open, .held):has(> .mm-t:hover) { box-shadow: inset 0 0 0 99rem var(--over), var(--n-e1); } }
+  .mm-c:not(.held):has(> .mm-t:active) { box-shadow: inset 0 0 0 99rem var(--press), var(--n-e1); transition-duration: 0s; }
   .mm-t { margin: -17px -18px 0; padding: 17px 18px 0; border-radius: var(--n-r3) var(--n-r3) var(--n-r2) var(--n-r2); }   /* (the card's edge too: the words 내 말 alone are too low for a finger) */
   .mm-t:last-child { padding-bottom: 9px; border-radius: var(--n-r3); }
   .open .mm-t { margin-bottom: -12px; padding-bottom: 12px; }
@@ -3692,6 +3697,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .mm-chip::after { content: ""; position: absolute; inset: -6px -3px; }
   .mm-chip svg { flex: none; width: 13px; height: 13px; }
   .mm-do { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 8px; }
+  .mm-do span { display: flex; gap: 8px; }
   .mm-do .r { margin-left: auto; color: var(--n-red); }
   .mm .none { margin: 0; padding: 28px 0; color: var(--n-mute); }
   .mm-end { height: 1px; }

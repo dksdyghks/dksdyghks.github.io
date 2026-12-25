@@ -8,6 +8,7 @@ import { newOn } from './fresh.js';
 import { FV, favMerge, favPush } from './app-favs.js';
 import { wipFile, wipJoin } from './app-wip.js';
 import { colorJoin } from './app-folders.js';
+import { orderJoin } from './memos.js';
 import { shelfTitles } from './app-paper-sheet.js';
 import { shortLaw } from './app-law-screens.js';
 import { caseLine } from './app-law-favs.js';
@@ -17,9 +18,9 @@ import { toast } from './app-ui.js';
    Kept here at once (kv 'uiPrefs') and sent with the server's prefs as { ui: { key: { at, v } } } — the newest word for each
    key wins on every device. A server that does not keep ui yet answers without it: the choice stays on this device and is
    sent again later (never in a loop: once a start, and when a choice changes). A key whose value is many words of their own
-   (연구 중: app-wip.js, the folders' colours and pictures: app-folders.js, the articles watched) says how two values join (UI_JOIN): the server keeps a value whole, so its own is taken in before one is sent. */
+   (연구 중: app-wip.js, the folders' colours and pictures: app-folders.js, the articles watched, the order of the memos: memos.js) says how two values join (UI_JOIN): the server keeps a value whole, so its own is taken in before one is sent. */
 const UI = { v: {}, at: {}, q: {}, t: 0, on: new Map() };
-const UI_JOIN = { wip: (a, b) => wipJoin(a, b), folderColor: (a, b) => colorJoin(a, b), folderGlyph: (a, b) => colorJoin(a, b), watch: (a, b) => watchJoin(a, b) };
+const UI_JOIN = { wip: (a, b) => wipJoin(a, b), folderColor: (a, b) => colorJoin(a, b), folderGlyph: (a, b) => colorJoin(a, b), watch: (a, b) => watchJoin(a, b), memoOrder: (a, b) => orderJoin(a, b) };
 async function uiLoad() {
   const k = await store.get('kv', 'uiPrefs').catch(() => null);
   if (k && typeof k === 'object') { UI.v = k.v || {}; UI.at = k.at || {}; UI.q = k.q || {}; }

@@ -248,6 +248,6 @@ web('닫기, 다시 열기 and 삭제: a closed room says so, and an invitation 
   await p.waitForSelector('.shut'); assert.match(await p.textContent('.shut'), /^305호.*닫힘$/); assert.deepEqual(await p.menu(305), ['다시 열기', '호수·사용자 바꾸기']);
   await p.getByRole('menuitem', { name: '다시 열기' }).click(); await p.waitForSelector('.shut', { state: 'detached' });
   assert.deepEqual(await p.menu(831), ['새 초대 링크', '호수·사용자 바꾸기', '삭제']); await p.getByRole('menuitem', { name: '삭제' }).click();
-  await p.waitForSelector('.pad'); assert.match(await p.textContent('dialog'), /831호와 그 초대 링크를 삭제합니다\..*비밀번호 6자리를 넣으면 삭제합니다/); await p.type('000000'); await p.waitForSelector('.say.err'); assert.equal((await w.numbers()).length, 4); await p.type(PIN);
+  await p.waitForSelector('.pad'); assert.match(await p.textContent('dialog[open]'), /831호와 그 초대 링크를 삭제합니다\..*비밀번호 6자리를 넣으면 삭제합니다/); await p.type('000000'); await p.waitForSelector('.say.err'); assert.equal((await w.numbers()).length, 4); await p.type(PIN);
   await p.waitForFunction(() => !document.querySelector('.ours').textContent.includes('831')); assert.deepEqual(await w.numbers(), ['0608', '0224', '0305']);
 });

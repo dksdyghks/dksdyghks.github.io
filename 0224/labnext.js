@@ -212,7 +212,7 @@ export async function refsDialog(env, rows) {
 export async function memoFile(env, groups, only) {
   const [D, K, R, M, Z] = await Promise.all([import('./docmodel.js'), import('./hwpxkit.js'), import('./refs.js'), import('./memos.js'), import('./zipkit.js')]);
   const source = (c) => R.footnote(c.cite || c.title, c.kind, c.kind === 'PDF' ? c.where : '');
-  const item = (c) => ({ quote: c.quote, words: [c.body, c.apart].filter(Boolean).join('\n'), note: M.sourced(c) ? source(c) : '' });
+  const item = (c) => ({ quote: M.passageOf(c), words: [c.body, c.apart].filter(Boolean).join('\n'), note: M.sourced(c) ? source(c) : '' });
   const doc = D.memoDoc(only || '메모', groups.map((g) => ({ name: g.name === only ? '' : g.name, items: g.cards.map(item) })));
   if (env.saveFile(K.hwpx(doc), (only ? Z.safeName(only, 130) + '-' : '') + '메모.hwpx')) env.toast('내려받았습니다');
   return true;

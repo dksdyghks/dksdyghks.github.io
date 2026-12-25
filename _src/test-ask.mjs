@@ -35,7 +35,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
   async function memos(q) {
     let notes = [{ id: 'n1', rev: '1', body: '심사강도를 비교할 것', quote: '', topics: [], p: 0, end: 0, y: 0 }];
     const store = { ...await import(new URL('store.js', dir)), readingMemoRecords: async () => [{ fileId: 'a', notes: copy(notes) }], evidenceRows: async () => [], saveMemos: async (room, list) => { notes = notes.filter((n) => !list.some(([, was, now]) => was.id === n.id && !now)); return true; } };
-    const desk = await loadShelf(dir, ['app-memo-store.js', 'memos.js'], { ...store, store, S: { state: { files: {} } }, ROOM: '1502', fileById: () => null, liveFiles: () => [], notifyNotebook: noop, queueEvidence: noop, addEventListener: noop, confirmBox: q.box, toast: noop });
+    const desk = await loadShelf(dir, ['app-memo-store.js', 'memos.js'], { ...store, store, S: { state: { files: {} } }, ROOM: '1502', fileById: () => null, liveFiles: () => [], notifyNotebook: noop, queueEvidence: noop, uiGet: (k, d) => d, uiSet: noop, addEventListener: noop, confirmBox: q.box, toast: noop });
     const rd = Object.assign(Object.create(Reader.prototype), { o: { id: 'a', passages: desk.passageDesk('a') }, memos: notes, undoStack: [], paintUndo: noop, $: () => null });
     return { rd, here: () => notes.map((n) => n.id) };
   }

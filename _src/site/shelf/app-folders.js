@@ -120,8 +120,8 @@ function columns(grid) {
   return cols;
 }
 const across = (grid) => { const t = getComputedStyle(grid).gridTemplateColumns; return /px/.test(t) && !t.includes('(') ? t.split(' ').length : 0; };   // (0: not on the page now — the reader over it)
-const kids = (box) => [...box.children].filter((x) => x.dataset.fid);
-const idsOf = (box) => kids(box).map((x) => x.dataset.fid);
+const nameIn = (x) => x.dataset.fid || x.dataset.id, kids = (box) => [...box.children].filter(nameIn);
+const idsOf = (box) => kids(box).map(nameIn);
 const lay = (grid, rows) => { const at = new Map(rows.flatMap((row, r) => row.map(([id, c]) => [id, `${r + 1} / ${c + 1}`]))); for (const x of kids(grid)) x.style.gridArea = at.get(x.dataset.fid) || ''; };
 // with the drawing itself, so no other arrangement is ever seen. The cells it was drawn by stay with the grid: another device's
 // may be here already while the drawing waits for a press to end, and a drag goes by what is on the screen
@@ -135,13 +135,16 @@ function place(grid) {
    The folder held stays the node it was, the others go round it, so a finger's touch is never lost; the shelf is not drawn
    again meanwhile (held). Icons only change cells: the one held is put in the cell it would land in, a hollow there, and drawn
    under the pointer; for a new line between two rows a mark is drawn and nobody moves. Rows go round each other in the list. Esc,
-   a second finger, the window left, or a touch the system takes back puts all as it was. */
+   a second finger, the window left, or a touch the system takes back puts all as it was.
+   The memos' cards go by the same hand, as rows: what carries them is told by their screen (cardsIn, app-memo-view.js) — { b: the card, aims:
+   what it may be let go over, still: no places here, put(over): kept as it lies, back(): as it was; both → the card drawn anew } */
 const REST = 350, EDGE = 56;
+let cardOn = null; const cardsIn = (f) => { cardOn = f; };
 let d = null, timer = 0, spent = null;   // spent: the pointer whose drag was given up, still down
 const held = () => !!(d && d.on);
 const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 // the shelf has gone from under the hand (뒤로, the lock, signed out), or the press was on a tile that has just been drawn anew: given up
-const gone = (x) => !x.b.isConnected || lockShown || !!S.readerId || S.view.kind !== 'home' || (S.view.folder ?? null) !== x.parent;
+const gone = (x) => !x.b.isConnected || lockShown || !!S.readerId || (x.put ? S.view.kind !== 'memos' : S.view.kind !== 'home' || (S.view.folder ?? null) !== x.parent);
 function lift() {
   if (!d || gone(d)) { d = null; return; }
   const r = d.b.getBoundingClientRect(), [x, y] = d.touch ? [d.x, d.y] : [d.sx, d.sy];   // (a mouse holds it where it was pressed, however far its first move went)
@@ -175,17 +178,22 @@ function follow() {
 }
 // a part of the path over the list, or 책장 in the head, under the hand: the folder goes there when it is let go
 function aimUp() {
-  const n = document.elementFromPoint(d.x, d.y)?.closest('.hd-path [data-folder], .hd-left [data-folder]'), to = n && (n.dataset.folder || null) !== d.parent ? n : null;
+  const n = document.elementFromPoint(d.x, d.y)?.closest(d.aims || '.hd-path [data-folder], .hd-left [data-folder]'), to = n && (d.put || (n.dataset.folder || null) !== d.parent) ? n : null;
   if (to !== d.into) light(to);
 }
 function light(to) { d.into?.classList.remove('into'); to?.classList.add('into'); $('.app').classList.toggle('filing', !!to); d.into = to; }
-const strip = () => { if (d.into) return 0; const r = d.scroll.getBoundingClientRect(); return d.y < r.top + EDGE ? d.y - r.top - EDGE : d.y > r.bottom - EDGE ? d.y - r.bottom + EDGE : 0; };   // how far into the one at its head (-) or its foot (+)
+// how far the hand is into the strip at the list's head (-) or foot (+, over the phone's bar): none once the end of a card's own issue is in sight
+const strip = () => {
+  if (d.into) return 0;
+  const r = d.scroll.getBoundingClientRect(), up = r.top + EDGE, down = r.bottom - ($('.tabbar')?.offsetHeight || 0) - EDGE, own = d.put && d.box.getBoundingClientRect();
+  return d.y < up ? (own?.top >= up ? 0 : d.y - up) : d.y > down ? (own?.bottom <= down ? 0 : d.y - down) : 0;
+};
 function edge() {   // each frame while held: in such a strip the shelf scrolls, faster the nearer. However it has scrolled (the wheel), the folder stays under the hand
   if (!held()) return;
   if (gone(d)) { letGo(false); return; }
   const c = d.scroll, v = strip(); if (v * d.near <= 0 || Math.abs(v) > Math.abs(d.near) + 7) d.near = 0;   // (taken up in one: that one scrolls once it has been left, or gone into farther)
   if (v && !d.near && d.moved) c.scrollTop += Math.max(-14, Math.min(14, v / 4));
-  if (d.moved && c.scrollTop !== d.at) { d.at = c.scrollTop; around(); follow(); }
+  if (d.moved && c.scrollTop !== d.at) { d.at = c.scrollTop; aimUp(); if (!d.into) around(); follow(); }
   requestAnimationFrame(edge);
 }
 const atOnce = (_, draw) => draw();
@@ -202,8 +210,11 @@ function glide(nodes, draw) {   // what is drawn anew goes from where it is seen
 const others = () => [...kids(d.box).filter((x) => x !== d.b), d.box.nextElementSibling];
 function around(go = glide) {
   const { b, box } = d, at = box.getBoundingClientRect();
-  if (!d.icons) {   // a row's place is the one whose middle is nearest
-    const all = kids(box), me = all.indexOf(b), mid = (x) => Math.abs(d.y - at.top - x.offsetTop - x.offsetHeight / 2), to = all.reduce((m, x, i) => (mid(x) < mid(all[m]) ? i : m), me);
+  if (!d.icons) {   // a row goes past another once its edge is over that one's middle, however tall either is
+    if (d.still) return;
+    const all = kids(box), me = all.indexOf(b), top = d.y - d.oy - at.top, foot = top + b.offsetHeight, mid = (x) => x.offsetTop + x.offsetHeight / 2; let to = me;
+    while (to + 1 < all.length && foot > mid(all[to + 1])) to++;
+    if (to === me) while (to && top < mid(all[to - 1])) to--;
     if (to > me) glide(all.slice(me + 1, to + 1), () => b.before(...all.slice(me + 1, to + 1))); else if (to < me) glide(all.slice(to, me), () => b.after(...all.slice(to, me)));
     return;
   }
@@ -228,6 +239,13 @@ function letGo(keep) {
   if (gone(x)) keep = false;
   if (!keep) spent = x.id;
   const { b, box, slot, mark } = x, ids = idsOf(box), out = x.icons && x.out.lines;
+  if (x.put) {
+    if (gone(x)) { x.back(); render(); return; }   // (the shelf come in its place waited for the hand: held)
+    if (!x.moved) { b.style.transform = ''; b.classList.remove('held'); box.classList.remove('dragging'); return; }   // (a press that rested: it opens the card as any other)
+    const was = b.getBoundingClientRect(), n = keep && (up || !ids.join().startsWith(x.was)) ? x.put(up) : x.back();   // (more may have been drawn below meanwhile)
+    if (n && !calm()) { n.classList.add('landing'); n.animate([{ transform: `translateY(${was.top - n.getBoundingClientRect().top}px)` }, { transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.3,.78,.2,1)' }).onfinish = () => n.classList.remove('landing'); }
+    return;
+  }
   const down = () => {   // (inside slide: it has seen the tile in the hand, and brings it from there to its place)
     b.style.transform = ''; b.classList.remove('held'); box.classList.remove('dragging'); b.classList.add('landing'); setTimeout(() => b.classList.remove('landing'), 320);
     if (x.icons) { slot.remove(); mark.remove(); box.style.gridTemplateRows = ''; if (box.nextElementSibling) box.nextElementSibling.getAnimations().forEach((a) => a.cancel()); }
@@ -243,25 +261,25 @@ function eatClick() {   // the click a browser makes of the press that has just 
 }
 function folderDrag(c) {   // c: .content, which scrolls
   c.addEventListener('pointerdown', (e) => {
-    const b = e.target.closest('.row[data-fid]');
-    if (d || !b || e.button || !e.isPrimary || S.view.kind !== 'home' || S.q || S.select || e.ctrlKey || e.metaKey || e.shiftKey || e.target.closest('.more')) return;   // (Ctrl or Shift: a click that picks, app-desk.js. The tick at the foot of the picture is pressed to pick, and pulled as the picture is)
+    const card = S.view.kind === 'memos' && cardOn?.(e.target), b = card ? card.b : e.target.closest('.row[data-fid]');
+    if (d || !b || e.button || !e.isPrimary || !card && (S.view.kind !== 'home' || S.q || S.select || e.target.closest('.more')) || e.ctrlKey || e.metaKey || e.shiftKey) return;   // (Ctrl or Shift: a click that picks, app-desk.js. The tick at the foot of the picture is pressed to pick, and pulled as the picture is)
     const box = b.parentElement, icons = box.classList.contains('fgrid'), touch = e.pointerType !== 'mouse';
-    if (touch && !icons) return;   // (a row answers a resting finger by being picked: app-shell.js)
-    d = { b, box, icons, touch, id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, scroll: c, parent: S.view.folder ?? null };
-    if (touch) timer = setTimeout(lift, REST);
+    if (touch && !icons && !card) return;   // (a row answers a resting finger by being picked: app-shell.js)
+    d = { ...card, b, box, icons, touch, id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, scroll: c, parent: S.view.folder ?? null };
+    if (touch) timer = setTimeout(lift, card ? 500 : REST);   // (a card is read with the finger resting on it)
   });
   addEventListener('pointerdown', (e) => { if (d && e.pointerId !== d.id) letGo(false); else if (e.pointerId === spent) spent = null; }, true);
   addEventListener('pointermove', (e) => {
     if (!d || e.pointerId !== d.id) return;
     d.x = e.clientX; d.y = e.clientY;
     const far = Math.hypot(d.x - d.sx, d.y - d.sy) > 7;
-    if (!d.on) { if (!far) return; if (d.touch || (!d.icons && d.box.children.length < 2)) { letGo(false); return; } lift(); if (!d) return; }
+    if (!d.on) { if (!far) return; if (d.touch || (!d.icons && !d.aims && d.box.children.length < 2)) { letGo(false); return; } lift(); if (!d) return; }
     if (far) d.moved = true;
     if (gone(d)) letGo(false); else if (d.moved) { aimUp(); if (!d.into) around(); follow(); }
   });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => {
     const mine = d && e.pointerId === d.id;
-    if ((mine && d.on) || e.pointerId === spent) { spent = null; eatClick(); }   // (not a press that opens it)
+    if ((mine && d.on && (d.moved || !d.put)) || e.pointerId === spent) { spent = null; eatClick(); }   // (not a press that opens it)
     if (mine) { letGo(t === 'pointerup'); spent = null; }
   });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && held()) { e.preventDefault(); e.stopPropagation(); letGo(false); } }, true);
@@ -276,4 +294,4 @@ function folderDrag(c) {   // c: .content, which scrolls
 // (a finger that holds a folder does not scroll the shelf: heard on the icons alone, so the rest scrolls untouched)
 const holdStill = (grid) => grid.addEventListener('touchmove', (e) => { if (held()) e.preventDefault(); }, { passive: false });
 
-export { colorJoin, colorOf, keepColors, folderIcon, folderArt, asIcons, setFolderView, colorSheet, held, spread, eatClick, folderDrag, holdStill };
+export { colorJoin, colorOf, keepColors, folderIcon, folderArt, asIcons, setFolderView, colorSheet, held, spread, eatClick, folderDrag, cardsIn, holdStill };

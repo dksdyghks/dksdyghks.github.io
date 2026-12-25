@@ -5,9 +5,10 @@ import { S, ROOM, fileById, liveFiles, notifyNotebook, queueEvidence, reloadNote
 import { allMarks, printedOf, printedOffsets } from './app-marks.js';
 import { hasDrafts } from './app-draw.js';
 import { citeFile } from './app-paper-info.js';
+import { uiGet, uiSet } from './app-prefs.js';
 import { authorText, confirmBox, hideToast, lit, menu, promptBox, titleText, toast } from './app-ui.js';
 import { pinned } from './app-memos.js';
-import { MOST, NONE, apply, boxed, follow, incoming, invert, isIt, issuesOf, keyOf, maxWords, move, readCards, remove, setPassage, setWords, sourced, usedIn, wordsOf } from './memos.js';
+import { MOST, NONE, apply, bornKept, boxed, follow, incoming, invert, isIt, issuesOf, keyOf, maxWords, move, readCards, remove, setPassage, setWords, sourced, usedIn, wordsOf } from './memos.js';
 
 const makeId = () => 'm' + crypto.randomUUID().replace(/-/g, '');
 const stamp = () => ({ rev: crypto.randomUUID(), at: Date.now(), makeId });
@@ -52,6 +53,7 @@ async function commit(changes) {
     if (!await store.saveMemos(ROOM, r.notes, r.rows)) continue;
     notifyNotebook(r.notes.length ? 'change' : 'merged');   // (the other windows read again)
     if (r.rows.length) queueEvidence(1500);
+    const kept = bornKept(uiGet('memoOrder', {}), r.done); if (kept) uiSet('memoOrder', kept, true);
     if (S.reader) reloadNotebook();   // (the paper being read shows them)
     return r;
   }
@@ -276,4 +278,4 @@ async function openBackup(file, secret) {
   return { changes, other: room !== ROOM };
 }
 
-export { readMemos, memosSeen, act, askDrop, askIssue, nameNow, passageDesk, tidy, whenSaved, openWords, writeWords, writePassage, keepWords, keepPassage, closeWords, forgetWords, wordsNow, sameWords, openCard, lateWords, backupParts, sealedBackup, openBackup, spanOf };
+export { about, readMemos, memosSeen, act, askDrop, askIssue, nameNow, passageDesk, tidy, whenSaved, openWords, writeWords, writePassage, keepWords, keepPassage, closeWords, forgetWords, wordsNow, sameWords, openCard, lateWords, backupParts, sealedBackup, openBackup, spanOf };

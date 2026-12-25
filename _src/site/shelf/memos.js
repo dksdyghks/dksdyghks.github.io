@@ -1,5 +1,6 @@
 // 메모: the memos of the papers and the sources kept under an issue, read as one list of cards, and every change made to
 // them. No screen and no store here: app-memos.js draws the cards, store.js saves what apply() gives.
+import { lineBreaks } from './analyze.js';
 import { EVIDENCE_TEXT, memoTopics, mergeMemoBackup, placeOf } from './store.js';
 
 export const NONE = '쟁점 없음', NO_SOURCE = '출처 없는 메모', MOST = 5;
@@ -41,13 +42,15 @@ function noteCard(file, note, twins) {
   const rows = twins.get(note) || [], body = note.body || '';
   const apart = [...new Set(rows.map((r) => wordsBeside(r, note)))].filter((w) => w && w !== body).join('\n\n');
   return { id: 'n:' + file + ':' + note.id, kind: 'PDF', file, note, rows, quote: note.quote || '', body, apart, page: note.p, end: note.end, y: note.y,
-    at: note.updated || 0, title: note.fileTitle || '', cite: '', url: '', conflict: !!note.conflict, said: [...memoTopics(note.topics || []), ...rows.map((r) => r.issue)] };
+    at: note.updated || 0, made: note.created || 0, title: note.fileTitle || '', cite: '', url: '', conflict: !!note.conflict, said: [...memoTopics(note.topics || []), ...rows.map((r) => r.issue)] };
 }
+// when a row was made: a memo without a source says so in its name; of the others the last change is all that is known
+const born = (r) => { const t = /^memo:(\w{8})-[\da-f]{8}-/.exec(r.identity); return t ? parseInt(t[1], 36) : r.at || 0; };
 function rowCard(rows, alone) {
   const [row] = rows, at = placeIn(row) || [], text = row.kind === '메모' ? { quote: '', words: row.memo || '' } : splitText(row.memo);
   return { id: 'e:' + row.kind + ':' + row.identity + (alone ? '' : '#' + row.issue), kind: row.kind, file: row.file || '', note: null, rows, quote: text.quote, body: text.words, apart: '',
     page: row.page || 0, end: at[1] === row.page && at[2] > row.page ? at[2] : row.page || 0, y: at[3]?.[1] || 0,
-    at: Math.max(...rows.map((r) => r.at || 0)), title: row.title || '', cite: row.cite || '', url: row.url || '', conflict: COPY.test(row.identity), said: rows.map((r) => r.issue) };
+    at: Math.max(...rows.map((r) => r.at || 0)), made: Math.min(...rows.map(born)), title: row.title || '', cite: row.cite || '', url: row.url || '', conflict: COPY.test(row.identity), said: rows.map((r) => r.issue) };
 }
 // an issue written two ways ('선거 관리', '선거관리') is one, under the name most used
 function nameIssues(cards) {
@@ -57,6 +60,14 @@ function nameIssues(cards) {
   for (const c of cards) c.issues = [...new Set(c.said.map((t) => name.get(keyOf(t))))].filter((t) => t && !same(t, NONE));
   return cards;
 }
+// a passage kept with the lines of the page it was on (an abstract's) reads as a mark does: on in the same line, and in one word where a
+// line broke inside it, told by all that is kept. It is stored as it was. (A court's text has its lines for a reason)
+const LINE = /(.?[\p{L}\p{N},)\]’”」』])[ \t]*\r?\n[ \t]*(?!\p{N}+[.)])(?=([\p{L}\p{N}].?))/gu;   // (1. and 2) begin a line of their own)
+function setLines(cards) {
+  const cut = cards.filter((c) => (c.kind === 'PDF' || c.kind === '논문') && c.quote.search(LINE) >= 0), inWord = cut.length && lineBreaks(cards.map((c) => c.quote + ' ' + c.body).join(' ').slice(0, 30000));
+  for (const c of cut) c.reads = c.quote.replace(LINE, (_, l, r) => l + (inWord(l, r) ? '' : ' '));
+}
+export const passageOf = (c) => c.reads ?? c.quote;
 // about(card): what the shelf knows of its source — { title, cite, where } — put over what was written down with it
 export function readCards({ docs, rows }, about = () => ({})) {
   const notes = new Map(docs.map((d) => [d.fileId, d.notes])), twins = new Map(), groups = new Map(), texts = new Map();
@@ -70,20 +81,53 @@ export function readCards({ docs, rows }, about = () => ({})) {
   const cards = [...docs.flatMap((d) => d.notes.map((n) => noteCard(d.fileId, n, twins))),
     ...[...groups.values()].map((g) => rowCard(g, texts.get(g[0].kind + '\n' + g[0].identity) === 1))];
   for (const c of cards) Object.assign(c, about(c));
+  setLines(cards);
   return nameIssues(cards).sort((a, b) => b.at - a.at);
 }
 export const sourced = (c) => c.kind !== '메모';
 export const inIssue = (c, issue) => !issue || (issue === NONE ? !c.issues.length : c.issues.includes(issue));
 export const issuesOf = (cards) => [...new Set(cards.flatMap((c) => c.issues))].sort((a, b) => a.localeCompare(b, 'ko', { numeric: true }));
 
+/* ---------- the order inside an issue: the notes of one source together, page by page, the sources (and what has none) as they
+   were begun — or as the person put them (own: the tags of its cards in that order). A note not in own yet stands after the last one of its
+   source there, or at the end; a tag whose card is gone says nothing */
+const sourceOf = (c) => (sourced(c) ? c.file || c.kind + ':' + c.title : '');
+const tag = (t) => { let h = 0; for (const x of t) h = Math.imul(h, 31) + x.codePointAt() | 0; return (h >>> 0).toString(36); };
+export const tagOf = (c) => tag(c.note?.id || c.rows[0].identity);
+export function inOrder(cards, issue, orders) {
+  const own = ordered(orders, issue), first = new Map(), key = (c) => sourceOf(c) || c.id, made = (c) => (!c.note && +orders?.['@' + tagOf(c)]?.[1]) || c.made;
+  for (const c of cards) first.set(key(c), Math.min(first.get(key(c)) ?? Infinity, made(c)));
+  const list = [...cards].sort((a, b) => first.get(key(a)) - first.get(key(b)) || (key(a) !== key(b) ? (key(a) < key(b) ? -1 : 1) : a.page - b.page || a.y - b.y || made(a) - made(b)));
+  if (!own.length) return list;
+  const nth = new Map(own.map((t, i) => [t, i])), at = new Map(list.map((c) => [c, nth.get(tagOf(c)) ?? -1])), out = list.filter((c) => at.get(c) >= 0).sort((a, b) => at.get(a) - at.get(b));
+  for (const c of list) if (at.get(c) < 0) out.splice(sourced(c) && out.findLastIndex((x) => sourceOf(x) === sourceOf(c)) + 1 || out.length, 0, c);
+  return out;
+}
+
+// The person's orders go with the choices kept across devices (app-prefs.js, ui 'memoOrder'), apart from the memos and what sends them:
+// { issue's tag: [when, 'tag tag tag'] }, of two devices' words for one issue the newer. The oldest go where all would be more than the server keeps.
+const newer = (p, q) => (!p || q && (q[0] > p[0] || q[0] === p[0] && q[1] > p[1]) ? q : p);
+export function orderJoin(a, b) {
+  let left = 30000;
+  return Object.fromEntries([...new Set([...Object.keys(a || {}), ...Object.keys(b || {})])].map((k) => [k, newer(a?.[k], b?.[k])]).sort((p, q) => q[1][0] - p[1][0] || (p[0] < q[0] ? -1 : 1)).filter(([k, v]) => (left -= k.length + v[1].length + 24) > 0));
+}
+export const ordered = (all, issue) => (all?.[tag(keyOf(issue))]?.[1] || '').split(' ').filter(Boolean);
+export const orderSet = (all, issue, tags) => { const k = tag(keyOf(issue)); return orderJoin(all, { [k]: [Math.max(Date.now(), (all?.[k]?.[0] || 0) + 1), tags.slice(0, 3000).join(' ')] }); };
+// and there too, when a decision or a law was first kept, for its row forgets it once it is written on: { '@' + its tag: [0, that time] }, the first
+// to go where there is no room. null: nothing new
+export function bornKept(all, done) {
+  const add = done.filter(({ file, before, after }) => !file && before && after?.at > before.at && born(before) === before.at).map(({ before }) => ['@' + tag(before.identity), [0, String(before.at)]]).filter(([k]) => !all[k]);
+  return add.length ? orderJoin(all, Object.fromEntries(add)) : null;
+}
+
 /* ---------- the three ways of looking, and the search */
-export function byIssue(cards) {
-  return [NONE, ...issuesOf(cards)].map((name) => ({ name, key: name, cards: cards.filter((c) => inIssue(c, name)) })).filter((g) => g.cards.length);
+export function byIssue(cards, orders) {
+  return [NONE, ...issuesOf(cards)].map((name) => ({ name, key: name, cards: inOrder(cards.filter((c) => inIssue(c, name)), name, orders) })).filter((g) => g.cards.length);
 }
 export function bySource(cards) {
   const groups = new Map();
   for (const c of cards) {
-    const key = sourced(c) ? c.file || c.kind + ':' + c.title : '';
+    const key = sourceOf(c);
     (groups.get(key) || groups.set(key, { name: key ? c.title : NO_SOURCE, key, file: c.file, cards: [] }).get(key)).cards.push(c);
   }
   for (const g of groups.values()) if (g.key) g.cards.sort((a, b) => a.page - b.page || a.y - b.y || b.at - a.at);
@@ -244,11 +288,11 @@ export function follow(c, done) {
   };
   const note = c.note && now(c.note, c.file), rows = c.rows.map((r) => now(r, '')).filter(Boolean);
   if (c.note ? !note : !rows.length) return c;
-  const was = { ...c, fresh: false, hay: undefined };
-  if (note) { const [next] = readCards({ docs: [{ fileId: c.file, notes: [note] }], rows: rows.filter((r) => twinOf(r, [note])) }); return { ...was, ...next, title: c.title, cite: c.cite, issues: c.issues }; }
+  const was = { ...c, fresh: false, hay: undefined }, reads = (quote) => (quote === c.quote ? c.reads : undefined);   // (no longer as it was joined, once it is mended)
+  if (note) { const [next] = readCards({ docs: [{ fileId: c.file, notes: [note] }], rows: rows.filter((r) => twinOf(r, [note])) }); return { ...was, ...next, reads: reads(next.quote), title: c.title, cite: c.cite, issues: c.issues }; }
   for (const { file, before, after: x } of done) if (!file && !before && x.kind === c.kind && x.identity === rows[0].identity && !rows.some((r) => idOf('', r) === idOf('', x))) rows.push(x);   // (put under one issue more)
   const { quote, words } = divided(rows[0].memo || '', c), next = rowCard(rows, true);
-  return { ...was, ...next, quote, body: words, id: rows[0].identity === c.rows[0].identity ? c.id : next.id, title: c.title, cite: c.cite, issues: c.fresh ? nameIssues([next])[0].issues : c.issues };
+  return { ...was, ...next, quote, reads: reads(quote), body: words, id: rows[0].identity === c.rows[0].identity ? c.id : next.id, title: c.title, cite: c.cite, issues: c.fresh ? nameIssues([next])[0].issues : c.issues };
 }
 // the same memo under another name of its card
 export const isIt = (a, b) => (a.note ? a.id === b.id : a.rows.some((r) => b.rows.some((x) => idOf('', x) === idOf('', r))));

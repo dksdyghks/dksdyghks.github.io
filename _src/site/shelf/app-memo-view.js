@@ -2,23 +2,25 @@
 // written, moved and taken away in its place. What it reads and saves is app-memo-store.js's, what a card is memos.js's.
 import { shared, $, esc, el, S, I, fileById, checkNotebook, notebookLabel, notebookReady, notebookState, queueEvidence, queueNotebook, syncNotebook, toggleNotebook } from './app.js';
 import { hasDrafts, labnext, narrow, setAttr, setText } from './app-draw.js';
+import { cardsIn, holdStill } from './app-folders.js';
 import { boxFor, headFor, stopAsking } from './app-head.js';
 import { fetchAllMarks } from './app-marks.js';
+import { uiGet, uiSet, uiWhen } from './app-prefs.js';
 import { copyText } from './app-tables.js';
 import { citeOf as paperCite } from './app-paper-info.js';
 import { cited } from './judgment.js';
 import { openFile } from './app-reading.js';
 import { backupSheet, importFile } from './app-memo-files.js';
-import { act, askDrop, askIssue, closeWords, forgetWords, keepPassage, keepWords, lateWords, memosSeen, nameNow, openCard, openWords, readMemos, sameWords, spanOf, tidy, whenSaved, wordsNow, writePassage, writeWords } from './app-memo-store.js';
+import { act, about, askDrop, askIssue, closeWords, forgetWords, keepPassage, keepWords, lateWords, memosSeen, nameNow, openCard, openWords, readMemos, sameWords, spanOf, tidy, whenSaved, wordsNow, writePassage, writeWords } from './app-memo-store.js';
 import { toList } from './app-steps.js';
 import { backCloses, lit, menu, noteScroll, promptBox, toast } from './app-ui.js';
-import { NONE, MOST, besideOf, byIssue, bySource, inIssue, isIt, issuesOf, marked, matches, maxPassage, maxWords, move, newMemo, readCards, remove, rename, sourced, termsOf, usesOf, wordsOf } from './memos.js';
+import { NONE, MOST, besideOf, byIssue, bySource, inIssue, inOrder, isIt, issuesOf, keyOf, marked, matches, maxPassage, maxWords, move, newMemo, ordered, orderSet, passageOf, readCards, remove, rename, sourced, tagOf, termsOf, usesOf, wordsOf } from './memos.js';
 
 const ui = { by: 'issue', only: '', unused: false, query: '', open: '', at: '', mending: false, limit: 40, fresh: null };
 let data = null, plan = [], root = null, marksOpen = new Set();
 const WAYS = [['issue', '쟁점별'], ['source', '자료별'], ['recent', '최근']];
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, DOWN = icon('M6 9l6 6 6-6');
-const wide = () => $('.main').classList.contains('mm-wide');
+const wide = () => $('.main').classList.contains('mm-wide'), orders = () => uiGet('memoOrder', {});
 
 /* ---------- one card */
 const cardOf = (id) => (ui.fresh?.id === id ? ui.fresh : data?.cards.find((c) => c.id === id));
@@ -40,22 +42,22 @@ const usedLines = (c) => usesOf(c, data.uses).map((u) => `<button type="button" 
 function textHtml(c, open, terms) {
   if (open && ui.mending) return `<p class="mm-k">대목</p>`;
   const words = !open && [c.body, c.apart].filter(Boolean).join('\n\n');
-  return (c.quote ? `<p class="mm-q">“${marked(c.quote, terms, esc)}”</p>` : !c.body && sourced(c) ? `<p class="mm-q">${marked(c.cite, terms, esc)}</p>` : '')
+  return (c.quote ? `<p class="mm-q">“${marked(passageOf(c), terms, esc)}”</p>` : !c.body && sourced(c) ? `<p class="mm-q">${marked(c.cite, terms, esc)}</p>` : '')
     + (words ? `<p class="mm-w">${marked(words, terms, esc)}</p>` : open && !c.quote && (c.body || !sourced(c)) ? '<p class="mm-k">내 말</p>' : '');
 }
-function openHtml(c) {
+function openHtml(c, up, down) {
   const apart = besideOf(c), chip = (x) => `<button type="button" class="mm-chip" data-mm="issue" data-from="${esc(x)}">${esc(x)}${DOWN}</button>`;
+  const step = (k, t, on) => `<button type="button" class="btn" data-mm="${k}"${on ? '' : ' disabled'}>${t}</button>`, steps = up || down ? `<span>${step('up', '위로', up)}${step('down', '아래로', down)}</span>` : '';
   return `${ui.mending ? `<textarea class="mm-q-in" aria-label="대목" maxlength="${maxPassage(c)}">${esc(c.quote)}</textarea>` : ''}
     <textarea class="mm-w-in" aria-label="내 말" ${c.quote || sourced(c) && !c.body ? 'placeholder="내 말" ' : ''}maxlength="${maxWords(c)}">${esc(wordsOf(c))}</textarea>${apart ? `<p class="mm-w mm-beside">${esc(apart)}</p>` : ''}`
     + `<!--source--><div class="mm-chips">${c.issues.map(chip).join('')}${c.issues.length < MOST ? `<button type="button" class="mm-chip add" data-mm="issue" data-from="">${c.issues.length ? I.plus + '쟁점' : '쟁점' + DOWN}</button>` : ''}</div>
-    <div class="mm-do"><button type="button" class="btn" data-mm="copy">복사</button>${sourced(c) ? '<button type="button" class="btn" data-mm="cite">출처 복사</button>' : ''}${c.quote && !ui.mending ? '<button type="button" class="btn" data-mm="mend">대목 고치기</button>' : ''}<button type="button" class="btn r" data-mm="drop">삭제</button></div>`;
+    <div class="mm-do"><button type="button" class="btn" data-mm="copy">복사</button>${sourced(c) ? '<button type="button" class="btn" data-mm="cite">출처 복사</button>' : ''}${c.quote && !ui.mending ? '<button type="button" class="btn" data-mm="mend">대목 고치기</button>' : ''}${steps}<button type="button" class="btn r" data-mm="drop">삭제</button></div>`;
 }
-function cardHtml(c, is) {
+function cardHtml(c, is, first, last) {
   const open = ui.open === c.id && ui.at === is, terms = termsOf(ui.query), lines = sourceLine(c, open, terms) + usedLines(c);
-  const drag = !open && wide() && matchMedia('(pointer: fine)').matches;
-  return `<article class="mm-c${open ? ' open' : ''}" data-id="${esc(c.id)}" data-is="${esc(is)}"${drag ? ' draggable="true"' : ''}>
+  return `<article class="mm-c${open ? ' open' : is || wide() ? ' free' : ''}" data-id="${esc(c.id)}" data-is="${esc(is)}">
     <div class="mm-t" data-mm="card" role="button" tabindex="0" aria-expanded="${open}">${textHtml(c, open, terms)}</div>${c.conflict ? '<p class="mm-k mm-copy">다른 기기에서 고친 사본</p>' : ''}
-    ${open ? openHtml(c).replace('<!--source-->', () => lines) : lines}</article>`;
+    ${open ? openHtml(c, is && !first, is && !last).replace('<!--source-->', () => lines) : lines}</article>`;
 }
 
 // the phone's back shuts the open card, or the search, before it leaves the screen
@@ -72,10 +74,14 @@ function markRows(file) {
   return open || [];
 }
 const marksHtml = (g) => `<details class="mm-marks" data-file="${esc(g.file)}"${marksOpen.has(g.file) ? ' open' : ''}><summary>표시 ${g.marks.length}곳</summary>${g.marks.map((m, i) => `<button type="button" class="mm-mk" data-mm="mark" data-i="${i}"><i class="${m.kind === 'ul' ? 'ul' : ''}" style="--c:${esc(m.color || '')}"></i><span>${esc(m.text)}</span><em>${esc(spanOf({ page: m.p, end: m.p }, g.off))}</em></button>`).join('')}</details>`;
+const allCards = () => (ui.fresh ? [ui.fresh, ...data.cards] : data.cards);
 function groupsNow() {
-  const terms = termsOf(ui.query), all = ui.fresh ? [ui.fresh, ...data.cards] : data.cards;
+  const terms = termsOf(ui.query), all = allCards();
   const cards = all.filter((c) => c.id === ui.open || (inIssue(c, ui.only) && matches(c, terms) && (!ui.unused || !usesOf(c, data.uses).length)));
-  if (ui.by === 'issue') return byIssue(cards).filter((g) => !ui.only || g.name === ui.only);
+  if (ui.by === 'issue') {   // (in the order of the whole issue, however few of its cards are looked at)
+    const seen = new Set(cards);
+    return byIssue(all, orders()).filter((g) => !ui.only || g.name === ui.only).map((g) => ({ ...g, cards: g.cards.filter((c) => seen.has(c)) })).filter((g) => g.cards.length);
+  }
   if (ui.by === 'recent') return cards.length ? [{ name: '', key: '', cards }] : [];
   const groups = bySource(cards), with_ = new Set(groups.map((g) => g.file));
   for (const [file, f] of data.files) if (!with_.has(file) && markRows(file).length) groups.push({ name: f.title, key: file, file, cards: [] });
@@ -87,8 +93,8 @@ function draw(from, to) {   // → [the rest of the section already begun, the s
   let at = 0;
   for (let i = from; i < to; i++) {
     const { g, c, first, last } = plan[i], named = ui.by === 'issue';
-    if (first) { at = 1; out[1] += (g.name ? `<h2 class="mm-sec" data-is="${esc(g.key)}"><span>${esc(g.name)}</span> <em>${g.cards.length || ''}</em>${g.key && g.key !== NONE && g.cards.length ? `<button type="button" class="ib" data-mm="sec" aria-label="${esc(g.name)} 메뉴">${I.more}</button>` : ''}</h2>` : '') + '<div class="mm-sheet">'; }
-    out[at] += c ? cardHtml(c, named ? g.name : '') : marksHtml(g);
+    if (first) { at = 1; out[1] += (g.name ? `<h2 class="mm-sec" data-is="${esc(g.key)}"><span>${esc(g.name)}</span> <em>${g.cards.length || ''}</em>${g.key && g.key !== NONE && g.cards.length ? `<button type="button" class="ib" data-mm="sec" aria-label="${esc(g.name)} 메뉴">${I.more}</button>` : ''}</h2>` : '') + `<div class="mm-sheet"${named ? ` data-only="${esc(g.key)}"` : ''}>`; }
+    out[at] += c ? cardHtml(c, named ? g.name : '', first, last) : marksHtml(g);
     if (at && (last || i === to - 1)) out[1] += '</div>';
   }
   return out;
@@ -113,7 +119,7 @@ function wordsIn() {
   for (const { card, text } of wordsNow()) {
     let c = cardOf(card.id);
     if (!c) data.cards.unshift(c = { ...card });
-    Object.assign(c, { quote: card.quote, body: text, apart: card.one ? '' : card.apart, hay: undefined });
+    Object.assign(c, { quote: card.quote, reads: card.quote === c.quote ? c.reads : undefined, body: text, apart: card.one ? '' : card.apart, hay: undefined });
   }
 }
 function paint() {
@@ -149,7 +155,7 @@ function paintAt(id, is, top) {
 const articleOf = (id, is) => [...root.querySelectorAll('.mm-c')].find((a) => a.dataset.id === id && (is == null || a.dataset.is === is));
 
 /* ---------- reading: at once what was seen last, then as it is now */
-let loading = null, more = false, pressed = false, owed = false, wrote = false;
+let heard = false, loading = null, more = false, pressed = false, owed = false, wrote = false;
 const typing = () => !!root?.isConnected && root.contains(document.activeElement) && document.activeElement.matches('textarea');
 // drawn as read: not under a finger (a button drawn anew is not pressed), nor over a box being typed in, whose card waits (owed)
 // until it is left
@@ -197,7 +203,7 @@ function fresh() {
   shutCard();
   Object.assign(ui, { query: '', unused: false, by: ui.by === 'source' ? 'issue' : ui.by });
   stopAsking();
-  const [c] = readCards({ docs: [], rows: [newMemo(ui.only === NONE ? '' : ui.only, '', crypto.randomUUID())[0].after] });
+  const [c] = readCards({ docs: [], rows: [newMemo(ui.only === NONE ? '' : ui.only, '', Date.now().toString(36) + '-' + crypto.randomUUID())[0].after] });
   c.fresh = true; ui.fresh = c; ui.open = c.id;
   paint();
   const art = articleOf(c.id); art.scrollIntoView({ block: 'center' }); $('textarea', art).focus({ preventScroll: true });
@@ -209,6 +215,22 @@ function moveTo(id, from, to) {
   if (c.fresh) { c.rows[0].issue = to; c.issues = to === NONE ? [] : [to]; ui.at = to; return paint(); }
   if (ui.open === id && ui.at === (from || NONE)) ui.at = to;
   return act(() => move(cardOf(id), from, to), to === NONE ? `‘${from}’에서 뺐습니다` : from && from !== NONE ? `‘${to}’${jong(to)} 옮겼습니다` : `‘${to}’에 넣었습니다`, again);
+}
+// a card's place in its issue, by the one beside it: in the whole of the issue, though a search shows a part
+function setOrder(is, tags, undoing) {
+  const was = ordered(orders(), is);
+  uiSet('memoOrder', orderSet(orders(), is, tags), true);
+  toast(undoing ? '되돌렸습니다' : '순서를 바꿨습니다', undoing ? 2600 : 8000, undoing ? undefined : { label: '되돌리기', fn: () => { setOrder(is, was, true); drawSoon(); } });
+}
+function putBy(id, is, beside, after) {
+  const all = inOrder(allCards().filter((c) => inIssue(c, is)), is, orders()), c = all.find((x) => x.id === id), list = all.filter((x) => x !== c), at = list.findIndex((x) => x.id === beside);
+  if (c && at >= 0) { list.splice(at + after, 0, c); setOrder(is, list.map(tagOf)); }   // (one of the two gone meanwhile on another device: as it was)
+  paint();
+}
+function step(b, art) {
+  const down = b.dataset.mm === 'down', { id, is } = art.dataset, top = art.getBoundingClientRect().top;
+  putBy(id, is, plan[plan.findIndex((x) => x.c?.id === id && x.g.key === is) + (down ? 1 : -1)].c.id, down);
+  const now = paintAt(id, is, top), next = (k) => $(`[data-mm="${k}"]:not(:disabled)`, now); (next(b.dataset.mm) || next(down ? 'up' : 'down'))?.focus({ preventScroll: true });
 }
 async function pickIssue(id, from, b) {
   const have = cardOf(id).issues, to = await askIssue(b, data.cards, have, !!from);
@@ -226,21 +248,27 @@ async function renameIssue(x) {
   const joined = to !== NONE && to !== x && issuesOf(data.cards).includes(to), name = joined || to === NONE ? to : tidy(v);
   if (ui.only === x) ui.only = name;
   if (ui.at === x) ui.at = name;
+  if (!joined && to !== NONE && ordered(orders(), x).length) uiSet('memoOrder', orderSet(orders(), name, ordered(orders(), x)), true);
   act(() => rename(data.cards, x, name), joined ? `‘${to}’에 합쳤습니다` : to === NONE ? `‘${x}’에서 뺐습니다` : '이름을 바꿨습니다', (done) => { if (ui.only === name && !data.cards.some((c) => c.issues.includes(name))) ui.only = ''; return again(done); });
 }
 
 /* ---------- copying */
 // (a judgment by itself, with no page: its print's are none of its own)
 const citeOf = (c) => c.cite + (c.where?.startsWith('PDF') && !cited(c.cite) ? ' (' + c.where + ')' : '');
-const asText = (c) => [c.quote && '“' + c.quote + '”', c.body, c.apart, sourced(c) && citeOf(c)].filter(Boolean).join('\n');
+const asText = (c) => [c.quote && '“' + passageOf(c) + '”', c.body, c.apart, sourced(c) && citeOf(c)].filter(Boolean).join('\n');
+// 표시 N곳 of a paper, as the screen has them after its memos: what stands in one of these is not written twice
+function markCards({ file, cards, marks = [] }) {
+  const held = cards.map((c) => [c, keyOf(c.quote)]), bare = marks.filter((m) => !held.some(([c, q]) => c.page <= m.p && c.end >= m.p && q.includes(keyOf(m.text))));
+  return bare.length ? [{ kind: '메모', body: `표시 ${bare.length}곳` }, ...bare.map((m) => { const c = { kind: 'PDF', file, page: m.p, end: m.p, quote: m.text, rows: [] }; return Object.assign(c, about(c)); })] : [];
+}
 // the sections in sight, or one of them, with what is typed and not stored yet
 function sections(key) {
   wordsIn();
-  return groupsNow().filter((g) => !key || g.key === key).map((g) => ({ ...g, cards: g.cards.filter((c) => c.quote || c.body || c.apart || sourced(c)) })).filter((g) => g.cards.length);
+  return groupsNow().filter((g) => !key || g.key === key).map((g) => ({ ...g, cards: [...g.cards.filter((c) => c.quote || c.body || c.apart || sourced(c)), ...markCards(g)] })).filter((g) => g.cards.length);
 }
 function copyList(key) {
-  const groups = sections(key), n = new Set(groups.flatMap((g) => g.cards)).size;
-  if (n) copyText(groups.map((g) => [g.name, ...g.cards.map(asText)].filter(Boolean).join('\n\n')).join('\n\n\n'), '메모 ' + n + '개');
+  const groups = sections(key), all = [...new Set(groups.flatMap((g) => g.cards))], n = all.filter((c) => c.issues).length, marks = all.filter((c) => c.quote && !c.issues).length;
+  if (all.length) copyText(groups.map((g) => [g.name, ...g.cards.map(asText)].filter(Boolean).join('\n\n')).join('\n\n\n'), [n && `메모 ${n}개`, marks && `표시 ${marks}곳`].filter(Boolean).join(' · '));
   else toast('메모가 없습니다');
 }
 // 한글 파일로: the same, each source a footnote (labnext.js memoFile)
@@ -288,7 +316,7 @@ function onHead(e) {
   if (what === 'more') moreMenu(b);
 }
 
-/* ---------- presses, keys and the mouse's drag in the list */
+/* ---------- presses, keys and a card carried in the list */
 async function onSecMenu(x, b) {
   const k = await lit(b, menu(b.getBoundingClientRect(), [...(ui.by === 'issue' ? [['name', '이름 바꾸기']] : []), ['copy', '목록 복사'], ['hwpx', '한글 파일로']]));
   if (k === 'copy') copyList(x);
@@ -306,6 +334,7 @@ const DOES = {
   cite: (b, art, c) => copyText(citeOf(c)),
   mend: (b, art, c) => { ui.mending = true; const now = paintAt(c.id, art.dataset.is, art.getBoundingClientRect().top); $('.mm-q-in', now)?.focus({ preventScroll: true }); },
   drop: (b, art, c) => drop(c.id),
+  up: step, down: step,
   sec: (b) => onSecMenu(b.closest('.mm-sec').dataset.is, b),
   new: () => fresh(),
   pick: (b) => pickOnly(b),
@@ -333,19 +362,16 @@ function onKey(e) {
     if (e.target.matches('.mm-q-in')) { writePassage(null); e.target.blur(); } else $('.mm-t', press(art))?.focus({ preventScroll: true });
   }
 }
-// a card carried onto an issue of the column: out of the one it lay under, into that one
-function wireDrag() {
-  let held = null;
-  const over = (e) => held && e.target.closest?.('.mm-r[data-only]:not([data-only=""])'), clear = () => root.querySelectorAll('.mm-r.over').forEach((x) => x.classList.remove('over'));
-  root.addEventListener('dragstart', (e) => { const a = e.target.closest?.('.mm-c'); if (!a) return; held = a.dataset; e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', cardOf(held.id)?.quote || ''); });
-  root.addEventListener('dragend', () => { held = null; clear(); });
-  root.addEventListener('dragover', (e) => { const r = over(e); clear(); if (r) { e.preventDefault(); r.classList.add('over'); } });
-  root.addEventListener('drop', (e) => {
-    const r = over(e), c = r && cardOf(held.id); clear(); if (!c) return;
-    e.preventDefault();
-    const to = r.dataset.only, from = held.is || (inIssue(c, ui.only) && ui.only) || (c.issues.length === 1 ? c.issues[0] : c.issues.length ? '' : NONE);
-    if (to !== from && !(to === NONE && !from)) moveTo(c.id, from, to);
-  });
+// a card in the hand (app-folders.js): let go in its own issue it stays there, over another in the list or the column it goes out of the one it lay under into that one
+function inHand(t) {
+  const b = t.closest('.mm-c.free'), c = b && cardOf(b.dataset.id); if (!c) return null;
+  const { id, is } = b.dataset, from = is || (inIssue(c, ui.only) && ui.only) || (c.issues.length === 1 ? c.issues[0] : c.issues.length ? '' : NONE);
+  const back = () => { $('.mm-list', root)._html = null; paint(); return articleOf(id, is); };
+  return { b, still: ui.by !== 'issue', aims: `:is(.mm-r, .mm-sheet)[data-only]:not([data-only=""], [data-only="${CSS.escape(from)}"])`, back, put(over) {
+    if (over) { back(); const to = over.dataset.only; if (cardOf(id) && (to !== NONE || from)) moveTo(id, from, to); return null; }
+    const [p, n] = [b.previousElementSibling, b.nextElementSibling]; $('.mm-list', root)._html = null;
+    putBy(id, is, (p || n).dataset.id, !!p); return articleOf(id, is);
+  } };
 }
 function wire(c) {
   root.addEventListener('click', onPress); root.addEventListener('input', onType); root.addEventListener('keydown', onKey);
@@ -357,7 +383,7 @@ function wire(c) {
   // (gone from the page: its size is none, and the bar and the margins of the next screen are its own again)
   const me = root, fit = () => $('.main').classList.toggle('mm-wide', me.isConnected && $('.main').clientWidth >= 930);
   new ResizeObserver(() => { if (me !== root) return; const was = wide(); fit(); if (!me.isConnected) { over('card', false); over('find', false); } if (me.isConnected && wide() !== was) { if (typing()) memoHead(); else paint(); } }).observe(root); fit();
-  wireDrag();
+  cardsIn(inHand); holdStill($('.mm-list', root));
 }
 whenSaved((was, next) => {
   if (!data) return;
@@ -375,6 +401,7 @@ function renderMemoView(c) {
   shutCardLeft();
   root = el('section', 'mm', `<button type="button" class="pick" data-mm="pick"><span></span>${DOWN}</button>` + '<p class="mm-state" role="status" hidden><span></span> <button type="button" class="link" data-mm="retry"></button></p><nav class="mm-col" aria-label="쟁점"></nav><div class="mm-list"><p class="none">메모를 불러오는 중…</p></div><div class="mm-end"></div><input type="file" class="mm-file" accept=".json,.evault,application/json" hidden>');
   root._reload = load;
+  if (!heard) { heard = true; uiWhen('memoOrder', () => { if (data && root?.isConnected) drawSoon(); }); }   // (put in another order on another device)
   c.replaceChildren(root); c._html = null; c._first = undefined; setAttr(c, 'aria-busy', null);
   data ||= memosSeen();
   wire(c); paint(); load(); notebookLabel();

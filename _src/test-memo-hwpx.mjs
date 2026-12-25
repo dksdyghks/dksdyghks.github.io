@@ -55,6 +55,11 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       ['공직선거법 제250조 (현행 조회용 조문 · 판본 시행일 2026. 1. 1.)', '공직선거법 제250조'], ['구 공직선거법(2020. 1. 14. 법률 제16864호로 개정되기 전의 것) 제250조']]) assert.equal(footnote(cite, '법령'), (note || cite) + '.');
   });
 
+  test(dir + ' a passage kept with its lines broken is written as the screen reads it, a decision by its lines', async () => {
+    const c = { ...paper, quote: '국민의 의사를 정\n확히 비춘다', reads: '국민의 의사를 정확히 비춘다', body: '', issues: ['가'] }, ruling = { kind: '헌재결정', cite: '헌재 2020. 5. 27. 2099헌마1', quote: '첫 줄이다\n둘째 줄이다', body: '', issues: ['가'] };
+    const { blob } = await made([{ name: '가', cards: [c, ruling] }], '가'); assert.deepEqual((await read(blob)).paras.map(text).filter(Boolean).slice(1), ['“국민의 의사를 정확히 비춘다”', '“첫 줄이다\n둘째 줄이다”']);
+  });
+
   test(dir + ' handed to a share sheet, nothing is said of it', async () => {
     const { name, said, blob } = await made([{ name: '가', cards: [memos()[0][0]] }], '가', false); assert.deepEqual([name, said], ['가-메모.hwpx', []]); assert.ok((await read(blob)).paras.length > 2);
   });
