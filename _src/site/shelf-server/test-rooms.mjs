@@ -69,7 +69,7 @@ test('without a list, 0608 and 0224 are as they were and there is no other room'
   }
   // rooms begun before today, a PIN and a device there and no list
   const old = await w.enter('0608', codeOf((await w.lab('/0608/invite')).data));
-  await w.bucket.delete('lab/rooms.json');
+  await w.bucket.delete('lab/rooms.json'); await w.bucket.delete('lab/rooms-copy.json');
   assert.deepEqual((await w.get('/r/0608/api/room')).data, { pin: true, no: '0608' });
   assert.deepEqual((await w.get('/api/lab/no/608')).data, { id: '0608', at: '/0608/' });
   assert.equal((await w.get('/r/0608/api/lib', old)).status, 200);
@@ -494,6 +494,23 @@ test('pictures that are none, of another size, cut off or too many bytes: refuse
   assert.ok(await w.enter(d.id, codeOf(d))); assert.equal((await w.get('/r/' + d.id + '/icon-192.png')).status, 302);
 });
 
+test('a list lost or spoilt is read from its copy, and written again within the hour', async (t) => {
+  const w = world(t), was = (await w.user('0224', { no: '0305', empty: true })).data, room = await w.room('0411'), rows = async () => (await w.rows()).rooms.map((x) => x.no);
+  const list = await w.json('lab/rooms.json'), all = await rows(), fresh = () => { w.env.BUCKET = Object.create(w.bucket); w.env.BUCKET.get = w.bucket.get.bind(w.bucket); for (const f of ['head', 'put', 'list', 'delete']) w.env.BUCKET[f] = w.bucket[f].bind(w.bucket); };   // (a machine just started)
+  assert.deepEqual(await w.json('lab/rooms-copy.json'), list);
+  for (const lose of [() => w.bucket.delete('lab/rooms.json'), () => w.bucket.put('lab/rooms.json', '{broken')]) {
+    await lose(); fresh();
+    assert.equal((await w.get('/r/' + room.id + '/api/lib', room.key)).status, 200); assert.deepEqual(await rows(), all);
+    assert.deepEqual((await w.get('/api/lab/no/305')).data.id, was.id);
+    await w.cron(); assert.deepEqual(await w.json('lab/rooms.json'), list);
+  }
+  const get = w.bucket.get.bind(w.bucket); w.bucket.get = async (k, o) => { const x = await get(k, o); return k === 'lab/rooms.json' ? Object.assign(Object.create(x), { text: () => Promise.reject(new Error('cut off')) }) : x; };
+  fresh(); assert.equal((await w.get('/r/' + room.id + '/api/lib', room.key)).status, 500); w.bucket.get = get; fresh();   // (a reading cut off is not a spoilt list)
+  await w.bucket.delete('lab/rooms.json'); fresh(); const more = (await w.lab('', { no: '0522' })).data;   // (changed while it was lost)
+  assert.deepEqual((await w.json('lab/rooms.json')).rooms.map((x) => x.id), [...list.rooms.map((x) => x.id), more.id]);
+  await w.bucket.delete('lab/rooms-copy.json'); await w.cron(); assert.deepEqual(await w.json('lab/rooms-copy.json'), await w.json('lab/rooms.json'));   // (a list from before there was a copy)
+});
+
 test('a list that cannot be read is a failure, never "no such room"', async (t) => {
   const w = world(t), room = await w.room('0305'), get = w.bucket.get.bind(w.bucket), url = '/r/' + room.id + '/api/lib';
   w.bucket.get = async (k, o) => { if (k === 'lab/rooms.json') throw new Error('down'); return get(k, o); };
@@ -509,7 +526,7 @@ test('a list that cannot be read is a failure, never "no such room"', async (t) 
   assert.deepEqual((await w.keys()).filter((k) => k.startsWith('rooms/')), before.filter((k) => k.startsWith('rooms/')));
   fresh.get = get;
   for (const bad of ['{broken', '{}', '[]', 'null', '{"v":1,"rooms":[]}']) {   // (no list: a failure too, and the rest of the hourly run goes on)
-    await w.bucket.put('lab/rooms.json', bad);
+    for (const k of ['lab/rooms.json', 'lab/rooms-copy.json']) await w.bucket.put(k, bad);
     w.env.BUCKET = Object.assign(Object.create(fresh), {});
     assert.equal((await w.get(url, room.key)).status, 500, bad);
     const at = Date.now() + 3600e3; await w.cron(at);

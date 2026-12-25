@@ -2272,18 +2272,30 @@ async function roomSetup(req, env) {
    own: one of the owner's own rooms. left: given to someone else (to: the id that came after) and kept shut until then, to be brought
    back or deleted for good (labErase); without given, one that nobody ever entered. A row in left stays: it answers the devices of
    before, and keeps its number back for NO_DAYS.
-   Without a list there are the first two, as they always were. 1502 is not in it, so nothing here can mean it. A list that cannot be
-   read is a failure, never "no rooms": the copy in memory (at most a minute old, and any age then) is used meanwhile. Every change
-   goes through swap(), so of two at once neither is lost. A room can reach none of this: its keys all lie under rooms/<id>/. */
-const LAB = 'lab/rooms.json', LAB_MAX = 12, LAB_KEY = 'auth/lab/', LAB_KEY_TTL = 30 * 60e3;
+   Without a list there are the first two, as they always were. 1502 is not in it, so nothing here can mean it. A copy lies beside it
+   (LAB_COPY), read when the list is lost or spoilt. One that cannot be read at all is a failure, never "no rooms": the one in memory
+   (at most a minute old, and any age then) is used meanwhile. Every change goes through swap(), so of two at once neither is lost.
+   A room can reach none of this: its keys all lie under rooms/<id>/. */
+const LAB = 'lab/rooms.json', LAB_COPY = 'lab/rooms-copy.json', LAB_MAX = 12, LAB_KEY = 'auth/lab/', LAB_KEY_TTL = 30 * 60e3;
 const ROOM_ID = /^(?:[a-z]{8}|\d{4})$/;
 const DAY = 86400e3, INVITE_DAYS = 7, LEFT_DAYS = 30, NO_DAYS = 90, FIRST = ['0608', '0224'];
 const labFirst = () => ({ v: 1, rooms: FIRST.map((id) => ({ id, no: id, state: 'open' })), left: [] });
 const isOwn = (x) => !!x.own || FIRST.includes(x.id);
+async function labRead(env, key) {   // the list kept there, or null when there is none or it is spoilt; etag: of what is there
+  const o = await env.BUCKET.get(key), text = o && (await o.text());   // (a reading cut off is a failure, not a spoilt list)
+  let lab = null; try { lab = JSON.parse(text); } catch { /* spoilt */ }
+  return { lab: lab && Array.isArray(lab.rooms) && Array.isArray(lab.left) ? lab : null, etag: o && o.etag };
+}
 async function labLoad(env) {
-  const o = await env.BUCKET.get(LAB), lab = o ? await o.json() : labFirst();
-  if (!lab || !Array.isArray(lab.rooms) || !Array.isArray(lab.left)) throw fault('bad_list', 500);
-  return { lab, etag: o && o.etag };
+  const { lab, etag } = await labRead(env, LAB), was = lab || (await labRead(env, LAB_COPY)).lab;
+  if (!was && etag) throw fault('bad_list', 500);
+  return { lab: was || labFirst(), etag };
+}
+// the copy as the list is; a list lost or spoilt written again from its copy
+async function labCopy(env) {
+  const [list, copy] = await Promise.all([labRead(env, LAB), labRead(env, LAB_COPY)]);
+  if (!list.lab && copy.lab) return (await putJ(env, LAB, copy.lab, { onlyIf: onlyOver(list.etag) })) && 'written again';
+  if (list.lab && JSON.stringify(list.lab) !== JSON.stringify(copy.lab)) await putJ(env, LAB_COPY, list.lab);
 }
 let labMemo = {};   // (b: the bucket it was read from)
 async function labNow(env) {
@@ -2300,6 +2312,7 @@ async function labOf(env, afresh = false) {
 async function labEdit(env, fn) {
   const { kept } = await swap(env, LAB, ({ lab }) => { fn(lab); return lab; }, () => labLoad(env));
   labMemo = { b: env.BUCKET, t: Date.now(), lab: kept };
+  await putJ(env, LAB_COPY, kept).catch(() => {});   // (not written: the hourly run does)
 }
 // the row of an id, in use or given up (until). The copy in memory is good for a room in use alone: what turns a device away, and what
 // an invitation opens, is said from the list as it is now, and one that cannot be read is a failure. A number is looked up in labNo alone
@@ -2523,6 +2536,7 @@ async function labTidy(env, now) {
 async function labCron(env, now, did, errs) {
   let rooms = [], left = [];
   const step = async (name, fn) => { try { const r = await fn(); if (r) did.push(name + ' ' + r); } catch (e) { errs.push(name + ' ' + String((e && e.message) || e).slice(0, 120)); } };
+  await step('list', () => labCopy(env));
   await step('lab', () => labTidy(env, now));
   await step('rooms', async () => { ({ rooms, left } = await labOf(env, true)); });
   for (const x of left) if (x.until <= Date.now() && !x.gone) await step('deleted ' + x.id, () => labErase(env, x.id));
