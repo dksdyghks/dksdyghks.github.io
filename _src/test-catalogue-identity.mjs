@@ -21,6 +21,10 @@ for(const room of ['site/shelf','../1502','../0608']){
     const xml='<MetaData><record><articleInfo><article-title>'+t+'</article-title><doi>'+url+'</doi></articleInfo></record></MetaData>';
     assert.equal(kciParse(xml).rows[0].doi,decodeURIComponent(escaped));
   });
+  test(room+' a paper of the index without a number keeps its publisher where the journal shares its name',()=>{
+    const pub=journal=>partOf.idx({t,a,y:'2001',journal,publisher:'가상연구소'}).publisher;
+    assert.deepEqual(['Journal of Korean Law','법학연구','가상법학'].map(pub),['가상연구소','가상연구소','']);
+  });
   test(room+' two KCI IDs with the same DOI stay two articles',()=>{
     const other={...idx,kci:'ART900000002'};
     const pool=newPool();

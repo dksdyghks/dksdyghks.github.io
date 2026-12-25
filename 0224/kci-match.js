@@ -387,7 +387,7 @@ export async function lineOf(row, printed = null, pages = null) {
   const want = [r.v, r.i].filter(Boolean).map((n) => String(n).replace(/^0+(?=\d)/, '')), p = printed || {};
   if (want.length && UNIT.test(p.issue || '') && want.every((n) => digits(p.issue).includes(n)) && digits(p.issue).length <= want.length + 1) issue = String(p.issue).trim();
   const ym = r.m ? `${r.y}-${String(r.m).padStart(2, '0')}` : String(r.y);
-  const society = societyIn(r.journal, r.publisher);
+  const society = naming.otherHouse(r.journal, r.y) ? '' : societyIn(r.journal, r.publisher);
   return { journal: r.journal, society: biblio.norm(society) === biblio.norm(r.journal) ? '' : society, issue, date: ym };
 }
 

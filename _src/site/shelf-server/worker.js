@@ -747,7 +747,7 @@ const xmlText = (s) => String(s || '').replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$
 // their keys are set), never from the caller; KCI's own host is never fetched (it serves downloads only to a browser
 // session, which we do not imitate); and the bytes must really be a PDF. Where nothing open exists — most KCI law journals
 // live only on paid platforms — it answers { found: false } and the app shows the page links instead.
-const PDF_SKIP = /(?:^|\.)kci\.go\.kr$|dbpia\.co\.kr$|kyobobook|kstudy\.com$|earticle\.net$|riss\.kr$/i;
+const PDF_SKIP = /(?:^|\.)kci\.go\.kr$|dbpia\.co\.kr$|kyobobook|kstudy\.com$|earticle\.net$|riss\.kr$|s-space\.snu\.ac\.kr$/i;
 async function openPdfUrls(body, env) {
   const doi = String(body.doi || '').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').trim();
   const title = String(body.title || '').slice(0, 300);

@@ -434,11 +434,11 @@ for (const room of ['1502','0608','_src/site/shelf']) {
       assert.ok(!seen.has(url));seen.add(url);
       assert.equal(paperAccess({...a,open:true},data).target.type,'kci');
     }
-    // The papers of 미디어와 인격권 and AJPOR that have no KCI number are told by title, author and year: each its own file, as a
+    // The papers of 미디어와 인격권, AJPOR and 한국심리학회지:법 that have no KCI number are told by title, author and year: each its own file, as a
     // row of the results too, and still when KCI's own answer has given the row its number.
     const early=await import(new URL('early-papers.js',path));early.read(read('early.json'));
     const told=await loadShelf(new URL('./',path),['app-kci.js','app-paper-sheet.js'],{journalPage,early,papers:await import(new URL('papers.js',path)),naming:await import(new URL('naming.js',path))});
-    for(const [journal,n,kind] of [['미디어와 인격권',58,/^https:\/\/www\.pac\.or\.kr\/_common\/new_download_file\.asp\?menu=magazine(?:_sub&sub_idx=\d{4}|&idx=1162&field=pdf_nm)$/],['The Asian Journal for Public Opinion Research',76,/^https:\/\/koreascience\.kr\/article\/JAKO20\d{13}\.pdf$/]]) {
+    for(const [journal,n,kind] of [['미디어와 인격권',58,/^https:\/\/www\.pac\.or\.kr\/_common\/new_download_file\.asp\?menu=magazine(?:_sub&sub_idx=\d{4}|&idx=1162&field=pdf_nm)$/],['The Asian Journal for Public Opinion Research',76,/^https:\/\/koreascience\.kr\/article\/JAKO20\d{13}\.pdf$/],['한국심리학회지:법',55,/^https:\/\/accesson\.kr\/kjfp\/assets\/pdf\/\d{5}\/journal-1[2-7]-[123]-\d{1,3}\.pdf$/]]) {
       const rows=(await rowsOf(journal,{size:500})).filter(r=>r.journal===journal);assert.equal(rows.length,n);
       for(const a of rows) {
         const pool=p.newPool();pool.add(p.partOf.idx(a),0);

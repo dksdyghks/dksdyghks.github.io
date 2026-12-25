@@ -120,7 +120,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' … and of every paper of the index', async () => {
     const papers = await import(new URL('papers.js', at)), data = JSON.parse(readFileSync(new URL('../1502/kci/sources.json', import.meta.url)));
     const {openIds, paperAccess, readable} = await loadShelf(at, 'app-paper-sheet.js', {journalPage, papers, kciJn: (x) => x.j, kciPub: (x) => x.p});
-    const early = await import(new URL('early-papers.js', at)); early.read(JSON.parse(readFileSync(new URL('../1502/kci/early.json', import.meta.url))));
+    const { plainTitle } = await import(new URL('naming.js', at)), early = await import(new URL('early-papers.js', at)); early.read(JSON.parse(readFileSync(new URL('../1502/kci/early.json', import.meta.url))));
     const {also, not, journal} = openIds(data), ix = JSON.parse(published('index.json')), wrong = [];
     // (order.bin: runs of the rows that stand. A row written anew leaves its old self in its place, for nobody to read)
     const stands = new Set(), runs = published('order.bin'); let read = 0;
@@ -134,8 +134,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       if (!ix.journals[j]) continue;   // (a place kept for a paper that is gone)
       const [jn, p, , sere] = ix.journals[j], x = {id, o, j: jn, p, journal: jn, publisher: p, sere, y: ym.slice(0, 4), v, i, fp, lp, open: open === '1', a: a.split('·'), t};
       n++;
-      // (a paper without a KCI number: marked where the app knows a free page of its own text)
-      if (!id) { if (stands.has(slot) && x.open !== !!early.earlyPaper({t, a: x.a, y: x.y, journal: jn, publisher: p})) wrong.push(t); continue; }
+      // (a paper without a KCI number: marked where the app knows a free page of its own text, by the title it shows — kciq.js rowFrom)
+      if (!id) { if (stands.has(slot) && x.open !== !!early.earlyPaper({t: plainTitle(t), a: x.a, y: x.y, v, i, fp, journal: jn, publisher: p})) wrong.push(t); continue; }
       if ((!!id && journal(x) || (x.open || also.has(id)) && !not.has(id)) !== readable(paperAccess(x, data))) wrong.push(id);
     }
     assert.ok(n > 100000); assert.deepEqual(wrong, []);

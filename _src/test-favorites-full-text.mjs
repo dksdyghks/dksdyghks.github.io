@@ -6,15 +6,15 @@ import * as naming from './site/shelf/naming.js';
 
 // 즐겨찾기 on 논문's first screen as shipped: app-favs.js with the KCI and paper-sheet parts it draws with (app-kci.js,
 // app-paper-sheet.js), linked as in the browser. The screen's section, the shelf's files and the catalogue are played here.
-async function setup(dir,room='1502') {
+async function setup(dir,room='1502',more={}) {
   const files=[];
   let catalogue=null;
   const sec={contains:()=>false,closest:()=>null,querySelectorAll:()=>[],_h:'',hidden:false};
   const document={querySelector:()=>sec,querySelectorAll:()=>[]};
-  const ctx={recSoon(){},isDoc:()=>false,journalPage,naming,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
+  const ctx={early:{earlyPaper(){},load(){},told(){}},recSoon(){},isDoc:()=>false,journalPage,naming,ROOM:room,LOCAL_KCI:room==='1502',document,I:{bookmark:'★'},esc:s=>s,safeHref:s=>s,liveFiles:()=>files,S:{index:{files}},
     kci:{artiIdOf:x=>x?.match(/ART\d{9}/)?.[0]},papers:{norm:s=>s,mainTitle:s=>s,titleParts:t=>({main:t,sub:'',sign:''})},stem:s=>s.split('.')[0],hasAuthor:()=>false,
     // (the only request: the public catalogue of full texts, when the test hands it over)
-    fetch:async(url)=>{assert.ok(catalogue,'no network request for bookmarks');assert.match(String(url),/kci\/sources\.json$/);return {ok:true,json:async()=>catalogue};}};
+    fetch:async(url)=>{assert.ok(catalogue,'no network request for bookmarks');assert.match(String(url),/kci\/sources\.json$/);return {ok:true,json:async()=>catalogue};},...more};
   const parts=await loadPart(new URL(dir,import.meta.url),['app-favs.js','app-kci.js','app-paper-sheet.js'],ctx);
   const FV=parts.FV; FV.open.p=true;   // (chosen beside 추천: app-search-home.js)
   const tools={favSec:parts.favSec,paint:parts.favHomePaint,load:async c=>{catalogue={pdf:{},...c};await parts.paperLinks();}};
@@ -63,6 +63,13 @@ for(const dir of ['site/shelf','../1502']){
     assert.deepEqual(f.ids(),['x5','x6','x9']);
   });
 }
+test('a bookmarked paper KCI never numbered opens at its own file too, once the list of such papers is there',async()=>{
+  let list=null,wake;const early={earlyPaper:({t})=>list?.[t],load:f=>{wake=f},told:()=>!!list};
+  const f=await setup('site/shelf','1502',{early}), old={kci:'',y:'1972',journal:'서울대학교 법학',publisher:'법학연구소'};
+  f.add(1,{...old,t:'옛 논문'});f.add(2,{...old,t:'다른 논문'});f.show();assert.doesNotMatch(f.sec.innerHTML,/s-space/);
+  list={'옛 논문':{record:['snu','4001','1/a']}};wake();f.sec._h='';f.paint();
+  assert.equal(f.sec.innerHTML.match(/10371\/4001\/1\/a\.pdf/g).length,1);await f.toggle();assert.deepEqual(f.ids(),['x1']);
+});
 test('a paper that has come to stand on the shelf leaves the list and its count; its bookmark is kept',async()=>{
   const f=await setup('site/shelf'),told=[];f.sec._told=n=>told.push(n);f.add(1);f.add(2,{kci:'',t:'제목 일치'});f.show();
   assert.deepEqual(f.ids(),['x1','x2']);assert.equal(told.at(-1),2);

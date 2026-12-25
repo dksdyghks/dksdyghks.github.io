@@ -61,6 +61,14 @@ class OneRowTests(unittest.TestCase):
         for other in (dict(b, a=['을']), dict(b, t='논문의 제목 (2)'), dict(b, i='2')):
             self.assertEqual(kci_index.one_each([a, other]), ([a, other], {}))
 
+    def test_a_paper_registered_under_an_issue_that_has_it_not_stands_once_with_its_authors_whole(self):
+        (gone, kept), *_ = kci_index.TWICE.items()
+        false = dict(self.paper, id=gone, t='논문의 제목 - 부제', a=['홍길동', '김가상'], c=3)
+        true = dict(self.paper, id=kept, t='논문의 제목:부제', a=['홍길동가상대학교)'], i='2', c=5)
+        self.assertEqual(kci_index.one_each([dict(false), dict(true)]), ([dict(true, a=['홍길동', '김가상'])], {gone: kept}))
+        for alone in ([dict(true)], [dict(false)], [dict(false, t='다른 글'), dict(true)]):   # (a number KCI has given to something else since)
+            self.assertEqual(kci_index.one_each([dict(r) for r in alone]), (alone, {}))
+
     def test_a_paper_registered_anew_stands_as_it_was_mended(self):
         # its pages, its title or its publisher's name: one issue has no two papers of one title and author, nor two on the same pages
         a = dict(self.paper, id='ART000000001', t='가상 판결의 검토 - 대법원 2008다1 판결', fp='1', lp='48', doi='10.1000/a')

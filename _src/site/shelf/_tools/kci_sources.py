@@ -392,7 +392,7 @@ KYOBO='https://scholar.kyobobook.co.kr'
 # (a society's conference books stand under another). Never any other publisher on the same platform.
 KYOBO_FREE={'경희법학':('20481','2815'),'KHU 글로벌기업법무리뷰':('20481','2816'),'명지법학':('20807','3346'),
     '원광법학':('20135','2231'),'행정법학':('20670','3090'),'형사정책':('139','158'),'가족법연구':('128','147'),
-    '해사법연구':('136','155'),'부동산연구':('20633','3048')}
+    '해사법연구':('136','155'),'부동산연구':('20633','3048'),'국가법연구':('20146','2245')}
 
 def kyobo_query(row):
     main=re.split(r'\s+[-–—:]\s*|\s*[-–—]\s+',row['t'],1)[0].strip()
@@ -761,12 +761,27 @@ def refresh_kci(src,docs,data,day,get,start):
     refresh_details(rows,data,candidates,day,get,start)
 
 
+# The issues whose papers were looked at in a browser, 2026-12-25 (one or two of each): KCI's page has no original of them, or a button
+# for a preview (the first page alone, or nothing). KCI's list is right about these, however open the issues around them are. year volume-issue
+SHUT={('Journal of East Asia and International Law','(사) 이준국제법연구원'):'2016 9-1',('건설법연구','사단법인 건설법학회'):'2025 -13,2025 -14',('경희법학','법학연구소'):'2008 43-1',
+    ('교정연구','한국교정학회'):'2002 16-,2003 20-',('국제법평론','국제법평론회'):'2007 -25,2016 -43,2024 -67',('금융법연구','한국금융법학회'):'2012 9-2',
+    ('동물법연구','(사)한국동물법연구회'):'2023 -5,2024 -6,2025 -7',('문화미디어엔터테인먼트법','법학연구원 문화.미디어.엔터테인먼트법연구소'):'2010 4-1,2018 12-1,2026 20-1',('민사법학','한국민사법학회'):'2001 -19',
+    ('민사소송','한국민사소송법학회'):'2003 7-2,2026 30-3',('민사집행법연구','한국민사집행법학회'):'2009 5-,2018 14-,2026 22-',('민사판례연구','민사판례연구회'):'2001 -23,2009 -31,2016 -38',
+    ('법과 기업 연구','법학연구소'):'2026 16-3',('법사학연구','한국법사학회'):'1996 -17,2000 -21',('법조','사단법인 법조협회'):'2002 51-1,2002 51-2,2002 51-3,2002 51-5',
+    ('법철학연구','한국법철학회'):'2002 5-1,2002 5-2',('법학연구','경상국립대학교 법학연구소'):'2024 32-1,2024 32-4,2025 33-1',('법학연구','부산대학교 법학연구소'):'2009 50-2',
+    ('법학연구','충북대학교 법학연구소'):'2014 25-1',('비교법연구','비교법문화연구소'):'2017 17-1,2017 17-2,2017 17-3,2018 18-1,2018 18-2,2025 25-1,2025 25-2,2025 25-3,2026 26-1,2026 26-2',
+    ('비교사법','한국비교사법학회'):'2002 9-2,2002 9-3,2002 9-4,2003 10-1,2003 10-2,2003 10-3,2003 10-4',('비교형사법연구','한국비교형사법학회'):'2002 4-1,2002 4-2,2003 5-1,2003 5-2-1',
+    ('사회복지법제연구','사회복지법제학회'):'2026 17-3',('상사법연구','한국상사법학회'):'2002 21-1,2002 21-2,2002 21-3,2003 21-4',('성균관법학','법학연구원'):'2002 14-2,2003 15-2,2009 21-3',
+    ('외법논집','법학연구소'):'2009 33-3,2010 34-1',('의생명과학과법','법학연구소'):'2022 28-,2024 32-,2026 35-',('인권법의 이론과 실제','법학연구소'):'2009 1-1',('재정법연구','한국재정법학회'):'2025 13-',
+    ('중앙법학','중앙법학회'):'2002 4-1,2002 4-2,2002 4-3,2003 5-1,2003 5-2',('지적재산&정보법연구','법학연구소'):'2009 1-1',('창작과 권리','세창출판사'):'2007 46-,2010 -58,2013 -70',
+    ('토지법학','한국토지법학회'):'2002 18-,2003 19-'}
+
 def doubts(docs):
     """The papers KCI's list says are not open (orte-open-yn N) in a journal that is: at least six in ten of the papers of the
     three issues before are open, and of the three after (when there are any), and no more than four issues running are mostly
-    shut. 사법 제55호 and the whole of 행정판례연구 제25권 제1호 were such: their papers open on KCI's own page all the same (the
-    owner, 2026-12-24), as did all 334 of the newest issues whose pages were looked at (2026-12-14). KCI's pages are not read
-    by machine, so the app offers the page instead of saying there is none. → [the number of each ART id]"""
+    shut. 사법 제55호 and the whole of 행정판례연구 제25권 제1호 were such: their papers open on KCI's own page all the same (seen
+    2026-12-24), as did all 334 of the newest issues whose pages were looked at (2026-12-14). KCI's pages are not read
+    by machine, so the app offers the page instead of saying there is none. Not so for SHUT. → [the number of each ART id]"""
     issues=collections.defaultdict(lambda: collections.defaultdict(list))
     for d in docs:
         if d.get('o') and d.get('open') in (True,False) and re.fullmatch(r'ART\d{9}',d.get('id','')):
@@ -775,7 +790,8 @@ def doubts(docs):
     share=lambda of: sum(d['open'] for d in of)/len(of)
     gives=lambda of: len(of)>=5 and share(of)>=.6
     out=[]
-    for of in issues.values():
+    for journal,of in issues.items():
+        seen=SHUT.get(journal,'').split(',')
         rows=[of[key] for key in sorted(of)]
         shut=[share(row)<.5 for row in rows]
         for k,row in enumerate(rows):
@@ -784,7 +800,7 @@ def doubts(docs):
             while shut[k] and last+1<len(rows) and shut[last+1]: last+=1
             before,after=sum(rows[max(0,first-3):first],[]),sum(rows[last+1:last+4],[])
             if last-first<4 and gives(before) and (not after or gives(after)):
-                out+=[int(d['id'][3:]) for d in row if not d['open']]
+                out+=[int(d['id'][3:]) for d in row if not d['open'] and f"{d['y']} {d.get('v','')}-{d.get('i','')}" not in seen]
     return sorted(out)
 
 

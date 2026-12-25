@@ -27,6 +27,18 @@ class SourceTests(unittest.TestCase):
         whole=[no*1000000+len('한 호가 닫힌'+'지'*no)*1000+k for no in (3,4,5) for k in range(4)]+[8000000+len('새 호가 닫힌 학술지')*1000+k for k in range(4)]
         self.assertEqual(doubts(docs),sorted([4004000,4004002]+whole))                 # (no record number: KCI has not said)
 
+    def test_an_issue_whose_papers_were_seen_shut_is_not_doubted(self):
+        from kci_sources import SHUT, doubts
+        (j,p),seen=next((k,v) for k,v in SHUT.items() if ',' in v)
+        y,no=seen.split(',')[0].split(' ')
+        v,i=no.split('-',1)
+        def issue(n,open_,**at): return [dict(dict(id=f'ART{n:03d}{k:06d}',o='1',j=j,p=p,y=y,m=f'{n:02d}',v=v,i=f'9{n}',open=open_),**at) for k in range(4)]
+        for no,found in ((i,0),('99',4)):   # (seen, and another issue as shut)
+            docs=[d for n in range(1,8) for d in (issue(n,False,i=no) if n==4 else issue(n,True))]
+            self.assertEqual(len(doubts(docs)),found)
+        for (j,p),seen in SHUT.items():
+            for one in seen.split(','): self.assertRegex(one,r'^\d{4} \d{0,3}-[\d-]{0,4}$',j)
+
     def test_jams_incomplete_metadata_does_not_stop_following_papers(self):
         import runpy
         mod=runpy.run_path(str(Path(__file__).parent/'kci-harvest'/'check_jams.py'))
@@ -266,7 +278,7 @@ class SourceTests(unittest.TestCase):
         for label,issue in [('제23권 제2호',('23','2')),('刑事政策 第33卷 第3號',('33','3')),('가족법연구 제37권 2호',('37','2')),('제24호',('','24')),
                             ('해사법연구 제5집',('5','')),('2019년 춘계학술대회 발표집',None)]:
             self.assertEqual(kyobo_issue(label),issue,label)
-        for j,poi,pub,v,i,label in [('형사정책',139,158,'33','3','刑事政策 第33卷 第3號'),('행정법학',20670,3090,'','24','제24호')]:
+        for j,poi,pub,v,i,label in [('형사정책',139,158,'33','3','刑事政策 第33卷 第3號'),('행정법학',20670,3090,'','24','제24호'),('국가법연구',20146,2245,'22','3','제22집 3호')]:
             one,own=dict(row,j=j,v=v,i=i),dict(hit,SCHLR_POI_NUM=poi,PUBC_NUM=pub,VLM_NUMB_NAME=label)
             self.assertEqual(kyobo_record(one,page(own)),['kyobo','4010070433082','16453548'],j)
             self.assertIsNone(kyobo_record(dict(one,i='4'),page(own)))

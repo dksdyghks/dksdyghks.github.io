@@ -5,7 +5,7 @@ import { papers, kci, kciq, $, esc, I, LOCAL_KCI } from './app.js';
 import { ppRows, ppJournalOf } from './app-papers-find.js';
 import { UI, uiPush } from './app-prefs.js';
 import { KH, kciHidden, kciHiddenReady, kciPush, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine } from './app-kci.js';
-import { paperArt, publicLinks, paperAccess, readable, paperShortcut, kciSheet, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
+import { publicLinks, paperAccess, readable, paperShortcut, kciSheet, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
 import { recSoon } from './app-recs.js';
 import { toast } from './app-ui.js';
 /* ---------- 논문 즐겨찾기: papers bookmarked from 논문 찾기 and the papers' sheets, on every device ----------
@@ -199,10 +199,10 @@ function favRow({ k, x }) {
   const art = !x.kind || x.kind === 'ARTICLE';
   const where = art ? [(x.journal || '') + kciHouse(x), kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
   const meta = byLine(kciWho(x), [esc(where), esc(kciWhen(x))]);
-  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${titleHtml(x.t, '')}</b><span class="lrow-end">${meta}</span></button>${art && x.kci ? paperShortcut(x) : ''}${favBtn(k, true, x.t)}</div>`;
+  return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${titleHtml(x.t, '')}</b><span class="lrow-end">${meta}</span></button>${art ? paperShortcut(x) : ''}${favBtn(k, true, x.t)}</div>`;
 }
 // One with a readable original (paperAccess): a search, a landing page or a KCI preview has no file.
-const favReadable = (x) => (!x.kind || x.kind === 'ARTICLE') && !!paperArt(x) && readable(paperAccess(x));
+const favReadable = (x) => (!x.kind || x.kind === 'ARTICLE') && readable(paperAccess(x));
 // (a paper that has come to stand on the shelf is no longer listed here; its bookmark is kept, and the recommendations go by it)
 const PAPERS = { id: 'p', unit: '편', list: () => { const shelf = shelfTitles(); return favList().filter(({ x }) => !matchingFile(shelf, x)); }, row: favRow };
 function favsHtml(list = favList(), sec = {}) {   // (FV.open[kind]: 즐겨찾기 is chosen beside 추천 — app-search-home.js)

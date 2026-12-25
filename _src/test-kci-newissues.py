@@ -99,6 +99,30 @@ class NewIssueTests(unittest.TestCase):
         self.assertEqual(self.find([row, trust, other], site)['official'], {row['id']: ['dflf', '36', '1'], trust['id']: ['dflf', '35', '1']})
         self.assertEqual(len(asked), 2)
 
+    def test_a_journal_at_accesson_is_read_issue_by_issue(self):
+        asked = []
+
+        def entry(kind, number, place, title, author, pages):
+            v, i, fp = place.split('-')
+            return f'''<a href="/kjfp/v.{v}/{i}/{fp}/{number}" class="{kind}_title" > {title} </a><span> {author}  pp.{pages}</span>
+                <a href="/kjfp/assets/pdf/{number}/journal-{place}.pdf" target="pdf">PDF</a>'''
+
+        def site(url, size, data=None):
+            asked.append(url)
+            older = '<a href="/kjfp/v.16/3/2025" data-no="1">'
+            pages = {'/kjfp': entry('ml', 60001, '17-3-221', '가상 진술의 평가', '홍길동(가상대학교)', '221-251') + older * 2 + '<a href="/kjfp/v.17/3/2026">' + '<a href="/kjfp/v.9/1/2018">',
+                     '/kjfp/v.17/3/2026': entry('ia', 60001, '17-3-221', '가상 진술의 평가', '홍길동', '221-251'),
+                     '/kjfp/v.16/3/2025': entry('ia', 50001, '16-3-187', '가상 목격의 정확도', '김가상 ; 이가상', '187-218') + entry('ia', 50002, '16-3-219', '첫 쪽이 다른 글', '김가상', '221-240')}
+            return pages[urlsplit(url).path].encode()
+        row = dict(id='ART000000011', j='한국심리학회지:법', p='한국법심리학회', t='가상 진술의 평가', a=[], y='2026', v='17', i='3', fp='221', lp='251')   # (KCI's list of an issue names no authors)
+        older = dict(row, id='ART000000012', t='가상 목격의 정확도', a=['김가상', '이가상'], y='2025', m='12', v='16', fp='187', lp='218')
+        other = dict(row, id='ART000000013', t='첫 쪽이 다른 글', a=['김가상'], y='2025', m='12', v='16', fp='219', lp='240')
+        namesake = dict(row, id='ART000000014', fp='301', lp='320')
+        self.assertEqual(self.find([row, older, other, namesake], site)['official'], {row['id']: ['accesson', '60001', '17-3-221'], older['id']: ['accesson', '50001', '16-3-187']})
+        self.assertEqual([urlsplit(u).path for u in asked], ['/kjfp', '/kjfp/v.16/3/2025', '/kjfp/v.17/3/2026'])
+        # a number that is another paper's already is given to nobody
+        self.assertNotIn(row['id'], self.find([row], site, {'official': {'ART000000099': ['accesson', '60001', '17-3-221']}})['official'])
+
     def test_a_paper_kci_numbers_later_keeps_the_file_its_title_led_to(self):
         with tempfile.TemporaryDirectory() as folder:
             Path(folder, 'early.json').write_text(json.dumps({'journals': [['가상매체법', '가상위원회', 'pac'], ['가상법학', '가상학회', 10055]], 'papers': [
@@ -111,6 +135,9 @@ class NewIssueTests(unittest.TestCase):
             self.assertEqual(data['official'], {'ART000000005': ['pac', '1', '1'], 'ART000000001': ['pac', '8001', '1']})
             new.numbered_since(folder, [row(6, '성명권의 범위')], data)
             self.assertEqual(data['official']['ART000000006'], ['pac', '1100', '2'])   # (the whole issue)
+            Path(folder, 'early.json').write_text(json.dumps({'journals': [['가상심리법', '가상학회', 'accesson']], 'papers': [[0, '진술의평가기준', '홍길동', 2025, '13406 12-1-75-202100000000001']]}))
+            new.numbered_since(folder, [row(7, '진술의 평가 기준', j='가상심리법')], data)
+            self.assertEqual(data['official']['ART000000007'], ['accesson', '13406', '12-1-75-202100000000001'])
         empty = {}
         new.numbered_since('/nowhere', [dict(id='ART000000001', j='가상매체법', y='2025', t='초상권의 범위')], empty)
         self.assertEqual(empty, {'official': {}})

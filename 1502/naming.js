@@ -572,6 +572,9 @@ export function societyOf(journal, publisher) {
 }
 // … as a citation names it: an institute alone with its university (『경희법학』, 법학연구소: 경희대학교 법학연구소), any other as it is given, less 사단법인
 export const publisherOf = (journal, publisher) => { const p = plainSociety(publisher), s = societyOf(journal, p); return s && (nameless(p) || s.endsWith(' ' + p)) ? s : p; };
+// (volumes older than the body the lists name: 서울대학교 법학연구소 has had its name since 1966, 아시아태평양법연구소 took over a journal of others)
+const HOUSE_FROM = { '서울대학교 법학': 1967, 'Journal of Korean Law': 2010 };
+export const otherHouse = (journal, year) => !!year && +year < HOUSE_FROM[journal];
 // how a journal numbers its volumes: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or by its issues alone (행정법연구
 // 제68호) — as the journals print it (checked on their own pages); '' when it is not known (a name many journals share, 법학논총,
 // is none of these).

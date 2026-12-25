@@ -196,7 +196,7 @@ export function loadShelf(dir, parts, env = {}, opts = {}) {
   const importsFor = { ...(opts.importsFor || {}), 'app.js': { api, store, ...(opts.appEnv || {}) } };
   const files = [].concat(parts);
   if (!files.includes('app-steps.js')) env = { paintSteps: noop, stepOver: noop, onStep: noop, stepsHtml: () => '', ...env };   // (the three buttons of 검색: every step tells them)
-  if (!('early' in env)) env = { early: { earlyPaper: noop, load: noop }, ...env };   // (the old papers' list: none, unless the test has one)
+  if (!('early' in env)) env = { early: { earlyPaper: noop, load: noop, told: noop }, ...env };   // (the old papers' list: none, unless the test has one)
   return loadPart(dir, ['app.js', ...files], env, { ...opts, importsFor });
 }
 

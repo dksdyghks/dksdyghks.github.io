@@ -182,6 +182,11 @@ ANNUAL_PAGES = {
 }
 
 
+# KCI registered these two papers of 가족법연구 17-2 under 17-1 as well, an issue whose contents have neither (2026-12-25): one number
+# each is left. Under 17-2 an author's name is run together with his university's, and the other record has the names right.
+TWICE = {'ART000861590': 'ART000860392', 'ART000860383': 'ART000860393'}
+
+
 # The yearly lists keep a journal's old name, or its institute's bare one, where the numbered papers have the present name
 # (compared paper by paper; 1598-8937, 전북대학교, is the only 법학연구 whose institute is written 부설법학연구소).
 RENAMED = {
@@ -750,6 +755,10 @@ def one_each(docs):
     def printed(r):   # (nor two on the same pages: KCI registered it anew with its title mended)
         return r.get('a') and pages(r) and (tkey(r['t'])[:4], tkey(''.join(r['a'])), *pages(r), *issue(r))
     numbered, moved = [r for r in docs if r.get('id') and r.get('y')], {}
+    held = {r['id']: r for r in numbered}
+    for gone, kept in TWICE.items():
+        if gone in held and kept in held and tkey(held[gone]['t']) == tkey(held[kept]['t']):
+            held[kept]['a'], moved[gone] = held[gone]['a'], kept
     for sign in (titled, printed):
         twice = collections.defaultdict(list)
         for r in numbered:

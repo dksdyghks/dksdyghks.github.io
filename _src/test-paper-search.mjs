@@ -154,6 +154,9 @@ test('a citation says whose institute the publisher is, in the sheet, for 국회
   const S = { info: {}, index: { files: [], folders: [] }, prefs: {} };
   const { citeOf } = await loadShelf(shelf, 'app-paper-info.js', { S, naming, citedY: { old: [] }, isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, '') }, { swapDeclared: true });
   assert.equal(citeOf({ id: 'a', name: '홍길동_미필적 고의에 관한 연구.pdf', paper: { journal: '경희법학', issue: '제61권 제2호', society: '법학연구소', date: '2026-05' } }), '홍길동, "미필적 고의에 관한 연구", 『경희법학』 제61권 제2호, 경희대학교 법학연구소, 2026. 5.');
+  // (volumes older than the body that prints them now name none)
+  for (const [journal, publisher, y, said] of [['서울대학교 법학', '법학연구소', '1966', '2호, 1966,'], ['서울대학교 법학', '', '1961', '2호, 1961,'], ['서울대학교 법학', '법학연구소', '1967', '2호, 서울대학교 법학연구소, 1967,'],
+    ['Journal of Korean Law', '아시아태평양법연구소', '2009', 'No. 2, 2009,'], ['Journal of Korean Law', '아시아태평양법연구소', '2010', 'No. 2, 서울대학교 아시아태평양법연구소, 2010,']]) assert.ok(kciCite({ ...x, journal, publisher, y }).endsWith(said + ' 191-239면.'), kciCite({ ...x, journal, publisher, y }));
   // (a name many universities share, and a publisher that names itself, are as KCI gives them — less 사단법인, which no citation prints)
   for (const [j, p] of [['법학연구', '법학연구소'], ['법학논총', '법학연구원'], ['법학연구', '연세대학교 법학연구원'], ['공법연구', '한국공법학회'], ['비교사법', '한국사법학회'], ['법조', '법조협회'], ['경희법학', '']]) assert.equal(naming.publisherOf(j, p), p);
   for (const p of ['사단법인 법조협회', '(사)법조협회', '사) 법조협회']) assert.equal(naming.publisherOf('법조', p), '법조협회');
@@ -228,6 +231,8 @@ test('a copied citation says what it is without', async () => {
   assert.deepEqual(sheets.map((h) => (/pp-partial">(.*?)</.exec(h) || [])[1]), [undefined, '저자·학술지·권호·연도 미상 · 원문에서 확인한 뒤 쓰세요', '권호 미상 · 원문에서 확인한 뒤 쓰세요', '면수 미상 · 원문에서 확인한 뒤 쓰세요']);
   // (국회도서관's record knows no volume or issue; a thesis has none to miss)
   const p = { kind: 'ARTICLE', authors: ['홍길동'], title: '검찰의 역할', journal: '공법연구', publisher: '한국공법학회', year: '2024' };
+  // (a translation whose record names the translator alone: its author is still to be seen)
+  kciSheet({ ...whole, a: ['성춘향(역)'] }); assert.match(sheets.at(-1), />저자 미상 · 원문에서 확인한 뒤 쓰세요</); kciSheet({ ...whole, a: ['Hans Muster', '성춘향(역)'] }); assert.doesNotMatch(sheets.at(-1), /미상/);
   assert.match(sheets[0], /class="pp-jn cs-jn"[^>]*data-ji="52\|3\|2024">제52집 제3호<\/button>/); assert.doesNotMatch(sheets[1] + sheets[2], /data-ji/);   // (the sheet leads to the paper's issue)
   assert.deepEqual([papers.citeOf(p, null).lack, papers.citeOf(p, { volume: '52', issue: '3' }).lack, papers.citeOf(p, { volume: '52', issue: '3', pages: '69-90' }).lack, papers.citeOf({ ...p, kind: 'THESIS' }).lack || ''], ['권호·면수 없음', '면수 없음', '', '']);
 });
@@ -395,6 +400,13 @@ test("a journal's issues stand in their order, months known or not, and only a r
   // (one not gathered, inside a volume, at its beginning or at its end, is)
   assert.equal(told(await of([[202609, 26, 3], [202603, 26, 1], [202512, 25, 4], [202509, 25, 3], [202506, 25, 2], [202412, 24, 4]])), '26/3 … 26/1 25/4 25/3 25/2 … 24/4');
   assert.equal(told(await of([[202603, 26, 1], ...quarterly(2025, 25), ...quarterly(2024, 24).slice(0, 3), ...quarterly(2023, 23)])), '26/1 25/4 25/3 25/2 25/1 … 24/3 24/2 24/1 23/4 23/3 23/2 23/1');
+  // (a journal asked for without its publisher, as an old paper's sheet does, is the one journal of that name; of two of a name neither is taken for the other)
+  const kept = await kciqOn(indexOf([row(1, '가상의 연구'), row(2, '가상의 제도', { j: 1 }), row(3, '가상의 판례', { j: 2 })], { journals: [['공법연구', '한국공법학회', 1], ['가상법학', '가상학회', 1], ['가상법학', '다른학회', 1], ['공법연구', '공법연구소', 0]] }));
+  assert.deepEqual(await Promise.all(['공법연구\u0001', '공법연구\u0001한국공법학회', '공법연구\u0001다른학회', '가상법학\u0001', '가상법학\u0001다른학회'].map(async (j) => (await kept.issues(j)).count)), [1, 1, 0, 0, 1]);
+  // (two numbers printed as one issue, and one outside the numbers: neither leaves a gap)
+  assert.equal(told(await of([[198600, 27, 4], [198600, 27, '2-3'], [198600, 27, 1], [198500, 26, '3-4'], [198500, 26, '1-2']])), '27/4 27/2-3 27/1 26/3-4 26/1-2');
+  assert.equal(told(await of([[197200, 13, 1], [197200, 12, 2], [197200, '', ''], [196900, 12, 1]])), '13/1 12/2 / 12/1');
+  assert.equal(told(await of([[198600, 27, 4], [198600, 27, '1-2']])), '27/4 … 27/1-2');
   // (numbered by issue alone, one issue printed in two parts, the number given where the volume goes, or in both places)
   assert.equal(told(await of([[202600, '', 113], [202611, '', 114], [202605, '', 112], [202511, '', 110]])), '/114 /113 /112 … /110');
   assert.equal(told(await of([[200803, '', 40], [200712, '', '39-1'], [200712, '', '39-2'], [200709, '', 38]])), '/40 /39-2 /39-1 /38');

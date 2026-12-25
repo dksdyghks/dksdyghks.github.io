@@ -42,6 +42,9 @@ for(const room of ['1502','0608','_src/site/shelf']){
    assert.equal(d.$('.cs-probe').textContent,'');
    const node=d.$('.cs-society'),writes=node.writes;
    update({id:y.id,open:true});assert.equal(node.writes,writes);
+   const w=await fixture();await w.paperLinks();   // (KCI's own file of this one is its whole issue)
+   w.paperActions({isConnected:true},make('ART002743445','소비자법연구','한국소비자법학회',{fp:'37',open:true}));await tick();
+   assert.equal(w.$('.cs-source-note').textContent,'KCI의 PDF는 한 권 전체입니다. 이 논문은 인쇄면 37쪽부터입니다.');
    const p=await fixture();await p.paperLinks();
    p.paperActions({isConnected:true},make(preview,'모의 학술지','모의 학회'));await tick();
    assert.equal(p.$('.cs-source-note').textContent,'');

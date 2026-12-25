@@ -8,7 +8,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { titleKey, nameKey, personKey, read, earlyPaper } from '../early-papers.js';
-import { hangulize, personName, isSurnameStart } from '../naming.js';
+import { hangulize, personName, isSurnameStart, plainTitle } from '../naming.js';
 import { aside } from '../paperonly.js';
 const [, , to, lists, records] = process.argv, load = (f) => JSON.parse(fs.readFileSync(f, 'utf8'));
 // (what stands in an issue beside its papers)
@@ -27,7 +27,7 @@ const people = (names) => names.split(/,\s*(?![^()]*\))/).map((a) => a.replace(/
 const written = (a) => { const n = a.replace(/\s+/g, '').length < 4 && personName(a); return n && isSurnameStart(n) ? n : a; };
 const journals = [], papers = [], rows = [], seen = new Set();
 function add(name, society, place, title, by, year, node, { m, v, i, fp, lp }) {
-  const key = titleKey(title);
+  const key = titleKey(plainTitle(title));   // (the app shows a title without its note's number, '… 1)', and asks by what it shows)
   if (!place || key.length < 2 || seen.has(node) || ASIDE.test(key)) return;
   seen.add(node);
   let j = journals.findIndex((e) => e[0] === name && e[1] === society);
@@ -50,7 +50,7 @@ for (const l of load(lists)) {
 // (open: the app has the page of its text)
 if (records) {
   read({ journals, papers });
-  fs.writeFileSync(records, rows.map((r) => JSON.stringify({ ...r, open: earlyPaper({ t: r.t, a: r.a, y: r.y, journal: r.j, publisher: r.p }) && 1 }, (k, x) => (!x || x === '0' ? undefined : x))).sort().join('\n') + '\n');
+  fs.writeFileSync(records, rows.map((r) => JSON.stringify({ ...r, open: earlyPaper({ t: plainTitle(r.t), a: r.a, y: r.y, journal: r.j, publisher: r.p }) && 1 }, (k, x) => (!x || x === '0' ? undefined : x))).sort().join('\n') + '\n');
 }
 papers.sort((a, b) => a[0] - b[0] || a[3] - b[3] || (a[4] < b[4] ? -1 : 1));
 fs.writeFileSync(to, `{"journals":${JSON.stringify(journals)},\n"papers":[\n${papers.map((p) => JSON.stringify(p)).join(',\n')}\n]}\n`);

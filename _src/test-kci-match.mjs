@@ -116,6 +116,7 @@ test('the line is the record\'s, its month learnt from the page or from the othe
   assert.equal((await m.lineOf({...row,journal:'비교사법',publisher:'한국사법학회'})).society,'한국사법학회');
   assert.equal((await m.lineOf({...row,journal:'법조',publisher:'사단법인 법조협회'})).society,'법조협회');
   assert.equal((await m.lineOf({...row,journal:'행정법연구',publisher:''})).society,'행정법이론실무학회');
+  assert.deepEqual(await Promise.all(['1966','1967'].map(async y=>(await m.lineOf({...row,journal:'서울대학교 법학',publisher:'법학연구소',y,m:''})).society)),['','서울대학교 법학연구소']);   // (volumes older than the institute's name)
   assert.equal(await m.lineOf({...row,y:''}),null);
 });
 test('a name is corrected only where the record knows better',async()=>{

@@ -877,7 +877,7 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss =
   if (papers && !doi) { const out = await asides(v); ids = ids.filter((i) => !out.has(i)); }
   if (open) { const is = await openPlaces(v, open); ids = ids.filter((i) => is[i]); }
   let jsel = -1;   // journal may be an index, or "name\u0001publisher" (as a journal's name is tapped)
-  if (typeof journal === 'string' && journal) { const [nm, pb] = journal.split('\u0001'); jsel = v.journals.findIndex((j) => j[0] === nm && (j[1] || '') === (pb || '')); }
+  if (typeof journal === 'string' && journal) { const [nm, pb] = journal.split('\u0001'), its = v.journals.filter((j) => j[0] === nm && j[2]); jsel = v.journals.findIndex((j) => j[0] === nm && (j[1] || '') === (pb || '')); if (jsel < 0 && !pb && its.length === 1) jsel = v.journals.indexOf(its[0]); }   // (named without its publisher: the one journal of that name)
   else if (typeof journal === 'number') jsel = journal;
   if (typeof journal === 'string' && journal && jsel < 0) ids = [];
   let jFacet = [];
@@ -1013,7 +1013,8 @@ export async function issues(journal) {
   for (const { nos: [vol, no] } of list) last.set(vol, Math.max(last.get(vol) || 0, no));
   const months = (g) => Math.floor(g.ym / 13) * 12 + g.ym % 13;
   const gap = (g, o) => {
-    const [v1, n1] = g.nos, [v0, n0] = o.nos;
+    const [v1, n1] = g.nos, [v0, n, part] = o.nos, n0 = part === n + 1 ? part : n;   // (3-4: two numbers in one issue)
+    if (!(v1 || n1) || !(v0 || n0)) return false;   // (one outside the numbers, as a special issue is)
     if (!v1 || !v0 || !n1 !== !n0) return g.ym - o.ym > 13;   // (no numbers to compare: more than a year apart)
     if (v1 !== v0 + 1 || !n1) return v1 > v0 + 1 || (v1 === v0 && n1 - n0 > 1);
     if (n1 > 1) return true;
