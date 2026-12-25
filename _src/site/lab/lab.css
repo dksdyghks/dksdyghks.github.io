@@ -27,7 +27,7 @@ a { color: inherit; text-decoration: none; -webkit-tap-highlight-color: transpar
 .home i { font-style: normal; color: var(--gold); margin-left: .02em; }
 .home span { margin-left: 18px; font: 500 14px/1 "Yohan Text KO", -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; letter-spacing: -.005em; color: #57524A; transition: color .25s; }
 
-/* the rooms: the whole line is the link (새 연구실 만들기 will be one more line of this list) */
+/* the rooms: the whole line is the link */
 main { max-width: 1536px; margin: 0 auto; padding: 60px calc(var(--pad) + var(--in)) calc(72px + env(safe-area-inset-bottom, 0px)); }
 h1 { margin: 0 0 32px; font: 400 34px/1.22 var(--serif); letter-spacing: -.045em; }
 ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }

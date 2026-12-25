@@ -3,16 +3,17 @@
    firstPin: its first visitor sets the PIN; kci: 1502호's own KCI view (its topics and filters);
    research: its first screens are made for its owner's research (내 논문, the provisions and topics);
    judgments: where the owner reads a judgment that is not published (its front page, and a judgment's address). */
-window.SHELF_CONFIG = {"api": "https://bookshelf.yhahn0128.workers.dev/r/0608", "room": "0608", "name": "연구실 608호", "firstPin": true, "judgments": {"name": "엘박스", "home": "https://lbox.kr/", "case": "https://lbox.kr/case/{court}/{no}"}};
+window.SHELF_CONFIG = {"api": "https://bookshelf.yhahn0128.workers.dev/r/0608", "room": "0608", "name": "연구실 608호", "firstPin": true};
 
 /* This page's own storage: the site is one origin, so this 연구실 keeps every key and database under 'r0608:' and
    sees no other's (연구실 1502호's sign-in, papers, settings stay its own, and so do these). */
 (function () {
-  var P = 'r0608:';
+  var P = 'r0608:', real = {};
   try {
     var S = Storage.prototype, get = S.getItem, set = S.setItem, rem = S.removeItem, key = S.key;
     var len = Object.getOwnPropertyDescriptor(S, 'length').get;
-    var own = function (st) { var out = [], n = len.call(st), i, k; for (i = 0; i < n; i++) { k = key.call(st, i); if (k != null && k.indexOf(P) === 0) out.push(k); } return out; };
+    var every = function (st) { var out = [], n = len.call(st), i, k; for (i = 0; i < n; i++) { k = key.call(st, i); if (k != null) out.push(k); } return out; };
+    var own = function (st) { return every(st).filter(function (k) { return k.indexOf(P) === 0; }); };
     S.getItem = function (k) { return get.call(this, P + k); };
     S.setItem = function (k, v) { return set.call(this, P + k, v); };
     S.removeItem = function (k) { return rem.call(this, P + k); };
@@ -40,9 +41,9 @@ window.SHELF_CONFIG = {"api": "https://bookshelf.yhahn0128.workers.dev/r/0608", 
       });
     };
     ['localStorage', 'sessionStorage'].forEach(function (n) {
-      var real; try { real = window[n]; } catch (e) { return; }   // (blocked storage: left as it is)
-      if (!real) return;
-      var v = view(real);
+      try { real[n] = window[n]; } catch (e) { return; }   // (blocked storage: left as it is)
+      if (!real[n]) return;
+      var v = view(real[n]);
       Object.defineProperty(window, n, { configurable: true, enumerable: true, get: function () { return v; } });
     });
   } catch (e) { /* no storage here */ }
@@ -59,4 +60,27 @@ window.SHELF_CONFIG = {"api": "https://bookshelf.yhahn0128.workers.dev/r/0608", 
       };
     }
   } catch (e) { /* no IndexedDB here */ }
+  // A room given to someone else: its copies on this device go only on the server's own word for it, 'given'. The room itself writes
+  // down from which day on (0: now); the next room opened here asks the server once more and deletes them then
+  var room = window.SHELF_CONFIG, local = real.localStorage, mark = 'left:';
+  room.met = function (id) { if (id) set.call(local, 'room:' + room.no, id); else rem.call(local, 'room:' + room.no); };
+  room.leave = function (day) { set.call(local, mark + room.room, day); if (room.no) room.met(''); };
+  var wipe = function (id, done) {
+    var p = 'r' + id + ':';
+    ['localStorage', 'sessionStorage'].forEach(function (n) { every(real[n]).forEach(function (k) { if (k.indexOf(p) === 0) rem.call(real[n], k); }); });
+    if (window.caches) caches.delete('shelf-inbox:' + location.origin + (/^\d/.test(id) ? '/' + id + '/' : '/r/' + id));
+    drop.call(indexedDB, p + 'bookshelf').onsuccess = done;
+  };
+  if (local) every(local).forEach(function (k) {
+    var id = k.slice(mark.length), day = Number(get.call(local, k));
+    if (k.indexOf(mark) !== 0 || id === room.room || day > Date.now()) return;
+    fetch('https://bookshelf.yhahn0128.workers.dev/r/' + id + '/api/room', { cache: 'no-store' }).then(function (r) {
+      return r.json().then(function (d) {
+        if (r.ok) rem.call(local, k);   // (it is that person's again: nothing goes)
+        else if (r.status !== 401 || d.error !== 'given') return;
+        else if (day && d.until > Date.now()) set.call(local, k, d.until);
+        else wipe(id, function () { rem.call(local, k); });
+      });
+    }).catch(function () { /* no answer: at another start */ });
+  });
 })();

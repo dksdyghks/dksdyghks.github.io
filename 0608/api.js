@@ -15,8 +15,21 @@ export function setSignedOutHandler(fn) { onSignedOut = fn; }
 let onLocked = () => {};
 export function setLockedHandler(fn) { onLocked = fn; }
 function lockedNow() { try { onLocked(); } catch (e) { /* the app's own */ } }
+// what its owner did with this 연구실, which the server says to any question at all, each in its own word: given to someone else,
+// closed, or not there. No signing out (the sign-in stays on this device), and nothing more is asked by this page
+const FATES = { given: 401, closed: 403, unknown: 404 };
+let fate = null, onFate = () => {};
+export function setFateHandler(fn) { onFate = fn; }
+export const isFate = (e) => !!e && e === fate;
+let onSpent = () => {};   // (another 연구실 than 1502 has its share of a day's questions, and has asked them all)
+export function setSpentHandler(fn) { onSpent = fn; }
+function fated(status, d) {
+  if (!d || FATES[d.error] !== status) return null;
+  if (!fate) { fate = new ApiError(d.error, status, d); onFate(d.error, d.until); }
+  return fate;
+}
 export async function loadToken() { token = (await store.get('kv', 'token')) || null; return token; }
-export function hasToken() { return !!token; }
+export function hasToken() { return !!token && !fate; }
 const authHeader = () => (token ? { authorization: 'Bearer ' + token } : {});
 // the server refused the token a request went out with: sign out once (a late answer to an older token, or a
 // second refusal while the sign-in screen is already up, changes nothing)
@@ -38,6 +51,7 @@ export class ApiError extends Error {
     this.code = code; this.status = status;
   }
 }
+const refused = (status, d) => new ApiError(d?.error || 'http_' + status, status, d || {});   // (d: what the server says of it)
 // (no answer in time — a server that took the connection and then said nothing — is 'timeout': like 'offline' it means
 // "no answer yet", so whatever was to be sent stays pending and is tried again; isTimeout tells the two apart)
 export const isOffline = (e) => !!e && (e.code === 'offline' || e.code === 'timeout');
@@ -73,17 +87,18 @@ export async function ask(path, ms, { headers, ...more } = {}) {
 async function call(path, { method = 'GET', body, headers = {}, raw = false, signal, timeout, take } = {}) {
   if (first && path !== '/unlock' && !OPEN.has(path)) await first;
   if (!base()) throw new ApiError('no_server', 0);
+  if (fate) throw fate;
   const sent = token;
   if (!sent && !OPEN.has(path)) throw new ApiError('auth', 401);   // not signed in: nothing to ask the server yet
   const ms = timeout === undefined ? (body instanceof Blob ? 0 : TIMEOUT.LONG) : Math.max(0, Number(timeout) || 0);
-  const json = body === undefined || body instanceof Blob ? undefined : JSON.stringify(body);
+  const told = body === undefined || body instanceof Blob ? undefined : JSON.stringify(body);
   // one signal for the request: the caller's own (stopped by the caller: AbortError, as before) or the bound (timeout)
   const ctl = new AbortController();
   let late = false, timer = null;
   const stop = () => ctl.abort();
   if (signal) { if (signal.aborted) ctl.abort(); else signal.addEventListener('abort', stop, { once: true }); }
   const arm = (t) => { if (timer) clearTimeout(timer); timer = setTimeout(() => { late = true; ctl.abort(); }, t); };
-  if (ms > 0) arm(ms + (json ? Math.ceil(json.length * 3 / SLOW_UP) : 0));
+  if (ms > 0) arm(ms + (told ? Math.ceil(told.length * 3 / SLOW_UP) : 0));
   // an answer's body read here, piece by piece: each piece restarts the bound (old engines without a stream: one bound)
   const read = async (r, take) => {
     const rd = r.body?.getReader(); if (!rd) return;
@@ -98,6 +113,9 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
     if (typeof r.body?.getReader !== 'function') return r.text();
     const parts = []; await read(r, (v) => parts.push(v));
     return new Blob(parts).text();
+  };
+  const json = async (r) => {
+    try { return JSON.parse(await bodyText(r)); } catch (e) { if (late) throw tooLate(); if (e.name === 'AbortError' || e.code === 'offline') throw e; return null; /* not JSON */ }
   };
   const settle = () => { if (timer) { clearTimeout(timer); timer = null; } };   // (the caller's signal still stops a body being read)
   const tooLate = () => new ApiError('timeout', 0, { timeout: true, ms });
@@ -116,7 +134,7 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
     r = await fetch(base() + '/api' + path, {
       method, signal: ctl.signal, ...(method === 'GET' ? { cache: 'no-store' } : {}),   // (no-store on a word to the library would have the browser ask leave, OPTIONS, before every one)
       headers: { ...authHeader(), ...(body !== undefined && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}), ...headers },
-      body: body === undefined ? undefined : (body instanceof Blob ? body : json),
+      body: body === undefined ? undefined : (body instanceof Blob ? body : told),
     });
   } catch (e) {
     if (late) throw tooLate();   // (not "server down": the next call may well be answered)
@@ -126,41 +144,46 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
   }
   reached(true);
   if (ms > 0) arm(ms);   // (the upload's extra time was for the way up: from here the answer's own pace counts)
-  // (a wrong PIN to unlock is a 401 too, said as 'pin': not a signing out)
-  if (r.status === 401 && path === '/unlock') { const d = await r.json().catch(() => null); if (d && d.error === 'pin') throw new ApiError('pin', 401, d); }
-  if (r.status === 401 && !OPEN.has(path)) { await signedOut(sent); throw new ApiError('auth', 401); }
   if (r.status === 423) { lockedNow(); throw new ApiError('app_locked', 423); }
-  // raw: the answer itself; raw 'text': its text, and a refusal keeps the server's word for it (no_key, kci_refused …);
-  // raw 'stream': the answer itself, to be read as it comes, a refusal kept in the server's words too (다듬기)
+  if (!r.ok) {
+    const d = await json(r);
+    if (fated(r.status, d)) throw fate;
+    // (a wrong PIN to unlock is a 401 too, said as 'pin': not a signing out)
+    if (r.status === 401 && !OPEN.has(path) && !(path === '/unlock' && d?.error === 'pin')) { await signedOut(sent); throw new ApiError('auth', 401); }
+    if (r.status === 429 && d?.error === 'busy') onSpent();
+    throw refused(r.status, raw === true ? null : d);
+  }
+  // raw: the answer itself; raw 'text': its text; raw 'stream': the answer itself, to be read as it comes (of a refusal, all but the
+  // first keep the server's word for it: no_key, kci_refused …)
   if (raw) {
-    if (!r.ok) { const d = raw === 'text' || raw === 'stream' ? await r.json().catch(() => null) : null; throw new ApiError((d && d.error) || 'http_' + r.status, r.status, d || {}); }
     if (raw === 'text') return await bodyText(r);   // (read within the bound)
     if (take) return await read(r, take);
     settle();   // the caller reads the body: no bound on a long file, only the caller's own signal
     return r;
   }
-  let data = null;
-  try { data = JSON.parse(await bodyText(r)); } catch (e) { if (late) throw tooLate(); if (e.name === 'AbortError' || e.code === 'offline') throw e; /* not JSON */ }
-  if (!r.ok) throw new ApiError((data && data.error) || 'http_' + r.status, r.status, data || {});
-  return data;
+  return json(r);
   }
 }
 
-export async function login(pin, device, lock = false) {
-  const d = await call('/login', { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}) }, timeout: TIMEOUT.QUICK });
+async function enter(path, pin, device, lock, more) {
+  const d = await call(path, { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}), ...more }, timeout: TIMEOUT.QUICK });
   token = d.token;
   await store.put('kv', 'token', token);
   await store.put('kv', 'device', d.device);
   return d;
 }
-// a 연구실 whose first visitor sets its PIN: whether it is set yet, and setting it (only while none is: the server's word)
+export const login = (pin, device, lock = false, link) => enter('/login', pin, device, lock, link ? { link } : {});   // (link: the code of a 기기 추가 링크)
+// a 연구실 with no PIN yet: whether it has one, and setting it (the server takes it once, from whoever holds the invitation's code)
 export const roomStatus = () => call('/room', { timeout: TIMEOUT.QUICK });
-export async function setupPin(pin, device, lock = false) {
-  const d = await call('/setup', { method: 'POST', body: { pin, device, ...(lock ? { lock: true } : {}) }, timeout: TIMEOUT.QUICK });
-  token = d.token;
-  await store.put('kv', 'token', token);
-  await store.put('kv', 'device', d.device);
-  return d;
+export const setupPin = (pin, device, lock = false, code) => enter('/setup', pin, device, lock, code ? { code } : {});
+export const deadInvite = (code) => call('/setup', { method: 'POST', body: { code }, timeout: TIMEOUT.QUICK }).catch((e) => e.code === 'invite');   // (asked without a PIN: refused either way, and in which word tells)
+export const newLink = () => call('/link', { method: 'POST', timeout: TIMEOUT.QUICK });   // 기기 추가 링크: { link, until }
+// /r/: the 연구실 a number stands for now, { id, at? }; null: none. Asked of the server itself, not of a room
+export async function roomOf(no) {
+  const r = await fetch(new URL('/api/lab/no/' + no, globalThis.SHELF_CONFIG.server), { cache: 'no-store', signal: AbortSignal.timeout?.(TIMEOUT.QUICK) }), d = await r.json();
+  if (r.ok && d.id) return d;
+  if (r.status === 404 && d.error === 'unknown') return null;
+  throw new ApiError(d.error, r.status);
 }
 export async function logout(sure) {   // (sure: thrown while the server still holds the sign-in, or does not say)
   // (a server that does not answer must not hold up the sign-out here, and what it wipes: eight seconds, then locally)
@@ -317,6 +340,7 @@ async function xhrPut(url, blob, onProgress, contentType) {
   await first;
   return new Promise((resolve, reject) => {
     const sent = token;
+    if (fate) { reject(fate); return; }
     if (!sent) { reject(new ApiError('auth', 401)); return; }
     const x = new XMLHttpRequest();
     x.open('PUT', url);
@@ -325,9 +349,10 @@ async function xhrPut(url, blob, onProgress, contentType) {
     x.upload.onprogress = (e) => { if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total); };
     x.onload = () => {
       let d = null; try { d = JSON.parse(x.responseText); } catch (e) { /* ignore */ }
+      if (fated(x.status, d)) { reject(fate); return; }
       if (x.status === 401) { signedOut(sent); reject(new ApiError('auth', 401)); return; }
       if (x.status === 423) { lockedNow(); reject(new ApiError('app_locked', 423)); return; }
-      if (x.status >= 200 && x.status < 300) resolve(d || {}); else reject(new ApiError((d && d.error) || 'http_' + x.status, x.status));
+      if (x.status >= 200 && x.status < 300) resolve(d || {}); else reject(refused(x.status, d));
     };
     // (12.19) an upload that stops moving is ended, not left at 올리는 중 for good: 60 s with no byte sent (or no answer
     // once all were sent) aborts it, and the caller is told as if the connection had dropped

@@ -16,7 +16,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-23T16:30:00Z') }); t.after(() => mock.timers.reset());
     for (const [n, secret, name] of [[1, '', '메모-1502-2026-12-24.json'], [1, 'fixture-only', '메모-1502-2026-12-24.evault'], [2, '', '메모-1502-2026-12-24-2of2.json']]) {
       const saved = [], said = [], box = (value = '') => ({ value, parentElement: {} }), form = { elements: { secret: box(), again: box() } }, main = {};
-      const { backupSheet } = await loadPart(new URL(dir + '/', import.meta.url), 'app-memo-files.js', { ROOM: '1502', localDay, size: String, sheet: () => ({}), closeSheet() {}, toast: (t) => said.push(t), saveFile: (blob, name) => saved.push(name) > 0, sealedBackup: async () => new Blob(['x']),
+      const { backupSheet } = await loadPart(new URL(dir + '/', import.meta.url), 'app-memo-files.js', { NO: '1502', localDay, size: String, sheet: () => ({}), closeSheet() {}, toast: (t) => said.push(t), saveFile: (blob, name) => saved.push(name) > 0, sealedBackup: async () => new Blob(['x']),
         backupParts: async () => Array.from({ length: n }, () => new Blob(['{}'])), $: (q) => (q === 'form' ? form : q === '[type=submit]' ? main : {}) });
       await backupSheet(); form.elements.secret.value = form.elements.again.value = secret;
       if (n > 1) form.onclick({ target: { closest: () => ({ dataset: { part: '1' } }) } }); else await form.onsubmit({ preventDefault() {} });

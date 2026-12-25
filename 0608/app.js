@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, nav, navNow, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet;
+let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, nav, navNow, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet, linkSheet;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -107,6 +107,7 @@ function loadRest() {
     ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon } = m[40]);
     ({ stateDirty, restorePositions, mergeState, pushState, prefetch } = m[41]);
     ({ onPop, nav, navNow, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet } = m[43]);
+    ({ linkSheet } = m[42]);
   }).catch((e) => { restP = null; throw e; });
   return restP;
 }
@@ -115,7 +116,7 @@ function loadRest() {
 // addresses the import map gives): typing the PIN then waits for little more than the server's answer. Only once per page,
 // never with Data Saver on; loadRest itself is unchanged and takes them from the browser's module map.
 // (what only a later tap brings in is left out: the service worker saves it for offline use all the same)
-const LATER = /^\.\/(?:adjud|annot|citemap|docmodel|docxkit|draftmodel|evidence-backup|app-hwp|hwpfile|hwpxkit|judg|judg-read|labnext|later|lawtime|nars|ocr|quoted|recommend-law|refexport|refs|sidedraft)\.js$/;
+const LATER = /^\.\/(?:adjud|annot|app-given|citemap|docmodel|docxkit|draftmodel|evidence-backup|app-hwp|hwpfile|hwpxkit|judg|judg-read|labnext|later|lawtime|nars|ocr|quoted|recommend-law|refexport|refs|sidedraft)\.js$/;
 let warmed = false;
 function warmRest() {
   if (warmed || restP || !import.meta.resolve) return;
@@ -227,16 +228,19 @@ const I = {
 
 // (the menus, VIEWS below, stand in one order everywhere: the rail, the phone's bar at the foot. 다듬기's view is still 'write'
 // inside: saved state and #write links live on)
-// the app's name: the 연구실 and its number (config.js), e.g. '연구실 1502호'
-const ROOM = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.room) || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 8);
-// (config.js may name it outright — room '0608' is 연구실 608호 — and say that its first visitor sets its PIN: firstPin)
-const CONFIG_NAME = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.name) || '').slice(0, 30);
-const APP_NAME = CONFIG_NAME || (ROOM ? `연구실 ${ROOM}호` : '연구실');
-const OPEN = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.open);
-const FIRST_PIN = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.firstPin);
+// which 연구실 this is (config.js): what all it keeps is under; in a folder of its own that is its number too, in /r/ (config.no: the
+// number in the address) its number may change hands and this never does
+const CONFIG = globalThis.SHELF_CONFIG || {};
+const ROOM = String(CONFIG.room || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 8), NO = CONFIG.no || ROOM;
+// the app's name: the 연구실 and its number, e.g. '연구실 1502호' (config.js may name it outright: room '0608' is 연구실 608호)
+const APP_NAME = String(CONFIG.name || '').slice(0, 30) || (ROOM ? `연구실 ${ROOM}호` : '연구실');
+// its address, to give away
+const homeUrl = () => new URL(CONFIG.no ? './?' + NO : './', location.href).href;
+const OPEN = !!CONFIG.open;
+const FIRST_PIN = !!CONFIG.firstPin;   // (its first PIN is set by whom the owner invited)
 // (kci: this room has 1502호's own KCI view — its topics, the full-text filter of 즐겨찾기, papers set aside still found by a
 // search)
-const LOCAL_KCI = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.kci);
+const LOCAL_KCI = !!CONFIG.kci;
 // 다듬기 is put away (the owner's word, 2026. 12. 8.): its tab, its #write link and the reader's '다듬기' button are gone; its code
 // and the history kept on the server stay, so WRITE_ON brings it all back
 const WRITE_ON = false;
@@ -273,16 +277,19 @@ const counted = (list) => list.filter(([, n]) => n).map(([kind, n, words]) => [k
 // room's server too, and come back with the next sign-in here — the owner's choice, 2026-12)
 const KEPT_AT_SIGNOUT = /^(?:reading-memos|memo-late|notebook-sync|evidence:v1|evidence-sync):/;
 // the files on their way in wait here till they are on the shelf (sw.js shared, app-upload.js holdFile)
-const INBOX = () => 'shelf-inbox:' + new URL('./', location.href).href;
+const INBOX = () => 'shelf-inbox:' + new URL('./', location.href).href + (CONFIG.no ? ROOM : '');
 // what waits here for the server: the shelf's changes, the marks, the reading places, the files going up
 function sendKept() { flushOps(); syncMarksAll(); pushState(); goOnUploads(); }
-// everything that waits here sent, then what could not go, counted (null: it could not be read). docs: the 한글 documents written in
-// and not saved (the owner's to finish); keys: what this device's kv holds
+// everything that waits here sent, then what could not go
 async function sendWaiting() {
   await syncMarksAll(); await pushState(); await flushOps();
   await keepWords(); await notebookSettled();   // (연구 메모: a sign-out leaves here what could not go)
   await syncDraftsNow(true);
-  const queues = await queuesSent();
+  return waiting(await queuesSent());
+}
+// what waits here for the server, counted (null: it could not be read). docs: the 한글 documents written in and not saved (the owner's
+// to finish); keys: what this device's kv holds
+async function waiting(queues = 0) {
   try {
     const left = await store.unsent(), drafts = await draftsLeft(), keys = await store.keys('kv');
     const docs = keys.filter((k) => /^hwp:draft:/.test(k) && fileById(k.slice(10))).map((k) => k.slice(10)), files = (fn) => S.uploads.filter(fn).length;
@@ -337,13 +344,56 @@ navigator.serviceWorker?.addEventListener('message', ({ data }) => {
 });
 // (the page read again is the way on: a browser may keep a part that failed for as long as this page stands — WebKit does)
 function bootCard(text) {
-  document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s" role="status">${text}</p><button type="button" class="btn primary gate-retry">다시 불러오기</button></div></div>`;
-  const b = $('.gate-retry');
-  b.onclick = () => { b.disabled = true; $('.gate-s').textContent = '다시 불러오는 중…'; if (window.__shelfFresh) window.__shelfFresh(); else location.reload(); };
+  gateCard(text, '다시 불러오기', (b) => { b.disabled = true; $('.gate-s').textContent = '다시 불러오는 중…'; if (window.__shelfFresh) window.__shelfFresh(); else location.reload(); });
 }
-function bootFail(e) { console.error(e); booted(); if (lockClose) lockClose(); document.onkeydown = null; bootCard('문제가 생겼습니다'); }
+// a line in place of everything, with a way on or none
+function gateCard(text, go, fn) {
+  booted();
+  document.onkeydown = null;
+  document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s" role="status">${text}</p>${go ? `<button type="button" class="btn primary gate-retry">${go}</button>` : ''}</div></div>`;
+  const b = $('.gate-retry');
+  if (go) b.onclick = () => fn(b);
+}
+function bootFail(e) { console.error(e); if (lockClose) lockClose(); bootCard('문제가 생겼습니다'); }
+// the code a link brought: #i= an invitation, #d= a 기기 추가 링크. Out of the address before anything reads it, and back in it only for
+// the page to open once more
+let code = /^#([id])=([\w-]+)/.exec(location.hash);
+if (code) history.replaceState(history.state, '', location.pathname + location.search);
+const codeFor = (kind) => (code?.[1] === kind ? code[2] : '');
+function goTo(url) {
+  const back = code ? code[0] : '';
+  if (url) { location.replace(url + back); return; }
+  if (back) history.replaceState(history.state, '', location.pathname + location.search + back);
+  location.reload();
+}
+// /r/ on a device that has not met this number: the server says which 연구실 it is, and the page opens again as that one
+async function meet() {
+  showSetup();
+  try {
+    const d = await api.roomOf(NO);
+    if (!d) gateCard('없는 연구실입니다.', '연구실 목록', () => location.assign('/lab/'));
+    else if (d.at) goTo(d.at);
+    else { try { CONFIG.met(d.id); } catch (e) { gateCard('저장 공간을 확인하고 다시 해 주세요'); return; } goTo(); }
+  } catch (e) { gateCard(navigator.onLine ? '서버에 닿지 않습니다. 잠시 뒤 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다', '다시 불러오기', () => goTo()); }
+}
+// met while nobody was in it, and its number changed since: this number means another 연구실 now, or none
+function moved(d) {
+  if (!CONFIG.no || !d.no || d.no === NO) return false;
+  CONFIG.met(''); goTo(); return true;
+}
+// what its owner did with this 연구실 (api.js). Only what was given to someone else goes from this device (app-given.js)
+async function fated(what, until) {
+  syncOn = lockSync = false; clearTimeout(pullT); pullT = null; clearTimeout(notebookTimer);
+  if (what === 'given') { (await import('./app-given.js')).given(until); return; }
+  if (lockClose) lockClose();
+  if (S.readerId) closeReader(true, true);
+  if (what === 'closed') gateCard('닫힌 연구실입니다.', '다시 불러오기', () => location.reload());
+  else if (CONFIG.no) { CONFIG.met(''); goTo(); }   // (the number may have come to mean another)
+  else goTo('/r/?' + ROOM);
+}
 async function boot() {
   document.documentElement.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
+  if (CONFIG.server && !ROOM) { if (NO) await meet(); return; }   // (no number: config.js is on its way to /lab/)
   api.setSignedOutHandler(() => showLogin('다른 곳에서 이 기기를 로그아웃했습니다. 비밀번호를 다시 넣어 주세요.'));
   // (the server answers again: what waited for it goes now — the library's changes, the marks, the reading places — not only
   // at the next switch back to the app)
@@ -352,9 +402,15 @@ async function boot() {
   S.sort = S.prefs.sort || S.sort;   // (as the shelf was last put in order here)
   sizeText();
   if (OPEN) { await openSearch(); return; }
+  window.addEventListener('hashchange', () => { if (/^#[id]=/.test(location.hash)) location.reload(); });   // (a link put in the bar of this very page)
   await api.loadToken();
+  api.setFateHandler((...what) => fated(...what).catch(bootFail));
+  let spent = '';   // (once a day)
+  api.setSpentHandler(() => { if (spent !== store.localDay()) { spent = store.localDay(); toast('오늘 검색할 수 있는 양을 다 썼습니다.', 5000); } });
   if (!api.base()) { if (!ROOM) throw new Error('config.js did not come'); showSetup(); return; }
+  if (FIRST_PIN) CONFIG.judgments = JSON.parse(ownKept() || 'null');
   if (!api.hasToken()) { if (FIRST_PIN) await firstGate(); else showLogin(); return; }
+  if (FIRST_PIN) api.roomStatus().then(moved).catch(() => {});   // (beside the start, before the lock is opened: whether it is this person's still)
   wireLock();
   try { localStorage.setItem('shelf.lock', lockAfter()); } catch (e) { /* this time only */ }   // (for the next start's first picture: index.html)
   if (lockAfter() === 'off') { await startLibrary(); return; }
@@ -376,10 +432,7 @@ function deviceName() {
   return '컴퓨터';
 }
 
-function showSetup() {
-  booted();
-  document.body.innerHTML = `<div class="gate"><div class="gate-card"><h1 class="brand-big">${esc(APP_NAME)}</h1><p class="gate-s">준비 중입니다</p></div></div>`;
-}
+const showSetup = () => gateCard('준비 중입니다');
 
 /* ================= the pad of the PIN, the same wherever it is asked ================= */
 // (the owner's own words, 12.24: under the sign-in and the lock)
@@ -401,14 +454,27 @@ function wirePad(pad, press) {
   return (e) => { const d = /^\d$/.test(e.key) ? e.key : e.key === 'Backspace' ? 'del' : ''; if (d) hit(pad.querySelector(`[data-d="${d}"]`)); };
 }
 
-/* ================= a 연구실 whose first visitor sets its PIN (config firstPin) =================
-   Before the PIN is set, the server says so (/room: only whether one is set) and the first screen is 비밀번호 정하기: six
-   digits, then the same six again; the server takes it only while none is set (two first visitors at once: one wins, the
-   other is told and goes to the PIN screen). With no answer from the server, the PIN screen as usual. */
-async function firstGate(message) {
-  let set = true;
-  try { set = (await api.roomStatus()).pin !== false; } catch (e) { /* no answer: the PIN screen, as usual */ }
-  if (set) showLogin(message); else showPinSetup();
+/* ================= a 연구실 whose first PIN is set by whom the owner invited (config firstPin) =================
+   Before the PIN is set, the server says so (/room: only whether one is set). Opened with the invitation's link the first screen is
+   비밀번호 정하기: six digits, then the same six again; the server takes it once (two at once: one wins, the other is told and goes to
+   the PIN screen). With no answer from the server, the PIN screen as usual. */
+async function firstGate() {
+  let d = {};
+  try { d = await api.roomStatus(); } catch (e) { if (api.isFate(e)) return; /* no answer: the PIN screen, as usual */ }
+  if (moved(d)) return;
+  if (d.pin !== false) showLogin();
+  else if (!codeFor('i')) gateCard((history.state?.given ? '사용자가 바뀐 연구실입니다. ' : '') + '초대 링크로 열어 주세요.');
+  else if (await api.deadInvite(codeFor('i'))) gateCard(DEAD_INVITE);
+  else showPinSetup();
+}
+const DEAD_INVITE = '쓸 수 없는 초대 링크입니다. 새 링크를 받아 주세요.';
+// the owner's own 연구실: where he reads a judgment that is not published. The server says so, to a signed-in device alone; kept
+// here for the next start, which may have no line. (1502's own config.js has it)
+const OWN = 'shelf:own', ownKept = () => { try { return localStorage.getItem(OWN); } catch (e) { return null; } };
+function noteOwn(d) {
+  if (!FIRST_PIN || typeof d?.own !== 'boolean') return;   // (an older server does not say)
+  CONFIG.judgments = d.own ? d.judgments : null;
+  try { localStorage.setItem(OWN, JSON.stringify(CONFIG.judgments)); } catch (e) { /* this time only */ }
 }
 function showPinSetup() {
   clearTimeout(notebookTimer);notebookState=null;notebookReady=false;
@@ -443,12 +509,16 @@ function showPinSetup() {
     if (pin !== first) { again('두 번 넣은 번호가 다릅니다 · 처음부터 다시 넣어 주세요'); return; }
     busy = true; say('정하는 중…');
     try {
-      await api.setupPin(pin, deviceName(), lockAfter() !== 'off');
+      noteOwn(await api.setupPin(pin, deviceName(), lockAfter() !== 'off', codeFor('i')));
+      code = null;
       keepVerifier(pin).catch(() => {});
       wireLock();
       await startLibrary().catch(bootFail);   // (the PIN was right: what failed is the opening, and is said so)
+      if (IN_TALK.test(navigator.userAgent)) linkSheet('크롬이나 사파리에서는 이 링크로 열어 주세요.');
     } catch (e) {
-      if (e.code === 'weak_pin') again('누구나 짐작할 수 있는 번호입니다 · 다른 6자리로 정해 주세요');
+      if (api.isFate(e)) return;
+      if (e.code === 'invite') { gateCard(DEAD_INVITE); return; }
+      if (e.code === 'weak_pin') again('누구나 짐작할 수 있는 번호입니다\u00a0· 다른 6자리로 정해 주세요');
       else if (e.code === 'bad_pin') again('숫자 6자리로 정해 주세요');
       else if (e.code === 'pin_set') { busy = false; showLogin('방금 다른 곳에서 비밀번호가 정해졌습니다. 그 비밀번호를 넣어 주세요.'); }
       else if (e.status === undefined) again('저장 공간을 확인하고 다시 해 주세요');   // (not the server's word: this device would not keep the sign-in)
@@ -458,6 +528,9 @@ function showPinSetup() {
   };
   document.onkeydown = wirePad($('.pad'), press);
 }
+
+// a messenger's own browser, where a link sent in it opens: what is signed in there is not in the person's own browser
+const IN_TALK = /KAKAOTALK|\bLine\/|NAVER\(|; ?wv\)|FBAN|FBAV|Instagram|DaumApps/i;
 
 /* ================= sign-in ================= */
 function showLogin(message) {
@@ -484,11 +557,14 @@ function showLogin(message) {
     if (pin.length < 6) return;
     busy = true; msg.classList.remove('err'); msg.textContent = '확인하는 중…';
     try {
-      await api.login(pin, deviceName(), lockAfter() !== 'off');
+      const enter = () => api.login(pin, deviceName(), lockAfter() !== 'off', codeFor('d'));
+      noteOwn(await enter().catch((e) => { if (e.code !== 'link') throw e; code = null; return enter(); }));   // (that link is spent: the ordinary way)
+      code = null;
       keepVerifier(pin).catch(() => {});
       wireLock();
       await startLibrary().catch(bootFail);   // (the PIN was right: what failed is the opening, and is said so)
     } catch (e) {
+      if (api.isFate(e)) return;
       pin = ''; draw(); busy = false;
       card.classList.remove('shake'); void card.offsetWidth; card.classList.add('shake');
       const wait = () => { const m = Math.max(1, Math.ceil(((e.until || Date.now()) - Date.now()) / 60000)); return m >= 60 ? '1시간' : m + '분'; };
@@ -496,7 +572,7 @@ function showLogin(message) {
       if (e.code === 'pin') msg.textContent = `비밀번호가 다릅니다${e.left != null ? ` · ${e.left}번 남음` : ''}`;
       else if (e.code === 'locked' && e.slow) msg.textContent = '시도가 많습니다 · 1분 뒤 다시 넣어 주세요';
       else if (e.code === 'locked') msg.textContent = `여러 번 틀렸습니다 · ${wait()} 뒤 다시 넣어 주세요`;
-      else if (e.code === 'no_pin' && FIRST_PIN) { showPinSetup(); return; }   // (no PIN set yet: the first visitor sets it)
+      else if (e.code === 'no_pin' && FIRST_PIN) { firstGate(); return; }   // (none is set yet)
       else if (e.status === undefined) msg.textContent = '저장 공간을 확인하고 다시 해 주세요';   // (not the server's word: this device would not keep the sign-in)
       else if (api.isOffline(e)) msg.textContent = navigator.onLine ? '서버에 닿지 않습니다. 잠시 뒤 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다';
       else msg.textContent = '지금은 로그인할 수 없습니다. 잠시 뒤 다시 해 주세요.';
@@ -524,7 +600,7 @@ function sizeText() {
   const k = textSize(); if (k === 'm' && !sized) return;
   sized = true; document.documentElement.style.setProperty('--fs', SIZE_OPTS.find(([x]) => x === k)[2]);
 }
-let lockShown = false, lockOver = null, hiddenAt = 0, heldPin = null, lockWired = false, lockSync = false, lockClose = null, libStarting = false, heldSend = null, heldRetry = 0;
+let lockShown = false, lockOver = null, lockOpen = null, hiddenAt = 0, heldPin = null, lockWired = false, lockSync = false, lockClose = null, libStarting = false, heldSend = null, heldRetry = 0;
 const PBKDF2_IT = 310000, LOCAL_TRIES = 5;
 const dropVerifier = () => store.del('kv', 'lockv').catch(() => {});
 const retireVerifier = async () => { await dropVerifier(); await store.put('kv', 'lockvGone', Date.now()).catch(() => {}); };   // (from now on this device opens only with the server's word)
@@ -566,7 +642,7 @@ async function sendHeld() {
     showLock({ message: e.code === 'pin' ? '비밀번호를 다시 넣어 주세요' : '비밀번호를 한 번 더 넣어 주세요' });
   }
 }
-const isOfflineErr = (e) => !e || e.name === 'AbortError' || api.isOffline(e) || (e.status >= 500 && e.status < 600) || e.status === 404;   // (404: a server not yet updated)
+const isOfflineErr = (e) => !e || e.name === 'AbortError' || api.isOffline(e) || api.isFate(e) || (e.status >= 500 && e.status < 600) || e.status === 404;   // (404: a server not yet updated; its owner's word on the room is fated's to act on)
 function wireLock() {
   if (lockWired) return;
   lockWired = true;
@@ -587,8 +663,9 @@ function wireLock() {
 // the lock: over whatever is open (a paper stays where it was); opts.onOpen runs once it is opened (at the start: the shelf)
 function showLock(opts = {}) {
   if (lockShown && !document.querySelector('.lock-wrap') && lockClose) lockClose();   // (gone with a redraw of the whole page: shown again)
+  if (lockShown && opts.onOpen) lockOpen = opts.onOpen;
   if (lockShown) { const m = document.querySelector('.lock-gate .gate-s'); if (m && opts.message && !m.classList.contains('err')) m.textContent = opts.message; return; }
-  lockShown = true; booted();
+  lockShown = true; lockOpen = opts.onOpen || null; booted();
   // (a window of the browser's own kind — 근거함, a memo being written — stands above all else, the lock too: closed, and shown again after)
   const at = document.activeElement;
   document.querySelectorAll('dialog[open]').forEach((x) => x.close());
@@ -619,7 +696,7 @@ function showLock(opts = {}) {
     lockClose();
     queueNotebook(800); queueEvidence(2000);
     if (lockSync) { lockSync = false; syncOn = true; lastTouch = Date.now(); pullLoop(); sendKept(); pull(); }
-    if (opts.onOpen) opts.onOpen(); else window.dispatchEvent(new Event('unlocked'));
+    if (lockOpen) lockOpen(); else window.dispatchEvent(new Event('unlocked'));
   };
   const press = async (k) => {
     if (busy) return;
@@ -749,6 +826,7 @@ async function openLibrary(opened, up) {
   await refresh(true);
   if (!api.hasToken()) return;
   sendKept();   // changes kept while offline (or signed out: a device signed in again) go out now
+  if (FIRST_PIN && ownKept() === null) api.me().then(noteOwn).catch(() => {});
   if (lockShown) lockSync = true;   // (a lock came up while the shelf was opening: its sync starts when the lock is opened)
   else { syncOn = true; lastTouch = Date.now(); pullLoop(); }
   setTimeout(() => pdfkit.warm(), 1500);
@@ -760,7 +838,7 @@ async function openLibrary(opened, up) {
   setTimeout(seedPapers, 7000);
   setTimeout(async () => {   // once a day: which outside sources answer from here (the server keeps the answer, for fixing what is blocked)
     if (Date.now() - ((await store.get('kv', 'diagAt').catch(() => 0)) || 0) < 864e5 || !navigator.onLine) return;
-    store.put('kv', 'diagAt', Date.now()); api.diagnose().catch(() => {});
+    store.put('kv', 'diagAt', Date.now()); api.diagnose().catch(() => {}); if (FIRST_PIN) api.me().then(noteOwn).catch(() => {});
   }, 20000);
   if (!here) openHash();
   tellSaved();
@@ -1183,6 +1261,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { INBOX, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, srcLast, noteSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
+export { INBOX, CONFIG, NO, homeUrl, loadRest, readKept, waiting, showLock, goTo, gateCard, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, srcLast, noteSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

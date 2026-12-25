@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 설정 › 초기화 — the look of the app put back to its start, and this device made fresh
 import * as api from './api.js';
 import * as store from './store.js';
-import { $, el, esc, S, ROOM, INBOX, noteSrc, sizeText, unreached, offline, fileById, notebookState, syncEvidenceNow, counted, sendWaiting, leaveDevice } from './app.js';
+import { $, el, esc, S, ROOM, CONFIG, INBOX, noteSrc, sizeText, unreached, offline, fileById, notebookState, syncEvidenceNow, counted, sendWaiting, leaveDevice } from './app.js';
 import { setMarkFilter } from './app-prefs.js';
 import { FV } from './app-favs.js';
 import { asIcons, setFolderView } from './app-folders.js';
@@ -35,7 +35,8 @@ async function resetLook() {
 
 /* ================= 이 기기 초기화 ================= */
 const PREFIX = ROOM === '1502' ? 'shelf-' : `shelf${ROOM}-`;
-const ownCache = (n) => n.startsWith(PREFIX + 'app-') || n === PREFIX + 'vendor' || n === PREFIX + 'fonts' || n === INBOX();
+// (in /r/ the app itself is not this room's alone: its saved files stay, and its worker)
+const ownCache = (n) => n === INBOX() || (!CONFIG.no && (n.startsWith(PREFIX + 'app-') || n === PREFIX + 'vendor' || n === PREFIX + 'fonts'));
 
 // another window of this room would write back what it holds: asked for before, and told after (one asleep hears it as it wakes)
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('shelf-reset-' + ROOM) : null;
@@ -72,13 +73,12 @@ async function memosLeft() {   // (all of them when their sync is off)
 // words of the 메모 screen that could not be stored (app-memo-store.js)
 const memoWords = () => { try { return JSON.parse(localStorage.getItem('memo-late:' + ROOM)).map((x, i) => 'late' + i); } catch (e) { return []; } };
 // the papers with a memo being written and not saved (its window comes back when the paper is opened)
-function memoDrafts() {
-  const head = 'memo-draft:reading-memos:', ids = [];
-  for (let i = 0; i < localStorage.length; i++) {
-    const k = localStorage.key(i);
-    if (k.startsWith(head)) { const [room, id] = JSON.parse(k.slice(head.length)); if (room === ROOM && fileById(id)) ids.push(id); }
-  }
-  return ids;
+const memoDraftKey = (id) => 'memo-draft:reading-memos:' + JSON.stringify([ROOM, id]);
+const memoDrafts = () => S.index.files.map((f) => f.id).filter((id) => localStorage.getItem(memoDraftKey(id)));
+// all of these, counted as app.js counts the rest (waiting)
+async function memosWaiting(note = '') {
+  const writing = memoDrafts(), n = new Set([...await memosLeft(), ...await evidenceLeft(), ...memoWords()]).size;
+  return { writing, rows: counted([['memos', n, '메모 #개' + note], ['writing', writing.length, '쓰던 메모가 있는 논문 #편']]) };
 }
 
 // everything sent, then what is still only here: rows of [kind, words], and the way on that a kind has. orphans: 한글 documents
@@ -86,12 +86,11 @@ function memoDrafts() {
 async function sendAll() {
   const sent = await sendWaiting();
   if (!sent) throw new Error('unread');
-  let evidence = [];
-  for (let i = 0; i < 3; i++) { await syncEvidenceNow(); evidence = await evidenceLeft(); if (!evidence.length) break; }
-  const writing = memoDrafts(), memos = new Set([...await memosLeft(), ...evidence, ...memoWords()]).size;
+  for (let i = 0; i < 3; i++) { await syncEvidenceNow(); if (!(await evidenceLeft()).length) break; }
+  const { writing, rows } = await memosWaiting(notebookState?.enabled ? '' : ' (동기화 꺼짐)');
   return {
     orphans: sent.keys.filter((k) => /^hwp:draft:/.test(k) && !fileById(k.slice(10))).length,
-    rows: [...sent.rows, ...counted([['memos', memos, '메모 #개' + (notebookState?.enabled ? '' : ' (동기화 꺼짐)')], ['writing', writing.length, '쓰던 메모가 있는 논문 #편']])],
+    rows: [...sent.rows, ...rows],
     ways: { marks: ['파일로 받기', exportAllMarks], memos: ['메모 열기', () => $('[data-view="memos"]').click()],
       docs: ['열기', () => openFile(sent.docs[0])], writing: ['열기', () => openFile(writing[0])] },
   };
@@ -122,7 +121,7 @@ async function resetDevice() {
     forget(['hwp:zoom', 'hwp:size', 'sd-last:' + ROOM, 'lab-draft-type:' + ROOM]);
     bus?.postMessage('gone');
     try { for (const n of await caches.keys()) if (ownCache(n)) await caches.delete(n); } catch (e) { /* no caches here */ }
-    try { for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope === new URL('./', location.href).href) await r.unregister(); } catch (e) { /* no worker here */ }
+    if (!CONFIG.no) try { for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope === new URL('./', location.href).href) await r.unregister(); } catch (e) { /* no worker here */ }
     S.uploads = [];
     location.reload();
   } catch (e) {
@@ -139,4 +138,4 @@ function resetSection(box) {
   $('.devs', box).closest('section').after(sec);
 }
 
-export { resetSection };
+export { resetSection, memoDraftKey, memosWaiting };

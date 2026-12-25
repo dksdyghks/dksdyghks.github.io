@@ -53,6 +53,7 @@
 //   judg/t/<id>.json.gz            a judgment's text, as the device that read the PDF made it; judg/f/<id>.pdf the PDF itself
 //                                  (<id>: of its court, day and number, judgId). One list for the owner's rooms, counted in 1502's space
 //   lab/rooms.json                 the list of 연구실: each one's id (its data hangs on it), number, state (labLoad); not there: 0608 and 0224
+//   lab/icon/<id>/<name>.png       a 연구실's number as its app's pictures (ICONS), drawn by the owner's page
 //   lab/space.json                 the bytes each 연구실 holds, as last measured; lab/space/<id>/<what>/<bytes>: what was let in since (spaceNow)
 //   lab/asked/<day>/<service>/<room>/…  one small object for each question a room put to a keyed service that day (keyed)
 //   auth/lab/<sha256(key)>         the owner's key for /api/lab, half an hour (it opens no library)
@@ -81,7 +82,7 @@
 //   /api/judg               판결문 of our own: the list, texts, PDFs; the owner's rooms only (judgRoute)
 //   /api/space              the bytes used, and this 연구실's share
 //   /api/link               기기 추가 링크, for one more device of this 연구실
-//   /api/lab                the numbers of the 연구실, and /no/<number>, its id; for the owner's key, making them and their links (labRoute)
+//   /api/lab                the numbers of the 연구실, and /no/<number>, its id; for the owner's key, making and changing them (labRoute)
 //                           (these three: 공공데이터포털 with env.DATA_GO_KR_KEY, answers trimmed to what the app shows)
 // The cron (scheduled, hourly): the daily self-check (/api/diag/last: 14 days, sources failing two days in a row), the
 // 위헌 법령 list, 행정심판 재결례 a few asks a run, and the attic's sweep (papers deleted 60 days ago let go: atticSweep).
@@ -187,7 +188,7 @@ async function route(req, env, ctx) {
 const SHELF = {
   __proto__: null,
   'POST inbox': ({ req, env, ctx, dev, url }) => inbox(req, env, ctx, dev, url),
-  'ANY me/**': ({ dev }) => json({ device: publicDevice(dev, dev.key) }),
+  'ANY me/**': ({ env, dev }) => json({ device: publicDevice(dev, dev.key), ...aboutRoom(env) }),
   'POST lock/**': ({ env, dev }) => setLock(env, dev),
   'GET space': ({ env }) => spaceUsed(env).then((used) => json({ used, cap: capBytes(env) })),
   'POST link': ({ env }) => newLink(env),   // 기기 추가 링크
@@ -2024,7 +2025,7 @@ async function newDevice(env, body) {
   const key = 'auth/devices/' + (await sha256hex(t));
   const rec = { name: cleanName(body.device) || '기기', created: now, seen: now, ...(body.lock === true ? { lock: true, unlocked: now } : {}) };
   await env.BUCKET.put(key, JSON.stringify(rec));
-  return { token: t, device: publicDevice(rec, key) };
+  return { token: t, device: publicDevice(rec, key), ...aboutRoom(env) };
 }
 
 // 열 때마다 비밀번호: a device in lock mode (rec.lock) is let in only within UNLOCK_TTL of the PIN last put in on it (the app
@@ -2150,7 +2151,11 @@ function roomBucket(b, room) {
     resumeMultipartUpload: (key, id) => b.resumeMultipartUpload(k(key), id),
   };
 }
-const roomEnv = (env, { id, no }) => ({ ...env, BUCKET: roomBucket(env.BUCKET, id), ROOM: id, NO: no, MAIN: env, PIN_HASH: '' });
+const roomEnv = (env, x) => ({ ...env, BUCKET: roomBucket(env.BUCKET, x.id), ROOM: x.id, NO: x.no, OWN: isOwn(x), MAIN: env, PIN_HASH: '' });
+// told to a signed-in device alone: its room's number and share, and whether it is one of the owner's own (no open answer says which
+// are), then with the service he reads judgments at: 'judgments' of _src/rooms.json, which the files of /r/ cannot name
+const aboutRoom = (env) => ({ no: env.NO || '1502', cap: capBytes(env), ...(judgEnv(env) ? { own: true, judgments: JUDG_AT } : { own: false }) });
+const JUDG_AT = { name: '엘박스', home: 'https://lbox.kr/', case: 'https://lbox.kr/case/{court}/{no}' };
 const pinConfigured = (env) => !!(env.PEPPER && (env.ROOM || env.PIN_HASH));
 const roomPinRec = (env) => getJ(env, PIN_KEY);
 const roomDigest = (env, salt, pin) => sha256hex(env.PEPPER + ':room:' + env.ROOM + ':' + salt + ':' + pin);
@@ -2173,13 +2178,20 @@ function weakPin(pin) {
 }
 async function roomRoute(req, env, ctx, url, p) {
   const m = req.method, rest = p.slice(2), alone = rest.length === 2 ? m + ' ' + rest[1] : '';
-  if (rest[0] !== 'api' || !ROOM_ID.test(p[1])) return err('not_found', 404);
+  const face = m === 'GET' && rest.length === 1 && /^[a-z]/.test(p[1]) && (rest[0] === 'app.webmanifest' || rest[0] in ICONS);   // (0608 and 0224 have theirs in their folders)
+  if ((rest[0] !== 'api' && !face) || !ROOM_ID.test(p[1])) return err('not_found', 404);
   const row = await roomRow(env, p[1]);
   // not a room's at all: the Log; the owner's own check of the outside sources (/api/diag: its keys' shape, the upstreams'
   // answers, calls made with the owner's keys); 다듬기 (Claude, paid by the owner; put away in 1502: 12.12, the owner); the list
-  if (!row || ['log', 'diag', 'write', 'lab'].includes(rest[1])) return err('not_found', 404);
+  if (['log', 'diag', 'write', 'lab'].includes(rest[1])) return err('not_found', 404);
+  // each in a word of its own, so that no device takes one for a sign-in that ended. given: its copies are nobody's any more, from
+  // when on they go; closed: the device keeps its sign-in
+  if (!row) return err('unknown', 404);
+  if (row.until) return err('given', 401, { until: row.until });
+  if (row.state === 'closed') return err('closed', 403);
+  if (face) return rest[0] in ICONS ? roomIcon(env, row, rest[0]) : roomManifest(row);
   const renv = roomEnv(env, row);
-  if (alone === 'GET room') return json({ pin: await hasPin(env, row.id) });
+  if (alone === 'GET room') return json({ pin: await hasPin(env, row.id), no: row.no });
   if (alone === 'POST setup') return await roomSetup(req, renv);
   if (m === 'PUT' && !['files', 'judg'].includes(rest[1]) && (await spacePast(renv))) return err('full', 507);   // (a PDF is counted as it comes)
   try {
@@ -2188,6 +2200,43 @@ async function roomRoute(req, env, ctx, url, p) {
   } catch (e) { if (!renv.spent) throw e; }
   return err('busy', 429);   // (it failed because the room's questions of the day are used up: keyed)
 }
+// its app on a home screen: the shelf's own manifest (shelf/manifest.webmanifest) with this room's number and address. Its icons lie
+// beside it
+const APP = 'https://0128.kr/r/';
+const ICONS = { __proto__: null, 'icon-192.png': 192, 'icon-512.png': 512, 'icon-maskable-512.png': 512, 'apple-touch-icon.png': 180, 'favicon-32.png': 32 };
+function roomManifest({ id, no }) {
+  const at = APP + '?' + no, name = `연구실 ${Number(no)}호`, icon = (src, purpose = 'any') => ({ src, sizes: `${ICONS[src]}x${ICONS[src]}`, type: 'image/png', purpose });
+  const hwp = ['application/x-hwp', 'application/haansofthwp', 'application/vnd.hancom.hwp', 'application/vnd.hancom.hwpx', 'application/hwp+zip', '.hwp', '.hwpx'];
+  return json({
+    id: APP + id, name, short_name: name, description: '논문과 책을 올려 두고, 어느 기기에서나 읽고 밑줄 긋는 개인 책장', lang: 'ko', dir: 'ltr',
+    start_url: at, scope: APP, display: 'standalone', background_color: '#F5F5F6', theme_color: '#F5F5F6',
+    share_target: { action: APP + 'share?' + no + '=' + id, method: 'POST', enctype: 'multipart/form-data', params: { files: [{ name: 'pdf', accept: ['application/pdf', '.pdf', ...hwp] }] } },
+    file_handlers: [{ action: at, accept: { 'application/pdf': ['.pdf'], 'application/x-hwp': ['.hwp'], 'application/hwp+zip': ['.hwpx'] } }],
+    shortcuts: [['논문 검색', 'papers', '논문명, 저자 또는 DOI로 논문 검색'], ['판례 검색', 'cases', '사건번호나 조문으로 판례 검색'], ['법령 검색', 'law', '법령명과 조문 번호로 법령 검색']]
+      .map(([word, hash, description]) => ({ name: word, url: at + '#' + hash, description })),
+    icons: [icon('icon-192.png'), icon('icon-512.png'), icon('icon-maskable-512.png', 'maskable')],
+  }, 200, { 'content-type': 'application/manifest+json' });
+}
+const iconKey = (id, name) => 'lab/icon/' + id + '/' + name;
+async function roomIcon(env, { id }, name) {   // (none was sent: the plain one of the app's folder)
+  const o = await env.BUCKET.get(iconKey(id, name));
+  return o ? new Response(o.body, { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=86400' } }) : Response.redirect(APP + name, 302);
+}
+// the five pictures as the owner's page sends them, { name: base64 }: PNGs of their size, whole; or none at all
+function iconsOf(given) {
+  if (given === undefined) return [];
+  try {
+    return Object.entries(ICONS).map(([name, side]) => {
+      const b = Uint8Array.from(atob(given[name]), (c) => c.charCodeAt(0)), at = new DataView(b.buffer), is = (i, n) => at.getUint32(i) === n;
+      if (!is(0, 0x89504e47) || !is(12, 0x49484452) || !is(16, side) || !is(20, side) || !is(b.length - 8, 0x49454e44)) throw fault('bad_icons');
+      return [name, b];
+    });
+  } catch (e) { throw fault('bad_icons', 400); }
+}
+// (a picture is not worth the room: one that is not kept is the plain one)
+const keepIcons = (env, id, icons) => (icons.length ? Promise.all(icons.map(([name, b]) => env.BUCKET.put(iconKey(id, name), b))) : dropIcons(env, id)).catch(() => {});
+const dropIcons = (env, id) => env.BUCKET.delete(Object.keys(ICONS).map((name) => iconKey(id, name)));
+
 // the first PIN, by whom the owner invited. The invitation is struck out before the PIN is written, in one change of the list as it
 // is then: of two at once one wins, and one replaced a moment before has lost. Cut off between the two, the room has neither, and
 // the owner makes a new link
@@ -2195,13 +2244,14 @@ async function roomSetup(req, env) {
   if (!pinConfigured(env)) return err('not_configured', 503);
   const body = await readJSON(req, 4096);
   const pin = typeof body.pin === 'string' ? body.pin : '';
-  if (!/^\d{6}$/.test(pin)) return err('bad_pin', 400, { message: '숫자 6자리로 정해 주세요.' });
-  if (weakPin(pin)) return err('weak_pin', 400, { message: '누구나 짐작할 수 있는 번호입니다. 다른 6자리로 정해 주세요.' });
   if (await env.BUCKET.head(PIN_KEY)) return err('pin_set', 409);
   const h = await codeHash(env, 'invite', body.code), salt = token().slice(0, 22);
+  const guest = (lab) => { const x = lab.rooms.find((y) => y.id === env.ROOM); if (!x || x.state !== 'invited' || !invited(x) || !sameHex(h, x.invite.h)) throw fault('invite', 403); return x; };
+  guest(await labOf(env.MAIN, true));   // (before the PIN is looked at: the app asks without one, to say at once that a link is dead)
+  if (!/^\d{6}$/.test(pin)) return err('bad_pin', 400, { message: '숫자 6자리로 정해 주세요.' });
+  if (weakPin(pin)) return err('weak_pin', 400, { message: '누구나 짐작할 수 있는 번호입니다. 다른 6자리로 정해 주세요.' });
   await labEdit(env.MAIN, (lab) => {
-    const x = lab.rooms.find((y) => y.id === env.ROOM);
-    if (!x || x.state !== 'invited' || !invited(x) || !sameHex(h, x.invite.h)) throw fault('invite', 403);
+    const x = guest(lab);
     x.state = 'open'; x.begun = Date.now(); delete x.invite;
   });
   const put = await putJ(env, PIN_KEY, { v: 1, salt, h: await roomDigest(env, salt, pin), at: Date.now() }, { onlyIf: onlyOver() });
@@ -2209,35 +2259,45 @@ async function roomSetup(req, env) {
 }
 
 /* ---------------- the list of 연구실 (lab/rooms.json) ----------------
-   { v: 1, rooms: [{ id, no, state: 'invited'|'open', at, begun?, invite?: { h, until } }], left: [] }   (left: for rooms given up,
-                                                              when 호수·사용자 바꾸기 comes; nothing here takes a room away)
-   Not there: the first two, as they always were. 1502 is not in it. A list that cannot be read is a failure, never "no rooms": the
-   copy in memory (at most a minute old, and any age then) is used meanwhile. Every change goes through swap(), so of two at once
-   neither is lost. A room can reach none of this: its keys all lie under rooms/<id>/. */
+   { v: 1, rooms: [{ id, no, state: 'invited'|'open'|'closed', at, own?, begun?, invite?: { h, until } }],
+     left: [{ …its row, given?, until, to?, gone? }] }
+   own: one of the owner's own rooms. left: given to someone else (to: the id that came after) and kept shut until then, to be brought
+   back or deleted for good (labErase); without given, one that nobody ever entered. A row in left stays: it answers the devices of
+   before, and keeps its number back for NO_DAYS.
+   Without a list there are the first two, as they always were. 1502 is not in it, so nothing here can mean it. A list that cannot be
+   read is a failure, never "no rooms": the copy in memory (at most a minute old, and any age then) is used meanwhile. Every change
+   goes through swap(), so of two at once neither is lost. A room can reach none of this: its keys all lie under rooms/<id>/. */
 const LAB = 'lab/rooms.json', LAB_MAX = 12, LAB_KEY = 'auth/lab/', LAB_KEY_TTL = 30 * 60e3;
 const ROOM_ID = /^(?:[a-z]{8}|\d{4})$/;
-const DAY = 86400e3, INVITE_DAYS = 7;
-const labFirst = () => ({ v: 1, rooms: ['0608', '0224'].map((id) => ({ id, no: id, state: 'open' })), left: [] });
+const DAY = 86400e3, INVITE_DAYS = 7, LEFT_DAYS = 30, NO_DAYS = 90, FIRST = ['0608', '0224'];
+const labFirst = () => ({ v: 1, rooms: FIRST.map((id) => ({ id, no: id, state: 'open' })), left: [] });
+const isOwn = (x) => !!x.own || FIRST.includes(x.id);
 async function labLoad(env) {
   const o = await env.BUCKET.get(LAB), lab = o ? await o.json() : labFirst();
   if (!lab || !Array.isArray(lab.rooms) || !Array.isArray(lab.left)) throw fault('bad_list', 500);
   return { lab, etag: o && o.etag };
 }
 let labMemo = {};   // (b: the bucket it was read from)
+async function labNow(env) {
+  const { lab } = await labLoad(env);
+  labMemo = { b: env.BUCKET, t: Date.now(), lab };
+  return lab;
+}
 async function labOf(env, afresh = false) {
   const mine = labMemo.b === env.BUCKET ? labMemo : null;
   if (mine && !afresh && Date.now() - mine.t < 60e3) return mine.lab;
-  try { const { lab } = await labLoad(env); labMemo = { b: env.BUCKET, t: Date.now(), lab }; return lab; } catch (e) { if (mine) return mine.lab; throw e; }
+  return labNow(env).catch((e) => { if (mine) return mine.lab; throw e; });
 }
 // fn changes the list in place (again, on a newer one, when another change came between); it throws what is refused
 async function labEdit(env, fn) {
   const { kept } = await swap(env, LAB, ({ lab }) => { fn(lab); return lab; }, () => labLoad(env));
   labMemo = { b: env.BUCKET, t: Date.now(), lab: kept };
 }
-// the row of an id; one not found is looked up afresh. A number is looked up in labNo alone
+// the row of an id, in use or given up (until). The copy in memory is good for a room in use alone: what turns a device away, and what
+// an invitation opens, is said from the list as it is now, and one that cannot be read is a failure. A number is looked up in labNo alone
 async function roomRow(env, id) {
-  const look = (lab) => lab.rooms.find((x) => x.id === id);
-  return look(await labOf(env)) || look(await labOf(env, true));
+  const look = (lab) => [...lab.rooms, ...lab.left].find((x) => x.id === id), x = look(await labOf(env));
+  return x && x.state === 'open' && !x.until ? x : look(await labNow(env));
 }
 const hasPin = async (env, id) => !!(await roomEnv(env, { id }).BUCKET.head(PIN_KEY));
 const invited = (row) => !!(row.invite && row.invite.until > Date.now());
@@ -2252,7 +2312,7 @@ const roomAt = (id, no) => (/^\d/.test(id) ? '/' + id + '/' : '/r/?' + no);
 // (what follows # goes to no server: a messenger that looks at the link neither sees nor spends it)
 const inviteOut = (id, no, { code, invite }) => json({ ok: true, id, no, until: invite.until, link: 'https://0128.kr' + roomAt(id, no) + '#i=' + code });
 const newRoomId = () => [...crypto.getRandomValues(new Uint8Array(8))].map((b) => String.fromCharCode(97 + (b % 26))).join('');
-const newRow = (id, no, { invite }) => ({ id, no, state: 'invited', at: Date.now(), invite });
+const newRow = (id, no, { invite }, own) => ({ id, no, state: 'invited', at: Date.now(), invite, ...(own ? { own } : {}) });
 function labRow(lab, id) {
   const x = lab.rooms.find((y) => y.id === id);
   if (!x) throw fault('not_found', 404);
@@ -2262,6 +2322,20 @@ function roomNo(v) {   // three or four digits: 305 is 0305
   const no = String(v ?? '').padStart(4, '0');
   if (!/^\d{3,4}$/.test(String(v ?? '')) || no === '0000') throw fault('bad_no', 400);
   return no;
+}
+// the numbers given up less than NO_DAYS ago, each with the one room that may have it: the one that came after. (Free at once when both
+// are deleted and nobody ever entered the later one: a trial by the owner)
+const undone = (lab, x) => x.until <= Date.now() && lab.left.some((y) => y.id === x.to && !y.given);
+const heldNos = (lab) => Object.fromEntries(lab.left.filter((x) => x.given > Date.now() - NO_DAYS * DAY && !undone(lab, x)).map((x) => [x.no, x.to]));
+function freeNo(lab, no, id) {
+  const held = heldNos(lab)[no];
+  if (no === '1502' || lab.rooms.some((x) => x.no === no) || (held && held !== id)) throw fault('taken', 409);
+}
+// nobody has ever entered it: nothing at all lies under it. (Never said of the first two, whose ids are their addresses)
+async function untouched(env, id) {
+  if (!/^[a-z]/.test(id)) return false;
+  const l = await env.BUCKET.list({ prefix: 'rooms/' + id + '/', limit: 1 });
+  return !l.objects.length && !l.truncated;
 }
 
 // 기기 추가 링크: a new device gets past the strangers' limit with it, never past the PIN (login). One stands for each 연구실, for a
@@ -2285,25 +2359,35 @@ const linkSpend = (env, link) => putJ(env, LINK, {}, { onlyIf: onlyOver(link.eta
    opens no library, not even 1502's, and no route tells what a room holds, only how many bytes. */
 async function labRoute(req, env, ctx, p, m) {
   const [name, id, act] = p.slice(2), n = p.length - 2;
-  if (m === 'GET' && !n) return json({ rooms: (await labOf(env)).rooms.filter((x) => x.state === 'open').map((x) => x.no).sort() }, 200, { 'cache-control': 'public, max-age=300' });
+  if (m === 'GET' && !n) return json({ rooms: (await labOf(env)).rooms.filter((x) => x.state === 'open').map((x) => ({ no: x.no, at: roomAt(x.id, x.no) })).sort((a, b) => (a.no < b.no ? -1 : 1)) }, 200, { 'cache-control': 'public, max-age=300' });
   if (m === 'GET' && name === 'no' && n === 2) return await labNo(env, roomNo(id));
   if (m === 'POST' && name === 'open' && n === 1) return await labOpen(req, env, ctx);
   const t = keyOf(req), key = t && (await getJ(env, LAB_KEY + (await sha256hex(t))));
   if (!key || !(key.until > Date.now())) return err('auth', 401);
-  const go = name === 'rooms' && n <= 3 && LAB_ROUTES[[m, ...(n > 1 ? ['*'] : []), ...(act ? [act] : [])].join(' ')];
+  const what = [m, ...(n > 1 ? ['*'] : []), ...(act ? [act] : [])].join(' '), go = name === 'rooms' && n <= 3 && LAB_ROUTES[what];
   if (!go) return err('not_found', 404);
-  return await go({ env, id, body: (m !== 'GET' && (await readJSON(req, 4096))) || {} });
+  const body = (m !== 'GET' && (await readJSON(req, LAB_BODY))) || {};
+  if (LAB_PIN.has(what)) {   // (what takes a room away from someone: the PIN once more)
+    const c = await checkPin(req, env, ctx, body.pin, undefined, key.dev && { key: key.dev });
+    if (!c.ok) return c.res;
+    await c.done();
+  }
+  return await go({ env, ctx, id, body });
 }
+const LAB_BODY = 600 * 1024;   // (five icons in base64)
+const LAB_PIN = new Set(['POST * user', 'DELETE *']);
 const LAB_ROUTES = {
   __proto__: null,
   GET: labList, POST: labNew, 'POST * invite': labInvite, 'POST * link': labLink,
+  'POST * user': labUser, 'POST * back': labBack, 'DELETE *': labDrop,
+  'POST * close': ({ env, id }) => labState(env, id, 'closed'), 'POST * open': ({ env, id }) => labState(env, id, 'open'),
 };
-// which room a number means now, for anyone: its id, whether it has a PIN, and its address when that is a folder of its own
+// which room a number means now, for anyone: its id, and its address when that is a folder of its own
 async function labNo(env, no) {
   const x = (await labOf(env, true)).rooms.find((y) => y.no === no);
-  if (!x) return err('not_found', 404);
-  const pin = await hasPin(env, x.id), at = roomAt(x.id, '');
-  return json({ id: x.id, pin, invited: !pin && invited(x), ...(at.startsWith('/r/') ? {} : { at }) });
+  if (!x) return err('unknown', 404);
+  const at = roomAt(x.id, '');
+  return json({ id: x.id, ...(at.startsWith('/r/') ? {} : { at }) });
 }
 async function labOpen(req, env, ctx) {
   if (!pinConfigured(env)) return err('not_configured', 503);
@@ -2313,30 +2397,34 @@ async function labOpen(req, env, ctx) {
   if (!c.ok) return c.res;
   await c.done();
   const key = token(), until = Date.now() + LAB_KEY_TTL;
-  await putJ(env, LAB_KEY + (await sha256hex(key)), { until });
+  await putJ(env, LAB_KEY + (await sha256hex(key)), { until, ...(own ? { dev: own.key } : {}) });
   return json({ key, until });
 }
 async function labList({ env }) {
   const lab = await labOf(env, true), space = await spaceNow(env), used = (id) => (space.of[id] ? space.of[id].own : 0);
+  const begun = (x) => followed(lab, x) || lab.rooms.some((y) => y.id === x.to && y.begun);
   return json({
     main: { used: used('1502'), cap: capBytes(env) }, all: { used: space.all, cap: wholeCap(env) }, max: LAB_MAX,
-    rooms: lab.rooms.map((x) => ({ id: x.id, no: x.no, state: x.state, at: x.at || null, ...(x.invite ? { until: x.invite.until } : {}), used: used(x.id), cap: capBytes(env) })),
+    rooms: lab.rooms.map((x) => ({ id: x.id, no: x.no, state: x.state, own: isOwn(x), at: x.at || null, ...(x.invite ? { until: x.invite.until } : {}), used: used(x.id), cap: capBytes(env) })),
+    left: lab.left.filter((x) => x.given && x.until > Date.now()).map((x) => ({ id: x.id, no: x.no, until: x.until, used: used(x.id), back: canBack(x) && !begun(x) })),
+    held: heldNos(lab),
   });
 }
 async function labNew({ env, body }) {
-  const no = roomNo(body.no), id = newRoomId(), inv = await newInvite(env, id);
+  const no = roomNo(body.no), icons = iconsOf(body.icons), id = newRoomId(), inv = await newInvite(env, id);
   if ((await spaceNow(env)).own >= wholeCap(env)) return err('full', 507, { all: true });
   await labEdit(env, (lab) => {
     if (lab.rooms.length + 1 >= LAB_MAX) throw fault('too_many', 409);   // (1502 is the one more)
-    if (no === '1502' || lab.rooms.some((x) => x.no === no)) throw fault('taken', 409);
-    lab.rooms.push(newRow(id, no, inv));
+    freeNo(lab, no); lab.rooms.push(newRow(id, no, inv, body.own === true));
   });
+  await keepIcons(env, id, icons);
   return inviteOut(id, no, inv);
 }
 async function labInvite({ env, id }) {   // a new link, the one before dead; only while no PIN is set
   const x = labRow(await labOf(env, true), id), pin = await hasPin(env, id), inv = await newInvite(env, id);
   await labEdit(env, (lab) => {
     const y = labRow(lab, id);
+    if (y.state === 'closed') throw fault('closed', 409);
     if (pin || claiming(y)) throw fault('pin_set', 409);
     y.state = 'invited'; y.invite = inv.invite; delete y.begun;
   });
@@ -2344,7 +2432,77 @@ async function labInvite({ env, id }) {   // a new link, the one before dead; on
 }
 async function labLink({ env, id }) {
   const x = labRow(await labOf(env, true), id);
+  if (x.state === 'closed') return err('closed', 409);
   return (await hasPin(env, id)) ? newLink(roomEnv(env, x)) : err('no_pin', 409);
+}
+// 호수·사용자 바꾸기: the number, or another, goes to a new, empty room with an id and an invitation of its own. What the former person
+// had stays under the old id, PIN and devices too, shut by this one write for LEFT_DAYS; nothing is copied, or shown to anyone.
+// A room nobody has entered yet has nothing to shut: it keeps its id, and the one before it can still be brought back.
+// empty: the owner was told that someone's room is emptied; without that word only a room nobody has entered is changed (his page may be old)
+async function labUser({ env, id, body }) {
+  const want = body.no === undefined ? '' : roomNo(body.no), icons = iconsOf(body.icons);
+  labRow(await labOf(env, true), id);
+  const same = await untouched(env, id), next = same ? id : newRoomId(), inv = await newInvite(env, next);
+  if (!same && body.empty !== true) return err('in_use', 409);
+  let no;
+  await labEdit(env, (lab) => {
+    const x = labRow(lab, id), now = Date.now();
+    if (same && claiming(x)) throw fault('busy', 409);   // (someone is setting the PIN this very moment)
+    no = want || x.no;
+    if (no !== x.no) freeNo(lab, no, id);
+    lab.rooms = lab.rooms.map((y) => (y === x ? newRow(next, no, inv, body.own === true) : y));
+    if (!same) lab.left.push({ ...x, given: now, until: now + LEFT_DAYS * DAY, to: next });
+  });
+  await keepIcons(env, next, icons);
+  return inviteOut(next, no, inv);
+}
+const canBack = (x) => !!x.given && x.until - 5 * 60e3 > Date.now();   // (not in the last minutes: another machine may be deleting already)
+const followed = (lab, x) => lab.left.some((y) => y.id === x.to && y.given);   // (who came after has been followed by another)
+// 되돌리기: one change of the list, and the former room is there as it was, its PIN and its devices with it. Not once the person who
+// came after has begun: there is one number, and two contents
+async function labBack({ env, id }) {
+  const find = (lab) => { const x = lab.left.find((y) => y.id === id && canBack(y)); if (!x) throw fault('not_found', 404); return x; };
+  const { to, no } = find(await labOf(env, true)), none = await untouched(env, to);
+  await labEdit(env, (lab) => {
+    const x = find(lab), after = lab.rooms.find((y) => y.id === to), { given: _g, until: _u, to: _t, ...row } = x;
+    if (followed(lab, x) || (after && (!none || claiming(after)))) throw fault('begun', 409);
+    if (!after && lab.rooms.length + 1 >= LAB_MAX) throw fault('too_many', 409);
+    lab.rooms = [...lab.rooms.filter((y) => y !== after), row];
+    lab.left = lab.left.filter((y) => y !== x);
+    if (after) lab.left.push({ ...after, until: Date.now() });
+  });
+  return json({ ok: true, id, no });
+}
+async function labState(env, id, state) {   // 닫기 and 다시 열기: a word in the list; the content, the PIN and the sign-ins stay, however long
+  await labEdit(env, (lab) => { const x = labRow(lab, id); x.state = state === 'open' && x.invite ? 'invited' : state; });
+  return json({ ok: true, id });
+}
+// deleted now: a room given up, not after its days; or one nobody has ever entered. Never one that someone is in
+async function labDrop({ env, ctx, id }) {
+  const none = await untouched(env, id);
+  await labEdit(env, (lab) => {
+    const now = Date.now(), x = lab.left.find((y) => y.id === id && y.until > now) || labRow(lab, id);
+    if (x.given) { x.until = now; return; }
+    if (!none || claiming(x)) throw fault('in_use', 409);
+    lab.rooms = lab.rooms.filter((y) => y !== x); lab.left.push({ ...x, until: now });
+  });
+  await behind(ctx, labErase(env, id));
+  return json({ ok: true, id });
+}
+// one step of deleting a room for good: up to 900 objects, all under exactly rooms/<id>/, and only while the list, read here, says
+// that this id is given up, past its date and nobody's. Done (gone) when a day after its date there is still nothing: an upload that
+// was running when it was deleted has come after it
+async function labErase(env, id) {
+  const lab = await labNow(env), pre = 'rooms/' + id + '/', row = lab.left.find((x) => x.id === id && x.until <= Date.now() && !x.gone);
+  if (!row || !ROOM_ID.test(id) || lab.rooms.some((x) => x.id === id)) return 0;
+  const { objects, truncated } = await env.BUCKET.list({ prefix: pre, limit: 900 }), keys = objects.map((o) => o.key);
+  if (keys.some((k) => !k.startsWith(pre))) throw fault('not its own', 500);
+  if (keys.length) await env.BUCKET.delete(keys);
+  if (truncated) return keys.length;
+  await dropIcons(env, id);
+  await spaceMeasure(env, id, 0);
+  if (!keys.length && row.until < Date.now() - DAY) await labEdit(env, (l) => { for (const x of l.left) if (x.id === id) x.gone = Date.now(); });
+  return keys.length;
 }
 // the hourly run's part: the questions of the days before and the owner's keys past their time let go
 async function labTidy(env, now) {
@@ -2352,12 +2510,14 @@ async function labTidy(env, now) {
   const keys = (await listAll(env, LAB_KEY)).filter((o) => now - new Date(o.uploaded).getTime() > LAB_KEY_TTL).map((o) => o.key);
   await deleteMany(env, [...spent, ...keys]);
 }
-// then every attic, by its own library and list alone: papers deleted 60 days ago let go, a move that stopped halfway finished
+// then the rooms past their date deleted; and every attic, by its own library and list alone: papers deleted 60 days ago let go, a move
+// that stopped halfway finished
 async function labCron(env, now, did, errs) {
-  let rooms = [];
+  let rooms = [], left = [];
   const step = async (name, fn) => { try { const r = await fn(); if (r) did.push(name + ' ' + r); } catch (e) { errs.push(name + ' ' + String((e && e.message) || e).slice(0, 120)); } };
   await step('lab', () => labTidy(env, now));
-  await step('rooms', async () => { ({ rooms } = await labOf(env, true)); });
+  await step('rooms', async () => { ({ rooms, left } = await labOf(env, true)); });
+  for (const x of left) if (x.until <= Date.now() && !x.gone) await step('deleted ' + x.id, () => labErase(env, x.id));
   for (const x of [null, ...rooms]) await step(x ? 'attic ' + x.id : 'attic', async () => {
     const r = await atticSweep(x ? roomEnv(env, x) : env, now);
     return r && (r.moved || r.expired || r.back) ? `${r.moved}/${r.expired}/${r.back}` : '';
@@ -2937,9 +3097,9 @@ async function eachObject(env, id, see) {
 }
 // one 연구실 measured in one go: the sum replaces the one before, and of what was let in only that is still counted beside it whose
 // object was not seen (still on its way: for a day at most). A paper listed 'moving' is the attic's, wherever its objects still lie
-async function spaceMeasure(env, id) {
+async function spaceMeasure(env, id, wait = DAY) {
   const at = Date.now(), dir = SINCE + id + '/', sum = { own: 0, all: 0, at }, seen = new Set(), mine = id === '1502' ? env : roomEnv(env, { id });
-  const since = (await listAll(env, dir)).map((o) => ({ key: o.key, what: o.key.slice(dir.length).split('/')[0].replaceAll('~', '/'), old: at - new Date(o.uploaded).getTime() > DAY }));
+  const since = (await listAll(env, dir)).map((o) => ({ key: o.key, what: o.key.slice(dir.length).split('/')[0].replaceAll('~', '/'), old: at - new Date(o.uploaded).getTime() >= wait }));
   const want = new Set(since.map((x) => x.what)), { list } = await atticLoad(mine), moving = new Set(list.items.filter((x) => x.state === 'moving').map((x) => x.id));
   const pages = await eachObject(env, id, (key, size) => {
     const attic = key.startsWith('attic/'), what = attic && key.endsWith('/file.pdf') ? 'files/' + key.split('/')[1] + '.pdf' : key;
@@ -2956,9 +3116,10 @@ async function spaceMeasure(env, id) {
 // the hourly run's part: those measured longest ago, as many as a few thousand objects allow. One that fails holds up no other, and
 // is told where the hourly run tells its own (cron/state.json)
 async function spaceTurn(env) {
-  const [{ lab }, { of }] = await Promise.all([labLoad(env).catch(() => ({ lab: { rooms: [] } })), spaceNow(env)]), at = (id) => (of[id] ? of[id].at : 0), errs = [];
+  const [{ lab }, { of }] = await Promise.all([labLoad(env).catch(() => ({ lab: { rooms: [], left: [] } })), spaceNow(env)]), at = (id) => (of[id] ? of[id].at : 0), errs = [];
+  const held = [...lab.rooms, ...lab.left.filter((x) => !x.gone)].map((x) => x.id);   // (one given up holds its bytes until it is deleted)
   let pages = 0;
-  for (const id of [...new Set(['1502', ...lab.rooms.map((x) => x.id)])].sort((a, b) => at(a) - at(b))) {
+  for (const id of ['1502', ...held].sort((a, b) => at(a) - at(b))) {
     if (pages >= SPACE_PAGES) break;
     try { pages += await spaceMeasure(env, id); } catch (e) { errs.push('space ' + id + ' ' + String((e && e.message) || e).slice(0, 80)); }
   }
@@ -3171,8 +3332,8 @@ async function bundleKeep(env, pack, tags) {
 
 /* ---------------- 판결문 of our own ----------------
    Judgments the owner had as PDFs and no open source gives. They lie once, at the bucket's root, and only the owner's rooms reach
-   them, by the room's id: a room handed to somebody gets a new id, so it is outside from its first day. For the others, and for
-   whoever is not signed in, there is no such address.
+   them (isOwn: the first two by their ids, any other when the owner said so in making it): a room handed to somebody gets a new row,
+   so it is outside from its first day. For the others, and for whoever is not signed in, there is no such address.
      GET    judg[?tag=]        { tag, v, rows } — or { tag, same: true } when the device has that very list
      GET    judg/texts?ids=    up to 20 texts, framed as /api/texts/bundle does, the last line { none: [ids without one] }
      POST   judg               up to 20 judgments: {row, n: bytes}\n<the text, gzipped> one after another → { rows: as kept }
@@ -3180,8 +3341,7 @@ async function bundleKeep(env, pack, tags) {
      DELETE judg/<id>
    A row: { id, court, day: 'yyyymmdd', no, also: [other numbers joined], name, kind, eb, refs: [the articles it is on], at: when it was
    put here (last), n: its text's bytes, pdf: its PDF's or 0 } */
-const JUDG_ROOMS = ['0608', '0224'];
-const judgEnv = (env) => (!env.ROOM ? env : JUDG_ROOMS.includes(env.ROOM) ? env.MAIN : null);
+const judgEnv = (env) => (!env.ROOM ? env : env.OWN ? env.MAIN : null);
 const JUDG = 'judg/index.json', JUDG_MANY = 20;
 const judgText = (id) => 'judg/t/' + id + '.json.gz', judgPdf = (id) => 'judg/f/' + id + '.pdf';
 const JUDG_NO = /^\d{2,4}[가-힣]{1,4}\d{1,7}$/;

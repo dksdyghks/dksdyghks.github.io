@@ -118,11 +118,10 @@ for (const room of ['site/shelf','../1502','../0608']) {
     assert.ok(!bytes.includes(Buffer.from(review.memo)));
     assert.ok(!bytes.equals(Buffer.from(await b.arrayBuffer())));
     assert.deepEqual([await isSealed(a),await isSealed(new Blob(['{}']))],[true,false]);
-    assert.deepEqual(await unseal(room,a,password),[JSON.parse(JSON.stringify(part([review])))]);
-    await assert.rejects(unseal('other-room',a,password));
-    await assert.rejects(unseal(room,a,'invalid'));
+    assert.deepEqual(await unseal(a,password),{room,parts:[JSON.parse(JSON.stringify(part([review])))]});
+    await assert.rejects(unseal(a,'invalid'));
     bytes[bytes.length-1]^=1;
-    await assert.rejects(unseal(room,new Blob([bytes]),password));
+    await assert.rejects(unseal(new Blob([bytes]),password));
     assert.equal(validateRows([review])[0].rev,undefined);
     assert.throws(()=>validateRows([review,review]));
     assert.throws(()=>validateRows([{...review,stage:7}]));

@@ -1,14 +1,15 @@
-// Both rooms' service workers against their real release (release.json, index.html, the module graph), in node.
+// The rooms' service workers (and /r/'s, which serves every 연구실 made later) against their real release (release.json, index.html, the module graph), in node.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { worker, file, digest, release, bytes, saved, ORIGIN, UNSAVED } from './lib-sw-harness.mjs';
 
 // not saved: 다듬기 while it is turned off, and the icons only the system's installer reads
-for (const room of ['1502', '0608']) {
+for (const room of ['1502', '0608', 'r']) {
   const rel = release(room), kept = Object.keys(rel.files).filter((k) => !UNSAVED.includes(k.split('?')[0])), root = ORIGIN + '/' + room + '/';
   const html = file(room + '/index.html').toString(), peer = file((room === '1502' ? '0608' : '1502') + '/index.html').toString();
   const indexes = ['lawidx.json', 'rulesidx.json'].map((n) => ORIGIN + '/1502/' + n);
-  const pdfjs = root + 'vendor/pdfjs-4.10.38/';
+  const engine = room === 'r' ? '1502' : room;   // (whose folder holds the PDF engine: /r/ has none)
+  const pdfjs = ORIGIN + '/' + engine + '/vendor/pdfjs-4.10.38/';
   const page = (s = html, status = 200) => new Response(s, { status, headers: { 'content-type': 'text/html' } });
   const installed = async (opts) => { const sw = worker(room, opts); await sw.install(); await sw.activate(); return sw; };
 
@@ -199,7 +200,7 @@ for (const room of ['1502', '0608']) {
     sw.offline();
     for (const p of ['standard_fonts/FoxitSymbol.pfb', 'standard_fonts/FoxitDingbats.pfb', ...['UniKS-UCS2-H', 'UniKS-UTF16-H', 'KSCms-UHC-H', 'KSC-EUC-H', 'Adobe-Korea1-UCS2',
       'KSCms-UHC-V', 'KSC-EUC-V', 'UniKS-UTF16-V', 'UniKS-UCS2-V', 'KSCpc-EUC-H', 'KSCms-UHC-HW-H', 'KSC-Johab-H', 'Adobe-Japan1-UCS2', 'UniJIS-UCS2-H', 'UniJIS-UTF16-H', '90ms-RKSJ-H'].map((n) => 'cmaps/' + n + '.bcmap')]) {
-      assert.deepEqual(await bytes(sw.open(pdfjs + p)), file(room + '/vendor/pdfjs-4.10.38/' + p), p);
+      assert.deepEqual(await bytes(sw.open(pdfjs + p)), file(engine + '/vendor/pdfjs-4.10.38/' + p), p);
     }
   });
   test(room + ' optional maps never block the install; Save-Data fetches only the five common ones', async () => {
@@ -215,7 +216,7 @@ for (const room of ['1502', '0608']) {
     assert.ok(!sw.requests.some((r) => r.url.endsWith('.pfb')));
   });
   test(room + ' a corrupt Korean map is never kept and a bad one left by an older worker does not win', async () => {
-    const url = pdfjs + 'cmaps/KSC-EUC-H.bcmap', good = file(room + '/vendor/pdfjs-4.10.38/cmaps/KSC-EUC-H.bcmap');
+    const url = pdfjs + 'cmaps/KSC-EUC-H.bcmap', good = file(engine + '/vendor/pdfjs-4.10.38/cmaps/KSC-EUC-H.bcmap');
     const damaged = Buffer.from(good); damaged[damaged.length - 1] ^= 1;
     for (const bad of [() => new Response(damaged), () => new Response('error'), () => new Response(good, { status: 206 })]) {
       let broken = true;
@@ -238,6 +239,13 @@ for (const room of ['1502', '0608']) {
       assert.deepEqual([r.status, r.headers.get('location').slice(root.length), ...got.map((x) => x.headers.get('x-ask') || '-')], [303, ...want], why);
       for (const x of got) assert.equal(decodeURIComponent(x.headers.get('x-name')), pdf.name);
     }
+  });
+  if (room === 'r') test('/r/ a PDF shared to a 연구실 waits in the inbox of that very room, and its number opens; an address that names none is no room\'s', async () => {
+    const pdf = new File(['%PDF-1.7 x'], '지어낸 글.pdf', { type: 'application/pdf' }), from = { headers: { 'content-type': 'multipart/form-data; boundary=----MultipartBoundary--x----' } };
+    const sw = worker(room), r = await sw.post(root + 'share?0305=hqzkwmpt', [pdf], from);
+    assert.deepEqual([r.headers.get('location'), sw.cache('shelf-inbox:' + root + 'hqzkwmpt').m.size, sw.cache('shelf-inbox:' + root)], [root + '?0305', 1, undefined]);
+    const far = await sw.post(root + 'share?0305=hqzkwmpt', [pdf], { headers: { origin: 'https://elsewhere.invalid' } });
+    assert.deepEqual([far.headers.get('location'), sw.cache('shelf-inbox:' + root + 'hqzkwmpt').m.size], [root + '?0305', 1]);
   });
   test(room + ' a failed PDF engine download fails the install and keeps the previous release', async () => {
     const worker2 = pdfjs + 'pdf.worker.min.js';

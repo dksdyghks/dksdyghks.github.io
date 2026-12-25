@@ -1,4 +1,4 @@
-"""연구실 두 곳의 배포 파일이 원본(_src/site/shelf)에서 벗어난 곳을 찾습니다.
+"""연구실마다의 배포 파일이 원본(_src/site/shelf)에서 벗어난 곳을 찾습니다.
 
 sync-research.py 는 모듈과 스타일 전부, config.js, sw.js, index.html, release.json 을 만듭니다. 그 밖의 파일이 손으로 고쳐졌거나
 한쪽 방에만 반영된 채 남아 있어도 알려 주지 않습니다. 이 도구는 원본 파일 전부를 각 방의 규칙
@@ -35,10 +35,7 @@ STAMP = re.compile(r'\?v=[a-f0-9]{10}')
 def expected(room, name):
     text = (SOURCE / name).read_text()
     if name.endswith('.js'):
-        if room != M.MAIN:
-            text = M.shared_reads(name, text)[0]
-            if M.app_part(name):
-                text = M.room_app(text)
+        text = M.room_module(name, text, room)
     return M.text_size(text) if name.endswith('.css') else text
 
 
@@ -137,6 +134,6 @@ if __name__ == '__main__':
         if gone:
             print(f'{path}: room-drift.json 의 visible 가운데 더는 없는 차이 {sorted(gone)} (목록에서 지우세요)')
     if not found:
-        print('두 연구실의 배포 파일이 원본과 같습니다.')
+        print('모든 연구실의 배포 파일이 원본과 같습니다.')
     if bad:
         sys.exit(f'확인되지 않은 차이 {bad}곳. --list 로 내용을 보고 원본에 맞추거나 room-drift.json 에 적으세요.')

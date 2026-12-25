@@ -48,7 +48,8 @@ export const isSealed = async file => {
   const head=new Uint8Array(await file.slice(0,magic.length).arrayBuffer());
   return magic.every((b,i)=>b===head[i]);
 };
-export async function unseal(room,file,password) {
+// → { room, parts }: the 연구실 it was made in, and what it holds
+export async function unseal(file,password) {
   if (!file || file.size>limit || file.size<magic.length+44) throw invalid();
   const bytes=new Uint8Array(await file.arrayBuffer());
   if (!magic.every((b,i)=>b===bytes[i])) throw invalid();
@@ -60,7 +61,7 @@ export async function unseal(room,file,password) {
     const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:magic},key,bytes.subarray(p+28));
     data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain));
   } catch { throw new Error('암호가 다르거나 파일이 손상되었습니다.'); }
-  if (data?.room!==room) throw new Error('이 연구실에서 만든 백업이 아닙니다.');
+  const {room,parts,rows}=data;
   // (a file of the former 근거함: its rows alone)
-  return data.parts || [{format:'0128-reading-memos',version:1,room,documents:[],evidence:data.rows}];
+  return {room,parts:parts || [{format:'0128-reading-memos',version:1,room,documents:[],evidence:rows}]};
 }

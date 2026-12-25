@@ -58,12 +58,11 @@
 - 연구실 코드는 `_src/site/shelf/*`만 고친다. 고친 뒤 다음 순서로 반영한다.
   1. `python3 -B _src/sync-research.py --write`
   2. `python3 -B _src/sync-research.py` (옵션 없이 다시 실행해 종료 코드 0 확인)
-- `1502/`, `0608/`, `0224/` 아래 사본은 손으로 고치지 않는다.
+- `1502/`, `0608/`, `0224/`, `r/` 아래 사본은 손으로 고치지 않는다.
 - 다음 옛 전체 빌드는 실행하지 않는다. 저장소 파일 수백 개를 바꾸고 KCI 자료를 지운다.
   - `_src/site/build.py`를 저장소에 대고 실행하기
   - `deploy_shelf.sh`
-  - `make_rooms.make_room`
-- 0128.kr/lab/(연구실 호수 목록)은 `_src/rooms.json`과 `_src/site/lab/`을 고친 뒤 `python3 -B _src/site/make_lab.py`로 다시 만든다. `lab/index.html`은 손으로 고치지 않는다.
+- 0128.kr/lab/(연구실 호수 목록)은 `_src/rooms.json`과 `_src/site/lab/`을 고친 뒤 `python3 -B _src/site/make_lab.py`로 다시 만든다. `lab/` 아래 파일은 손으로 고치지 않는다.
 - 홈페이지 CSS는 `_src/site/style.css`, `index.html`, `ko/index.html` 세 곳을 같은 내용으로 함께 고친다.
 - 서버 `worker.js` 규칙:
   - named export를 쓰지 않는다.

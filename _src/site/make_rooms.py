@@ -1,38 +1,29 @@
-# To run it with the normal build, add this one line to build.py, right after the loop that copies psat/ and shelf/ (→ 1502/):
-#     import make_rooms; make_rooms.build()   # 연구실 608호 (0128.kr/0608/), made from shelf/ like 1502/
-"""연구실 of their own, made from 연구실 1502호's sources (shelf/): the same app, published at its own address, with its own
-data on the same server (the Worker answers /r/<room>/api/… from rooms/<room>/ in the bucket, its own PIN set by its first
-visitor) and nothing shared with 1502 on the device either:
+"""The 연구실 made from 연구실 1502호's sources (shelf/): the same app, published at its own address (_src/sync-research.py writes the
+files), with its own data on the same server (the Worker answers /r/<room>/api/… from rooms/<room>/ in the bucket, under the room's
+own PIN) and nothing shared with 1502 on the device either:
 
-  - config.js: the room's server address (1502's + /r/<room>), its number and name, firstPin; and, before anything else on
-    the page runs, every localStorage / sessionStorage key and IndexedDB database name of this page put under 'r<room>:'
-    (the site is one origin: /1502/ and /0608/ would otherwise share the sign-in, the papers kept offline, the settings)
+  - config.js: the room's server address, its number and name, firstPin; and, before anything else on the page runs, every
+    localStorage / sessionStorage key and IndexedDB database name of this page put under 'r<room>:' (the site is one origin:
+    /1502/ and /0608/ would otherwise share the sign-in, the papers kept offline, the settings)
   - sw.js: its own cache names (shelf<room>-app-…, -vendor, -fonts), so neither app's worker ever reads or drops the other's;
     its scope is its own folder (/<room>/)
-  - manifest: its own name, id, start_url and scope; index.html: its own title and first screen
   - the indexes the site's workflows refresh in 1502/ (prec/, precq/, hjq/, kci/, kciq/, lawhist/, lead/, lawidx.json, rulesidx.json)
-    are read from 1502/ (../1502/…), not copied, so a room is never behind 1502; the rest (vendor/ included) is copied
+    are read from 1502/ (../1502/…), not copied, so a room is never behind 1502
+  - /r/ (ANY) is one app for every room made later: rooms/any.js takes the number from the address (/r/?0305) and asks
+    the server which room it is; its PDF engine is 1502's too
 
-Run by itself (python3 make_rooms.py) or from build.py (make_rooms.build()). It also keeps itself in _src/site, beside the
-other sources build.py keeps there. PINs are never in these files: a room's PIN lives only on the server, as a digest."""
-import hashlib, json, re, shutil
+A room's PIN is never in these files: it lives only on the server, as a digest."""
+import json, re
 from pathlib import Path
 
-SRC = Path('/home/user/yohan-ahn/shelf')
-SITE = Path('/home/user/dksdyghks.github.io')
+HERE = Path(__file__).resolve().parent
 # each room's own settings (its server, number, name, first PIN, storage prefix, local KCI view): _src/rooms.json, one place
-ROOM_LIST = json.loads((Path(__file__).resolve().parents[1] / 'rooms.json').read_text())
+ROOM_LIST = json.loads((HERE.parent / 'rooms.json').read_text())
 MAIN = ROOM_LIST['main']   # the folder the shared indexes are read from
-ROOMS = [r for r in ROOM_LIST['rooms'] if r['room'] != MAIN]
+ANY = {**ROOM_LIST['any'], 'room': ROOM_LIST['any']['dir']}   # /r/: one app for every room made later, its number in the address (rooms/any.js)
+ROOMS = [r for r in ROOM_LIST['rooms'] if r['room'] != MAIN] + [ANY]
 SHARED_DIRS = ('prec', 'precq', 'hjq', 'kci', 'kciq', 'lawhist', 'lead')
 SHARED_FILES = ('lawidx.json', 'rulesidx.json')
-SUFFIXES = ('.js', '.css', '.html', '.svg', '.png', '.json', '.webmanifest', '.hwpx', '.txt')   # (as build.py)
-
-
-def stamp_imports(js, ver):
-    """each './name.js' import gets ?v=<ver> (as build.py does for 1502), so a page only ever runs modules of its version"""
-    return re.sub(r"""(\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)(['"])\./([A-Za-z0-9_-]+\.js)\2""",
-                  lambda m: f"{m.group(1)}{m.group(2)}./{m.group(3)}?v={ver}{m.group(2)}", js)
 
 
 def sub_all(text, old, new, what, at_least=1):
@@ -69,15 +60,27 @@ def text_size(css):
     return SIZE.sub(put, css)
 
 
-# the rooms of the owner, who reads judgments at a service of their own ('judgments' in rooms.json): no other page may name it
-OWNER_ROOMS = ('1502', '0608', '0224')
+def room_module(name, js, room):
+    """a module as the room at /<room>/ has it"""
+    if room != MAIN:
+        js = shared_reads(name, js)[0]
+        if app_part(name):
+            js = room_app(js)
+    return main_vendor(js) if room == ANY['dir'] else js
+
+
+def main_vendor(js):
+    """/r/ has no vendor/ of its own: the PDF engine and what goes with it are 1502's"""
+    return re.sub(r"""(['"])(?:\./)?vendor/""", lambda m: f'{m[1]}../{MAIN}/vendor/', js)
 
 
 def room_config(r):
     """a room's config.js, from its entry in _src/rooms.json (and, with a storage prefix, the shim that keeps its storage apart)"""
     keys = ('api', 'room', 'name', 'firstPin', 'kci', 'research', 'judgments')
-    if r.get('judgments') and r.get('dir') not in OWNER_ROOMS:
-        raise SystemExit(f"rooms.json: 'judgments' is for the owner's rooms only ({', '.join(OWNER_ROOMS)}), not {r.get('dir')}")
+    if r.get('judgments') and r.get('dir') != MAIN:   # (the owner's other rooms are told by the server, once signed in: no open page says which they are)
+        raise SystemExit(f"rooms.json: 'judgments' is for {MAIN} only, not {r.get('dir')}")
+    if r['dir'] == ANY['dir']:
+        return (HERE / 'rooms/any.js').read_text().replace('__API__', ANY['api']) + storage_shim("'r' + window.SHELF_CONFIG.room + ':'", LEFT)
     cfg = {k: r[k] for k in keys if r.get(k) not in (None, False, '')}
     name = r.get('name') or f"연구실 {r['room']}호"
     return (f"/* {name}'s settings, written by _src/sync-research.py from _src/rooms.json (change them there, not here).\n"
@@ -86,22 +89,23 @@ def room_config(r):
             "   research: its first screens are made for its owner's research (내 논문, the provisions and topics);\n"
             "   judgments: where the owner reads a judgment that is not published (its front page, and a judgment's address). */\n"
             f"window.SHELF_CONFIG = {json.dumps(cfg, ensure_ascii=False, separators=(', ', ': '))};\n"
-            + (storage_shim(r['storage']) if r.get('storage') else ''))
+            + (storage_shim("'%s'" % r['storage'], LEFT) if r.get('storage') else ''))
 
 
-def storage_shim(prefix):
+def storage_shim(prefix, more=''):   # (prefix: as the script says it; more: what else is run beside it, with the storage as it really is)
     # (plain ES5 but for Proxy, run before the page's own scripts: Storage's methods and length; window.localStorage and
     # sessionStorage seen through a Proxy, so Object.keys, for-in and storage.name list and touch only this room's keys;
     # IDBFactory.open/deleteDatabase/databases)
     return """
-/* This page's own storage: the site is one origin, so this 연구실 keeps every key and database under '%(prefix)s' and
+/* This page's own storage: the site is one origin, so this 연구실 keeps every key and database under %(prefix)s and
    sees no other's (연구실 1502호's sign-in, papers, settings stay its own, and so do these). */
 (function () {
-  var P = '%(prefix)s';
+  var P = %(prefix)s, real = {};
   try {
     var S = Storage.prototype, get = S.getItem, set = S.setItem, rem = S.removeItem, key = S.key;
     var len = Object.getOwnPropertyDescriptor(S, 'length').get;
-    var own = function (st) { var out = [], n = len.call(st), i, k; for (i = 0; i < n; i++) { k = key.call(st, i); if (k != null && k.indexOf(P) === 0) out.push(k); } return out; };
+    var every = function (st) { var out = [], n = len.call(st), i, k; for (i = 0; i < n; i++) { k = key.call(st, i); if (k != null) out.push(k); } return out; };
+    var own = function (st) { return every(st).filter(function (k) { return k.indexOf(P) === 0; }); };
     S.getItem = function (k) { return get.call(this, P + k); };
     S.setItem = function (k, v) { return set.call(this, P + k, v); };
     S.removeItem = function (k) { return rem.call(this, P + k); };
@@ -129,9 +133,9 @@ def storage_shim(prefix):
       });
     };
     ['localStorage', 'sessionStorage'].forEach(function (n) {
-      var real; try { real = window[n]; } catch (e) { return; }   // (blocked storage: left as it is)
-      if (!real) return;
-      var v = view(real);
+      try { real[n] = window[n]; } catch (e) { return; }   // (blocked storage: left as it is)
+      if (!real[n]) return;
+      var v = view(real[n]);
       Object.defineProperty(window, n, { configurable: true, enumerable: true, get: function () { return v; } });
     });
   } catch (e) { /* no storage here */ }
@@ -148,8 +152,12 @@ def storage_shim(prefix):
       };
     }
   } catch (e) { /* no IndexedDB here */ }
-})();
-""" % dict(prefix=prefix)
+%(more)s})();
+""" % dict(prefix=prefix, more=more)
+
+
+# what a room on this device does when it has been given to someone else (app-given.js), and what the next one opened does for it
+LEFT = (HERE / 'rooms/left.js').read_text().replace('__API__', ANY['api'])
 
 
 def app_part(name):
@@ -168,7 +176,7 @@ def room_app(js):
     return js
 
 
-def room_worker(source, r, ver=None):
+def room_worker(source, r):
     room, name = r['room'], r['name']
     t = source
     for a in ('app-', 'vendor', 'fonts'):
@@ -184,60 +192,6 @@ def room_worker(source, r, ver=None):
                 f"const DATA = {json.dumps([d + '/' for d in SHARED_DIRS] + list(SHARED_FILES))}.map((p) => new URL('../{MAIN}/' + p, self.location.href).href);", 'sw.js ROOT')
     t = sub_all(t, "if (url.origin !== self.location.origin || !url.href.startsWith(ROOT)) return;",
                 "if (url.origin !== self.location.origin || !(url.href.startsWith(ROOT) || DATA.some((d) => url.href.startsWith(d)))) return;", 'sw.js scope test')
+    if r is ANY:
+        t = main_vendor(t)
     return f'/* {name}: made by make_rooms.py from shelf/sw.js — its own cache names (shelf{room}-…). */\n' + t
-
-
-def make_room(r):
-    room, name, out = r['room'], r['name'], SITE / r['dir']
-    files = sorted(p for p in SRC.iterdir() if p.is_file() and p.suffix in SUFFIXES and p.name not in SHARED_FILES
-                   and p.name not in {"kci-insights.js", "kci-view.js", "kci-view.css"})
-    shared = [Path('/home/user/yohan-ahn/fonts/noto-serif-kr/noto-serif-kr.css')]
-    me = Path(__file__).resolve()
-    ver = hashlib.sha256(b''.join(p.read_bytes() for p in files + [f for f in shared if f.exists()] + [me])
-                         + room.encode()).hexdigest()[:10]
-    if out.exists():
-        shutil.rmtree(out)
-    out.mkdir(parents=True)
-    rewired = 0
-    for p in files:
-        dst = out / p.name
-        if p.name == 'config.js':
-            dst.write_text(room_config(r))
-        elif p.name == 'index.html':
-            t = p.read_text().replace('__V__', ver)
-            t = re.sub(r'<!-- LOCAL-KCI -->.*?<!-- END-LOCAL-KCI -->\n?', '', t, flags=re.S)
-            t = sub_all(t, f'연구실 {MAIN}호', name, 'index.html title')
-            t = sub_all(t, "'shelf-app-'", f"'shelf{room}-app-'", 'index.html cache name')
-            dst.write_text(t)
-        elif p.name == 'sw.js':
-            dst.write_text(room_worker(p.read_text(), r, ver))
-        elif p.name == 'manifest.webmanifest':
-            m = json.loads(p.read_text())
-            m.update(id=f"/{r['dir']}/", name=name, short_name=name, start_url=f"/{r['dir']}/", scope=f"/{r['dir']}/")
-            dst.write_text(json.dumps(m, ensure_ascii=False, indent=2) + '\n')
-        elif p.suffix == '.js':
-            js, n = shared_reads(p.name, p.read_text())
-            if app_part(p.name):
-                js = room_app(js)
-            rewired += n
-            dst.write_text(stamp_imports(js, ver))
-        else:
-            shutil.copy2(p, dst)
-    if rewired < 5:
-        raise SystemExit(f'make_rooms: only {rewired} reads of the shared indexes found (the app changed: make_rooms.py needs a look)')
-    for sub in (p for p in SRC.iterdir() if p.is_dir() and not p.name.startswith(('_', '.')) and p.name not in SHARED_DIRS):
-        shutil.copytree(sub, out / sub.name)
-    print(f'made {name} at {r["dir"]}/: {len(files)} files, version {ver}, {rewired} index reads from {MAIN}/')
-
-
-def build():
-    for r in ROOMS:
-        make_room(r)
-    # beside the other sources build.py keeps in _src/site (shelf/ and shelf-server/ are kept there by build.py itself)
-    sdst = SITE / '_src' / 'site'
-    sdst.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(Path(__file__).resolve(), sdst / 'make_rooms.py')
-
-
-if __name__ == '__main__':
-    build()

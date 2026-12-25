@@ -327,6 +327,13 @@ test('the same paper on the shelf in another file: the panel says so and leads t
   await s.m.upload([0,1].map(i=>new File(['%PDF-1.7 '+'x'.repeat(i)],i+'.pdf',{type:'application/pdf'}))); await until(()=>s.S.uploads.every(u=>u.status==='done'));
   assert.deepEqual([s.S.index.files.map(f=>f.suggest),p.rows.filter(r=>r.includes('같은 제목 있음')).length],[[undefined,undefined],1]);
 });
+test('no room for a file: this 연구실\'s own share says what to clear; the whole server full, that nothing here would help',async()=>{
+  for(const [all,says,not] of [[undefined,/휴지통을 비우거나/,/서버 전체/],[true,/서버 전체의 저장 공간이 찼습니다\./,/휴지통/]]){
+    const p=panel(), {m,S,env}=await shelf({files:[],more:{...p.more,paint:(x,html)=>{x.html=html}}}); env.api.uploadFile=async()=>{throw Object.assign(new Error('full'),{code:'full',status:507,all})};
+    await m.upload([new File(['%PDF-1.7 x'],'가상의 글.pdf',{type:'application/pdf'})]); await until(()=>S.uploads.every(u=>u.status==='error')&&/up-note/.test(p.box._up.top.html));
+    assert.match(p.box._up.top.html,says); assert.doesNotMatch(p.box._up.top.html,not);
+  }
+});
 test('more than thirty let go at once: the finished ones are only counted, but one that is there already in another file is still told',async()=>{
   const p=panel(), s=await shelf({reading:said('',null,'- 1 -'),files:[{id:'x',name:NAME,pages:1,paper:LINE,title:row.t}],more:p.more});
   await s.m.upload(Array.from({length:31},(_,i)=>new File(['%PDF-1.7 '+'x'.repeat(i)],i?`가상의 글 ${i}.pdf`:'KCI_FI009000001.pdf',{type:'application/pdf'}))); await until(()=>s.S.uploads.every(u=>u.status==='done'));

@@ -1,4 +1,5 @@
 // The owner's own judgment service ('judgments' in _src/rooms.json): a way to a judgment the app does not have, in the owner's rooms alone.
+// Only 1502's files name it. Of any other room the server says so to a signed-in device (test-judg.mjs, test-lock-boot.mjs): no file or open answer tells whose it is.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -6,26 +7,26 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { loadShelf } from './lib-module-harness.mjs';
 
 const at = (p) => new URL(p, import.meta.url), read = (p) => readFileSync(at(p), 'utf8');
-const OWNER = ['1502', '0608', '0224'], { rooms } = JSON.parse(read('./rooms.json'));
+const OWNER = ['1502'], ROOMS = ['1502', '0608', '0224'], { rooms } = JSON.parse(read('./rooms.json'));
 const own = rooms[0].judgments, NAMED = /엘박스|\blbox\b/;
 
-test("only the owner's rooms have it, and no other page can be given it", () => {
+test("only 1502's config.js has it, and no other page can be given it", () => {
   assert.deepEqual(rooms.filter((r) => r.judgments).map((r) => r.dir), OWNER);
   for (const r of rooms) assert.equal(NAMED.test(read(`../${r.dir}/config.js`)), OWNER.includes(r.dir), r.dir);
   const made = (entry) => execFileSync('python3', ['-B', '-c', 'import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom make_rooms import room_config\nprint(room_config(json.loads(sys.argv[2])))', at('./site').pathname, JSON.stringify(entry)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  for (const entry of [{ dir: '0305', room: '0305' }, { dir: 'r', any: true, room: '' }, { dir: 'search', room: '' }]) { assert.doesNotMatch(made(entry), NAMED); assert.throws(() => made({ ...entry, judgments: own }), entry.dir); }
+  for (const entry of [{ dir: '0608', room: '0608' }, { dir: 'r', any: true, room: '' }, { dir: 'search', room: '' }]) { assert.doesNotMatch(made(entry), NAMED); assert.throws(() => made({ ...entry, judgments: own }), entry.dir); }
 });
 
-test('no shared module, page or script names it', () => {
+test('no shared module, page or script names it, and the server to a signed-in device of the owner\'s alone (test-judg.mjs)', () => {
   const data = /^(?:kciq?|precq?|hjq|lawhist|vendor|fonts|img|node_modules|\.git)$/, found = [];
   const walk = (dir) => { for (const e of readdirSync(at(dir), { withFileTypes: true })) if (e.isDirectory()) { if (!data.test(e.name)) walk(`${dir}${e.name}/`); } else if (/\.(?:html|m?js|css|json|webmanifest)$/.test(e.name) && NAMED.test(read(dir + e.name))) found.push(dir + e.name); };
   for (const e of readdirSync(at('../'), { withFileTypes: true })) if (e.isDirectory() && !data.test(e.name) && e.name !== '_src') walk(`../${e.name}/`); else if (/\.html$/.test(e.name) && NAMED.test(read('../' + e.name))) found.push(e.name);
   walk('./site/');
-  assert.deepEqual(found.sort(), [...OWNER.map((r) => `../${r}/config.js`), './site/shelf/config.js'].sort());
+  assert.deepEqual(found.sort(), [...OWNER.map((r) => `../${r}/config.js`), './site/shelf/config.js', './site/shelf-server/worker.js'].sort());
   if (existsSync(at('../search/index.html'))) assert.doesNotMatch(read('../search/index.html'), /"judgments"/);
 });
 
-for (const dir of ['./site/shelf', ...OWNER.map((r) => '../' + r)]) {
+for (const dir of ['./site/shelf', ...ROOMS.map((r) => '../' + r)]) {
   test(dir + ' a judgment the app does not have: straight to it where its court is known, else to the front page with the number copied', async () => {
     const laws = await import(`${dir}/laws.js`), { ReaderCite } = await import(`${dir}/reader.js`).then(() => import(`${dir}/reader-cite.js`));
     const { courtMissHtml, courtDayLine } = await loadShelf(at(dir), 'app-bills.js', { laws, esc: String, $: (q, box) => box[q], setText: (at, s) => { at.textContent = s; } }, { expose: ['courtMissHtml', 'courtDayLine'] });

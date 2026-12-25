@@ -113,7 +113,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const text = (f) => readFileSync(at(f), 'utf8'), seen = new Set();
     const go = (f) => { if (seen.has(f)) return; seen.add(f); for (const m of text(f).matchAll(/^(?:import|export)\b[^;]*?from '\.\/([\w.-]+)'/gm)) go(m[1]); };
     go('app.js'); if (files.includes('kci-view.js')) go('kci-view.js');   // (1502's page loads it itself)
-    for (const m of app.matchAll(/import\('\.\/([\w.-]+)'\)/g)) if (m[1] !== 'write.js') go(m[1]);
+    for (const m of app.matchAll(/import\('\.\/([\w.-]+)'\)/g)) if (!['write.js', 'app-given.js'].includes(m[1])) go(m[1]);   // (app-given: only once the server says that the room is someone else's)
     assert.deepEqual(files.filter((f) => later.test('./' + f)), files.filter((f) => !seen.has(f) && f !== 'write.js'));
   });
 }

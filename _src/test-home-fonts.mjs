@@ -37,6 +37,6 @@ for (const page of ['index.html', 'ko/index.html']) test(page + ' every Korean l
 test('lab/index.html every letter is in the faces that stand in the page', () => {
   const html = read('lab/index.html').toString(), have = new Set();
   for (const [, f] of html.matchAll(/url\(data:font\/woff2;base64,([^)]+)\)/g)) for (const c of letters(Buffer.from(f, 'base64'))) have.add(c);
-  const text = html.slice(html.indexOf('<body')).replace(/<[^>]+>/g, '').replace(/\s/g, '');
+  const text = html.slice(html.indexOf('<body')).replace(/<script[\s\S]*?<\/script>|<[^>]+>|\s/g, '');
   assert.deepEqual([...new Set(text + '0123456789')].filter((c) => !have.has(c.codePointAt(0))), []);
 });

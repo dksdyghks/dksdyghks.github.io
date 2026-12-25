@@ -41,8 +41,8 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
   const PREFS = { textSize: 'l', fitText: false, paper: 'sepia', contrast: 'soft', cjFold: true, toc: false, side: 'marks', tocHalf: true, sideHalf: 'memos', rdV: 2, sort: 'name', lockAfter: '5', keep: 'recent', autoName: false, hl: '#FFE461' };
 
   // a device with everything on it and nothing unsent; answers: to each question in turn
-  async function device({ answers = [], online = true, view = 'list', local = {}, kv = {}, uploads = [], stuck = {}, logout, me, others = false, inbox = [] } = {}) {
-    globalThis.SHELF_CONFIG = { room, api: 'https://server.invalid' };
+  async function device({ answers = [], online = true, view = 'list', local = {}, kv = {}, uploads = [], stuck = {}, logout, me, others = false, inbox = [], plus = [], more = {}, own = {} } = {}) {
+    const left = []; globalThis.SHELF_CONFIG = { room, api: 'https://server.invalid', leave: (day) => left.push(day) };
     const base = database(), log = [], asked = [], said = [], sheets = [], P = room === '1502' ? 'shelf-' : `shelf${room}-`;
     const here = `https://home.invalid/${room}/`;
     Object.assign(base.disk, {
@@ -54,7 +54,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     });
     const localStorage = memory({ ...LOOK, ...OTHERS, ['sd-last:' + room]: 'd1', ['lab-draft-type:' + room]: 'paper', 'shelf:write:from': 'x', ...local }), sessionStorage = memory({ 'shelf:down': '{}', 'log:s': '1' });
     const cached = new Map([[P + 'app-1', []], [P + 'app-2', []], [P + 'vendor', []], [P + 'fonts', []], ['shelf-inbox:' + here, inbox.map((url) => ({ url }))], ...['shelf-app-9', 'shelf0608-app-9', 'shelf0224-vendor'].filter((n) => !n.startsWith(P)).map((n) => [n, []]), ['shelf-inbox:https://home.invalid/0224/', []], ['log-7', []]]);
-    const caches = { keys: async () => [...cached.keys()], has: async (n) => cached.has(n), open: async (n) => ({ keys: async () => cached.get(n) }), delete: async (n) => { if (base.power.cut <= 0) throw new Error('no power'); return cached.delete(n); } };
+    const caches = { keys: async () => [...cached.keys()], has: async (n) => cached.has(n), open: async (n) => ({ keys: async () => cached.get(n), match: async () => new Response('%PDF-', { headers: { 'x-name': encodeURIComponent('받은 글.pdf') } }) }), delete: async (n) => { if (base.power.cut <= 0) throw new Error('no power'); return cached.delete(n); } };
     const workers = [here, 'https://home.invalid/log/', 'https://home.invalid/0224/'].map((scope) => ({ scope, on: true, unregister: async () => { base.power.cut > 0 && (workers.find((w) => w.scope === scope).on = false); } }));
     let bus; class BroadcastChannel { constructor(n) { this.n = n; if (n === 'shelf-reset-' + room) bus = this; } postMessage(m) { log.push('bus:' + m); if (m === 'who' && others) queueMicrotask(() => this.onmessage({ data: 'me' })); } }
     globalThis.localStorage = localStorage;   // (drafts.js is taken in by itself)
@@ -83,8 +83,8 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
       confirmBox: rest['./app-ui.js'].confirmBox, toast: rest['./app-ui.js'].toast, hideToast() {}, sheet: (html) => { const box = { html, querySelector: () => (box.list ||= {}) }; sheets.push(box); return box; },
       setTimeout: (fn, ms) => { const t = setTimeout(fn, ms === 400 ? 5 : ms); if (ms > 2000) t.unref(); return t; },   // (the answer of another window is waited for no longer than it takes here)
       runNotebookSync: async () => ({ status: 'complete' }), indexedDB: base.indexedDB, IDBRequest: Request, IDBKeyRange: Range, localStorage, sessionStorage, caches, BroadcastChannel, document, location, window: { caches, __shelfMode: (mode) => { m.mode = mode; } }, navigator: { onLine: online, userAgent: '', maxTouchPoints: 0, serviceWorker: { addEventListener() {}, getRegistrations: async () => workers } } };
-    const m = { mode: 'dark', base, log, asked, said, sheets, local: localStorage.o, signIn: () => { signed = true; }, hear: (data) => bus.onmessage({ data }), session: sessionStorage.o, cached, workers, document, classes, kvNow: () => Object.fromEntries(base.disk.kv) };
-    const mod = await loadPart(new URL(dir, import.meta.url), ['store.js', 'app.js', 'app-reset.js'], env, { expose: ['loadRest', 'resetLook', 'resetDevice', 'notebookInit', 'syncEvidenceNow'], importsFor: { 'app.js': { api } } });
+    const m = { mode: 'dark', base, left, els, log, asked, said, sheets, local: localStorage.o, signIn: () => { signed = true; }, hear: (data) => bus.onmessage({ data }), session: sessionStorage.o, cached, workers, document, classes, kvNow: () => Object.fromEntries(base.disk.kv) };
+    const mod = await loadPart(new URL(dir, import.meta.url), ['store.js', 'app.js', 'app-reset.js', ...plus], { ...env, ...more }, { expose: ['loadRest', 'resetLook', 'resetDevice', 'notebookInit', 'syncEvidenceNow'], importsFor: { 'app.js': { api }, 'app-given.js': own } });
     m.mod = mod; m.store = Object.fromEntries(['get', 'put', 'del', 'entries', 'updateMarks', 'replaceEvidence'].map((k) => [k, mod[k]]));
     await mod.loadRest();
     Object.assign(mod.S, { prefs: structuredClone(PREFS), sort: 'name', uploads, index: { folders: [], files: [{ id: FILE, name: '논문.pdf' }] } });
@@ -219,6 +219,48 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
       assert.deepEqual(puts.map((b) => b.rows), [[]], 'from then on a row deleted here is deleted there, as ever');
     }
   });
+  // the server says that this room was given to someone else: what this device keeps may go, but for what was never sent
+  const LATER = Date.now() + 30 * 86400000, UNSENT = { stuck: { marks: true }, kv: { index: { folders: [], files: [{ id: FILE, name: '논문.pdf' }] }, ['hwp:draft:' + FILE]: { at: 1, bytes: new Blob(['저장 전 문서']) }, [memoKey]: [{ ...note, rev: 'v2' }] }, inbox: ['https://home.invalid/x'], local: { [`memo-draft:${memoKey}`]: JSON.stringify({ 0: { at: { quote: '대목' }, body: '쓰던 말', topics: '' } }) } };
+  const gives = async (until, given = {}) => {
+    const parts = Object.assign({}, ...await Promise.all(['zipkit', 'drafts', 'draftmodel'].map((n) => import(new URL(`${dir}/${n}.js`, import.meta.url)))));
+    const outs = [], went = [], location = { href: `https://home.invalid/${room}/`, origin: 'https://home.invalid', pathname: `/${room}/`, search: '', hash: '#cases=찾던 말', assign: (to) => went.push(to), replace: (to) => went.push(to), reload: () => went.push('reload') };
+    const m = await device({ ...given, plus: ['app-given.js'], more: { ...parts, location, history: { replaceState: (s, _, to) => { location.hash = /#.*/.exec(to)?.[0] || ''; } }, URL, marksFile: async () => new File(['<html>'], '표시.html'), backupParts: async () => [new Blob(['{}'])], lateWords: async () => [], saveFile: async (f) => { outs.push(f); return given.out ?? true; } } });
+    m.els['.gate-card'] = {}; const before = m.all();
+    if (given.unreadable) Object.defineProperty(m.base.disk, 'marks', { get() { throw new Error('blocked'); } });
+    m.card = () => (m.document.body.innerHTML || '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+    const on = m.mod.given(until); await (given.lock ? given.lock(m, on) : on);
+    const press = async (act) => { const b = { dataset: { act } }; await m.els['.gate-card'].onclick({ target: { closest: () => b } }); };
+    return Object.assign(m, { outs, went, press, before, location });
+  };
+  test(name('given to someone else: nothing unsent, or the days are over: the copies may go at once, and nothing is asked'), async () => {
+    const m = await gives(LATER); assert.deepEqual([m.left, m.asked, m.card(), m.went, m.location.hash], [[0], [], '', ['/r/?' + room], ''], 'nor does the address tell the next person what was looked for');
+    const past = await gives(1, UNSENT); assert.deepEqual([past.left, past.asked, past.card()], [[0], [], '']);
+  });
+  test(name('given to someone else with something never sent: it is named and offered, and goes only when the person says so'), async () => {
+    const m = await gives(LATER, { ...UNSENT, answers: [false, true] });
+    assert.match(m.card(), /보내지 못한 내용이 있습니다\. .*논문 1편의 표시.*지우기 받아 두기/); for (const w of ['올리지 못한 파일 1개', '저장 전 한글 문서 1개', '메모 1개', '쓰던 메모가 있는 논문 1편']) assert.ok(m.card().includes(w), w + ': ' + m.card());
+    assert.deepEqual([m.left, m.all() === m.before], [[], true]);
+    await m.press('drop'); assert.deepEqual([m.left, m.asked.at(-1)[3]], [[], true], '취소: still here');
+    await m.press('drop'); assert.deepEqual(m.left, [0]);
+  });
+  test(name('받아 두기: all of it in one file, and the copies stay until the person says that the file came'), async () => {
+    const m = await gives(LATER, { ...UNSENT, answers: [false, true] });
+    await m.press('keep'); assert.deepEqual([m.outs.length, m.left, m.all() === m.before], [1, [], true]);
+    const zip = Buffer.from(await m.outs[0].arrayBuffer()).toString(); for (const n of ['표시.html', `메모-${room}.json`, '쓰던 메모 논문.pdf.txt', '쓰던 말', '저장 전 문서', '받은 글.pdf']) assert.ok(zip.includes(n), n);
+    await m.press('keep'); assert.deepEqual([m.outs[0] === m.outs[1], m.left], [true, [0]]);
+    const no = await gives(LATER, { ...UNSENT, answers: [true], out: false }); await no.press('keep'); assert.deepEqual([no.asked.length, no.left], [0, []], 'the share sheet closed: nothing is asked, nothing goes');
+  });
+  test(name('given to someone else with something never sent, and nobody here to be known for its owner: it stays unseen until the server\'s day'), async () => {
+    for (const kv of [{ token: undefined }, { lockv: undefined }]) { const m = await gives(LATER, { ...UNSENT, kv: { ...UNSENT.kv, ...kv } }); assert.deepEqual([m.left, m.card()], [[LATER], '']); }
+    const m = await gives(LATER, { ...UNSENT, unreadable: true }); assert.deepEqual([m.left, m.card()], [[LATER], ''], 'what cannot be read is not taken for nothing');
+  });
+  test(name('given to someone else while the lock stands: what is left is shown only once it is opened; the new user goes on without it'), async () => {
+    let ask, other; const own = { lockShown: true, showLock: (o) => { ask = o; }, el: (tag, cls, text) => ({ text }) };
+    const locked = (then) => gives(LATER, { ...UNSENT, own, lock: async (m, on) => { m.els['.lock-gate .gate-card'] = { append: (b) => { other = b; } }; for (let i = 0; i < 60 && !other; i++) await new Promise((ok) => setTimeout(ok, 5)); assert.equal(m.card(), ''); await then(on); } });
+    const his = await locked((on) => { ask.onOpen(); return on; }); assert.match(ask.message, /쓰던\s분은 비밀번호를/); assert.deepEqual([his.left, /보내지 못한/.test(his.card())], [[], true]);
+    other = null; const hers = await locked(() => other.onclick()); assert.deepEqual([other.text, hers.left, hers.card()], ['새 사용자로 들어가기', [LATER], '']);
+  });
+
   test(name('the power gone at any point leaves a device that opens: all of it, or none of the lists without their rows'), async () => {
     for (let cut = 0; cut < 7; cut++) {
       const m = await device({ answers: [true], logout: (d) => { d.base.power.cut = cut; } });

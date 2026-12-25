@@ -1,4 +1,4 @@
-// 배포 전 점검: 두 연구실의 출시 목록(release.json)과 주소 표기(?v=…)가 실제 파일과 맞는지 확인합니다.
+// 배포 전 점검: 연구실마다의 출시 목록(release.json)과 주소 표기(?v=…)가 실제 파일과 맞는지 확인합니다.
 //   node _src/check-release.mjs [기준 커밋]      (기준 커밋은 받기만 합니다: 주소가 내용 해시라 기준과 견줄 것이 없습니다)
 // 서비스 워커(sw.js)는 release.json 에 적힌 파일만, 적힌 해시와 내용이 같을 때만 저장합니다. 그래서
 //   1. release.json 의 파일마다 해시가 그 파일 내용의 SHA-256 앞 10자리여야 하고, 모듈·스타일의 주소는
@@ -21,7 +21,8 @@ const problems = [], notes = [];
 let checked = 0;
 const ok = (cond, msg) => { checked++; if (!cond) problems.push(msg); };
 
-for (const room of JSON.parse(readFileSync(path.join(ROOT, '_src', 'rooms.json'), 'utf8')).rooms.map((r) => r.dir)) {
+const list = JSON.parse(readFileSync(path.join(ROOT, '_src', 'rooms.json'), 'utf8'));
+for (const room of [...list.rooms, list.any].map((r) => r.dir)) {
   const at = (n) => path.join(ROOT, room, n);
   const read = (n) => readFileSync(at(n));
   if (!existsSync(at('release.json'))) { ok(false, `${room}: release.json 이 없음`); continue; }

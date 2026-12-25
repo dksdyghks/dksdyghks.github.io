@@ -10,7 +10,7 @@ html,body{margin:0;background:transparent}
 .p{position:absolute;border-radius:50%;background:radial-gradient(circle at 34% 30%,#EBD3A3,#C2A067 55%,#8E6E3C)}
 .flat .p{background:#CDA96B}
 </style><div id=x></div><script>
-const q=new URLSearchParams(location.search),a=q.get('a')||'01',c=q.get('b')||'28',v=q.get('v')||'L';
+const q=new URLSearchParams(location.search),a=q.get('a')??'01',c=q.get('b')||'28',v=q.get('v')||'L';
 const one=c==='-';const V0={ // size, weight, opsz, tracking, point diameter, point dx, shift
  L:{fs:232,w:560,o:36,ls:-.035,pd:40,frame:1,round:1},
  Q:{fs:214,w:560,o:36,ls:-.035,pd:36,frame:1,round:0},
@@ -29,5 +29,6 @@ document.fonts.ready.then(()=>{const B=document.getElementById('B'),T=document.g
  const N=document.querySelector('.n'),A=N.firstElementChild;const ra=document.createRange();ra.selectNodeContents(A);const RA=ra.getBoundingClientRect();
  const left=Math.min(RA.left,R.left),right=P.getBoundingClientRect().right,dx=(T.left+T.width/2)-(left+right)/2;
  N.style.transform=`translate(${dx}px,0)`;P.style.left=(parseFloat(P.style.left)+dx)+'px';
+ if(!a){const d=V.pd*3;P.style.width=P.style.height=d+'px';P.style.left=P.style.top=(512-d)/2+'px';}  // no number: the point alone
  document.body.dataset.ok=1;});
 </script>

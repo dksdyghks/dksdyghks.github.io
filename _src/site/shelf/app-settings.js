@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 설정 — 점검 결과, 앱으로 설치, 기기, 오류 기록
 import * as api from './api.js';
 import * as store from './store.js';
-import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, WRITE_ON, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockOffSheet, liveFiles } from './app.js';
+import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, homeUrl, WRITE_ON, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockOffSheet, liveFiles } from './app.js';
 import { uiGet, uiSet, MARKS, ownName } from './app-prefs.js';
 import { render } from './app-draw.js';
 import { copyText } from './app-tables.js';
@@ -167,7 +167,16 @@ async function installApp() {
     ${ios && !safari ? '<p class="sheet-p small">지금 브라우저에 <b>홈 화면에 추가</b>가 없으면 Safari로 이 주소를 열어 주세요.</p>' : ''}
     <div class="row-btns"><button class="btn ghost inst-copy">주소 복사</button><button class="btn primary inst-ok">확인</button></div>`);
   $('.inst-ok', box).onclick = () => closeSheet();
-  $('.inst-copy', box).onclick = async () => { try { await navigator.clipboard.writeText(new URL('./', location.href).href); toast('주소를 복사했습니다'); } catch (e) { toast(new URL('./', location.href).href, 6000); } };
+  $('.inst-copy', box).onclick = async () => { try { await navigator.clipboard.writeText(homeUrl()); toast('주소를 복사했습니다'); } catch (e) { toast(homeUrl(), 6000); } };
+}
+
+// 기기 추가 링크: signs one more device in past the limit that strangers' wrong PINs may have used up; the PIN is asked all the same
+async function linkSheet(why = '') {
+  let d;
+  try { d = await api.newLink(); } catch (e) { toast(offline(e) ? unreached('만들 수 있습니다') : '만들지 못했습니다'); return; }
+  const box = sheet(`<h2>기기 추가 링크</h2>${why && `<p class="sheet-p">${why}</p>`}<div class="key-row"><code>${esc(d.link)}</code></div>
+    <p class="sheet-p small">24시간 안에 한&nbsp;번만 쓸 수 있습니다. 비밀번호는 그대로&nbsp;묻습니다.</p><div class="row-btns"><button class="btn primary copy-link">링크 복사</button></div>`);
+  $('.copy-link', box).onclick = () => copyText(d.link);
 }
 
 // 설정 › 오류 기록 (only when there is one): the newest first; 복사 gives them all as plain text (to paste in a note or a message)
@@ -203,7 +212,7 @@ async function settings() {
     <section><h3>백업</h3><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
     <section class="dg"><h3>점검 결과</h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div></section>
     ${errHtml()}
-    <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul></section>
+    <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul><button class="btn ghost add-dev">기기 추가 링크</button></section>
     </div></div><section class="foot"><button class="btn danger ghost signout">이 기기에서 로그아웃</button><p class="ver">${esc(APP_NAME)} ${esc(VERSION)}</p></section>`);
   box.classList.add('set-sheet');
   const sk = $('.share-key', box); if (sk) sk.onclick = () => shareKeySheet();
@@ -249,6 +258,7 @@ async function settings() {
   };
   const ec = $('.err-copy', box); if (ec) ec.onclick = () => copyText(errText());
   resetSection(box);
+  $('.add-dev', box).onclick = () => linkSheet();
   $('.signout', box).onclick = signOutHere;
   try {
     const devs = await api.devices();
@@ -265,4 +275,4 @@ async function settings() {
   } catch (e) { $('.devs', box).innerHTML = `<li class="none">${offline(e) ? unreached('볼 수 있습니다', '열어 보세요') : '지금은 기기 목록을 불러오지 못했습니다'}</li>`; }
 }
 
-export { downNote, isIOS, settings };
+export { downNote, isIOS, linkSheet, settings };

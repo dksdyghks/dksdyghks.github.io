@@ -27,7 +27,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       api: { logout: async () => { log.push('logout'); } },
       location: { href: 'https://example.invalid/1/#x', reload: () => log.push('reload') }, window: { caches: { delete: async (name) => { gone.push(name); }, open: async () => ({ keys: async () => inbox.map((url) => ({ url })) }) } },
       toast: (m) => toasts.push(m), hideToast: () => toasts.push('-'),
-      setTimeout: (fn) => fn(), ROOM: '1502', hasDrafts: () => !!drafts,
+      setTimeout: (fn) => fn(), CONFIG: {}, ROOM: '1502', hasDrafts: () => !!drafts,
     };
     // the 연구 메모 sync (syncNotebook's outcome: 'complete' → 동기화 완료, 'retry' → another round, else not sent)
     const prelude = `const queueEvidence = { stop: () => log.push('evidence-off') }, draftsLater = { stop: () => log.push('drafts-off') }; let notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false; const shared = { notebookStatus: '' };

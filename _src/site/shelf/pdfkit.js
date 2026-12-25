@@ -17,12 +17,13 @@ export function lib() {
 }
 // pdf.js keeps a failed load of its worker for good, and every paper after it fails too: the worker's file is seen to come
 // (beside the engine, so it holds nothing up) before pdf.js is given a paper, and a failure is tried again at the next one.
+// (from another folder — /r/ has none of its own — it is given as it came: our service worker answers for no worker's file there)
 // Should it fail all the same (the line gone since then: spent), the next paper gets the engine anew; one open keeps its own till then
 const gone = () => Object.assign(new Error('pdf engine'), { code: 'offline', engine: true });
 function engine() {
   return ready ||= Promise.all([spent ? take() : lib(), fetch(new URL(V + 'pdf.worker.min.js', import.meta.url)).then((r) => { if (!r.ok) throw new Error('worker'); return r.arrayBuffer(); })])
     .then(([m, worker]) => {
-      if (old) m.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([`Promise.withResolvers = ${withResolvers};\n`, worker], { type: 'text/javascript' }));
+      if (old || V[1] === '.') m.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([old ? `Promise.withResolvers = ${withResolvers};\n` : '', worker], { type: 'text/javascript' }));
       if (spent) { spent = false; libp = Promise.resolve(m); } return m;
     }, () => { ready = null; throw gone(); });
 }

@@ -241,6 +241,13 @@ function exportMarkPage(f, p, offset) {
 async function exportAllMarks() {
   toast('모으는 중…', 30000);
   await fetchAllMarks(true);
+  const file = await marksFile();
+  if (!file) { toast('아직 표시가 없습니다'); return; }
+  hideToast();
+  if (saveFile(file)) toast('내려받았습니다');
+}
+// every mark this device has, in one page to read and to bring back from; null: none
+async function marksFile() {
   const all = await allMarks();
   const files = liveFiles().filter((f) => all.has(f.id)).sort((a, b) => a.name.localeCompare(b.name, 'ko'));
   // (the data inside is every mark, the light orange highlighter too — no 표시, so not in the list: a device that has only
@@ -248,7 +255,7 @@ async function exportAllMarks() {
   const full = {};
   for (const [id, r] of await store.entries('marks').catch(() => [])) if (r && r.marks && r.marks.length) full[id] = r.marks;
   const kept = Object.values(full).some((l) => l.some((m) => !m.del));
-  if (!files.length && !kept) { toast('아직 표시가 없습니다'); return; }
+  if (!files.length && !kept) return null;
   const day = new Date().toLocaleDateString('sv-SE');
   const n = files.reduce((s, f) => s + all.get(f.id).length, 0);
   const sizes = new Map(files.map(f => [f.id, f.pages]));
@@ -259,8 +266,7 @@ async function exportAllMarks() {
 <h1>${esc(APP_NAME)} 표시</h1><p class="s">${day} · 논문 ${files.length}편 · 표시 ${n}개</p>
 ${files.map((f) => `<h2>${esc(shownName(f))}</h2>${paperLine(f) ? `<p class="j">${paperLine(f)}</p>` : ''}<ol>${all.get(f.id).map((m) => `<li><span class="pg">${exportMarkPage(f, m.p, offs.get(f.id))}</span><span class="t" data-k="${m.kind}" style="--c:${esc(m.color)}">${esc(m.text)}</span></li>`).join('')}</ol>`).join('\n')}
 <script type="application/json" id="shelf-backup">${data}</script></body></html>`;
-  hideToast();
-  if (saveFile(new Blob([html], { type: 'text/html' }), `${APP_NAME} 표시 ${day}.html`)) toast('내려받았습니다');
+  return new File([html], `${APP_NAME} 표시 ${day}.html`, { type: 'text/html' });
 }
 
 /* ---------- 백업 파일에서 되살리기: the marks of a file made by 모든 표시를 파일로 받기, added back ----------
@@ -374,4 +380,4 @@ async function importUndo(undo) {
   toast(n ? `표시 ${n}개를 되돌렸습니다` : '되돌릴 표시가 없습니다 · 그새 바뀌었습니다', 4000);
 }
 
-export { whenReaderIdle, takeMarks, mergeMarks, SLOW, loadMarks, saveMarks, pushMarks, syncMarksAll, fetchAllMarks, allMarks, pageLabel, printedPage, printedOf, printedOffsets, markHits, marksBack, exportAllMarks, importMarks };
+export { whenReaderIdle, takeMarks, mergeMarks, SLOW, loadMarks, saveMarks, pushMarks, syncMarksAll, fetchAllMarks, allMarks, pageLabel, printedPage, printedOf, printedOffsets, markHits, marksBack, exportAllMarks, marksFile, importMarks };

@@ -2,7 +2,7 @@
 // The judgments, courts' days and numbers are invented; nothing leaves this machine.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { gunzipSync, gzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -43,6 +43,8 @@ function world(t, more = {}) {
 }
 const post = (list) => Buffer.concat(list.flatMap(([row, text]) => { const z = gzipSync(JSON.stringify(text)); return [Buffer.from(JSON.stringify({ row, n: z.length }) + '\n'), z]; }));
 const frames = (b) => { const out = {}; for (let at = 0; at < b.length;) { const end = b.indexOf(10, at), head = JSON.parse(b.subarray(at, end)); at = end + 1; if (!head.id) { out.none = head.none; continue; } out[head.id] = JSON.parse(gunzipSync(b.subarray(at, at + head.n))); at += head.n; } return out; };
+const SERVICE = JSON.parse(readFileSync(new URL('../../rooms.json', import.meta.url), 'utf8')).rooms[0].judgments;
+const word = (r) => [r.status, r.data.error];
 const put = async (w, key, row = ROW, text = { reason: ['가상의 이유'] }, pre = '') => {
   assert.equal((await w.raw('PUT', pre + '/api/judg/f/' + idOf(row), PDF, key)).status, 200);
   return w.raw('POST', pre + '/api/judg', post([[row, text]]), key);
@@ -91,17 +93,28 @@ test('nobody else reaches them: not signed in, a locked device, a share key, ano
   assert.equal((await w.raw('GET', '/r/' + guest.id + '/api/files/..%2Fjudg%2Ff%2F' + A, undefined, guest.key)).status, 400);
 });
 
-test('224 emptied and 606 made new: the new room has an id of its own and none of these', async (t) => {
-  const w = world(t), main = await w.main(), old = await w.room('0224', '0224');
-  await put(w, main);
-  assert.equal((await w.rows(old.key, '/r/0224')).rows.length, 1);
-  const next = await w.room('0606'), lab = await (await w.bucket.get('lab/rooms.json')).json();
-  assert.equal((await w.raw('GET', '/r/' + next.id + '/api/judg', undefined, next.key)).status, 404);
-  lab.rooms = lab.rooms.filter((x) => x.id !== '0224');
-  await w.bucket.put('lab/rooms.json', JSON.stringify(lab));
-  const later = Date.now; Date.now = () => later() + 61e3; t.after(() => { Date.now = later; });
-  await w.raw('POST', '/api/lab/open', { pin: PIN }).then(({ data }) => w.raw('GET', '/api/lab/rooms', undefined, data.key));   // (the list read afresh)
-  assert.equal((await w.raw('GET', '/r/0224/api/judg', undefined, old.key)).status, 404);
+test('a room of the owner\'s given up for another: the judgments go along only when the owner says that the room is his', async (t) => {
+  for (const own of [undefined, false, 'true', 1, true]) {
+    const w = world(t), main = await w.main(), old = await w.room('0224', '0224'), lab = (await w.raw('POST', '/api/lab/open', { pin: PIN })).data.key, his = own === true;
+    await put(w, main);
+    const { id, link } = (await w.raw('POST', '/api/lab/rooms/0224/user', { pin: PIN, no: '0412', own, empty: true }, lab)).data, pre = '/r/' + id, open = JSON.stringify([await w.raw('GET', '/api/lab'), await w.raw('GET', '/api/lab/no/0412'), await w.raw('GET', pre + '/api/room'), await w.raw('GET', pre + '/app.webmanifest')].map((r) => r.data));
+    const first = (await w.raw('POST', pre + '/api/setup', { pin: ROOM_PIN, device: '기기', code: link.split('#i=')[1] })).data, next = first.token;
+    assert.deepEqual(word(await w.raw('GET', '/r/0224/api/judg', undefined, old.key)), [401, 'given']);
+    assert.deepEqual(word(await w.raw('GET', pre + '/api/judg', undefined, next)), his ? [200, undefined] : [404, 'not_found'], String(own));
+    if (his) assert.equal((await w.rows(next, pre)).rows.length, 1);
+    // told to a signed-in device, at its sign-in and whenever it asks, and to the owner's page; in no answer that anyone can have
+    const told = { no: '0412', cap: 5 * GB, own: his, ...(his ? { judgments: SERVICE } : {}) }, about = ({ token: _t, device: _d, ...rest }) => rest;
+    assert.deepEqual([first, (await w.raw('POST', pre + '/api/login', { pin: ROOM_PIN })).data, (await w.raw('GET', pre + '/api/me', undefined, next)).data].map(about), [told, told, told]);
+    assert.equal((await w.raw('GET', '/api/lab/rooms', undefined, lab)).data.rooms.find((x) => x.id === id).own, his);
+    assert.ok(!/own|judg/.test(open) && !open.includes(SERVICE.name), open);
+    assert.deepEqual(word(await w.raw('GET', pre + '/api/judg')), [401, 'auth']); assert.deepEqual(word(await w.raw('GET', pre + '/api/me')), [401, 'auth']);
+    // handed on: his no more
+    if (!his) continue;
+    const last = (await w.raw('POST', '/api/lab/rooms/' + id + '/user', { pin: PIN, empty: true }, lab)).data, key = (await w.raw('POST', '/r/' + last.id + '/api/setup', { pin: ROOM_PIN, code: last.link.split('#i=')[1] })).data;
+    assert.deepEqual([key.own, key.judgments], [false, undefined]); assert.equal((await w.raw('GET', '/r/' + last.id + '/api/judg', undefined, key.token)).status, 404);
+  }
+  const w = world(t), main = await w.main(), r608 = await w.room('0608', '0608');
+  assert.deepEqual([(await w.raw('GET', '/api/me', undefined, main)).data, (await w.raw('GET', '/r/0608/api/me', undefined, r608.key)).data].map((d) => [d.no, d.own, d.judgments]), [['1502', true, SERVICE], ['0608', true, SERVICE]]);
 });
 
 test('the same judgment twice is one, where it was, as it came last', async (t) => {

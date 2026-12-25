@@ -1238,7 +1238,6 @@ for app, out in (('psat', 'psat'), ('shelf', '1502')):
     for sub in (p for p in src.iterdir() if p.is_dir() and not p.name.startswith(('_', '.'))):  # fixed-version third-party code, if any
         shutil.copytree(sub, dst / sub.name)
     print('copied', app, len(files), 'files, version', ver)
-import make_rooms; make_rooms.build()   # 연구실 608호 (0128.kr/0608/), made from shelf/ like 1502/
 
 import make_log; make_log.build(Path('/home/user/dksdyghks.github.io'))   # 로그 (0128.kr/log/)
 import make_lab; make_lab.build(Path('/home/user/dksdyghks.github.io'))   # 연구실, all rooms (0128.kr/lab/)

@@ -266,12 +266,14 @@ async function sealedBackup(password) {
   const { seal } = await import('./evidence-backup.js');
   return seal(ROOM, await Promise.all((await backupParts()).map(async (p) => JSON.parse(await p.text()))), password);
 }
-// a file of any kind the app has written (memos, the former 근거함's, both): what it holds that is not here yet, as changes.
-// secret(): asks for its password
+// a file of any kind the app has written (memos, the former 근거함's, both): what it holds that is not here yet, as changes, and
+// whether another 연구실 made it (other: the one a person had before). secret(): asks for its password
 async function openBackup(file, secret) {
   const { isSealed, unseal, validateRows } = await import('./evidence-backup.js');
-  const parts = await isSealed(file) ? await unseal(ROOM, file, await secret()) : [JSON.parse(await file.text())];
-  return incoming(await read(), { docs: parts.flatMap((p) => store.parseMemoBackup(p, ROOM)), rows: parts.flatMap((p) => (p.evidence?.length ? validateRows(p.evidence) : [])) }, makeId);
+  let room, parts;
+  if (await isSealed(file)) ({ room, parts } = await unseal(file, await secret())); else { parts = [JSON.parse(await file.text())]; room = parts[0].room; }
+  const changes = incoming(await read(), { docs: parts.flatMap((p) => store.parseMemoBackup(p, room)), rows: parts.flatMap((p) => (p.evidence?.length ? validateRows(p.evidence) : [])) }, makeId);
+  return { changes, other: room !== ROOM };
 }
 
 export { readMemos, memosSeen, act, askDrop, askIssue, nameNow, passageDesk, tidy, whenSaved, openWords, writeWords, writePassage, keepWords, keepPassage, closeWords, forgetWords, wordsNow, sameWords, openCard, lateWords, backupParts, sealedBackup, openBackup, spanOf };

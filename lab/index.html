@@ -77,5 +77,23 @@ ol { grid-column: 5 / 13; }
 <li><a href="/0224/"><b>224</b>호</a></li>
 </ol>
 </main>
+<script>
+{
+  const API = 'https://bookshelf.yhahn0128.workers.dev', main = document.querySelector('main'), list = document.querySelector('ol');
+  const show = (text) => {
+    const { rooms } = JSON.parse(text), lines = [...list.children], says = (li) => li.querySelector('b').textContent, no = (r) => String(Number(r.no));
+    if (!rooms.every((r) => /^\d{4}$/.test(r.no) && /^\/(\d{4}\/|r\/\?\d{4})$/.test(r.at))) return;
+    const more = rooms.filter((r) => !lines.some((li) => says(li) === no(r))).reverse();
+    const set = (li, r) => { li.querySelector('a').setAttribute('href', r.at); li.querySelector('b').textContent = no(r); };
+    for (const li of lines.slice(1)) { const r = rooms.find((x) => no(x) === says(li)) || more.shift(); if (r) set(li, r); else li.remove(); }
+    for (const r of more) { const li = lines[0].cloneNode(true); set(li, r); list.append(li); }
+    localStorage.setItem('lab:rooms', text);
+  };
+  const ask = (cache = 'default') => fetch(API + '/api/lab', { cache }).then((r) => (r.ok ? r.text() : 'null')).then(show).catch(() => {});
+  const plain = () => { main.style.display = ''; try { show(localStorage.getItem('lab:rooms')); } catch (e) { /* none kept */ } ask(); };
+  let mark = null; try { mark = sessionStorage.getItem('lab:tools'); } catch (e) { /* no storage here */ }
+  if (mark) { main.style.display = 'none'; import('./own.js?v=f00fe32a7a').then((m) => m.open(API, plain, ask)).catch(plain); } else plain();
+}
+</script>
 </body>
 </html>

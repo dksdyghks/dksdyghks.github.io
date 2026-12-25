@@ -68,7 +68,7 @@ const validScript = (r) => r?.status === 200 && r.headers.get('content-length') 
 // The release of a whole launch page of this room (<html data-v>); a portal's page, the other room's or one cut short has none.
 function shell(html) {
   const number = /^\/(\d+)\/$/.exec(new URL(ROOT).pathname)?.[1], titleRoom = /<title>[^<]*연구실\s*(\d+)호/.exec(html)?.[1];
-  return (!number || !titleRoom || Number(titleRoom) === Number(number)) && /<\/html>\s*$/i.test(html) &&
+  return (!titleRoom || Number(titleRoom) === Number(number)) && /<\/html>\s*$/i.test(html) &&
     /<html\b[^>]*\bdata-v="([\w-]+)"/.exec(html)?.[1] || null;
 }
 
@@ -237,19 +237,20 @@ async function engine(req, url) {
 // (app-upload.js takeShared), as if they were dropped on it. A form on any web page can post here too: one that comes from
 // another site is not taken; one that hides where it comes from (a phone's own post names nothing either) is told by the
 // boundary a browser gives a page's form, and waits for the owner's word (x-ask).
-const INBOX = 'shelf-inbox:' + ROOT;
+// (/r/share?0305=<id>, by the manifest the server gives a room of /r/: into that room's own inbox, and to its number)
 async function shared(req) {
-  if ([req.headers.get('origin'), req.referrer].some((u) => /^https?:/.test(u) && new URL(u).origin !== self.location.origin)) return Response.redirect(ROOT, 303);
+  const [, no = '', id = ''] = /^\?(\d{4})=([a-z]{8})$/.exec(new URL(req.url).search) || [], home = ROOT + (no && '?' + no);
+  if ([req.headers.get('origin'), req.referrer].some((u) => /^https?:/.test(u) && new URL(u).origin !== self.location.origin)) return Response.redirect(home, 303);
   const ask = /WebKitFormBoundary/.test(req.headers.get('content-type')) ? { 'x-ask': '1' } : {};
   try {
-    const form = await req.formData(), c = await caches.open(INBOX);
+    const form = await req.formData(), c = await caches.open('shelf-inbox:' + ROOT + id);
     let n = 0;
     for (const f of form.getAll('pdf')) {
       if (!f || typeof f === 'string' || !f.size) continue;
       await c.put(ROOT + 'inbox/' + Date.now() + '-' + n++, new Response(f, { headers: { 'content-type': f.type || 'application/pdf', 'x-name': encodeURIComponent(f.name || '공유한 PDF.pdf'), ...ask } }));
     }
   } catch (e) { /* nothing kept: the shelf opens as usual */ }
-  return Response.redirect(ROOT + '?shared=1', 303);
+  return Response.redirect(no ? home : home + '?shared=1', 303);
 }
 
 self.addEventListener('fetch', (event) => {

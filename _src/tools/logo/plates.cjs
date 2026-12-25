@@ -8,8 +8,8 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const PORT = process.env.PORT || 8000, [out, repo] = process.argv.slice(2);
-const rooms = JSON.parse(fs.readFileSync(repo + '/_src/rooms.json', 'utf8')).rooms;
-const num = (r) => String(Number(r.room));  // "0608" is 608호
+const list = JSON.parse(fs.readFileSync(repo + '/_src/rooms.json', 'utf8')), rooms = [...list.rooms, list.any];
+const num = (r) => (r.room ? String(Number(r.room)) : '');  // "0608" is 608호; /r/ has none (each of its rooms gets its own from /lab/)
 const SPECS = [...['L', 'Q', 'M', 'S'].map((v) => ['01', '28', v, '0128']),
   ...rooms.flatMap((r) => ['L', 'Q', 'M', 'K'].map((v) => [num(r), '-', v, 'room-' + r.dir]))];
 (async () => {

@@ -7,14 +7,14 @@ import { loadPart, fakeBox } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   async function setup({ answer = true, fail = null, net = true } = {}) {
-    const toasts = [], dropped = [];
+    const toasts = [], dropped = [], sheets = [], copied = [];
     let removed = false;
     const { box, $, get } = fakeBox();
     const env = {
       $, esc: (s) => String(s), S: { index: { files: [] }, cached: new Set(), prefs: {} }, liveFiles: () => [],
       store: { filesSize: async () => 0, estimate: async () => null },
-      api: { devices: async () => [{ id: 'dev1', name: '다른 기기', seen: 1 }], dropDevice: async (id) => { dropped.push(id); if (fail) throw fail; } },
-      sheet: () => box, size: () => '', ago: () => '', keepMode: () => 'opened', uiGet: () => ({}), MARKS: [], ownName: () => '',
+      api: { devices: async () => [{ id: 'dev1', name: '다른 기기', seen: 1 }], dropDevice: async (id) => { dropped.push(id); if (fail) throw fail; }, newLink: async () => { if (fail) throw fail; return { link: 'https://0128.kr/r/?0305#d=abc' }; } },
+      copyText: (t) => copied.push(t), sheet: (html) => { sheets.push(html); return box; }, size: () => '', ago: () => '', keepMode: () => 'opened', uiGet: () => ({}), MARKS: [], ownName: () => '',
       errList: () => [], LOCK_OPTS: [], lockAfter: () => '1', SIZE_OPTS: [], textSize: () => 'm', sizeText: () => {}, laws: {}, pfind: {}, currentLawRows: () => [],
       confirmBox: async () => answer, resetSection: () => {},
       toast: (m) => toasts.push(m),
@@ -27,7 +27,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.match(list.innerHTML, /data-drop="dev1"/);
     const li = { remove: () => { removed = true; } };
     const button = { dataset: { drop: 'dev1' }, closest: (s) => (s === '[data-drop]' ? button : s === 'li' ? li : null) };
-    return { tap: () => list.onclick({ target: button }), toasts, dropped, removed: () => removed };
+    return { tap: () => list.onclick({ target: button }), toasts, dropped, sheets, copied, press: (q) => get(q).onclick(), removed: () => removed };
   }
   test(`${dir}: a device logged out is taken off the list`, async () => {
     const s = await setup();
@@ -47,6 +47,13 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await s.tap();
     assert.equal(s.removed(), false);
     assert.deepEqual(s.toasts, ['그 기기를 로그아웃시키지 못했습니다. 다시 해 주세요.']);
+  });
+  test(`${dir}: 기기 추가 링크: the link as the server made it, copied by its button; none when the server cannot make one`, async () => {
+    const s = await setup(); await s.press('.add-dev');
+    assert.match(s.sheets.at(-1), /기기 추가 링크[^]*https:\/\/0128\.kr\/r\/\?0305#d=abc[^]*24시간 안에 한&nbsp;번만/);
+    await s.press('.copy-link'); assert.deepEqual(s.copied, ['https://0128.kr/r/?0305#d=abc']);
+    const no = await setup({ fail: Object.assign(new Error('offline'), { code: 'offline' }), net: false }); await no.press('.add-dev');
+    assert.deepEqual([no.sheets.length, no.toasts], [1, ['인터넷에 연결되면 만들 수 있습니다']]);
   });
   test(`${dir}: cancelled, nothing is sent`, async () => {
     const s = await setup({ answer: false });

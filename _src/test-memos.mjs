@@ -263,13 +263,21 @@ for (const dir of DIRS) {
     d.openWords(await cardIn(d, '메모')); await write(d, '조'); d.writeWords(''); d.closeWords(); await d.keepWords(); assert.deepEqual([await texts(d), d.said.length], [['|조사할 것|나'], 0]);
     d.openWords(await cardIn(d, '메모')); await write(d, '조'); d.writeWords(''); const c = await cardIn(d, '메모'); await d.act(() => M.remove(c), '메모를 삭제했습니다', async () => d.forgetWords()); d.closeWords(); await d.keepWords(); assert.deepEqual(await texts(d), []);
   });
+  test(dir + ' 다른 연구실에서 만든 백업(전에 쓰던 연구실)도 받는다: 그렇다고 알려 주고, 메모는 이 연구실의 것이 된다', async () => {
+    const was = await desk(docs(note('a', '대목', '말', ['가'], { fileTitle: '가상의 논문' })), [row('나', '법령', '제1조', '글')], { ROOM: 'abcdefgh' }), first = await texts(was);
+    for (const f of [(await was.backupParts())[0], await was.sealedBackup('fixture-only')]) {
+      const d = await desk([], []), { changes, other } = await d.openBackup(f, async () => 'fixture-only'); assert.equal(other, true);
+      await d.act(() => changes, '', async () => {}); assert.deepEqual(await texts(d), first);
+      const [mine] = await d.backupParts(); assert.equal(JSON.parse(await mine.text()).room, '1502');
+    }
+  });
   test(dir + ' 백업은 두 저장소를 한 파일에 담고, 비운 연구실에서 그대로 돌아온다. 두 번 가져와도 늘지 않는다', async () => {
     const was = docs(note('a', '대목', '말', ['가'], { fileTitle: '가상의 논문' })), rows = [row('나', '법령', '제1조', '글'), M.newMemo('나', '생각', 'x').map((x) => ({ ...x.after, at: 7, rev: 'q' }))[0]];
     const d = await desk(was, rows), first = await texts(d), [file] = await d.backupParts(), blank = await desk([], []);
     for (const f of [file, await d.sealedBackup('fixture-only')]) {
       blank.db.docs = []; blank.db.rows = [];
-      const secret = async () => 'fixture-only', changes = await blank.openBackup(f, secret); assert.equal(changes.length, 3);
-      await blank.act(() => changes, '', async () => {}); assert.deepEqual(await texts(blank), first); assert.equal((await blank.openBackup(f, secret)).length, 0);
+      const secret = async () => 'fixture-only', { changes, other } = await blank.openBackup(f, secret); assert.deepEqual([changes.length, other], [3, false]);
+      await blank.act(() => changes, '', async () => {}); assert.deepEqual(await texts(blank), first); assert.equal((await blank.openBackup(f, secret)).changes.length, 0);
     }
   });
 

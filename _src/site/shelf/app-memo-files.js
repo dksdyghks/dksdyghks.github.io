@@ -1,11 +1,11 @@
 // 책장 (app.js's part): 메모's 백업 and 가져오기, as sheets
-import { $, ROOM } from './app.js';
+import { $, NO } from './app.js';
 import { act, backupParts, openBackup, sealedBackup } from './app-memo-store.js';
 import { saveFile } from './app-share.js';
 import { confirmBox, sheet, closeSheet, size, toast } from './app-ui.js';
 import { localDay } from './store.js';
 
-const named = (end) => `메모-${ROOM}-${localDay()}${end}`;
+const named = (end) => `메모-${NO}-${localDay()}${end}`;
 const give = (blob, end) => { if (saveFile(blob, named(end))) toast('내려받았습니다'); };
 const plain = (parts, i) => give(parts[i], (parts.length > 1 ? `-${i + 1}of${parts.length}` : '') + '.json');
 // 백업: one file, or several where there is much; with a password written in, one encrypted file
@@ -39,9 +39,9 @@ const askSecret = () => new Promise((resolve, reject) => {
 });
 async function importFile(file, again) {
   try {
-    const changes = await openBackup(file, askSecret), n = changes.length;
+    const { changes, other } = await openBackup(file, askSecret), n = changes.length;
     if (!n) return toast('모두 이미 있는 메모입니다');
-    if (await confirmBox('메모 가져오기', `메모 ${n}개를 더합니다. 지금 있는 메모는 그대로 둡니다.`, '가져오기')) act(() => changes, `메모 ${n}개를 가져왔습니다`, again);
-  } catch (e) { if (e.message) toast(/[가-힣]/.test(e.message) ? e.message : '이 연구실의 메모 백업 파일이 아닙니다', 5500); }
+    if (await confirmBox('메모 가져오기', `${other ? '다른 연구실에서 만든 백업입니다. ' : ''}메모 ${n}개를 더합니다. 지금 있는 메모는 그대로 둡니다.`, '가져오기')) act(() => changes, `메모 ${n}개를 가져왔습니다`, again);
+  } catch (e) { if (e.message) toast(/[가-힣]/.test(e.message) ? e.message : '메모 백업 파일이 아닙니다', 5500); }
 }
 export { backupSheet, importFile };

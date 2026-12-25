@@ -49,7 +49,7 @@ async function start(dir, { kv = {}, localStorage = new Map(), server = () => ne
   const find = (q) => q.startsWith('.lock-gate ') ? find('.lock-wrap')?.querySelector(q.slice(11)) : page.find((x) => x.matches(q)) || (/^\.(pad|gate-)/.test(q) && page.find((x) => x.matches('.login'))?.querySelector(q)) || null;
   const document = { createElement: () => node(), documentElement: node(), head: { appendChild: noop }, querySelector: find, querySelectorAll: () => [],
     body: { classList: node().classList, get children() { return page; }, appendChild: (x) => page.push(put(x)), set innerHTML(html) { page.splice(0, page.length, Object.assign(put(node('login')), { innerHTML: html })); } } };
-  const store = { persist: noop, notebookKey: () => 'notebook', keys: async (s) => [...(db[s]?.keys() || [])], del: async (s, k) => { db[s]?.delete(k); },
+  const store = { persist: noop, localDay: () => '2026-12-26', notebookKey: () => 'notebook', keys: async (s) => [...(db[s]?.keys() || [])], del: async (s, k) => { db[s]?.delete(k); },
     get: async (s, k) => structuredClone(db[s]?.get(k)), put: async (s, k, v) => { if (refuse) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); (db[s] ||= new Map()).set(k, structuredClone(v)); } };
   const parts = Object.fromEntries([...readFileSync(new URL('app.js', dir), 'utf8').matchAll(/import\('(\.\/[\w.-]+)'\)/g)].map((m) => [m[1], quiet()]));
   const env = { document, store, localStorage: { getItem: (k) => localStorage.get(k) ?? null, setItem: (k, v) => localStorage.set(k, v), removeItem: noop }, navigator: { onLine: online }, history: { replaceState: noop }, BroadcastChannel: class {}, setTimeout: (f, ms) => setTimeout(ms < 100 ? f : noop, Math.min(ms || 0, 20)),
@@ -59,7 +59,7 @@ async function start(dir, { kv = {}, localStorage = new Map(), server = () => ne
     './app-draw.js': { render() { if (find('.app')) drawn.push(1); }, renderBg: noop }, ...modules };
   const config = globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG = room;
   let app; try { app = await loadPart(dir, ['app.js', 'api.js', ...files], env); } finally { globalThis.SHELF_CONFIG = config; }
-  await until(() => find(first), 'the first screen');
+  if (first) await until(() => find(first), 'the first screen');
   const lock = () => find('.lock-wrap');
   return { app, db, asked, drawn, find, lock, put: (x) => page.push(put(x)), on: () => page.map((x) => [x.className, x.inert]), said: () => lock()?.querySelector('.gate-s').textContent,
     async type(pin) { const pad = (lock() || find('.login')).querySelector('.pad'); for (const d of pin) await pad.onclick({ target: { closest: () => ({ dataset: { d }, classList: { add() {}, remove() {} } }) } }); } };
@@ -222,5 +222,85 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
       assert.deepEqual(asked.map(([p]) => p).sort(), ['/api/acrc/recent', '/api/ccourt/recent', '/api/ccourt/unconst', '/api/diag/last', '/api/evidence', '/api/nars/reports', '/api/prefs']);
       assert.ok(asked.every(([, by]) => by === 'Bearer t'));
     } finally { globalThis.SHELF_CONFIG = config; }
+  });
+}
+
+/* ---------- the door of a 연구실: an invitation, a 기기 추가 링크, and what the server says its owner did with it ---------- */
+for (const at of ['site/shelf/', '../0608/', '../r/']) {
+  const dir = new URL(at, import.meta.url), own = { name: '가상 판결집', home: 'https://home.invalid/', case: 'https://home.invalid/{no}' };
+  const R = { api: 'https://shelf.example/r/hqzkwmpt', room: 'hqzkwmpt', no: '0305', name: '연구실 305호', firstPin: true, server: 'https://shelf.example' };
+  // (a page at an address: where it went, and what its address became)
+  const door = async (hash, server, { kv = { token: null }, config = R, first = '.gate-card', keep = new Map(), state = null, ...more } = {}) => {
+    const went = [], notes = [], sent = [], location = { href: 'https://0128.invalid/r/?0305' + hash, origin: 'https://0128.invalid', pathname: '/r/', search: '?0305', hash, assign: (to) => went.push(to), replace: (to) => went.push(to), reload: () => went.push('reload') };
+    const history = { state, replaceState: (s, _, to) => { const u = new URL(to, location.href); Object.assign(location, { href: u.href, search: u.search, hash: u.hash }); } };
+    const v = await start(dir, { kv, localStorage: keep, first, config: { ...config, met: (id) => notes.push(['met', id]), leave: (d) => notes.push(['leave', d]) }, server: async (path, body) => { if (body) sent.push([path, body]); return server(path, body); }, ...more, modules: { location, history, window: { addEventListener: noop }, ...more.modules } });
+    return Object.assign(v, { went, notes, sent, location, text: () => v.find('.login').innerHTML.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim() });
+  };
+  const words = (d, status) => () => json(d, status);
+  test(at + ' no PIN yet: its first PIN is set with the invitation alone, whose code is out of the address before anything looks at it', async () => {
+    const free = (path, b) => (path.endsWith('/room') ? json({ pin: false }) : b?.pin ? json({ token: 't', own: false }) : json({ error: 'bad_pin' }, 400));
+    const bare = await door('', free); await until(() => /초대 링크로/.test(bare.text()), 'said'); assert.doesNotMatch(bare.text(), /비밀번호 정하기/);
+    const v = await door('#i=AbC-9_x', free); await until(() => /비밀번호 정하기/.test(v.text()), 'asked'); assert.equal(v.location.hash, '');
+    await v.type('264801'); await until(() => /한 번 더/.test(v.find('.login').innerHTML) || v.find('.gate-s').textContent); await v.type('264801'); await until(() => v.sent.length > 1, 'sent');
+    assert.deepEqual(v.sent.map(([path, b]) => [path.replace(/^.*\//, '/'), b.code, b.pin]), [['/setup', 'AbC-9_x', undefined], ['/setup', 'AbC-9_x', '264801']]);
+    const dead = await door('#i=AbC-9_x', (path) => (path.endsWith('/room') ? json({ pin: false }) : json({ error: 'invite' }, 403))); await until(() => /쓸 수 없는 초대 링크입니다/.test(dead.text()), 'said as it is opened, before any digit');
+    const used = await door('#i=AbC-9_x', (path, b) => (path.endsWith('/room') ? json({ pin: false }) : b?.pin ? json({ error: 'invite' }, 403) : json({ error: 'bad_pin' }, 400))); await until(() => /비밀번호 정하기/.test(used.text()));
+    await used.type('264801'); await new Promise((r) => setTimeout(r, 30)); await used.type('264801'); await until(() => /쓸 수 없는 초대 링크입니다/.test(used.text()), 'said');
+  });
+  test(at + ' the former person at a room that kept its number: told that its user has changed', async () => {
+    const v = await door('', words({ pin: false }), { state: { given: true } }); await until(() => /초대 링크로/.test(v.text())); assert.match(v.text(), /사용자가 바뀐 연구실입니다\. 초대 링크로 열어 주세요\./);
+  });
+  if (at === '../r/') test(at + ' the note of a number that has since gone on to another room: dropped, and the number asked again, the invitation kept', async () => {
+    const v = await door('#i=abc', words({ pin: true, no: '0412' }), { first: '' }); await until(() => v.went.length, 'on its way');
+    assert.deepEqual([v.notes, v.went, v.location.hash], [[['met', '']], ['reload'], '#i=abc']);
+    const known = await door('#i=abc', words({ pin: true, no: '0412' }), { kv: { token: 't', lockv: await digest('264801') }, first: '.lock-wrap' }); await until(() => known.went.length, 'and where this device is signed in to the other one');
+    assert.deepEqual([known.notes, known.went, known.location.hash], [[['met', '']], ['reload'], '#i=abc']);
+    const same = await door('', words({ pin: true, no: '0305' }), { first: '.pad' }); assert.deepEqual([same.notes, same.went], [[], []]);
+  });
+  test(at + ' 기기 추가 링크: its code goes with the PIN; one no longer good is left out and the PIN asked for as ever', async () => {
+    const v = await door('#d=Link_1', (path, b) => (path.endsWith('/room') ? json({ pin: true }) : b?.link ? json({ error: 'link' }, 403) : json({ token: 't' })), { first: '.pad' });
+    assert.equal(v.location.hash, ''); await v.type('264801'); await until(() => v.sent.length > 1, 'twice');
+    assert.deepEqual(v.sent.slice(0, 2).map(([, b]) => b.link), ['Link_1', undefined]);
+  });
+  test(at + ' the owner\'s own 연구실: the server says so at the sign-in, the device remembers it for a start with no line, and forgets it when it is no longer his', async () => {
+    const keep = new Map(), v = await door('', (path) => (path.endsWith('/room') ? json({ pin: true }) : json({ token: 't', own: true, judgments: own })), { first: '.pad', keep });
+    const at0 = v.app.CONFIG; assert.equal(at0.judgments ?? null, null, 'nothing is said before the sign-in');
+    await v.type('264801'); await until(() => v.app.CONFIG.judgments, 'told'); assert.deepEqual(v.app.CONFIG.judgments, own);
+    const off = await door('', () => Promise.reject(new TypeError('no line')), { kv: { token: 't', lockv: await digest('264801') }, first: '.lock-wrap', keep, online: false }); assert.deepEqual(off.app.CONFIG.judgments, own);
+    const no = await door('', (path) => json(path.endsWith('/room') ? { pin: true } : { token: 't', own: false }), { first: '.pad', keep }); await no.type('264801'); await until(() => keep.get('shelf:own') === 'null' || !keep.get('shelf:own'), 'forgotten'); assert.equal(no.app.CONFIG.judgments, null);
+  });
+  test(at + ' the day\'s share of searches used up: said once a day, whatever part asked; another refusal is not that', async () => {
+    let word = 'rate'; const said = [], v = await door('', (path) => (path.endsWith('/me') ? json({ error: word }, 429) : json({ pin: true })), { kv: { token: 't', prefs: { lockAfter: 'off' } }, first: '.app', modules: { './app-ui.js': { navNow: () => ({}), navHash: () => '#', rid: () => 'r', toast: (t) => said.push(t) } } });
+    await until(() => v.drawn.length, 'the shelf'); for (word of ['rate', 'busy', 'busy']) await v.app.me().catch(noop);
+    assert.deepEqual(said.filter((t) => /검색할 수 있는/.test(t)), ['오늘 검색할 수 있는 양을 다 썼습니다.']);
+  });
+  test(at + ' closed by its owner: said, and the sign-in and all that is kept here stay', async () => {
+    const kv = { token: 't', lockv: await digest('264801'), index: { folders: [], files: [{ id: 'a' }] } }, v = await door('', words({ error: 'closed' }, 403), { kv, first: '.gate-retry' });
+    assert.deepEqual([/닫힌 연구실입니다\./.test(v.text()), v.notes, v.went, v.db.kv.get('token'), v.db.kv.get('index').files.length], [true, [], [], 't', 1]);
+    v.find('.gate-retry').onclick(); assert.deepEqual(v.went, ['reload']);
+  });
+  test(at + ' a sign-in that ended, an error of the server and no answer are none of these: the lock stands as ever', async () => {
+    for (const server of [words({ error: 'internal' }, 500), words({ error: 'given' }, 500), () => Promise.reject(new TypeError('no line')), words({ error: 'closed' }, 401), () => new Response('<html>', { status: 404 })]) {
+      const v = await door('', server, { kv: { token: 't', lockv: await digest('264801') }, first: '.lock-wrap' }); await until(() => v.asked.length); await new Promise((r) => setTimeout(r, 20));
+      assert.deepEqual([!!v.lock(), v.notes, v.went, v.db.kv.get('token')], [true, [], [], 't']);
+    }
+  });
+  test(at + ' given to someone else: only that word starts the leaving of what is here', async () => {
+    const until_ = Date.now() + 1e9, told = [];
+    await door('', words({ error: 'given', until: until_ }, 401), { kv: { token: 't', lockv: await digest('264801') }, first: '.lock-wrap', modules: { './app-given.js': { given: (u) => told.push(u) } } });
+    await until(() => told.length, 'told'); assert.deepEqual(told, [until_]);
+  });
+  test(at + ' an id the server does not know deletes nothing: the number is asked again', async () => {
+    const v = await door('', words({ error: 'unknown' }, 404), { kv: { token: 't', lockv: await digest('264801') }, first: '.lock-wrap' }); await until(() => v.went.length, 'on its way');
+    assert.deepEqual([v.notes, v.db.kv.get('token')], [[['met', '']], 't']);
+    const { no, server, ...folder } = R, f = await door('', words({ error: 'unknown' }, 404), { config: { ...folder, room: '0608' }, kv: { token: 't', lockv: await digest('264801') }, first: '.lock-wrap' }); await until(() => f.went.length); assert.deepEqual([f.notes, f.went], [[], ['/r/?0608']]);
+  });
+  const stranger = { ...R, api: '', room: '' };
+  test(at + ' a number not met on this device: the server says which room it is, or that there is none; no answer is no "none"', async () => {
+    const v = await door('#i=abc', words({ id: 'hqzkwmpt', pin: false }), { config: stranger, first: '.login' }); await until(() => v.went.length, 'met');
+    assert.deepEqual([v.asked, v.notes, v.location.hash], [['/lab/no/0305'], [['met', 'hqzkwmpt']], '#i=abc'], 'the code goes on with it');
+    const f = await door('', words({ id: '0608', at: '/0608/', pin: true }), { config: { ...stranger, no: '0608' }, first: '.login' }); await until(() => f.went.length); assert.deepEqual([f.went, f.notes], [['/0608/'], []]);
+    const none = await door('', words({ error: 'unknown' }, 404), { config: stranger, first: '.login' }); await until(() => /없는 연구실입니다\./.test(none.text()), 'said'); none.find('.gate-retry').onclick(); assert.deepEqual(none.went, ['/lab/']);
+    for (const server of [words({ error: 'internal' }, 500), () => Promise.reject(new TypeError('no line')), words({ error: 'not_found' }, 404)]) { const x = await door('', server, { config: stranger, first: '.login' }); await until(() => /다시 불러오기/.test(x.find('.login').innerHTML), 'a way on'); assert.doesNotMatch(x.text(), /없는/); }
   });
 }

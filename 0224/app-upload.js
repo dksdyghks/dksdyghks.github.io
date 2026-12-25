@@ -144,7 +144,7 @@ const FULL_MSG = '자리가 없습니다';   // the panel says once, above the r
 // the PDFs shared to 연구실 from another app (sw.js keeps them in this folder's inbox): into the shelf as a drop would put them,
 // a KCI download (KCI_FI….pdf) finding its paper by its name
 async function takeShared() {
-  if (/[?&]shared=1/.test(location.search)) history.replaceState(history.state, '', location.pathname + location.hash);
+  if (location.search === '?shared=1') history.replaceState(history.state, '', location.pathname + location.hash);
   try {
     if (!window.caches || !(await caches.has(INBOX()))) return;
     const c = await caches.open(INBOX()), unsure = [];
@@ -477,7 +477,7 @@ async function uploadOne(u) {
       if (offline(e)) heldUp(u);
       return;
     }
-    set('error', { msg: e.code === 'full' ? FULL_MSG : e.code === 'too_large' ? '파일이 너무 큽니다' : '올리지 못했습니다', full: e.code === 'full', bad: e.code === 'too_large' });
+    set('error', { msg: e.code === 'full' ? FULL_MSG : e.code === 'too_large' ? '파일이 너무 큽니다' : '올리지 못했습니다', full: e.code === 'full', all: !!e.all, bad: e.code === 'too_large' });
   } finally { doc?.destroy(); }
 }
 let shut = false;   // ✕ pressed while files are on their way: they go on out of sight, till one fails, all have ended or more come
@@ -494,7 +494,7 @@ function renderUploads() {
   const chk = (u) => u.status === 'done' && u.id && !upNew.has(u.id) && !!offerOf(fileById(u.id));   // (once looked up: upCheck)
   const nFail = S.uploads.filter(failed).length, nChk = active ? 0 : S.uploads.filter(chk).length, twin = (u) => (u.twin && fileById(u.twin) ? u.twin : '');
   paint(box._up.top, `<div class="up-h"><b>${active ? `올리는 중 ${S.uploads.filter(shelved).length}/${S.uploads.length}` : (nFail ? `올리지 못함 ${nFail}편` : '올리기 끝') + (nChk ? ` · ${nChk}편 확인 필요` : '')}</b><button class="ib" data-x aria-label="닫기">${I.close}</button></div>
-    ${S.uploads.some((u) => u.status === 'error' && u.full) ? `<p class="up-note">저장 공간(${size(CAP)})이 찼습니다. 휴지통을 비우거나 논문을 지운 뒤 <b>다시</b>를 누르세요.</p>` : ''}
+    ${S.uploads.some((u) => u.status === 'error' && u.full) ? `<p class="up-note">${S.uploads.some((u) => u.status === 'error' && u.all) ? '서버 전체의 저장 공간이 찼습니다.' : `저장 공간(${size(CAP)})이 찼습니다. 휴지통을 비우거나 논문을 지운 뒤 <b>다시</b>를 누르세요.`}</p>` : ''}
     ${S.uploads.length > 30 ? `<p class="up-sum">${S.uploads.filter((u) => u.status === 'done').length}편 완료${S.uploads.filter((u) => u.status === 'dup').length ? ` · 이미 있던 ${S.uploads.filter((u) => u.status === 'dup').length}편` : ''}${S.uploads.filter((u) => u.status === 'error').length ? ` · 실패 ${S.uploads.filter((u) => u.status === 'error').length}편` : ''}${active ? ` · 남은 ${active}편` : ''}</p>` : ''}`);
   patchList(box._up.ul, (S.uploads.length > 30 ? S.uploads.filter((u) => !['done', 'dup', 'wait'].includes(u.status) || twin(u)).concat(S.uploads.filter((u) => u.status === 'wait').slice(0, 3)) : [...S.uploads.filter(failed), ...S.uploads.filter((u) => !failed(u))]), (u) => u.key, (u) => `<li class="${u.status}${u.status === 'dup' ? ' up-dup' : ''}${twin(u) || u.note ? ' up-twin' : ''}"><span class="n">${esc(shownName((u.status !== 'dup' && shelved(u) && fileById(u.id)) || { name: u.name }))}</span><span class="s">${u.msg ? esc(u.msg) : twin(u) ? '완료 · 같은 제목 있음' : label[u.status]}${u.status === 'up' || u.status === 'index' ? ' ' + Math.round(u.p * 100) + '%' : ''}</span>${u.status === 'error' ? (u.bad ? `<button class="btn small ghost" data-up-drop="${u.key}">닫기</button>` : `<button class="btn small" data-retry="${u.key}">다시</button>`) : u.status === 'dup' && u.have && fileById(u.have) ? `<button class="btn small ghost" data-up-open="${u.have}">열기</button>` : chk(u) ? `<button class="btn small ghost" data-up-chk="${u.id}">확인</button>` : shelved(u) && u.id && fileById(u.id) ? `<button class="btn small ghost" data-up-open="${twin(u) || u.id}">${twin(u) ? '기존 파일 ' : ''}열기</button>` : ''}<i class="upbar"><b style="width:${u.status === 'done' || u.status === 'dup' ? 100 : Math.round((u.status === 'up' ? u.p * 0.9 : u.status === 'index' ? 0.9 + u.p * 0.1 : 0) * 100)}%"></b></i></li>`);
   // (a file already on the shelf is a finished one too — its row grey, with the way to it: the panel goes by itself 5 s after
