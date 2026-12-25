@@ -164,9 +164,9 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual([countOf({total: 9, now: 3}), countOf({total: 3, now: 3}), countOf({total: 30, exact: 4}), countOf({total: 1200})], ['3건(전부개정 전 6건)', '3건', '4건', '1,200건']);
     // what was not reached is said beside the count, and where there would be 'none'
     const part = section(); await fillSec(part.box, 'law', async () => ({total: 9, now: 3, rows: all.slice(0, 4), miss: 'part'}), () => true); assert.equal(part.n.textContent, '3건 · 전부개정 전 6건 · 일부 미확인');
-    const mixed = section(); await fillSec(mixed.box, 'law', async () => ({total: 9, now: 9, rows: all.slice(0, 4), miss: 'whole'}), () => true); assert.equal(mixed.n.textContent, '9건 · 전부개정 미확인');
-    const soon = section(); await fillSec(soon.box, 'law', async () => ({total: 9, now: 4, rows: all.slice(0, 4), miss: 'soon'}), () => true); assert.equal(soon.n.textContent, '4건 · 전부개정 전 5건 · 전부개정 미확인');
-    assert.deepEqual([countOf({total: 9, now: 9, miss: 'whole'}), countOf({total: 9, now: 3, miss: 'part'}), countOf({total: 0, now: 0, miss: 'part'})], ['9건(전부개정 미확인)', '3건(전부개정 전 6건 · 일부 미확인)', '0건(일부 미확인)']);
+    const mixed = section(); await fillSec(mixed.box, 'law', async () => ({total: 9, now: 9, rows: all.slice(0, 4), miss: 'whole'}), () => true); assert.equal(mixed.n.textContent, '9건 · 전부개정 전 것 포함 가능');
+    const soon = section(); await fillSec(soon.box, 'law', async () => ({total: 9, now: 4, rows: all.slice(0, 4), miss: 'soon'}), () => true); assert.equal(soon.n.textContent, '4건 · 전부개정 전 5건 이상');
+    assert.deepEqual([countOf({total: 9, now: 9, miss: 'whole'}), countOf({total: 9, now: 3, miss: 'part'}), countOf({total: 0, now: 0, miss: 'part'}), countOf({total: 9, now: 3, miss: 'whole'}), countOf({total: 0, now: 0, miss: 'whole'})], ['9건(전부개정 전 것 포함 가능)', '3건(전부개정 전 6건 · 일부 미확인)', '0건(일부 미확인)', '3건(전부개정 전 6건 이상)', '0건(일부 미확인)']);
   });
   test(dir + ' a law\'s decisions, not all read yet: listed without a number, on every screen that counts them', async () => {
     const {fillSec, countOf, casesCount} = await screens({}, {parts: ['app-find-all.js']}), all = rowsOf(30), {box, list, n} = section(), r = {total: 30, rows: all.slice(0, 20), cut: true, miss: ''};
@@ -239,7 +239,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(await run('구 가상진흥법(2005. 1. 1. 법률 제1호로 개정되기 전의 것) 제22조', DAYS), ['old', OLD + '제22조', 'typed']);
     assert.deepEqual(await run('구 가상진흥법 제22조', null), ['today', '구', 'typed']);
     assert.deepEqual(await run('가상진흥법 제22조', DAYS), ['today', null, null]);
-    assert.equal(cases.oldBand('구', 'typed'), '아래는 현행 조회용 조문(저장본일 수 있음)'); assert.match(cases.oldBand('구', 'judgment'), /^판결문이 인용한 것은/);
+    assert.equal(cases.oldBand('구', 'typed'), '아래는 현행 조문'); assert.match(cases.oldBand('구', 'judgment'), /^판결문이 인용한 것은/);
   });
   test(dir + ' a judgment read to be on the old article says so in its row', async () => {
     const said = {a: {laws: '구 가상진흥법(2021. 1. 12. 법률 제1호로 전부개정되기 전의 것) 제22조', date: '2023. 5. 5.', points: '가상의 판시'}, b: {laws: '가상진흥법 제22조', date: '2023. 5. 5.', points: '가상의 판시'}};
@@ -253,7 +253,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' gone back to: a list whose judgments of the years after are not all read is as it was left; one not reached is asked', async () => {
     const lists = new Map(), of = (text) => { lists.set('x', {textContent: text, querySelector: (s) => (s.includes('.lrow') ? {} : null)}); return !!leftList('x'); }, {leftList} = await screens({isStep: () => true}, {expose: ['leftList'], replace: {lists}});
-    assert.deepEqual(['4건 · 전부개정 전 58건 · 전부개정 미확인', '4건(전부개정 전 58건 · 전부개정 미확인)', '3건 · 일부 미확인', '지금은 헌법재판소 자료에 닿지 않습니다'].map(of), [true, true, false, false]);
+    assert.deepEqual(['4건 · 전부개정 전 58건 이상', '4건(전부개정 전 것 포함 가능)', '3건 · 일부 미확인', '지금은 헌법재판소 자료에 닿지 않습니다'].map(of), [true, true, false, false]);
   });
   test(dir + ' a watched article counts its judgments whichever text they are on; a count that is not whole is not taken', async () => {
     const count = async (r) => (await (await loadPart(at, 'app-prefs.js', {laws: {LAWS: {}, artLabel: () => '제22조', oldLaw: () => null, lawOf: async () => null}, bills: {byAssembly: () => false}, hjq: {byArticle: async () => { throw new Error('unavailable'); }}, precq: {citingAll: async () => r}})).watchCounts({law: '가상법', art: 22}));

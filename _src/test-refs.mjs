@@ -57,7 +57,7 @@ for (const dir of dirs) {
   });
   test(dir + ' writes each back as it was (the law card\'s own note aside)', () => {
     for (const k of ['article', 'jip', 'issueOnly', 'noIssue', 'book', 'thesis', 'court', 'order', 'lower', 'cc', 'ccBare', 'oldLaw', 'bill']) assert.equal(R.full(rec[k]), LINES[k], k);
-    assert.equal(R.full(rec.law), '공직선거법 제250조 제1항');
+    for (const line of [LINES.law, '공직선거법 제250조 제1항 (2026. 1. 1. 시행)', '공직선거법 제250조 제1항 (2027. 1. 1. 시행 예정)']) assert.equal(R.full(R.parse(line)), '공직선거법 제250조 제1항');   // (the older notes of the app's own too)
   });
   test(dir + ' a pinpoint replaces the span in a footnote; the list keeps the span', () => {
     assert.equal(R.full(rec.article, { pin: '137' }), '김서연·박민재, "허위사실공표죄에서 ‘사실’과 ‘의견’의 구별", 『헌법학연구』 제31권 제2호, 한국헌법학회, 2025, 137면.');

@@ -5,7 +5,7 @@ import { shared, bulk, $, noNet, unreached, offline, S, noteGone, readerSync, li
 import { markName, markFilter, mfHere, mfLabel, setMarkFilter } from './app-prefs.js';
 import { goTo } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
-import { renderUsage, SORTS, pickAll, pickedFiles, atticBack, openResume } from './app-shelf.js';
+import { renderUsage, SORTS, pickAll, pickedFiles, atticBack, readOn, VIEWS2 } from './app-shelf.js';
 import { answerClick } from './app-answer-clicks.js';
 import { fgWait } from './app-tables.js';
 import { uploadBox } from './app-upload.js';
@@ -23,7 +23,7 @@ import { asIcons, setFolderView, colorSheet } from './app-folders.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
 import { caseOf } from './judgment.js';
 import { pickClick } from './app-desk.js';
-import { isDoc, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, lit, stem, rid, shownName } from './app-ui.js';
+import { isDoc, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, lit, rid, shownName, titleText, authorText } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
 let justRated = null;
 const drawNow = (f) => { if (!justRated || justRated.id !== f.id) return false; const fresh = Date.now() - justRated.at < 1500; justRated = null; return fresh; };
@@ -108,12 +108,12 @@ async function toolDo(t, b) {
     const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
     if (name) doOps([{ op: 'addFolder', folder: { id: 'f_' + rid(10), name, parent: S.view.folder || null } }]);
   } else if (t === 'add') {
-    const k = await lit(b, menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ['saveall', S.view.folder ? '이 폴더 모두 저장' : '책장 전체 저장'], ['-'], ['select', '여러 개 고르기']], null));
+    const k = await lit(b, menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ['saveall', '모두 내려받기'], ['-'], ['select', '여러 개 선택']], null));
     if (k) toolDo(k, b);
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
-    const mfs = narrow() ? [...(markFilter ? [['mf:', '모든 논문 보기']] : []), ...mfHere().map(([k, m]) => ['mf:' + k, `${mfLabel(m)}만 보기`])] : [];
-    const looks = childFolders(S.view.folder).length ? [['-'], ['view:icon', '폴더를 아이콘으로'], ['view:list', '폴더를 목록으로']] : [];
+    const mfs = narrow() ? [...(markFilter ? [['mf:', '모두 보기']] : []), ...mfHere().map(([k, m]) => ['mf:' + k, `${mfLabel(m)}만 보기`])] : [];
+    const looks = childFolders(S.view.folder).length ? [['-'], ...VIEWS2.map(([v, words]) => ['view:' + v, words])] : [];
     const k = await lit(b, menu(b.getBoundingClientRect(), [...SORTS, ...(mfs.length ? [['-'], ...mfs] : []), ...looks], [S.sort, 'mf:' + markFilter, asIcons() ? 'view:icon' : 'view:list']));
     if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
     else if (k && k.startsWith('view:')) setFolderView(k.slice(5));
@@ -127,7 +127,7 @@ async function toolDo(t, b) {
   else if (t === 'cite' && S.select) citeCopy(pickedFiles(), true);
   else if (t === 'endsel') { S.select = null; render(); }
   else if (t === 'selall') pickAll();
-  else if (t === 'resume') openResume();
+  else if (t === 'readon' || t === 'readpair') readOn(t === 'readpair');
   else if (t === 'trash' && S.select) {
     const files = [...S.select.files], folders = [...S.select.folders];
     toTrash(files, folders, () => { S.select = null; });   // (picking ends once they go; Esc or 취소 on the question keeps it)
@@ -142,7 +142,7 @@ async function fileMenu(id, at) {
   const f = fileById(id), is = caseOf(f); if (!f) return;
   citeReady();
   const marked = await store.get('marks', id).then((r) => !r || (r.marks || []).some((m) => !m.del), () => true);   // (not opened here yet: clearAllMarks asks the server)
-  const k = await itemMenu(at, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ...(citeOf(f) ? [['cite', '인용 복사']] : []), ['share', isDoc(f) ? '내보내기' : '공유하기'], ...(is ? [['case', '판례에서 보기']] : isDoc(f) ? [] : [['paper', '학술지 정보 수정']]), ['wip', '연구 중', '', wipFile(f)], ['-'], ...(isScan(f) && (f.ocr || needsOcr(f)) ? [['ocr', ocrGoing(f) ? '글자 읽기 멈추기' : f.ocr ? '글자 다시 읽기 (스캔본)' : '글자 읽기 (스캔본)']] : []), ...(isDoc(f) ? [] : [['back', '예전 표시 되살리기'], ...(marked ? [['clear', '표시 모두 지우기', 'danger']] : [])]), ['trash', '휴지통으로', 'danger']], { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') }, { file: id });
+  const k = await itemMenu(at, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ...(citeOf(f) ? [['cite', '인용 복사']] : []), ['share', isDoc(f) ? '내려받기' : '내려받기와 인쇄'], ...(is ? [['case', '판례에서 보기']] : isDoc(f) ? [] : [['paper', '학술지 정보 고치기']]), ['wip', '연구 중', '', wipFile(f)], ['-'], ...(isScan(f) && (f.ocr || needsOcr(f)) ? [['ocr', ocrGoing(f) ? '글자 읽기 멈추기' : f.ocr ? '글자 다시 읽기 (스캔본)' : '글자 읽기 (스캔본)']] : []), ...(isDoc(f) ? [] : [['back', '예전 표시 되살리기'], ...(marked ? [['clear', '표시 모두 지우기', 'danger']] : [])]), ['trash', '휴지통으로', 'danger']], { title: titleText(f), sub: [authorText(f), paperLineText(f) || (f.pages ? f.pages + '쪽' : '')].filter(Boolean).join(' · ') }, { file: id });
   if (k && k.startsWith('g:')) { const g = Number(k.slice(2)); rate(id, g === (f.stars || 0) ? 0 : g); return; }
   if (k === 'wip') wipToggle({ file: id });
   else if (k === 'rename') renameFile(id);
@@ -313,7 +313,7 @@ async function renameFolder(id) {
 }
 async function folderMenu(id, at) {
   const f = folderById(id); if (!f) return;
-  const k = await itemMenu(at, [['rename', '이름 바꾸기'], ['color', '색·그림 바꾸기'], ['move', '옮기기'], ...(childFolders(f.parent).length > 1 ? [['order', '순서 바꾸기']] : []), ['save', bulk.onPC() ? 'PC에 모두 저장' : '모두 저장'], ['wip', '연구 중', '', wipFolder(id)], ...(matchMedia('(pointer: coarse)').matches && S.view.kind === 'home' ? [['select', '여러 개 고르기']] : []), ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
+  const k = await itemMenu(at, [['rename', '이름 바꾸기'], ['color', '색·그림 바꾸기'], ['move', '옮기기'], ...(childFolders(f.parent).length > 1 ? [['order', '순서 바꾸기']] : []), ['save', '모두 내려받기'], ['wip', '연구 중', '', wipFolder(id)], ...(matchMedia('(pointer: coarse)').matches && S.view.kind === 'home' ? [['select', '여러 개 선택']] : []), ['-'], ['trash', '휴지통으로', 'danger']], { title: f.name, sub: '폴더' }, { folder: id });
   if (k === 'wip') wipToggle({ folder: id });
   else if (k === 'select') startSelect({ folder: id });   // (a finger: an icon held is lifted, not picked)
   else if (k === 'rename') renameFolder(id);

@@ -29,7 +29,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' Scholar is a manual search after direct sources, before RISS', () => {
     const p = {title:'사법의 독립', page:'https://dl.nanet.go.kr/', doi:'10.1000/demo', authors:['김연구']};
     const rows = elsewhere(p);
-    assert.deepEqual(rows.map(r => r[0]), ['국회전자도서관', 'DOI', '구글 학술검색', 'RISS']);
+    assert.deepEqual(rows.map(r => r[0]), ['국회도서관', 'DOI', '구글 학술검색', 'RISS']);
     const url = new URL(rows[2][1]);
     assert.equal(url.origin + url.pathname, 'https://scholar.google.com/scholar');
     assert.deepEqual([...url.searchParams], [['hl', 'ko'], ['q', '"사법의 독립"']]);

@@ -51,8 +51,9 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   });
   test(dir + ' while typing: up to three questions of before that hold the letters, then the names of laws; a name asked before stands once', async () => {
     const r = await room({ kind: 'law', kv: { srcRecent: ['공직선거법', '공직선거법 제93조', '공직자 재산', '처분성', '공 직 기강'].map((q) => ({ k: 'all', q })) } });
-    await r.type('공직'); assert.deepEqual(r.rows(), ['공직선거법', '공직선거법 제93조', '공직자 재산', '공직자윤리법', '공직자의 이해충돌 방지법']); assert.doesNotMatch(r.list.innerHTML, /최근 검색<\/h2>/); assert.match(r.list.innerHTML, /<b>공직<\/b>선거법/);
+    await r.type('공직'); assert.deepEqual(r.rows(), ['공직선거법', '공직선거법 제93조', '공직자 재산'], 'the names that hold it are in the list under the box: 법령'); assert.doesNotMatch(r.list.innerHTML, /최근 검색<\/h2>/); assert.match(r.list.innerHTML, /<b>공직<\/b>선거법/);
     r.go('all'); await r.type('공직'); assert.deepEqual(r.rows(), ['공직선거법', '공직선거법 제93조', '공직자 재산'], 'a law is named elsewhere only when the word ends as one does');
+    await r.type('윤리법'); assert.deepEqual(r.rows(), ['공직자윤리법']);
     await r.type('없는말'); assert.equal(r.rows(), null);
   });
   test(dir + ' the keys: ↓ opens the list and goes down it, ↑ comes back to the box, Enter asks the line, Esc closes the list alone', async () => {

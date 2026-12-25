@@ -48,7 +48,7 @@ export class HwpView {
     this.zoom = z >= 0.7 && z <= 2 ? z : host.clientWidth >= 700 ? 1.3 : 1;   // (a page at its printed size is small type on a wide screen)
     host.innerHTML = `<header class="hw-top"><button type="button" class="ib hw-back" aria-label="책장으로">${I.back}</button><div class="hw-name"><b></b><span class="hw-state" role="status"></span></div>
       <div class="hw-acts"><button type="button" class="ib hw-seek" data-a="find" aria-label="검색" title="검색 (Ctrl+F)">${ICO.find}</button><button type="button" class="ib hw-size" data-a="less" aria-label="화면 작게" title="화면 작게">${ICO.less}</button><button type="button" class="ib hw-size" data-a="more" aria-label="화면 크게" title="화면 크게">${ICO.more}</button>
-      <button type="button" class="ib" data-a="out" aria-label="내보내기" title="내보내기">${ICO.out}</button><button type="button" class="btn small hw-main" data-a="edit">고치기</button></div></header>
+      <button type="button" class="ib" data-a="out" aria-label="내려받기" title="내려받기">${ICO.out}</button><button type="button" class="btn small hw-main" data-a="edit">고치기</button></div></header>
       <div class="hw-bar" role="toolbar" aria-label="고치기 도구"></div><div class="hw-scroll" tabindex="-1"><style></style></div>`;
     $('.hw-name b', host).textContent = file.name.replace(/\.hwpx?$/i, '');
     this.scroll = $('.hw-scroll', host); this.state = $('.hw-state', host); this.bar = $('.hw-bar', host);
@@ -960,7 +960,7 @@ export class HwpView {
   }
   async bytes() { this.flush(); return this.unlaid(() => (this.doc.changed() ? this.doc.save() : this.was)); }   // (all undone: as it was opened, whatever has been saved or kept since)
   async out() {
-    try { const b = await this.bytes(); if (saveFile(new Blob([b], { type: 'application/octet-stream' }), this.file.name)) toast('내보냈습니다'); }
+    try { const b = await this.bytes(); if (saveFile(new Blob([b], { type: 'application/octet-stream' }), this.file.name)) toast('내려받았습니다'); }
     catch (e) { toast('파일을 만들지 못했습니다'); }
   }
   async save() {

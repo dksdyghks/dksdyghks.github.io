@@ -19,7 +19,7 @@ async function fixture(dir, files, phone = false, more = {}) {
     return root.nodes[s]??={hidden:true,textContent:''};
   };
   const env = {S,document,el,$,cases:{caseQuery:()=>null},laws:{courtQuery:()=>null,articleQuery:()=>null},
-    naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s},sorted:a=>a,liveFiles:()=>files,
+    naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s,brief:s=>s},sorted:a=>a,liveFiles:()=>files,
     infoOf:f=>f.paper,folderPath:id=>S.index.folders.filter(f=>f.id===id),patchShelfRows(list,folders,found){list.children=[...folders,...found].map(f=>({name:f.name,querySelector:()=>({focus:()=>{focus=f.name}})}))},lazyThumbs(){},boxWait:on=>waits.push(on),setAttr(){},setText:(el,s)=>el.textContent=s,paint:(el,h)=>{el.html=h},narrow:()=>phone,sortBtn:()=>'<정렬>',
     markHits:async()=>[],printedOffsets:async()=>new Map(),fetchAllMarks:async()=>false,
     texted:new Set(files.map(f=>f.id)), bundleTexts(){},
@@ -69,20 +69,19 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     await h.search('선거제도'); more.onclick();
     assert.equal(h.rows().length,80); assert.match(h.$('.text-more').textContent,/80 \/ 162/);
     await h.search('법치주의'); assert.equal(h.$('.text-more').hidden,true);
-    assert.equal(h.$('.text-none').textContent,'본문 검색 결과가 없습니다');
+    assert.equal(h.$('.find-none').hidden,false); assert.equal(h.$('.text-h').hidden,true);
   });
   test(dir+' missing text is distinct from no match and a new search recovers',async()=>{
     const h=await fixture(dir,[{...paper(1),error:true},{...paper(2),text:null},{...paper(3),text:{pages:[]}}]);
     await h.search('비례원칙');
-    assert.match(h.$('.text-n').textContent,/3편 미확인/);
-    assert.doesNotMatch(h.$('.text-none').textContent,/검색 결과가 없/);
+    assert.equal(h.$('.none-said').textContent,'책장에 ‘비례원칙’ 검색 결과가 없습니다. 본문 3개는 확인하지 못했습니다.');
     h.files[0].error=false;
     await h.search('법치주의');
-    assert.match(h.$('.text-n').textContent,/2편 미확인/);
-    assert.match(h.$('.text-none').textContent,/확인한 본문/);
+    assert.match(h.$('.none-said').textContent,/본문 2개는/);
     await h.search('비례원칙');
-    assert.equal(h.rows().length,1); assert.equal(h.$('.text-none').hidden,true);
-    assert.match(h.$('.text-n').textContent,/1개 파일 · 2편 미확인/);
+    assert.equal(h.rows().length,1); assert.equal(h.$('.find-none').hidden,true);
+    assert.equal(h.$('.text-n').textContent,'파일 1개 · 2개 미확인');
+    await h.search('연구 2'); assert.equal(h.$('.text-n').textContent,'2개 미확인','never 없음 while a text is not read');
   });
   // (the 2nd and 3rd place of a page, one the shelf passes over between them: 제10조 is not 제1조)
   test(dir+' a passage pressed opens the paper at that very passage, not at the page\'s first',async()=>{
@@ -152,18 +151,18 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
   test(dir+' 이름 shows ten and the rest at 더 보기, and keeps to that while the question stands',async()=>{
     const h=await fixture(dir,Array.from({length:12},(_,i)=>({...paper(i+1),text:null}))), more=h.$; await h.search('연구');
-    assert.equal(h.names().length,10); assert.equal(more('.name-more').textContent,'더 보기 · 10 / 12편'); assert.equal(more('.name-more').hidden,false);
+    assert.equal(h.names().length,10); assert.equal(more('.name-more').textContent,'더 보기 · 10 / 12개'); assert.equal(more('.name-more').hidden,false);
     h.document.activeElement=more('.name-more'); more('.name-more').onclick();
     assert.equal(h.names().length,12); assert.equal(more('.name-more').hidden,true); assert.equal(h.focus(),'연구 11');
     await h.search('연 구'); assert.equal(h.names().length,12); await h.search('연구 1'); assert.equal(h.names().length,4); await h.search('연구'); assert.equal(h.names().length,10);
   });
-  test(dir+' nothing by that name is said only when nothing else is found: no empty 이름 over what the texts or the marks have',async()=>{
-    let marks=[]; const h=await fixture(dir,[paper(1)],false,{markHits:async()=>marks,pageLabel:(id,p)=>p+1+'쪽'}), seen=()=>['.name-h','.name-none'].map(s=>!h.$(s).hidden);
-    await h.search('비례원칙'); assert.deepEqual(seen(),[false,false]);
-    await h.search('없는 말'); assert.deepEqual(seen(),[true,true]);
-    await h.search('연구 1'); assert.deepEqual(seen(),[true,false]);
-    marks=[{f:h.files[0],snips:[{m:{id:'x',p:0,color:'#fff'},a:'',w:'밑줄',b:''}]}]; await h.search('밑줄'); await new Promise(r=>setImmediate(r)); assert.deepEqual(seen(),[false,false]);
-    marks=[]; await h.search('갸'); assert.deepEqual(seen(),[true,true],'one letter: the texts are not asked');
+  test(dir+' nothing found, by name, in the texts or among the marks, is said once, with the way to 논문 검색; no heading stands over nothing',async()=>{
+    let marks=[]; const h=await fixture(dir,[paper(1)],false,{markHits:async()=>marks,pageLabel:(id,p)=>p+1+'쪽',paperGo:q=>went.push(q)}), went=[], seen=()=>['.name-h','.text-h','.find-none'].map(s=>!h.$(s).hidden);
+    await h.search('비례원칙'); assert.deepEqual(seen(),[false,true,false]);
+    await h.search('없는 말'); assert.deepEqual(seen(),[false,false,true]); h.$('.to-papers').onclick(); assert.deepEqual(went,['없는 말']);
+    await h.search('연구 1'); assert.deepEqual(seen(),[true,true,false]); assert.equal(h.$('.text-n').textContent,'없음');
+    marks=[{f:h.files[0],snips:[{m:{id:'x',p:0,color:'#fff'},a:'',w:'밑줄',b:''}]}]; await h.search('밑줄'); await new Promise(r=>setImmediate(r)); assert.deepEqual(seen(),[false,true,false]);
+    marks=[]; await h.search('갸'); assert.match(h.$('.none-said').textContent,/‘갸’.*두 글자부터 검색합니다/,'one letter: the texts are not asked');
   });
   test(dir+' 내 표시 has the memos too: each by its page, opened at its place',async()=>{
     const f=paper(1), room='9', readCards=(await import(new URL(dir+'/memos.js',import.meta.url))).readCards;

@@ -1,6 +1,6 @@
 // 책장 — 논문 찾기: 국회도서관 국가학술정보 클라우드 (학술논문·학위논문·단행본), asked through the shelf's server, which
 // holds the key. A search gives each paper's title, authors, journal, publisher and year; a paper's details add its abstract,
-// contents, identifiers and the 국회전자도서관 page where its full text is read.
+// contents, identifiers and the 국회도서관 page where its full text is read.
 import * as api from './api.js';
 import * as naming from './naming.js';
 
@@ -61,7 +61,7 @@ const hanjaShare = (s) => { const h = (s.match(/[\u3400-\u9FFF\uF900-\uFAFF]/g) 
 const person = (s) => naming.personName(s) || clean(s);
 const ym = (s) => { const d = String(s || '').replace(/\D/g, ''); return d.length >= 6 ? `${d.slice(0, 4)}. ${+d.slice(4, 6)}.` : d.slice(0, 4); };
 const kindName = (k) => (KINDS.find(([x]) => x === k) || [null, ''])[1];
-// the 국회전자도서관 page of a record (where its full text is read, on the library's terms)
+// the 국회도서관 page of a record (where its full text is read, on the library's terms)
 const dlPage = (control) => (/^[A-Z]{2,6}\d{6,}$/.test(control) ? `https://dl.nanet.go.kr/SearchDetailView.do?cn=${control}` : '');
 const web = (u) => (/^https?:\/\/[^\s"'<>]+$/.test(String(u || '')) ? String(u).replace(/^http:\/\/dl\.nanet\.go\.kr\//, 'https://dl.nanet.go.kr/') : '');
 
@@ -189,7 +189,7 @@ function citationId(value) {
 export function elsewhere(p) {
   const t = mainTitle(p.title), query = scholarTitle(p.title), doi = catalogueDoi(p.doi);
   return [
-    p.page && ['국회전자도서관', p.page],
+    p.page && ['국회도서관', p.page],
     doi && ['DOI', doi],
     query && ['구글 학술검색', 'https://scholar.google.com/scholar?hl=ko&q=' + encodeURIComponent(query)],
     ['RISS', 'https://www.riss.kr/search/Search.do?isDetailSearch=N&searchGubun=true&viewYn=OP&query=' + encodeURIComponent(t)],

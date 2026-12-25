@@ -39,7 +39,7 @@ for (const dir of targets) {
     const ctx=oldOf({dataset:{by:links[0].by,caseDate:links[0]['case-date']}});
     assert.deepEqual(ctx,{old:'',by:d.by,caseDate:d.expected});
     assert.deepEqual(oldOf({dataset:{old:links[1].old,by:links[1].by,caseDate:links[1]['case-date']}}),{...ctx,old:d.old});
-    assert.match(cases.caseLawNote(ctx.by,ctx.caseDate),/참고일.*확정할 수 없습니다/);
+    assert.match(cases.caseLawNote(ctx.by,ctx.caseDate),d.by==='judgment'?/^\d{4}\. \d+\. \d+\. 판결이 인용한 조문$/:/^\d{4}\. \d+\. \d+\. 결정이 인용한 조문$/);
   });
   test(dir+' missing and invalid dates cannot be replaced by dates in the text',()=>{
     const text='2023. 8. 30. 공직선거법 제93조 제1항';
@@ -56,7 +56,7 @@ for (const dir of targets) {
     assert.deepEqual(dataArts(cases.linkCases(text,'paper',null,'2024-07-11')),[{art:'공직선거법 제93조 제1항'}]);
   });
   test(dir+' old law note does not assert application or mislabel a pending amendment',()=>{
-    assert.match(cases.oldBand('2023. 8. 30. 개정 전','judgment'),/판결문이 인용한.*현행 조회용 조문/);
+    assert.match(cases.oldBand('2023. 8. 30. 개정 전','judgment'),/판결문이 인용한.*아래는 현행 조문$/);
     assert.doesNotMatch(cases.oldBand('2023. 8. 30. 개정 전','judgment'),/적용한/);
     assert.match(cases.oldBand('구','decision',false,'upcoming'),/시행 예정 조문/);
     assert.doesNotMatch(cases.oldBand('구','decision',false,'upcoming'),/아래는 현행/);
@@ -73,23 +73,31 @@ for (const dir of targets) {
       dateText:v=>v, comingDay:()=> '2026. 12. 16.'
     };
     // articleCard as shipped (app-law-screens.js); the history list it opens (oldHist) is caught here
-    const {articleCard}=await loadShelf(new URL(dir,import.meta.url),'app-law-screens.js',{laws,cases,$,linkByl(){},copyText(){},watchBtn(){},
-      watchOf:()=>false,watchToggle(){},api:{isOffline:()=>true},artCardFav:a=>'<fav>'+a.law+a.art,histSec(){return Promise.resolve();},lawLinkCard:()=>''},{replace:{oldHist(_,n){note=n;}}});
+    const {articleCard}=await loadShelf(new URL(dir,import.meta.url),'app-law-screens.js',{laws,cases:{...cases,askAgain:(box,fn)=>{box.again=fn;}},$,linkByl(){},copyText(){},watchBtn(){},
+      watchOf:()=>false,watchToggle(){},api:{isOffline:()=>true},artCardFav:a=>'<fav>'+a.law+a.art,histSec(){return Promise.resolve();},lawLinkCard:a=>'<card>'+a.law+a.art},{replace:{oldHist(_,n){note=n;}}});
     const ctx={old:'',by:'judgment',caseDate:'2024-07-11'};
     await articleCard(card,{law:law.full,art:93},()=>true,ctx);
-    assert.match(card.innerHTML,/2024\. 7\. 11\. \(참고일\).*확정할 수 없습니다/);
-    assert.match(card.innerHTML,/아래는 현행 조회용 조문/);
+    assert.match(card.innerHTML,/2024\. 7\. 11\. 판결이 인용한 조문 · 아래는 현행 조문 /);
+    assert.doesNotMatch(card.innerHTML,/적용/);
     assert.match(card.innerHTML,/연혁 보기/);
     assert.doesNotMatch(card.innerHTML,/구법 조문입니다/);
     assert.equal(note,''); // not the case's date: open the list only, do not auto-select a historical version.
     law.ahead=true;
     await articleCard(card,{law:law.full,art:93},()=>true,ctx);
     assert.match(card.innerHTML,/아래는 시행 예정 조문/);
-    assert.doesNotMatch(card.innerHTML,/아래는 현행 조회용 조문/);
+    assert.doesNotMatch(card.innerHTML,/아래는 현행/);
+    law.ahead=false;   // (cited by its old text: said once, not a second line of the same)
+    await articleCard(card,{law:law.full,art:93},()=>true,{...ctx,old:'2023. 8. 30. 개정 전'});
+    assert.match(card.innerHTML,/판결문이 인용한 것은 \(2023\. 8\. 30\. 개정 전\) 구법 조문입니다 · 아래는 현행 조문</);assert.equal(card.innerHTML.match(/인용한/g).length,1);
+    law.ahead=true;
     await articleCard(card,{law:law.full,art:99},()=>true,ctx);
     assert.match(card.innerHTML,/조문을 찾지 못했습니다/);
-    laws.lawText=async()=>{throw new Error('off');};   // (the text not to be had: the bookmark is there all the same)
-    const off={innerHTML:'',classList:{contains:()=>true}};await articleCard(off,{law:law.full,art:93},()=>true,ctx);assert.ok(off.innerHTML.includes('<fav>'+law.full+'93'),off.innerHTML);
+    // (the text not to be had: the article asked is named, with a way to ask again; a law of no such name is not asked again)
+    const off={innerHTML:'',classList:{contains:()=>true}};laws.lawText=async()=>{throw new Error('off');};
+    await articleCard(off,{law:law.full,art:93},()=>true,ctx);assert.ok(off.innerHTML.includes('<card>'+law.full+'93')&&!off.innerHTML.includes('<fav>'),off.innerHTML);
+    laws.lawText=async()=>law;await off.again();assert.match(off.innerHTML,/현행 조문 내용/);
+    const gone={innerHTML:'',classList:{contains:()=>true}};laws.lawText=async()=>{throw Object.assign(new Error('off'),{code:'nolaw'});};
+    await articleCard(gone,{law:'없는법',art:1},()=>true);assert.equal(gone.again,undefined);
     laws.lawText=async()=>law;await articleCard(card,{law:law.full,art:99},()=>true,ctx);
     assert.match(card.innerHTML,/국가법령정보센터 신구법 비교/);
     assert.doesNotMatch(card.innerHTML,/구법 조문입니다/);

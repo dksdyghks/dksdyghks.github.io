@@ -12,7 +12,7 @@ import { copyText } from './app-tables.js';
 export function answerClick(e) {
   const t = e.target;
   const findTitle=t.closest('[data-find-title]');
-  if (findTitle) {copyText(findTitle.dataset.findTitle,'학회 검색창에 붙여넣으세요');return true;}
+  if (findTitle) {copyText(findTitle.dataset.findTitle,'학회 검색창에 붙여 넣으세요');return true;}
   if (openHere(e)) return true;
   const co = t.closest('[data-case-open]'); if (co) { caseSheet(co.dataset.caseOpen, [], hintOf(co)); return true; }
   const cc = t.closest('[data-court-open]'); if (cc) { courtSheet(cc.dataset.courtOpen); return true; }

@@ -266,7 +266,7 @@ test('another device saved the file, which is a new one now: what was written he
   }
 });
 test('내보내기 of an open 한글 file: said where it is a download, nothing where a share sheet took it', async () => {
-  const r = await room(), v = await r.open(); await v.out(); r.clock.shares = true; await v.out(); assert.deepEqual([r.out, r.said], [['가상.hwpx', '가상.hwpx'], ['내보냈습니다']]);
+  const r = await room(), v = await r.open(); await v.out(); r.clock.shares = true; await v.out(); assert.deepEqual([r.out, r.said], [['가상.hwpx', '가상.hwpx'], ['내려받았습니다']]);
 });
 test('a 저장 that fails says that the words are on this device only when they are', async () => {
   const r = await room(), v = await r.open(), kept = () => [/고친 내용은 이 기기에 남아 있습니다/.test(r.said.pop()), !!r.kv.get('hwp:draft:f')];

@@ -123,7 +123,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     s = await open(); s.list.children.reverse(); s.press('.ok'); assert.deepEqual(await s.said, ['c', 'b', 'a']);
     order = []; s = await open(); s.press('[data-name]'); s.press('.ok'); assert.equal(await s.said, null);
   });
-  test(room + ' 모두 저장 goes in the shelf\'s order, and folders of one name keep their own names in it', async () => {
+  test(room + ' 모두 내려받기 goes in the shelf\'s order, and folders of one name keep their own names in it', async () => {
     const bulk = await loadPart(new URL(room, import.meta.url), ['bulksave.js', 'zipkit.js'], { document: { querySelector: () => null, documentElement: { style: { getPropertyValue: () => '' } } } });
     const folders = [{ id: 'x', name: '같음', created: 1 }, { id: 'y', name: '같음', created: 2 }, { id: 'z', name: '가', created: 3 }];
     const files = folders.map((d) => ({ id: 'p' + d.id, name: d.id + '.pdf', folder: d.id }));

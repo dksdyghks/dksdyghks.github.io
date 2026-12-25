@@ -107,6 +107,7 @@ function render() {
   for (const b of document.querySelectorAll('.views [data-view]')) {
     const on = (b.dataset.view === S.view.kind || (b.dataset.view === 'find' && isSrc(S.view.kind))) && !(S.view.kind === 'home' && S.view.folder && !S.q);   // (a search goes over the whole shelf)
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);
+    b.classList.toggle('in', b.dataset.view === S.view.kind && !on);   // (a folder's name is lit in its place; the narrow rail has no names)
     setAttr(b, 'aria-current', on ? 'page' : null);   // (said to a screen reader too)
   }
   // the bar at a phone's foot: 책장 is on in its folders and its search too (they are the shelf's)

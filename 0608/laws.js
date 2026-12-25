@@ -794,6 +794,8 @@ export function pendingArts(law) {
   return out;
 }
 export const dateText = (s) => ymd(s);
+// an article with the day its text is of: '… 제3조 (2026. 1. 1. 시행)', '(2027. 1. 1. 시행 예정)' (refs.js leaves the first out of a footnote)
+export const datedArt = (at, day, soon) => (day || soon ? `${at} (${[day, soon ? '시행 예정' : '시행'].filter(Boolean).join(' ')})` : at);
 // the day an article of the coming text takes effect, by its own 부칙 (next.when), else the coming text's: '2027. 10. 14.'
 export function comingDay(law, a) {
   if (!law || !law.next || !a) return '';

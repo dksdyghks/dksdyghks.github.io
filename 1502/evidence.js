@@ -1,5 +1,6 @@
 // Local source notebook. Import on demand, with no requests for a linked document.
 import { EVIDENCE_TEXT, placeOf } from './store.js';
+import { NONE } from './memos.js';
 const escape = value => String(value ?? '').replace(/[&<>"']/g,
   c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'})[c]);
 const clean = text => String(text ?? '').normalize('NFC').replace(/\s+/g,' ').trim();
@@ -15,9 +16,9 @@ export function sourceURL(value) {
 }
 export function entry(source,issue) {
   const cite = clean(source.cite);
-  const topic = clean(issue);
-  if (!topic || topic.length>80) throw new Error('쟁점 이름을 80자 이내로 입력하세요.');
-  if (!cite || cite.length>3000) throw new Error('인용 정보를 확인하세요. 최대 3,000자까지 저장할 수 있습니다.');
+  const topic = clean(issue) || NONE;
+  if (topic.length>80) throw new Error('쟁점 이름은 80자까지 적을 수 있습니다');
+  if (!cite || cite.length>3000) throw new Error('인용은 3,000자까지 담을 수 있습니다');
   return {
     issue:topic, kind:source.kind, title:clean(source.title) || cite, cite,
     identity:source.identity || cite, url:sourceURL(source.url),
@@ -124,8 +125,8 @@ function link(row) {
 function openWindow() {
   const dialog=document.createElement('dialog');
   dialog.className='ev-dialog';
-  dialog.setAttribute('aria-label','근거 담기');
-  dialog.innerHTML='<p role="status">자료를 읽는 중…</p>';
+  dialog.setAttribute('aria-label','메모에 담기');
+  dialog.innerHTML='<p role="status">불러오는 중…</p>';
   document.body.append(dialog);
   dialog.showModal();
   let over=false;
@@ -140,7 +141,7 @@ function openWindow() {
   dialog.addEventListener('close',()=>{ if (over) dialog.remove(); else if (!dialog.open && !document.querySelector('.lock-wrap')) dialog.showModal(); });
   return {dialog,close};
 }
-// 근거 담기: a source, with the passage chosen in it, put under an issue. (The list of what is kept is 메모: app-memo-view.js.)
+// 메모에 담기: a source, with the passage chosen in it, put under an issue or under none. (The list of what is kept is 메모: app-memo-view.js.)
 export async function openEvidence({room,store,toast,live,source,confirm}) {
   if (!live() || document.querySelector('.ev-dialog')) return;
   const {dialog,close}=openWindow(), $=sel=>dialog.querySelector(sel);
@@ -153,36 +154,36 @@ export async function openEvidence({room,store,toast,live,source,confirm}) {
   const warn=text=>{ const out=$('.ev-status'); if (out) { out.textContent=text; out.classList.add('ev-warn'); } };
   async function save() {
     const next={...entry(source,$('[name=issue]').value),memo:$('[name=memo]').value.trim()};
-    if (next.memo.length>EVIDENCE_TEXT) throw new Error('글이 너무 깁니다.');
+    if (next.memo.length>EVIDENCE_TEXT) throw new Error('글이 너무 깁니다');
     lastIssue=(await store.changeEvidence(room,next)).issue;
     close();
-    toast('‘'+lastIssue+'’에 담았습니다.',4000);
+    toast(lastIssue===NONE?'메모에 담았습니다':'메모 ‘'+lastIssue+'’에 담았습니다',4000);
   }
   dialog.onclick=e=>{ if (e.target.closest('[data-ev]')?.dataset.ev==='close') leave(); };
   let topics=[];
-  // (the issue the last source went to, unless this one brings its own; the newest first in the list to choose from)
-  try { topics=[...new Set((await store.evidenceRows(room)).sort((a,b)=>b.at-a.at).map(r=>r.issue))]; }
-  catch { dialog.innerHTML=HEAD+'<p role="alert">자료를 열 수 없습니다. 브라우저 저장 공간을 확인해 주세요.</p>'; return; }
-  dialog.innerHTML=HEAD+formHtml(source,source.issue || (topics.includes(lastIssue)?lastIssue:topics[0] || ''),topics);
+  // (the issue the last source went to, unless this one brings its own: never a guess; the newest first in the list to choose from)
+  try { topics=[...new Set((await store.evidenceRows(room)).sort((a,b)=>b.at-a.at).map(r=>r.issue))].filter(t=>t!==NONE); }
+  catch { dialog.innerHTML=HEAD+'<p role="alert">메모를 열지 못했습니다. 저장 공간을 확인해 주세요.</p>'; return; }
+  dialog.innerHTML=HEAD+formHtml(source,source.issue || (topics.includes(lastIssue)?lastIssue:''),topics);
   $('form').oninput=()=>{ dirty=true; };
   $('form').onsubmit=async e=>{
     e.preventDefault();
     if (busy || !live()) return;
     busy=true; dialog.setAttribute('aria-busy','true');
-    try { await save(); } catch(x) { warn(x.name==='Error'?x.message:'저장 공간을 확인하고 다시 시도해 주세요.'); }
+    try { await save(); } catch(x) { warn(x.name==='Error'?x.message:'담지 못했습니다. 저장 공간을 확인해 주세요.'); }
     busy=false; dialog.removeAttribute('aria-busy');
   };
-  // (the issue already there: ready to be put away, and no keyboard over it on a phone)
-  ($('[name=issue]').value?$('[type=submit]'):$('[name=issue]')).focus();
+  const issue=$('[name=issue]');   // (a mouse has its keys at hand: Enter puts it away from there too. A finger: no keyboard over it)
+  (matchMedia('(pointer: fine)').matches && !issue.value ? issue : $('[type=submit]')).focus();
 }
-const HEAD='<div class="ev-head"><h2>근거 담기</h2><button type="button" class="ib" data-ev="close" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
+const HEAD='<div class="ev-head"><h2>메모에 담기</h2><button type="button" class="ib" data-ev="close" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
 const formHtml=(row,issue,topics)=>`<form><div class="ev-original"><strong>${escape(kindOf(row))}</strong>
     <p>${escape(row.cite)}</p>${link(row)}</div>
-    <label>쟁점<input name="issue" list="ev-topics" maxlength="80" autocomplete="off" required value="${escape(issue)}"></label>
+    <label>쟁점<input name="issue" list="ev-topics" maxlength="80" autocomplete="off" placeholder="쟁점 없음" value="${escape(issue)}"></label>
     <datalist id="ev-topics">${topics.map(x=>'<option value="'+escape(x)+'"></option>').join('')}</datalist>
-    <label>메모<textarea name="memo" rows="3">${escape(row.memo)}</textarea></label>
+    <label>내 말<textarea name="memo" rows="3">${escape(row.memo)}</textarea></label>
     <div class="ev-status" role="status" aria-live="polite"></div>
-    <div class="ev-actions"><button class="ev-primary" type="submit">근거 담기</button></div></form>`;
+    <div class="ev-actions"><button class="ev-primary" type="submit">담기</button></div></form>`;
 // (12.18, the owner) a press outside the window closes it, as 닫기 would; only a press that both starts and ends outside it
 // (dragging a selection out of a field does not)
 function leavesOutside(dialog,leave) {

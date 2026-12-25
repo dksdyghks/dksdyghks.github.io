@@ -26,11 +26,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       get trashed() { checks++; return false; } }));
     const S = { index: { files, folders: [{ id: 'law', name: '공법' }] }, view: { kind: 'home' },
       select: { files: new Set(['0']) }, state: { files: {} }, cached: new Set(), q: '' };
-    const frame = { resume: {}, grid: {}, list: [] };
+    const frame = { grid: {}, list: [] };
     const env = { isDoc: () => false, wipFile: () => false, wipTag: () => '', folderIcon: () => '', asIcons: () => false, keepColors() {}, held: () => false, holdStill() {},
       S, I: {}, MI: {}, esc: x => x, localStorage: { getItem: () => 'star' }, markName: () => '인용',
       sorted: a => a, libFrame: () => frame, narrow: () => false, setAttr() {}, paint() {}, lineFor() {}, paintSteps() {},
-      readingWidget() {}, boxes: () => false, subBits: (f, where) => where, nameHtml: f => f.name, titleText: f => f.name, authorText: () => '',
+      readingLine: () => '', boxes: () => false, subBits: (f, where) => where, nameHtml: f => f.name, titleText: f => f.name, authorText: () => '',
       drawNow() {}, coverMark: () => '', readBar: () => '', isScan: () => false,
       patchList: (list, items, key, html) => items.forEach(item => list.push(html(item)))
     };
@@ -42,14 +42,14 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.ok(frame.list.every(row => row.includes('공법')));
     const controls = mfHtml();
     assert.match(controls, /data-mf="star" class="on" aria-pressed="true"/);
-    assert.match(controls, /50편/);
+    assert.match(controls, /50개/);
     assert.ok(checks <= 8 * files.length, `${checks / files.length} times over all of them, for ${files.length} rows`);
     // inside a folder only its papers are counted (its folders' too), a mark none of them has is not offered, and a folder with nothing marked shows no filter
     S.index.folders.push({ id: 'cases', name: '판례', parent: 'law' }, { id: 'etc', name: '기타' });
     files.push({ id: 'a', name: 'a', folder: 'cases', stars: 2 }, { id: 'b', name: 'b', folder: 'etc', stars: -3 });
-    S.view.folder = 'cases'; assert.match(mfHtml(), /★.*1편|1편.*★/); assert.doesNotMatch(mfHtml(), /✓/);
-    S.view.folder = 'law'; assert.match(mfHtml(), /51편/);
-    S.view.folder = 'etc'; assert.match(mfHtml(), /0편/); assert.match(mfHtml(), /data-mf="ok"/);   // (the mark filtered by stays, to be let go of)
+    S.view.folder = 'cases'; assert.match(mfHtml(), /★.*1개|1개.*★/); assert.doesNotMatch(mfHtml(), /✓/);
+    S.view.folder = 'law'; assert.match(mfHtml(), /51개/);
+    S.view.folder = 'etc'; assert.match(mfHtml(), /0개/); assert.match(mfHtml(), /data-mf="ok"/);   // (the mark filtered by stays, to be let go of)
     S.view.folder = null; files.length = 50; S.index.folders.length = 1;
     assert.doesNotMatch(fileRow(files[0]), /공법/);
     S.q = '논문';
@@ -74,13 +74,13 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     // (drawn anew, as when a folder has gone to the trash: 이전 and 다음 are told)
     const n = head().told; assert.equal(head().told, n + 1);
     S.view = { kind: 'home' }; h = head(); const press = (q, dataset) => { h.at.press({ target: { closest: (x) => (x === q ? { dataset } : null) } }); return h.went; };
-    assert.deepEqual([press('[data-folder]', { folder: 'x' }), press('[data-folder]', { folder: '' }), press('[data-mf]', { mf: 'star' }), press('[data-t]', { t: 'resume' })], [['home', 'x'], ['home', null], ['mark', 'star'], ['tool']]);
+    assert.deepEqual([press('[data-folder]', { folder: 'x' }), press('[data-folder]', { folder: '' }), press('[data-mf]', { mf: 'star' }), press('[data-t]', { t: 'readon' })], [['home', 'x'], ['home', null], ['mark', 'star'], ['tool']]);
   });
   // the list's first line as it is drawn: `line` its words and what it does, `html` as it is
   const lineOf = async (o = {}) => {
     const S = { index: { files: [], folders: [], ...o.index }, indexKnown: true, indexSrc: 'server', view: { kind: 'home', folder: null }, q: '', sort: 'added', select: null, state: { files: {} }, cached: new Set() }, c = { children: [] };
-    let line = ''; const fr = { resume: { hidden: true }, grid: { hidden: true }, list: { classList: { contains: () => false, add() {} } } };
-    const { renderFolder } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-prefs.js'], { S, narrow: () => !!o.phone, localStorage: { getItem: () => o.mark || null }, held: () => false, libFrame: () => fr, lineFor: (h) => { line = h; }, readingWidget: (at, show) => (show && o.left ? '<button data-t="resume">이어 읽기</button>' : ''), gridShow() {}, patchList() {}, keepColors() {}, spread() {}, asIcons: () => true, setAttr() {}, wipFile: () => false, wipFolder: () => false, I: new Proxy({}, { get: () => '' }), MI: {}, esc: (x) => x, paint: (at, h) => { at.html = h; } }, { swapDeclared: true });
+    let line = ''; const fr = { grid: { hidden: true }, list: { classList: { contains: () => false, add() {} } } };
+    const { renderFolder } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-prefs.js'], { S, narrow: () => !!o.phone, localStorage: { getItem: () => o.mark || null }, held: () => false, libFrame: () => fr, lineFor: (h) => { line = h; }, readingLine: () => (o.left ? '<button data-t="readon">이어 읽기 가상의 논문</button>' : ''), gridShow() {}, patchList() {}, keepColors() {}, spread() {}, asIcons: () => true, setAttr() {}, wipFile: () => false, wipFolder: () => false, I: new Proxy({}, { get: () => '' }), MI: {}, esc: (x) => x, paint: (at, h) => { at.html = h; } }, { swapDeclared: true });
     return (folder = null) => { S.view.folder = folder; c.html = ''; renderFolder(c, folder); const html = line; return { empty: plain(c.html), html, words: plain(html), does: does(html), goes: [...html.matchAll(/data-folder="(\w*)"/g)].map((m) => m[1]).join() }; };
   };
   const law = { folders: [{ id: 'law', name: '공법' }, { id: 'vote', name: '선거', parent: 'law' }, { id: 'none', name: '빈 폴더' }], files: [{ id: 'a', name: 'a', stars: 1 }, { id: 'b', name: 'b', folder: 'vote' }] };
@@ -92,11 +92,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.match(wide().words, /^전체 2개전체/); assert.equal(wide().does, 'mf selall');   // (as in a folder and on a phone)
     assert.match(wide('vote').words, /책장›공법›선거1개전체 선택$/); assert.deepEqual([wide('vote').goes, wide('law').goes], [',law', '']); assert.equal(phone('vote').words, '공법›선거1개', 'the one right over it, one press away'); assert.equal(phone('vote').goes, 'law');
     for (const at of [wide, phone]) { const l = at('none'); assert.match(l.html, /class="top" data-folder=""[^>]*>책장</); assert.match(l.words, /빈 폴더/); assert.match(l.empty, /이 폴더는 비어 있습니다/); assert.doesNotMatch(l.does, /selall/); assert.doesNotMatch(l.html, /class="up"/); }
-    const left = await lineOf({ index: law, left: true, phone: true }); assert.deepEqual([left().words, left().does, left('law').words], ['이어 읽기', 'resume sort', '책장›공법1개']);
+    const left = await lineOf({ index: law, left: true, phone: true }); assert.deepEqual([left().words, left().does, left('law').words], ['이어 읽기 가상의 논문', 'readon sort', '책장›공법1개']);
   });
   test(dir + ' the list\'s first line while one mark is seen: how many, and on a phone the way back to all of them', async () => {
     const wide = await lineOf({ index: law, mark: 'star' }), phone = await lineOf({ index: law, mark: 'star', phone: true });
-    assert.match(phone().words, /1편모두 보기/); assert.equal(phone().does, 'mf sort'); assert.match(wide().words, /1편/); assert.match(wide().does, /selall$/); assert.doesNotMatch(wide().words, /모두 보기/);
+    assert.match(phone().words, /1개모두 보기/); assert.equal(phone().does, 'mf sort'); assert.match(wide().words, /1개/); assert.match(wide().does, /selall$/); assert.doesNotMatch(wide().words, /모두 보기/);
   });
   test(dir + ' a paper with places found is laid out for them', async () => {
     const { fileRow } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q: '', select: null, state: { files: {} }, cached: new Set() }, I: {}, MI: {}, esc: x => x, narrow: () => false, drawNow() {}, coverMark: () => '', readBar: () => '', isScan: () => false, isDoc: () => false, titleText: f => f.name, wipTag: () => '', subBits: () => '', boxes: () => false }, { expose: ['fileRow'], swapDeclared: true });
@@ -121,7 +121,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(plain(h.name), '3개 선택');
     const acts = html.match(/class="sel-acts">(.*?)<\/button><\/span>/)[1];
     assert.deepEqual([...acts.matchAll(/data-t="(\w+)"/g)].map((m) => m[1]), ['move', 'save', 'cite', 'trash']);
-    assert.deepEqual([...(acts + '</button>').matchAll(/<span>([^<]+)<\/span><\/button>/g)].map((m) => m[1]), ['옮기기', '저장', '인용 복사', '휴지통으로']);
+    assert.deepEqual([...(acts + '</button>').matchAll(/<span>([^<]+)<\/span><\/button>/g)].map((m) => m[1]), ['옮기기', '내려받기', '인용 복사', '휴지통으로']);
     assert.match(html.slice(html.indexOf(acts) + acts.length), /data-t="endsel"[^>]*aria-label="선택 끝"/);
   });
   test(dir + ' counts all direct items in a folder hit, including nonmatching files, and refreshes on move and restore', async () => {
@@ -161,7 +161,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
 for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' a paper\'s menu offers 표시 모두 지우기 unless this device knows there is none', async () => {
   let rec, rows = [];
   const no = () => false, { fileMenu } = await loadShelf(new URL(dir, import.meta.url), 'app-list.js', {
-    fileById: (id) => ({ id, name: '홍길동_논문.pdf', stars: 0 }), citeReady: no, citeOf: no, offerOf: no, wipFile: no, isDoc: no, needsOcr: no, isScan: no, stem: (n) => n, paperLineText: () => '',
+    fileById: (id) => ({ id, name: '홍길동_논문.pdf', stars: 0 }), citeReady: no, citeOf: no, offerOf: no, wipFile: no, isDoc: no, needsOcr: no, isScan: no, stem: (n) => n.replace('.pdf', ''), titleText: (f) => f.name, authorText: () => '', paperLineText: () => '',
     store: { get: async () => { if (rec instanceof Error) throw rec; return rec; } }, itemMenu: async (at, r) => { rows = r.map((x) => x[0]); return null; },
   }, { swapDeclared: true });
   for (const [r, offered] of [[undefined, true], [new Error('storage'), true], [{ marks: [{ id: 'a' }] }, true], [{ marks: [{ id: 'a', del: true }] }, false], [{ marks: [] }, false]]) {
@@ -170,11 +170,11 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' a paper\
   }
 });
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' 학술지 정보 수정 opens on what was read of a paper while it has no line yet, else on its line', async () => {
+for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' 학술지 정보 고치기 opens on what was read of a paper while it has no line yet, else on its line', async () => {
   const read = { journal: '공법연구', society: '한국공법학회', issue: '제54집 제2호', date: '2025-12' }, line = { ...read, issue: '제1집 제1호' }, no = () => false, S = { info: {} };
   const files = { none: {}, name: { suggest: { name: '홍길동_논문' } }, read: { suggest: { name: '홍길동_논문', paper: read } }, both: { paper: line, suggest: { paper: read } }, drop: { paper: line, suggest: { drop: true } } }, got = {};
   const { fileMenu } = await loadShelf(new URL(dir, import.meta.url), ['app-list.js', 'app-paper-info.js'], {
-    S, naming: await import(new URL(dir + 'naming.js', import.meta.url)), biblio: await import(new URL(dir + 'biblio.js', import.meta.url)), fileById: (id) => ({ id, name: '스캔.pdf', stars: 0, ...files[id] }), citeReady: no, citeOf: no, wipFile: no, isDoc: no, needsOcr: no, isScan: no, stem: (n) => n.replace('.pdf', ''), paperLineText: () => '',
+    S, naming: await import(new URL(dir + 'naming.js', import.meta.url)), biblio: await import(new URL(dir + 'biblio.js', import.meta.url)), fileById: (id) => ({ id, name: '스캔.pdf', stars: 0, ...files[id] }), citeReady: no, citeOf: no, wipFile: no, isDoc: no, needsOcr: no, isScan: no, stem: (n) => n.replace('.pdf', ''), titleText: (f) => f.name, authorText: () => '', paperLineText: () => '',
     store: { get: async () => null }, itemMenu: async () => 'paper', pubEditSheet: (f, given) => { got[f.id] = given || f.paper || null; },
   }, { swapDeclared: true });
   for (const id in files) await fileMenu(id, 0, 0);

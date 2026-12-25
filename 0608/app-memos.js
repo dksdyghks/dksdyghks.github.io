@@ -1,4 +1,4 @@
-// 책장 (app.js's part): 근거 담기's door, and how a paper is cited in what is kept
+// 책장 (app.js's part): 메모에 담기's door, and how a paper is cited in what is kept
 import * as api from './api.js';
 import * as store from './store.js';
 import { naming, papers, fileById, $, ROOM, lockShown } from './app.js';

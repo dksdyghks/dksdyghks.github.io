@@ -39,7 +39,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const rd = Object.assign(Object.create(Reader.prototype), { o: { id: 'a', passages: desk.passageDesk('a') }, memos: notes, undoStack: [], paintUndo: noop, $: () => null });
     return { rd, here: () => notes.map((n) => n.id) };
   }
-  async function ledger(q) {   // (근거 담기, with words typed)
+  async function ledger(q) {   // (메모에 담기, with words typed)
     const els = new Map(), on = {}, node = (sel) => ({ sel, value: '', dataset: {}, classList: { toggle: noop }, setAttribute: noop, focus: noop, addEventListener: noop, append: noop, querySelectorAll: () => [] });
     const dialog = { ...node('dialog'), open: false, isConnected: true, removeAttribute: noop, addEventListener: (t, f) => (on[t] ||= []).push(f), dispatchEvent: noop, showModal() { this.open = true; }, close() { this.open = false; }, remove: noop, querySelector: (s) => { if (!els.has(s)) els.set(s, node(s)); return els.get(s); } };
     const { openEvidence } = await loadPart(dir, 'evidence.js', { brief, document: { createElement: () => dialog, querySelector: () => null, body: { append: noop } } });
@@ -64,7 +64,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
   }
   async function journal(q, typed) {   // (학술지 정보 typed in by hand, read from the file again; typed: left with words not saved)
     const { box, get } = fakeBox(), wrap = {}; let open = true; box.closest = () => wrap; const f = { id: 'a', name: '가상 논문.pdf', paper: { journal: '가상법학' }, paperLock: true }; box.querySelectorAll = () => [];
-    const m = await loadPart(dir, 'app-ui.js', { I: {}, MI: {}, unbidi: String, liveFiles: () => [], addEventListener: noop, history: { state: null }, setTimeout: noop, document: { querySelector: () => null }, S: { info: {} }, askedInfo: new Set(), stem: String, esc: String, infoOf: () => f.paper, locked: () => f.paperLock, pubText: String, toast: noop, renderBg: noop, doOps: async ([o]) => { Object.assign(f, o.set); return {}; }, $: (s) => get(s) }, { replace: { sheet: () => box, confirmBox: q.box, closeSheet: () => { open = false; } }, expose: ['pubEditSheet'] });
+    const m = await loadPart(dir, 'app-ui.js', { I: {}, MI: {}, unbidi: String, liveFiles: () => [], addEventListener: noop, history: { state: null }, setTimeout: noop, document: { querySelector: () => null }, S: { info: {} }, askedInfo: new Set(), stem: String, hasAuthor: () => false, esc: String, infoOf: () => f.paper, locked: () => f.paperLock, pubText: String, toast: noop, renderBg: noop, doOps: async ([o]) => { Object.assign(f, o.set); return {}; }, $: (s) => get(s) }, { replace: { sheet: () => box, confirmBox: q.box, closeSheet: () => { open = false; } }, expose: ['pubEditSheet'] });
     m.pubEditSheet(f); if (typed) return { go: (words = '제2호') => { get('input[name="issue"]').value = words; wrap._leave(); }, here: () => open };
     return { go: () => get('.auto').onclick(), here: () => f };
   }

@@ -76,7 +76,7 @@ html { -webkit-tap-highlight-color: transparent; }
 :where(button, a, summary, select, label:has(> :is([type="radio"], [type="checkbox"], [type="file"])), [type="radio"], [type="checkbox"], .case-ln, .pp-jn, .mm-t, .sub-chk, .row:has(> .meta[role="button"])) { cursor: pointer; }   /* (weightless: a grip keeps its own hand) */
 @media (pointer: fine) {
   :is(button, a, summary, select, .btn, label:has(> :is([type="radio"], [type="checkbox"])), .case-ln, .pp-jn, .sub-chk, .hw-fn, .hw-num):not(:disabled, .on, [aria-disabled="true"], [aria-pressed="true"], [aria-selected="true"], :has(> [type="radio"]:checked), .pad *, .fgrid *, .kci-item > .pp-row):hover, .list .row:not(.sel, .cur):has(> .meta[role="button"]):hover, .kci-item:has(> .pp-row:hover) { box-shadow: inset 0 0 0 99rem var(--over), calc(var(--bleed) * -1) 0 var(--over), var(--bleed) 0 var(--over); }
-  :is(.btn:not(.ghost), .pp-card, .cs-link, .sh-a, .sd-btn, .resume-links > button, .law-ex button, .cq-chips button, .ev-dialog button, .fab):not(:disabled, .pad *):hover { box-shadow: inset 0 0 0 99rem var(--over), var(--n-e1); }
+  :is(.btn:not(.ghost), .pp-card, .cs-link, .sh-a, .sd-btn, .law-ex button, .cq-chips button, .ev-dialog button, .fab):not(:disabled, .pad *):hover { box-shadow: inset 0 0 0 99rem var(--over), var(--n-e1); }
 }
 :is(button, a, summary, select, .btn, label:has(> :is([type="radio"], [type="checkbox"])), .case-ln, .pp-jn, .sub-chk, .hw-fn, .hw-num):not(:disabled, [aria-disabled="true"], .pad *, .fgrid *, .kci-item > .pp-row):active:not(:has(:is(button, a, .pp-jn, .case-ln, .x):active)), .list .row:has(> .meta[role="button"]:active), .kci-item:has(> .pp-row:active):not(:has(.pp-jn:active)) { box-shadow: inset 0 0 0 99rem var(--press), calc(var(--bleed) * -1) 0 var(--press), var(--bleed) 0 var(--press) !important; transition-duration: 0s !important; }   /* (there at once, gone softly: a quick touch is seen too) */
 :is(.btn, .ib, .hw-t, .hw-tx, .rd-tools > button, .pick, .mm-chip, [data-writing])[aria-expanded="true"]:not(.rail-fold, .on), .rd:has(.rd-find:not([hidden])) .rd-acts [data-a="search"] { box-shadow: inset 0 0 0 99rem var(--over); }   /* (its menu, panel or bar is open) */
@@ -84,7 +84,7 @@ html { -webkit-tap-highlight-color: transparent; }
 .cj-dot:active i { scale: .86; }   /* (a disc, which a tint does not reach; the drawn boxes of the map: labnext.css) */
 /* pressable at rest: a word that acts is underlined; a bare button in a sheet or a panel has a hairline (취소 stays bare) */
 :is(.link, .law-eg, .lc-out, .cs-jn, .cs-search a, .mo-term a, .sub-chk, .pp-jn) { text-decoration: underline color-mix(in srgb, currentColor 35%, transparent); text-underline-offset: 3px; }
-:is(.sheet, .uploads, .rd-panel) .btn.ghost:not(.cancel, .danger) { box-shadow: inset 0 0 0 1px var(--n-line); }
+:is(.sheet, .uploads, .rd-panel) .btn:is(.ghost:not(.cancel, .danger), .ask-again) { box-shadow: inset 0 0 0 1px var(--n-line); }
 /* the ring: on a dark pill in the pill's own ink, inside it; inside too where a scrolling box or a row's edge would cut it */
 :is(.rd-tools, .rd-ret, .rd-walk, .rd-pop.slim, .toast) :focus-visible { outline-color: currentColor; outline-offset: -3px; }
 :is(.lrow, .cn-row, .vb-l, .src-sw button, .jl button, .rd-tabs button, .rd-find-list button, .toc button, .mlist button, .hw-bar button, .hw-pop button, .rd-grade button):focus-visible { outline-offset: -2px; }
@@ -157,13 +157,14 @@ summary::-webkit-details-marker { display: none; }
 .main { min-width: 0; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .menu-btn { display: none; }
 .content { flex: 1; overflow-y: auto; padding: 0 24px; -webkit-overflow-scrolling: touch; }
-.sec-h { margin: 18px 2px 10px; font-size: calc(13px * var(--fs, 1)); font-weight: 700; color: var(--faint); letter-spacing: .02em; }
-.list-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 2px 6px; min-height: 30px; }
+.sec-h { margin: 18px 0 10px; font-size: calc(13px * var(--fs, 1)); font-weight: 700; color: var(--faint); letter-spacing: .02em; }
+.list-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 12px 0 6px; min-height: 30px; }
 .list-h .sec-h { margin: 0; }
 .find-res > .list-h { box-sizing: border-box; height: 44px; margin: 0 0 2px; white-space: nowrap; }
 .sec-act { font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--accent); padding: 5px 9px; margin-right: -9px; }
 .sec-n { font-weight: 500; margin-left: 6px; }
-.none { color: var(--faint); font-size: calc(14px * var(--fs, 1)); margin: 4px 4px 18px; }
+.none { color: var(--faint); font-size: calc(14px * var(--fs, 1)); margin: 4px 0 18px; }
+.find-none { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 14px; text-wrap: pretty; }
 
 
 .list { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
@@ -210,8 +211,7 @@ summary::-webkit-details-marker { display: none; }
 .th-read { position: absolute; left: 4px; right: 4px; bottom: 4px; height: 3px; border-radius: 2px; background: var(--n-line); overflow: hidden; z-index: 1; }
 .th-read::after { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: var(--p); border-radius: inherit; }
 .ficon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 10%, var(--card)); color: var(--accent); flex: none; }
-.here { width: 20px; color: var(--faint); opacity: .7; }
-.here svg { width: 18px; height: 18px; }
+.no-net :is(.row.far > :is(.thumb, .meta), .hd-read.far) { opacity: .45; }   /* (without the internet: what is not on this device cannot be opened) */
 /* picking: a small round mark on the lower corner of the cover (or folder icon), clear of the ★ △ ✕ pen marks; no column of boxes.
    With a mouse it shows under the pointer; on a touch screen a smaller, lighter one rests on each row (cards keep only their ×);
    while picking every cover shows it. */
@@ -223,7 +223,7 @@ summary::-webkit-details-marker { display: none; }
 .ck svg { width: 12px; height: 12px; stroke-width: 3; }
 .sel .ck { color: var(--n-dark-ink); }
 @media (pointer: fine) { .ck { opacity: 0; } .row:hover .ck, .ck:focus-visible, .picking .ck, .sel .ck { opacity: 1; } }
-@media (pointer: coarse) { .app:not(.picking) .row .ck { display: none; } }   /* a finger picks by a long press (or 여러 개 고르기): no empty ring over every cover meanwhile */
+@media (pointer: coarse) { .app:not(.picking) .row .ck { display: none; } }   /* a finger picks by a long press (or 여러 개 선택): no empty ring over every cover meanwhile */
 .snips { display: flex; flex-direction: column; gap: 2px; margin-top: 4px; }
 .row.hits { align-items: flex-start; }   /* a paper with its places found: the cover beside its name, not in the middle of the list */
 .row.hits > .more { margin-top: 6px; }
@@ -258,7 +258,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .uploads li.dup .s { color: var(--accent); }
 .uploads .upbar { grid-column: 1 / -1; height: 3px; border-radius: 3px; background: var(--chip); overflow: hidden; display: block; }
 .uploads .upbar b { display: block; height: 100%; background: var(--accent); transition: width .2s; }
-/* 모두 저장 (bulksave.js): the uploads panel's look, one job's head, the file going now, a bar, and at the end what was saved.
+/* 모두 내려받기 (bulksave.js): the uploads panel's look, one job's head, the file going now, a bar, and at the end what was saved.
    It stands above the uploads panel when both are up (--up-room: that panel's height), and the list ends above both */
 .bulk { position: fixed; right: 18px; bottom: calc(var(--safe-b) + 18px + var(--up-room, 0px)); width: min(380px, calc(100vw - 36px)); z-index: 15; padding-bottom: 14px;
   background: var(--card); border-radius: 16px; }
@@ -298,7 +298,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 }
 .row-btns { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 18px; }
 .row-btns .sp { flex: 1; }
-/* 공유하기: which file (밑줄 넣은 PDF · 원본), then what to do with it */
+/* 공유·내보내기: which file (밑줄 넣은 PDF · 원본), then what to do with it */
 .sh-t { margin: -6px 40px 14px 0; color: var(--muted); font-size: calc(14px * var(--fs, 1)); line-height: 1.4; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .sh-seg, .sh-seg.pp-sort { display: flex; margin: 0 0 14px; }
 .sh-seg button, .sh-seg.pp-sort button { flex: 1; height: 34px; font-size: calc(14px * var(--fs, 1)); white-space: nowrap; }
@@ -327,7 +327,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
   opacity: 0; transform: scale(.96); transition: opacity .13s ease, transform .16s cubic-bezier(.2, .8, .2, 1); }
 .menu-wrap.in .menu { opacity: 1; transform: none; }
 .menu-wrap.out .menu { opacity: 0; transform: scale(.98); transition-duration: .1s; }
-.menu-h { padding: 9px 10px 10px; margin: 0 0 4px; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 2px; }
+.menu-h { padding: 9px 2px 10px; margin: 0 8px 4px; border-bottom: 1px solid var(--rule); display: flex; flex-direction: column; gap: 2px; }
 .menu-h b { font-size: calc(13.5px * var(--fs, 1)); font-weight: 700; line-height: 1.4; color: var(--ink); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .menu-h span { font-size: max(12px, calc(12px * var(--fs, 1))); color: var(--faint); line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 .menu .mi-b { display: flex; align-items: center; gap: 11px; width: 100%; text-align: left; min-height: 40px; padding: 0 10px; font-size: calc(14.5px * var(--fs, 1)); color: var(--ink); }
@@ -713,7 +713,13 @@ body.reading > .app > :not(.toast) { interactivity: inert; }   /* (Tab and a scr
 .lc-t p { margin: 0 0 6px; font-size: calc(15px * var(--fs, 1)); line-height: 1.75; white-space: pre-line; word-break: keep-all; overflow-wrap: anywhere; }
 .lc-t p.on { background: color-mix(in srgb, var(--accent) 10%, transparent); border-radius: 8px; padding: 6px 10px; margin: 0 -10px 6px; }
 .lc-acts { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; border-top: 1px solid var(--rule); margin-top: 10px; padding-top: 8px; }
-.lc-acts .sp { flex: 1; }
+.lc-acts .sp { flex: 1; } .lc-acts:not(.sheet *) > .ask-again { margin: 0 8px 0 10px; }   /* (its edge under the text's) */
+.cs-book { white-space: nowrap; }
+.cs-wait + .ask-again { margin-top: 10px; }
+@media (max-width: 699px) {   /* the articles before and after it at both ends of one line, what is done with this one under them */
+  .lc-acts > [data-lq] { order: -1; } .lc-acts > .sp ~ [data-lq] { margin-left: auto; }
+  .lc-acts:has(> [data-lq]) > .sp { flex-basis: 100%; } .lc-acts > .sp ~ .sp { display: none; }
+}
 a.btn { text-decoration: none; }   /* (a link dressed as a button is a button) */
 .law-whole .cs-fold { margin: 4px 0 8px; }
 .lw-ch { font-size: calc(13px * var(--fs, 1)); font-weight: 700; color: var(--accent); margin: 18px 0 2px; }
@@ -728,6 +734,9 @@ a.btn { text-decoration: none; }   /* (a link dressed as a button is a button) *
 .x-go > span { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .x-go b { font-size: calc(15px * var(--fs, 1)); font-weight: 700; }
 .x-go small { font-size: calc(13px * var(--fs, 1)); color: var(--muted); }
+.x-go .x-n { margin-left: -.5em; clip-path: inset(0 0 0 .5em); }   /* (the dot between the two, never at the end or the head of a line) */
+.x-n > span { display: inline-block; }
+.x-n > span::before { content: "·"; display: inline-block; width: .5em; }
 .x-go > i { font-style: normal; font-size: calc(22px * var(--fs, 1)); line-height: 1; color: var(--accent); }
 .x-card .lc-acts { border-top: 0; margin-top: 0; padding-top: 2px; }
 .names-sec .lrow span { font-size: calc(12.5px * var(--fs, 1)); }
@@ -766,6 +775,7 @@ span.case-ln { border-radius: 3px; }
 .lw-rels { display: inline-flex; gap: 5px; }
 .lw-rel { height: 26px; padding: 0 10px; border-radius: 13px; background: var(--chip); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; color: var(--ink-2); }
 .lw-ch small, .lw-fold summary b small { font-size: max(11.5px, calc(11.5px * var(--fs, 1))); font-weight: 500; color: var(--muted); }
+@media (max-width: 699px) { .lw-fold summary b :is(small, .vb-tag) { display: inline-block; margin-left: 0; } }
 .lw-next { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; padding: 10px 14px; margin: 2px 0 12px; }
 .lw-next b { font-size: calc(13.5px * var(--fs, 1)); color: var(--accent); }
 .lw-next > span { font-size: calc(12.5px * var(--fs, 1)); color: var(--muted); }
@@ -775,9 +785,7 @@ span.case-ln { border-radius: 3px; }
 /* 국회 계류 법안: under an article or a law, and one bill in a sheet */
 .bill-sec .sec-h { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; }
 .bill-row b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.bill-foot { margin: 8px 4px 18px; font-size: calc(12.5px * var(--fs, 1)); color: var(--faint); }
-.bill-none .law-note { margin: 2px 4px 16px; font-size: calc(13px * var(--fs, 1)); }
-.bill-when { color: var(--faint); }
+.bill-foot { margin: 8px 0 18px; font-size: calc(12.5px * var(--fs, 1)); color: var(--faint); }
 .bill-arts { display: flex; flex-wrap: wrap; gap: 5px; margin: 10px 0 2px; }
 .bill-arts button { height: 28px; padding: 0 11px; border-radius: 14px; background: var(--chip); font-size: calc(12.5px * var(--fs, 1)); font-weight: 600; color: var(--accent); }
 .bill-sum h4:first-child { margin-top: 16px; }
@@ -1335,7 +1343,6 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .paper-sheet .cs-search { margin: 10px 0 0; font-size: calc(13px * var(--fs, 1)); color: var(--muted); }
 .paper-sheet .cs-search a { color: var(--accent); font-weight: 600; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 3px; }
 @media (pointer: coarse) { .paper-sheet .cs-search a { padding-block: 12px; } }
-.paper-sheet .cs-search span:first-child { margin-left: 4px; }
 .paper-sheet .cs-search span:not(:last-child)::after { content: " · "; }
 .paper-sheet .cs-links h4, .paper-sheet .cs-src > h4 { margin-bottom: 8px; }
 .paper-sheet .pp-kw { gap: 0 14px; margin: 0; }
@@ -1654,14 +1661,17 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 /* a list's own line (app-shelf.js listLine): 이어 읽기, how many, or the folder one is in, after those over it — these give way
    first, and how many goes where there is no room for it */
 .hd-line { gap: 8px; padding-left: 10px; white-space: nowrap; }
-.hd-line > :is(.sec-h, .hint, .lt-open) { min-width: 0; margin: 0 auto 0 0; overflow: hidden; text-overflow: ellipsis; }
+.hd-line > :is(.sec-h, .hint) { min-width: 0; margin: 0 auto 0 0; overflow: hidden; text-overflow: ellipsis; }
 .hd-line > .hint { font-size: calc(13px * var(--fs, 1)); color: var(--n-mute); }
 .hd-line > .btn { flex: none; margin-right: -12px; }
-.hd-line > .lt-open { display: flex; align-items: center; gap: 8px; height: 100%; padding-right: 12px; font-size: calc(14px * var(--fs, 1)); font-weight: 600; color: var(--ink-2); }
-.lt-open > small { font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 450; color: var(--muted); }
-/* (its chevron after its words, as 메모's 모든 쟁점: before them it stands beside 다음, and looks like it) */
-.hd-line > .lt-open::before { order: 1; margin: -4px 2px 0; transform: rotate(45deg); }
-.hd-line > .lt-open[aria-expanded="true"]::before { margin-top: 4px; transform: rotate(225deg); }
+/* (이어 읽기: which paper and its page; behind it the sign of the two last read side by side) */
+.hd-read { display: flex; align-items: center; gap: 10px; min-width: 0; height: 100%; margin-left: -8px; padding: 0 8px; border-radius: 10px; font-size: calc(14px * var(--fs, 1)); text-align: left; }
+.hd-read > small { flex: none; font-size: calc(13px * var(--fs, 1)); color: var(--n-mute); }
+.hd-read > b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--n-ink); }
+.hd-read > em { flex: none; font-size: calc(13px * var(--fs, 1)); font-style: normal; font-variant-numeric: tabular-nums; color: var(--n-mute); }
+.hd-pair { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; height: 40px; padding: 0 10px; border-radius: 10px; font-size: calc(13px * var(--fs, 1)); color: var(--n-ink2); }
+.hd-pair svg { width: 19px; height: 19px; stroke-width: 1.7; }
+:is(.hd-read, .hd-pair) + .sec-act { margin-left: auto; }
 .hd-path { display: flex; flex-wrap: wrap; flex: 1 1 0; min-width: 0; height: 44px; margin-left: -6px; overflow: hidden; font-size: calc(14px * var(--fs, 1)); line-height: 44px; color: var(--n-mute); }
 .hd-path > span { display: flex; min-width: 0; max-width: 100%; }
 .hd-path > span > * { flex: none; overflow: hidden; text-overflow: ellipsis; }
@@ -1680,6 +1690,10 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .bar { --at: calc(4px - var(--step) / 2); grid-template: "box docs acts" var(--hd) "row row row" var(--hd-row) / minmax(0, 1fr) 52px 132px; padding-left: 20px; padding-right: max(12px, env(safe-area-inset-right, 0px)); }
   .hd-left { display: none; }
   .hd-line { padding-right: 10px; }
+  .hd-read { flex: 0 1 auto; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 0 6px; align-content: center; line-height: 1.3; }
+  .hd-read > :is(small, em) { grid-row: 1; font-size: max(12px, calc(12px * var(--fs, 1))); }
+  .hd-read > b { grid-row: 2; grid-column: 1 / -1; }
+  .hd-pair > span { display: none; }
 }
 /* (the list as wide as the box, where that is wide enough) */
 @container hd (min-width: 600px) and (max-width: 929px) { .main > .names { right: 196px; } }
@@ -1698,7 +1712,6 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .main > .names { top: calc(var(--hd-h) + 2px); left: 14px; right: 14px; }
   .hd-line { gap: 0; padding-right: 0; }
   .hd-line > .btn { margin: 0; }
-  .lt-open > small { display: none; }
   /* what is done with the choice: in the place of the menus' bar, each with its name */
   .picking > .tabbar { visibility: hidden; }
   .sel-acts { margin: 0; }
@@ -1794,9 +1807,10 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   background: var(--card); box-shadow: var(--shadow); text-align: left; font-size: calc(14px * var(--fs, 1)); font-weight: 600; color: var(--ink-2); white-space: nowrap; overflow: hidden; }
 .bill-line > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .bill-line b, .bill-line em { font-style: normal; color: var(--accent); font-weight: 700; }
-.bill-line small { font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; color: var(--muted); }
+.bill-line small { flex-shrink: 99999; font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; color: var(--muted); }   /* (gives way first: how many is read whole) */
 .bill-line::after { content: ""; flex: none; margin-left: auto; width: 7px; height: 7px; border-right: 1.6px solid var(--accent); border-bottom: 1.6px solid var(--accent); transform: rotate(-45deg); }
 .bill-line[aria-expanded="true"]::after { transform: rotate(45deg); }
+button.bill-line:disabled { color: var(--muted); opacity: 1; } .bill-line:disabled::after { content: none; }   /* (nothing behind it) */
 /* 조문별 결정 흐름: a year a column, a dot a decision (위헌·헌법불합치 in red); 40 px whatever it holds */
 .cs-timeline { position: relative; display: flex; align-items: flex-end; gap: 2px; height: 40px; overflow: hidden; margin: 6px 0 2px; }
 .cs-timeline > * { flex: 1 1 0; min-width: 3px; display: flex; flex-direction: column-reverse; align-items: center; gap: 2px; height: 100%; }
@@ -1903,7 +1917,7 @@ a[data-byl] { color: var(--accent); font-weight: 600; text-decoration: underline
   .row.hits > .meta { display: block; min-width: 0; margin-right: 72px; }
   .row.hits > .meta > .sub { display: flex; }
   .row.hits .snips { clear: left; margin-right: -72px; padding-top: 2px; }
-  .row.hits > .more { position: absolute; right: 8px; top: 10px; margin-top: 0; }
+  .row.hits > .more { position: absolute; right: 2px; top: 10px; margin-top: 0; }
   .row.hits .snip { font-size: calc(13.5px * var(--fs, 1)); }
 }
 
@@ -2220,12 +2234,6 @@ html:not(.touch) :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > .rd-zoom
 .kci-filter select { font:inherit; font-size:calc(13px * var(--fs, 1)); min-height:36px; padding:0 5px; }
 .kci-new .kci-foot { color:var(--ink-2); margin:7px 4px 10px; line-height:1.55; }
 
-.resume-links { display:grid; gap:10px; margin-bottom:12px; font-size:calc(14px * var(--fs, 1)); }
-.resume-links button { display:flex; flex-direction:column; align-items:stretch; gap:5px; min-width:0; background:var(--card); box-shadow:var(--shadow); padding:12px 14px; text-align:left; color:var(--ink); border-radius:10px; }
-.resume-links small { font-size:max(12px, calc(12px * var(--fs, 1))); color:var(--ink-2); }
-.resume-links span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-@media(min-width:1000px){ .resume-links { grid-template-columns:repeat(auto-fit,minmax(195px,1fr)); } }
-
 /* Search actions stay separate from the title button and the favourite star. */
 .pp-direct { flex:none; display:flex; align-items:center; padding:0 4px; white-space:nowrap; color:var(--accent); font-size:max(12px, calc(12px * var(--fs, 1))); font-weight:650; }
 .pp-direct:empty,.paper-sheet .cs-open > :empty,.paper-sheet .cs-probe:empty,.paper-sheet .cs-open .cs-put { display:none; }
@@ -2235,10 +2243,6 @@ html:not(.touch) :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > .rd-zoom
 .paper-sheet .cs-society,.paper-sheet .cs-kci { display:contents; }
 .paper-sheet .cs-access .btn { min-height:42px; white-space:normal; height:auto; padding:8px 12px; line-height:1.45; }
 .paper-sheet .cs-access .cs-source-note { line-height:1.6; margin:6px 0; }
-.resume-pair { display:grid; align-content:center; min-width:0; padding:6px 14px; border-radius:10px; background:var(--card); box-shadow:var(--shadow); }
-.resume-pair button { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:10px; min-height:42px; background:none; box-shadow:none; padding:6px 0; }
-.resume-pair small { white-space:nowrap; font-variant-numeric:tabular-nums; }
-.resume-pair .resume-both { border-radius:0; border-top:1px solid var(--rule); color:var(--accent); font-weight:600; }
 /* Side by side on a wide screen the places found stand under the search, four lines of them, and the pages begin below them. */
 @media(min-width:1000px) {
   :is(.rd-paired,.rd-compare) > .rd-find { flex-wrap:wrap; }
@@ -2341,7 +2345,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .btn svg { width: 16px; height: 16px; }
   .btn.small { height: 32px; padding: 0 10px; font-size: calc(12.5px * var(--fs, 1)); }
   .btn.ghost { background: none; box-shadow: none; color: var(--n-ink2); }
-  .btn.primary, .case-sheet .cs-out .btn:first-child:not(.danger), .case-sheet > .row-btns a.btn, .jump-row .go, .sheet-find button.lf-ico:not(:disabled), .app .btn.primary:not(.danger, :disabled) {
+  .btn.primary, .case-sheet .cs-out .btn:first-child:not(.danger, .ask-again), .case-sheet > .row-btns a.btn, .jump-row .go, .sheet-find button.lf-ico:not(:disabled), .app .btn.primary:not(.danger, :disabled) {
     background: var(--n-pri); color: var(--n-dark-ink); box-shadow: var(--n-pri-e); font-weight: 600; }
   .btn.danger { background: var(--n-red-w); color: var(--n-red); box-shadow: none; }
   .btn.ghost.danger { background: none; box-shadow: none; color: var(--n-red); }
@@ -2349,8 +2353,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .ib { border-radius: var(--n-r2); color: var(--n-ink2); }
   .link { color: var(--n-acc-ink); font-weight: 500; }
   @media (max-width: 1279px), (pointer: coarse) { .btn { height: 40px; min-width: 40px; } .btn.small { height: 40px; } }
-  /* a copy that has gone through says so on its own button for a moment (app.js copied) */
-  .is-copied, .btn.is-copied, .btn.primary.is-copied { background: var(--n-ok-w) !important; color: var(--n-ok) !important; box-shadow: 0 0 0 1px color-mix(in srgb, var(--n-ok) 35%, transparent) !important; filter: none !important; }
 
   /* ---------- the frame ---------- */
   .app { grid-template-columns: var(--sw) minmax(0, 1fr); background: var(--n-bg); }
@@ -2368,8 +2370,8 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .views, .tree { gap: 2px; }
   .views button, .tree button, .settings-btn, .trash-btn { height: 36px; padding: 0 10px; gap: 10px; border-radius: var(--n-r2); color: var(--n-ink2); font-size: calc(13.5px * var(--fs, 1)); font-weight: 500; white-space: nowrap; flex: none; }
   .views button svg, .settings-btn svg, .trash-btn svg { width: 18px; height: 18px; stroke-width: 1.7; }
-  .views button.on, .tree button.on, .trash-btn.on { background: var(--n-sf0); color: var(--n-ink); font-weight: 600; box-shadow: var(--n-e1); }
-  .views button.on svg, .tree button.on svg, .trash-btn.on svg { color: var(--n-acc); }
+  .views button.on, .rail-mini .views button.in, .tree button.on, .trash-btn.on { background: var(--n-sf0); color: var(--n-ink); font-weight: 600; box-shadow: var(--n-e1); }
+  .views button.on svg, .rail-mini .views button.in svg, .tree button.on svg, .trash-btn.on svg { color: var(--n-acc); }
   .views .nv-c { margin-left: auto; font: 400 max(12px, calc(12px * var(--fs, 1))) var(--n-mono); font-style: normal; color: var(--n-mute); }
   .views .nv-c:empty { display: none; }
   .views button span { flex: 0 1 auto; }
@@ -2448,9 +2450,8 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .empty-big p { font-size: calc(15px * var(--fs, 1)); color: var(--n-ink); }
   .empty-big .sub { font-size: calc(13.5px * var(--fs, 1)); color: var(--n-mute); }
   @media (max-width: 699px) {
-    .row { padding: 11px 8px 11px 14px; } .list .row.file { position: relative; column-gap: 12px; padding-right: 2px; }
-    .row .here { position: absolute; right: 16px; bottom: 9px; width: 16px; pointer-events: none; } .here svg { display: block; width: 16px; height: 16px; } .here:not(.on) { display: none; }
-    .row .meta b, .list .row .meta b { font-size: calc(15px * var(--fs, 1)); } .row .sub { font-size: calc(13px * var(--fs, 1)); } }
+    .row { padding: 11px 2px 11px 14px; column-gap: 12px; } .list .row.file { position: relative; }
+      .row .meta b, .list .row .meta b { font-size: calc(15px * var(--fs, 1)); } .row .sub { font-size: calc(13px * var(--fs, 1)); } }
 
   /* ---------- the phone's bar at the foot ---------- */
   @media (max-width: 699px) {
@@ -2644,7 +2645,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   @supports not (color: color-mix(in srgb, red 50%, blue)) {
     :root { --sk: var(--n-hov); }
     ::selection { background: var(--n-hit); }
-    .is-copied, .btn.is-copied, .btn.primary.is-copied { box-shadow: 0 0 0 1px var(--n-ok) !important; }
     .offline { box-shadow: var(--n-e2); }
     .tabbar { background: var(--n-sf0); }
     .gate, .gate:not(.boot), .boot-first .gate.boot { background: linear-gradient(var(--n-sf0), var(--n-bg)); }
@@ -2823,10 +2823,10 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .lp.is-right { transform: translateX(calc(100% + 10px)); visibility: hidden; transition: transform .3s cubic-bezier(.3, .78, .2, 1), visibility 0s .3s; }
 .lp.is-left { transform: translateX(-24%); opacity: 0; visibility: hidden; transition: transform .3s cubic-bezier(.3, .78, .2, 1), opacity .22s ease, visibility 0s .3s; }
 .pgs.solo .pgs-in { height: min(500px, 66vh); }
-.lp-h { flex: none; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 10px 6px 0; margin-bottom: 4px; border-bottom: 1px solid var(--n-line); }
-.lp-h .ib { flex: none; width: 48px; height: 48px; }
+.lp-h { flex: none; display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 0 2px 6px 0; margin: 0 8px 4px; border-bottom: 1px solid var(--n-line); }
+.lp-h .ib { flex: none; width: 48px; height: 48px; margin-left: -8px; }
 .lp-h .tt { min-width: 0; display: flex; flex-direction: column; gap: 1px; outline: 0; }
-.pgs.solo .lp-h.first { padding-left: 12px; }
+.pgs.solo .lp-h.first { padding-left: 4px; }
 .lp-h b { font-size: max(16px, calc(16px * var(--fs, 1))); font-weight: 700; letter-spacing: -.02em; line-height: 1.35; color: var(--n-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp-h .tt span { font-size: calc(12.5px * var(--fs, 1)); line-height: 1.4; color: var(--n-mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .lp .sc { flex: 1 1 auto; }
@@ -3020,7 +3020,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 /* ---------- 순서 바꾸기: the folders of one level, dragged by the grip (app-order.js) ---------- */
 .sheet.ord-sheet { display: flex; flex-direction: column; overflow: hidden; }
 .ord-sheet .sc { flex: 0 1 auto; margin: 0 -14px; }
-.ord-sheet [data-name] { margin-left: -10px; }
 .ord { margin: 0; padding: 1px 4px; list-style: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .ord li { position: relative; display: flex; align-items: center; gap: 12px; height: var(--rh, 48px); padding-left: 10px; border-radius: 10px; background: var(--card); }
 .ord li > i { flex: none; display: grid; color: var(--accent); }
@@ -3056,7 +3055,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
    이어 읽기 keeps its place while choosing, faint and out of use */
 .mk-f button { position: relative; }
 .mk-f button::after { content: ''; position: absolute; inset: -8px -1px; }
-.resume-links[inert] { opacity: .45; }
 /* the room of a row's ⋯ is kept while choosing: no title gets wider, no row moves */
 .picking .list .row:not(.hits)::after { content: ""; flex: none; width: var(--hd-ico); }
 /* a folder as a row: its height stays when its 44 px ⋯ goes away while choosing. From 700 px it is one line */
@@ -3068,9 +3066,9 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .list .row.folder .more { height: 44px; margin: -3px 0; }
 }
 /* the papers in two columns where each has 520 px, a folder's row across both */
-.fgrid + .list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
-.fgrid + .list > .file { margin-bottom: -1px; }   /* (the last of each column: its line falls outside the card, not along its edge) */
-.fgrid + .list > :not(.file) { grid-column: 1 / -1; }
+:is(.fgrid + .list, .name-hits) { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); }
+:is(.fgrid + .list, .name-hits) > .file { margin-bottom: -1px; }   /* (the last of each column: its line falls outside the card, not along its edge) */
+:is(.fgrid + .list, .name-hits) > :not(.file) { grid-column: 1 / -1; }
 
 [type="search"]::-webkit-search-cancel-button { -webkit-appearance: none; width: 14px; height: 14px; cursor: pointer; background: var(--n-mute);
   -webkit-mask: var(--i-x) center / 14px no-repeat; mask: var(--i-x) center / 14px no-repeat; }
@@ -3106,7 +3104,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .fgrid { position: relative; display: grid; grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); grid-auto-rows: 1fr; gap: 16px 8px; padding: 8px 0 20px; }
 /* the browser keeps its place in the shelf by the grid, not by a tile of it, which may go to another cell; and by nothing while one is
    carried, and lands (its four parts by name: for `> *` all that stands in them would be styled anew at each step of a drop) */
-.fgrid > *, .content:has(.dragging, .landing) > :is(.resume-links, .fgrid, .list) { overflow-anchor: none; }
+.fgrid > *, .content:has(.dragging, .landing) > :is(.fgrid, .list) { overflow-anchor: none; }
 .app .fgrid .row.folder { display: flex; flex-direction: column; align-items: center; justify-self: start; gap: 0; width: min(136px, 100%); min-width: 0; min-height: 0; padding: 2px 0; border: 0; background: none; box-shadow: none; text-align: center; touch-action: pan-y; -webkit-touch-callout: none; }
 .app .fgrid .row.folder .ficon.ficon { width: 108px; height: 93px; margin: 0; filter: drop-shadow(0 1px 1px #0000001F) drop-shadow(0 7px 9px #0000001C); transition: scale .2s cubic-bezier(.2, .8, .2, 1); }
 .app .fgrid .row.folder .meta { flex: none; width: 100%; align-items: center; margin-top: 8px; border-radius: 8px; }
@@ -3144,6 +3142,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .fc-sheet h3 { max-width: 318px; margin: 16px auto 4px; padding-left: 7px; font-size: calc(12.5px * var(--fs, 1)); font-weight: 500; color: var(--muted); }
 .fc-row { display: grid; grid-template-columns: repeat(auto-fill, 48px); justify-content: space-between; gap: 4px 6px; max-width: 318px; margin: 0 auto; }
 .fc-row > * { position: relative; display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; cursor: pointer; }
+@media (max-width: 419px) { .fc-row { grid-template-columns: repeat(6, 46px); } .fc-row > * { width: 46px; height: 46px; } }   /* (six in a line, as on a wide screen) */
 .fc-row i { width: 34px; height: 34px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 0 1px #0000001A, inset 0 1px 0 #FFFFFF55; }
 .fc-row > [aria-pressed="true"]::before { content: ""; position: absolute; inset: 2px; border-radius: 50%; border: 2px solid var(--n-acc); }
 .fc-pic > * { width: 44px; height: 44px; font-size: calc(13px * var(--fs, 1)); } .fc-pic svg { width: 26px; height: 26px; }
@@ -3241,7 +3240,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .law-idx::-webkit-scrollbar, .pp-fcs::-webkit-scrollbar { display: none; }
   .pp-nar, .pp-facet { flex: none; display: flex; gap: 0 16px; }
   .pp-js, .pp-fis:not(.pp-fcs) { display: contents; }
-  .pp-nar select { -webkit-appearance: none; appearance: none; height: 44px; min-height: 0; padding: 0 17px 0 0; border: 0; border-radius: 0; background: var(--i-down) right 1px center / 12px no-repeat; box-shadow: none; font: 500 calc(13.5px * var(--fs, 1)) var(--f); color: var(--n-ink2); cursor: pointer; }
+  .pp-nar select { -webkit-appearance: none; appearance: none; field-sizing: content; height: 44px; min-height: 0; padding: 0 17px 0 0; border: 0; border-radius: 0; background: var(--i-down) right 1px center / 12px no-repeat; box-shadow: none; font: 500 calc(13.5px * var(--fs, 1)) var(--f); color: var(--n-ink2); cursor: pointer; }
   .pp-nar select.on { color: var(--n-ink); font-weight: 600; }
   .slot-h > .cs-nar { order: 0; flex: 1 0 auto; justify-content: flex-end; gap: 0 14px; } .slot.is-empty > .slot-h > .cs-nar { color: var(--n-ink); } .slot.is-folded > .slot-h > .cs-nar { display: none; } .slot.is-wait > .law-list { opacity: .55; }
   @container hd (max-width: 760px) { .slot-h > .cs-nar { flex-basis: 100%; justify-content: flex-start; margin-bottom: -7px; } }
@@ -3353,7 +3352,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .at-home .sec-h .sec-n { font: 500 calc(13px * var(--fs, 1)) var(--f); letter-spacing: 0; color: var(--n-mute); }
   .at-home :is(.list-h, .kci-foot, .cn-head .sec-h) { margin-left: 0; margin-right: 0; }
   .at-home .kci-filter { gap: 0 16px; padding: 0; }
-  .at-home .kci-filter select { height: 40px; min-height: 0; padding: 0 20px 0 0; border-radius: 0; background-color: transparent; background-position: right 2px center; box-shadow: none; font: 500 calc(13.5px * var(--fs, 1)) var(--f); color: var(--n-ink2); }
+  .at-home .kci-filter select { field-sizing: content; height: 40px; min-height: 0; padding: 0 20px 0 0; border-radius: 0; background-color: transparent; background-position: right 2px center; box-shadow: none; font: 500 calc(13.5px * var(--fs, 1)) var(--f); color: var(--n-ink2); }
 
   /* 논문 · 판례 · 법령: one frame, what is recommended or bookmarked and what the kind has of its own, each under two names — side by
      side where there is room (app-search-home.js); 전체: a few of what is new, and three 추천 of each. A row: its name, what it is, and a line with why or its original and the buttons */
@@ -3493,9 +3492,9 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .law-res.has-text { display: grid; grid-template: repeat(3, auto) 1fr auto / var(--col2) minmax(0, 1fr); column-gap: var(--gut2); align-items: start; margin-left: calc((var(--col2) + var(--gut2)) * -1); }
     .has-text > * { grid-column: 2; min-width: 0; }
     .has-text > .slot-art { grid-row: 1 / span 4; }
-    .has-text:has(> .bill-at > .bill-sec:not([hidden], .bill-none)) > .slot-art { grid-row: 5; }
+    .has-text:has(> .bill-at > .bill-sec:not([hidden])) > .slot-art { grid-row: 5; }
     .bill-at { display: contents; } .bill-line { grid-area: 1 / 1; } .has-text > .x-cases { grid-area: 3 / 1; } .bill-sec { grid-area: 1 / 2 / span 4; margin-bottom: 14px; }
-    .bill-sec.bill-none { grid-area: 2 / 1; margin: 8px 2px; } .bill-none .law-note { margin: 0; } .has-text > .law-told { grid-area: 4 / 1 / span 2; margin: 2px 2px 0; }
+    .has-text > .law-told { grid-area: 4 / 1 / span 2; margin: 2px 2px 0; }
     .src-mode :is(.x-go, .bill-line) { height: auto; margin: 0; padding: 12px 0 13px; border-radius: 0; background: none; box-shadow: inset 0 -1px 0 var(--hair); white-space: normal; --bleed: 8px; }
     .x-go b, .bill-line { font-size: calc(14px * var(--fs, 1)); } .x-go b { font-weight: 600; } .bill-line small { grid-area: 2 / 1; font-size: calc(13px * var(--fs, 1)); }
     .bill-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; } .bill-line::after { grid-area: 1 / 2 / 3; align-self: center; }
@@ -3593,6 +3592,8 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .fab.in-row { position: static; display: none; height: 44px; max-width: 42vw; margin-left: auto; box-shadow: inset 0 0 0 1px var(--n-line); }
 .fab.in-row.on { display: inline-flex; flex: 0 1 auto; min-width: 0; }
 .case-sheet > .row-btns:has(> .fab.on) { flex-wrap: nowrap; }
+/* (the way out by its long name: a line of its own, the two others under it) */
+@media (max-width: 419px) { .bill-sheet > .row-btns > .btn { flex: 1; justify-content: center; } .bill-sheet > .row-btns > a.btn { flex-basis: 100%; } }
 @media (max-width: 419px) { .row-btns:has(> .fab.on) > .btn:is(.cs-copy, .ev-add)::before { display: none; } .row-btns:has(> .fab.on) > .btn { flex: none; } .row-btns:has(> .fab.on) > .pp-favb { gap: 0; padding: 0 14px; font-size: 0; } }
 .app:has(.offline:not([hidden])) > .fab { margin-bottom: calc(var(--off-h) + 8px); }
 .app:is(.picking, .rail-open, :has(> :is(.toast, .uploads, .bulk):not([hidden]))) > .fab, body:has(> :is(.sheet-wrap, .menu-wrap, .reader-host)) > .app > .fab { opacity: 0; visibility: hidden; }

@@ -135,7 +135,7 @@ test('an address made to do harm does none, and a room\'s own data on the device
 test('a source refused, or tonight\'s list not there: the ways on are shown, no card is empty, and the rest works', { skip }, async () => {
   const x = await visit(1536, { files: false, first: false }), { p, sees } = x;
   await x.go(); await sees('first', '.content', '분야별 법령'); assert.deepEqual((await p.locator('.content .sec-h:visible').allInnerTexts()).filter((t) => /헌법재판소/.test(t)), []);
-  await x.go('#law=집시법 제10조'); await sees('an article', '.law-card', '지금은 이 조문을 불러오지 못했습니다'); await sees('an article', '.law-card a', '국가법령정보센터에서 검색');
+  await x.go('#law=집시법 제10조'); await sees('an article', '.law-card', '지금은 불러오지 못했습니다'); await sees('an article', '.law-card .ask-again', '다시 시도'); await sees('an article', '.law-card a', '국가법령정보센터에서 검색');
   await x.go('#cases=2017다218475&open=2017다218475'); await sees('a judgment', '.sheet a', '대법원 종합법률정보에서 검색'); await sees('a judgment', '.sheet', '지금은 불러오지 못했습니다');
   assert.equal(await p.evaluate(() => [...document.querySelectorAll('.law-card, .cs-sec')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.innerText.trim()).length), 0);
   await x.go('#papers=집회의 자유'); await p.waitForSelector('.content .lrow'); assert.deepEqual(x.wrong, []); await x.ctx.close();

@@ -110,10 +110,10 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
 
   test(dir + ' its menu leads to 판례, and speaks of no 학술지; a paper\'s is as it was', async () => {
     const seen = [], menu = [], marks = { get: async () => null };
-    const m = await shelf(['app-list.js'], { store: marks, itemMenu: async (n, items) => { menu.push(items.map((x) => x[1]).filter((x) => typeof x === 'string')); return items.find((x) => x[0] === 'case')?.[0]; }, courtSheet: (ref) => seen.push(ref), citeReady: noop, isScan: () => false, wipFile: () => false }, { expose: ['fileMenu'] });
+    const m = await shelf(['app-list.js'], { store: marks, itemMenu: async (n, items) => { menu.push(items.map((x) => x[1]).filter((x) => typeof x === 'string')); return items.find((x) => x[0] === 'case')?.[0]; }, titleText: (f) => f.title || f.name, authorText: () => '', courtSheet: (ref) => seen.push(ref), citeReady: noop, isScan: () => false, wipFile: () => false }, { expose: ['fileMenu'] });
     await m.fileMenu('j'); await m.fileMenu('p');
     assert.ok(menu[0].includes('판례에서 보기') && menu[0].includes('인용 복사') && !menu[0].some((x) => /학술지/.test(x)));
-    assert.ok(menu[1].includes('학술지 정보 수정') && !menu[1].includes('판례에서 보기'));
+    assert.ok(menu[1].includes('학술지 정보 고치기') && !menu[1].includes('판례에서 보기'));
     assert.equal(seen.length, 1); assert.match(seen[0], /2030두101/);
   });
 

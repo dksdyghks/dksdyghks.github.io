@@ -1130,7 +1130,7 @@ function paperActions(box,x,mine) {
   showSource();
   paperLinks().then(()=>{if(live()) showSource();});
   if (unnumbered(x)) Promise.resolve(early.load(refreshShortcuts)).then(()=>{if(live()) showSource();});
-  source.onclick=$('.row-btns',box).onclick=e=>{const c=e.target.closest('[data-title-copy]'); if(c) copyText(papers.mainTitle(x.t),c.dataset.titleCopy==='page'?'제목을 복사했습니다':'학회 검색창에 붙여넣으세요');};
+  source.onclick=$('.row-btns',box).onclick=e=>{const c=e.target.closest('[data-title-copy]'); if(c) copyText(papers.mainTitle(x.t),c.dataset.titleCopy==='page'?'':'학회 검색창에 붙여 넣으세요');};
   let busy=false, generation=0, tried='';
   // (the sheet may have been closed while the file was chosen or came: it goes into the shelf all the same)
   async function take(blob,save,wholeIssue=false) {
@@ -1232,7 +1232,7 @@ function paperSources(x) {
   const doi = papers.catalogueDoi?.(x.doi);
   if (doi) out.push({ label: 'DOI 페이지', note: '구독일 수 있음', url: doi });
   if (!paperArt(x) && /^ART\d+$/.test(x.id || '')) out.push({ label: 'KCI 논문 정보', url: kciUrl });
-  if (/^https:\/\/[^\s"'<>]+$/.test(x.nanet || '')) out.push({ label: '국회전자도서관', url: x.nanet });   // (국회도서관 knows it too: its record)
+  if (/^https:\/\/[^\s"'<>]+$/.test(x.nanet || '')) out.push({ label: '국회도서관', url: x.nanet });
   return out;
 }
 // the catalogues that may hold it, searched by its title (each says it is a search)
@@ -1246,7 +1246,7 @@ function closedHtml(x) {
   if (!paperArt(x) && !/^ART\d+$/.test(x.id || '')) return '';
   const on = !!campusOf(x);
   return `<div class="cs-closed" hidden><p class="cs-closed-h" hidden></p>
-    <div class="cs-open"><a class="btn ghost small cs-nanet" href="${safeHref(/^https:\/\/dl\.nanet\.go\.kr\//.test(x.nanet || '') ? x.nanet : nanetSearch(x))}" target="_blank" rel="noopener noreferrer">국회도서관</a><a class="btn ghost small" href="${safeHref(dbpiaSearch(x))}" target="_blank" rel="noopener noreferrer">DBpia</a><a class="btn ghost small cs-kiss" href="https://kiss.kstudy.com/" target="_blank" rel="noopener noreferrer" title="제목 복사 · KISS">KISS</a><button type="button" class="btn ghost small cs-campus" aria-pressed="${on}">${on ? '학교 목록에 담김' : '학교에서 받기'}</button></div></div>`;
+    <div class="cs-open"><a class="btn ghost small cs-nanet" href="${safeHref(/^https:\/\/dl\.nanet\.go\.kr\//.test(x.nanet || '') ? x.nanet : nanetSearch(x))}" target="_blank" rel="noopener noreferrer">국회도서관</a><a class="btn ghost small" href="${safeHref(dbpiaSearch(x))}" target="_blank" rel="noopener noreferrer">DBpia</a><a class="btn ghost small cs-kiss" href="https://kiss.kstudy.com/" target="_blank" rel="noopener noreferrer" title="제목 복사 · KISS">KISS</a><button type="button" class="btn ghost small cs-campus" aria-pressed="${on}">학교에서 받기</button></div></div>`;
 }
 const nanetFound = new Map();   // (asked once a paper while the app is open)
 async function nanetRecord(x) {
@@ -1411,7 +1411,7 @@ async function supplementKci(x,hasFullText=x.open) {
   kciRequests.set(x.id,task);
   try { return await task; } finally { kciRequests.delete(x.id); }
 }
-const footHtml = (fk, on) => `<div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>${fk ? favBtn(fk, on, '', ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`;
+const footHtml = (fk, on) => `<div class="row-btns"><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">메모에 담기</button>${fk ? favBtn(fk, on, '', ' btn ghost pp-favb', '<span>즐겨찾기</span>') : ''}</div>`;
 function kciSheet(x, back) {
   const j = kciJn(x), pub = kciPub(x), fx = favXk(x), fk = favKey(fx);
   const house = kciHouse(x), lack = papers.lacking({ 저자: x.a?.some((a) => !a.endsWith('(역)')), 학술지: j, 권호: kciIssue(x), 연도: x.y, 면수: x.fp });
@@ -1424,7 +1424,7 @@ function kciSheet(x, back) {
   const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2>${titleHtml(x.t, '', paperCaseText)}</h2></div><div class="cs-body">
     ${(x.a || []).length ? `<div class="pp-by">${x.a.map((a) => `<button type="button" class="pp-au" data-pq="${esc(a.replace('(역)',''))}" title="${esc(a.replace('(역)',''))}의 글 검색">${esc(a)}${affOf[a] ? ` <small class="pp-aff">${esc(affOf[a])}</small>` : ''}</button>`).join('')}</div>` : ''}
     <div class="cs-aff"${!tied && (x.affs?.length || x.o || wantsKci(x, kciWord(x)==='open')) ? '' : ' hidden'}>${esc((x.affs || []).join(' · '))}</div>
-    <p class="pp-meta">${j ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}" data-jy="${esc(x.y || '')}">${esc(j + house)}</button>` : ''}${j && x.y && kciIssue(x) ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}" data-jy="${esc(x.y)}" data-ji="${esc(kciq.issueKey(x))}">${esc(kciIssue(x))}</button>` : ''}${[...[j && x.y ? '' : kciIssue(x), house || naming.otherHouse(j, x.y) ? '' : naming.publisherOf(j, pub), kciWhen(x), kciPg(x)].map(esc), x.c && (paperArt(x) ? `<a href="${safeHref(kciRecordUrl(paperArt(x)))}" target="_blank" rel="noopener">피인용 ${x.c}</a>` : `피인용 ${x.c}`)].filter(Boolean).join(' · ')}</p>
+    <p class="pp-meta">${j ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}" data-jy="${esc(x.y || '')}">${esc(j + house)}</button>` : ''}${j && x.y && kciIssue(x) ? `<button type="button" class="pp-jn cs-jn" data-jn="${esc(j)}" data-jp="${esc(pub)}" data-jy="${esc(x.y)}" data-ji="${esc(kciq.issueKey(x))}">${esc(kciIssue(x))}</button>` : ''}${[...[j && x.y ? '' : kciIssue(x), house || naming.otherHouse(j, x.y) ? '' : naming.publisherOf(j, pub), kciWhen(x), unbroken(kciPg(x))].map(esc), x.c && (paperArt(x) ? `<a href="${safeHref(kciRecordUrl(paperArt(x)))}" target="_blank" rel="noopener">피인용 ${x.c}</a>` : `피인용 ${x.c}`)].filter(Boolean).join(' · ')}</p>
     ${lack ? `<p class="law-note pp-partial">${lack.replace('없음', '미상')} · 원문에서 확인한 뒤 쓰세요</p>` : ''}
     <div class="cs-access">
       ${closedHtml(x)}
@@ -1433,7 +1433,7 @@ function kciSheet(x, back) {
       <p class="cs-probe cs-source-note" hidden></p>
       <div class="cs-get-at"><p class="cs-probe" role="status"></p></div></div>
     ${/\p{L}/u.test(x.ab || '') ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${paperCaseText(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
-    <div class="cs-sec cs-src"><h4>다른 원문 경로</h4><div class="cs-links">${sources.map(sourceLink).join('')}</div><p class="cs-search">다른 곳에서 ${searches.map(([t, u]) => `<span${t === '국회도서관' ? ' class="cs-search-nanet"' : ''}><a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a></span>`).join('')}</p></div>
+    <div class="cs-sec cs-src"><h4>다른 원문 경로</h4><div class="cs-links">${sources.map(sourceLink).join('')}</div><p class="cs-search">${searches.map(([t, u]) => `<span${t === '국회도서관' ? ' class="cs-search-nanet"' : ''}><a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a></span>`).join('')}</p></div>
     ${kwHtml(x.kw)}
   </div>${footHtml(favOf(fx) || fk, !!favOf(fx))}`, true);
   // (beside its list the original stands in the foot, which does not scroll away; of a paper on the shelf, 책장에서 열기 alone)
@@ -1445,12 +1445,12 @@ function kciSheet(x, back) {
   const fb = $('.pp-favb', box); if (fb) fb.onclick = () => favPress(fb, fx);
   $('.cs-select',box).onclick=async()=>{const f=await pickPdf($('.cs-put input',box)); if (f) box._put(f);};
   const updateSource=paperActions(box,x,mine);
-  const kiss=$('.cs-kiss',box); if (kiss) kiss.onclick=()=>{copyText(papers.mainTitle(x.t),'KISS 검색창에 붙여넣으세요');};
+  const kiss=$('.cs-kiss',box); if (kiss) kiss.onclick=()=>{copyText(papers.mainTitle(x.t),'KISS 검색창에 붙여 넣으세요');};
   const cb=$('.cs-campus',box);
   if (cb) cb.onclick=()=>{
     const on=campusToggle(x);
-    cb.setAttribute('aria-pressed',String(on)); cb.textContent=on?'학교 목록에 담김':'학교에서 받기';
-    if (on) toast('학교에서 받을 목록에 담았습니다 · 논문 첫 화면에 있습니다');
+    cb.setAttribute('aria-pressed',String(on));
+    toast(on?'학교에서 받을 목록에 담았습니다 · 논문 첫 화면에 있습니다':'학교에서 받을 목록에서 뺐습니다');
     document.querySelector('.pp-home > .pp-campus')?._paint?.();
   };
   box.addEventListener('click', (e) => {
@@ -1575,7 +1575,7 @@ function paperSheet(row, back, fx = favXn(row)) {
       ${kwHtml(p.keywords)}
       ${cite ? `<div class="cs-sec pp-cite"><h4>인용</h4><p>${esc(cite)}</p>${co.partial && !wait ? '<p class="law-note pp-partial">권호 미상 · 원문에서 권·호를 확인한 뒤 쓰세요</p>' : ''}</div>` : ''}
       ${wait ? '<p class="cs-wait">자세한 정보를 불러오는 중…</p>' : ''}
-      <div class="cs-out pp-out">${societyButton({journal:p.journal,publisher:p.publisher})}${links.map(([t, u]) => `<a class="btn ghost small${t === '국회전자도서관' ? ' pp-full' : ''}" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</div>
+      <div class="cs-out pp-out">${societyButton({journal:p.journal,publisher:p.publisher})}${links.map(([t, u]) => `<a class="btn ghost small${t === '국회도서관' ? ' pp-full' : ''}" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</div>
       ${p.uci || p.isbn ? `<p class="pp-id">${esc([p.uci ? 'UCI ' + p.uci : '', p.isbn ? 'ISBN ' + p.isbn : ''].filter(Boolean).join(' · '))}</p>` : ''}`;
     leadFoot(box);
   };
@@ -1586,7 +1586,7 @@ function paperSheet(row, back, fx = favXn(row)) {
     papers.extra(d).then((x) => { so = x; draw(d, false); }, () => draw(d, false));   // 권호·쪽·DOI (Crossref)
   });
   wirePaperCases(box,()=>paperSheet(shown,back,fx));
-  box.addEventListener('click',e=>{if(e.target.closest('[data-title-copy]'))copyText(papers.mainTitle(row.title),'학회 검색창에 붙여넣으세요');});
+  box.addEventListener('click',e=>{if(e.target.closest('[data-title-copy]'))copyText(papers.mainTitle(row.title),'학회 검색창에 붙여 넣으세요');});
   const again = () => paperSheet(row, back, fx);
   box.addEventListener('click', (e) => {
     if (e.target.closest('.cs-back')) { back(); return; }
@@ -1709,7 +1709,12 @@ function researcherSheet(name, id, back, ctx = {}) {
       ${r.keywords.length ? `<div class="cs-sec"><h4>주제어</h4><div class="law-ex pp-kw">${r.keywords.map((k) => `<button type="button" data-kw="${esc(k)}">${esc(k)}</button>`).join('')}</div></div>` : ''}
       <div class="cs-out pp-out"><a class="btn ghost small" href="${esc('https://scholar.google.com/scholar?q=' + encodeURIComponent('author:"' + name + '"'))}" target="_blank" rel="noopener">구글 학술검색</a><a class="btn ghost small" href="${esc('https://www.riss.kr/search/Search.do?isDetailSearch=N&searchGubun=true&viewYn=OP&query=' + encodeURIComponent(name))}" target="_blank" rel="noopener">RISS</a></div>`;
     works();
-  }, (e) => { if (box.isConnected) body.innerHTML = `<p class="cs-wait">${e && e.code === 'busy' ? '국회도서관의 하루 이용량이 다 찼습니다. 자정이 지나면 다시 열어 보세요.' : '지금은 국회도서관에 닿지 않습니다. 잠시 뒤 다시 열어 보세요.'}</p>`; });
+  }, (e) => {
+    if (!box.isConnected) return;
+    const busy = e && e.code === 'busy';
+    body.innerHTML = `<p class="cs-wait">${busy ? '국회도서관의 하루 이용량이 다 찼습니다 · 자정이 지나면 다시 볼 수 있습니다' : '지금은 국회도서관에 닿지 않습니다'}</p>`;
+    if (!busy) cases.askAgain(body, again);
+  });
   box.addEventListener('click', (e) => {
     if (e.target.closest('.cs-back')) { back(); return; }
     const pr = e.target.closest('[data-pid]'); if (pr) { researcherSheet(pr.dataset.pname, pr.dataset.pid, again); return; }

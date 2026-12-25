@@ -46,7 +46,7 @@ async function caseCard(box, no, live, typed = '') {
     else if (!own) box.innerHTML = head + `<button type="button" class="case-card" data-case-open="${esc(no)}"><b>헌재 ${esc(no)}</b><span>${esc(cases.missingLine(no))}</span><em>국가법령정보센터·헌재 판례검색에서 보기 ›</em></button>`;
   } catch (e) {
     told = !!own;
-    if (live() && !own) box.innerHTML = head + `<p class="none">${offline(e) ? unreached('결정을 검색해 보여 드립니다', '검색해 보세요') : '지금은 헌법재판소 판례정보에 닿지 않습니다'}</p>`;
+    if (live() && !own) { box.innerHTML = head + `<p class="cs-wait">${offline(e) ? unreached('결정을 검색해 보여 드립니다', '검색해 보세요') : '지금은 헌법재판소 판례정보에 닿지 않습니다'}</p>`; cases.askAgain(box, () => caseCard(box, no, live, typed)); }
   }
 }
 /* ---------- 판례 and 법령: two screens, each with its own search (전체, app-find-all.js, is drawn in the same frame) ----------
@@ -149,7 +149,7 @@ const shortLaw = (law) => (law === '대한민국헌법' ? '헌법' : law);
    does not part yet: all of them are there.) */
 const lists = new Map();
 const UNDONE = /(?:불러오는|검색) 중|중…|닿지 않|불러오지 못|연결되면|미확인/;
-const leftList = (key) => { const b = isStep() && lists.get(key); return b && !b._missed && b.querySelector('.lrow, .law-card, .case-card, .is-empty') && !b.querySelector('.is-wait') && !UNDONE.test(b.textContent.replace(/법제처 자료에 닿지 않|전부개정 미확인/g, '')) ? b : null; };
+const leftList = (key) => { const b = isStep() && lists.get(key); return b && !b._missed && b.querySelector('.lrow, .law-card, .case-card, .is-empty') && !b.querySelector('.is-wait') && !UNDONE.test(b.textContent.replace(/법제처 자료에 닿지 않/g, '')) ? b : null; };
 function goOnReading(box) {   // (the rows whose text was not read yet; the shelf, the bookmarks and the watched articles as they are now)
   for (const l of box.querySelectorAll('.law-list')) { l._refreshShelf?.(); for (const f of l._read || []) f(); }
   if (box.querySelector('[data-fav]')) favShow(true);
@@ -387,7 +387,7 @@ async function caseAsks(q) {
     const cited = async (pg, only) => { const r = await precq.citingAll(asked, art.art, art.sub, pg, 20, old, pg > 1 ? parted : null, only); parted = r.parted; return r; };
     secs = within ? [['hj', `헌재 결정 <small>${esc(within.rest)}</small>`, (pg, only) => hjq.search(within.rest, pg, { only, among: hjq.among(onArt, old) })]]
       : [['hj', '헌재 결정', flow((pg, only) => hjq.byArticle(onArt, pg, { old, only }))]];
-    if (!own && !within) secs.push(['law', '헌재 사건 더', rest]);
+    if (!own && !within) secs.push(['law', '그 밖의 헌재 사건', rest]);
     if (art.law === '헌법' && old) secs = [];
     // (with words: only those of them that hold the words)
     const sifted = async (pg, only) => { parted ||= (await precq.citingAll(asked, art.art, art.sub, 1, 1, old)).parted; return precq.search(within.rest, pg, 20, parted.list, only); };
@@ -504,6 +504,7 @@ async function lawsView(box, q, live, commit = () => {}, early = null) {
   const art = articleAsk(q);
   box._slots = { shown: false };
   const shown = () => { box._slots.shown = true; commit(); };
+  const anew = () => renderLaw($('.content'), true);
   const wait = setTimeout(shown, 600);   // (a slow article: the screen comes with its place held, 220 px of quiet lines)
   const frame = (text, more = '', found = '') => { box.classList.toggle('has-text', !found); box.innerHTML = `${found}<div class="law-told"></div><div class="${text} slot-art"></div><div class="bill-at"></div><div class="x-cases"></div>${more}`; if (early) early(); };
   if (art) {
@@ -514,6 +515,7 @@ async function lawsView(box, q, live, commit = () => {}, early = null) {
     theArticle($('.art-sec', box), art, q, live).then((law) => {
       clearTimeout(wait);
       if (!live()) return;
+      const again = $('.ask-again', box); if (again) again.onclick = anew;   // (with what stands under it)
       const num = !!law && typeof art.art === 'number';
       if (num && !OPEN) billLine($('.bill-at', box), law, art, live);
       casesLink($('.x-cases', box), q, art, live);
@@ -542,7 +544,7 @@ async function lawsView(box, q, live, commit = () => {}, early = null) {
     lawWhole($('.whole-sec', box), key || (named || on || { name: q }).name, live).then((law) => {
       clearTimeout(wait);
       if (!live()) return;
-      if (!law) { if ($('.whole-sec', box).dataset.err === 'repealed') casesLink($('.x-cases', box), q, null, live); else { box.classList.remove('has-text'); $('.law-told', box).remove(); lawNamesSec(box, q, live, true); } shown(); return; }
+      if (!law) { const why = $('.whole-sec', box).dataset.err; if (why === 'repealed') casesLink($('.x-cases', box), q, null, live); else { box.classList.remove('has-text'); $('.law-told', box).remove(); if (why === 'nolaw') lawNamesSec(box, q, live, true); else cases.askAgain(box, anew); } shown(); return; }
       const ren = named && named.was ? renamedNote(laws.oldLaw(q)) : '', h = ren && $('.whole-sec .lc-h', box);
       if (h) h.insertAdjacentHTML('afterend', ren);
       if (!OPEN) billLine($('.bill-at', box), law, null, live);
@@ -639,7 +641,7 @@ async function lawNamesSec(box, q, live, close) {
   const defsHtml = defs && defs.length ? `<h2 class="sec-h">‘${esc(q)}’의 뜻을 정한 조문 <span class="sec-n">${defs.length}개</span></h2><div class="list law-list def-list">${defs.map(defRow).join('')}</div>` : '';
   sec.innerHTML = defsHtml + (names.length
     ? `<h2 class="sec-h">${close ? '비슷한 이름의 법령' : '법령'} <span class="sec-n">${names.length >= 30 ? '30개 넘게' : names.length + '개'}</span></h2><div class="list law-list">${names.map(lawNameRow).join('')}</div>`
-    : close ? '' : `<p class="none">${navigator.onLine === false ? unreached('검색할 수 있습니다', '검색해 보세요') : `‘${esc(q)}’ — 이 낱말이 이름에 든 법령${OPEN ? '을 찾지 못했습니다' : '은 없습니다'}`}</p>`)
+    : close ? '' : `<p class="none">${navigator.onLine === false ? unreached('검색할 수 있습니다', '검색해 보세요') : `법령 이름에 ‘${esc(q)}’ 검색 결과가 없습니다`}</p>`)
     + `<p class="law-note x-also"><button type="button" class="law-eg" data-cq="${esc(q)}">판례에서 ‘${esc(q)}’ 검색</button></p>`;
   box.appendChild(sec);
   if ((close || !names.length) && q.trim().length >= 2 && q.length <= 200 && navigator.onLine !== false) {
@@ -666,14 +668,16 @@ async function lawNamesSec(box, q, live, close) {
 // its words — '…처벌등에관한법률위반' for another 처벌 법률 — are not about this law)
 const exactOnly = (r) => (r && r.exact != null ? { ...r, rows: r.rows.filter((x) => !x.near), total: r.exact } : r);
 // how many a kind of case holds, said beside the others: '3건', and of an article whose law was wholly revised since '3건(전부개정 전
-// 59건)' (those on another article of the number: cases.byLawAll, precq.citingAll); and what of them was not reached (their miss)
-const MISS = { part: '일부 미확인', whole: '전부개정 미확인', soon: '전부개정 미확인' };
+// 59건)' (those on another article of the number: cases.byLawAll, precq.citingAll); and what of them was not reached (their miss).
+// Older ones not all told apart: '전부개정 전 59건 이상' where some were, else a word that some may be among them
+const older = (r) => (!r.cut && r.now < r.total ? `전부개정 전 ${(r.total - r.now).toLocaleString()}건${r.miss && r.miss !== 'part' ? ' 이상' : ''}` : '');
+const missed = (r) => (!r.miss ? '' : r.miss === 'part' || !r.total ? '일부 미확인' : older(r) ? '' : '전부개정 전 것 포함 가능');
 // (cut: not all read — how many is not known)
-const countOf = (r) => { const n = (x) => (r.cut ? '있음' : `${Number(x || 0).toLocaleString()}건`), more = [!r.cut && r.now < r.total && `전부개정 전 ${n(r.total - r.now)}`, MISS[r.miss]].filter(Boolean); return n(r.now ?? r.exact ?? r.total) + (more.length ? `(${more.join(' · ')})` : ''); };
+const countOf = (r) => { const more = [older(r), missed(r)].filter(Boolean); return (r.cut ? '있음' : `${Number(r.now ?? r.exact ?? r.total ?? 0).toLocaleString()}건`) + (more.length ? `(${more.join(' · ')})` : ''); };
 // under a law or an article (법령): what 판례 holds on it, counted, one tap away
 function casesLink(at, q, art, live, law) {
   if (!at) return;
-  at.innerHTML = `<button type="button" class="x-go" data-cq="${esc(q)}"><span><b>${art ? '이 조문의 판례' : '이 법령의 판례'}</b><small class="x-n">헌재 결정 · 법원 판결</small></span><i aria-hidden="true">›</i></button>`;
+  at.innerHTML = `<button type="button" class="x-go" data-cq="${esc(q)}"><span><b>${art ? '이 조문의 판례' : '이 법령의 판례'}</b><small class="x-n"><span>헌재 결정</span> <span>법원 판결</span></small></span><i aria-hidden="true">›</i></button>`;
   const n = $('.x-n', at), asks = [];
   if (art) {
     const old = oldOnly(art);
@@ -690,7 +694,7 @@ function casesLink(at, q, art, live, law) {
   Promise.allSettled(asks.map((a) => a[1])).then((rs) => {
     if (!live() || !at.isConnected) return;
     const parts = rs.map((r, i) => (r.status === 'rejected' ? `${asks[i][0].slice(0, 2)} 미확인` : r.value ? `${asks[i][0]} ${countOf(r.value)}` : '')).filter(Boolean);   // (as 전체 says it: never as if there were none)
-    if (parts.length) n.textContent = parts.join(' · ');
+    if (parts.length) n.innerHTML = parts.map((p) => `<span>${p}</span>`).join(' ');
   });
 }
 // the shelf's papers that cite what was looked up, right under it
@@ -709,9 +713,9 @@ function mineSec(box, keys, q, live, art = null, after = null) {
     results = results.filter((r) => !keys.some((k) => isOfCase(r.f, k)));   // (the judgment itself, kept here)
     if (done === all && fin) { const f = fin; fin = null; setTimeout(() => f(results.slice()), 0); }
     patchList(list, results.slice(0, 40), (r) => r.f.id, (r) => fileRow(r.f, snipsHtml(r, q)));
-    setText(n, results.length && done === all ? `${results.length}편이 인용` : '');
+    setText(n, results.length && done === all ? `${results.length}개가 인용` : '');
     if (done < all) setText(st, `검색 중 ${done}/${all}`);
-    else slotState(sec, results.length, all ? `${all}편에는 인용한 곳이 없습니다` : '본문을 읽은 논문이 아직 없습니다');
+    else slotState(sec, results.length, all ? `${all.toLocaleString()}개 중 인용한 파일 없음` : '본문을 읽은 파일 없음');
     lazyThumbs();
   }, art).catch(() => {}).finally(() => { if (fin) fin([]); });
   return out;
@@ -894,7 +898,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1, only = null) {
       list.innerHTML = '<p class="none">너무 흔한 낱말이라 법원 판결은 이 말만으로 검색하지 않았습니다 · 다른 말을 함께 넣어 보세요</p>'; return 0;
     }
     if (slot && page === 1 && narrowBy[kind] && (only || r.total > 4) && !$('.cs-nar', sec)) narrowHead(sec, narrowBy[kind](r), only, (few) => fillSec(box, kind, ask, live, keep, 1, few));
-    if (!r.total && page === 1) { if (slot) { n.textContent = ''; slotState(sec, 0, only ? '없음' : MISS[r.miss]); } else if (keep) list.innerHTML = '<p class="none">없습니다</p>'; else sec.hidden = true; return 0; }
+    if (!r.total && page === 1) { if (slot) { n.textContent = ''; slotState(sec, 0, only ? '없음' : missed(r)); } else if (keep) list.innerHTML = '<p class="none">없습니다</p>'; else sec.hidden = true; return 0; }
     // (법원 판결: those holding every word first; then, when they are few, the similar ones — those holding the most of the
     // words — under one line saying so, once, also after 더 보기. The count says how many hold every word — or, of 헌재's, that
     // these are the similar ones: near)
@@ -908,8 +912,8 @@ async function fillSec(box, kind, ask, live, keep, page = 1, only = null) {
     if (page === 1 && r.timeline) rows.unshift(r.timeline);   // (the flow by year, drawn with the first rows: no shift)
     list.insertAdjacentHTML('beforeend', rows.join(''));
     const nearN = r.exact != null ? r.total - r.exact : 0, oldN = r.now != null ? r.total - r.now : 0;
-    const and = (k, what, m) => `${k ? `${k.toLocaleString()}건 · ` : ''}${what} ${m.toLocaleString()}건`;
-    n.textContent = [r.cut ? '' : nearN > 0 ? and(r.exact, `비슷한 ${found}`, nearN) : oldN > 0 ? and(r.now, '전부개정 전', oldN) : `${left().toLocaleString()}건`, MISS[r.miss]].filter(Boolean).join(' · ');
+    const and = (k, more) => `${k ? `${k.toLocaleString()}건 · ` : ''}${more}`;
+    n.textContent = [r.cut ? '' : nearN > 0 ? and(r.exact, `비슷한 ${found} ${nearN.toLocaleString()}건`) : oldN > 0 ? and(r.now, older(r)) : `${left().toLocaleString()}건`, missed(r)].filter(Boolean).join(' · ');
     if (slot && page === 1) { slotState(sec, r.total); if (late) slotFold(sec, r.cut ? '' : `${(r.exact || r.now || r.total).toLocaleString()}건`); }
     // (rows that turn out not to hold the word: counted out with them; when none of a page is left, the next one)
     const drop = (rows) => {
@@ -935,14 +939,14 @@ async function fillSec(box, kind, ask, live, keep, page = 1, only = null) {
     const mo = MO_KINDS.includes(kind);
     const why = secTrouble(kind, e);
     if (page === 1) { sec.dataset.off = ''; if (sec._only !== undefined) list.innerHTML = n.textContent = ''; }   // (not the rows of the last choice)
-    if (page > 1 && more) { more.textContent = '불러오지 못했습니다 · 다시 누르기'; press(more, page); }   // the rows already shown stay
+    if (page > 1 && more) { more.textContent = '불러오지 못했습니다 · 다시 시도'; press(more, page); }   // the rows already shown stay
     else if (mo && e && e.code === 'no_key') { if (slot) slotState(sec, 0, '자료를 받을 수 없습니다'); else sec.hidden = true; }   // (a server without 법제처's key: nothing to show)
     else if (slot) slotState(sec, 0, why);
     else list.innerHTML = `<p class="none">${why}</p>`;
     return 0;
   }
 }
-const lawErr = (e) => (offline(e) ? unreached('볼 수 있습니다', '검색해 보세요') : e && e.code === 'nolaw' ? '그 이름의 법령을 찾지 못했습니다. 정식 이름이나 약칭으로 검색해 보세요' : e && e.code === 'repealed' ? `폐지된 법률입니다${goneText(e)}` : '지금은 불러오지 못했습니다. 잠시 뒤 다시 검색해 보세요');
+const lawErr = (e) => (offline(e) ? unreached('볼 수 있습니다', '검색해 보세요') : e && e.code === 'nolaw' ? '그 이름의 법령을 찾지 못했습니다. 정식 이름이나 약칭으로 검색해 보세요' : e && e.code === 'repealed' ? `폐지된 법률입니다${goneText(e)}` : '지금은 불러오지 못했습니다');
 // a repealed law: ' (1994. 3. 16. 폐지 · 뒤를 이은 법률: 공직선거법)' — what laws.lawText knows of it
 const goneText = (e) => { const t = [e && e.date ? `${laws.dateText(String(e.date).replace(/-/g, ''))} 폐지` : '', e && e.now ? `뒤를 이은 법률: ${esc(e.now)}` : ''].filter(Boolean).join(' · '); return t ? ` (${t})` : ''; };
 // a law asked by the name it had before (laws.oldLaw): '공직선거및선거부정방지법은 2005. 8. 4. 공직선거법으로 이름이 바뀌었습니다'
@@ -980,14 +984,14 @@ async function articleCard(box, a, live, old = null) {
   // (the 위헌·헌법불합치 band is drawn with the card when the list is at hand within a moment — not put in above the text later)
   const ucP = typeof laws.unconstList === 'function' ? Promise.resolve().then(() => laws.unconstList()).catch(() => null) : Promise.resolve(null);
   let law;
-  try { law = await laws.lawText(a.law); } catch (e) { if (live()) box.innerHTML = e && (OPEN || /nolaw|repealed/.test(e.code)) ? lawLinkCard(a, e.code, e) : `<div class="law-card">${artCardFav(a)}<p class="none">${lawErr(e)}</p></div>`; return null; }
+  try { law = await laws.lawText(a.law); } catch (e) { if (live()) { box.innerHTML = lawLinkCard(a, e?.code, e); if (!/nolaw|repealed/.test(e?.code)) cases.askAgain(box, () => articleCard(box, a, live, old)); } return null; }
   if (!live()) return null;
   const context = old ? cases.caseLawNote(old.by, old.caseDate) : '';
   const contextHtml = context ? `<p class="law-note faint">${esc(context)}</p>` : '';
   if (a.art === '전문') {   // 헌법 전문: the preamble itself
     box.innerHTML = `<div class="law-card"><div class="lc-h"><b>헌법 전문</b><span>${esc(law.title || law.full)}</span></div>
       ${contextHtml}<div class="lc-t">${law.preamble ? `<p>${esc(law.preamble)}</p>` : '<p class="none">전문을 불러오지 못했습니다</p>'}</div>
-      <div class="lc-acts"><button type="button" class="btn ghost small" data-lq="헌법 제1조">제1조 ›</button><span class="sp"></span><button type="button" class="btn ghost small lc-copy">복사</button><a class="btn ghost small" href="${laws.lawGoKr.law(law.full)}" target="_blank" rel="noopener">국가법령정보센터</a></div></div>`;
+      <div class="lc-acts"><span class="sp"></span><button type="button" class="btn ghost small lc-copy">복사</button><a class="btn ghost small" href="${laws.lawGoKr.law(law.full)}" target="_blank" rel="noopener">국가법령정보센터</a><span class="sp"></span><button type="button" class="btn ghost small" data-lq="헌법 제1조">제1조 ›</button></div></div>`;
     $('.lc-copy', box).onclick = () => copyText(`대한민국헌법 전문\n${law.preamble || ''}`.trim());
     return law;
   }
@@ -995,7 +999,7 @@ async function articleCard(box, a, live, old = null) {
   const name = a.law === '헌법' ? '헌법' : law.full;
   if (!x && law.next) { x = laws.findArt(law.next, a.art, a.sub); coming = !!x; }   // an article the coming amendment adds
   // (a 구법 article today's law no longer has: the citation is right, the text is gone — said so, with the versions compared)
-  if (!x && old?.old) { box.innerHTML = `<div class="law-card">${contextHtml}<p class="lc-ahead lc-old">${esc(cases.oldBand(old.old, old.by, true))}</p><p class="none">${esc(law.full)}의 마지막 조문은 ${laws.artLabel(law.arts[law.arts.length - 1])}</p><div class="lc-acts"><a class="btn ghost small" href="${laws.lawGoKr.oldNew(law.full)}" target="_blank" rel="noopener">국가법령정보센터 신구법 비교</a></div></div>`; return law; }
+  if (!x && old?.old) { box.innerHTML = `<div class="law-card"><p class="lc-ahead lc-old">${esc(cases.oldBand(old.old, old.by, true))}</p><p class="none">${esc(law.full)}의 마지막 조문은 ${laws.artLabel(law.arts[law.arts.length - 1])}</p><div class="lc-acts"><a class="btn ghost small" href="${laws.lawGoKr.oldNew(law.full)}" target="_blank" rel="noopener">국가법령정보센터 신구법 비교</a></div></div>`; return law; }
   if (!x) { box.innerHTML = `<div class="law-card">${contextHtml}${renamedNote(laws.oldLaw(a.law), true)}<p class="none">${esc(law.full)}에서 그 조문을 찾지 못했습니다 · 마지막 조문은 ${laws.artLabel(law.arts[law.arts.length - 1])}</p>${context ? `<div class="lc-acts"><a class="btn ghost small" href="${laws.lawGoKr.oldNew(law.full)}" target="_blank" rel="noopener">국가법령정보센터 신구법 비교</a></div>` : ''}</div>`; return law; }
   const list = coming ? law.next.arts : law.arts, i = list.indexOf(x), prev = list[i - 1], next = list[i + 1];
   const ps = laws.paras(x), pick = a.para && ps[a.para - 1] ? a.para : 0;
@@ -1006,26 +1010,23 @@ async function articleCard(box, a, live, old = null) {
   try { band = uc && uc.idx && typeof laws.ucArticleBand === 'function' ? laws.ucArticleBand(uc.idx, law.full, x.art, x.sub) : ''; } catch (e) { band = ''; }
   box.innerHTML = `<div class="law-card"${uc && uc.idx ? ' data-vb=""' : ''}>
     ${artCardFav({ law: name, art: x.art, sub: x.sub, head: x.title })}<div class="lc-h"><b>${esc(name)} ${laws.artLabel(x)}${x.title ? `<span class="lc-tt">(${esc(x.title)})</span>` : ''}</b><span>${esc([String(x.chapter || '').replace(/\s*(?:<[^<>]*>\s*)+$/, ''), law.src ? law.title : ''].filter(Boolean).join(' · '))}</span></div>
-    ${old?.old ? `${contextHtml}<p class="lc-ahead lc-old">${esc(cases.oldBand(old.old, old.by, false, coming || law.ahead ? 'upcoming' : 'current'))}<button type="button" class="law-eg lc-oldh" hidden>${old.by === 'typed' ? '연혁 보기' : '인용문 기준 연혁 보기'}</button></p>` : renamedNote(laws.oldLaw(a.law), true) + (context ? `<p class="law-note">${esc(context)} · ${coming || law.ahead ? '아래는 시행 예정 조문' : '아래는 현행 조회용 조문(저장본일 수 있음)'} <button type="button" class="law-eg lc-oldh" hidden>연혁 보기</button></p>` : '')}
+    ${old?.old ? `<p class="lc-ahead lc-old">${esc(cases.oldBand(old.old, old.by, false, coming || law.ahead ? 'upcoming' : 'current'))}<button type="button" class="law-eg lc-oldh" hidden>${old.by === 'typed' ? '연혁 보기' : '인용문 기준 연혁 보기'}</button></p>` : renamedNote(laws.oldLaw(a.law), true) + (context ? `<p class="law-note">${esc(context)} · ${coming || law.ahead ? '아래는 시행 예정 조문' : '아래는 현행 조문'} <button type="button" class="law-eg lc-oldh" hidden>연혁 보기</button></p>` : '')}
     ${a.via === 'abbr' && typeof laws.foundAs === 'function' ? `<p class="law-note faint lc-via">‘${esc(a.law)}’ · ${esc(laws.foundAs(law.full))}</p>` : ''}
     ${law.ahead ? aheadNote(law) : coming ? `<p class="lc-ahead">${esc(typeof laws.comingDay === 'function' ? laws.comingDay(law, x) : laws.dateText(law.next.rev))}부터 시행되는 개정으로 새로 생기는 조문입니다.</p>` : ''}
     ${band}<div class="lc-t">${ps.map((t, k) => `<p class="${pick === k + 1 ? 'on' : ''}">${cases.linkCases(t, '', null, '', name)}</p>`).join('')}</div>
     ${coming || law.ahead ? '' : pendingNote(law, x)}
     <div class="lc-hist-at"></div>
-    <div class="lc-acts">${prev ? go(prev, '‹ ' + laws.artLabel(prev)) : ''}<span class="sp"></span>${typeof x.art === 'number' && !coming ? '<button type="button" class="btn ghost small lc-watch" aria-pressed="false"></button>' : ''}<button type="button" class="btn ghost small lc-copy">복사</button><button type="button" class="btn ghost ev-add">근거 담기</button><a class="btn ghost small" href="${laws.lawGoKr.article(law.full, x.art, x.sub)}" target="_blank" rel="noopener">국가법령정보센터</a><span class="sp"></span>${next ? go(next, laws.artLabel(next) + ' ›') : ''}</div>
+    <div class="lc-acts">${prev ? go(prev, '‹ ' + laws.artLabel(prev)) : ''}<span class="sp"></span><button type="button" class="btn ghost small lc-copy">복사</button><button type="button" class="btn ghost small ev-add">메모에 담기</button>${typeof x.art === 'number' && !coming ? '<button type="button" class="btn ghost small lc-watch" aria-pressed="false"></button>' : ''}<a class="btn ghost small" href="${laws.lawGoKr.article(law.full, x.art, x.sub)}" target="_blank" rel="noopener">국가법령정보센터</a><span class="sp"></span>${next ? go(next, laws.artLabel(next) + ' ›') : ''}</div>
   </div>`;
   linkByl($('.lc-t', box), law.full);   // ('별표 23과 같다': the card's own law's 별표)
   const wb = $('.lc-watch', box);
   if (wb) { const wa = { law: a.law, art: x.art, sub: x.sub || 0, para: a.para || 0 }; (wb._paint = () => watchBtn(wb, !!watchOf(wa)))(); wb.onclick = () => watchToggle(wa, wb); }
-  const articleCitation = () => {
-    const effective = coming ? (typeof laws.comingDay === 'function' ? laws.comingDay(law,x) : laws.dateText(law.next.rev))
-      : law.rev ? laws.dateText(String(law.rev).replace(/-/g,'')) : '';
-    const state = [coming || law.ahead ? '시행 예정 조문' : old ? '현행 조회용 조문' : '', effective ? (coming ? '조문 시행일 ' : '판본 시행일 ')+effective : '판본 시행일 미확인'].filter(Boolean).join(' · ');
-    return `${law.full} ${laws.artLabel(x)}${pick ? ` 제${pick}항` : ''} (${state})`;
-  };
-  $('.lc-copy', box).onclick=()=>copyText(`${articleCitation()}\n${pick ? ps[pick-1] : x.text}`);
-  $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:name+' '+laws.artLabel(x),
-    cite:articleCitation(),url:laws.lawGoKr.article(law.full,x.art,x.sub)},box);
+  // (the law in force is copied as it is cited, by its name and number; one still to come, or one opened from a citation of an
+  // older text, says of which day it is — as every memo does)
+  const soon = coming || law.ahead, day = coming && typeof laws.comingDay === 'function' ? laws.comingDay(law, x) : laws.dateText(String((coming ? law.next : law).rev || '').replace(/-/g, ''));
+  const at = `${law.full} ${laws.artLabel(x)}${pick ? ` 제${pick}항` : ''}`, dated = laws.datedArt(at, day, soon);
+  $('.lc-copy', box).onclick = () => copyText(`${soon || old ? dated : at}\n${pick ? ps[pick - 1] : x.text}`);
+  $('.ev-add', box).onclick = () => showEvidence({ kind: '법령', title: name + ' ' + laws.artLabel(x), cite: dated, url: laws.lawGoKr.article(law.full, x.art, x.sub) }, box);
   const hp = histSec($('.lc-hist-at', box), law, x, live);
   if (typeof labnext === 'function') labnext('lawCard', box, { law, x, old, live });   // LABNEXT-HOOK 1/4 (그때 조문 · 신구조문 대비)
   if (old?.old || context) oldHist(box, old?.old || '');
@@ -1060,12 +1061,12 @@ async function oldArticleCard(box, a, live, old, o) {
     <div class="lc-h"><b>${esc(label)}</b><span>${esc(what)}</span></div>
     ${context ? `<p class="law-note faint">${esc(context)}</p>` : ''}
     <p class="lc-ahead lc-old">${esc(s.note || `${what}입니다. 같은 번호의 현행 조문은 다른 조문입니다.`)}</p>
-    ${ps.length ? `<div class="lc-t">${ps.map((t, k) => `<p class="${pick === k + 1 ? 'on' : ''}">${cases.linkCases(t)}</p>`).join('')}</div><p class="law-note faint">${esc([oldT.d ? `${histDate(oldT.d)} 공포된 판` : '그때의 판', 'legalize-kr의 기록'].join(' · '))}</p>`
+    ${ps.length ? `<div class="lc-t">${ps.map((t, k) => `<p class="${pick === k + 1 ? 'on' : ''}">${cases.linkCases(t)}</p>`).join('')}</div><p class="law-note faint">${esc([oldT.d ? `${histDate(oldT.d)} 공포된 판` : '그때의 판', '출처 법제처'].join(' · '))}</p>`
       : `<p class="law-note">그때 조문의 글은 이 앱의 기록에 없습니다 · 국가법령정보센터의 신구법 비교나 연혁에서 볼 수 있습니다</p>`}
     <h4 class="lc-sub">이 조문을 이어받은 현행 조문${cands.some((c) => c.score >= 1) ? '' : '(후보)'}</h4>
     ${cands.length ? `<div class="list law-list lc-succs">${cands.map(cand).join('')}</div>` : '<p class="none">이어받은 현행 조문을 찾지 못했습니다 · 신구법 비교에서 확인해 보세요</p>'}
     ${same}
-    <div class="lc-acts">${cmp}<span class="sp"></span>${ps.length ? '<button type="button" class="btn ghost small lc-copy">복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>' : ''}</div>
+    <div class="lc-acts">${ps.length ? '<button type="button" class="btn ghost small lc-copy">복사</button><button type="button" class="btn ghost small ev-add">메모에 담기</button>' : ''}<span class="sp"></span>${cmp}</div>
   </div>`;
   const cp = $('.lc-copy', box);
   if (cp) $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:label,cite:label+' ('+what+')',url:now?laws.lawGoKr.oldNew(now):''},box);
@@ -1076,7 +1077,7 @@ async function oldArticleCard(box, a, live, old, o) {
     try {
       const law = await laws.lawText(now), x = laws.findArt(law, a.art, a.sub);
       inn.innerHTML = x ? `<p class="law-note faint">지금의 ${esc(law.full)} ${laws.artLabel(x)}${x.title ? `(${esc(x.title)})` : ''} — 위 조문과는 다른 조문입니다</p><div class="lc-t">${laws.paras(x).map((t) => `<p>${cases.linkCases(t)}</p>`).join('')}</div><p><button type="button" class="law-eg" data-lq="${esc(law.full + ' ' + laws.artLabel(x))}">현행 조문으로 가기 ›</button></p>` : `<p class="none">${esc(law.full)}에는 지금 그 번호의 조문이 없습니다</p>`;
-    } catch (e) { inn.innerHTML = `<p class="none">${lawErr(e)}</p>`; }
+    } catch (e) { delete inn.dataset.done; inn.innerHTML = `<p class="none">${lawErr(e)}</p>`; }
   });
   return null;
 }

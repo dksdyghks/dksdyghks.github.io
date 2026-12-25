@@ -11,6 +11,7 @@ import { textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { fetchAllMarks, pageLabel, printedPage, printedOffsets, markHits } from './app-marks.js';
 import { infoOf, notePaper } from './app-paper-info.js';
+import { paperGo } from './app-paper-sheet.js';
 import { applyNav, nav, noteScroll, stepBack } from './app-ui.js';
 /* ---------- the question: a search is one place of the history, whatever is written on in it ---------- */
 function searchFor(v) {
@@ -76,14 +77,15 @@ function renderSearch(c) {
   // papers that cite it
   const caseNo = cases.caseQuery(q), courtNo = !caseNo && laws.courtQuery(q), artQ = !caseNo && !courtNo && laws.articleQuery(q);
   root.innerHTML = `${caseNo ? '<div class="case-sec"></div>' : courtNo ? '<div class="court-sec"></div>' : artQ ? '<div class="art-sec slot-art"></div>' : ''}<div class="list-h name-h"></div><div class="list name-hits"></div>
-    <div class="law-list"><button type="button" class="more name-more" hidden></button></div><p class="none name-none" hidden>이름이 맞는 파일이 없습니다</p>
+    <div class="law-list"><button type="button" class="more name-more" hidden></button></div>
     <div class="mark-sec" hidden><h2 class="sec-h">내 표시 <span class="sec-n mark-n"></span></h2><div class="list mark-list"></div></div>
-    <h2 class="sec-h">본문 <span class="sec-n text-n"></span></h2><div class="list text-hits"></div>
-    <div class="law-list"><button type="button" class="more text-more" hidden></button></div><p class="none text-none" hidden></p>`;
+    <h2 class="sec-h text-h">본문 <span class="sec-n text-n"></span></h2><div class="list text-hits"></div>
+    <div class="law-list"><button type="button" class="more text-more" hidden></button></div>
+    <p class="none find-none" hidden><span class="none-said"></span><button type="button" class="law-eg to-papers">논문 검색에서 보기 ›</button></p>`;
   const batch = 80, more = $('.text-more', root), moreNames = $('.name-more', root);
   const sv = { sig, gen, root, hits: null, marks: null, committed: false,
     query: k2.plain, limit: old?.query === k2.plain ? old.limit : batch, names: old?.query === k2.plain ? old.names : 10 };
-  const nameList = $('.name-hits', root), box = $('.text-hits', root), n = $('.text-n', root), none = $('.text-none', root);
+  const nameList = $('.name-hits', root), box = $('.text-hits', root), n = $('.text-n', root), none = $('.find-none', root);
   let words = wordsOf(q);
   const names = () => {
     const activeFiles = liveFiles();
@@ -95,28 +97,30 @@ function renderSearch(c) {
     sv.named = nameHits.length + folderHits.length;
     paint($('.name-h', root), `<h2 class="sec-h">이름${sv.named ? ` <span class="sec-n">${sv.named}개</span>` : ''}</h2>`);
     moreNames.hidden = nameHits.length <= sv.names;
-    if (!moreNames.hidden) setText(moreNames, `더 보기 · ${sv.names} / ${nameHits.length}편`);
-    noNames();
+    if (!moreNames.hidden) setText(moreNames, `더 보기 · ${sv.names} / ${nameHits.length}개`);
+    noneAtAll();
   };
-  // (none by name: said only once nothing else is found either — what is found does not stand under an empty heading)
-  const noNames = () => {
-    const h = sv.hits, say = !sv.named && !sv.marks?.hits.length && (key.length < 2 || (!!h && h.done === h.all && !h.results.length));
-    $('.name-h', root).hidden = !sv.named && !say;
-    $('.name-none', root).hidden = !say;
+  // (nothing by name, among the marks or in the texts: one line for all three, and the way to 논문 검색)
+  const noneAtAll = () => {
+    const h = sv.hits, short = key.length < 2;
+    $('.name-h', root).hidden = !sv.named;
+    none.hidden = !!sv.named || !!sv.marks?.hits.length || !short && (!h || h.done < h.all || !!h.results.length);
+    $('.text-h', root).hidden = !none.hidden;
+    const more = short ? '본문은 두 글자부터 검색합니다' : sv.missed ? `본문 ${sv.missed}개는 확인하지 못했습니다` : '';
+    setText($('.none-said', root), `책장에 ‘${naming.brief(S.q, 40)}’ 검색 결과가 없습니다${more && `. ${more}.`}`);
   };
   const drawHits = () => {
     if (!sv.hits) return;
     const { results, done, all, unread } = sv.hits;
     patchList(box, results.slice(0, sv.limit), (r) => r.f.id, (r) => fileRow(r.f, snipsHtml(r, q)));
-    boxWait(done < all); noNames();
+    boxWait(done < all);
     more.hidden = results.length <= sv.limit;
-    if (!more.hidden) setText(more, `더 보기 · ${sv.limit} / ${results.length}편`);
-    const missed = Math.max(0, sv.fileCount - all) + unread;
-    const nt = done < all || results.length ? '' : !missed ? '본문 검색 결과가 없습니다' :
-      missed < sv.fileCount ? '확인한 본문에서 찾지 못했습니다' : '검색할 본문을 읽지 못했습니다';
-    setText(none, nt); if (none.hidden !== !nt) none.hidden = !nt;
-    setText(n, done < all ? `검색 중 ${done}/${all}` : [results.length && `${results.length}개 파일`, missed && `${missed}편 미확인`].filter(Boolean).join(' · '));
+    if (!more.hidden) setText(more, `더 보기 · ${sv.limit} / ${results.length}개`);
+    const missed = sv.missed = Math.max(0, sv.fileCount - all) + unread;
+    setText(n, done < all ? `검색 중 ${done} / ${all}` : [results.length ? `파일 ${results.length}개` : sv.named && !missed && '없음', missed && `${missed}개 미확인`].filter(Boolean).join(' · '));
+    noneAtAll();
   };
+  $('.to-papers', root).onclick = () => paperGo(S.q);
   more.onclick = () => {
     if (!live() || more.hidden || !sv.committed) return;
     const first = sv.limit, focused = document.activeElement === more;
@@ -133,7 +137,7 @@ function renderSearch(c) {
     if (!sv.marks) return;
     const { hits, offs } = sv.marks, total = hits.reduce((t, r) => t + r.snips.length, 0), sec = $('.mark-sec', root);
     if (sec.hidden !== !total) sec.hidden = !total;
-    noNames();
+    noneAtAll();
     setText($('.mark-n', root), total ? `${total}개` : '');
     patchList($('.mark-list', root), hits, (r) => r.f.id, (r) => fileRow(r.f, `<span class="snips">${r.snips.slice(0, 6).map((x) => `<button class="snip mark-snip" data-open="${r.f.id}" data-page="${x.m.p}" ${x.memo ? `data-y="${x.m.y}"` : `data-mark="${esc(x.m.id)}"`}><em>${pageLabel(r.f.id, x.m.p, offs.get(r.f.id))}${x.memo ? ' 메모' : ''}</em>${x.memo ? '' : `<i class="${x.m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${esc(x.m.color)}"></i>`}${x.pre ? '…' : ''}${esc(x.a)}<mark>${esc(x.w)}</mark>${esc(x.b)}${x.post ? '…' : ''}</button>`).join('')}${r.snips.length > 6 ? `<span class="snip-more">외 ${r.snips.length - 6}곳</span>` : ''}</span>`));
   };
@@ -157,7 +161,7 @@ function renderSearch(c) {
   if (caseNo) caseCard($('.case-sec', root), caseNo, live);
   else if (courtNo) courtCard($('.court-sec', root), courtNo, live);
   else if (artQ) articleCard($('.art-sec', root), artQ, live);
-  if (key.length < 2) { none.textContent = '본문·표시는 두 글자부터 검색합니다'; none.hidden = false; commit(); return; }
+  if (key.length < 2) { setText(n, '두 글자부터 검색합니다'); noneAtAll(); commit(); return; }
   // my own marks and memos: what I already found worth marking
   const fillMarks = async () => {
     const hits = await markHits(key);

@@ -236,14 +236,20 @@ export async function open(no, ui = {}, row = null) {
     const j = e.target.closest('[data-court]'); if (j) { if (ui.courtSheet) ui.courtSheet(j.dataset.court); }
   });
   const parts = box.querySelector('.aj-parts');
-  try {
-    const b = await get('body', { no }, 'aj:b:' + no, 7 * 24 * 60 * MIN);
-    if (!box.isConnected) return box;
-    if (!x.title && b.title) { box.querySelector('.cs-head h2').textContent = b.title; box.querySelector('.aj-meta').innerHTML = metaHtml({ ...b, laws: b.lawNames || [] }); }
-    parts.innerHTML = bodyHtml(b);
-  } catch (e) {
-    if (box.isConnected) parts.innerHTML = `<p class="cs-wait">${e && e.code === 'offline' ? '인터넷에 연결되면 재결서를 볼 수 있습니다' : e && e.code === 'none' ? '이 재결의 본문을 찾지 못했습니다' : '지금은 재결서를 불러오지 못했습니다 · 잠시 뒤 다시 열어 보세요'}</p>`;
-  }
+  const read = async () => {
+    try {
+      const b = await get('body', { no }, 'aj:b:' + no, 7 * 24 * 60 * MIN);
+      if (!box.isConnected) return;
+      if (!x.title && b.title) { box.querySelector('.cs-head h2').textContent = b.title; box.querySelector('.aj-meta').innerHTML = metaHtml({ ...b, laws: b.lawNames || [] }); }
+      parts.innerHTML = bodyHtml(b);
+    } catch (e) {
+      if (!box.isConnected) return;
+      const code = e && e.code;
+      parts.innerHTML = `<p class="cs-wait">${code === 'offline' ? '인터넷에 연결되면 재결서를 볼 수 있습니다' : code === 'none' ? '이 재결의 본문을 찾지 못했습니다' : '지금은 재결서를 불러오지 못했습니다'}</p>`;
+      if (code !== 'none') cases.askAgain(parts, read);
+    }
+  };
+  await read();
   return box;
 }
 

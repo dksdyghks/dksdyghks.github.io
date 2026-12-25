@@ -80,7 +80,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   test(dir + ' narrow reading: the windows one types in, and the lists under a search, end above the keyboard', () => {
     const css = readFileSync(new URL('app.css', here), 'utf8'), rule = (k) => css.split('\n').filter((l) => l.trim().startsWith(k + ' {') && l.includes('--kb')).length;
     for (const k of ['.sheet-wrap', '.rd-find-list', '.rd-scroll', '.rd-panel', '.rd-jump', '.jump-card', 'dialog:modal', '.rm-dialog', '.sheet.jl-sheet']) assert.ok(rule(k), k);
-    assert.ok(rule('.ev-dialog'), '근거 담기 on a phone');
+    assert.ok(rule('.ev-dialog'), '메모에 담기 on a phone');
     assert.match(css, /@media\(max-width:699px\), \(min-width:1000px\) and \(pointer:coarse\) \{(?:(?!\n {2}\}).)*scroll-padding-top:(?:(?!\n {2}\}).)*:is\(\.rm-dhead,\.rm-dfoot\) \{ position:sticky;/s);   // (저장 of a memo, on a phone and an iPad lying down)
     assert.match(css, /\(orientation:portrait\) \{(?:(?!\n\}).)*\.rd-find-list \{ max-height:max\(82px,50dvh/s);   // (one paper above the other: the list ends with its own)
     assert.match(css, /\.orig-name \.restore::after \{ inset: 0 0 -11px; \}/); assert.match(css, /\.orig-name \.restore \{[^}]*padding: 0 4px/);   // (되돌리기 takes no press meant for the name above it)

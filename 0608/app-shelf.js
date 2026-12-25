@@ -17,7 +17,7 @@ import { memoHead } from './app-memo-view.js';
 import { isScan, scanLine } from './app-ocr.js';
 import { caseOf } from './judgment.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
-import { pullDown, isDoc, backCloses, toShelf, toast, MI, placeMenu, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
+import { pullDown, isDoc, backCloses, toShelf, toast, MI, placeMenu, size, date, keepLeft, pageOf, nameHtml, shownName, titleText, authorText } from './app-ui.js';
 function renderTabsBtn() {
   pruneTabs();
   const b = $('.tabs-btn'); if (!b) return;
@@ -143,7 +143,7 @@ function renderUsage() {
   paint(u, near ? `<span>${size(used)}<i> / ${size(CAP)}</i></span><i> · </i><b>${used >= CAP ? '가득 참' : '거의 참'}</b>` : '');
 }
 
-const SORTS = [['added', '최근 올린 순'], ['opened', '최근 읽은 순'], ['published', '발간일 순'], ['stars', '★ 순'], ['name', '이름순']];
+const SORTS = [['added', '최근 올린 순'], ['opened', '최근 읽은 순'], ['published', '발간일순'], ['stars', '★순'], ['name', '이름순']];
 const VIEWS2 = [['icon', '아이콘으로 보기', '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>'], ['list', '목록으로 보기', '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>']];
 const sortLabel = () => (SORTS.find((x) => x[0] === S.sort) || SORTS[0])[1];
 // the papers of the choice: those ticked, and those in a ticked folder
@@ -161,11 +161,11 @@ function onShelfHead(e) {
 const shelfHead = (has) => headFor({ left: '<button data-folder="">책장</button>', press: onShelfHead, line: !S.q ? null : narrow() ? sortBtn() : '', ...has });
 // choosing: how many, and what is done with them (a phone: at its foot, in the place of the menus)
 function headChoice() {
-  const n = S.select.files.size + S.select.folders.size, cite = pickedFiles().some(citeOf);
+  const { files, folders } = S.select, n = files.size + folders.size, cite = pickedFiles().some(citeOf);
   citeReady();
   boxFor(null);
   shelfHead({ name: `<b aria-live="polite">${n}개 선택</b>`,
-    acts: `${narrow() ? pickBtn() : ''}<span class="sel-acts">${selBtn('move', MI.move, '옮기기', n)}${selBtn('save', MI.save, '저장', n)}${selBtn('cite', MI.cite, '인용 복사', cite)}${selBtn('trash', I.trash, '휴지통으로', n)}</span>${hdIcon('endsel', I.close, '선택 끝')}` });
+    acts: `${narrow() ? pickBtn() : ''}<span class="sel-acts">${selBtn('move', MI.move, '옮기기', n)}${selBtn('save', MI.save, '내려받기', n)}${selBtn('cite', MI.cite, '인용 복사', cite)}${selBtn('trash', I.trash, '휴지통으로', n)}</span>${hdIcon('endsel', I.close, '선택 끝')}` });
 }
 // 휴지통: its word on when things go, and 비우기, in its line
 const binNote = () => `<span class="hint">7일 뒤 자동 삭제</span>${[...S.index.files, ...S.index.folders].some((f) => f.trashed) ? '<button class="btn ghost danger" data-t="empty">휴지통 비우기</button>' : ''}`;
@@ -199,68 +199,37 @@ function sorted(files) {
 const LASTN = 'shelf.lastN';
 const lastN = () => { try { const n = Number(localStorage.getItem(LASTN)); return n > 0 ? Math.min(n, 14) : 8; } catch (e) { return 8; } };
 function noteLastN() { try { localStorage.setItem(LASTN, String(liveFiles().filter((f) => !f.folder).length + childFolders(null).length)); } catch (e) { /* this time only */ } }
-// 이어 읽기, only on the root shelf: its word stands in the head's line, its links open over the list.
-// Never papers that have been moved to the trash.
-let resumeOn = false;
-function openResume() { resumeOn = !resumeOn; render(); if (resumeOn) $('.content').scrollTop = 0; }
-// → its word for the line ('': nothing to read on)
-function readingWidget(links, show) {
-  const files = new Map(liveFiles().map(f=>[f.id,f]));
-  const pos = S.state.files || {}, pair = S.lastPair;
-  const both = pair?.a?.id && pair?.b?.id && pair.a.id !== pair.b.id && files.has(pair.a.id) && files.has(pair.b.id);
+// 이어 읽기, only on the root shelf, in the list's line: the paper last read and not read through, at its place with one press,
+// and after it, when two papers were last side by side, both again. Never papers that have been moved to the trash.
+function readingOn() {
+  const files = new Map(liveFiles().map((f) => [f.id, f])), pos = S.state.files || {}, { a, b } = S.lastPair || {};
+  const pair = a?.id && b?.id && a.id !== b.id && files.has(a.id) && files.has(b.id) ? [a, b] : null;
   let id;
-  for (const k of files.keys()) if (pos[k]?.at && !pos[k].done && (!id || pos[k].at>pos[id].at)) id=k;
-  const title = id => stem(files.get(id).name);
-  show &&= !!id || both; resumeOn &&= show;
-  links.hidden = !resumeOn; links.replaceChildren();
-  const add = (label,description,run) => {
-    const b = el('button'); b.type='button';
-    const small = el('small'); small.textContent=label;
-    const name = el('span'); name.textContent=description;
-    b.append(small,name); b.onclick=run; links.append(b);
-  };
-  if (resumeOn) {
-    // A comparison keeps its own two places. Don't let it hide later solo reading
-    // of either paper. Ignore sub-percent differences from fitting the same page.
-    const paired = both && [pair.a,pair.b].find(item=>item.id===id);
-    const recent = pos[id];
-    if (id && (!paired || recent.page!==paired.page ||
-        (Number.isFinite(recent.y) && Number.isFinite(paired.y) && Math.abs(recent.y-paired.y)>=.01))) {
-      const page = recent.page||0, label = pageLabel(id,page);
-      const pdf = paired && printedOf(id) ? ' (PDF '+(page+1)+'쪽)' : '';
-      add('최근 논문 · '+label+pdf,title(id),()=>openFile(id,{page,y:recent.y||0,resume:true}));
-    }
-    if (both) {
-      const group=el('div','resume-pair');
-      for (const item of [pair.a,pair.b]) {
-        const line=el('button');line.type='button';
-        const t=el('span');t.textContent=title(item.id);
-        const num=el('small');num.textContent=((Number(item.page)||0)+1)+(files.get(item.id).pages?' / '+files.get(item.id).pages:'쪽');
-        line.append(t,num);
-        line.onclick=()=>openFile(item.id,{page:item.page,y:item.y,zoom:item.zoom,...(Number.isFinite(item.x)?{x:item.x}:{}),resume:true});
-        group.append(line);
-      }
-      const reopen=el('button','resume-both','두 편 함께 열기 ↗');reopen.type='button';
-      group.append(reopen);
-      if (paired) links.append(group); else links.prepend(group);
-      reopen.onclick=async()=>{
-        if (![pair.a,pair.b].every(p=>liveFiles().some(f=>f.id===p.id))) return;
-        const rd = await openFile(pair.a.id,{page:pair.a.page,y:pair.a.y,zoom:pair.a.zoom,...(Number.isFinite(pair.a.x)?{x:pair.a.x}:{}),resume:true});
-        if (rd && !rd.dead && S.reader===rd) await compareFile(pair.b.id,pair.b.page,pair.b,pair.a);
-      };
-    }
-  }
-  return show ? `<button type="button" class="lt-open" data-t="resume" aria-expanded="${resumeOn}"${S.select ? ' disabled' : ''}>이어 읽기${both ? '<small>두 편 함께 열기</small>' : ''}</button>` : '';
+  for (const k of files.keys()) if (pos[k]?.at && !pos[k].done && (!id || pos[k].at > pos[id].at)) id = k;
+  return id ? { f: files.get(id), at: pos[id], pair } : pair && { f: files.get(a.id), at: a, pair };
+}
+function readingLine() {
+  const on = readingOn(); if (!on) return '';
+  const name = esc(titleText(on.f)), off = S.select ? ' disabled' : '', pair = on.pair && esc(`나란히: ${on.pair.map((x) => titleText(fileById(x.id))).join(' · ')}`);
+  return `<button type="button" class="hd-read${S.cached.has(on.f.id) ? '' : ' far'}" data-t="readon" title="${name}"${off}><small>이어 읽기</small><b>${name}</b><em>${esc(pageLabel(on.f.id, on.at.page || 0))}</em></button>`
+    + (on.pair ? `<button type="button" class="hd-pair" data-t="readpair" aria-label="${pair}" title="${pair}"${off}>${I.pair}<span>나란히</span></button>` : '');
+}
+async function readOn(both) {
+  const on = readingOn(), open = ({ id, page, y, x, zoom }) => openFile(id, { page: page || 0, y: y || 0, ...(zoom ? { zoom } : {}), ...(Number.isFinite(x) ? { x } : {}), resume: true });
+  if (!on || (both && !on.pair)) return;
+  if (!both) { open({ id: on.f.id, page: on.at.page, y: on.at.y }); return; }
+  const [a, b] = on.pair, rd = await open(a);
+  if (rd && !rd.dead && S.reader === rd) await compareFile(b.id, b.page, b, a);
 }
 
 function libFrame(c) {
   const f = c._lib;
-  if (f && c.firstElementChild === f.resume && f.list.parentNode === c && f.list.nextElementSibling === null) return f;
-  c.innerHTML = '<div class="resume-links" hidden></div><div class="fgrid" hidden></div><div class="list"></div>';
+  if (f && c.firstElementChild === f.grid && f.list.parentNode === c && f.list.nextElementSibling === null) return f;
+  c.innerHTML = '<div class="fgrid" hidden></div><div class="list"></div>';
   c._html = null; c._first = undefined;
-  const [resume, grid, list] = c.children;
+  const [grid, list] = c.children;
   holdStill(grid);
-  return (c._lib = { resume, grid, list });
+  return (c._lib = { grid, list });
 }
 function renderFolder(c, folder) {
   if (held()) return;   // (a folder is being dragged: drawn when it is let go)
@@ -288,13 +257,11 @@ function renderFolder(c, folder) {
   const fr = libFrame(c);
   // 책장 by mark (★ · △ · ✕): the papers with it from this folder down, one list, each with its folder's name
   const mf = mfOn();
-  const readOn = readingWidget(fr.resume, !folder && !mf);
-  fr.resume.inert = !!S.select;   // (while choosing it keeps its place, so the row just ticked does too)
-  const says = (count) => (folder ? pathHtml(folder, count) : readOn || told(count));
+  const says = (count) => (folder ? pathHtml(folder, count) : !mf && readingLine() || told(count));
   if (mf) {
     gridShow(fr, false);
     const hits = sorted(live.filter((f) => mf.test(f) && inSubtree(f.folder, folder)));
-    lineFor(listLine(says(`${mfLabel(mf)} · ${hits.length}편`)));
+    lineFor(listLine(says(`${mfLabel(mf)} · ${hits.length}개`)));
     patchList(fr.list, hits.length ? hits.map((f) => ({ f })) : [{ none: 1 }], (x) => (x.f ? 'f:' + x.f.id : 'mf:none'), (x) => (x.f ? fileRow(x.f, '', true) : `<p class="none">${esc(mf.name())} 표지를 단 논문이 ${folder ? '이 폴더에 ' : ''}없습니다</p>`));
     return;
   }
@@ -354,10 +321,9 @@ function fileRow(f, extra = '', showFolder = !!S.q) {
   const s = S.state.files[f.id];
   const sel = S.select && S.select.files.has(f.id);
   const where = showFolder && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
-  return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''} ${extra ? 'hits' : ''}" data-file="${f.id}">
+  return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''} ${extra ? 'hits' : ''} ${S.cached.has(f.id) ? '' : 'far'}" data-file="${f.id}">
     <span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
     <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${f.stars === -3 && ownName(-3) ? `<span class="mk-done">${gradeSVG(-3)}${esc(ownName(-3))}</span>` : ''}${wipTag(f)}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? scanLine(f) : ''}</span></span>${extra}</span>
-    <span class="here ${S.cached.has(f.id) ? 'on' : ''}" title="${S.cached.has(f.id) ? '이 기기에 받아 둠' : ''}">${S.cached.has(f.id) ? I.device : ''}</span>
     ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="${esc(titleText(f))} 메뉴">${I.more}</button>`}</div>`;
 }
 
@@ -431,7 +397,7 @@ function atticLoad(force) {
   return atticP;
 }
 function atticLeft(exp) { const d = Math.ceil((exp - Date.now()) / 86400e3); return d > 1 ? `${d}일 남음` : '곧 지워짐'; }
-const atticRow = (x) => `<div class="row file attic-row"><span class="meta"><b>${nameHtml(x)}</b><span class="sub"><span class="sub-keep">${atticLeft(x.expires)}</span><span class="sub-cut sub-past"> · ${date(x.purgedAt)}에 지움 · ${size(x.size)}</span></span></span><button class="btn small" data-attic-back="${x.id}">되살리기</button></div>`;
+const atticRow = (x) => `<div class="row file attic-row"><span class="meta"><b>${nameHtml(x)}</b><span class="sub"><span class="sub-keep">${atticLeft(x.expires)}</span><span class="sub-cut sub-past"> · ${date(x.purgedAt)}에 지움 · ${size(x.size)}</span></span></span><button class="btn small ghost" data-attic-back="${x.id}">되살리기</button></div>`;
 function atticPaint(c) {
   if (!c || S.view.kind !== 'trash' || S.q) return;
   let sec = c.querySelector(':scope > .attic');
@@ -458,4 +424,4 @@ async function atticBack(id) {
   } finally { atticBusy.delete(id); }
 }
 
-export { renderTabsBtn, CAP, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, openResume, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };
+export { renderTabsBtn, CAP, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, readOn, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };

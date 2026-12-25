@@ -268,6 +268,6 @@ export function view(rec) {
 }
 // what the sheet says when the text cannot be had here
 export function missHtml(t, r, e) {
-  const why = e && e.code === 'offline' ? '인터넷에 연결되면 볼 수 있습니다.' : e ? '지금은 본문 저장소에 닿지 않습니다. 잠시 뒤 다시 열어 보세요.' : `${t === 'expc' ? '' : '이 규칙의 현행 '}본문을 공개 저장소에서 찾지 못했습니다. 국가법령정보센터에서 볼 수 있습니다.`;
+  const why = e && e.code === 'offline' ? '인터넷에 연결되면 볼 수 있습니다' : e ? '지금은 본문을 불러오지 못했습니다' : `${t === 'expc' ? '' : '이 규칙의 현행 '}본문을 공개 저장소에서 찾지 못했습니다. 국가법령정보센터에서 볼 수 있습니다.`;
   return `<div class="cs-meta">${esc((t === 'expc' ? metaOf(t, r) : [r.kind, t === 'admrul' ? r.dept : r.org, r.date ? `${r.date} ${t === 'admrul' ? '발령' : '공포'}` : '']).filter(Boolean).join(' · '))}</div><p class="cs-wait">${why}</p>`;
 }

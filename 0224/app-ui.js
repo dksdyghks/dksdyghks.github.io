@@ -234,21 +234,6 @@ function noteScroll() {
 
 /* ================= small UI parts ================= */
 let toastT = null, shown = null, waits = null;   // (waits: a 되돌리기 another notice came over — it is back for the time it had left, while there is something to put back: action.still)
-// a copy that went through is also said on the button that made it, for a moment: its colour (app.css .is-copied), and — a
-// button of plain words only — '복사했습니다' in place of its name, then the name again
-let lastPress = null, lastPressAt = 0;
-document.addEventListener('click', (e) => { const b = e.target && e.target.closest && e.target.closest('button, a.btn'); if (b) { lastPress = b; lastPressAt = Date.now(); } }, { capture: true, passive: true });
-function copiedMark() {
-  const b = lastPress; lastPress = null;
-  if (!b || !b.isConnected || Date.now() - lastPressAt > 4000 || b.classList.contains('is-copied')) return;
-  // (the words are the button's own text, or its one <span> beside an icon; a button that does not say 복사 keeps its name,
-  // and so does one in the head, where the wider word would push the next button — 휴지통으로 — along)
-  const lab = b.childElementCount ? b.querySelector(':scope > span:last-of-type') : b;
-  const plain = !!lab && !lab.childElementCount && lab.textContent.trim().length <= 14 && /복사/.test(lab.textContent) && !b.closest('.bar'), was = plain ? lab.textContent : '', w = plain ? b.offsetWidth : 0;
-  b.classList.add('is-copied');
-  if (plain) { b.style.minWidth = w + 'px'; lab.textContent = '복사했습니다'; }
-  setTimeout(() => { b.classList.remove('is-copied'); if (plain) { if (lab.textContent === '복사했습니다') lab.textContent = was; b.style.minWidth = ''; } }, 1600);
-}
 // (over the reader: above whichever of its floating controls it would lie on — the pages and zoom, the tools, 돌아가기)
 function clearOf(t) {
   const bars = [...document.querySelectorAll('.reader-host :is(.rd-ind, .rd-tools, .rd-walk, .rd-ret, .rd-slip)')].filter((x) => getComputedStyle(x).visibility !== 'hidden').map((x) => x.getBoundingClientRect()).filter((b) => b.width);
@@ -258,7 +243,6 @@ function clearOf(t) {
   if (foot > was) t.style.bottom = foot + 'px';
 }
 function toast(msg, ms = 2600, action) {
-  if (!action && /^복사했습니다|를 복사했습니다$/.test(String(msg))) copiedMark();
   const t = $('.toast') || (() => { const x = el('div', 'toast'); document.body.appendChild(x); return x; })();
   t.textContent = ''; t.style.bottom = '';
   const m = el('span', 'toast-m'); m.textContent = msg; t.appendChild(m);
@@ -500,7 +484,7 @@ function promptBox(title, label, value, ok, orig, most = 200) {
     box.closest('.sheet-wrap').addEventListener('click', (e) => { if (e.target.classList.contains('sheet-wrap') || e.target.closest('.sheet-x')) resolve(null); });
   });
 }
-// 게재 정보 고치기: the paper's journal, 권호, date and society as the owner sets them — kept (paperLock) so that no reading or
+// 학술지 정보 고치기: the paper's journal, 권호, date and society as the owner sets them — kept (paperLock) so that no reading or
 // library record changes them later; all left empty: no line at all (a draft, a talk). 자동으로 다시 읽기 gives the line back
 // to the automatic reading. A date as written anywhere — 2023. 2., 2023-02, 2023.02.15, 2023년 2월 — is kept as 2023-02.
 const dateIn = (v) => {
@@ -514,10 +498,10 @@ const dateIn = (v) => {
 function pubEditSheet(f, prefill) {   // (prefill: an offered line)
   const i = prefill || infoOf(f) || {};
   const fld = (k, label, v, ph = '') => `<label class="field"><span>${esc(label)}</span><input type="text" name="${k}" value="${esc(v || '')}" maxlength="120"${ph ? ` placeholder="${esc(ph)}"` : ''}></label>`;
-  const box = sheet(`<h2>학술지 정보 수정</h2><p class="sheet-p small">${esc(stem(f.name))}</p>`
+  const box = sheet(`<h2>학술지 정보 고치기</h2><p class="sheet-p small">${esc(shownName(f))}</p>`
     + fld('journal', '학술지', i.journal) + fld('issue', '권호', i.issue, '예: 제51집 제3호')
     + fld('date', '발간일', i.date ? pubText(i.date) : '', '예: 2023. 2.') + fld('society', '학회·발행처', i.society)
-    + `<div class="row-btns">${locked(f) ? '<button class="btn ghost auto">자동으로 다시 읽기</button>' : ''}<button class="btn ghost cancel">취소</button><button class="btn primary ok">저장</button></div>`);
+    + `<div class="row-btns">${locked(f) ? '<button class="btn ghost auto">자동으로 다시 읽기</button><span class="sp"></span>' : ''}<button class="btn ghost cancel">취소</button><button class="btn primary ok">저장</button></div>`);
   const inp = (k) => $(`input[name="${k}"]`, box);
   setTimeout(() => inp('journal').focus(), 60);
   const words = () => ['journal', 'issue', 'date', 'society'].map((k) => inp(k).value).join('\n'), was = words();
@@ -610,7 +594,6 @@ const MI = {
   cite: '<svg viewBox="0 0 24 24"><path d="M10 7.5H5.5A1.5 1.5 0 0 0 4 9v4h6zM10 13c0 2.5-1.4 4-4 4.5M20 7.5h-4.5A1.5 1.5 0 0 0 14 9v4h6zM20 13c0 2.5-1.4 4-4 4.5"/></svg>',
   print: '<svg viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v6H7z"/></svg>',
   orig: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>',
-  share: '<svg viewBox="0 0 24 24"><path d="M12 15V4M8 7.5L12 4l4 3.5"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v6A1.5 1.5 0 0 0 6.5 20h11a1.5 1.5 0 0 0 1.5-1.5v-6a1.5 1.5 0 0 0-1.5-1.5H16"/></svg>',
   send: '<svg viewBox="0 0 24 24"><path d="M20.5 3.5L10 14"/><path d="M20.5 3.5l-6.5 17-4-6.5-6.5-4z"/></svg>',
   ocr: '<svg viewBox="0 0 24 24"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><path d="M8 9h8M8 12h8M8 15h5"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3"/><path d="M4 4.5v4h4"/><path d="M12 8v4.5l3 1.8"/></svg>',
@@ -621,7 +604,7 @@ const MI = {
   color: '<svg viewBox="0 0 24 24"><path d="M12 3.5S5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 3.5 12 3.5z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg>',
   newfolder: I.newfolder, upload: I.up, select: I.select,   // (a phone's ＋)
 };
-MI.save = MI.saveall = MI.orig;   // 모두 저장 (a folder's ⋯, the tool bar, a phone's ＋, the choice's line)
+MI.save = MI.saveall = MI.share = MI.orig;   // 내려받기 (one file, a folder's ⋯, ＋, the choice's line)
 // the right button pressed beside an open menu: it goes, and what lies there answers the same press, as in Windows
 function pressOn(w, done) {
   w.addEventListener('contextmenu', (e) => {

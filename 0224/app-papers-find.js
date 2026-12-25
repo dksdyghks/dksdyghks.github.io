@@ -19,7 +19,7 @@ import { beside } from './app-beside.js';
 import { afterSheet, isDoc, isNarrow, narrowIn, nav, narrowedTo, navNow, noteScroll, sheet, stepBack, stepping, toast } from './app-ui.js';
 /* ---------- 논문 찾기: 국회도서관 국가학술정보 (학술논문·학위논문·단행본) ----------
    Asked through the shelf's server (which holds the key). A paper already on this shelf is marked; a paper opens a sheet with its
-   abstract, contents and keywords, and the ways to its full text (국회전자도서관) and to other catalogues (RISS, 구글 학술검색). */
+   abstract, contents and keywords, and the ways to its full text (국회도서관) and to other catalogues (RISS, 구글 학술검색). */
 const ppRows = new Map();   // the papers on screen, for their sheets
 const paperKey = () => [(S.pq || '').trim(), S.pjv || '', S.pj || '', S.ks || 'rel', S.pk ?? 'ARTICLE', S.ps || '', narrowedTo().years || '', narrowedTo().open ? 'open' : '', ...(narrowedTo().words || []), narrowedTo().raw ? 'raw' : '', narrowedTo().near || ''].join('|');
 // Treat only an exact article ID, KCI download filename or KCI URL as
@@ -862,7 +862,7 @@ function ppPaint(cIn, cols, c, q, got, live) {
       mb.textContent = '불러오는 중…';
       const add = await further(pfind.PAGE);
       if (add && !add.length && v.failed) {   // (a page that could not be had: said, and asked again on the next tap)
-        const msg = navigator.onLine ? '불러오지 못했습니다 · 다시 누르기' : '인터넷에 연결되면 더 볼 수 있습니다 · 다시 누르기';
+        const msg = navigator.onLine ? '불러오지 못했습니다 · 다시 시도' : '인터넷에 연결되면 더 볼 수 있습니다 · 다시 시도';
         const b = list.querySelector(':scope > .more');
         if (b) b.textContent = msg; else list.insertAdjacentHTML('beforeend', `<button type="button" class="more">${esc(msg)}</button>`);
       }

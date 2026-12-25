@@ -53,7 +53,7 @@ const OPEN = new Set(['/login', '/room', '/setup']);   // asked before signing i
 // How long a call waits for the server (ms). A call had no bound at all: a server that accepted the connection and then
 // went quiet left the sync loop, a sign-in or a sign-out waiting for ever. The bound covers the wait for the answer's
 // headers and, for an answer read here (JSON, raw 'text', the pieces given to `take`), its body; an answer handed on to be read
-// by the caller (raw: true or 'stream' — 모두 저장, the texts bundle) is bounded to its headers only, and a Blob going
+// by the caller (raw: true or 'stream' — 모두 내려받기, the texts bundle) is bounded to its headers only, and a Blob going
 // up (no progress to watch) is not bounded unless the caller says so. LONG is above the server's own longest wait on an
 // outside source (58 s: KCI, 법령). Per call: { timeout: ms } — 0 for none.
 // Slow connections are not cut off: a JSON body going up gets extra time at a weak phone's pace (SLOW_UP bytes a ms, each
@@ -308,7 +308,7 @@ export const filePart = (id, from, to, signal) => {
   const ask = () => call('/files/' + id, { raw: true, signal, headers: { range: `bytes=${from}-${to - 1}` } }).then((r) => r.arrayBuffer());
   return ask().catch(() => rest().then(ask));
 };
-// a file's answer as it comes, its body to be read once (모두 저장): never kept among this device's copies, as download's
+// a file's answer as it comes, its body to be read once (모두 내려받기): never kept among this device's copies, as download's
 // callers do — a whole shelf saved to a computer would fill them. A refusal keeps the server's word for it (no_file …)
 export const fileStream = (id, signal) => call('/files/' + id, { raw: 'stream', signal });
 

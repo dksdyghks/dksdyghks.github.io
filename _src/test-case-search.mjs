@@ -158,7 +158,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' an article of a law of no such name: said so, not that no case is on it; the court\'s own list names no kind it may not have', async () => {
     const {caseAsks} = await screens(), typo = await caseAsks('가상진홍법 제3조'), known = await caseAsks('가상진흥법 제3조'); assert.match(typo.none, /그 이름의 법령을 찾지 못했습니다/); assert.equal(known.none, '이 조문을 다룬 판례를 찾지 못했습니다');
-    assert.deepEqual(known.secs.map((x) => x[1]).slice(0, 2), ['헌재 결정', '헌재 사건 더']);
+    assert.deepEqual(known.secs.map((x) => x[1]).slice(0, 2), ['헌재 결정', '그 밖의 헌재 사건']);
   });
   test(dir + ' the results to choose from: their names alone, for how many there are is not known before each is read', async () => {
     const {box, n} = sectionOf(), {fillSec} = await screens({}, {expose: ['fillSec']});
@@ -245,7 +245,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const {fillSec} = await screens({laws: lawsOf({courtCase: async () => null}), precq: {words: (q) => [q]}, IntersectionObserver: watcher().IntersectionObserver}, {expose: ['fillSec'], replace: {lawQ: () => '공소청'}});
     await fillSec(box, 'court', async (p) => { asked.push(p); await wait(5); if (p > 1 && down) throw new Error('down'); return {...all, rows: all.rows.slice((p - 1) * 4, p * 4)}; }, () => true);
     const press = async () => { for (let k = 0; k < 3; k++) list.more.onclick?.({currentTarget: list.more}); await wait(30); };
-    await press(); assert.deepEqual([asked, numbers(list), list.more.textContent], [[1, 2], [1, 2, 3, 4], '불러오지 못했습니다 · 다시 누르기']);
+    await press(); assert.deepEqual([asked, numbers(list), list.more.textContent], [[1, 2], [1, 2, 3, 4], '불러오지 못했습니다 · 다시 시도']);
     down = false; await press(); assert.deepEqual([asked, numbers(list), list.more.textContent], [[1, 2, 2], [1, 2, 3, 4, 5, 6, 7, 8], '더 보기 · 8 / 9']);
   });
   test(dir + ' the same in 전체: the next judgments in their place, and its count', async () => {
@@ -257,11 +257,11 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' under an article or a law: a side that did not answer is said to be unknown', async () => {
     const run = async (hj, ct) => {
-      const n = {textContent: ''}, at = {innerHTML: '', isConnected: true, querySelector: () => n}, {casesLink} = await screens({laws: lawsOf({oldLaw: () => null}), hjq: {byArticle: hj}, precq: {words: () => [], citingAll: ct}}, {expose: ['casesLink']});
-      casesLink(at, '가상진흥법 제3조', {law: '가상진흥법', art: 3, sub: 0, para: 0}, () => true); await wait(20); return n.textContent || (/x-n">([^<]*)/.exec(at.innerHTML) || [])[1];
+      const n = {innerHTML: ''}, at = {innerHTML: '', isConnected: true, querySelector: () => n}, {casesLink} = await screens({laws: lawsOf({oldLaw: () => null}), hjq: {byArticle: hj}, precq: {words: () => [], citingAll: ct}}, {expose: ['casesLink']});
+      casesLink(at, '가상진흥법 제3조', {law: '가상진흥법', art: 3, sub: 0, para: 0}, () => true); await wait(20); return n.innerHTML.replace(/<[^>]+>/g, '') || (/x-n">([^<]*)/.exec(at.innerHTML) || [])[1];
     };
     const down = async () => { throw new Error('502'); }, of = (n) => async () => ({total: n, rows: []});
-    assert.deepEqual([await run(down, of(13)), await run(of(2), down), await run(of(2), of(13)), await run(of(0), of(13))], ['헌재 미확인 · 법원 판결 13건', '헌재 결정 2건 · 법원 미확인', '헌재 결정 2건 · 법원 판결 13건', '헌재 결정 0건 · 법원 판결 13건']);
+    assert.deepEqual([await run(down, of(13)), await run(of(2), down), await run(of(2), of(13)), await run(of(0), of(13))], ['헌재 미확인 법원 판결 13건', '헌재 결정 2건 법원 미확인', '헌재 결정 2건 법원 판결 13건', '헌재 결정 0건 법원 판결 13건']);
   });
   test(dir + ' a decision\'s line: its name, number, day and result, red only when it strikes a law down, and whose opinion the passage is', async () => {
     const {lawRow} = await screens({}, {expose: ['lawRow']}), line = (result, says) => lawRow.hj({no: '2012헌가1', name: '가상 사건', date: '2015. 1. 2.', result, says});
@@ -281,7 +281,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const all = async (onLine, lawNames) => { const {lawsInto} = await screens({navigator: {onLine}, research: {PREFER: []}, laws: lawsOf({lawNames, defines: async () => []})}, {expose: ['lawsInto'], replace: {articleAsk: () => null, titled: async () => ({on: null, arts: []}), officialLaws: async () => []}}); return (await lawsInto({}, '가상의 낱말', {live: () => true})).note; };
     const unread = async () => { throw Object.assign(new Error('offline'), {code: 'offline'}); };
     assert.match(await all(false, unread), /연결되면 검색할 수 있습니다/); assert.ok(!(await all(true, async () => [])));
-    assert.equal(none, '‘가상의 낱말’ — 이 낱말이 이름에 든 법령은 없습니다'); assert.equal(down, '지금은 법제처 자료에 닿지 않습니다'); assert.match(off, /검색할 수 있습니다/); assert.doesNotMatch(off, /없습니다/);
+    assert.equal(none, '법령 이름에 ‘가상의 낱말’ 검색 결과가 없습니다'); assert.equal(down, '지금은 법제처 자료에 닿지 않습니다'); assert.match(off, /검색할 수 있습니다/); assert.doesNotMatch(off, /없습니다/);
   });
   test(dir + ' similar decisions and judgments stand only where nothing holds every word', async () => {
     const list = (k, near, n) => ({total: n, exact: near ? 0 : n, kinds: [], rows: Array.from({length: n}, (_, i) => ({...row(k, i + 1), near}))});
@@ -382,6 +382,12 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     await caseCard(box, d.no, () => true); assert.equal(said(), '2090헌바1 · 합헌');
     d.joined = true; named(); await wait(1); assert.equal(said(), '2090헌바1등 · 합헌');
     d.vs = ', 판례집 1'; read(); await wait(1); assert.equal(said(), '2090헌바1등, 판례집 1 · 합헌');
+  });
+  test(dir + ' one case asked while the court\'s data is out of reach: said, and one press asks again', async () => {
+    const box = {isConnected: true}, d = {no: '2090헌바1', name: '가상 사건', result: '합헌'}; let down = true;
+    const {caseCard} = await screens({cases: {...cases, decision: async () => { if (down) throw Object.assign(new Error('off'), {code: 'server'}); return d; }, book: async () => null, headingOf: () => null, citeHtml: (x) => x.no, askAgain: (at, fn) => { at.again = fn; }}});
+    await caseCard(box, d.no, () => true); assert.match(box.innerHTML, /지금은 헌법재판소 판례정보에 닿지 않습니다/);
+    down = false; await box.again(); assert.match(box.innerHTML, /data-case-open="2090헌바1"/);
   });
   test(dir + ' one case asked: what the shelf cites it in joins once its card is there', async () => {
     for (const kind of ['cno', 'court']) {

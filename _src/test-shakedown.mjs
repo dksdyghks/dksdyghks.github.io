@@ -156,7 +156,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
       assert.equal(await (await r.getBytes({ id: 'b' })).text(), 'server'); assert.deepEqual(kept[1], ['b', 'server']);
       await assert.rejects((await reading(store, false)).docOf('a'), (e) => e.code === 'offline');
       const { bytesOf } = await loadPart(dir, 'bulksave.js', { store, api: { fileStream: async (id) => id } }, { expose: ['bytesOf'] });
-      assert.deepEqual(await bytesOf({ ctrl: {} }, { f: { id: 'a' } }), { res: 'a' }, 'and 모두 저장');
+      assert.deepEqual(await bytesOf({ ctrl: {} }, { f: { id: 'a' } }), { res: 'a' }, 'and 모두 내려받기');
     }
     const good = await reading({ get: async () => new Blob(['here']) }); await good.docOf('a'); assert.equal(await (await good.getBytes({ id: 'a' })).text(), 'here'); assert.deepEqual([good.opened, good.asked], [['here'], []]);
   });
@@ -230,7 +230,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     rd.showPop = function (kind) { this.popKind = kind; pop.hidden = false; };
     for (const colours of [false, true]) { rd.scroller.scrollTop = 1000; rd.markPop(mark, 100, 400); if (colours) rd.markPop(mark, 100, 400, true); assert.deepEqual(to(1100), ['mark', false]); assert.deepEqual(to(4000), [null, true]); }
   });
-  test(room + ' 근거 담기 with a passage chosen in the decision or the article takes it along, as from a paper; one chosen elsewhere is not taken', async () => {
+  test(room + ' 메모에 담기 with a passage chosen in the decision or the article takes it along, as from a paper; one chosen elsewhere is not taken', async () => {
     const got = [], inBox = {}, box = { contains: (n) => n === inBox }; let at = inBox, said = ' 제3조(가상)\u2060의 청구를\u00a0기각한다. ';   // (as the lines are kept whole: only the words go along)
     const { showEvidence } = await loadShelf(dir, ['app-memos.js'], { lockShown: false, store: { mendEvidence: noop }, api: { hasToken: () => true }, $: () => ({}), toast: noop, './evidence.js': { openEvidence: async (o) => { got.push(o.source.memo ?? null); } }, getSelection: () => (said === null ? { rangeCount: 0 } : { rangeCount: 1, getRangeAt: () => ({ commonAncestorContainer: at }), toString: () => said }) });
     const ask = () => showEvidence({ kind: '헌재결정', cite: '가' }, box);

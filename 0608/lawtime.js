@@ -252,23 +252,23 @@ export function mount(host, ctx) {
     const rest = vs.filter((v) => !(top && v.i === 0));
     const more = !h ? '' : h.err ? `<button type="button" class="lt-more" data-act="search">다시 시도</button>` : h.idle && !h.big ? `<button type="button" class="lt-more" data-act="search">지난 판 검색</button>`
       : !h.done && !h.big ? `<button type="button" class="lt-more" data-act="search">더 검색</button>` : '';
-    const none = h && !rest.length && !more ? `<span class="lt-wait">${h.big ? '판이 큰 법령입니다' : '바뀐 적이 없습니다'}</span>` : '';
+    const none = h && !rest.length && !more ? `<span class="lt-wait">${h.big ? '지난 판은 국가법령정보센터에서 볼 수 있습니다' : '개정이 없습니다'}</span>` : '';
     seg.innerHTML = `<button type="button" class="lt-v${sel < 0 ? ' on' : ''}" data-i="-1" aria-pressed="${sel < 0}">현행</button>`
       + rest.map((v) => `<button type="button" class="lt-v${sel === v.i ? ' on' : ''}${v.gone ? ' gone' : ''}" data-i="${v.i}" aria-pressed="${sel === v.i}" title="${esc(`${v.label} ${v.by}${v.kind ? ' · ' + v.kind : ''}`)}">${esc(v.label)}${v.by === '공포' ? '<small>공포</small>' : ''}</button>`).join('')
       + (busy ? '<span class="lt-wait" role="status">지난 판을 읽는 중…</span>' : more + none);
   };
-  const why = (e) => (e === 'offline' ? '인터넷에 연결되면 지난 판을 검색할 수 있습니다' : e === 'busy' ? '지금은 판 목록을 받지 못했습니다 · 한 시간쯤 뒤 다시 열어 보세요' : e === 'timeout' ? '지난 판을 읽는 데 시간이 오래 걸립니다 · 다시 시도해 보세요' : '지금은 지난 판을 읽지 못했습니다');
+  const why = (e) => (e === 'offline' ? '인터넷에 연결되면 지난 판을 검색할 수 있습니다' : e === 'busy' ? '지난 판은 한 시간쯤 뒤에 이어서 볼 수 있습니다' : e === 'timeout' ? '지난 판을 읽는 데 시간이 오래 걸립니다' : '지금은 지난 판을 읽지 못했습니다');
   const outLink = out ? ` · <a href="${esc(out)}" target="_blank" rel="noopener">국가법령정보센터 연혁</a>` : '';
   const sayDay = () => {
     if (!day) { said.innerHTML = ''; return; }
     if (!h || busy) { said.textContent = `${dots(day)} 기준 판 검색 중…`; return; }
     if (h.err && !(h.list || []).length) { said.innerHTML = `${esc(why(h.err))}${outLink}`; return; }
-    if (h.idle || h.big) { said.innerHTML = h.big ? `판이 큰 법령이라 이 기기에서 지난 판을 읽지 않습니다${outLink}` : ''; return; }
+    if (h.idle || h.big) { said.innerHTML = h.big ? `이 법령의 지난 판은 여기에서 볼 수 없습니다${outLink}` : ''; return; }
     const r = asOf(h.list, day, { done: h.done });
     const what = ctx.dayWhat ? `${ctx.dayWhat} ` : '';
     if (r.state === 'ok') {
       const top = r.index === 0 && !r.next;
-      said.innerHTML = `${esc(what + dots(day))} › <b>${esc(dots(r.pick.d))} 공포 판</b>${r.effKnown ? ` · 판본 시행일 ${esc(dots(r.pick.eff))}` : ' · 시행일 미확인'}${top ? ' · 현행과 같은 판' : ''}`
+      said.innerHTML = `${esc(what + dots(day))} › <b>${esc(dots(r.pick.d))} 공포 판</b>${r.effKnown ? ` · ${esc(dots(r.pick.eff))} 시행` : ' · 시행일 미확인'}${top ? ' · 현행과 같은 판' : ''}`
         + (r.waiting.length ? ` <span class="lt-warn">그날에는 ${esc(dots(r.waiting[0].d))} 공포 개정이 아직 시행 전</span>` : '')
         + (r.crossed ? ' <span class="lt-warn">시행일이 엇갈리는 개정이 있습니다 · 부칙을 확인하세요</span>' : '')
         + (r.partial ? ' <span class="lt-warn">더 검색하면 달라질 수 있습니다</span>' : '');
@@ -285,7 +285,7 @@ export function mount(host, ctx) {
     const text = clean(e.text), name = law.full || law.title || '';
     const cite = oldCite(name, label, nextE, h.type || law.type || '');
     const num = e.no ? `${e.type || h.type || law.type || '법령'} 제${String(e.no).replace(/^0+/, '')}호` : '';
-    const head = `<div class="lt-h"><b>${esc(dots(e.d))} 공포 판</b><span>${esc([e.kind, num, dash(e.eff) ? `판본 시행일 ${dots(e.eff)}` : '시행일 미확인'].filter(Boolean).join(' · '))}</span></div>`;
+    const head = `<div class="lt-h"><b>${esc(dots(e.d))} 공포 판</b><span>${esc([e.kind, num, dash(e.eff) ? `${dots(e.eff)} 시행` : '시행일 미확인'].filter(Boolean).join(' · '))}</span></div>`;
     const tabs = [['then', '그때 조문'], ['now', '현행과 대비'], ...(prevE && !prevE.gone ? [['prev', '직전 판과 대비']] : [])];
     if (!tabs.some(([k]) => k === mode)) mode = 'then';
     let body = '';
@@ -303,7 +303,7 @@ export function mount(host, ctx) {
     view.innerHTML = `${head}${timelineHtml(h.list, sel, (view.clientWidth || host.clientWidth || 600))}<div class="lt-tabs" role="tablist">${tabs.map(([k, t]) => `<button type="button" role="tab" class="lt-tab${mode === k ? ' on' : ''}" aria-selected="${mode === k}" data-mode="${k}">${t}</button>`).join('')}</div>
       <div class="lt-body">${body}</div>
       <p class="lt-note">공포된 판의 글입니다. 부칙에 따라 조문마다 시행일·적용례가 다를 수 있으니 적용 법조는 부칙과 판결문으로 확인하세요.${outLink}</p>
-      <div class="lt-acts">${nextE ? `<button type="button" class="btn ghost small" data-act="cite">구법 인용 복사</button>` : ''}${e.gone ? '' : '<button type="button" class="btn ghost small" data-act="text">조문 복사</button>'}${ctx.evidence && !e.gone ? '<button type="button" class="btn ghost small" data-act="ev">근거 담기</button>' : ''}<button type="button" class="btn ghost small" data-act="now">현행으로</button></div>`;
+      <div class="lt-acts">${nextE ? `<button type="button" class="btn ghost small" data-act="cite">구법 인용 복사</button>` : ''}${e.gone ? '' : '<button type="button" class="btn ghost small" data-act="text">조문 복사</button>'}${ctx.evidence && !e.gone ? '<button type="button" class="btn ghost small" data-act="ev">메모에 담기</button>' : ''}<button type="button" class="btn ghost small" data-act="now">현행으로</button></div>`;
     view.dataset.cite = cite;
   };
   // the line of time is drawn at the px it is shown at (a card drawn before it is laid out would shrink its years): fitted

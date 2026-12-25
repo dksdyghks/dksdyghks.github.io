@@ -5,7 +5,7 @@ import { ICON, citeWords, clamp, el, esc, unreached, wholeOld } from './reader.j
 import { pageItems } from './pdfkit.js';
 import { isSurnameStart, personName } from './naming.js';
 import * as hjq from './hjq.js';
-import { COPY_NO, caseLawNote, caseView, cite, citeCopy, judgmentView, linkCases, missingCites, missingView, oldBand, scanCases, struck, wireCase } from './cases.js';
+import { COPY_NO, askAgain, caseLawNote, caseView, cite, citeCopy, judgmentView, linkCases, missingCites, missingView, oldBand, scanCases, struck, wireCase } from './cases.js';
 import * as bills from './bills.js';
 import * as lawsMod from './laws.js';
 import { artLabel, articleQuery, corners, courtCite, courtQuery, dateText, fileWay, lawGoKr, ownWay, paras, pendingArt, pendingParas, scanCourtCases } from './laws.js';
@@ -394,7 +394,8 @@ export class ReaderCite {
     catch (e) {
       if (this.noteView !== v) return;
       // (and the ways to read it elsewhere, as when it is not found)
-      body.innerHTML = missingView(v.no, {}, {}, { failed: unreached(e, '결정 내용을') || '지금은 결정을 불러오지 못했습니다. 잠시 뒤 다시 눌러 보세요.' });
+      body.innerHTML = missingView(v.no, {}, {}, { failed: unreached(e, '결정 내용을') || '지금은 결정을 불러오지 못했습니다' });
+      askAgain(body, () => this.caseFill(v, head, body));
       this.notePlace(); return;
     }
     // not in the court's data: what is known of it (a first number of joined cases is said so) and the ways to read it elsewhere
@@ -410,8 +411,8 @@ export class ReaderCite {
     let d;
     try { d = await (this.o.courtCase ? this.o.courtCase(v.no) : Promise.reject(Object.assign(new Error('x'), { code: 'unavailable' }))); }
     catch (e) {
-      const why = unreached(e, '판결을') || '지금은 판결을 불러오지 못했습니다. 잠시 뒤 다시 눌러 보세요.';
-      msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return;
+      const why = unreached(e, '판결을') || '지금은 판결을 불러오지 못했습니다';
+      msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); if (this.noteView === v) askAgain(body, body._again); return;
     }
     if (!d) { const why = this.o.onCaseFile?.(v) ? '법제처가 공개한 판결 가운데 이 사건이 없습니다.' : courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일은 원문에서 확인해 주세요.' : '판례 한 건을 특정하지 못했습니다. 법원·선고일·사건번호를 함께 확인하세요.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); this.offerNear(v, body); return; }
     if (this.noteView !== v) return;
@@ -450,8 +451,8 @@ export class ReaderCite {
       const why = unreached(e, '조문을')
         || (e && e.code === 'nolaw' ? '현행 법령 가운데 이 이름의 법령이 없습니다. 폐지되었거나 이름이 바뀐 법률, 또는 외국 법률일 수 있습니다.'
         : e && e.code === 'repealed' ? `폐지된 ${e.was ? '옛 ' : ''}법률입니다${e.date ? ` (${esc(dateText(String(e.date).replace(/-/g, '')))} 폐지${e.now ? ` · 뒤를 이은 법률: ${esc(e.now)}` : ''})` : ''}.`
-        : '지금은 조문을 불러오지 못했습니다. 잠시 뒤 다시 눌러 보세요.');
-      body.innerHTML = `<p class="cs-wait">${why}</p><p>${out}</p>${reviewed}`; wire(); this.notePlace(); return;
+        : '지금은 조문을 불러오지 못했습니다');
+      body.innerHTML = `<p class="cs-wait">${why}</p><p>${out}</p>${reviewed}`; if (!/nolaw|repealed/.test(e?.code)) askAgain(body, () => this.artFill(v, head, body)); wire(); this.notePlace(); return;
     }
     if (this.noteView !== v) return;
     const { law, a } = got;
@@ -468,18 +469,16 @@ export class ReaderCite {
     const label=`${law.full} ${artLabel(a)}${r.para ? ` 제${r.para}항` : ''}${r.item ? ` 제${r.item}호` : ''}`;
     head.textContent=label;
     const warning=part ? '' : '<p role="status" class="lc-ahead">해당 항·호를 특정하지 못했습니다. 조문 전체를 표시하며 복사에는 인용 위치만 담습니다.</p>';
-    // The copied text names its version independently of the citing judgment or decision.
+    // (the law in force is copied as it is cited; one still to come, or one a judgment or a citation of an older text led to, says of which day it is)
     const effective = lawsMod.courtDate(law.rev) ? dateText(lawsMod.courtDate(law.rev).replace(/-/g,'')) : '';
-    const state = law.ahead ? `시행 예정 조문 · ${effective ? '판본 시행일 '+effective : '판본 시행일 미확인'}`
-      : [r.old || r.by === 'judgment' || r.by === 'decision' ? '현행 조회용 조문' : '', effective ? '판본 시행일 '+effective : '판본 시행일 미확인'].filter(Boolean).join(' · ');
-    v.copy = `${label} (${[r.old ? '구법 인용 · '+r.old : '',state,part ? '' : '항·호 미확인'].filter(Boolean).join(' · ')})${part ? '\n'+part.text : ''}`;
+    v.copy = `${law.ahead || r.old || r.by === 'judgment' || r.by === 'decision' ? lawsMod.datedArt(label, effective, law.ahead) : label}${part ? '\n' + part.text : ' (항·호 미확인)'}`;
     const was = r.old ? `<p class="lc-ahead lc-old">${esc(oldBand(r.old, r.by || 'paper',false,law.ahead?'upcoming':'current'))}</p>` : '';
     const context = caseLawNote(r.by,r.caseDate);
     const dateCompare = r.caseDate && typeof a.art === 'number' ? '<button type="button" class="btn ghost small" data-history-date>이 날짜의 공포문 비교</button>' : '';
-    const source = context ? `<p class="cs-meta">${esc(context)}${law.ahead ? '' : ' · 아래는 현행 조회용 조문(저장본일 수 있음)'} ${dateCompare}</p>` : '';
+    const source = context ? `<p class="cs-meta">${esc(context)}${law.ahead || was ? '' : ' · 아래는 현행 조문'} ${dateCompare}</p>` : '';
     // a coming amendment: the article as it will read (what changes marked), or that it stays; a text not yet in force says so
     const pend = pendingArt(law, a);
-    const ahead = law.ahead ? `<p class="lc-ahead">시행 예정 조문 · ${esc(effective ? '판본 시행일 '+effective : '판본 시행일 미확인')}. 지금 시행 중인 조문은 국가법령정보센터에서 확인하세요.</p>` : '';
+    const ahead = law.ahead ? `<p class="lc-ahead">${effective ? `${esc(effective)}부터 시행되는` : '시행 예정인'} 조문입니다. 지금 시행 중인 조문은 국가법령정보센터에서 확인하세요.</p>` : '';
     const coming = law.ahead ? ''
       : !law.next ? '' : !pend ? `<p class="lc-same">${esc(dateText(law.next.rev))} 시행 예정 개정이 있으나 이 조문은 그대로입니다.</p>`
       : !pend.art ? `<p class="lc-ahead">${esc(pend.date)}부터 이 조문은 없어집니다.</p>`
@@ -633,7 +632,7 @@ export class ReaderCite {
       if (!fold.isConnected || key !== request) return;
       if (!old?.text || !old.d) { out.textContent = '이 날짜의 조문을 확인할 수 없습니다. 아래 신구법 비교에서 확인해 주세요.'; return; }
       const diff = lawsMod.wordDiff(old.text,a.text);
-      const label = old.eff && old.inForce != null ? (old.inForce ? '판본 시행일 ' : '기준일 당시 판본 시행 전 · 판본 시행일 ') + dateText(String(old.eff).replace(/-/g,'')) : '판본 시행일 미확인';
+      const label = old.eff && old.inForce != null ? `시행일 ${dateText(String(old.eff).replace(/-/g,''))}${old.inForce ? '' : ' (비교일에는 시행 전)'}` : '시행일 미확인';
       const asOf = old.asOf && dateText(String(old.asOf).replace(/-/g,''));
       const basis = [asOf ? (old.src === 'mirror' ? '조회 기준일 ' : '자료 기준일 ')+asOf : '', old.cached ? '저장된 자료' : ''].filter(Boolean).join(' · ');
       out.innerHTML = `<p>비교일 ${esc(dateText(day))} · 공포일 ${esc(dateText(String(old.d).replace(/-/g,'')))} · ${esc(label)}</p>${basis ? `<p class="cs-meta">${esc(basis)}</p>` : ''}<details open><summary>당시 공포문</summary><div class="law-diff">${esc(old.text)}</div></details>

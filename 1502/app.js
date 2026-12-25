@@ -213,7 +213,7 @@ const I = {
   swap: '<svg viewBox="0 0 24 24"><path d="M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5M20 15.5H5M8.5 12L5 15.5 8.5 19"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   cloud: '<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.3 1.6A3.8 3.8 0 0 1 17 18z"/></svg>',
-  device: '<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.3 1.6A3.8 3.8 0 0 1 17 18z"/><path d="M9.5 13.5l2 2 3.5-4"/></svg>',
+  pair: '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="7" height="14" rx="2"/><rect x="13.5" y="5" width="7" height="14" rx="2"/></svg>',
   pdf: '<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v13a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/></svg>',
   eyeOff: '<svg viewBox="0 0 24 24"><path d="M3.5 12s3.1-5.5 8.5-5.5c1.6 0 3 .5 4.2 1.2M20.5 12s-3.1 5.5-8.5 5.5c-1.6 0-3-.5-4.2-1.2"/><path d="M9.9 14.1a3 3 0 0 1 4.2-4.2"/><path d="M4.5 19.5l15-15"/></svg>',
   // 즐겨찾기: a bookmark (★ is the shelf's own marks), filled when kept
@@ -976,7 +976,7 @@ function folderPath(id) { const out = []; let f = folderById(id), g = 0; while (
 function renderOffline() {
   const o = $('.offline'); if (!o) return;
   const down = navigator.onLine && api.serverDown();
-  o.hidden = navigator.onLine && !down;
+  o.hidden = navigator.onLine && !down; $('.app').classList.toggle('no-net', !o.hidden);
   o.textContent = (down ? '서버에 닿지 않습니다' : '오프라인') + ' · 받아 둔 파일만 열립니다';
 }
 
@@ -1106,7 +1106,7 @@ async function syncNotebook(){
   }
 }
 
-// 근거함 on the room's server too (evidence.js syncEvidence): a round a few seconds after the shelf opens, after 근거 담기
+// 근거함 on the room's server too (evidence.js syncEvidence): a round a few seconds after the shelf opens, after 메모에 담기
 // is closed, when the app comes back or the connection does, and every 5 minutes; never while its window is open or locked, nor
 // where 동기화 is turned off.
 let evidenceRun=null;

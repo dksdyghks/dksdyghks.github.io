@@ -1,7 +1,7 @@
 // Test the shipped source-capture handlers and the local notebook. No live data.
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import { loadShelf } from './lib-module-harness.mjs';
+import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 const noop=()=>{};
 // a shipped sheet (app-bills.js: courtSheet, caseSheet, billSheet; app-law-screens.js: articleCard), its collaborators played by env
@@ -13,7 +13,7 @@ async function handler(room,name,env) {
 
 for (const room of ['site/shelf','../1502','../0608']) {
   const path=f=>new URL(room+'/'+f,import.meta.url);
-  const {entry,sourceURL}=await import(path('evidence.js'));
+  const {entry,sourceURL}=await import(path('evidence.js')), {datedArt}=await import(path('laws.js'));
   const {seal,unseal,isSealed,validateRows}=await import(path('evidence-backup.js'));
   const {EVIDENCE_TEXT}=await import(path('store.js'));
   const review={...entry({kind:'판결',title:'검토 판결',cite:'시험 법원 2026가1'},' 행정  조사 '),
@@ -21,7 +21,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
   test(room+' a source is kept under a tidy issue name, and only a known site is linked',()=>{
     assert.equal(review.issue,'행정 조사');
     assert.throws(()=>entry({kind:'판결',cite:'  '},'쟁점'));
-    assert.throws(()=>entry(review,' '));
+    assert.equal(entry(review,' ').issue,'쟁점 없음');
     assert.equal(sourceURL('javascript:alert(1)'),'');
     assert.equal(sourceURL('https://www.law.go.kr.example.org/a'),'');
     assert.equal(sourceURL('https://user@www.law.go.kr/a'),'');
@@ -55,7 +55,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
     const line=async d=>{ const {billLine}=await loadShelf(new URL(room,import.meta.url),['app-bills.js'],{$,esc:String,bills:{byAssembly:()=>true,artKey:n=>String(n),dateText:()=>'2026. 1. 2.',pending:async()=>d,touching:()=>[]}},{expose:['billLine']}); billLine(at,{full:'가상법'},{art:3},()=>true); await new Promise(r=>setImmediate(r)); return nodes['.bill-line']; };
     const b=await line({total:63,missing:0,at:1,rows:[]}); assert.match(b.innerHTML,/가상법 계류 법안 <b>63건<\/b>/); assert.equal(b.dataset.lq,'가상법');
     b.onclick(); assert.equal(nodes['.bill-sec'].hidden,true);
-    b.dataset={}; await line({total:0,missing:0,at:1,rows:[]}); assert.match(b.innerHTML,/개정안 없음/); assert.equal(b.dataset.lq,undefined);
+    b.dataset={}; await line({total:0,missing:0,at:1,rows:[]}); assert.match(b.innerHTML,/>계류 중인 개정안 없음</); assert.deepEqual([b.dataset.lq,b.disabled],[undefined,true],'nothing behind it: not a button');
   });
 
   test(room+' words chosen in a judge\'s own opinion are kept with whose they are; those of the Court, or none, as they are',async()=>{
@@ -84,20 +84,32 @@ for (const room of ['site/shelf','../1502','../0608']) {
   });
 
   test(room+' statute capture keeps the selected paragraph and version, without copying its full text',async()=>{
-    let captured;
+    let captured; const copied=[];
     const nodes={}, $=sel=>nodes[sel]??={};
     const law={full:'시험법',arts:[{art:3,text:'조문 전문'}],rev:'2026-01-02'};
     const laws={lawText:async()=>law,findArt:()=>law.arts[0],artLabel:()=>'제3조',
-      paras:()=>['첫째 항','둘째 항'],oldLaw:()=>null,lawGoKr:{article:()=>'/law'},dateText:()=> '2026. 1. 2.'};
-    const env={laws,cases:{linkCases:String},esc:String,$,renamedNote:()=>'',linkByl:noop,
+      paras:()=>['첫째 항','둘째 항'],oldLaw:()=>null,comingDay:()=>'2026. 1. 2.',lawGoKr:{article:()=>'/law',law:()=>'/law'},dateText:()=> '2026. 1. 2.',datedArt};
+    const env={laws,copyText:x=>copied.push(x),cases:{linkCases:String},esc:String,$,renamedNote:()=>'',linkByl:noop,
       watchBtn:noop,watchOf:noop,histSec:async()=>{},pendingNote:()=>'',showEvidence:x=>captured=x};
     const box={classList:{contains:()=>true}};
     await (await handler(room,'articleCard',env))(box,{law:'시험법',art:3,para:2},()=>true);
     nodes['.ev-add'].onclick();
-    assert.match(captured.cite,/제3조 제2항 .*판본 시행일 2026/);
+    assert.equal(captured.cite,'시험법 제3조 제2항 (2026. 1. 2. 시행)');
+    // (copied, the law in force is as one cites it; one still to come says so)
+    nodes['.lc-copy'].onclick(); law.ahead=true;
+    await (await handler(room,'articleCard',env))(box,{law:'시험법',art:3,para:2},()=>true); nodes['.lc-copy'].onclick();
+    assert.deepEqual(copied.map(x=>x.split('\n')[0]),['시험법 제3조 제2항','시험법 제3조 제2항 (2026. 1. 2. 시행 예정)']);
     assert.doesNotMatch(captured.cite,/조문 전문|둘째 항/);
   });
 
+  test(room+' 메모에 담기 opens where its first word goes: the issue under a keyboard, 담기 under a finger, or with an issue known',async()=>{
+    const at=async(fine,issue)=>{
+      let on=''; const nodes={}, dialog={isConnected:true,append(){},showModal(){},addEventListener(){},querySelector:s=>nodes[s]??={focus:()=>{on=s;},value:s==='[name=issue]'?/name="issue"[^>]* value="([^"]*)"/.exec(dialog.innerHTML)[1]:'',classList:{add(){}}},setAttribute(){}};
+      const {openEvidence}=await loadPart(new URL(room+'/',import.meta.url),'evidence.js',{NONE:'쟁점 없음',EVIDENCE_TEXT,document:{querySelector:()=>null,createElement:()=>dialog,body:{append(){}}},matchMedia:()=>({matches:fine})});
+      await openEvidence({room:'9999',store:{evidenceRows:async()=>[]},toast:noop,live:()=>true,source:{kind:'판결',cite:'시험 법원 2090가1',issue},confirm:noop}); return on;
+    };
+    assert.deepEqual([await at(true,''),await at(false,''),await at(true,'가상 쟁점')],['[name=issue]','[type=submit]','[type=submit]']);
+  });
   test(room+' encrypted backup is randomized, authenticated, room-bound and schema checked',async()=>{
     const password='fixture-only';
     const part=rows=>({format:'0128-reading-memos',version:1,room,documents:[],evidence:rows});

@@ -111,7 +111,7 @@ function renderShell() {
     if (!m || m !== e.target || (e.key !== 'Enter' && e.key !== ' ') || e.isComposing) return;
     e.preventDefault(); if (!e.repeat) m.click();   // (Enter held down in the box of a new name must not go on to open what has the name)
   });
-  bulk.init({ S, liveFiles, childFolders, folderById, inSubtree, narrow, noNet, unreached, offline, fgWait, toast, confirmBox, saveFile, size, paint, setText, esc, I });   // (모두 저장)
+  bulk.init({ S, liveFiles, childFolders, folderById, inSubtree, narrow, noNet, unreached, offline, fgWait, toast, confirmBox, saveFile, size, paint, setText, esc, I });   // (모두 내려받기)
   takeDrops();   // (files dropped, or pasted, anywhere on the window)
   folderDrag($('.content'));   // (a folder's icon under a resting finger is lifted, to be dragged)
   paperDrag($('.content'));   // (papers are carried to a folder, by the mouse alone)

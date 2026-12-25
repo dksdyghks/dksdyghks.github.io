@@ -887,6 +887,13 @@ export function missingView(no, hint = {}, miss = missOf(no) || {}, opts = {}) {
   return (named ? `<div class="cs-name">${esc(hint.name)}</div>` : '') + (meta ? `<div class="cs-meta">${meta}</div>` : '')
     + `<p class="cs-wait">${why}</p>${cited}${cands}${holds}` + outLinks(lead || no);
 }
+// a text that did not come: the button that asks for it once more, before the ways to read it elsewhere
+export function askAgain(box, fn) {
+  const b = document.createElement('button'), at = box.querySelector('.lc-acts, .cs-out, .cs-wait ~ p:has(> .btn)');
+  b.type = 'button'; b.className = 'btn small ask-again'; b.textContent = '다시 시도';
+  b.onclick = () => { b.disabled = true; b.textContent = '불러오는 중…'; fn(); };
+  if (at) at.prepend(b, ' '); else box.querySelector('.cs-wait')?.after(b);
+}
 // the forms to cite it by, from what is known: the day from the line it was opened from or from the digest's cite of it, 등
 // for the first number of a joined group (or as the digest writes it), and the book only as the digest gives it. dated: a
 // citation needs its day — without one, only the number is known
@@ -930,7 +937,7 @@ function ownCites(xs) {
 export function holdingView(h) {
   const head = `<div class="cs-meta">${esc(h.path)}</div><div class="cs-name">${esc(h.title)}</div>`;
   // (nothing came for the heading the list just named: the portal's blank answer — never "0건", and asked again next time)
-  if (!h.read) return head + '<p class="cs-wait">판례요지집이 이 항목의 결정요지를 보내 주지 않았습니다. 잠시 뒤 다시 열어 보세요.</p>';
+  if (!h.read) return head + '<p class="cs-wait">판례요지집이 이 항목의 결정요지를 보내 주지 않았습니다</p>';
   if (!h.pick.length) {
     return head + `<p class="cs-wait">판례요지집의 이 항목에서 이 제목의 결정요지를 찾지 못했습니다${h.read < h.total ? ` (${h.total}건 가운데 ${h.read}건을 읽었습니다)` : ''}. 다른 요지를 이 제목으로 보여 드리지 않습니다 — 이 항목의 결정요지 ${h.titles.length}건입니다.</p>`
       + `<div class="cs-rels">${h.titles.map((t) => `<button type="button" class="cs-rel" data-holding="${esc(h.seq)}" data-title="${esc(t)}"><b>${esc(t)}</b></button>`).join('')}</div>`;
@@ -1036,8 +1043,7 @@ export function caseLawDay(date) {
 export function caseLawNote(by, date) {
   if (!isCaseSource(by)) return '';
   const day = caseLawDay(date), dt = day && day.split('-').map(Number);
-  return dt ? `판례 날짜 ${dt[0]}. ${dt[1]}. ${dt[2]}. (참고일) · 이 날짜만으로 적용 법령을 확정할 수 없습니다.`
-    : '판례에서 인용한 조문 · 적용 법령은 판례와 연혁에서 확인하세요.';
+  return `${dt ? `${dt[0]}. ${dt[1]}. ${dt[2]}. ` : ''}${by === 'decision' ? '결정' : '판결'}이 인용한 조문`;   // (never that the law of its day was applied)
 }
 // (law: the text is an article of it, which names the law's others by number alone — '제6조제1항, 제11조': links to them. Not one
 // that another law's name comes before ('「…법」 제2조', '「…법」 중 제4조', '종전의 규정 제3조', '동 제39조'), nor one joined to such: '「형법」 제261조(특수폭행)ㆍ제284조')
@@ -1397,7 +1403,7 @@ export function wireCase(box, d, opts) {
 // 조문', so the citation is not taken for a wrong one
 export function oldBand(old, by, gone = false, shown = 'current') {
   const who = by === 'judgment' ? '판결문이 인용한' : by === 'decision' ? '결정문이 인용한' : '본문이 인용한';
-  const o = String(old || '').trim(), now = gone ? '조회한 법령에는 그 번호의 조문이 없습니다(삭제되었거나 번호가 바뀌었을 수 있습니다)' : shown === 'upcoming' ? '아래는 시행 예정 조문' : '아래는 현행 조회용 조문(저장본일 수 있음)';
+  const o = String(old || '').trim(), now = gone ? '조회한 법령에는 그 번호의 조문이 없습니다(삭제되었거나 번호가 바뀌었을 수 있습니다)' : shown === 'upcoming' ? '아래는 시행 예정 조문' : '아래는 현행 조문';
   if (by === 'typed') return now;   // ('구 …' asked by the reader: no text cited it)
   // (a law cited by its old name — "공직선거및선거부정방지법: 2005. 8. 4. 이름 변경 전", laws.scan — is said renamed)
   const nm = /^([^:]+?):\s*(.*)$/.exec(o), ol = nm && oldLaw(nm[1]);

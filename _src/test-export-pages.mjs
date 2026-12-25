@@ -23,14 +23,14 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     d.why = ''; await d.said[0][1].fn(); assert.deepEqual(names(d.sent), ['가.hwpx', '다.hwpx']);
     d.env.navigator.canShare = () => false; assert.equal(saveFile(blob, '라.json'), true, 'not taken there: a download'); assert.deepEqual(names(d.saved), ['라.json']);
   });
-  test(dir + ' 저장하기 of a paper: said once it is a download; on an iPhone or iPad its share sheet, and a spent tap asks for one more with the sheet still open', async () => {
+  test(dir + ' 내려받기 of a paper: said once it is a download; on an iPhone or iPad its share sheet, and a spent tap asks for one more with the sheet still open', async () => {
     const press = async (d) => {
       const acts = {}, shut = [], { shareSheet } = await load(d, [], { getBytes: async () => new Blob(['%PDF']), loadMarks: async () => [], isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, ''), shownName: (f) => f.name, esc: String, MI: {}, closeSheet: () => shut.push(1), sheet: () => ({ dataset: {}, querySelectorAll: () => [], querySelector: (q) => (q === '.sh-acts' ? acts : null) }) });
       await shareSheet({ id: 'a', name: '가.pdf' });
       await acts.onclick({ target: { closest: () => ({ dataset: { a: 'save' }, classList: { add() {}, remove() {} } }) } });
       return [names(d.sent), names(d.saved), d.said.map((x) => x[0]), shut.length];
     };
-    for (const [name, gestures, touch] of DOWNLOADS) assert.deepEqual(await press(device(gestures, touch)), [[], ['가.pdf'], ['저장했습니다'], 1], name);
+    for (const [name, gestures, touch] of DOWNLOADS) assert.deepEqual(await press(device(gestures, touch)), [[], ['가.pdf'], ['내려받았습니다'], 1], name);
     assert.deepEqual(await press(device(true, 5)), [['가.pdf'], [], [], 1]);
     assert.deepEqual(await press(device(true, 5, 'AbortError')), [[], [], [], 0]);
     assert.deepEqual(await press(device(true, 5, 'NotAllowedError')), [[], [], ['PDF가 준비됐습니다. 한 번 더 눌러 주세요'], 0]);

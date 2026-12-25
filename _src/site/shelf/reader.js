@@ -3174,7 +3174,7 @@ function upright(pdfjs, r) {
 function unreached(e, what) {
   const c = e && e.code;
   if (c !== 'offline' && c !== 'server') return '';
-  return c === 'offline' && navigator.onLine === false ? `인터넷에 연결되면 ${what} 볼 수 있습니다.` : '서버에 닿지 않습니다. 잠시 뒤 다시 눌러 보세요.';
+  return c === 'offline' && navigator.onLine === false ? `인터넷에 연결되면 ${what} 볼 수 있습니다.` : '서버에 닿지 않습니다. 잠시 뒤 다시 시도해 주세요.';
 }
 const FIND_MAX = 999;   // 찾기 keeps at most this many hits
 // every box of B lies within a box of A on the same line (A covers B)

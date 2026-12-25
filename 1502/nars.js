@@ -135,7 +135,7 @@ function paint(sec, head, first, ui, next) {
       mo.textContent = '불러오는 중…';
       asking = true;
       try { const add = await next(); if (!sec.isConnected) return; if (add) { const have = new Set(st.items.map((x) => x.id)); st.items.push(...add.items.filter((x) => !have.has(x.id))); st.more = add.more; } else st.more = false; }
-      catch (err) { mo.textContent = '불러오지 못했습니다 · 다시 누르기'; return; }
+      catch (err) { mo.textContent = '불러오지 못했습니다 · 다시 시도'; return; }
       finally { asking = false; }
     }
     st.shown = Math.min(st.items.length, st.shown + 10);

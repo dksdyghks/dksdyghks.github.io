@@ -39,7 +39,7 @@ async function room(dir, { rail = null, reader = false, cases = {}, paper = '', 
     ...(page ? { canPage: () => true, roomy: () => true, beside: () => wrap, besideIn: (w) => { wrap = w; } } : {}),
     S, $, document, history, el: (t, c, html) => (t === 'section' ? about : make(html)), setText: noop, shelfTitles: () => new Map(), pfind: { aboutCase: noop, caseResults: async () => ({ rows: [{ t: paper }], failed: 0 }) }, kciIssue: () => '', kciWhen: () => '', titleHtml: String,
     IntersectionObserver: class { constructor(f) { this.f = f; } observe(target) { this.f([{ isIntersecting: true, target }]); } unobserve() {} }, openPaper: (x, back) => { ui.sheet(x.t).heard.click = [(e) => { if (e.target.closest('.cs-back')) back(); }]; }, esc: String, I: { back: '', close: '' }, shared: {}, location: { pathname: '/', search: '', hash: '' }, requestAnimationFrame: noop, crypto,
-    cases: { scanCases: () => [], decision: (no) => later({ no }), caseView: view, wireCase: noop, cite: (d) => d.no, holding: (seq) => later({ seq }), holdingView: view, wireHolding: noop, caseQuery: () => null, judgmentView: view, caseLawNote: () => '', ...cases }, hjq,
+    cases: { scanCases: () => [], decision: (no) => later({ no }), caseView: view, wireCase: noop, cite: (d) => d.no, holding: (seq) => later({ seq }), holdingView: view, wireHolding: noop, caseQuery: () => null, judgmentView: view, caseLawNote: () => '', askAgain: noop, ...cases }, hjq,
     laws: { courtCase: (no) => later({ no }), courtQuery: () => null, courtCite: (d) => d.no, lawGoKr: { decision: () => '', case: () => '' } },
     ccnews: { known: () => null, recent: () => false, find: async () => null },   // (none of these judgments is in the Supreme Court's news)
     VIEWS: [], isSrc: (k) => /^(?:all|papers|cases|law)$/.test(k), stopAsking: noop, lockShown: false, linkByl: noop, showEvidence: noop, copyText: noop, labnext: noop, hintOf: () => ({}), ...(rail ? {} : { closeRail: noop }), render: noop, closeReader: noop, fileById: () => null, offline,
@@ -203,6 +203,19 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     for (const f of r.box().heard.wheel) f({});
     await wait(420);
     assert.equal(r.box().scrollTop, 0);
+  });
+  test(dir + ' a holding, a rule or a 재결 whose text did not come: said, with the press that asks for it again', async () => {
+    const seen = [], asked = [], again = (at, fn) => { asked.push(fn); };
+    const r = await room(dir, { cases: { holding: async () => ({ read: 0 }), holdingView: () => 'a blank answer', askAgain: again } });
+    r.bills.holdingSheet('7', '가상의 요지', '가상'); await wait(5); assert.equal(asked.length, 1);
+    asked.pop()(); await wait(5); assert.equal(asked.length, 1, 'asked again, blank again');
+    const { missHtml } = await loadPart(new URL(dir + '/', import.meta.url), 'rules.js', { esc: String });
+    assert.match(missHtml('admrul', {}, { code: 'server' }), /지금은 본문을 불러오지 못했습니다</);
+    let down = true; const parts = { set innerHTML(v) { seen.push(v); } }, box = { isConnected: true, classList: { add: noop }, addEventListener: noop, querySelector: () => parts };
+    const adjud = await loadPart(new URL(dir + '/', import.meta.url), 'adjud.js', { api: { base: () => 'x', hasToken: () => true, ask: async () => { if (down) throw new Error('off'); return { ok: true, json: async () => ({ title: '가상의 재결', order: '청구를 기각한다.' }) }; } }, store: { get: async () => null, put: async () => {} }, cases: { linkCases: String, askAgain: again }, laws: { lawGoKr: {} } });
+    asked.length = 0; await adjud.open('2090-1', { sheet: () => box }, { no: '2090-1', title: '가상의 재결', laws: [] });
+    assert.deepEqual([asked.length, /지금은 재결서를 불러오지 못했습니다</.test(seen.at(-1))], [1, true]);
+    down = false; await asked[0](); assert.match(seen.at(-1), /청구를 기각한다/); assert.equal(asked.length, 1);
   });
   test(dir + ' on a phone a decision or judgment has its sheet at full height before its text comes; a holding is as tall as it is', async () => {
     const r = await room(dir), tall = (open) => { r.names.clear(); open(); return r.names.has('cs-tall'); };

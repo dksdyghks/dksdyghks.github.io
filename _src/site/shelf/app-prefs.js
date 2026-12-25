@@ -104,7 +104,7 @@ function mfHere() {
 function mfHtml() {
   const on = markFilter, here = mfHere();
   if (!here.length) return '';
-  return `<div class="pp-sort mk-f" role="group" aria-label="표지로 거르기" style="margin:-1px 0 -1px auto"><button type="button" data-mf="" class="${on ? '' : 'on'}" aria-pressed="${on ? 'false' : 'true'}">전체</button>${here.map(([k, m, n]) => `<button type="button" data-mf="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k ? 'true' : 'false'}" title="${esc(m.name())} · ${n}편">${m.glyph || esc(m.name())}<small style="margin-left:3px;font-weight:500">${n}</small></button>`).join('')}</div>`;
+  return `<div class="pp-sort mk-f" role="group" aria-label="표지로 거르기" style="margin:-1px 0 -1px auto"><button type="button" data-mf="" class="${on ? '' : 'on'}" aria-pressed="${on ? 'false' : 'true'}">전체</button>${here.map(([k, m, n]) => `<button type="button" data-mf="${k}" class="${on === k ? 'on' : ''}" aria-pressed="${on === k ? 'true' : 'false'}" title="${esc(m.name())} · ${n}개">${m.glyph || esc(m.name())}<small style="margin-left:3px;font-weight:500">${n}</small></button>`).join('')}</div>`;
 }
 
 for (const k of ['markNames', 'wip', 'folderColor', 'folderGlyph', 'folderView']) uiWhen(k, () => { if ($('.app') && !S.reader) renderBg(); });

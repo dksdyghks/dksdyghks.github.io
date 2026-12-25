@@ -143,8 +143,8 @@ function statute(t, kind) {
   const m = !/["“『]/.test(t) && LAW_RE.exec(t), br = /^(?:구\s+)?(?=(「[^」]+」)|(｢[^｣]+｣))/.exec(t);   // (a law's name typed in brackets keeps them in a footnote)
   if (!m || !(m[4] || kind === '법령' || br)) return null;
   const bare = (s) => clean(s).replace(/^\(|\)$/g, ''), after = clean(m[5]);
-  // (the law card's own line ends '(판본 시행일 2026. 1. 1.)': what the app says about its copy, not part of a citation)
-  const appNote = /판본 시행일|시행 예정 조문|현행 조회용|전부개정 전 조문|폐지된 법률의 조문/.test(after) ? after : '';
+  // (the law card's own line ends '(2026. 1. 1. 시행)' — before 2026. 12. '(판본 시행일 2026. 1. 1.)': what the app says about its copy, not part of a citation)
+  const appNote = /^\((?:\d{4}\. \d{1,2}\. \d{1,2}\. )?시행(?: 예정)?\)$|판본 시행일|시행 예정 조문|현행 조회용|전부개정 전 조문|폐지된 법률의 조문/.test(after) ? after : '';
   return { type: 'statute', old: !!m[1], law: clean(m[2]), oldNote: bare(m[3]), article: clean(m[4]).replace(/(조)\s*(의)\s*(\d)/, '$1$2$3'),
     appNote: bare(appNote), br: br ? (br[1] ? '「」' : '｢｣') : '' };
 }

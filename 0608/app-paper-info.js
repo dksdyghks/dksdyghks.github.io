@@ -477,16 +477,16 @@ function upSay(ids) {
   const now = upHeld.filter((id) => offerOf(fileById(id))); upHeld = null;
   if (now.length && (document.querySelector('.sheet-wrap') || !$('.uploads:not([hidden]) [data-up-chk]'))) toast(`${now.length}편은 정보 확인이 필요합니다`, 6000, { label: '보기', fn: () => checkSheet(now[0]) });
 }
-// the sheet: each value offered with what bore it out; 맞음 takes them all (and locks them: the owner's now), 이것만 one part,
+// the sheet: each value offered with what bore it out; 모두 쓰기 takes them all (and locks them: the owner's now), 이것만 one part,
 // 고치기 opens the name or the line to be written by hand, 그대로 두기 keeps what is there (also the owner's now)
-const FIELD_LABEL = { name: '이름', journal: '학술지', society: '학회', issue: '권호', date: '발간', drop: '게재 정보' };
+const FIELD_LABEL = { name: '이름', journal: '학술지', society: '학회', issue: '권호', date: '발간일', drop: '학술지 정보' };
 function checkSheet(id) {
   const f = fileById(id), o = offerOf(f);
   if (!o) { if (f && f.suggest) doOps([{ op: 'updateFile', id, set: { suggest: null } }]); return; }
   const whyOf = (k) => ((f.suggest.why || []).find((w) => w.startsWith(k + ':')) || '').slice(k.length + 1);
   const cur = infoOf(f) || {};
   // (a line of another journal is taken whole or not at all: no 권호 of one journal on another's — nor a society or an issue
-  // kept from a line with no journal, which came from another record; what the whole drops is shown, so 맞음 says all it writes.
+  // kept from a line with no journal, which came from another record; what the whole drops is shown, so 모두 쓰기 says all it writes.
   // With no line yet, nothing of another record is there to mix with: each part may be taken alone)
   const other = !!o.paper.journal && LINE_KEYS.some((k) => cur[k]);
   const gone = other && o.whole ? LINE_KEYS.filter((k) => cur[k] && !o.whole[k]) : [];
@@ -494,9 +494,9 @@ function checkSheet(id) {
   const each = parts.length > 1 && !(other && !o.name);   // (another journal's line: one whole, no part of it alone)
   const val = (k) => (k === 'name' ? esc(o.name) : k === 'drop' ? `<s>${esc(paperLineText(f))}</s> <span class="ck-note">빼기</span>` : gone.includes(k) ? '<span class="ck-note">없음</span>' : esc(k === 'date' ? pubText(o.paper.date) : o.paper[k]));
   const rowOf = (k) => `<li data-k="${k}"><span class="ck-f">${FIELD_LABEL[k]}</span><span class="ck-v">${val(k)}${k !== 'name' && k !== 'drop' && cur[k] ? `<span class="ck-was">지금 ${esc(k === 'date' ? pubText(cur[k]) : cur[k])}</span>` : ''}<span class="ck-why">${esc(gone.includes(k) ? '이 기록에는 없음' : whyOf(k) || '한 곳에서만 확인됨')}</span></span>${each && !(other && k !== 'name' && k !== 'journal') ? `<button class="btn small ghost ck-one" data-one="${k}">이것만</button>` : '<span></span>'}</li>`;
-  const box = sheet(`<h2>정보 확인</h2><p class="sheet-p small">${esc(shownName(f))}</p><p class="sheet-p small ck-lead">${o.drop && !o.name ? '본문과 맞지 않아 보이는 게재 정보입니다.' : (o.name && !nameFree(f)) || (Object.keys(o.paper).length && locked(f)) ? '지금 정보와 다른 기록이 있습니다. 지금 것은 그대로 둡니다.' : '한 곳에서만 확인되어 아직 쓰지 않은 정보입니다.'}</p><ul class="ck-list">${parts.map(rowOf).join('')}</ul>`
-    + `<div class="row-btns"><button class="btn ghost keep">그대로 두기</button><span class="sp"></span><button class="btn ghost fix">고치기</button><button class="btn primary ok">맞음</button></div>`);
-  // (written to meanwhile — by the round, by another device: what the sheet shows is no longer what 맞음 would mix with)
+  const box = sheet(`<h2>정보 확인</h2><p class="sheet-p small">${esc(shownName(f))}</p><p class="sheet-p small ck-lead">${o.drop && !o.name ? '본문과 맞지 않아 보이는 학술지 정보입니다.' : (o.name && !nameFree(f)) || (Object.keys(o.paper).length && locked(f)) ? '지금 정보와 다른 기록이 있습니다. 지금 것은 그대로 둡니다.' : '한 곳에서만 확인되어 아직 쓰지 않은 정보입니다.'}</p><ul class="ck-list">${parts.map(rowOf).join('')}</ul>`
+    + `<div class="row-btns"><button class="btn ghost keep">그대로 두기</button><span class="sp"></span><button class="btn ghost fix">고치기</button><button class="btn primary ok">${each ? '모두 쓰기' : o.drop ? '빼기' : '쓰기'}</button></div>`);
+  // (written to meanwhile — by the round, by another device: what the sheet shows is no longer what 모두 쓰기 would mix with)
   const asIs = () => { const x = fileById(id); return JSON.stringify([x && x.name, x && infoOf(x), (x && x.suggest) || null]); }, shown = asIs();
   const moved = () => { if (asIs() === shown) return false; closeSheet(); if (offerOf(fileById(id))) checkSheet(id); else toast('정보가 방금 바뀌었습니다'); return true; };
   const take = async (ks) => {

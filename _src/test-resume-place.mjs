@@ -1,54 +1,39 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { browserDefaults, loadShelf } from './lib-module-harness.mjs';
 
-// Exercise the normal, one-paper position writer and the independent pair snapshot, as shipped: readingWidget
-// (app-shelf.js), pageLabel (app-marks.js) and savePosition (app-places.js).
-async function shelf(dir) {
-  function el(tag, cls, html) {
-    return { tag, cls, html, children: [], isConnected: true,
-      get childElementCount() { return this.children.length; },
-      append(...items) { this.children.push(...items); },
-      prepend(...items) { this.children.unshift(...items); },
-      replaceChildren(...items) { this.children = items; } };
-  }
-  const a = {id:'a',page:17,y:.12,zoom:1.2}, b = {id:'b',page:6,y:.4,zoom:1.5};
-  const S = {index:{files:[]},state:{files:{}},lastPair:{a,b}};
-  const opened = [], files = [{id:'a',name:'선거구 획정',pages:42},{id:'b',name:'비교법',pages:30}];
-  const env = { S, el, render(){}, $:()=>({}), liveFiles:()=>files, stem:s=>s,
-    store:{async put(){}}, setTimeout(){}, clearTimeout(){}, pushState(){},
-    openFile:async(...args)=>{ opened.push(args); return S.reader={}; },
-    compareFile:async(...args)=>opened.push(args) };
-  const { readingWidget,openResume,savePosition } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js','app-marks.js','app-places.js'], env,
-    { expose: ['readingWidget'], swapDeclared: true });
-  openResume();
-  function show(id, page, y) {
-    savePosition(id, {page,y,o:100}, files.find(f=>f.id===id).pages);
-    const links = el('div'); readingWidget(links, true);
-    return links.children;
-  }
-  return { show, opened, files };
+// 이어 읽기 on the shelf (app-shelf.js), over the places as they are written (app-places.js savePosition) and named (app-marks.js pageLabel)
+async function shelf(dir, files = [{ id: 'a', name: '가상헌_선거구 획정.pdf', pages: 42 }, { id: 'b', name: '비교법.pdf', pages: 30 }]) {
+  const a = { id: 'a', page: 17, y: .12, zoom: 1.2, x: .61 }, b = { id: 'b', page: 6, y: .4, zoom: 1.5 };
+  const S = { index: { files: [] }, state: { files: {} }, lastPair: { a, b }, select: null, cached: new Set(['a']) }, opened = [];
+  const { readingLine, readOn, savePosition } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-marks.js', 'app-places.js'], {
+    S, liveFiles: () => files, fileById: (id) => files.find((f) => f.id === id), titleText: (f) => f.name.replace(/^.*_|\.pdf$/g, ''), esc: (x) => x, I: {}, store: { async put() {} }, setTimeout() {}, clearTimeout() {}, pushState() {},
+    openFile: async (...args) => { opened.push(args); return S.reader = {}; }, compareFile: async (...args) => opened.push(args) }, { expose: ['readingLine'], swapDeclared: true });
+  return { S, files, opened, a, b, readOn, savePosition, line: () => readingLine(), words: () => readingLine().replace(/<\/(small|b)>/g, ' ').replace(/<[^>]*>/g, '') };
 }
-
 for (const dir of ['site/shelf','../1502','../0608']) {
-  test(dir+' keeps a later solo reading place alongside the original comparison',async()=>{
-    const { show, opened } = await shelf(dir);
-    const [recent,pair] = show('a',26,.93);
-    assert.equal(recent.children[0].textContent,'최근 논문 · 127쪽 (PDF 27쪽)');
-    await recent.onclick();
-    await pair.children[2].onclick();
-    assert.deepEqual(opened, [['a',{page:26,y:.93,resume:true}],['a',{page:17,y:.12,zoom:1.2,resume:true}],['b',6,{id:'b',page:6,y:.4,zoom:1.5},{id:'a',page:17,y:.12,zoom:1.2}]]);
+  test(dir+' 이어 읽기 names the paper last read and its page, and one press opens it there; the two last side by side open again both',async()=>{
+    const t=await shelf(dir);
+    t.savePosition('a',{page:26,y:.93,o:100},42);
+    assert.match(t.words(),/^이어 읽기 선거구 획정 127쪽/); assert.match(t.line(),/data-t="readon"[^]*data-t="readpair" aria-label="나란히: 선거구 획정 · 비교법"/); assert.doesNotMatch(t.line(),/ far"/);
+    await t.readOn(); await t.readOn(true);
+    assert.deepEqual(t.opened,[['a',{page:26,y:.93,resume:true}],['a',{page:17,y:.12,zoom:1.2,x:.61,resume:true}],['b',6,t.b,t.a]]);
+    await new Promise((r)=>setTimeout(r,5)); t.savePosition('b',{page:3,y:.5},30); assert.match(t.words(),/비교법 4쪽/,'the one read since'); assert.match(t.line(),/hd-read far"/,'its file is not on this device');
+    t.savePosition('b',{page:29,y:.8},30); assert.match(t.words(),/선거구 획정/,'one read through is not read on');
+    t.S.select={}; assert.equal(t.line().match(/ disabled/g).length,2);
   });
-  test(dir+' distinguishes a later line on the same reference page without duplicating tiny fit changes',async()=>{
-    const { show, opened, files } = await shelf(dir);
-    assert.equal(show('b',6,.401).length,1);
-    const [recent,pair] = show('b',6,.85);
-    await recent.onclick();
-    await pair.children[1].onclick();
-    assert.deepEqual(opened, [['b',{page:6,y:.85,resume:true}],['b',{page:6,y:.4,zoom:1.5,resume:true}]]);
-    assert.equal(show('b',29,.8).length,1);
-    files.shift();
-    assert.equal(show('b',7,.5).length,1);
+  test(dir+' 이어 읽기 without a pair on the shelf has no sign of two; with neither left there is no line',async()=>{
+    const t=await shelf(dir); t.files.shift(); assert.equal(t.line(),'');
+    await t.readOn(); await t.readOn(true); assert.deepEqual(t.opened,[]);
+    t.savePosition('b',{page:7,y:.5},30); assert.doesNotMatch(t.line(),/readpair/); assert.match(t.words(),/비교법 8쪽/);
+    const only=await shelf(dir); assert.match(only.words(),/선거구 획정 18쪽/,'only the pair is known: its first paper');
+  });
+  test(dir+' without the internet, or a server that answers, the shelf is told so, and says it; back again, not',async()=>{
+    const src=readFileSync(new URL(dir+'/app.js',import.meta.url),'utf8'), net={onLine:true}, said=new Set(), line={hidden:true,classList:{toggle:(k,on)=>on?said.add(k):said.delete(k)}}; let down=false;
+    const draw=Function('$','navigator','api',/function renderOffline\(\) \{[^]*?\n\}/.exec(src)[0]+';return renderOffline')(()=>line,net,{serverDown:()=>down}), seen=()=>{ draw(); return [line.hidden,said.has('no-net'),line.textContent.split(' · ')[0]]; };
+    assert.deepEqual(seen().slice(0,2),[true,false]); net.onLine=false; assert.deepEqual(seen(),[false,true,'오프라인']);
+    net.onLine=true; down=true; assert.deepEqual(seen(),[false,true,'서버에 닿지 않습니다']); down=false; assert.deepEqual(seen().slice(0,2),[true,false]);
   });
 }
 

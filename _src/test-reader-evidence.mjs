@@ -1,7 +1,8 @@
-// 읽기: 근거 담기의 줄, 메모의 자취, 인쇄 쪽수, 패널의 첫 탭, 찾은 곳과 목록, PDF 엔진이 다시 열리기. 이름은 지어낸 것.
+// 읽기: 메모에 담기의 줄, 메모의 자취, 인쇄 쪽수, 패널의 첫 탭, 찾은 곳과 목록, PDF 엔진이 다시 열리기. 이름은 지어낸 것.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readerWith, loadShelf, browserDefaults } from './lib-module-harness.mjs';
+globalThis.matchMedia = browserDefaults().matchMedia;
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const url = (f) => new URL(dir + '/' + f, import.meta.url);
@@ -27,7 +28,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(ev.entry({ ...row(...at), title: '가', memo }, '쟁점').memo, memo); assert.ok(memo.length <= EVIDENCE_TEXT);
   });
 
-  test(dir + ' 근거 담기 closed: its close event passes while the window is on the page (the round with the server), and only then it goes', async () => {
+  test(dir + ' 메모에 담기 closed: its close event passes while the window is on the page (the round with the server), and only then it goes', async () => {
     const was = globalThis.document, seen = [];
     class Win extends EventTarget {
       up = false; get open() { return this.up; } setAttribute() {} showModal() { this.up = true; }
@@ -218,7 +219,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.ok(links.every((l) => l.cite === BASE && l.from.page === 2));
   });
 
-  test(dir + ' 근거 담기: words longer than can be kept are refused, not cut, and the window stays with them', async () => {
+  test(dir + ' 메모에 담기: words longer than can be kept are refused, not cut, and the window stays with them', async () => {
     const was = globalThis.document, fields = { issue: { value: '쟁점' }, memo: {} }, status = { classList: { add() {} } }, form = {}, kept = [];
     const win = Object.assign(new EventTarget(), { setAttribute() {}, removeAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; }, remove() {},
       querySelector: (q) => (q === 'form' ? form : q === '.ev-status' ? status : q === '[type=submit]' ? { focus() {} } : fields[/^\[name=(\w+)\]$/.exec(q)?.[1]] || null) });
@@ -226,8 +227,28 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     try {
       await ev.openEvidence({ room: 'r', live: () => true, toast() {}, source: { kind: '판결', cite: '시험 1' }, store: { evidenceRows: async () => [], changeEvidence: async (r, x) => { kept.push(x); return x; } } });
       const save = async (text) => { fields.memo.value = text; form.onsubmit({ preventDefault() {} }); await new Promise(setImmediate); };
-      await save('가'.repeat(EVIDENCE_TEXT + 1)); assert.deepEqual([kept.length, status.textContent, win.open], [0, '글이 너무 깁니다.', true]);
+      await save('가'.repeat(EVIDENCE_TEXT + 1)); assert.deepEqual([kept.length, status.textContent, win.open], [0, '글이 너무 깁니다', true]);
       await save('가'.repeat(EVIDENCE_TEXT)); assert.deepEqual([kept[0].memo.length, win.open], [EVIDENCE_TEXT, false]);
+    } finally { globalThis.document = was; }
+  });
+
+  test(dir + ' 메모에 담기 offers no issue but the one just used, and without one the source is kept as a memo without an issue', async () => {
+    const was = globalThis.document, kept = [], said = [], issue = {}, form = {};
+    const win = Object.assign(new EventTarget(), { setAttribute() {}, removeAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; }, remove() {},
+      querySelector: (q) => (q === 'form' ? form : q === '[name=issue]' ? issue : { value: '', focus() {} }) });
+    globalThis.document = { querySelector: () => null, body: { append() {} }, createElement: () => win };
+    const fresh = await import(url('evidence.js') + '?fresh'), store = { evidenceRows: async () => [{ issue: '가상 쟁점', at: 1 }, { issue: '쟁점 없음', at: 2 }], changeEvidence: async (r, x) => { kept.push(x.issue); return x; } };
+    const round = async (text) => {
+      await fresh.openEvidence({ room: 'r', live: () => true, toast: (t) => said.push(t), source: { kind: '판결', cite: '시험 1' }, store });
+      const offered = /name="issue"[^>]* value="([^"]*)"/.exec(win.innerHTML)[1], list = [...win.innerHTML.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1]);
+      issue.value = text ?? offered; form.onsubmit({ preventDefault() {} }); await new Promise(setImmediate);
+      return [offered, list];
+    };
+    try {
+      assert.deepEqual(await round(), ['', ['가상 쟁점']]);
+      assert.deepEqual(await round('가상 쟁점'), ['', ['가상 쟁점']]);
+      assert.deepEqual(await round(), ['가상 쟁점', ['가상 쟁점']]);
+      assert.deepEqual([kept, said], [['쟁점 없음', '가상 쟁점', '가상 쟁점'], ['메모에 담았습니다', '메모 ‘가상 쟁점’에 담았습니다', '메모 ‘가상 쟁점’에 담았습니다']]);
     } finally { globalThis.document = was; }
   });
 

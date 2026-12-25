@@ -1,10 +1,10 @@
-// 책장 (app.js's part): 공유하기 and 인쇄
+// 책장 (app.js's part): 내려받기와 인쇄
 import { pdfkit, $, esc, el, noNet, offline } from './app.js';
 import { getBytes } from './app-reading.js';
 import { loadMarks } from './app-marks.js';
 import { isIOS } from './app-settings.js';
 import { isDoc, toast, hideToast, sheet, closeSheet, MI, stem, shownName } from './app-ui.js';
-/* ---------- 공유하기: the PDF with this paper's marks written in, or the original — sent (메일·메시지·AirDrop: the device's
+/* ---------- 내려받기와 인쇄: the PDF with this paper's marks written in, or the original — sent (메일·메시지·AirDrop: the device's
    own share sheet), saved as a file, or printed. The PDF is made as soon as the sheet opens, so a tap on 보내기 reaches the
    share sheet at once (a browser lets a page share only straight after a tap). ---------- */
 async function makePdf(f, withMarks) {
@@ -42,23 +42,23 @@ function saveFile(blob, name = blob.name) {
 }
 async function shareSheet(f, print) {   // (print: 인쇄 pressed at once, Ctrl+P)
   if (isDoc(f)) {   // a 한글 file: as it is
-    try { if (saveFile(new Blob([await getBytes(f)], { type: 'application/octet-stream' }), f.name)) toast('내보냈습니다'); }
+    try { if (saveFile(new Blob([await getBytes(f)], { type: 'application/octet-stream' }), f.name)) toast('내려받았습니다'); }
     catch (e) { toast(offline(e) ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다.' : '파일을 만들지 못했습니다'); }
     return;
   }
   const marks = (await loadMarks(f.id).catch(() => [])).filter((m) => !m.del).length;
   const send = canShare(new File([new Uint8Array(4)], 'x.pdf', { type: 'application/pdf' })), touch = matchMedia('(pointer: coarse)').matches;
-  // 저장하기 and 인쇄 through the share sheet only on an iPhone or iPad, whose share sheet has 파일에 저장 and 프린트; an Android one
+  // 내려받기 and 인쇄 through the share sheet only on an iPhone or iPad, whose share sheet has 파일에 저장 and 프린트; an Android one
   // offers apps, not a printer (and its browser cannot show a PDF), so there the pages are printed from this page (printPages)
   const ios = send && isIOS();
   let want = marks ? 'marks' : 'orig';
   const made = {};   // the PDFs made so far: { marks: Promise, orig: Promise }
   const prep = (v) => (made[v] ||= makePdf(f, v === 'marks'));
-  const box = sheet(`<h2>공유하기</h2><p class="sh-t">${esc(shownName(f))}</p>
+  const box = sheet(`<h2>내려받기와 인쇄</h2><p class="sh-t">${esc(shownName(f))}</p>
     ${marks ? `<div class="pp-sort sh-seg" role="group" aria-label="보낼 파일"><button type="button" data-v="marks">표시 넣은 PDF</button><button type="button" data-v="orig">원본</button></div>` : ''}
     <div class="sh-acts">
       ${send ? `<button type="button" class="sh-a" data-a="send"><i class="mi">${MI.send}</i><span><b>보내기</b></span></button>` : ''}
-      <button type="button" class="sh-a" data-a="save"><i class="mi">${MI.orig}</i><span><b>저장하기</b></span></button>
+      <button type="button" class="sh-a" data-a="save"><i class="mi">${MI.orig}</i><span><b>내려받기</b></span></button>
       <button type="button" class="sh-a" data-a="print"><i class="mi">${MI.print}</i><span><b>인쇄</b></span></button>
     </div>`);
   const paint = () => box.querySelectorAll('.sh-seg [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === want));
@@ -89,7 +89,7 @@ async function shareSheet(f, print) {   // (print: 인쇄 pressed at once, Ctrl+
       catch (err) { if (err && err.name === 'NotAllowedError') toast('PDF가 준비됐습니다. 한 번 더 눌러 주세요'); }
       return;
     }
-    if (act === 'save') { saveFile(file); closeSheet(); toast(note || '저장했습니다', note ? 5000 : 2600); return; }
+    if (act === 'save') { saveFile(file); closeSheet(); toast(note || '내려받았습니다', note ? 5000 : 2600); return; }
     if (touch) { closeSheet(); printPages(file, note); return; }   // print, on a phone or tablet (Android): from this page
     const url = URL.createObjectURL(file);   // print, on a computer: the PDF in its own window, with the browser's 인쇄
     if (win) win.location = url; else window.open(url, '_blank');
@@ -131,7 +131,7 @@ async function printPages(file, note) {
     }
   } catch (e) {
     box.querySelectorAll('img').forEach((i) => URL.revokeObjectURL(i.src));
-    printJob = null; toast(e && e.name === 'PasswordException' ? '암호가 걸린 PDF는 여기서 인쇄할 수 없습니다 · 저장하기로 받아 인쇄해 주세요' : '인쇄할 쪽을 만들지 못했습니다 · 저장하기로 받아 인쇄해 주세요', 5000);
+    printJob = null; toast(e && e.name === 'PasswordException' ? '암호가 걸린 PDF는 여기서 인쇄할 수 없습니다 · 내려받아 인쇄해 주세요' : '인쇄할 쪽을 만들지 못했습니다 · 내려받아 인쇄해 주세요', 5000);
     return;
   } finally { if (doc) doc.destroy().catch(() => {}); }
   document.head.appendChild(el('style', null, '@page { margin: 0; }')).dataset.printPages = '';

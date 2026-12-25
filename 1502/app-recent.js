@@ -69,7 +69,7 @@ function onRecent(t) {
 let rows = [], at = -1, said = '', seq = 0;   // (said: the letters it was made for; '': the questions of before alone)
 const isOpen = () => !$('.names').hidden;
 async function lawNames(v) {   // … that begin with, or hold, what is typed, from the app's own index
-  if (v.length < 2 || /\d/.test(v) || (S.view.kind !== 'law' && !/(?:법|법률|령|규칙|규정)$/.test(bare(v))) || S.view.kind === 'papers') return [];
+  if (v.length < 2 || /\d/.test(v) || S.view.kind === 'papers' || !/(?:법|법률|령|규칙|규정)$/.test(bare(v))) return [];   // (any other word: 법령 has the names in the list under the box)
   const names = await laws.lawNames(v, 7, research.PREFER).catch(() => []);
   return names.length === 1 && laws.sameLaw(names[0].name, v) ? [] : names.map((x) => ({ q: x.name, said: x.also || x.kind || '' }));
 }
