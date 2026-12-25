@@ -17,7 +17,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const row = { dataset: { hit: '0' }, removeAttribute: noop, setAttribute: noop, getBoundingClientRect: () => ({ top: 0, bottom: 10, height: 10 }) };
     const list = { hidden: false, querySelectorAll: () => [row], getBoundingClientRect: () => (paired ? { left: 0, right: 402, top: 60, bottom: 100 } : { left: 0, right: 402, top: 100, bottom: 400 }) };
     const parts = { '.rd-find-list': list, '.rd-find input': fin, '.rd-find': bar, '.rd-tools': { getBoundingClientRect: () => ({ top: tools, height: 48 }) } };
-    const word = () => ({ getBoundingClientRect: () => ({ top: 100 + at - sc.scrollTop, left: x - sc.scrollLeft, right: x + 30 - sc.scrollLeft, width: 30, height: 20 }) });
+    const word = () => ({ getBoundingClientRect: () => ({ top: 100 + at - sc.scrollTop, bottom: 120 + at - sc.scrollTop, left: x - sc.scrollLeft, right: x + 30 - sc.scrollLeft, width: 30, height: 20 }) });
     const r = Object.assign(Object.create(Reader.prototype), { scroller: sc, $: (q) => parts[q] || { hidden: true }, o: {}, hits: [{ page: 0 }], pages: [{ top: 0 }], scale: 1, findN: noop, leave: noop, cancelFoot: noop,
       root: { classList: { contains: (c) => paired && c === 'rd-paired' }, querySelectorAll: () => [] }, scrollToPage: noop, markCur: () => (late-- > 0 ? null : word()) });
     r.go = (keep) => { r.gotoHit(0, keep); while (jobs.length) jobs.shift()(); const b = word().getBoundingClientRect(); return { top: b.top, bottom: b.top + 20, left: b.left, right: b.right }; };

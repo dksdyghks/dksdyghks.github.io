@@ -11,7 +11,7 @@ import {printedCitation} from './site/shelf/cite.js';
 
 const dir=new URL('./site/shelf/',import.meta.url);
 const T='가상청 수사권한의 합리적 배분에 관한 연구', B={journal:'가상법학',publisher:'한국가상법학회',v:'17',i:'1',y:'2025',m:'3'};
-const row={id:'ART009000001',t:T+' - 외국의 제도를 중심으로 -',a:['김가온','이나래'],doi:'10.12345/gb.2025.17.1.1',...B};
+const row={id:'ART009000001',t:T+' - 외국의 제도를 중심으로 -',a:['김가온','이나래'],doi:'10.12345/gb.2025.17.1.1',fp:'1',lp:'28',...B};
 const load=(rows,asked)=>{const kciq=indexWith(rows,asked);return loadPart(dir,'kci-match.js',{naming,biblio,papers,printedCitation,kci:{...kci,names:async()=>new Set()},kciq}).then(m=>Object.assign(Object.create(null),{m,kciq,tell:m.tell}))};
 const BODY='\n목 차\nⅠ. 서 론\n'+'이 글은 시험을 위하여 지어낸 본문이다. '.repeat(20);
 const page=(...l)=>l.join('\n')+BODY;
@@ -112,6 +112,10 @@ test('the line is the record\'s, its month learnt from the page or from the othe
   // an institute that names no one is no society — unless the journal's university is known
   assert.equal((await m.lineOf({...row,publisher:'법학연구소'})).society,'');
   assert.equal((await m.lineOf({...row,journal:'동아법학',publisher:'법학연구소'})).society,'동아대학교 법학연구소');
+  // (the society of the record itself, where a journal has changed hands; the one known where the record names none)
+  assert.equal((await m.lineOf({...row,journal:'비교사법',publisher:'한국사법학회'})).society,'한국사법학회');
+  assert.equal((await m.lineOf({...row,journal:'법조',publisher:'사단법인 법조협회'})).society,'법조협회');
+  assert.equal((await m.lineOf({...row,journal:'행정법연구',publisher:''})).society,'행정법이론실무학회');
   assert.equal(await m.lineOf({...row,y:''}),null);
 });
 test('a name is corrected only where the record knows better',async()=>{
@@ -165,7 +169,7 @@ test('a number in brackets after the whole of a title is another part of it, wha
   }
 });
 test('the whole title for a citation: as the search writes it, none where the name says all of it',async()=>{
-  const {m}=await load([row]), of=(t,name=m.nameOf(row.a,m.rowMain(t))+'.pdf')=>m.fullTitle(t,name);
+  const {m}=await load([row]), of=(t,name=m.nameOf(row.a,m.rowMain(t))+'.pdf')=>m.restOf({...row,t},name).title;
   assert.equal(of(row.t),row.t);
   assert.equal(of(T),''); assert.equal(of(T+'*'),'');
   assert.equal(of('“가상 유대이론”의 재검토 ― 가상청 2020년 결정을 중심으로 ―*'),'“가상 유대이론”의 재검토 ― 가상청 2020년 결정을 중심으로 ―');
@@ -173,14 +177,26 @@ test('the whole title for a citation: as the search writes it, none where the na
   assert.equal(of('가상 "유대이론"의 재검토'),'가상 "유대이론"의 재검토');
   assert.equal(of(T+' - '+'가'.repeat(300)+' -'),'');   // (more than a title)
 });
+test('what a record adds to a file for its citation: the authors its name leaves out, the pages it is printed on, and no guess',async()=>{
+  const {m}=await load([row]), of=(r,name=m.nameOf(m.authorsOf(r)||[],m.rowMain(r.t)))=>{const x=m.restOf({...row,...r},name+'.pdf');return [x.authors,x.span]};
+  assert.deepEqual(of({t:T,a:row.a,fp:'1',lp:'28'}),['','1-28']);
+  assert.deepEqual(of({t:T,a:['김가온','이나래','박다솜'],fp:'7',lp:'7'}),['김가온·이나래·박다솜','7']);
+  assert.deepEqual(of({t:T,a:row.a,fp:'1',lp:'28'},'김가온_'+T),['김가온·이나래','1-28']);
+  for (const [fp,lp] of [['',''],[undefined,undefined],['30','2'],['부록','']]) assert.equal(of({t:T,a:row.a,fp,lp})[1],'',fp+'~'+lp);
+  assert.equal(of({t:T,a:['김？온'],fp:'3',lp:''},'김가온_'+T)[0],'');
+});
 test('a paper in order is found among the papers of its journal and year; what is not surely its record gives nothing',async()=>{
   const {m,kciq}=await load([row,{...row,id:'ART009000002',t:'가상 조세제도의 개선 방안 - 다른 글 -',a:['박다솜']},{...row,id:'ART009000003',y:'2024',v:'16'},{...row,id:'ART009000004',publisher:'다른가상학회',t:T+' - 다른 학회의 글 -'}]);
   const name='김가온·이나래_'+T+'.pdf', line={journal:'가상법학',society:'한국가상법학회',issue:'제17권 제1호',date:'2025-03'};
-  assert.equal(await m.titleOf(name,line),row.t);
-  assert.equal(await m.titleOf('김가온_'+T+'.pdf',{...line,issue:'',date:'2025'}),row.t);
+  assert.deepEqual(await m.restAt(name,line),{title:row.t,authors:'',span:'1-28'});
+  assert.deepEqual(await m.restAt('김가온_'+T+'.pdf',{...line,issue:'',date:'2025'}),{title:row.t,authors:'김가온·이나래',span:'1-28'});
   assert.deepEqual(kciq.asked,['가상법학\u0001한국가상법학회','가상법학\u0001한국가상법학회']);   // (no question by words)
-  for (const [n,l] of [['박다솜_'+T+'.pdf',line],[name,{...line,issue:'제3권 제2호'}],[name,{...line,date:'2023'}],[name,{...line,journal:'다른학보'}],[name,{...line,date:''}],['김가온_가상청 수사권한.pdf',line]]) assert.equal(await m.titleOf(n,l),null,n+JSON.stringify(l));
-  // (two papers of one name in one issue, told apart by their subtitles alone: neither; one paper entered twice: its title)
-  const twice=t=>load([row,{...row,id:'ART009000009',t}]).then(x=>x.m.titleOf(name,line));
-  assert.equal(await twice(T+' - 우리 제도를 중심으로 -'),null); assert.equal(await twice(row.t),row.t);
+  for (const [n,l] of [['박다솜_'+T+'.pdf',line],[name,{...line,issue:'제3권 제2호'}],[name,{...line,date:'2023'}],[name,{...line,journal:'다른학보'}],[name,{...line,date:''}],['김가온_가상청 수사권한.pdf',line]]) assert.equal(await m.restAt(n,l),null,n+JSON.stringify(l));
+  // (two papers of one name in one issue, told apart by their subtitles alone: neither; one paper entered twice: what both say)
+  const twice=more=>load([row,{...row,id:'ART009000009',...more}]).then(x=>x.m.restAt(name,line));
+  assert.equal(await twice({t:T+' - 우리 제도를 중심으로 -'}),null);
+  assert.deepEqual([await twice({}),await twice({lp:'30'})],[{title:row.t,authors:'',span:'1-28'},{title:row.t,authors:'',span:''}]);
+  // (a line written while the journal's society was another, or by its table)
+  const {m:n}=await load([{...row,journal:'비교사법',publisher:'한국사법학회'}]);
+  for (const society of ['한국사법학회','한국비교사법학회']) assert.equal((await n.restAt(name,{...line,journal:'비교사법',society}))?.span,'1-28',society);
 });

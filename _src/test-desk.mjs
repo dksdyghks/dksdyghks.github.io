@@ -50,17 +50,17 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
   const S0 = { lockShown: live(false) }, wrap = node(['.menu-wrap'], body);
   const act = (ops, index) => { for (const o of ops) { const F = index.folders.find((x) => x.id === o.id), f = index.files.find((x) => x.id === o.id); if (o.op === 'trashFolder') F.trashed = 5; else if (o.op === 'restoreFolder') F.trashed = null; else if (o.op === 'trashFile') f.trashed = 5; else if (o.op === 'restoreFile') f.trashed = null; else if (o.op === 'updateFile') Object.assign(f, o.set); else if (o.op === 'renameFolder') F.name = o.name; else if (o.op === 'orderFolders') { index.order = { top: { ids: o.ids, at: o.at, ...(o.cells ? { cells: o.cells } : {}) } }; } else if (o.op === 'addFolder') index.folders.push(o.folder); } return index; };
   const kv = new Map(), copy = (x) => JSON.parse(JSON.stringify(x ?? null));
-  const m = await loadShelf(new URL(room, import.meta.url), ['app-desk.js', 'app-list.js', 'app-shelf.js', 'app-move.js', 'app-folders.js', 'app-paper-info.js'], { onRecent: () => false,
+  const m = await loadShelf(new URL(room, import.meta.url), ['app-desk.js', 'app-list.js', 'app-shelf.js', 'app-move.js', 'app-folders.js', 'app-paper-info.js'], { naming: await import(new URL('naming.js', new URL(room, import.meta.url))), match: await import(new URL('kci-match.js', new URL(room, import.meta.url))), onRecent: () => false,
     ...ear('window'), document: doc, navigator: { platform, onLine: true }, matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame: (f) => { frame = f; }, ...S0,
     $: (sel, r) => (r ? (sel === '.meta' ? r.meta : null) : sel === '.content' ? content : sel === '.app' ? app : sel === '.tree' ? tree : sel.startsWith('.sheet-wrap') ? over : sel.startsWith('.menu-wrap') ? wrap : null), $$: () => [],
     api: { isOffline: () => cut, ops: async (ops) => { if (cut) throw new TypeError('Failed to fetch'); sent.push(copy(ops)); return { index: act(ops, copy(m.S.index)), results: ops.map(() => ({ ok: true })) }; } }, store: { get: async (s, k) => copy(kv.get(k)), put: async (s, k, v) => { kv.set(k, copy(v)); } },
     render: () => draw(), renderBg: () => draw(), toast: (t, ms, a) => said.push([t, a]), confirmBox: async (t, words) => { asked.push(words); return yes; }, promptBox: async (t, label, value) => { asked.push([t, value]); return yes === true ? '새 이름' : null; },
-    openFile: (id) => opened.push(id), nav() {}, noteScroll() {}, scrollBackTo() {}, uploadBox: () => opened.push('upload'), uiGet: (k, d) => notes[k] ?? d, uiSet: (k, v) => { notes[k] = v; }, mfOn: () => marks, markFilter: 'all', getSelection: () => ({ removeAllRanges() { words = ''; } }),
+    openFile: (id) => opened.push(id), nav() {}, noteScroll() {}, scrollBackTo() {}, uploadBox: () => opened.push('upload'), uiGet: (k, d) => notes[k] ?? d, uiSet: (k, v) => { notes[k] = v; }, mfOn: () => marks, markFilter: 'all', narrow: () => false, lit: (b, p) => p, getSelection: () => ({ removeAllRanges() { words = ''; } }),
     menu: (rect, items) => new Promise((r) => { menus.push({ rect, items, words: items.map((x) => x[1] || x[0]).join(' | '), choose: r }); }), menuAt: (e) => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }), closeMenus: () => menus.at(-1).choose(null), titleText: (f) => f.name.replace(/\.pdf$/, ''), stem: (t) => t.replace(/\.pdf$/, ''), brief, shownName: (f) => f.name.replace(/\.pdf$/, ''), rid: (k) => k + '_new', MI: {}, wipFile: () => false, wipFolder: () => false,
   }, { expose: ['pickAll', 'step'] });
   Object.assign(m.S, { index: { updated: 1, folders, files, order: { top: { ids: folders.map((f) => f.id), at: 1, cells } } }, indexKnown: true, view: { kind: 'home', folder: null }, q: '', select: null }); draw(); m.paperDrag(content);
   const el = (x) => all.get(x), where = (x) => (typeof x === 'string' ? el(x).meta : x), P = { pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 500, clientY: 400, detail: 1 };
-  const t = { ...m, S: m.S, said, asked, sent, opened, menus, doc, body, content, tree, app, el, node, fire, lock: S0.lockShown,
+  const t = { ...m, S: m.S, kept: kv, said, asked, sent, opened, menus, doc, body, content, tree, app, el, node, fire, lock: S0.lockShown,
     sel: () => (m.S.select ? [...m.S.select.folders, ...m.S.select.files].sort().join('') : ''), at: () => { const r = doc.activeElement.closest('.row'); return r ? (r.dataset.fid || r.dataset.file) + (doc.ring ? '*' : '') : ''; },
     set over(x) { over = x; }, set under(x) { under = x; }, set yes(x) { yes = x; }, set cut(x) { cut = x; }, set marks(x) { marks = x; }, get words() { return words; }, set words(x) { words = x; }, tick: () => { const f = frame; frame = null; if (f) f(); },
     // a key goes down where the focus is (the ring shows with it, as in the browsers) and up again
@@ -122,6 +122,20 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     s.startSelect({ file: '2' }); assert.equal(s.sel(), '123b'); s.startSelect({ folder: 'a' }); s.startSelect({ file: '1' }); assert.equal(s.sel(), '123ab');
     s.click('5', SHIFT); assert.equal(s.sel(), '12345ab');   // (from the one held last)
   });
+  test(room + ' what 책장 검색 found is picked as the shelf is: Ctrl+click, Shift+click, and 전체 선택 takes what was found, not the folder under it', async () => {
+    const s = await shelf(room, { papers: 5 }); s.S.q = '선거';
+    s.click('2', CTRL); s.click('4', SHIFT); assert.deepEqual([s.sel(), s.opened], ['234', []]); s.click('3', CTRL); assert.equal(s.sel(), '24');
+    s.doc.querySelectorAll = () => [s.el('b'), s.el('1'), s.el('5'), s.el('1')];
+    s.toolDo('selall'); assert.equal(s.sel(), '1245b'); s.S.select = null; s.toolDo('selall'); assert.equal(s.sel(), '15b'); s.toolDo('selall'); assert.equal(s.S.select, null);
+    s.S.select = null; for (const [k, o] of [['Delete'], ['a', CTRL]]) assert.equal(s.key(k, o).defaultPrevented, false); assert.deepEqual([s.asked.length, s.S.select], [0, null]);
+    // (the keys go with the picking, once one is picked; the arrows scroll the page there)
+    s.click('2', CTRL); assert.equal(s.key(D).defaultPrevented, false); assert.equal(s.key('a', CTRL).defaultPrevented, true); assert.equal(s.sel(), '125b');
+    s.S.select = null; s.click('2', CTRL); s.click('4', CTRL); s.key('Delete'); await wait(5); assert.deepEqual([s.sent.at(-1).map((o) => o.id).sort(), s.S.select], [['2', '4'], null]);
+  });
+  test(room + ' the order chosen for the shelf is kept on this device, with what else was chosen there', async () => {   // (read at the next start: test-lock-boot)
+    const s = await shelf(room); s.S.prefs = { paper: 'cream' };
+    const p = s.toolDo('sort', s.app); await wait(); s.menus.at(-1).choose('name'); await p; assert.equal(s.S.sort, 'name'); assert.deepEqual(s.kept.get('prefs'), { paper: 'cream', sort: 'name' });
+  });
   test(room + ' words marked by a sweep over the shelf are let go of by a press of the mouse on a row: it is the row that is carried', async () => {
     const s = await shelf(room);
     for (const [x, o, left] of [['b', {}, ''], ['1', {}, ''], [s.content, {}, '전체'], ['b', { pointerType: 'touch' }, '전체']]) { s.words = '전체'; s.down(x, o); s.fire('pointerup', s.content); assert.equal(s.words, left); }
@@ -131,9 +145,9 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     for (const pointerType of ['touch', 'pen']) { s.click('1', { ...CTRL, pointerType }); assert.equal(s.S.select, null); } assert.deepEqual(s.opened, ['1', '1']);
     s.fire('click', s.el('2').meta, { ...CTRL, detail: 0 }); assert.equal(s.opened.length, 3);
     s.down(s.el('3').more, CTRL); assert.equal(s.pickClick({ ...CTRL, detail: 1, target: s.el('3').more }), false);
-    s.S.view = { kind: 'trash' }; assert.equal(s.pickClick({ ...CTRL, detail: 1, target: s.el('3').meta }), false); s.S.view = { kind: 'home', folder: null }; s.S.q = '선거'; assert.equal(s.pickClick({ ...CTRL, detail: 1, target: s.el('3').meta }), false);
+    s.S.view = { kind: 'trash' }; assert.equal(s.pickClick({ ...CTRL, detail: 1, target: s.el('3').meta }), false); s.S.view = { kind: 'home', folder: null };
     const mac = await shelf(room, { platform: 'MacIntel' }); mac.click('1', CTRL); assert.deepEqual([mac.S.select, mac.opened], [null, []]); mac.click('1', CMD); assert.equal(mac.sel(), '1');
-    s.S.q = ''; s.click('1', CMD); assert.deepEqual([s.S.select, s.opened.length], [null, 4]);   // (the key of Windows is not one of these)
+    s.click('1', CMD); assert.deepEqual([s.S.select, s.opened.length], [null, 4]);   // (the key of Windows is not one of these)
   });
   test(room + ' Delete: what is picked, or the one with the ring, by the path of the menu, once however long it is held', async () => {
     const s = await shelf(room); s.S.index.files[2].folder = 'e'; s.keys(D);
@@ -171,7 +185,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const quiet = async (why, o = {}) => { for (const [k, mod = {}] of KEYS) assert.equal(s.key(k, { ...mod, ...o }).defaultPrevented, !!o.defaultPrevented, why + ' ' + k); await wait(5); assert.deepEqual([s.sel(), s.at(), s.sent.length, s.asked.length], ['b', was, 0, 0], why); };
     await quiet('a field', { target: field }); await quiet('composing', { isComposing: true }); await quiet('229', { keyCode: 229 }); await quiet('answered already', { defaultPrevented: true });
     s.over = {}; await quiet('something over it'); s.over = null; s.S.readerId = '1'; await quiet('the reader'); s.S.readerId = null; s.lock.set(true); await quiet('the lock'); s.lock.set(false);
-    s.S.q = '선거'; await quiet('a search'); s.S.q = ''; for (const kind of ['trash', 'memos', 'evidence', 'law', 'papers']) { s.S.view = { kind }; await quiet(kind); }
+    s.S.q = '선거'; const had = s.S.select; s.S.select = null; for (const [k, o] of KEYS) assert.equal(s.key(k, o).defaultPrevented, false, 'a search ' + k); s.S.select = had; s.S.q = ''; for (const kind of ['trash', 'memos', 'evidence', 'law', 'papers']) { s.S.view = { kind }; await quiet(kind); }
     s.S.view = { kind: 'home', folder: null }; for (const k of [D, 'Home']) assert.equal(s.key(k, { target: s.node(['button'], s.tree) }).defaultPrevented, false);   // (the tree scrolls by them)
     for (const how of [(b) => s.down(b), () => s.key('Tab')]) { const b = s.node(['button'], s.app); how(b); b.focus(); assert.equal(s.at(), ''); assert.equal(s.key(D).defaultPrevented, true); assert.ok(s.at()); }   // (any other button, pressed, or given the focus back by a window: 책장, 새 폴더, 설정)
   });

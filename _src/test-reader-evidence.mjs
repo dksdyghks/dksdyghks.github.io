@@ -272,12 +272,12 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
 
   test(dir + ' the first hit comes to rest under the list left open, which stays; going on to a hit closes it', async () => {
     for (const [top, hitAt, first] of [[1000, 500, true], [0, 60, true], [1000, 500, false]]) {
-      let job; const r = await reader({ setTimeout: (fn) => { job = fn; } });
+      const r = await reader();
       const sc = { scrollLeft: 0, y: top, get scrollTop() { return this.y; }, set scrollTop(v) { this.y = Math.max(0, v); }, getBoundingClientRect: () => ({ top: 50, left: 0, height: 700 }) };
       const list = { hidden: false, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, right: 900, bottom: 420 }) };
       Object.assign(r, { scroller: sc, $: (s) => (s === '.rd-find-list' ? list : {}), root: { classList: { contains: () => false }, querySelectorAll: () => [] }, hits: [{ page: 0 }], pages: [{ top: 0 }], scale: 1, leave() {}, cancelFoot() {}, findN() {}, scrollToPage() {}, columnForBox() {}, panelOver: () => true,
-        markCur: () => ({ getBoundingClientRect: () => ({ top: hitAt + top - sc.y, left: 100, right: 200, width: 100 }) }) });
-      r.gotoHit(0, first); job();
+        markCur: () => ({ getBoundingClientRect: () => ({ top: hitAt + top - sc.y, bottom: hitAt + top - sc.y + 20, left: 100, right: 200, width: 100 }) }) });
+      r.gotoHit(0, first);
       assert.equal(list.hidden, !first);
       if (first && top) assert.ok(hitAt + top - sc.y >= 420);
     }

@@ -125,7 +125,7 @@ x = await ops([{ op: 'updateFile', id, set: { stars: 2 } }]);
   x = await ops([{ op: 'renameFolder', id: F(1), name: '새 이름' }, { op: 'trashFolder', id: F(1) }, { op: 'moveFolder', id: F(4), parent: F(2) }]);
   x = await ops([{ op: 'orderFolders', parent: null, ids: [F(2), F(3)] }, { op: 'orderFolders', parent: F(2), ids: [F(4)] }]);
   ok(top() === '2431', 'one in the trash or moved away keeps its place after the one it stood after');
-  x = await ops([{ op: 'restoreFolder', id: F(1) }, { op: 'purgeFolder', id: F(2) }]);
+  x = await ops([{ op: 'restoreFolder', id: F(1) }, { op: 'trashFolder', id: F(2) }, { op: 'purgeFolder', id: F(2) }]);
   ok(top() === '31' && Object.keys(x.body.index.order).join() === 'top', 'folders deleted for good leave the order, and their own level goes');
   x = await ops([{ op: 'orderFolders', parent: 'f_neverwas00', ids: [F(1)] }, { op: 'orderFolders', parent: '__proto__', ids: [F(1)] }, { op: 'orderFolders', parent: null, ids: 'x' }]);
   ok(x.body.results[0].error === 'no_folder' && x.body.results[1].error === 'no_folder' && top() === '', 'an unknown level refused; no ids: by name again');
@@ -147,14 +147,14 @@ x = await ops([{ op: 'updateFile', id, set: { stars: 2 } }]);
   ok(at(level().cells[F(3)]) === '[1,0]', 'one in the trash keeps its cell until another arrangement is given');
   x = await arrange([F(1), F(5)], { [F(1)]: [0, 0], [F(5)]: [0, 2] });
   ok(top() === '1356' && at(level().cells) === at({ [F(1)]: [0, 0], [F(5)]: [0, 2] }), 'a folder this op did not name keeps its place in the order and has no cell');
-  x = await ops([{ op: 'purgeFolder', id: F(5) }]);
+  x = await ops([{ op: 'trashFolder', id: F(5) }, { op: 'purgeFolder', id: F(5) }]);
   ok(top() === '136' && at(level().cells) === at({ [F(1)]: [0, 0] }), 'cells leave with folders deleted for good');
   x = await arrange([F(1), F(6)]);
   ok(top() === '136' && !('cells' in level()), 'an order given without cells (an older app, a plain order) clears them');
-  x = await arrange([F(1), F(6)], { [F(6)]: [0, 3] }); x = await ops([{ op: 'purgeFolder', id: F(6) }]);
+  x = await arrange([F(1), F(6)], { [F(6)]: [0, 3] }); x = await ops([{ op: 'trashFolder', id: F(6) }, { op: 'purgeFolder', id: F(6) }]);
   ok(!('cells' in level()), 'the last cell gone: no cells');
-  x = await ops([{ op: 'purgeFolder', id: F(7) }, { op: 'orderFolders', parent: null, ids: [] }]);
-  x = await ops([{ op: 'purgeFolder', id: F(1) }, { op: 'purgeFolder', id: F(3) }]);
+  x = await ops([{ op: 'trashFolder', id: F(7) }, { op: 'purgeFolder', id: F(7) }, { op: 'orderFolders', parent: null, ids: [] }]);
+  x = await ops([{ op: 'trashFolder', id: F(1) }, { op: 'purgeFolder', id: F(1) }, { op: 'purgeFolder', id: F(3) }]);
 }
 ok(x.body.index.files[0].stars === 2 && x.body.index.files[0].rated > 0, 'two stars kept with the time');
 x = await ops([{ op: 'updateFile', id, set: { stars: 7 } }]);
@@ -199,7 +199,7 @@ x = await ops([{ op: 'updateFile', id, set: { name: '기본권 제한.pdf', name
 ok(x.body.index.files[0].name === '기본권 제한.pdf', 'the owner renames a locked file again');
 x = await ops([{ op: 'updateFile', id, set: { nameLock: false } }]);
 ok(!x.body.index.files[0].nameLock, 'nameLock: false unlocks the name');
-// title: a paper's whole title as its record has it, kept beside its name for its citations alone
+// title, authors, span: a paper's whole title, its authors and its pages as its record has them, kept beside its name for its citations alone
 {
   const line = { journal: '가상법학', society: '한국가상법학회', issue: '제17권 제1호', date: '2025-03' }, whole = '기본권 제한의 한계 - 외국의 제도를 중심으로 -', set = async (s) => (await ops([{ op: 'updateFile', id, set: s }])).body.index.files[0];
   const m = (await set({ paper: line, paperLock: true })).modified;
@@ -219,6 +219,19 @@ ok(!x.body.index.files[0].nameLock, 'nameLock: false unlocks the name');
   ok(!f.paper && !('title' in f), 'the line taken off by hand: the title goes with it');
   await set({ paper: line, paperLock: false, title: whole });
   ok((await set({ paper: { ...line, date: '2025-04' } })).title === whole && !('title' in (await set({ paper: { ...line, issue: '제3권 제2호' } }))), 'another 권호 read by a device: the title goes as well; the month alone changes nothing');
+  // the authors and the pages come with the title and go with it: alone (an older app's), or of another issue, it leaves neither
+  const rest = { title: whole, authors: '홍길동·김가상·이가상', span: '65-88' }, has = (f) => ['title', 'authors', 'span'].map((k) => f[k]).join('|');
+  await set({ paper: line });
+  const before = (await set({ title: null })).modified;
+  f = await set(rest);
+  ok(has(f) === Object.values(rest).join('|') && f.modified === before, 'the authors and the pages are kept with the title, and are no change of the paper');
+  ok(has(await set({ title: whole })) === whole + '||', 'a title sent alone: the authors and the pages of the record before go');
+  await set(rest);
+  ok(has(await set({ paper: { ...line, issue: '제3권 제2호' }, paperLock: true })) === '||', 'another 권호 given by hand: they go as the title does');
+  ok(has(await set({ paper: line, ...rest })) === '||', 'what came with a line refused is not taken');
+  f = await set({ ...rest, authors: '', span: '' });
+  ok(f.title === whole && f.authors === '' && f.span === '', 'nothing to add is kept as such: it is not looked for again');
+  ok(has(await set({ title: null })) === '||', 'null takes all of them off');
   await set({ paper: null, paperLock: false });
 }
 // suggest: strings only, bounded; null clears it; no change of the paper
@@ -285,9 +298,12 @@ ok(x.body.index.files[0].stars === -2 && !x.body.results[0].stale, 'an op withou
 }
 x = await ops([{ op: 'addFolder', folder: { id: 'f_bidibidi00', name: '\u202efdp.exe\u202c 폴더', parent: null } }]);
 ok(x.body.index.folders.find((f) => f.id === 'f_bidibidi00').name === 'fdp.exe 폴더', 'characters that turn the text around are taken out of names');
-x = await ops([{ op: 'purgeFolder', id: 'f_bidibidi00' }]);
+x = await ops([{ op: 'trashFolder', id: 'f_bidibidi00' }, { op: 'purgeFolder', id: 'f_bidibidi00' }]);
 x = await ops([{ op: 'updateFile', id, set: { name: '  기본권   제한의 한계.pdf ', folder: 'f_aaaaaaaaaa' } }]);
 ok(x.body.index.files[0].name === '기본권 제한의 한계.pdf' && x.body.index.files[0].folder === 'f_aaaaaaaaaa', 'rename + move (name tidied)');
+x = await ops([{ op: 'updateFile', id, set: { name: '가'.repeat(230) + '.hwpx' } }]);
+ok(x.body.index.files[0].name === '가'.repeat(195) + '.hwpx', 'a name too long is shortened before its ending');
+x = await ops([{ op: 'updateFile', id, set: { name: '기본권 제한의 한계.pdf' } }]);
 // concurrent writers: no update is lost
 await Promise.all(Array.from({ length: 12 }, (_, i) => ops([{ op: 'addFolder', folder: { id: 'f_c' + String(i).padStart(9, '0'), name: 'c' + i, parent: null } }], i % 2 ? T : T2)));
 x = await j(await call('/lib', {}, T));
@@ -302,7 +318,13 @@ ok(x.body.results[0].error === 'no_folder', 'cannot add into a trashed folder (c
   ok(y.body.results[0].ok && at(y).folder === null && at(y).stars === 2, 'put in again out of a trashed folder: on the shelf, its ★ kept');
   y = await ops([{ op: 'addFile', file: { id: u, name: 'u.pdf', folder: null } }]);
   ok(y.body.results[0].error === 'exists', 'and there once');
-  await ops([{ op: 'trashFile', id: u }, { op: 'purgeFile', id: u }]);
+  // 지우기 from a device whose trash is behind: what was put back since stays, a file by itself or one in a folder put back
+  await ops([{ op: 'restoreFolder', id: 'f_aaaaaaaaaa' }]);
+  y = await ops([{ op: 'purgeFile', id: u }, { op: 'purgeFolder', id: 'f_aaaaaaaaaa' }]);
+  ok(y.body.results.every((r) => r.error === 'not_trashed') && !!at(y) && y.body.index.folders.some((d) => d.id === 'f_aaaaaaaaaa'), 'what is on the shelf is not deleted for good');
+  await ops([{ op: 'trashFolder', id: 'f_aaaaaaaaaa' }]);
+  y = await ops([{ op: 'trashFile', id: u }, { op: 'purgeFile', id: u }]);
+  ok(y.body.results[1].ok && !at(y), 'and out of the trash it is');
 }
 x = await ops([{ op: 'restoreFolder', id: 'f_aaaaaaaaaa' }]);
 ok(!x.body.index.folders.find((f) => f.id === 'f_aaaaaaaaaa').trashed, 'folder restored');
@@ -565,7 +587,7 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   ok(y.status === 409 && y.body.error === 'exists', 'a paper of that id on the shelf: 409 exists');
   ok((await att()).body.items.some((i) => i.id === aid) && !!(await atHas(aid, 'marks.json')), 'and it stays in the attic');
   // (the re-added one goes again: it is the newer one in the attic now, but its marks were none — the attic keeps that copy)
-  await ops([{ op: 'purgeFile', id: aid }]); await wait();
+  await ops([{ op: 'trashFile', id: aid }, { op: 'purgeFile', id: aid }]); await wait();
   // put the first purge back as the attic's copy (as if the re-add had not happened) to test the restore itself
   await bucket.put(await ak(aid, 'marks.json'), await kept[3].text());
   await bucket.put(await ak(aid, 'thumb.jpg'), Buffer.from('jpeg-bytes')); await bucket.put(await ak(aid, 'text.json.gz'), gz);
@@ -580,7 +602,7 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   ok(!(await att()).body.items.some((i) => i.id === aid), 'gone from the attic list');
   ok((await back(aid)).status === 404, 'a second restore: 404');
   // a folder gone meanwhile: back at the top; the cron's sweep lets go of the restore's attic copies an hour later
-  x = await ops([{ op: 'trashFile', id: aid }, { op: 'purgeFolder', id: 'f_attic00000' }, { op: 'emptyTrash' }]); await wait();
+  x = await ops([{ op: 'trashFile', id: aid }, { op: 'trashFolder', id: 'f_attic00000' }, { op: 'purgeFolder', id: 'f_attic00000' }, { op: 'emptyTrash' }]); await wait();
   y = await back(aid);
   ok(y.status === 200 && y.body.file.folder === null, 'its folder deleted meanwhile: back at the top');
   const sweep = async (t) => {

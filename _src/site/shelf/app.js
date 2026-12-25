@@ -341,6 +341,7 @@ async function boot() {
   // at the next switch back to the app)
   api.setReachHandler((ok) => { renderOffline(); if (ok && syncOn) { flushOps(); syncMarksAll(); pushState(); } });
   S.prefs = (await store.get('kv', 'prefs').catch(() => null)) || {};
+  S.sort = S.prefs.sort || S.sort;   // (as the shelf was last put in order here)
   sizeText();
   await api.loadToken();
   if (!api.base()) { if (!ROOM) throw new Error('config.js did not come'); showSetup(); return; }

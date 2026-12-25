@@ -28,6 +28,8 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     const [how, e] = await soon(openUrl('u', {}, 40)); assert.deepEqual([how, e?.code, tasks[0].gone], ['failed', 'timeout', true]);
     const slow = openUrl('u', {}, 60); await tick(); for (let i = 0; i < 4; i++) { await tick(30); tasks[1].onProgress({ loaded: i }); } tasks[1].ok('doc');
     assert.deepEqual(await soon(slow), ['came', 'doc']); await tick(80); assert.equal(tasks[1].gone, undefined);
+    const told = [], left = openUrl('u', {}, 60, (n) => { told.push(n); return n < 0.5; }); await tick(); tasks[2].onProgress({ loaded: 1, total: 4 }); tasks[2].onProgress({ loaded: 2, total: 4 });   // (no longer wanted: the rest is not fetched)
+    const [, why] = await soon(left); assert.deepEqual([told, why?.message, tasks[2].gone], [[0.25, 0.5], 'left', true]);
     assert.match(text('app-reading.js'), /\(e\.code === 'timeout' \|\| api\.serverDown\(\)\) && !S\.cached\.has\(id\) \? '서버에 연결할 수 없어 열지 못했습니다/);
   });
 
@@ -93,7 +95,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     const { saveBeforeSleep } = await loadPart(dir, 'app-places.js', env, { expose: ['saveBeforeSleep'] });
     saveBeforeSleep(); assert.equal(files.a.page, 130); rd.looking = false; saveBeforeSleep(); assert.equal(files.a.page, 101);
     assert.match(text('reader.js'), /if \(!this\.looking\) this\.o\.onPosition\?\.\(this\.place\(\)\)/);
-    assert.equal(text('app-reading.js').match(/if \(!\S+\.looking\) savePosition\(/g)?.length, 2, 'closing, and going to another paper');
+    assert.equal(text('app-reading.js').match(/if \(!\S+\.looking\) savePosition\(/g)?.length, 1, 'closing, going to another paper, two parted: all by keepRead');
   });
 
   // a reader wired as shipped, its boxes stood in for: the parts it asks for are kept by their name

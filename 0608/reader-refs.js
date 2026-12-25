@@ -148,8 +148,7 @@ export class ReaderRefs {
       main.markPair===this.pairKey && main.popKind==='mark' && main.openMark===selected && !main.$('.rd-pop').hidden &&
       main.mainQuote===anchor && anchor?.mark===selected && main.quoteLive(anchor,checkPosition) && this.quoteLive(own,checkPosition);
     const first=current(true) ? main.passage(selected.text,selected.p,selected.p,'서지 미확인') : null;
-    const quote=p=>p.text+'\n— '+p.source;
-    const pair=first ? '[본문] '+quote(first)+'\n\n[비교] '+quote(passage) : '';
+    const pair=first ? '[본문] '+main.quoted(first)+'\n\n[비교] '+this.quoted(passage) : '';
     const view=this.noteView={kind:'mark',anchor:own,key:this.pairKey ||= Symbol()};
     this.noteFrom={x:this.root.clientWidth/2,y:this.root.clientHeight/2}; this.noteSide=null; this.noteTrail=[];
     n.classList.add('case','foot-view');
@@ -157,7 +156,7 @@ export class ReaderRefs {
       <div class="note-t"></div><button type="button" class="note-return" data-act="copy">${pair?'비교 논문만 복사':'인용 문장과 출처 복사'}</button>
       ${pair?'<button type="button" class="note-return" data-act="pair">두 근거 함께 복사</button>':''}`;
     n.querySelector('.note-h b').textContent='저장된 표시 · '+where;
-    n.querySelector('.note-t').textContent=pair || passage.text+'\n\n'+passage.source;
+    n.querySelector('.note-t').textContent=pair || passage.text+'\n\n'+(passage.note || passage.source);
     n.onclick=e=>{
       const act=e.target.closest('[data-act]')?.dataset.act;
       if (this.noteView!==view) return;
@@ -170,7 +169,7 @@ export class ReaderRefs {
         this.o.toast?.('표시가 바뀌었습니다. 다시 선택해 주세요.');
         return;
       }
-      if (act==='copy') this.copy(quote(passage),passage.printed?'출처 포함':'출처 포함 · PDF 기준 쪽수');
+      if (act==='copy') this.copy(this.quoted(passage),passage.printed?'출처 포함':'출처 포함 · PDF 기준 쪽수');
       else this.copy(pair,first.printed && passage.printed?'두 근거와 출처':'두 근거와 출처 · PDF 기준 쪽수 포함');
     };
     this.notePlace();
@@ -277,7 +276,9 @@ export class ReaderRefs {
   localFoot(p,x,y,pad) {
     if (!this.A?.footnotes || !p.items) return;
     const {notes,refs} = this.notesOf(p);
-    const hits = refs.filter(r=>x>=r.x-pad && x<=r.x+r.w+pad && y>=r.y-pad && y<=r.y+r.h+pad);
+    const by = (room)=>refs.filter(r=>x>=r.x-room && x<=r.x+r.w+room && y>=r.y-room && y<=r.y+r.h+room);
+    let hits = by(pad);
+    if (hits.length>1) hits = by(0);   // (10)11) side by side: the one pressed)
     if (hits.length!==1 || refs.filter(r=>r.no===hits[0].no).length!==1) return;
     const found = notes.filter(n=>n.no===hits[0].no);
     if (found.length===1 && found[0].text && Number.isFinite(found[0].y0)) return found[0];

@@ -209,14 +209,20 @@ function joinItems(items) {
   return out.replace(/\s+/g, ' ').trim();
 }
 
+// (two marks in one piece, '7)8)': each with its share of the width, by their letters)
+function parted(it) {
+  const ps = it.s.trim().split(/(?<=\d\))\s*(?=\d+\))/), n = ps.join('').length;
+  let x = it.x;
+  return ps.length < 2 ? [it] : ps.map((s) => { const w = it.w * s.length / n; x += w; return { ...it, s, x: x - w, w }; });
+}
 // Group raised items that touch into tokens ("12" + ")" -> "12)").
 function supTokens(L) {
   const toks = [];
-  for (const s of L.sups) {
+  for (const s of L.sups.flatMap(parted)) {
     const last = toks[toks.length - 1];
-    if (last && s.x - (last.x + last.w) < 0.6 * s.h && Math.abs(s.y - last.y) < 0.5 * s.h) {
-      last.s += s.s; last.w = s.x + s.w - last.x; last.h = Math.max(last.h, s.h);
-    } else toks.push({ s: s.s, x: s.x, y: s.y, w: s.w, h: s.h });
+    if (last && !/[)\]⁾）]\s*$/.test(last.s) && s.x - (last.x + last.w) < 0.6 * s.h && Math.abs(s.y - last.y) < 0.5 * s.h) {   // (10)11): two)
+      last.s += s.s; last.w = s.x + s.w - last.x; last.h = Math.max(last.h, s.h); last.ks.push(s.k);
+    } else toks.push({ s: s.s, x: s.x, y: s.y, w: s.w, h: s.h, ks: [s.k] });
   }
   return toks;
 }
@@ -433,6 +439,7 @@ function courtDateBreak(prev, line) {
   const year = /(?:^|\D)(?:19|20)\d\d\.\s*(?:(0?[1-9]|1[0-2])\.\s*)?$/.exec(markerText(prev));
   if (!year) return false;
   const rest = markerText(line);
+  if (!year[1] && /^(?:0?[1-9]|1[0-2])\.\s*(?:0?[1-9]|[12]\d|3[01])\.(?!\s*\d)/.test(rest)) return true;   // (its month and day whole: '2025.' '8. 29.자')
   const date = year[1] ? /^(?:0?[1-9]|[12]\d|3[01])\.\s*/ : /^(?:0?[1-9]|1[0-2])\.\s*(?:0?[1-9]|[12]\d|3[01])\.\s*/;
   const found = date.exec(rest);
   return !!found && /^(?:(?:선고|자)\s*)?(?:\d{2}|\d{4})\s*(?:헌[가나다라마바사아자]|두|누|구합|구단|다|나|도|노|마|무|카합|가합|가단|수|수흐|재수|추|후|재두|재다|재도)\s*\d+/.test(rest.slice(found[0].length));
@@ -514,7 +521,7 @@ function quoteOver(block, above, body) {
   return even && inL > body * 0.8 && inR > body * 0.8 && Math.abs(inL - inR) < body * 0.9 ? n : 0;
 }
 
-// (ks: where a note's letters stand, its runs' places in page.items, as they are read)
+// (ks: where the letters of a note, or of its mark, stand: their runs' places in page.items, as they are read)
 const runsOf = (lines) => lines.flatMap((L) => L.items.map((it) => it.k));
 export function footnotes(page, stats, ctx) {
   const empty = { notes: [], refs: [] };
@@ -526,13 +533,14 @@ export function footnotes(page, stats, ctx) {
       const block = noteBlock(col, body);
       if (!block) continue;
       const starts = noteStarts(block, body, col);
-      // the longest run of consecutive numbers, in order
+      // the longest run of consecutive numbers, in order; of raised ones before any other (a note may quote a list: '1. … 2. … 3. …')
+      const raised = (run) => starts[run[0]].kind === 'sup';
       let best = null;
       for (let i = 0; i < starts.length; i++) {
         if (!starts[i] || starts[i].symbol) continue;
         const run = [i]; let want = starts[i].no + 1;
         for (let j = i + 1; j < starts.length; j++) if (starts[j] && !starts[j].symbol && starts[j].no === want) { run.push(j); want++; }
-        if (!best || run.length > best.length) best = run;
+        if (!best || (raised(run) === raised(best) ? run.length > best.length : raised(run))) best = run;
       }
       if (!best) continue;
       // two lines claiming the same number, or a claimed start whose style differs from the others: unsure
@@ -545,6 +553,8 @@ export function footnotes(page, stats, ctx) {
       let dup = false;
       for (let i = 0; i < starts.length; i++) {
         if (claimed.has(i) || !starts[i] || starts[i].symbol) continue;
+        // (under raised numbers a line set in from them, its number not raised, is a note's text: '…2009.' '10. 29. 선고')
+        if (kind === 'sup' && starts[i].kind !== 'sup' && starts[i].x > xs[0] + body * 0.6) continue;
         // a line outside the run that looks exactly like a note start of the same style, aligned with the others
         // (a note whose number was lost, a duplicate, a gap in the numbering): ambiguous, so this column says nothing
         if (numbers.has(starts[i].no) || (starts[i].kind === kind && Math.abs(starts[i].x - xs[0]) < 1)) dup = true;
@@ -591,7 +601,7 @@ export function footnotes(page, stats, ctx) {
         for (const t of supTokens(L)) {
           const no = raisedNumber(t.s);
           if (!nos.has(no)) continue;
-          (L.h < body * 0.9 ? small : colRefs).push({ no, x: t.x, y: t.y - t.h * 0.9, w: t.w, h: t.h * 1.15, base: L.base });
+          (L.h < body * 0.9 ? small : colRefs).push({ no, x: t.x, y: t.y - t.h * 0.9, w: t.w, h: t.h * 1.15, ks: t.ks, base: L.base });
         }
       }
       // (a passage quoted in small print has its note too: the number is taken where the text has it nowhere, between the one before and the one after)
@@ -668,11 +678,10 @@ function restLines(lay, col, run, ctx) {
 }
 
 // ---------------------------------------------------------------- printed page numbers
-function marginNumbers(page) {
+function marginNumbers(page, { top = 0, bottom = page.H || 800 } = {}) {
   const items = usable(page.items);
   if (!items.length) return [];
   const lines = buildLines(items);
-  const H = page.H || 800;
   const out = [];
   const take = (L, band) => {
     if (L.text.length > 80) return;
@@ -715,15 +724,21 @@ function marginNumbers(page) {
       out.push({ v: Number(right[3]), band, explicit, head: 'R' + right[1] });
     }
   };
-  const top = lines.filter((L) => L.base < H * 0.14).slice(0, 2);
-  const bot = lines.filter((L) => L.base > H * 0.86).slice(-2);
-  for (const L of top) take(L, 'header');
-  for (const L of bot) take(L, 'footer');
+  const edge = (bottom - top) * 0.14;
+  for (const L of lines.filter((L) => L.base < top + edge).slice(0, 2)) take(L, 'header');
+  for (const L of lines.filter((L) => L.base > bottom - edge).slice(-2)) take(L, 'footer');
   return out;
 }
 
+// what is printed on the sheets, from its first line to its last: a small page set on a larger sheet (헌법학연구's on A4) has its
+// head and its foot there, not at the sheet's edges
+function printedArea(ps) {
+  const ys = ps.map(p => usable(p.items).map(it => it.y).sort((a, b) => a - b)).filter(y => y.length);
+  return { top: median(ys.map(y => y[0])), bottom: median(ys.map(y => y.at(-1))) };
+}
 export function pageLabels(pages) {
-  return labelsFrom((pages || []).filter(p => p && p.items), marginNumbers);
+  const ps = (pages || []).filter(p => p && p.items), read = (area) => labelsFrom(ps, p => marginNumbers(p, area)), found = read();
+  return found.confident ? found : read(printedArea(ps));
 }
 function labelsFrom(ps, read) {
   const none = { offset: null, confident: false, scheme: null };
@@ -1005,13 +1020,13 @@ export function outline(pages, stats, onText) {
 
 // Carry only small per-page evidence forward. Never retain the layouts of two books.
 export function indexCollector(sample) {
-  const stats = docStats(sample), margins = [];
+  const stats = docStats(sample), margins = [], area = labelsFrom(sample, p => marginNumbers(p)).confident ? null : printedArea(sample);
   let current, labelsFailed = false, outlineFailed = false;
   const scan = headingScan(stats, (_, text) => { current = text; });
   return {
     add(page) {
       if (!labelsFailed) {
-        try { margins.push({ n: page.n, positions: marginNumbers(page) }); }
+        try { margins.push({ n: page.n, sheet: marginNumbers(page), print: area && marginNumbers(page, area) }); }
         catch { labelsFailed = true; }
       }
       current = undefined;
@@ -1021,7 +1036,7 @@ export function indexCollector(sample) {
       return current ?? pageText(page, stats);
     },
     finish() {
-      const labels = labelsFrom(labelsFailed ? [] : margins, p => p.positions);
+      const ps = labelsFailed ? [] : margins, found = labelsFrom(ps, p => p.sheet), labels = found.confident || !area ? found : labelsFrom(ps, p => p.print);
       let outline = [];
       if (!outlineFailed) {
         try { outline = scan.finish(); } catch { /* no headings */ }

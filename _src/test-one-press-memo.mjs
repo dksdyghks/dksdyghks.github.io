@@ -23,7 +23,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const timers = [], log = [], now = { again: false }, doc = { activeElement: null, querySelector: () => null, body: element() }, wide = width >= 1000;
     const Reader = await readerWith(new URL(dir, import.meta.url), { document: doc, window: { innerHeight: 800 }, innerHeight: 800, innerWidth: width, matchMedia: (q) => ({ matches: q.includes('fine') === mouse }),
       setTimeout: (f, ms) => { const t = { f, ms }; timers.push(t); return t; }, clearTimeout: (t) => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); } });
-    const r = Object.create(Reader.prototype), parts = {}, pages = column && wide ? width - 316 : width;
+    const r = Object.assign(Object.create(Reader.prototype), { host: { classList: { contains: () => false } } }), parts = {}, pages = column && wide ? width - 316 : width;
     const box = parts['.rd-slip'] = element(near(0, 0, 264, 200)), words = parts['.rd-slip textarea'] = element(undefined, { localName: 'textarea', of: box, focus() { doc.activeElement = words; words.focused = (words.focused || 0) + 1; } });
     Object.assign(r, { $: (q) => (parts[q] ||= element(undefined, { of: q.startsWith('.rd-slip') || q === '.sl-is' ? box : null })), root: element(near(0, 0, width, 800), { isConnected: true }),
       scroller: element(near(0, 48, pages, 752), { scrollTop: 0, clientWidth: pages, clientHeight: 752, scrollBy: noop }), pages: [{ n: 0, cw: 900, ch: 1200, edge: 0.1, tl: {}, el: element(near(text + 90 - 900, 60, 900, 1200)) }], pageAtY: () => 0, panelOver: () => !wide,

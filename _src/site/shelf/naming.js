@@ -512,9 +512,12 @@ const squash = (s) => s.replace(/\s+/g, '');
 // record lost ('국가배상？손실보상'). Letters lost the same way ('中？司法', '李？의 法經', '위？어 조각사유') and brackets
 // ('？재판의 거부？의') cannot be told: such a title stays as it came.
 const NOTE_NO = /(?<=[가-힣\u3400-\u9FFF」』”’])\s?\d{1,2}\)/g, STARS = /(?<=[^\s:：])\s?[*＊†‡∗※]+(?:\s[*＊†‡∗※]+)*(?=$|[^\p{L}\p{N}]|[을를이가은는의에와과로])/gu;
+// (제목 – 부제 -: closed with the dash it was opened with)
+const ODD_CLOSE = /^((?:(?!\s[-–—―]\s).)+\s([-–—―])\s(?:(?!\s[-–—―]\s).)+)[-–—―]$/u;
 export function plainTitle(title) {
   let t = String(title || '');
   if (!/[*＊†‡∗※]\p{Script=Han}/u.test(t)) t = t.replace(STARS, '');
+  t = t.replace(ODD_CLOSE, '$1$2');
   if (t.match(NOTE_NO)?.length === 1) t = t.replace(NOTE_NO, (m, i, all) => (all.lastIndexOf('(', i) > all.lastIndexOf(')', i) ? m : ''));   // (two are a list: 1) 및 2))
   // (not before a particle, nor in two letters standing alone but for those of countries: 한·미)
   const lost = /(?<=[가-힣\u3400-\u9FFF])(?<![股中]|(?<=\s|^)[^한미일중남북韓美日中南北](?=？\S(?:\s|$)))？(?=[가-힣\u3400-\u9FFF])(?![의을를은는이가]\s)/g;
@@ -531,7 +534,7 @@ const HOUSES = { '1225-2689': '부산대학교 법학연구소', '1226-8879': '�
   '1225-9969': '국민대학교 법학연구소', '1738-3242': '단국대학교 법학연구소', '1975-0005': '숭실대학교 법학연구소' };
 export const housed = (row) => (isShared(row.j) && nameless(row.p) && HOUSES[row.sn] ? { ...row, p: HOUSES[row.sn] } : row);
 // a journal's name as a page misprints or a reading misreads it: '…범학' (범 for 법: 민주범학) is no word in Korean; the
-// halfwidth/katakana middle dots become '·'
+// halfwidth/katakana middle dots become '·', with no space before it alone (항공우주정책 ·법학회지: KCI's slip)
 // A label, a page number, a rule or a month read with it (Source: Harvard Law Review, APRIL · 2494_ 인문사회21 · ❚ 입법과 혁신)
 // goes; a person's name read as the journal (Author : Carl Q. Christol) is none
 export const fixJournal = (j0) => {
@@ -542,7 +545,7 @@ export const fixJournal = (j0) => {
     .replace(/^[^\p{L}\p{N}「『(（"“]+/u, '').replace(/[^\p{L}\p{N}」』)）.?"”]+$/u, '')
     .replace(/,?\s+(?:(?:January|February|March|April|May|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|Jun|Jul|Aug|Sept?|Oct|Nov|Dec|Spring|Summer|Fall|Autumn|Winter)\.?\s*,?\s*)?(?:(?:19|20)\d{2})?\s*$/i, (m) => (/[A-Za-z]|\d{4}/.test(m) ? '' : m))
     .replace(/\s+,/g, ',').trim();
-  return j.replace(/범학(?=$|\s|연구|논집|논총)/g, '법학').replace(/[･・ㆍ‧]/g, '·');
+  return j.replace(/범학(?=$|\s|연구|논집|논총)/g, '법학').replace(/[･・ㆍ‧]/g, '·').replace(/\s+·(?=\S)/g, '·');
 };
 function knownJournal(name) { const k = squash(name); return JOURNALS.find(([j]) => squash(j) === k) || null; }
 // 8차: the society of a journal known here for certain ('가천법학' → '가천대학교 법학연구소'), or '' — for a shelf line read
@@ -560,14 +563,15 @@ const AT = new Map([
 export const nameless = (s) => /^(?:부설)?(?:비교|국제|공|동북아|과학기술|아시아태평양)?(?:법학?|법률|법과정책|법문화|젠더법학)?연구(?:소|원)$/.test(squash(String(s || '')));
 // the society or institute a journal's record names, in the words a citation uses: 사단법인 left out, an institute with its
 // university; '' for one that names no one
+const plainSociety = (s) => String(s || '').replace(/\(\s*[사재]\s*\)|^\s*[사재]\)|(?:사단|재단)법인/g, ' ').replace(/[⋅･・ㆍ‧∙]/g, '·').replace(/\s+/g, ' ').trim();
 export function societyOf(journal, publisher) {
   const known = journalSociety(journal); if (known) return known;
-  const p = String(publisher || '').replace(/\(\s*[사재]\s*\)|^\s*[사재]\)|(?:사단|재단)법인/g, ' ').replace(/[⋅･・ㆍ‧∙]/g, '·').replace(/\s+/g, ' ').trim();
+  const p = plainSociety(publisher);
   const u = p && !/대학/.test(p) && AT.get(squash(hangulize(String(journal || ''))).toLowerCase());
   return u ? u + ' ' + p.replace(/^부설\s*/, '') : nameless(p) ? '' : p;
 }
-// … as a citation names it: an institute alone with its university (『경희법학』, 법학연구소: 경희대학교 법학연구소), any other as it is given
-export const publisherOf = (journal, publisher) => { const p = String(publisher || ''), s = societyOf(journal, p); return s && (nameless(p) || s.endsWith(' ' + p)) ? s : p; };
+// … as a citation names it: an institute alone with its university (『경희법학』, 법학연구소: 경희대학교 법학연구소), any other as it is given, less 사단법인
+export const publisherOf = (journal, publisher) => { const p = plainSociety(publisher), s = societyOf(journal, p); return s && (nameless(p) || s.endsWith(' ' + p)) ? s : p; };
 // how a journal numbers its volumes: 집 (공법연구 제50집 제3호), 권 (헌법학연구 제30권 제1호), or by its issues alone (행정법연구
 // 제68호) — as the journals print it (checked on their own pages); '' when it is not known (a name many journals share, 법학논총,
 // is none of these).

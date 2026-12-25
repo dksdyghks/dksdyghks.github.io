@@ -120,19 +120,24 @@ function citeLine(f) {
    메모. Only a paper whose journal is known and not refuted by its own text can be cited; one without its 권호 says so. */
 function citeOf(f) {
   const i = isDoc(f) ? null : infoOf(f);
-  return i && i.journal && citeLine(f) ? citeFile(f) : '';
+  return i && i.journal && citeLine(f) ? citeFile(f) + (f.span ? `, ${f.span}면` : '') : '';
 }
-// A file's name holds the main title alone. The whole one its record gives is kept beside it (f.title: '' where the name says
-// all of it) and stands in its place wherever the paper is cited, as long as the name still bears that very title
+// A file's name holds the main title and, of three authors or more, the first (홍길동 외). The whole title and all the authors its
+// record gives are kept beside it (f.title, f.authors: '' where the name says all of it) and stand in their place wherever the paper
+// is cited, as long as the name still bears that very title, and none but those authors
+const AND_OTHERS = /\s+외(?:\s*\d+\s*[인명])?$/;
+const names = (au) => au.replace(AND_OTHERS, '').split(/\s*·\s*/).filter(Boolean);
 function citeStem(f) {
-  const name = stem(f.name), [au, t] = f.title ? naming.filedBy(name) : [];
-  const made = !!t && match.nameOf([au], match.rowMain(f.title)) === name;   // (the app's own name for it: as much of the title as a name has room for)
-  if (!t || !(made || match.bears({ t: f.title }, t))) return name;
+  const name = stem(f.name), [by, t] = naming.filedBy(name), all = names(f.authors || '');
+  const au = all.length && names(by).every((a) => all.includes(a)) ? f.authors : by, named = au === by ? name : au + '_' + t;
+  if (!f.title) return named;
+  const made = match.nameOf([by], match.rowMain(f.title)) === name;   // (the app's own name for it: as much of the title as a name has room for)
+  if (!(made || match.bears({ t: f.title }, t))) return name;
   // (less what a file's name cannot hold, left out or a space in its place)
-  const whole = papers.innerQuotes(f.title), named = (s, by) => s.replace(/[\\/:*?"<>|‘’]+/g, by).replace(/\s+/g, ' ').trim();
-  if (f.nameLock && !made && !['', ' '].some((by) => named(whole, by).startsWith(named(t, by)))) {   // (a title put right by hand stands: of the record's only what comes after it)
+  const whole = papers.innerQuotes(f.title), held = (s, by) => s.replace(/[\\/:*?"<>|‘’]+/g, by).replace(/\s+/g, ' ').trim();
+  if (f.nameLock && !made && !['', ' '].some((x) => held(whole, x).startsWith(held(t, x)))) {   // (a title put right by hand stands: of the record's only what comes after it)
     const { main } = papers.titleParts(whole);
-    return papers.norm(main.replace(/</g, ' ')) === papers.norm(t) ? name + whole.slice(main.length) : name;
+    return papers.norm(main.replace(/</g, ' ')) === papers.norm(t) ? named + whole.slice(main.length) : named;
   }
   return au ? au + '_' + whole : whole.replace(/_/g, ' ');
 }
@@ -142,7 +147,7 @@ const citeReady = () => import('./refs.js').catch(() => null);   // (asked for a
 async function citeCopy(files, list) {
   const refs = await citeReady(), lines = files.map(citeOf).filter(Boolean);
   if (!refs || !lines.length) { toast('복사하지 못했습니다'); return; }
-  const recs = lines.map((l) => refs.parse(l, 'PDF')), left = files.length - lines.length;
+  const recs = lines.map((l) => refs.parse(l, '논문')), left = files.length - lines.length;
   if (list) copyText(refs.bibliographyText(recs), `참고문헌 ${new Set(recs.map(refs.keyOf)).size}편${left ? ` · 정보 없는 ${left}편 제외` : ''}`);
   else copyText(refs.full(recs[0]));
 }
@@ -205,7 +210,7 @@ function recordSet(f, rec, free = nameFree(f)) {
   const next = line && !locked(f) ? match.betterLine(cur, line, !rec.sure) : null;
   if (next) set.paper = next;
   const named = !!name || match.namedAs(f.name, rec), lined = !!next || (!!line && match.sameIssue(cur, line));
-  if (lined) Object.assign(set, titleSet(f, rec, set.name));
+  if (lined) Object.assign(set, restSet(f, rec, set.name));
   const parts = [...(named ? ['name'] : []), ...(lined ? ['paper'] : [])], had = f.suggest || null;
   let left = had && parts.length ? suggestLess(f, parts) : had;
   const says = (k, v) => { left = { ...(left || {}), ...v, why: [...((left && left.why) || []).filter((w) => !k.some((x) => w.startsWith(x + ':'))), ...k.map((x) => x + ':KCI 일치')], at: Date.now() }; };
@@ -214,8 +219,8 @@ function recordSet(f, rec, free = nameFree(f)) {
   if (JSON.stringify(left) !== JSON.stringify(had)) set.suggest = left;
   return Object.keys(set).length ? set : null;
 }
-// (the whole title is taken from the record of the very issue the file's line names)
-const titleSet = (f, rec, name) => { const title = match.fullTitle(rec.row.t, name || f.name); return title === f.title ? null : { title }; };
+// (taken from the record of the very issue the file's line names)
+const restSet = (f, rec, name) => { const rest = match.restOf(rec.row, name || f.name); return Object.keys(rest).every((k) => rest[k] === f[k]) ? null : rest; };
 async function sendOps(ops) {
   for (let i = 0; i < ops.length; i += 40) await takeIndex((await api.opsTogether(ops.slice(i, i + 40))).index);
 }
@@ -273,7 +278,7 @@ async function confirmOf(f, read, more, ms) {
 // st: how each went — 'ok', 'none' (no record), 'fail' (not reached: nothing is taken from it, the paper is asked again later)
 async function catalogues(f, read, c0) {
   const ctx = {}, st = {};
-  const title = ((c0 && c0.title.value) || naming.nameParts(f.orig || f.name).title || '').trim();
+  const title = ((c0 && c0.title.value) || naming.nameParts(f.orig || f.name).title || '').replace(/_/g, ' ').trim();   // (a download's name has _ for its spaces)
   if (/[가-힣㐀-鿿]/.test(title) && libNorm(title).length >= 6) {
     try { ctx.nanet = await nanetRows(title); st.nanet = ctx.nanet.length ? 'ok' : 'none'; } catch (e) { st.nanet = 'fail'; if (e && e.code === 'busy') st.busy = true; }
     try { const d = await api.nlib('search', { apiType: 'json', srchTarget: 'title', kwd: mainTitle(title).slice(0, 60), pageNum: '1', pageSize: '10' }); ctx.nl = (d && Array.isArray(d.result) && d.result) || []; st.nl = ctx.nl.length ? 'ok' : 'none'; } catch (e) { st.nl = 'fail'; }
@@ -486,12 +491,26 @@ function checkSheet(id) {
     if (!o.name || Object.keys(o.paper).length || o.drop) pubEditSheet(fileById(id) || f, o.drop ? {} : { ...cur, ...(other ? o.whole : o.paper) });
   };
 }
+// the title a name gives is the one the file has, in its name or as its record says it
+const titled = (f, t) => { const was = naming.filedBy(stem(f.name))[1]; return t === was || match.bears({ t: f.title || was }, t); };
+// '홍길동, 김가상, 제목', as the shelf shows a name, typed as one: authors are told from a title with a comma of its own (표현의
+// 자유, 그 한계) by being the paper's — in the name it has, came with or is offered, or in its record — or by the title after them
+function asFiled(n, f) {
+  if (n.includes('_')) return n;
+  const theirs = [f.name, f.orig, f.suggest?.name].map((x) => naming.filedBy(stem(x || ''))[0]).concat(f.authors || '').flatMap(names);
+  return [...n.matchAll(/\s*,\s*(?=\S)/g)].reduce((out, c) => {
+    const who = n.slice(0, c.index).replace(/(?<=[가-힣])\s*,\s*/g, '·'), title = n.slice(c.index + c[0].length);
+    return who && (names(who).every((a) => theirs.includes(a)) || titled(f, title)) ? who + '_' + title : out;
+  }, n);
+}
 // 이름 바꾸기: the name given by hand is kept (nameLock) — nothing automatic renames it, and a suggested name is dropped
 async function renameFile(id, value) {
   const f = fileById(id); if (!f) return;
-  const n = await promptBox('이름 바꾸기', '파일 이름', value || stem(f.name), '바꾸기', f.orig && f.orig !== f.name ? stem(f.orig) : null);
-  if (!n) return false;
+  const typed = await promptBox('이름 바꾸기', '파일 이름', value || stem(f.name), '바꾸기', f.orig && f.orig !== f.name ? stem(f.orig) : null);
+  if (!typed) return false;
+  const n = asFiled(typed, f);
   const ext = (/\.hwpx?$/i.exec(f.name) || ['.pdf'])[0], set = { name: n.endsWith(ext) ? n : n + ext, nameLock: true };
+  if (!titled(f, naming.filedBy(stem(set.name))[1])) set.title = null;   // (another paper's name: what the record gave the first — title, authors, pages — goes; titleRound asks anew)
   if (f.suggest && f.suggest.name) { const left = suggestLess(f, ['name']); set.suggest = left && offerOf({ ...f, ...set, suggest: left }) ? left : null; }
   await doOps([{ op: 'updateFile', id, set }]);
   return true;
@@ -601,24 +620,24 @@ async function recordRound() {
   try { if (LOCAL_KCI && navigator.onLine && await kciq.ready()) { await roundOnce(); await titleRound(); } } finally { rounding = false; }
 }
 function roundLater(ms = 15000) { clearTimeout(roundT); roundT = setTimeout(() => (document.hidden || S.reader ? roundLater() : recordRound().catch(() => {}).then(libraryInfo)), ms); }
-// The whole title (f.title) of the papers put in before it was kept: found among the papers of their journal and year, forty at a
-// start and while nothing is read. One whose record is not there is asked for again in a month, one the index did not answer
+// The whole title, the authors and the pages (match.restOf) of the papers put in before they were kept: found among the papers of
+// their journal and year, forty at a start and while nothing is read. One whose record is not there is asked for again in a month, one the index did not answer
 // tomorrow (two of those, and the rest waits for the next start)
 let titles = 40;
 async function titleRound() {
   const done = (await store.get('kv', 'titled1').catch(() => null)) || {}, ops = [], tomorrow = Date.now() - 29 * 864e5, left = titles;
   let out = 0;
   for (const f of livePapers()) {
-    if (f.title !== undefined || f.pending || !hasAuthor(f.name) || !(infoOf(f) || {}).journal || Date.now() - (done[f.id] || 0) < 30 * 864e5) continue;
+    if (f.span !== undefined || f.pending || !hasAuthor(f.name) || !(infoOf(f) || {}).journal || Date.now() - (done[f.id] || 0) < 30 * 864e5) continue;
     if (!titles || out > 1) break;
     if (document.hidden || S.reader) { roundLater(); break; }
     await fgWait();
-    const title = await match.titleOf(f.name, infoOf(f)).catch(() => undefined);
+    const rest = await match.restAt(f.name, infoOf(f)).catch(() => undefined);
     titles--;
-    if (title == null) { done[f.id] = title === null ? Date.now() : tomorrow; if (title === undefined) out++; } else ops.push({ op: 'updateFile', id: f.id, set: { title } });
+    if (!rest) { done[f.id] = rest === null ? Date.now() : tomorrow; if (rest === undefined) out++; } else ops.push({ op: 'updateFile', id: f.id, set: rest });
   }
   if (ops.length) await sendOps(ops);
-  for (const o of ops) if ((fileById(o.id) || {}).title === undefined) done[o.id] = tomorrow;   // (a server that does not keep it yet)
+  for (const o of ops) if ((fileById(o.id) || {}).span === undefined) done[o.id] = tomorrow;   // (a server that does not keep it yet)
   if (titles < left) await store.put('kv', 'titled1', done);
 }
 async function roundOnce() {

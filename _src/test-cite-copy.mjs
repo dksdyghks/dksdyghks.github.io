@@ -8,8 +8,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const part = (n) => import(new URL(dir + '/' + n, import.meta.url)), naming = await part('naming.js'), refs = await part('refs.js');
   const said = [], copied = [];
   const S = { info: {}, index: { files: [], folders: [] }, prefs: {} };
-  const { citeOf, citeCopy, citeName, nameOf } = await loadShelf(new URL(dir, import.meta.url), ['app-paper-info.js', 'kci-match.js'], {
+  let box = null; const sent = [];   // (이름 바꾸기: what is typed, what goes to the server)
+  const { citeOf, citeCopy, citeName, citeFile, renameFile, nameOf } = await loadShelf(new URL(dir, import.meta.url), ['app-paper-info.js', 'kci-match.js'], {
     S, naming, biblio: await part('biblio.js'), papers: await part('papers.js'), kci: await part('kci.js'), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), citedY: { old: [2024, 2022] }, isDoc: (f) => !!f.doc, stem: (n) => n.replace(/\.pdf$/, ''), toast: (m) => said.push(m),
+    promptBox: async () => box, doOps: async (ops) => sent.push(ops[0].set), fileById: (id) => S.index.files.find((f) => f.id === id),
     copyText: (t, note) => copied.push([t, note]), citeReady: async () => refs,
   }, { swapDeclared: true });
   const paper = (id, name, p, more = {}) => ({ id, name, paper: p, ...more });
@@ -36,6 +38,53 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     // (a name cut short for want of room is still that paper's)
     const long = '가상 제도의 연혁과 전망에 관한 비교법적 고찰 및 그 시사점 '.repeat(6).trim();
     assert.match(citeOf(paper('l', nameOf(['홍길동'], long) + '.pdf', full, { title: long + ' - 부제 -' })), /시사점 - 부제 -"/);
+  });
+  test(dir + ' its pages and all its authors stand in the citation and in the list, where its record gave them', async () => {
+    const line = '『공법연구』 제51집 제3호, 한국공법학회, 2023, 65-88면.', cited = async (f) => { copied.length = 0; await citeCopy([f]); return copied[0][0]; };
+    assert.equal(await cited({ ...A, title: '', authors: '', span: '65-88' }), `홍길동, "비례대표제의 헌법적 의의", ${line}`);
+    const many = (name, authors, more) => paper('m', name + '.pdf', full, { title: '', authors, span: '65-88', ...more }), four = '홍길동·김가상·이가상·박가상';
+    assert.equal(await cited(many('홍길동 외_비례대표제의 의의', four)), `${four}, "비례대표제의 의의", ${line}`);
+    assert.equal(await cited(many('홍길동 외_비례대표제의 의의', four, { title: '비례대표제의 의의 - 부제 -' })), `${four}, "비례대표제의 의의 - 부제 -", ${line}`);
+    assert.equal(await cited(many('비례대표제의 의의', '홍길동·김가상')), `홍길동·김가상, "비례대표제의 의의", ${line}`);
+    assert.match(await cited(many('최가상_비례대표제의 의의', four)), /^최가상, /);   // (put right by hand: the name)
+    assert.equal(await cited(many('홍길동_비례대표제의 의의', '', { span: '7' })), '홍길동, "비례대표제의 의의", 『공법연구』 제51집 제3호, 한국공법학회, 2023, 7면.');
+    // (a line without its month, which the shelf writes 2016.)
+    assert.equal(await cited(many('홍길동_비례대표제의 의의', '', { paper: { ...full, date: '2016' } })), '홍길동, "비례대표제의 의의", 『공법연구』 제51집 제3호, 한국공법학회, 2016, 65-88면.');
+    copied.length = 0;
+    await citeCopy([many('홍길동 외_비례대표제의 의의', four), A], true);
+    assert.deepEqual(copied[0][0].split('\n').slice(1).sort(), ['홍길동, "비례대표제의 헌법적 의의", 『공법연구』 제51집 제3호, 한국공법학회, 2023.', `${four}, "비례대표제의 의의", ${line}`]);
+    // (메모 puts the page of the passage after it: none of the paper's own there)
+    assert.equal(citeFile(many('홍길동 외_비례대표제의 의의', four)), `${four}, "비례대표제의 의의", 『공법연구』 제51집 제3호, 한국공법학회, 2023. 2.`);
+  });
+  test(dir + ' 이름 바꾸기: an author typed as the shelf shows one, before a comma, is the author; a title with a comma is a title', async () => {
+    const said = async (typed, name = '홍길동_예전 제목', more = {}) => { S.index.files = [{ ...paper('r', name + '.pdf', full), ...more }]; box = typed; await renameFile('r'); S.index.files = []; return sent.pop().name.replace('.pdf', ''); };
+    const same = (t) => [t, t], many = { authors: '홍길동·김가상·이가상' };
+    for (const [typed, want, name, more] of [
+      ['홍길동, 비례대표제의 의의', '홍길동_비례대표제의 의의'], ['홍길동 , 표현의 자유, 그 한계', '홍길동_표현의 자유, 그 한계'], ['홍길동,새 제목', '홍길동_새 제목'],
+      ['홍길동·김가상, 제목', '홍길동·김가상_제목', '홍길동·김가상_예전 제목'], ['홍길동, 제목', '홍길동_제목', '홍길동·김가상_예전 제목'],
+      ['홍길동 외, 제목', '홍길동 외_제목', '홍길동 외_예전 제목'], ['홍길동·김가상·이가상, 제목', '홍길동·김가상·이가상_제목', '홍길동 외_예전 제목', many], ['김가상, 제목', '김가상_제목', '예전 제목', many],
+      // (several, parted by commas as well; an author put right over the title the file has, whole or without its subtitle)
+      ['홍길동, 김가상, 둘이 쓴 글의 제목', '홍길동·김가상_둘이 쓴 글의 제목', '홍길동·김가상_예전 제목'], ['이가상, 면책의 한계', '이가상_면책의 한계', '김가상_면책의 한계'], ['이가상, 박가상, 면책의 한계', '이가상·박가상_면책의 한계', '김가상_면책의 한계'],
+      ['홍길동·이가상, 표현의 자유, 그 한계', '홍길동·이가상_표현의 자유, 그 한계', '홍길동_표현의 자유, 그 한계'], ['이가상, 면책의 한계 - 판례 -', '이가상_면책의 한계 - 판례 -', '김가상_면책의 한계', { title: '면책의 한계 - 판례 -' }],
+      ['Doe, Jane, Shared Powers', 'Doe, Jane_Shared Powers', 'Roe_Shared Powers'],
+      ['홍길동, 제목', '홍길동_제목', '예전 제목', { suggest: { name: '홍길동_제목' } }], ['홍길동, 제목', '홍길동_제목', '예전 제목', { orig: '홍길동_원래 제목.pdf' }],
+      // (as typed)
+      same('표현의 자유, 그 한계'), same('자유, 평등, 박애'), same('헌법재판소, 그 30년'), same('홍길동_표현의 자유, 그 한계'), same('김다른, 비례대표제의 의의'), same('홍길동·김다른, 제목'),
+      same('비례대표제의 의의'), same('홍길동,'), same('홍길동 교수, 그의 헌법학'), [...same('홍길동, 제목'), 'KCI_FI001234567'],
+    ]) assert.equal(await said(typed, name, more), want, typed);
+  });
+  test(dir + ' 이름 바꾸기: to another title, the pages and authors of the first one\'s record go; to the same title, they stay', async () => {
+    const after = async (typed, more) => {
+      const f = { ...paper('r', '홍길동 외_가처분 재판의 동향.pdf', full), title: '', authors: '홍길동·김가상·이가상', span: '141-184', ...more };
+      S.index.files = [f]; box = typed; await renameFile('r'); S.index.files = [];
+      const set = sent.pop(), g = { ...f, ...set }; if (set.title === null) for (const k of ['title', 'authors', 'span']) delete g[k];   // (as the server takes it)
+      return citeOf(g).replace(/, 『.*, 2023\. 2\./, ' …');
+    };
+    const whole = { title: '가처분 재판의 동향 - 최근의 판례 -' };
+    assert.equal(await after('박가상_행정벌의 이론'), '박가상, "행정벌의 이론" …');
+    assert.equal(await after('박가상_행정벌의 이론', whole), '박가상, "행정벌의 이론" …');
+    assert.equal(await after('홍길동·김가상·이가상_가처분 재판의 동향'), '홍길동·김가상·이가상, "가처분 재판의 동향" …, 141-184면');
+    assert.equal(await after('박가상_가처분재판의 동향', whole), '박가상, "가처분재판의 동향 - 최근의 판례 -" …, 141-184면');
   });
   test(dir + ' a name put right by hand is cited in its own spelling: the record only adds the subtitle it lacks', async () => {
     const cited = (name, title, lock = true) => /"(.*)"/.exec(citeOf(paper('h', `홍길동_${name}.pdf`, full, { title, nameLock: lock })))[1];

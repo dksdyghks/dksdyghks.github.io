@@ -51,7 +51,6 @@ const whoText = (r) => {
   const a = r.authors || [];
   if (!a.length) return '';
   if (r.more) return `${a[0]} ${r.more}`;
-  if (a.length > 3) return `${a[0]} 외`;
   return a.some(isKo) ? a.join('·') : [a.slice(0, -1).join(', '), a.at(-1)].filter(Boolean).join(' & ');
 };
 // the name a later footnote repeats: a Korean author whole, a western one by the family name. '' when the record has no author
@@ -94,7 +93,7 @@ function fields(line) {
   if (clean(cur)) out.push(clean(cur));
   return out;
 }
-const YEAR = /^\(?((?:19|20)\d{2})(?:\s*\.\s*(\d{1,2})\s*\.?)?(?:\s*\.?\s*(\d{1,2})\s*\.?)?\)?$/;
+const YEAR = /^\(?((?:19|20)\d{2})(?:\s*\.\s*(\d{1,2})\s*\.?)?(?:\s*\.?\s*(\d{1,2})\s*\.?)?\.?\)?$/;   // (2016.: a line of the shelf without its month)
 const ISSUE_SRC = '(?:[제第]\\s*)?(\\d{1,4})\\s*([권집輯卷])(?!(?!제|통)[가-힣])|통권\\s*제?\\s*(\\d{1,5})\\s*[호號]|(?:[제第]\\s*)?(\\d{1,4}(?:\\s*[·ㆍ-]\\s*\\d{1,4})?)\\s*[호號]';
 const ISSUE = new RegExp(ISSUE_SRC, 'g'), ISSUE1 = new RegExp(ISSUE_SRC);
 const NAME = /^[가-힣\u3400-\u9FFF]{2,5}$/;

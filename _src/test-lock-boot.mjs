@@ -74,6 +74,9 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     const v = await start(dir, { kv: { index, prefs: { lockAfter: 'off' } }, open: true, modules: { history, location } });
     await until(() => v.app.S.q, 'the search'); assert.deepEqual([v.app.S.view.folder, v.app.S.q], ['f', '선거']);
   });
+  test(at + ' the shelf starts in the order last chosen on this device; none chosen: the newest first', async () => {
+    for (const [prefs, order] of [[{ lockAfter: 'off', sort: 'name' }, 'name'], [{ lockAfter: 'off' }, 'added']]) { const v = await start(dir, { kv: { prefs }, open: true }); assert.equal(v.app.S.sort, order); }
+  });
   test(at + ' the page read again with a sheet open: the sheet is there again in its own place, and one that cannot be made again leaves no empty step', async () => {
     const nav = { kind: 'cases', cq: '비례' }, rec = { kind: 'case', no: '2090헌바1', scroll: 300 }, run = async (state, can) => {
       const did = [], history = { state: { nav, depth: 3, ...state }, replaceState: (s) => did.push(['put', !!s.sheet]), go: (k) => did.push(['go', k]) };

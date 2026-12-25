@@ -16,7 +16,7 @@ import { saveFile } from './app-share.js';
 import { toast, confirmBox } from './app-ui.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
-const DRAFT = 'hwp:draft:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
+const DRAFT = 'hwp:draft:', PLACE = 'hwp:place:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
 let late = null;   // the last keeping of a document that was closed: what is opened next waits for it
 const MYEONG = /바탕|명조|궁서|순명|신명|Batang|Myung|Serif|Times/i;
 const named = (f) => `"${f.replace(/["\\;{}<>\u0000-\u001f]/g, '')}"`;
@@ -53,7 +53,7 @@ export class HwpView {
     this.bar.addEventListener('mousedown', hold); this.bar.onclick = (e) => { const b = e.target.closest('[data-t]'); if (b && !b.disabled) this.tool(b.dataset.t, b.dataset.v, b); };
     this.hold = hold; $('.hw-acts', host).addEventListener('mousedown', (e) => { if (e.target.closest('.hw-size') || matchMedia('(pointer: fine)').matches) hold(e); });   // (nor does a button of the head; under a finger 저장 closes the keyboard, over which its answer would lie)
     this.onKey = (e) => this.key(e); addEventListener('keydown', this.onKey);
-    this.onHide = () => { if (document.hidden) { this.flush(); this.keep(); } }; document.addEventListener('visibilitychange', this.onHide);
+    this.onHide = () => { if (document.hidden) { this.flush(); this.keep(); this.keepPlace(); } }; document.addEventListener('visibilitychange', this.onHide);
     this.onLeave = (e) => { this.flush(); if (this.saved || (this.kept === this.rev && !(fileById(this.file.id) || {}).trashed)) return; this.keep(); e.preventDefault(); e.returnValue = ''; }; addEventListener('beforeunload', this.onLeave);   // (asked only while something written is not on this device yet, or is kept under a file another device has put in the trash)
     this.onSel = () => { if (this.editing && !this.selT) this.selT = requestAnimationFrame(() => { this.selT = 0; this.selected(); }); }; document.addEventListener('selectionchange', this.onSel);
     this.onDown = (e) => { if (this.popup && !this.popup.contains(e.target) && !(e.target.closest && e.target.closest('[data-pop]'))) this.shut(); if (this.card && !this.card.contains(e.target)) this.uncard(); }; document.addEventListener('pointerdown', this.onDown, true);
@@ -63,8 +63,17 @@ export class HwpView {
     this.watch = new ResizeObserver(() => { const w = this.scroll.clientWidth; if (w && w !== this.width && this.drawn) { const held = this.anchor(); this.size(); this.relay(true, held); if (this.editing) this.drawBar(); } }); this.watch.observe(this.scroll);
     this.arts = []; this.paint();
   }
+  // where it is read, kept on this device: the paragraph at the top of the window and how far into it (a share of the whole
+  // length is another line once a font has come or the window is turned)
+  paras() { return [...this.scroll.querySelectorAll('.hw-body > .hw-b')].map((b) => b.getBoundingClientRect()); }
+  keepPlace() {
+    if (!this.drawn) return;
+    const top = this.scroll.getBoundingClientRect().top + 1, all = this.paras(), i = all.findLastIndex((r) => r.top < top), r = all[i];
+    store.put('kv', PLACE + this.file.id, r ? { i, part: (top - r.top) / (r.height || 1) } : null).catch(() => {});
+  }
+  toPlace({ i, part }) { const r = this.paras()[i]; if (r) this.scroll.scrollTop += r.top + part * r.height - this.scroll.getBoundingClientRect().top - 1; }
   destroy() {
-    this.flush(); if (!this.saved) noteGone(false, true); this.dead = true; clearTimeout(this.findT); late = this.keep().then(() => removeEventListener('beforeunload', this.onLeave));
+    this.keepPlace(); this.flush(); if (!this.saved) noteGone(false, true); this.dead = true; clearTimeout(this.findT); late = this.keep().then(() => removeEventListener('beforeunload', this.onLeave));
     removeEventListener('keydown', this.onKey); document.removeEventListener('visibilitychange', this.onHide); document.removeEventListener('selectionchange', this.onSel); document.removeEventListener('pointerdown', this.onDown, true); for (const k of ['pointerup', 'pointercancel']) document.removeEventListener(k, this.onUp);
     if (document.fonts) document.fonts.removeEventListener('loadingdone', this.onFonts); clearTimeout(this.fontT); this.watch.disconnect(); this.mark([]);
     this.urls.forEach((u) => URL.revokeObjectURL(u)); this.host.remove();
@@ -180,7 +189,7 @@ export class HwpView {
     }
     this.drawn = true; this.renumber(); this.size(); this.relay(true); this.editable();
     if (!this.host.contains(document.activeElement)) this.scroll.focus({ preventScroll: true });   // (PageDown and Tab: in the document, not in the shelf under it)
-    if (this.query) this.find(this.query);
+    if (this.query) this.find(this.query); else if (this.place) this.toPlace(this.place);
   }
   renumber() { this.count(); for (const art of this.arts) { this.notes(art); this.number(art); } }
   // the notes numbered through the document as hwpfile.js numbers them on saving
@@ -1010,8 +1019,8 @@ export async function openHwpFile(host, f, at = {}) {
   await late; const kept = await store.get('kv', DRAFT + f.id).catch(() => null);
   let doc = null, draft = false, bytes; const all = async (b) => (bytes = new Uint8Array(await b.arrayBuffer()));
   if (kept && kept.bytes) { try { doc = await openHwp(await all(kept.bytes)); draft = true; } catch (e) { /* the file itself */ } }
-  if (!doc) doc = await openHwp(await all(await getBytes(f)));
-  const v = new HwpView(host, f, doc, bytes, { draft, query: at.query });
+  if (!doc) doc = await openHwp(await all(await getBytes(f, at.far)));
+  const v = new HwpView(host, f, doc, bytes, { draft, query: at.query }); v.place = await store.get('kv', PLACE + f.id).catch(() => null);
   if (draft) { v.setEditing(true); toast('저장하지 않은 내용을 이어서 엽니다', 9000, { label: '원래 파일 열기', fn: async () => {
     if (!await confirmBox('원래 파일 열기', '저장하지 않은 내용을 지우고 원래 파일을 엽니다. 되돌릴 수 없습니다.', '지우고 열기', true) || v.dead) return;
     await store.del('kv', DRAFT + f.id); v.saved = true; at.again();

@@ -67,6 +67,12 @@ for (const dir of dirs) {
     assert.equal(R.full(rec.article, { pin: '137', style: { journal: '「」', page: '쪽' } }), '김서연·박민재, "허위사실공표죄에서 ‘사실’과 ‘의견’의 구별", 「헌법학연구」 제31권 제2호, 한국헌법학회, 2025, 137쪽.');
     assert.match(R.full(rec.article, { style: { journal: 'none', page: 'none' } }), /", 헌법학연구 제31권 제2호, 한국헌법학회, 2025, 133-160\.$/);
   });
+  test(dir + ' a work is cited with all its authors, and by the first when it is cited again; a year alone, written 2016., is the year', () => {
+    const r = R.parse('홍길동·김가상·이가상·박가상, "가상 제도의 연구", 『가상법학』 제3권 제1호, 한국가상법학회, 2016., 65면.', 'PDF');
+    assert.deepEqual([r.year, r.publisher, r.pin], ['2016', '한국가상법학회', '65']);
+    assert.equal(R.full(r), '홍길동·김가상·이가상·박가상, "가상 제도의 연구", 『가상법학』 제3권 제1호, 한국가상법학회, 2016, 65면.');
+    assert.equal(R.short(r, { note: 3, pin: '70' }), '홍길동 외, 앞의 글(주 3), 70면.');
+  });
   test(dir + ' double quotation marks inside a quoted title become single ones', () => {
     const r = R.parse('김갑, ""공표"의 의미", 『법조』 제73권 제2호, 법조협회, 2024, 1-20면.');
     assert.equal(R.full({ ...rec.article, title: '"공표"의 의미' }).includes('"‘공표’의 의미"'), true);

@@ -19,6 +19,19 @@ export function mendSplit(parts, { words, pairs }) {
   let at = 0;
   return parts.map((s) => { const from = at; at += s.length; return cut.size ? Array.from({ length: s.length }, (_, i) => cut.has(from + i) ? '' : s[i]).join('') : s; });
 }
+// which of its page's hits (ph) is hits[i] (find()'s numbering): the words around it say, and its place among them only where
+// they are the same: find() may have read the page in another order (a paper's index made by an older reading: the columns,
+// the notes)
+function nthOn(hits, i, ph) {
+  const h = hits[i], nth = hits.slice(0, i).filter((x) => x.page === h.page).length;
+  let want = nth, most = -1;
+  if (ph?.length > 1) {
+    const flat = (t) => squeeze(t || '').flat, alike = (a, b) => { let k = 0; while (k < a.length && a[k] === b[k]) k++; return k; };
+    const back = (t) => [...flat(t)].reverse(), before = back(h.snip), after = flat(h.after);
+    ph.forEach((x, n) => { const k = (alike(back(x.snip), before) + alike(flat(ph.T.slice(x.b + 1, x.b + 41)), after)) * 100 - Math.abs(n - nth); if (k > most) { most = k; want = n; } });
+  }
+  return want;
+}
 export class ReaderFind {
   /* ---------------- find in this document ---------------- */
   wireFind() {
@@ -196,37 +209,47 @@ export class ReaderFind {
     if (opened == null || this.current().page !== opened) this.leave();
     this.cancelFoot();
     this.atHit(i, keepList);
-    this.scrollToPage(h.page, 0, false);
     this.root.querySelectorAll('.hit.cur').forEach((x) => x.classList.remove('cur'));
-    const sc = this.scroller, y = () => sc.scrollTop - this.pages[h.page].top, top = y(), left = sc.scrollLeft, scale = this.scale;
-    // The text layer may paint late. Never recenter under a finger or a
-    // Pencil, after a manual pan, or once another jump has taken precedence.
-    // (its page's words are waited for, 3 seconds more, and a page laid anew has not been moved by hand)
-    let more = 20;
+    const sc = this.scroller, p = this.pages[h.page], y = () => sc.scrollTop - p.top, scale = this.scale;
+    let top = y(), left = sc.scrollLeft, items = p.items, went = false, looks = 0;
+    // One move, to the word itself: by its box where the page's words are laid, else by its line as the page's text has it,
+    // read meanwhile. The page comes first only where that cannot be told (a scan, a page not sized yet) or takes over 0.3 s.
+    // The words then laid (waited for, 3 seconds more) move it again only if the word is not in sight. Never under a finger
+    // or a Pencil, after a manual pan, or once another jump has taken precedence.
     const come = () => {
       if (this.dead || this.hits?.[i] !== h || this.hitI !== i || this.scale !== scale ||
           this.drag || this.press || this.two || Math.abs(y() - top) > 2 || Math.abs(sc.scrollLeft - left) > 2) return;
-      const target = this.markCur(this.pages[h.page], i);
-      if (target) {
-        const r = target.getBoundingClientRect(), s = sc.getBoundingClientRect();
-        const x = this.columnForBox(sc.scrollLeft + r.left - s.left, r.width);
+      const target = this.markCur(p, i), r = target ? target.getBoundingClientRect() : !went && p.sized && this.hitLine(p, items, i);
+      if (r) {
+        const s = sc.getBoundingClientRect(), x = this.columnForBox(sc.scrollLeft + r.left - s.left, r.width), [from, to] = this.clearPart();
         if (x != null) sc.scrollLeft = x;
-        const [from, to] = this.clearPart();
-        sc.scrollTop += r.top - from - Math.max(0, to - from) * 0.35;
-      } else if (more-- > 0) this.hitTimer = setTimeout(come, 150);
+        if (!went || r.top < from || r.bottom > to) sc.scrollTop += r.top - from - Math.max(0, to - from) * 0.35;
+        if (target) return;
+        went = true;
+      } else if (!went && (items || !p.sized || looks === 10)) { this.scrollToPage(h.page, 0, false); went = true; }
+      else if (!looks) pageItems(this.doc, h.page, p.pdfPage).then((d) => { items = d.page; }, () => { /* its page, then */ });
+      top = y(); left = sc.scrollLeft;   // (a page laid anew has not been moved by hand)
+      if (looks++ < 30) this.hitTimer = setTimeout(come, went ? 150 : 30);
     };
-    this.hitTimer = setTimeout(come, 300);
+    come();
+  }
+  // where hit i will stand on the screen once its page p is drawn, by the page's text alone; nothing for a scan
+  hitLine(p, items, i) {
+    const found = items && this.hitsIn(items), h = found?.[nthOn(this.hits, i, found)];
+    if (!h) return null;
+    const { x, y, h: height, w, s } = items.items[h.at[2 * h.a]], k = p.ch / items.H, box = p.el.getBoundingClientRect();
+    return { top: box.top + (y - height) * k, bottom: box.top + y * k, left: box.left + (x + w * h.at[2 * h.a + 1] / (s.length || 1)) * k, width: height * k };
   }
   // a page's hits, as find() counts them: in the letters of pageText (analyze.pageTextParts — no running head or foot, no
   // raised note marker), in its order; each hit's boxes carry its number on the page (data-h), and a box out of sight (cut
   // off by 여백 맞춤) is not drawn. A scanned page's words (OCR) are searched as laid.
-  pageHits(p) {
-    if (!p.tl || !p.spans || !p.items || !this.A || !this.A.pageTextParts) return null;
-    const parts = this.A.pageTextParts(p.items, this.stats || undefined);
+  pageHits(p) { return p.tl && p.spans && p.items ? this.hitsIn(p.items) : null; }
+  hitsIn(page) {
+    const parts = this.A?.pageTextParts?.(page, this.stats || undefined);
     if (!parts) return null;
     let T = ''; const at = [];
     for (const [k, a, b] of parts) {
-      const s = p.items.items[k].s;
+      const s = page.items[k].s;
       for (let j = a; j < b; j++) { T += s[j]; at.push(k, j); }
       T += ' '; at.push(-1, -1);
     }
@@ -297,18 +320,10 @@ export class ReaderFind {
       i = flat.indexOf(key, i + key.length); nth++;
     }
   }
-  // the boxes of hit i (find()'s numbering) on its page, marked as the current one; null when it has none on the page (out of
-  // sight). Which it is, the words around it say, and its place among the page's hits only where they are the same: find() may
-  // have read the page in another order (a paper's index made by an older reading: the columns, the notes)
+  // the boxes of hit i on its page, marked as the current one; null when it has none on the page (out of sight)
   markCur(p, i) {
-    const h = this.hits[i]; if (!h || !p) return null;
-    const nth = this.hits.slice(0, i).filter((x) => x.page === h.page).length, ph = p.hitList || [];
-    let want = nth, most = -1;
-    if (ph.length > 1) {
-      const flat = (t) => squeeze(t || '').flat, alike = (a, b) => { let k = 0; while (k < a.length && a[k] === b[k]) k++; return k; };
-      const back = (t) => [...flat(t)].reverse(), before = back(h.snip), after = flat(h.after);
-      ph.forEach((x, n) => { const k = (alike(back(x.snip), before) + alike(flat(ph.T.slice(x.b + 1, x.b + 41)), after)) * 100 - Math.abs(n - nth); if (k > most) { most = k; want = n; } });
-    }
+    if (!this.hits[i] || !p) return null;
+    const want = nthOn(this.hits, i, p.hitList);
     let target = null;
     p.el.querySelectorAll('.hit').forEach((x) => { const on = Number(x.dataset.h) === want; x.classList.toggle('cur', on); if (on && !target) target = x; });
     return target;

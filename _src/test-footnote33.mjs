@@ -22,6 +22,35 @@ for(const dir of ['site/shelf','../1502','../0608']){
       ['헌법재판소 2024. 3.','17. 선고 2023헌바123 결정.']
     ])assert.deepEqual(read(head,tail),[head+' '+tail,'행정절차법 참조.',[12,13]]);
   });
+  test(dir+' a number that begins a line of a note is no note: a date parted after its year, a note named under raised numbers',()=>{
+    const item=(s,x,y,h,w)=>({s,x,y,h,w,f:'Test'});
+    const notes=(raised,...lines)=>{
+      const items=Array.from({length:14},(_,n)=>item('기본권의 보장과 행정입법',50,140+22*n,14,180));
+      items.push(item('8)',231,134,8,10),item('9)',231,156,8,10));
+      lines.forEach(([no,text],k)=>{ if(no)items.push(raised?item(no+')',50,597+15*k,6,9):item(no+') ',50,600+15*k,10,14)); items.push(item(text,66,600+15*k,10,160)); });
+      const page={n:0,W:550,H:800,items};return A.footnotes(page,A.docStats([page]));
+    };
+    const same=(raised,a,b)=>{const {notes:ns,refs}=notes(raised,[8,a],[0,b],[9,'행정절차법 참조.']);return [ns.map(n=>n.no+' '+n.text),refs.map(r=>r.no)];};
+    for(const raised of [true,false])for(const [a,b] of [['가상일보 2025.','8. 29.자. 기사 참조.'],['부산지방법원 2021.','9. 30. 선고 2021고단187 판결.'],['누리집(검색일: 2026.','8. 7.).']])
+      assert.deepEqual(same(raised,a,b),[['8 '+a+' '+b,'9 행정절차법 참조.'],[8,9]],b);
+    assert.deepEqual(same(true,'홍길동, 앞의 책(주','8), 165쪽.')[1],[8,9]);
+  });
+  test(dir+' two marks side by side each have their note',async()=>{
+    const {Reader}=await import(new URL(dir+'/reader.js',import.meta.url)),item=(s,x,y,h,w)=>({s,x,y,h,w,f:'Test'});
+    const items=[...Array.from({length:14},(_,n)=>item('기본권의 보장과 행정입법',50,140+22*n,14,180)),item('8)',231,134,8,10),item('9)',241,134,8,10),item('8) 첫째 글.',50,600,10,160),item('9) 둘째 글.',50,615,10,160)];
+    const page={n:0,W:550,H:800,items},rd=Object.assign(Object.create(Reader.prototype),{A,stats:A.docStats([page])}),at=x=>rd.localFoot({n:0,items:page},x,131,6)?.no;
+    assert.deepEqual([at(234),at(246)],[8,9]);
+    // (both in one piece of text: its first half and its second)
+    items.splice(14,2,item('8)9)',231,134,8,20)); rd.stats=A.docStats([page]);
+    assert.deepEqual([at(234),at(247)],[8,9]);
+  });
+  test(dir+' a list quoted in a note is not the notes: the raised numbers are',()=>{
+    const item=(s,x,y,h,w)=>({s,x,y,h,w,f:'Test'}), foot=[['8)','행정조사기본법의 원칙은 다음과 같다.'],[0,'1. 조사는 필요한 범위에서 한다.'],[0,'2. 조사는 법령에 따라 한다.'],[0,'3. 조사는 겹치지 않게 한다.'],['9)','홍길동, 앞의 책, 3면.']];
+    const items=[...Array.from({length:14},(_,n)=>item('기본권의 보장과 행정입법',50,140+22*n,14,180)),item('8)',231,134,8,10),item('9)',231,156,8,10),...foot.flatMap(([no,text],k)=>[...(no?[item(no,50,597+15*k,6,9)]:[]),item(text,66,600+15*k,10,160)])];
+    const page={n:0,W:550,H:800,items},{notes,refs}=A.footnotes(page,A.docStats([page]));
+    assert.deepEqual([notes.map(n=>n.no),refs.map(r=>r.no)],[[8,9],[8,9]]);
+    assert.match(notes[0].text,/3\. 조사는 겹치지 않게 한다\.$/);
+  });
   test(dir+' retain ambiguity for duplicate notes and independent numbers',()=>{
     for(const [head,tail,indent] of [
       ['대법원 2024. 3.','13) 다른 결정.'],

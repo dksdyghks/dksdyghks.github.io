@@ -117,7 +117,7 @@ function tabsPanel(anchor) {
 function closeAllTabs() {
   const before = S.tabs.map((t) => ({ ...t }));
   if (!before.length) return;
-  if (S.reader) rememberTab();
+  if (S.reader) { S.reader.endCompare?.(); rememberTab(); }
   const kept = S.tabs.map((t) => ({ ...t }));
   S.tabs = []; saveTabs();
   if (S.readerId) toShelf(); else render();
@@ -310,7 +310,7 @@ function gridShow(fr, on, list = true) {
   if (fr.list.hidden !== (on && !list)) fr.list.hidden = on && !list;
 }
 
-const boxes = () => !S.q && S.view.kind !== 'trash';   // rows carry a checkbox here
+const boxes = () => S.view.kind !== 'trash';   // rows carry a checkbox here
 const allPicked = () => { const all = shownItems(); return !!S.select && all.files.length + all.folders.length > 0 && all.files.every((id) => S.select.files.has(id)) && all.folders.every((id) => S.select.folders.has(id)); };
 // the list's first line: the folder open, how many it shows, and at its right the marks to see by and 전체 선택 (what this list shows);
 // on a phone 정렬 alone, for which its head has no room (and 모두 보기 while one mark is seen)
@@ -391,6 +391,10 @@ function gradeRank(v) { return v > 0 ? v : v === -3 ? 0.75 : v === -2 ? 0.5 : v 
 function coverMark(v, draw = false) { return v ? `<i class="cover-mark" data-g="${v}" aria-label="${v > 0 ? '별 ' + v + '개' : v === -3 ? '체크' : v === -2 ? '세모' : '엑스'}">${draw ? penDraw(v) : gradeSVG(v)}</i>` : ''; }
 
 function shownItems() {   // what the list in view shows (전체 선택 picks these)
+  if (S.q) {   // (a paper found by its name and in its text stands there twice)
+    const rows = [...document.querySelectorAll('.content > .find-res:not(.is-stale) .row')], ids = (k) => [...new Set(rows.map((r) => r.dataset[k]).filter(Boolean))];
+    return { files: ids('file'), folders: ids('fid') };
+  }
   const mf = mfOn();
   if (mf) return { files: liveFiles().filter((f) => mf.test(f) && inSubtree(f.folder, S.view.folder)).map((f) => f.id), folders: [] };
   if (S.view.kind === 'home') return { files: liveFiles().filter((f) => (f.folder ?? null) === (S.view.folder ?? null)).map((f) => f.id), folders: childFolders(S.view.folder).map((f) => f.id) };

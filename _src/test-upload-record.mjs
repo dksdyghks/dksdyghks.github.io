@@ -14,7 +14,7 @@ import {printedCitation} from './site/shelf/cite.js';
 const dir=new URL('./site/shelf/',import.meta.url);
 const until=async f=>{for(let i=0;i<300;i++){if(await f())return true;await new Promise(r=>setTimeout(r,5))}return false};
 const T='가상청 수사권한의 합리적 배분에 관한 연구';
-const row={id:'ART009000001',t:T+' - 외국의 제도를 중심으로 -',a:['김가온','이나래'],doi:'',journal:'가상법학',publisher:'한국가상법학회',v:'17',i:'1',y:'2025',m:'3'};
+const row={id:'ART009000001',t:T+' - 외국의 제도를 중심으로 -',a:['김가온','이나래'],doi:'',journal:'가상법학',publisher:'한국가상법학회',v:'17',i:'1',y:'2025',m:'3',fp:'1',lp:'28'}, REST={title:row.t,authors:'',span:'1-28'};
 const NAME='김가온·이나래_'+T+'.pdf', LINE={journal:'가상법학',society:'한국가상법학회',issue:'제17권 제1호',date:'2025-03'};
 const FRONT=['가상법학 제17권 제1호 (2025. 3.) 1-28면',T,'- 외국의 제도를 중심으로 -','김 가 온* · 이 나 래**','목 차'].join('\n')+'\n'+'이 글은 시험을 위하여 지어낸 본문이다. '.repeat(20);
 const timer=(f,ms)=>{const t=setTimeout(f,ms);if(ms>1000)t.unref();return t};
@@ -37,7 +37,7 @@ async function shelf({rows=[row],reading=said(T,row.a),files=[],texts={},prefs={
     api:{ops,serverDown:()=>false,opsTogether(o){return this.ops(o)},uploadFile:async()=>{},putMeta:async()=>{},getMeta:async id=>{if(!texts[id])throw Error('no text');return texts[id]},nlib:async()=>{throw Error('asked a library')}}};
   env.papers={...papers,ask:async()=>{env.asked=(env.asked||0)+1;return null},crossrefDoi:async()=>null};
   Object.assign(env,more);
-  const m=await loadShelf(dir,['app-upload.js','app-paper-info.js','kci-match.js'],env,{expose:['upload','libraryInfo','recordRound','checkSheet','offerOf'],importsFor:{'app-paper-info.js':{syncOn:true},'app-upload.js':{syncOn:true}}});
+  const m=await loadShelf(dir,['app-upload.js','app-paper-info.js','kci-match.js'],env,{expose:['upload','libraryInfo','recordRound','checkSheet','offerOf','catalogues'],importsFor:{'app-paper-info.js':{syncOn:true},'app-upload.js':{syncOn:true}}});
   const put=async(name,known,kciOriginal='')=>{const n=S.index.files.length;await m.upload([new File(['%PDF-1.7 '+'x'.repeat(n+1)],name,{type:'application/pdf'})],kciOriginal,known);await until(()=>S.uploads.every(u=>['done','dup','error'].includes(u.status)));assert.equal(S.uploads.at(-1).msg,undefined);return S.index.files.at(-1)};
   return {m,S,kv,sent,kciq,env,put};
 }
@@ -49,6 +49,12 @@ test('a KCI download misread on every side is named and dated by its record, in 
     assert.deepEqual(brief(f),[NAME,LINE]);
     assert.deepEqual(sent[0].map(o=>o.op),['addFile','updateFile']);
     assert.deepEqual([kv.confirmQ,env.asked,!!f.nameLock],[undefined,undefined,false]);
+  }
+});
+test('the libraries are asked for a title as it is written, not as a download\'s name joins it',async()=>{
+  const {m,env}=await shelf(), asked=[]; env.papers.ask=async(k,q)=>{asked.push(q.searchTerm);return null}; env.api.nlib=async(k,q)=>{asked.push(q.kwd);return null};
+  for(const [name,read] of [['김가온_가상청_수사권한의_합리적_배분.pdf',null],['_가상청_수사권한의_합리적_배분.pdf',null],['a.pdf',{title:{value:'가상청 수사권한의 합리적 배분'},authors:{}}]]){
+    asked.length=0; await m.catalogues({name},null,read); assert.deepEqual(asked,Array(2).fill('가상청 수사권한의 합리적 배분'),name);
   }
 });
 test('a file under any other name is known by its title and authors',async()=>{
@@ -205,11 +211,11 @@ test('a name with nobody for its author, written by an earlier reading, gives wa
   await m.recordRound(); assert.equal(S.index.files[0].name,wrong);
 });
 
-// f.title: the whole title its record gives, beside a name that holds the main title alone
+// f.title, f.authors, f.span: the whole title, the authors and the pages its record gives, beside a name that holds the main title alone
 test('whichever way a paper comes in, its record\'s whole title is kept with its line — and goes with it',async()=>{
   const chosen={name:NAME,title:row.t,authors:row.a,doi:'',line:{journal:'가상법학',society:'',issue:'제17권 제1호',date:'2025'}}, bare=said('',null,'- 1 -');
   for (const [name,known,reading] of [['KCI_FI009000001.pdf'],['download (3).pdf'],['받은 파일.pdf',chosen],['받은 파일.pdf',chosen,bare]]) {
-    const {put}=await shelf(reading?{reading}:{}), f=await put(name,known); assert.deepEqual([f.name,f.title],[NAME,row.t],name);
+    const {put}=await shelf(reading?{reading}:{}), f=await put(name,known); assert.deepEqual([f.name,f.title,f.authors,f.span],[NAME,row.t,'',reading?'':'1-28'],name);
   }
   let {put}=await shelf({rows:[{...row,t:T}]}); assert.equal((await put('download.pdf')).title,'');   // (the name says all of it)
   ({put}=await shelf({rows:[],reading:said('색인에 없는 글의 제목을 지어 본다',['박다솜'],'색인에 없는 글의 제목을 지어 본다\n박 다 솜')})); assert.equal('title' in await put('내 자료.pdf'),false);
@@ -218,13 +224,19 @@ test('whichever way a paper comes in, its record\'s whole title is kept with its
   old.env.pdfkit.textIndex=async()=>({pages:[page,late]});
   const f=await old.put('download.pdf'); assert.deepEqual([f.paper,'title' in f],[undefined,false]);
 });
-test('the papers already there: the whole title of each is found in its own journal and year, and nothing else of it is touched',async()=>{
+test('the papers already there: the whole title and the pages of each are found in its own journal and year, and nothing else of it is touched',async()=>{
   const files=[{id:'a',name:NAME,paper:LINE},{id:'b',name:NAME,paper:LINE,nameLock:true,paperLock:true},{id:'c',name:NAME,paper:{...LINE,issue:'제3권 제2호'}},{id:'d',name:NAME,paper:{...LINE,journal:'다른학보',society:''}},
-    {id:'e',name:'박다솜_'+T+'.pdf',paper:LINE},{id:'f',name:'김가온_다른 글의 제목.pdf',paper:LINE},{id:'g',name:'내 자료.pdf',paper:LINE},{id:'h',name:NAME,paper:LINE,title:''},{id:'i',name:NAME}];
+    {id:'e',name:'박다솜_'+T+'.pdf',paper:LINE},{id:'f',name:'김가온_다른 글의 제목.pdf',paper:LINE},{id:'g',name:'내 자료.pdf',paper:LINE},{id:'h',name:NAME,paper:LINE,...REST,span:''},{id:'i',name:NAME},{id:'j',name:NAME,paper:LINE,title:row.t},{id:'k',name:'김가온_'+T+'.pdf',paper:LINE,title:row.t}];
   const {m,sent,kciq}=await shelf({files:structuredClone(files)});
   await m.recordRound();
-  assert.deepEqual(sent.map(l=>l.map(o=>[o.id,o.set])),[[['i',{paper:LINE,title:row.t}]],[['a',{title:row.t}],['b',{title:row.t}]]]);   // (i: no line yet, the record's own round gives it both)
+  assert.deepEqual(sent.map(l=>l.map(o=>[o.id,o.set])),[[['i',{paper:LINE,...REST}]],[['a',REST],['b',REST],['j',REST],['k',{...REST,authors:'김가온·이나래'}]]]);   // (i: no line yet, the record's own round gives it both; j, k: from when only the title was kept)
   const n=kciq.asked.length; await m.recordRound(); assert.equal(kciq.asked.length,n);   // (what was not found is not asked for again)
+});
+test('three authors or more: the name has the first, the file all of them',async()=>{
+  const a=['김가온','이나래','박다솜'], {put}=await shelf({rows:[{...row,a}],reading:said('',null,'- 1 -')}), f=await put('KCI_FI009000001.pdf');
+  assert.equal(f.name,'김가온 외_'+T+'.pdf');
+  const old=await shelf({rows:[{...row,a}],files:[{id:'a',name:f.name,paper:LINE,title:row.t}]}); await old.m.recordRound();
+  assert.deepEqual(old.sent[0][0].set,{...REST,authors:a.join('·')});
 });
 const many=n=>Array.from({length:n},(_,i)=>({id:'f'+i,name:NAME,paper:LINE})), titled=S=>S.index.files.filter(f=>f.title===row.t).length;
 test('the whole titles come forty at a start, and never while a paper is read',async()=>{

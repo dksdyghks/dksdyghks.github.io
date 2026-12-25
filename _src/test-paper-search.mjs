@@ -93,6 +93,9 @@ test('a title is shown without its footnote marks and with its middle dots, and 
   const wrong = [['국가배상과 책임의 배분*', '국가배상과 책임의 배분'], ['2022. 3. 24. 판결*을 중심으로', '2022. 3. 24. 판결을 중심으로'], ['과징금의 문제점47) - 요건을 중심으로', '과징금의 문제점 - 요건을 중심으로'], ['조례의 한계 25)', '조례의 한계'],
     ['국가배상？손실보상의 비교', '국가배상·손실보상의 비교'], ['표현의 자유* ** : 집회', '표현의 자유 : 집회'], ['한？미 협정과 제？개정의 연혁', '한·미 협정과 제·개정의 연혁']];
   for (const [t, want] of [...same.map((t) => [t, t]), ...wrong]) assert.equal(naming.plainTitle(t), want);
+  // (a subtitle is closed with the dash it was opened with; which of two opened it cannot be told)
+  for (const [t, want] of [['가상 제도의 연구 – 판례를 중심으로 -', '가상 제도의 연구 – 판례를 중심으로 –'], ['가상 제도의 연구 - 판례를 중심으로―', '가상 제도의 연구 - 판례를 중심으로-'],
+    ...['가상 제도의 연구 - 판례를 중심으로 -', '가상 제도 - 연구 – 판례 -', '가상 제도의 연구 - 판례를 중심으로', 'State–Market Relations -'].map((t) => [t, t])]) assert.equal(naming.plainTitle(t), want);
   const { v } = await (await searching({ rows: wrong.map(([t], i) => row(i + 1, '규제 ' + t)) })).ask('규제');
   assert.deepEqual(v.next(9).map((r) => r.t).sort(), wrong.map(([, t]) => papers.tidyTitle('규제 ' + t)).sort());
 });
@@ -150,8 +153,25 @@ test('a citation says whose institute the publisher is, in the sheet, for 국회
   const S = { info: {}, index: { files: [], folders: [] }, prefs: {} };
   const { citeOf } = await loadShelf(shelf, 'app-paper-info.js', { S, naming, citedY: { old: [] }, isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, '') }, { swapDeclared: true });
   assert.equal(citeOf({ id: 'a', name: '홍길동_미필적 고의에 관한 연구.pdf', paper: { journal: '경희법학', issue: '제61권 제2호', society: '법학연구소', date: '2026-05' } }), '홍길동, "미필적 고의에 관한 연구", 『경희법학』 제61권 제2호, 경희대학교 법학연구소, 2026. 5.');
-  // (a name many universities share, and a publisher that names itself, are as KCI gives them)
-  for (const [j, p] of [['법학연구', '법학연구소'], ['법학논총', '법학연구원'], ['법학연구', '연세대학교 법학연구원'], ['공법연구', '한국공법학회'], ['비교사법', '한국사법학회'], ['법조', '사단법인 법조협회'], ['경희법학', '']]) assert.equal(naming.publisherOf(j, p), p);
+  // (a name many universities share, and a publisher that names itself, are as KCI gives them — less 사단법인, which no citation prints)
+  for (const [j, p] of [['법학연구', '법학연구소'], ['법학논총', '법학연구원'], ['법학연구', '연세대학교 법학연구원'], ['공법연구', '한국공법학회'], ['비교사법', '한국사법학회'], ['법조', '법조협회'], ['경희법학', '']]) assert.equal(naming.publisherOf(j, p), p);
+  for (const p of ['사단법인 법조협회', '(사)법조협회', '사) 법조협회']) assert.equal(naming.publisherOf('법조', p), '법조협회');
+});
+
+test('a paper copied from the shelf is cited letter for letter as the search cites it', async () => {
+  const S = { info: {}, index: { files: [], folders: [] }, prefs: {} }, copied = [], refs = await import('./site/shelf/refs.js'), biblio = await import('./site/shelf/biblio.js');
+  const { kciCite } = await loadShelf(shelf, ['app-kci.js', 'app-paper-sheet.js'], { papers, naming }, { expose: ['kciCite'] });
+  const { citeCopy, recordOf, restOf } = await loadShelf(shelf, ['app-paper-info.js', 'kci-match.js'], { S, naming, papers, biblio, kciq: { search: async () => null }, citedY: {}, isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, ''),
+    copyText: (t) => copied.push(t), citeReady: async () => refs }, { swapDeclared: true });
+  const x = { journal: '행정법연구', publisher: '행정법이론실무학회', y: '2020', m: '11', v: '63', i: '', fp: '65', lp: '88', a: ['홍길동'], t: '가상 제도의 연구 - 판례를 중심으로 -' };
+  for (const more of [{}, { a: ['홍길동', '김가상'] }, { a: ['홍길동', '김가상', '이가상'] }, { a: ['홍길동', '김가상', '이가상', '박가상', '최가상'], t: '가상 제도의 "연구"' }, { m: '' }, { a: [] },
+    { journal: '법조', publisher: '사단법인 법조협회', v: '71', i: '5' }, { journal: '비교사법', publisher: '한국사법학회', v: '30', i: '1' }, { journal: '경희법학', publisher: '법학연구소', v: '61', i: '2' },
+    { publisher: '' }, { lp: '65' }, { journal: 'Journal of East Asia and International Law', publisher: '이준국제법연구원', v: '13', i: '1' }, { journal: '항공우주정책 ·법학회지', publisher: '한국항공우주정책·법학회', v: '41', i: '1' }]) {
+    const row = { ...x, ...more }, rec = await recordOf({ row, by: 'number' }), name = rec.name || rec.title;
+    await citeCopy([{ id: 'a', name: name + '.pdf', paper: rec.line, ...restOf(row, name) }]);
+    assert.equal(copied.pop(), kciCite(row));
+  }
+  assert.match(kciCite({ ...x, journal: '항공우주정책 ·법학회지' }), /『항공우주정책·법학회지』/);   // (the space is KCI's slip)
 });
 
 test('no journal of the index is cited under an institute alone, but for those whose university is not known', () => {
@@ -159,7 +179,7 @@ test('no journal of the index is cited under an institute alone, but for those w
   // (a journal keeps its place in the list: one KCI brings later comes after these, and holds up no night's index)
   for (const [journal, publisher, count] of JSON.parse(published('index.json')).journals.slice(0, 207)) {
     const said = naming.publisherOf(journal, publisher);
-    if (said !== publisher) assert.match(said, /대학교 /, journal);
+    if (!publisher.replace('⋅', '·').endsWith(said)) assert.match(said, /대학교 /, journal);
     else if (count && bare.test(publisher) && naming.nameless(publisher)) left.add(journal);
   }
   const known = ['IP & Data 法', 'The Journal of Law & IP', '법학논총', '법학연구', '인권법의 이론과 실제', '지적재산&정보법연구'];

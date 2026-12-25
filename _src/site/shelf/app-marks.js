@@ -1,10 +1,11 @@
 // 책장 (app.js's part): marks — this device first, then the server; every paper's marks kept here; 되살리기, 파일로, 백업에서
 import * as api from './api.js';
 import * as store from './store.js';
-import { readOrder, isMark, $, esc, el, noNet, unreached, offline, S, APP_NAME, lockShown, syncOn, liveFiles, fileById } from './app.js';
+import { readOrder, isMark, $, esc, el, noNet, unreached, offline, S, APP_NAME, lockShown, syncOn, liveFiles, fileById, ROOM } from './app.js';
 import { attic, atticLoad } from './app-shelf.js';
 import { findForm, findKey, keyFor } from './app-search.js';
 import { paperLine } from './app-paper-info.js';
+import { readCards } from './memos.js';
 import { toast, hideToast, sheet, closeSheet, confirmBox, shownName } from './app-ui.js';
 // marks from another device, merged with this device's own (nothing is dropped: each mark keeps its newest version)
 function whenReaderIdle(rd, fn) {
@@ -167,21 +168,19 @@ async function printedOffsets(ids, sizes) {   // id -> how far the printed page 
   }
   return out;
 }
-async function markHits(key) {
-  const live = new Map(liveFiles().map((f) => [f.id, f]));
-  const out = [];
-  for (const [id, list] of await allMarks()) {
-    const f = live.get(id); if (!f) continue;
-    const snips = [];
-    for (const m of list) {
-      const t = m.text, ff = findForm(t), map = ff.map, k = keyFor(findKey(key), ff);
-      const i = ff.flat.indexOf(k); if (i < 0) continue;
-      const a = map[i], b = map[i + k.length - 1] + 1;
-      snips.push({ m, pre: a > 40, a: t.slice(Math.max(0, a - 40), a), w: t.slice(a, b), b: t.slice(b, b + 70), post: b + 70 < t.length });
-    }
-    if (snips.length) out.push({ f, snips });
-  }
-  return out.sort((x, y) => y.snips.length - x.snips.length || x.f.name.localeCompare(y.f.name, 'ko'));
+async function markHits(key) {   // paper by paper, its marks and its memos that have the words
+  const live = new Map(liveFiles().map((f) => [f.id, f])), asked = findKey(key), out = new Map();
+  const look = (id, m, t, memo = false) => {
+    const f = live.get(id); if (!f) return;
+    const { flat, map, han } = findForm(t), k = keyFor(asked, { han }), i = flat.indexOf(k); if (i < 0) return;
+    const a = map[i], b = map[i + k.length - 1] + 1;
+    if (!out.has(id)) out.set(id, { f, snips: [] });
+    out.get(id).snips.push({ m, memo, pre: a > 40, a: t.slice(Math.max(0, a - 40), a), w: t.slice(a, b), b: t.slice(b, b + 70), post: b + 70 < t.length });
+  };
+  for (const [id, list] of await allMarks()) for (const m of list) look(id, m, m.text);
+  const [docs, rows] = await Promise.all([store.readingMemoRecords(ROOM), store.evidenceRows(ROOM)]).catch(() => [[], []]);
+  for (const c of readCards({ docs, rows })) look(c.file, { p: c.page, y: c.y }, [c.body, c.apart].filter(Boolean).join('\n'), true);
+  return [...out.values()].sort((x, y) => y.snips.length - x.snips.length || x.f.name.localeCompare(y.f.name, 'ko'));
 }
 
 /* ---------- 예전 표시 되살리기: the server keeps how a paper's marks were before each day's first change (60 days) ---------- */

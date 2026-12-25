@@ -72,13 +72,21 @@ export function noteLinks(raw, no) {
     if (n && (n >= no || (m[3] && !/^supra/i.test(m[0]) && OF_WORK.test(before)))) continue;
     const near = /^(?:위|상게|같은|上揭)/.test(m[0]);
     if (!n && near && (/[^\s;]/.test(here) ? out.some((x) => x.i < m.index) : out.length)) continue;   // (the work meant stands in this note)
-    const by = n || near ? [] : namesOf(here);
+    const who = namesOf(here), by = n || near ? [] : who;
     const y = (/^\s*[(（]\s*((?:19|20)\d{2})\s*[)）]/.exec(t.slice(m.index + m[0].length)) || /\(((?:19|20)\d{2})\)\s*,?\s*$/.exec(here) || [])[1] || '';
-    if (n || near || by.length) add(m.index, m[0].trimEnd().length, { note: { no: n, by, y, book: /[책서書]$/.test(m[1] || '') } });
+    if (n || near || by.length) add(m.index, m[0].trimEnd().length, { note: { no: n, by, who, y, book: /[책서書]$/.test(m[1] || '') } });
   }
   return out;
 }
 
+// where a note that names no work itself points on to (자세히는 홍길동, 앞의 책, 20면 이하 참조). One with another work in it, or
+// with what may be one (a year, a title's signs, foreign words, a second part), is the note meant
+function pointsOn(text, [link, more]) {
+  if (!link?.note || more) return null;
+  const rest = corners(text.slice(0, link.i) + text.slice(link.i + link.len)).replace(`(${link.note.y || '-'})`, '');
+  return /[;“”"「」『』《》〈〉]|(?:19|20)\d{2}|[A-Za-z]{3}/.test(rest) ? null : link.note;
+}
+const says = (text, name) => text.replace(/\s/g, '').includes(name.replace(/\s/g, ''));
 // whether a note cites a work of these authors: a book for 앞의 책, a paper for 앞의 글, of that year where one is given
 function namesWork({ no, text }, { by, y, book }) {
   const t = corners(text), plain = (n) => n.replace(/\s/g, ''), wanted = by.map(plain);
@@ -241,9 +249,27 @@ export class ReaderCite {
       if (to) this.noteForward(to, link); else this.noNote(note);
     } finally { link.ariaBusy = null; }
   }
-  // the note meant, read page by page towards the front. The numbers fall on the way: once they pass the one asked, or rise
-  // again (another chapter), there is none
+  // the note meant; one that itself only points on (위의 책 → 홍길동, 앞의 책 → the work) is passed over for the one it leads
+  // to. A note asked by its number, and a way that does not end at a work of the author named on it, stop at the first.
   async earlierNote(v, ask, live) {
+    const first = await this.noteMeant(v, ask, live), who = [];
+    if (ask.no) return first;
+    for (let to = first; to;) {
+      const links = noteLinks(to.text, to.no), on = pointsOn(to.text, links);
+      if (!on) return (!links.length || links.some((x) => x.cited)) && who.every((n) => says(to.text, n)) ? to : first;
+      who.push(...on.who);
+      to = await this.noteMeant(to, on, live);
+    }
+    return first;
+  }
+  // (홍길동, 위의 글, where the note right before is another author's: the last one that cites a paper of 홍길동, if there is one)
+  async noteMeant(v, ask, live) {
+    const { by, who } = ask, near = await this.noteBefore(v, ask, live);
+    return near && !ask.no && who.length > by.length && !who.some((n) => says(near.text, n)) && await this.noteBefore(v, { ...ask, by: who }, live) || near;
+  }
+  // read page by page towards the front. The numbers fall on the way: once they pass the one asked, or rise again (another
+  // chapter), there is none
+  async noteBefore(v, ask, live) {
     const { no, by } = ask;
     const meant = (n) => (no ? n.no === no : by.length ? namesWork(n, ask) : !/^\s*(?:위|같은|상게|上揭)/.test(n.text));
     let last = v.no;
@@ -639,7 +665,7 @@ export class ReaderCite {
   }
   hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.openMark = null; this.markPair = null; this.mainQuote = null; this.hideNote(); }
   // note: what the copied text leaves unsaid, said with it ('판례집 상·하 권은 확인하지 못했습니다')
-  // A reading note, not an inferred citation. Unverified pagination stays explicitly PDF-relative.
+  // Unverified pagination stays explicitly PDF-relative.
   citationPage(first, last = first) {
     const offset = this.labelOff();
     const printed = Number.isInteger(offset) && first + 1 + offset > 0;
@@ -652,12 +678,20 @@ export class ReaderCite {
     const {where, printed} = this.citationPage(first, last);
     const source = this.o.sourceLine ? this.o.sourceLine() : '';
     const line = [this.o.citeTitle?.() || this.o.title, source || fallback, where].filter(Boolean).join(' · ');
-    return {text:text.trim(), source:line, printed};
+    return {text:text.trim(), source:line, printed, note:printed ? this.footnoteOf(first,last) : ''};
   }
+  // The paper as a footnote names it, by the function that writes the footnotes of the memos' 한글 file (refs.js): '' where its
+  // journal, 권호 or year is not known
+  footnoteOf(first, last) {
+    const cite = this.refs && this.o.citeOf?.() || '', off = this.labelOff() + 1;
+    if (!cite || /권호 확인 필요/.test(cite) || !this.refs.parse(cite,'논문').year) return '';
+    return this.refs.footnote(cite, '논문', first + off + (last > first ? '-' + (last + off) : '') + '면');
+  }
+  quoted({text, source, note}) { return note ? `"${this.refs.innerQuotes(text)}"\n${note}` : text + '\n— ' + source; }
   copyQuote(text, first, last = first) {
     if (!text || !text.trim()) return;
-    const {source:line, printed} = this.passage(text,first,last);
-    this.copy(text.trim() + '\n— ' + line, printed ? '출처 포함' : '출처 포함 · PDF 기준 쪽수');
+    const it = this.passage(text,first,last);
+    this.copy(this.quoted(it), it.printed ? '출처 포함' : '출처 포함 · PDF 기준 쪽수');
   }
   copy(text, note = '') {
     const done = () => this.o.toast && this.o.toast(note ? `복사했습니다 · ${note}` : '복사했습니다', note ? 4200 : 2600);

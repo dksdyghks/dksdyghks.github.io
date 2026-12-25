@@ -46,4 +46,15 @@ for (const dir of ['site/shelf','../1502','../0608']){
       assert.equal(await r.pageTexts(r.findRequest),texts);
     }
   });
+  // The size of the text is learnt past the title, the contents and the abstract; the page numbers still from the first page on
+  test(dir+' the size of the text is read from the pages after the front matter',async()=>{
+    for(const [N,sizes] of [[27,[2,3,4,5,6,7,8,9]],[9,[1,2,3,4,5,6,7,8]],[4,[0,1,2,3]]]){
+      const asked=[];let sampled,named;
+      pageItems=async(_,n)=>{asked.push(n);return {page:{n}}};
+      const r=Object.assign(Object.create(Reader.prototype),{N,pages:[],labels:{},o:{},A:{docStats:p=>{sampled=p.map(x=>x.n);return {}},pageLabels:p=>{named=p.map(x=>x.n);return null}}});
+      await r.sampleStats();
+      assert.deepEqual(sampled,sizes);assert.deepEqual(named,Array.from({length:Math.min(N,14)},(_,n)=>n));
+      assert.equal(asked.length,new Set(asked).size,'no page read twice');
+    }
+  });
 }

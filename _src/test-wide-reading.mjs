@@ -70,7 +70,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   });
 
   test(dir + ' wide reading: Esc takes the last thing opened first, one at a time: what is chosen, the search, the right column; 목차 and the paper stay', async () => {
-    const r = await wide(1536); let left = 0; Object.assign(r, { drawSel: () => true, selPop: noop }); r.o.onClose = () => left++; r.root.isConnected = true; r.root.contains = () => true;
+    const r = await wide(1536); let left = 0; Object.assign(r, { drawSel: () => true, selPop: noop }); r.o.onClose = () => left++; r.root.isConnected = true; r.root.contains = () => true; let busy = false; r.host = { classList: { contains: (c) => busy && c === 'rd-busy' } };
     const esc = (more = {}) => { r.key({ key: 'Escape', target: { closest: () => null, matches: () => false }, preventDefault: noop, ...more }); return [r.stands(), !!r.sel]; };
     r.action('marks'); r.sel = {}; assert.deepEqual([esc(), r.saved.length], [['toc marks', false], 1], 'the words only: the column stays, and is kept');
     r.popKind = 'mark'; r.hidePop = () => { r.popKind = null; }; assert.deepEqual([esc(), r.popKind], [['toc marks', false], null], 'the bar of a mark');
@@ -78,6 +78,8 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     for (let i = 0; i < 4; i++) esc(); assert.deepEqual([r.stands(), left], ['toc', 0], 'the paper, and what can be undone in it, stay');
     // the page's window takes its own Escape, wherever the focus is; one answered already is not answered again
     r.action('marks'); r.jumpEnd = () => { r.jumpEnd = null; }; assert.deepEqual([esc(), r.jumpEnd], [['toc marks', false], null]); assert.deepEqual(esc({ defaultPrevented: true }), ['toc marks', false]);
+    // another paper on its way is the last thing opened: given up as by this one's own tab
+    const tab = []; r.o.onTab = (id) => { tab.push(id); busy = false; }; r.o.id = 'a'; busy = true; r.sel = {}; assert.deepEqual([esc(), tab], [['toc marks', true], ['a']]); assert.deepEqual([esc(), tab.length], [['toc marks', false], 1]);
   });
 
   test(dir + ' wide reading: the number at 이 쪽 지우기 is of the page in view, as the pages move under the open list', async () => {
@@ -117,10 +119,10 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   test(dir + ' wide reading: a hit is brought to where it is seen even when its page is slow to be read', async () => {
     const jobs = [], r = await wide(1536, { env: { setTimeout: (f) => jobs.push(f), clearTimeout: noop } }); let ready = false;
     r.scroller = { scrollTop: 900, scrollLeft: 0, getBoundingClientRect: () => ({ top: 48, left: 236, height: 680 }) }; r.scale = 1; r.pages = [{ top: 900 }];
-    Object.assign(r, { hits: [{ page: 0 }], leave: noop, cancelFoot: noop, scrollToPage: noop, columnForBox: () => null, markCur: () => (ready ? { getBoundingClientRect: () => ({ top: 900, left: 300, right: 340, width: 40 }) } : null) });
+    Object.assign(r, { hits: [{ page: 0 }], leave: noop, cancelFoot: noop, scrollToPage: noop, columnForBox: () => null, markCur: () => (ready ? { getBoundingClientRect: () => ({ top: 900, bottom: 920, left: 300, right: 340, width: 40 }) } : null) });
     r.gotoHit(0, true); jobs.shift()(); jobs.shift()(); assert.equal(r.scroller.scrollTop, 900);
     r.scroller.scrollTop += 60; r.pages[0].top += 60; ready = true; jobs.shift()();   // (laid anew meanwhile: not moved by hand)
     assert.equal(Math.round(r.scroller.scrollTop), 960 + 852 - 238);
-    r.gotoHit(0, true); r.scroller.scrollTop += 60; jobs.shift()(); assert.equal(Math.round(r.scroller.scrollTop), 960 + 852 - 238 + 60);   // (moved by hand: left there)
+    ready = false; r.gotoHit(0, true); ready = true; r.scroller.scrollTop += 60; jobs.shift()(); assert.equal(Math.round(r.scroller.scrollTop), 960 + 852 - 238 + 60);   // (moved by hand: left there)
   });
 }

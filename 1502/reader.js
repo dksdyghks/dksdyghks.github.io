@@ -277,7 +277,7 @@ export class Reader {
       const x = e.target.closest('[data-doc-x]');
       if (x) { e.stopPropagation(); this.o.onTabClose && this.o.onTabClose(x.dataset.docX); return; }
       const t = e.target.closest('[data-doc]');
-      if (t && t.dataset.doc !== this.o.id) { this.o.onTab && this.o.onTab(t.dataset.doc); return; }
+      if (t) { this.o.onTab && this.o.onTab(t.dataset.doc); return; }   // (its own too: another on its way is given up)
       if (e.target.closest('.rd-tabcount')) this.o.onTabList && this.o.onTabList();
       const more = e.target.closest('.rd-tabmore'); if (more) this.o.onTabList && this.o.onTabList(more);   // (a menu under it)
       if (e.target.closest('.rd-mode [data-mode="read"]') && this.endCompare) this.endCompare();
@@ -374,6 +374,7 @@ export class Reader {
       } catch (e) { /* none */ }
     }
     if (!this.o.comparison) this.buildEnd();
+    if (this.o.citeOf) import('./refs.js').then((m) => { this.refs = m; }, () => {});   // (asked for now, so that the copy is still the tap's own)
     // 여백 맞춤: the column's edges are known before the pages are first laid out, so they are laid out once (a slow read is
     // not waited on: fitted once they are known, fitLate)
     if (this.fitText) {
@@ -468,8 +469,9 @@ export class Reader {
   async sampleStats() {
     if (!this.A?.docStats) return;
     try {
-      const sample = [];
-      for (let i = 0; i < Math.min(this.N, 6); i++) {
+      // (past the title, the contents and the abstract, where there are pages enough: set smaller, they pass for the text)
+      const from = clamp(this.N - 8, 0, 2), sample = [];
+      for (let i = from; i < Math.min(this.N, from + 8); i++) {
         sample.push((await pageItems(this.doc, i)).page);
         if (this.dead) return;
       }
@@ -477,9 +479,9 @@ export class Reader {
       for (const p of this.pages) p.footData = null;   // (the notes of a page drawn before this: told by the paper's own sizes)
       for (const p of this.pages) if (p.tl && p.casesSrc) this.casesFor(p, p.casesSrc);
       if (!this.labels.confident && !this.o.index) {   // no stored numbering (older upload): read it from the first pages
-        const more = sample.slice();
-        for (let i = more.length; i < Math.min(this.N, 14); i++) {
-          more.push((await pageItems(this.doc, i)).page);
+        const more = [];
+        for (let i = 0; i < Math.min(this.N, 14); i++) {
+          more.push(sample[i - from] || (await pageItems(this.doc, i)).page);
           if (this.dead) return;
         }
         const l = this.A.pageLabels(more);
@@ -2951,6 +2953,7 @@ export class Reader {
     // beside; the paper itself never, nor the 목차)
     if (e.key==='Escape') {
       if (e.defaultPrevented || e.isComposing) return;
+      if (this.host.classList.contains('rd-busy')) { this.o.onTab?.(this.o.id); return; }   // (another paper on its way: given up, this one stays)
       const side=ref ? peer : this;
       if (side.noteView || !side.$('.rd-note').hidden) {side.hideNote(true);return;}
       if (peer && (peer.noteView || this.noteView)) return;
@@ -2979,7 +2982,7 @@ export class Reader {
       if (this.root.classList.contains('panel-open')) { if (this.panelOver()) this.setPanel(false); else this.colToggle(this.tab); }
       return;
     }
-    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && this.sel && this.sel.range) { e.preventDefault(); this.copy(this.rangeCopy(this.sel.range)); return; }
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'c' && this.sel && this.sel.range) { e.preventDefault(); this.copy(this.rangeCopy(this.sel.range, true)); return; }
     if (e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey && this.sel && !this.drag && /^Arrow/.test(e.key)) { e.preventDefault(); this.extendBy(e.key.slice(5)); return; }
     if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'z') { e.preventDefault(); this.undo(); return; }
     if ((e.metaKey || e.ctrlKey) && (e.key === '=' || e.key === '+')) { e.preventDefault(); this.zoomBy(1.15); }

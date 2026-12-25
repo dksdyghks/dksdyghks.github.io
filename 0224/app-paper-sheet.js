@@ -21,16 +21,15 @@ import { beside, canBeside } from './app-beside.js';
 import { isDoc, nav, noteScroll, toast, reopenSheet, sheet, closeSheet, stem, rid } from './app-ui.js';
 // one KCI paper: who wrote it and from where, the abstract (its whole text fetched from KCI on open), the citation ready to
 // copy, and the ways to the full text — KCI's page (its PDF where 원문 공개), the journal's own list, 국회도서관
-const kciPg = (x) => (x.fp ? `${x.fp}${x.lp ? '–' + x.lp : ''}면` : '');   // (in 면, as the copied citation writes it: kciCite)
+const kciPg = (x) => (x.fp ? `${x.fp}${x.lp && x.lp !== x.fp ? '–' + x.lp : ''}면` : '');   // (in 면, as the copied citation writes it: kciCite)
 function kciCite(x) {   // 저자, "제목", 『학술지』 제N권 제N호, 발행기관, 연도, 시작-끝면.
   const au = (x.a || []).join('·');
   // Keep the verified subtitle punctuation instead of the search engine's
   // dashes, only when that title normalizes to this exact result.
   const original=checkedPapers[paperArt(x)]?.[3];
   const title=original?.includes(' : ') && papers.tidyTitle(original)===x.t && checkedPdf(x) ? original : x.t;
-  const ji = [kciJn(x), kciIssue(x)].filter(Boolean).join(' ');
-  const pg = x.fp ? `${x.fp}${x.lp ? '-' + x.lp : ''}면` : '';
-  return `${au ? au + ', ' : ''}"${papers.innerQuotes(title)}"${ji ? `, 『${kciJn(x)}』${kciIssue(x) ? ' ' + kciIssue(x) : ''}` : ''}${kciPub(x) ? ', ' + naming.publisherOf(kciJn(x), kciPub(x)) : ''}${x.y ? ', ' + x.y : ''}${pg ? ', ' + pg : ''}.`;
+  const j = naming.fixJournal(kciJn(x)), issue = naming.issueStyle(j, kciIssue(x), x.y), by = naming.publisherOf(j, kciPub(x) || naming.societyOf(j, ''));
+  return [au, `"${papers.innerQuotes(title)}"`, (j || issue) && [`『${j}』`, issue].filter(Boolean).join(' '), by, x.y, kciPg(x).replace('–', '-')].filter(Boolean).join(', ') + '.';
 }
 // where a paper's original can be read: the pages that hold it (KCI's own download when it is 원문 공개, a public repository
 // for the few journals that have one, the publisher's page by DOI) — and, apart, the catalogues where it can be looked for.

@@ -96,9 +96,15 @@ const cut = (s) => { const t = s.replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, 
 export const nameOf = (authors, title) => (authors && authors.length && title ? cut(naming.authorText(authors) + '_' + title) : '');
 // the whole title for its citation, as the search writes it, where a file's name has less of it (no subtitle, no quotation
 // marks); '' where the name says all of it
-export function fullTitle(title, name) {
+function fullTitle(title, name) {
   const t = papers.tidyTitle(bare(title)).normalize('NFC');
   return t.length > 300 || t === naming.filedBy(name)[1] ? '' : t;
+}
+// what a record (its t, a, fp, lp) adds to a file's name and line in its citation: the whole title, all the authors where the
+// name has not each of them (홍길동 외), the pages; '' for what it does not
+export function restOf(row, name) {
+  const authors = (authorsOf(row) || []).join('·'), first = Number(row.fp) || 0, last = Number(row.lp) || 0;
+  return { title: fullTitle(row.t, name), authors: authors === naming.filedBy(name)[0] ? '' : authors, span: !first || (last && last < first) ? '' : last > first ? first + '-' + last : String(first) };
 }
 // KCI's own number in a file's name: KCI_FI003343883.pdf, ART003343883.pdf
 export const numberOf = (name) => kci.artiIdOf(name) || (/^(ART\d{9})(?:\s*\(\d+\))?(?:\.pdf)?$/i.exec(String(name || '').trim()) || [])[1]?.toUpperCase() || '';
@@ -361,6 +367,8 @@ export async function tell({ fileName = '', name = '', read = null, pages = null
 /* ---------- what its record says of it ---------- */
 const digits = (s) => numbers1(String(s || '').replace(/\(\s*통권[^)]*\)/, '')).map((n) => n.replace(/^0+(?=\d)/, ''));
 const UNIT = /^제\s*\d+\s*(?:권|집|호)(?:\s*제\s*\d+\s*호)?(?:\s*\(\s*통권[^)]*\))?$/;
+// (the society as KCI's record has it — 비교사법 is 한국사법학회's since 2022 —, the one known for the journal where it names no one)
+const societyIn = (journal, publisher) => { const s = naming.publisherOf(journal, publisher || naming.societyOf(journal, '')); return naming.nameless(s) ? '' : s; };
 // where it was published: { journal, society, issue, date }. KCI keeps an issue's numbers alone (51, 3), so 집 or 권 is as the
 // paper prints it when it prints the same numbers, else as the journal is known to count. printed: the page's own reading
 export async function lineOf(row, printed = null, pages = null) {
@@ -379,22 +387,24 @@ export async function lineOf(row, printed = null, pages = null) {
   const want = [r.v, r.i].filter(Boolean).map((n) => String(n).replace(/^0+(?=\d)/, '')), p = printed || {};
   if (want.length && UNIT.test(p.issue || '') && want.every((n) => digits(p.issue).includes(n)) && digits(p.issue).length <= want.length + 1) issue = String(p.issue).trim();
   const ym = r.m ? `${r.y}-${String(r.m).padStart(2, '0')}` : String(r.y);
-  const society = naming.societyOf(r.journal, r.publisher);
+  const society = societyIn(r.journal, r.publisher);
   return { journal: r.journal, society: biblio.norm(society) === biblio.norm(r.journal) ? '' : society, issue, date: ym };
 }
 
 /* ---------- laid over what the shelf has ---------- */
-// The whole title (fullTitle) of a paper whose name and line are in order: of the papers of its journal and year, the one that
-// bears its title and its authors, in that issue — a few small files of the index, where a question by words takes many. null: none
-export async function titleOf(name, line) {
-  const y = +String(line.date || '').slice(0, 4), found = new Set();
-  const all = y ? (await kciq.journals()).filter((j) => jkey(j[0]) === jkey(line.journal)) : [], its = all.filter((j) => jkey(naming.societyOf(j[0], j[1])) === jkey(line.society));
+// What the record of a paper whose name and line are in order adds to them (restOf): of the papers of its journal and year, the one
+// that bears its title and its authors, in that issue — a few small files of the index, where a question by words takes many. null: none
+export async function restAt(name, line) {
+  const y = +String(line.date || '').slice(0, 4), found = [];
+  const all = y ? (await kciq.journals()).filter((j) => jkey(j[0]) === jkey(line.journal)) : [], its = all.filter((j) => [societyIn(...j), naming.societyOf(...j)].some((s) => jkey(s) === jkey(line.society)));
   for (const [journal, publisher] of its.length ? its : all)
     for (const row of (await kciq.search('', { journal: journal + '\u0001' + publisher, y0: y, y1: y, sort: 'new', size: 999 })).rows) {
       const l = namedAs(name, { row, authors: authorsOf(row) || [], title: rowMain(row.t) }) && await lineOf(row);
-      if (l && sameIssue(line, l)) found.add(fullTitle(row.t, name));
+      if (l && sameIssue(line, l)) found.push(restOf(row, name));
     }
-  return found.size === 1 ? [...found][0] : null;
+  // (entered twice: what the two say differently is not taken; two titles are two papers)
+  const one = (k) => (found.every((x) => x[k] === found[0][k]) ? found[0][k] : '');
+  return found.length && found.every((x) => x.title === found[0].title) ? { title: found[0].title, authors: one('authors'), span: one('span') } : null;
 }
 const jkey = (s) => letters(String(s || ''));
 // The name a file should have: the record's, where it still has its own (free), says no author, gives the title to someone

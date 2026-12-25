@@ -37,7 +37,9 @@ export class ReaderSelect {
     const t = polishText(raw.split(LINE_END), (ls) => this.clean(this.join(ls.join(LINE_END))));
     return t || this.rangeCopy(range);
   }
-  rangeCopy(range) { return this.clean(this.join(this.rangeParts(range).map((q) => this.rangeText(q.sub, q.keep, true)).join(LINE_END))); }
+  // (bare: without the numbers of the notes that stand in it — for a paper of one's own; a memo's place is found by the letters as they stand)
+  rangeCopy(range, bare = false) { return this.clean(this.join(this.rangeParts(range).map((q) => this.rangeText(q.sub, q.keep, true, bare && this.markSpans(q.p))).join(LINE_END))); }
+  markSpans(p) { return p.spans && new Set(this.notesOf(p).refs.flatMap((r) => r.ks).map((k) => p.spans[k])); }
   // The part of a range on each page it touches. A range over a page break follows the text layer's order, which is the
   // PDF's: the foot of a page (its footnotes, its page number) comes after its last line of text, and the next page's
   // running head before its first. A sentence that runs on over the break would take all of that in, so a range over
@@ -294,8 +296,8 @@ export class ReaderSelect {
   // The letters of a range as they read. The text layer ends each line with a <br>, which has no letter: LINE_END stands for
   // it, with the space the PDF holds there before it, or SURE where the paper's lines end in spaces and this one does not.
   // keep: only these spans' letters (a part of a range over pages); open: leave a line end at the very end or start
-  // unresolved, for rangeCopy to join the parts of the next page to
-  rangeText(range, keep = null, open = false) {
+  // unresolved, for rangeCopy to join the parts of the next page to; drop: these spans' letters left out
+  rangeText(range, keep = null, open = false, drop = null) {
     const c = range.commonAncestorContainer;
     let s = '', how = null;
     if (c.nodeType === 3) s = range.toString();   // (within one run of letters)
@@ -309,6 +311,7 @@ export class ReaderSelect {
           s += LINE_END; continue;
         }
         if (keep && n.parentNode.tagName === 'SPAN' && !keep.has(n.parentNode) && n.data.trim()) continue;   // (a space stays)
+        if (drop && drop.has(n.parentNode)) { s += /\s/.test(n.data) ? ' ' : ''; continue; }
         s += n.data.slice(n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : n.data.length);
       }
     }
@@ -499,7 +502,7 @@ export class ReaderSelect {
       } else if (b.dataset.act === 'quote' || b.dataset.act === 'related') {
         // A range ending at the next page's first caret contains no text from it.
         const parts = this.rangeParts(this.sel.range).map((q) => ({
-          n: q.p.n, text: this.rangeText(q.sub, q.keep, true)
+          n: q.p.n, text: this.rangeText(q.sub, q.keep, true, this.markSpans(q.p))
         })).filter((q) => q.text.replace(/\uE000/g, '').trim());
         if (!parts.length) return;
         const text = this.clean(this.join(parts.map((q) => q.text).join(LINE_END)));
@@ -513,7 +516,7 @@ export class ReaderSelect {
           this.clearSel(); this.hidePop(); this.o.onRelated(passage);
         }
       } else if (b.dataset.act === 'copy') {
-        this.copy(this.rangeCopy(this.sel.range));
+        this.copy(this.rangeCopy(this.sel.range, true));
         this.clearSel(); this.hidePop();
       } else if (b.dataset.act === 'polish' && this.o.onPolish) {   // (8차 계약: the passage to 다듬기, with the page it starts on)
         const range = this.sel.range, text = this.polishCopy(range), first = this.rangeParts(range)[0];

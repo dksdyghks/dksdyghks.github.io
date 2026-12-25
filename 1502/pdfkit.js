@@ -45,12 +45,19 @@ export async function openBytes(bytes, password) {
   const data = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes.slice(0));
   return opened(pdfjs.getDocument({ ...OPTS(), data, password }));
 }
-// (a server that takes the question and then says nothing: given up once nothing has come for `quiet` ms)
-export async function openUrl(url, headers, quiet = 20000) {
+// (a server that takes the question and then says nothing: given up once nothing has come for `quiet` ms.
+// far: told how much has come, 0 to 1; where it says false the paper is no longer wanted, and the rest is not fetched)
+export async function openUrl(url, headers, quiet = 20000, far) {
   const pdfjs = await engine();
   const task = pdfjs.getDocument({ ...OPTS(), url, httpHeaders: headers, withCredentials: false, rangeChunkSize: 262144, disableAutoFetch: false });
   let t;
-  const late = new Promise((_, no) => { task.onProgress = () => { clearTimeout(t); t = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), quiet); }; });
+  const late = new Promise((_, no) => {
+    task.onProgress = (got) => {
+      clearTimeout(t);
+      if (got?.total && far?.(got.loaded / got.total) === false) no(new Error('left'));
+      else t = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), quiet);
+    };
+  });
   task.onProgress();
   return opened({ promise: Promise.race([task.promise, late]).finally(() => { clearTimeout(t); task.onProgress = null; }), destroy: () => task.destroy() });
 }

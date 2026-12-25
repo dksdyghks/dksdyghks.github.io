@@ -225,6 +225,17 @@ async function room(bytes = hwpx()) {
   const open = () => m.openHwpFile(page.el('div', 'hw-host'), { id: 'f', name: '가상.hwpx' }), write = (v, t) => { const l = v.doc.sections[0].list; l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.dirty(); };
   return { open, write, clock, slow, kv, files, gone, said, page, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
 }
+test('a 한글 file opens at the line it was left at, whatever the height of its paragraphs is by then; at a word looked for, there', async () => {
+  const r = await room(), at = { top: 0, tall: 100 };
+  // (laid as a browser would: one paragraph under another, the page moved up by what was scrolled)
+  const lay = (v) => { Object.defineProperty(v.scroll, 'scrollTop', { get: () => at.top, set: (y) => { at.top = y; } }); v.scroll.getBoundingClientRect = () => ({ top: 50 });
+    v.paras = () => v.arts[0]._body.children.map((b, i) => ({ top: 50 + i * at.tall - at.top, height: at.tall })); return v; };
+  const v = lay(await r.open()); await v.render(); assert.equal(at.top, 0);
+  at.top = 139; v.destroy(); at.top = 0; at.tall = 200;
+  const w = lay(await r.open()); await w.render(); assert.equal(at.top, 279, 'as far into the same paragraph');
+  const found = lay(await r.open()); at.top = 0; found.query = '없는 말'; found.find = () => {}; await found.render(); assert.equal(at.top, 0);
+  at.top = -1; w.keepPlace(); at.top = 0; const x = lay(await r.open()); await x.render(); assert.equal(at.top, 0, 'left at its top');
+});
 test('the browser asks before the page goes only while something written is not on this device yet; a document closed and opened again at once has it', async () => {
   const r = await room(), v = await r.open(); assert.equal(r.leave(), false, 'nothing written');
   r.write(v, '하나'); assert.equal(r.leave(), true); await v.due; assert.equal(r.leave(), false, 'it is kept'); r.write(v, '둘'); assert.equal(r.leave(), true); await v.due;

@@ -39,6 +39,12 @@ for(const dir of ['site/shelf','../1502','../0608']){
     b.click('copy');assert.equal(b.rd.copied,expected.split('[비교] ')[1]);
     assert.equal(a.rd.scroller.scrollTop,55);assert.equal(b.rd.scroller.scrollTop,55);
   });
+  test(dir+' each half of the pair as a footnote where its own journal and page are sure',async()=>{
+    const refs=await import(new URL(dir+'/refs.js',import.meta.url)), {a,b}=setup(), cite='홍길동, "공법", 『공법연구』 제1호, 2020';
+    for(const x of [a,b]){x.rd.refs=refs;x.rd.o.citeOf=()=>cite;}
+    b.rd.referenceMark(b.mark);b.click('pair');
+    assert.equal(b.rd.copied,'[본문] "제1설"\n'+cite+', 102면.\n\n[비교] <반론>\n— 비교법 · 비교법 출처 · PDF 2쪽');
+  });
   test(dir+' changed, closed, deleted or swapped evidence cannot be copied as a pair',()=>{
     for(const change of [
       (a,b)=>a.rd.hidePop(),(a,b)=>a.rd.openMark={...a.mark},(a,b)=>a.rd.allMarks=[],

@@ -102,7 +102,7 @@ function onContentClick(e) {
     if (b && b.width && e.clientX >= b.left - 8 && e.clientX <= b.right + 8 && e.clientY >= b.top - 12 && e.clientY <= b.bottom + 12) { checkSheet(c.dataset.chk); return; }
   }
   const fm = t.closest('[data-fmenu]'); if (fm) { lit(fm, folderMenu(fm.dataset.fmenu, fm.getBoundingClientRect())); return; }
-  const sn = t.closest('[data-open]'); if (sn) { openFile(sn.dataset.open, sn.dataset.mark ? { page: Number(sn.dataset.page), mark: sn.dataset.mark } : sn.dataset.page != null ? { page: Number(sn.dataset.page), query: sn.dataset.q, nth: Number(sn.dataset.nth) } : {}); return; }
+  const sn = t.closest('[data-open]'); if (sn) { openFile(sn.dataset.open, sn.dataset.mark ? { page: Number(sn.dataset.page), mark: sn.dataset.mark } : sn.dataset.page != null ? { page: Number(sn.dataset.page), y: Number(sn.dataset.y) || 0, query: sn.dataset.q, nth: Number(sn.dataset.nth) } : {}); return; }
   const row = t.closest('.row');
   if (!row) return;
   if (S.select) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); return; }
@@ -142,7 +142,7 @@ async function toolDo(t, b) {
     const k = await lit(b, menu(b.getBoundingClientRect(), [...SORTS, ...(mfs.length ? [['-'], ...mfs] : []), ...looks], [S.sort, 'mf:' + markFilter, asIcons() ? 'view:icon' : 'view:list']));
     if (k && k.startsWith('mf:')) setMarkFilter(k.slice(3));
     else if (k && k.startsWith('view:')) setFolderView(k.slice(5));
-    else if (k) { S.sort = k; render(); }
+    else if (k) { S.sort = S.prefs.sort = k; store.put('kv', 'prefs', S.prefs).catch(() => {}); render(); }
   }
   else if (t === 'saveall') bulk.save(S.view.folder ? { folder: S.view.folder } : {});
   else if (t === 'save' && S.select) {

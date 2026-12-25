@@ -76,13 +76,14 @@ async function setup({remote,texts=null,column=col(11,400)}={}){
     $:s=>({hidden:true}),update(){},updateInd(){},pages:Array.from({length:8},(_,n)=>({n,w:600,h:840,el:target()}))
   });
   main.layout();main.scrollToPage(3,.42,false);
-  const errors=[],S={reader:main,readerId:'main',state:{files:{other:{page:2,y:.4}}}};
+  const errors=[],kept=[],S={reader:main,readerId:'main',tabs:[{id:'main'},{id:'other',page:2,y:.4}],state:{files:{other:{page:2,y:.4}}}};
   const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):k==='texts'?texts:null},
-    pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){},turn(){}},A:{},toast:x=>errors.push(x)};
+    pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){},turn(){}},A:{},toast:x=>errors.push(x),
+    rememberTab(){},savePosition:(id,at)=>kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx);
   window.settle();document.settle();
-  return {main,doc,open,errors,document,window,S};
+  return {main,doc,open,errors,document,window,S,kept};
 }
 
 test('same type size, paper and contrast for different journal layouts, even after rotation',async()=>{
@@ -202,7 +203,7 @@ test('Esc in a pair takes back the last thing first: the words chosen, then what
   const {main,open,document}=await setup();
   await open('other');document.querySelector=()=>null;
   const esc=()=>main.key({key:'Escape',preventDefault(){},target:{closest:()=>null}});
-  main.root.isConnected=true;main.root.contains=()=>false;main.peer.root.contains=()=>false;
+  main.root.isConnected=true;main.root.contains=()=>false;main.peer.root.contains=()=>false;main.host={classList:main.root.classList};
   main.sel={text:'골라 둔 말'};main.popKind='sel';main.clearSel=()=>{main.sel=null};main.hidePop=()=>{main.popKind=''};
   esc();assert.equal(main.sel,null);assert.equal(main.popKind,'');assert.ok(main.endCompare);
   esc();assert.equal(main.endCompare,null);
@@ -340,6 +341,23 @@ test('reference footnotes preserve a brief detour but resume where sustained rea
   assert.equal(main.peer.current().page,6);
   assert.ok(Math.abs(main.peer.current().y-saved.y)<.001);
   main.endCompare();
+});
+test('two papers side by side: the first keeps the line of its whole screen, the second its place only once it is read on',async()=>{
+  const {main,open,S,kept}=await setup(),tab=S.tabs[1],half=main.scroller.clientHeight/2,line=main.current().y;
+  main.scroller.clientHeight=half;
+  await open('other');await tick();
+  assert.ok(main.current().y<line,'in half the height another line is the one read');
+  main.scroller.clientHeight=half*2;main.endCompare();
+  assert.deepEqual(kept.map(k=>[k[0],k[3]]),[['main',false]],'kept once the pair is parted');assert.ok(Math.abs(kept[0][2]-line)<.002);
+  assert.deepEqual([tab.page,tab.y],[2,.4],'a glance leaves the other paper where it was');
+  // (moved by the app itself — its pages laid anew — is not read on; moved by hand is)
+  for(const [touch,page] of [[false,2],[true,5]]){
+    kept.length=0;await open('other');await tick();const ref=main.peer;
+    if(touch)ref.root.emit('pointerdown');
+    ref.scroller.scrollTop=ref.pages[5].top;ref.updateInd();const at=ref.place();main.endCompare();
+    assert.equal(tab.page,page);
+    assert.deepEqual(kept.filter(k=>k[0]==='other').map(k=>k.slice(1,3)),touch?[[at.page,at.y]]:[]);
+  }
 });
 test('page-local footnotes need a unique reference, text and an unambiguous tap',async()=>{
   const {main}=await setup();

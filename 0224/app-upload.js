@@ -324,7 +324,7 @@ async function sendThumb(id, doc) {   // → whether it has a picture
 // looked up later is laid over it, nothing offered.) → its line
 async function shelve(u, { rec }, file) {
   const id = u.id, line = u.sure ? u.known.line : rec ? rec.line : null;
-  const says = line ? { paper: line, title: match.fullTitle(u.sure ? u.known.title : rec.row.t, u.name), ...(u.sure ? { paperLock: true, nameLock: true } : {}), suggest: null } : u.given ? { nameLock: true, paper: null, paperLock: true, suggest: null } : null;
+  const says = line ? { paper: line, ...match.restOf(rec ? rec.row : { ...u.known, t: u.known.title, a: u.known.authors }, u.name), ...(u.sure ? { paperLock: true, nameLock: true } : {}), suggest: null } : u.given ? { nameLock: true, paper: null, paperLock: true, suggest: null } : null;
   const add = (folder) => api.opsTogether([{ op: 'addFile', file: { id, name: u.name, orig: u.orig, folder, ...file, text: false } }, ...(says ? [{ op: 'updateFile', id, set: says }] : [])]);
   let r = await add(u.folder);
   if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await add(null);

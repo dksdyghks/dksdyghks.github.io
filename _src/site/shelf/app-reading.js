@@ -21,11 +21,13 @@ import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
 import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
 import { ocrData, scanOf } from './app-ocr.js';
-import { infoOf, citeLine, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
+import { infoOf, citeLine, citeOf, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
 import { savePosition } from './app-places.js';
 import { stepOver, paintSteps } from './app-steps.js';
 import { isDoc, nav, navNow, navHash, noteScroll, stepBack, toShelf, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
+// what a sentence copied from a paper is footnoted with: none for a scan, whose words were read by machine
+const citedAs = (f) => (f.ocr ? '' : citeOf(f));
 async function getBytes(f, onProgress) {
   const b = await store.get('files', f.id);
   if (b) return b;
@@ -40,7 +42,16 @@ async function getBytes(f, onProgress) {
    no '여는 중' card, no empty grey screen between the two. Only a first open that takes a while shows the card, after 250 ms
    (and the shelf stays under it until then). */
 let openSeq = 0;
-const LOADING = '<div class="loading"><div class="spin"></div><p>여는 중…</p><div class="lbar"><i></i></div></div>';
+// The card: the way back to the shelf (Escape too), the paper's name, and how much of it has come (far: 0 to 1)
+function waiting(f) {
+  const c = el('div', 'rd', `<header class="rd-top"><button type="button" class="ib rd-back" aria-label="책장으로">${I.back}<span>책장</span></button><div class="rd-title one"><b>${esc(shownName(f))}</b></div></header>
+    <div class="loading"><div class="spin"></div><p>여는 중…</p><div class="lbar"><i></i></div></div>`);
+  c.tabIndex = -1;   // (a press on the card keeps the keys here)
+  $('.rd-back', c).onclick = toShelf;
+  c.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); toShelf(); } };
+  c.far = (n) => { $('.lbar i', c).style.width = Math.min(1, n) * 100 + '%'; };
+  return c;
+}
 // Reader-only lookup. Local work happens on opening, external queries only on explicit submit.
 function readerPrecedents(body,law,a) {
   const fold = el('details','legal-tool','<summary>관련 판결 · 쟁점별 검색</summary>');
@@ -84,7 +95,7 @@ function readerAdmin(body,law,a) {
   };
 }
 
-// Consult a second document without changing its saved position or annotations.
+// Consult a second document without touching its annotations. Its saved position follows only once it is read on here.
 // The two roots are siblings: transforms, popovers and input stay in their pane.
 async function compareFile(id, start, restore, primaryAt) {
   const rd = S.reader, f = fileById(id);
@@ -117,7 +128,7 @@ async function compareFile(id, start, restore, primaryAt) {
   }
   const input = $('input',panel), status = $('[role=status]',panel), zoom = $('.cmp-zoom',panel);
   const [prev,next] = panel.querySelectorAll('form button'), [minus,reset,plus] = zoom.querySelectorAll('button');
-  let doc, ref, gone = false, page = 0, ready = false, saveTimer;
+  let doc, ref, gone = false, page = 0, ready = false, saveTimer, stood;   // (stood: where it was when its pane was first touched, then where it was last kept)
   const primary = S.readerId;
   function remember() {
     clearTimeout(saveTimer);
@@ -126,6 +137,11 @@ async function compareFile(id, start, restore, primaryAt) {
     const pair = {a:point(rd,primary),b:point(ref,id)};
     S.lastPair = pair;
     store.put('kv','lastPair',pair).catch(()=>{});
+    const at = ref.place();
+    if (!stood || (at.page === stood.page && Math.abs(at.y - stood.y) < .01)) return;
+    stood = at;   // read on beside: its own place from now on, as if it had been read alone
+    const tab = S.tabs.find((t) => t.id === id); if (tab) Object.assign(tab, {page:at.page,y:at.y});
+    rememberTab(); savePosition(id,at,ref.N,false,ref.movedAt);
   }
   function later() {
     if (ready && !gone) { clearTimeout(saveTimer); saveTimer = setTimeout(remember,600); }
@@ -147,7 +163,7 @@ async function compareFile(id, start, restore, primaryAt) {
     if (ref) { rd.peer = null; ref.peer = null; ref.destroy(); }
     panel.remove();
     doc?.destroy();
-    if (!rd.dead) { rd.scrimFit(); rd.refreshFit(); }
+    if (!rd.dead) { rd.scrimFit(); rd.refreshFit(); keepRead(); }   // (kept whole again: in half a screen the place read is another line)
   }
   rd.endCompare = clear;
   $('.cmp-head .ib',panel).onclick = clear;
@@ -181,7 +197,7 @@ async function compareFile(id, start, restore, primaryAt) {
     ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,onPage,toast,
       decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
       title:shownName(f) || '제목 미확인', citeTitle:()=>citeName(fileById(id)||f),
-      po:f.po, onShare:(b,print)=>shareSheet(fileById(id)||f,print), sourceLine:()=>citeLine(fileById(id)||f) || '서지 미확인',
+      po:f.po, onShare:(b,print)=>shareSheet(fileById(id)||f,print), sourceLine:()=>citeLine(fileById(id)||f) || '서지 미확인', citeOf:()=>citedAs(fileById(id)||f),
       prefs:{paper:rd.paper,contrast:rd.contrast,fitText:rd.fitText} });
     labels.then(index=>{
       // Only this file's cached index, tied to the PDF's current page count.
@@ -200,6 +216,7 @@ async function compareFile(id, start, restore, primaryAt) {
     rd.scroller.addEventListener('scroll',later,{passive:true});
     ref.scroller.addEventListener('scroll',later,{passive:true});
     window.addEventListener('pagehide',remember); remember();
+    for (const press of ['wheel','pointerdown','keydown']) panel.addEventListener(press,()=>{ stood ||= ref.place(); },{capture:true,passive:true});
     status.remove();
     zoom.hidden = false; input.disabled = false;
     prev.onclick = () => go(page-1); next.onclick = () => go(page+1);
@@ -424,10 +441,7 @@ async function openFile(id, at = {}) {
   // what is on screen now: the paper being read (a tab switch), kept until the next is drawn
   const old = S.reader ? { reader: S.reader, id: S.readerId, host: S.reader._host || document.querySelector('.reader-host:not(.rh-next):not(.rh-wait)') } : null;
   if (old && old.id === id && at.page == null && !at.mark) return;   // (already the one on screen)
-  if (old) {
-    if (!at.noRemember) rememberTab();
-    if (!old.reader.looking) savePosition(old.id, old.reader.place(), old.reader.N, true, old.reader.movedAt);
-  }
+  if (old) keepRead(at.noRemember);
   dropNext();
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; S.readerId = null; }
   const tab = isDoc(f) ? {} : addTab(id);
@@ -443,7 +457,7 @@ async function openFile(id, at = {}) {
   if (own) history.replaceState(place(id), '', '#r=' + id); else history.pushState(place(id), '', '#r=' + id);
   shared.lastDepth = depth;
   const host = el('div', 'reader-host rh-next');
-  host.style.visibility = 'hidden';
+  host.style.visibility = 'hidden'; host._depth = depth;
   document.body.appendChild(host);
   document.body.classList.add('reading');
   document.body.classList.toggle('hw-open', isDoc(f));
@@ -452,7 +466,10 @@ async function openFile(id, at = {}) {
   const coverT = setTimeout(() => {
     if (my !== openSeq) return;
     if (old && old.host) old.host.classList.add('rd-busy');
-    else if (!host._shown) { cover = el('div', 'reader-host rh-wait', LOADING); document.body.insertBefore(cover, host); }
+    else if (!host._shown) {
+      cover = el('div', 'reader-host rh-wait'); cover.card = waiting(f); cover.append(cover.card);
+      document.body.insertBefore(cover, host); cover.card.focus({ preventScroll: true });
+    }
   }, old ? 300 : 250);
   const drop = () => { clearTimeout(coverT); if (cover) cover.remove(); if (old && old.host) old.host.classList.remove('rd-busy'); };
   // (S.reader and S.readerId stay the paper on screen until the next is drawn: what syncs and marks meanwhile goes to the one
@@ -466,7 +483,7 @@ async function openFile(id, at = {}) {
       if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
       await api.turn();
       // stream from the server: the first pages show before the whole file has arrived; the copy is kept once complete
-      doc = await pdfkit.openUrl(api.fileUrl(id), api.authHeader());
+      doc = await pdfkit.openUrl(api.fileUrl(id), api.authHeader(), undefined, (n) => { if (my !== openSeq) return false; cover?.card.far(n); });
       doc.getDownloadInfo().then(async () => { try { const data = await doc.getData(); await store.put('files', id, new Blob([data], { type: 'application/pdf' })); S.cached.add(id); } catch (e) { /* not kept */ } });
     }
     if (my !== openSeq) { doc.destroy(); return; }
@@ -491,7 +508,7 @@ async function openFile(id, at = {}) {
       onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
       onCited: openCited, onShelf: (work) => !!shelfCopy(work),
       doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,
-      citeTitle: () => citeName(fileById(id) || f), sourceLine: () => citeLine(fileById(id) || f),
+      citeTitle: () => citeName(fileById(id) || f), sourceLine: () => citeLine(fileById(id) || f), citeOf: () => citedAs(fileById(id) || f),
       passages: passageDesk(id),   // (메모: the passage chosen, kept at the press)
       // 인쇄 쪽수, set once for the paper (po: how far its printed numbers run ahead of the PDF's; null: as read from the paper)
       po: f.po, onPrinted: async (po) => {
@@ -503,7 +520,7 @@ async function openFile(id, at = {}) {
       at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, nth: at.nth, mark: at.mark, memoRect:at.memoRect, find: at.find, from: !at.resume && s && !s.done && s.page > 0 ? { page: s.page, y: s.y } : null } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
       id, tabs: tabInfo(), scan: () => scanOf(id),
-      onTab: (t) => switchTab(t),
+      onTab: (t) => (t === S.readerId ? stayReading() : switchTab(t)),
       onTabClose: (t) => closeTab(t),
       onTabList: (at) => (at ? tabsPanel(at) : tabsSheet()),   // (at: the reader's ▯▯ beside its tabs, 12.13: a menu under it)
       onTabMove: (ids) => moveTabs(ids),
@@ -516,7 +533,7 @@ async function openFile(id, at = {}) {
         return persist();
       },
       onPrefs: (p) => { S.prefs = { ...S.prefs, ...p }; store.put('kv', 'prefs', S.prefs); },
-      onPosition: (pos) => savePosition(id, pos, doc.numPages),
+      onPosition: (pos) => { if (!rd.dead) savePosition(id, pos, doc.numPages); },   // (dead: a last scroll heard after it closed, its pages gone)
       onShare: (b, print) => shareSheet(f, print),
       stars: f.stars || 0,
       markName: (n) => (marksNamed() ? markName(n) : ''),
@@ -533,7 +550,8 @@ async function openFile(id, at = {}) {
     rd.docRef = doc; rd._host = host; host._reader = rd;
     await rd.start();
     if (my !== openSeq) return;   // (another paper was asked for meanwhile: it takes over; this one is dropped with its host)
-    // drawn: shown in one frame, and what was on screen goes
+    // drawn: shown in one frame, and what was on screen goes (two side by side: parted first, and this one stays the tab last used)
+    if (old?.reader.endCompare) { old.reader.endCompare(); addTab(id).at++; }
     if (old) { try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy(); }
     S.reader = rd; S.readerId = id; shared.readerTabsSig = JSON.stringify(tabInfo());
     if (hasDrafts()) labnext('reader', rd, { id, get title() { return citeStem(fileById(id) || f); } });   // LABNEXT-HOOK 4/4 (내 원고 창)
@@ -573,6 +591,13 @@ export function stopOpening() {
   if (!S.reader || !document.querySelector('.reader-host.rh-next')) return false;
   openSeq++; dropNext(); S.reader._host?.classList.remove('rd-busy');
   return true;
+}
+// (the lit tab pressed, or Escape: the paper read stays. The history goes back to its place; a tab's press had taken that one, so it is written there again)
+function stayReading() {
+  if (!S.reader || !document.querySelector('.reader-host.rh-next')) return;
+  const far = S.reader._host._depth - history.state.depth;
+  if (far) { history.go(far); return; }
+  history.replaceState({ ...history.state, r: S.readerId }, '', '#r=' + S.readerId); stopOpening();
 }
 // a work a footnote cites ({ title, by, y }): its file on the shelf, or null when the title (Ⅱ and (하) told apart) or the name is
 // another's, or either gives no name
@@ -642,13 +667,14 @@ function openFrom(f) {
 // a 한글 file: its own page over the shelf (app-hwp.js), in the reader's place in the history; no tab of its own
 async function openDoc(f, host, at, my) {
   const old = S.reader;
-  host.classList.remove('rh-next'); host.style.visibility = ''; host.classList.add('hw-host'); host.innerHTML = LOADING;
-  if (old) { try { old.destroy(); } catch (e) { /* gone */ } if (old.docRef) old.docRef.destroy(); S.reader = null; }
+  host.classList.remove('rh-next'); host.style.visibility = ''; host.classList.add('hw-host');
+  const card = waiting(f); host.replaceChildren(card); card.focus({ preventScroll: true });
+  if (old) { old.endCompare?.(); try { old.destroy(); } catch (e) { /* gone */ } if (old.docRef) old.docRef.destroy(); S.reader = null; }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h !== host) h.remove(); });
   S.readerId = f.id;
   try {
     const { openHwpFile } = await import('./app-hwp.js');
-    const v = await openHwpFile(host, f, { query: at.query, again: () => openFile(f.id, { replace: true }) });
+    const v = await openHwpFile(host, f, { query: at.query, far: card.far, again: () => openFile(f.id, { replace: true }) });
     if (my !== openSeq) { v.destroy(); return; }
     S.hwp = v; await v.render();
   } catch (e) {
@@ -657,13 +683,19 @@ async function openDoc(f, host, at, my) {
     render(); toast(e.hwp ? e.message : e.code === 'offline' || !navigator.onLine ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
 }
+// where the paper on screen is read: in its tab, and as its own place (not a passage only looked at)
+function keepRead(noTab) {
+  const rd = S.reader;
+  if (!noTab) rememberTab();
+  if (!rd.looking) savePosition(S.readerId, rd.place(), rd.N, true, rd.movedAt);
+}
 function closeReader(silent, noRemember) {
   if (!S.reader && !S.readerId) return;
   openSeq++;   // (an open on its way is given up)
   const id = S.readerId;
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; }
-  if (S.reader && !noRemember) rememberTab();
-  if (S.reader) { const pos = S.reader.place(); if (!S.reader.looking) savePosition(S.readerId, pos, S.reader.N, true, S.reader.movedAt); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
+  S.reader?.endCompare?.();   // (first: the place is read from the whole screen)
+  if (S.reader) { keepRead(noRemember); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
   S.reader = null; S.readerId = null; shared.memoSnapshotDirty=true; letSleep();
   document.body.classList.remove('reading', 'hw-open');

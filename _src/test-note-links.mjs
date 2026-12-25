@@ -142,11 +142,12 @@ for (const dir of ROOMS) test(dir + ' 앞의 각주를 같은 칸에', async () 
     return shown.at(-1)?.slice(0, 2);
   };
   assert.deepEqual(await press(1, 0, 0), [1, 0]);   // 홍길동's own note, over two pages
-  assert.deepEqual(await press(1, 1, 0), [3, 1]);
-  assert.deepEqual(await press(3, 0, 0), [3, 1]);   // 위의 글 of 위의 글: the note that names it
+  assert.deepEqual(await press(1, 1, 0), [1, 0]);   // 위의 글 → 홍길동, 앞의 글 → the note that names it, at one press
+  assert.deepEqual(await press(3, 0, 0), [1, 0]);
   assert.deepEqual(await press(3, 1, 0), [1, 0]);
   assert.deepEqual(await press(3, 1, 1), [2, 0]);
   notes[0].length = 0; rd.pages[0].items.data.notes.length = 0; rd.pages[0].footData = null;
+  assert.deepEqual(await press(3, 0, 0), [3, 1]);   // a way that ends nowhere: the nearest note, as it stands
   const n = shown.length; await press(3, 1, 1);
   assert.equal(shown.length, n); assert.deepEqual(told, ['각주 2번을 확인하지 못했습니다']);
 });
@@ -170,6 +171,18 @@ for (const dir of ROOMS) test(dir + ' 앞의 책과 앞의 글은 그 사람의 
   assert.equal(await to(one, '이에 반대하는 홍길동 교수의 견해는, 여기서 다루지 않는다.', '홍길동, 앞의 글, 50면.'), 1);
   assert.equal(await to('김시험·홍 길 동, 「입법부작위의 위헌심사」, 『입법학연구』 제12집 제1호, 2015, 33면.', '홍길동, 앞의 논문, 50면.'), 1);
   assert.equal(await to(two, '홍길동, 앞의 책, 50면.'), 0);
+  // 위의 책: past the notes that only point on, to the work; no further than one that has more in it, and never to another's
+  const near = '홍길동, 위의 책, 60면.';
+  assert.equal(await to(book, two, '홍길동, 앞의 책, 50면.', near), 1);
+  assert.equal(await to(book, two, '자세히는 홍 길 동, 앞의 책, 50면 이하 참조.', near, near), 1);
+  assert.equal(await to(book, two, '홍길동, 앞의 책, 50면. 다만 헌재 2004. 10. 21. 2004헌마554는 다르다.', near), 3);
+  assert.equal(await to(book, two, '홍길동, 앞의 책, 50면; 김시험, 헌법, 가상사, 7면.', near), 3);
+  assert.equal(await to(book, one, '김시험, 위의 책, 3면.', '김시험, 위의 책, 60면.'), 3);
+  assert.equal(await to(book, two, '홍길동, 앞의 책, 50면.', '앞의 책(주 3), 60면.'), 3);   // a note asked by its number is that note
+  // … 홍길동, 위의 글, right after another's: 홍길동's own last paper; the one before where there is none of his
+  assert.equal(await to(one, two, '김시험, “재판의 전제성”, 공법연구 제4집, 2016, 3면.', '홍길동, 위의 글, 81면.'), 2);
+  assert.equal(await to(one, '김시험, “재판의 전제성”, 공법연구 제4집, 2016, 3면.', '홍길동, 위의 글, 81면.', '위의 글, 83면.'), 1);
+  assert.equal(await to(book, two, '박다른, 위의 글, 81면.'), 2);
 });
 
 // Pressed: the file on the shelf as a tab, else its record's sheet, else its title searched

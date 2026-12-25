@@ -13,13 +13,14 @@ import { MI, menu, menuAt, titleText } from './app-ui.js';
 
 const OVER = '.sheet-wrap, .menu-wrap, .reader-host, dialog[open], .app.rail-open';
 const onShelf = () => S.view.kind === 'home' && !S.q;
-const bare = () => onShelf() && !lockShown && !S.readerId && !!$('.app') && !$(OVER);   // the shelf, and nothing over it
-const free = () => bare() && !held() && !carrying();
+const clear = () => !lockShown && !S.readerId && !!$('.app') && !$(OVER);
+const bare = () => onShelf() && clear();   // the shelf, and nothing over it
+const still = () => !held() && !carrying(), free = () => bare() && still();
 const typing = (n) => !!(n && n.closest && n.closest('input, textarea, select, [contenteditable]'));
 const mac = () => /^(Mac|iP)/.test(navigator.platform || '');
 
-// the folders and papers of the list, in the order they are read on the screen (the page's own order: childFolders)
-const SHOWN = '.content > :is(.fgrid, .list) > .row:is([data-fid], [data-file])';
+// the folders and papers of the list, or of what 책장 검색 found, in the order they are read on the screen (the page's own order: childFolders)
+const SHOWN = '.content > :is(.fgrid, .list) > .row:is([data-fid], [data-file]), .content > .find-res .row:is([data-fid], [data-file])';
 const rows = () => [...document.querySelectorAll(SHOWN)];
 const rowOf = (n) => (n && n.closest ? n.closest(SHOWN) : null);
 const idOf = (r) => r.dataset.file || r.dataset.fid;
@@ -32,10 +33,11 @@ let press = {};   // the press a click comes of: a key let go a moment before th
 addEventListener('pointerdown', (e) => { press = e; if (e.pointerType === 'mouse' && rowOf(e.target)) getSelection().removeAllRanges(); }, true);   // (words marked by a sweep over the shelf: the browser would carry them off in place of the row)
 function pickClick(e) {   // → true: the click is answered here
   const [ctrl, cmd, shift] = ['ctrlKey', 'metaKey', 'shiftKey'].map((k) => e[k] || press[k]), r = ctrl || cmd || shift ? rowOf(e.target) : null;
-  if (!r || !e.detail || press.pointerType !== 'mouse' || e.target.closest('.more') || !free()) return false;
+  if (!r || !e.detail || press.pointerType !== 'mouse' || e.target.closest('.more') || S.view.kind !== 'home' || !clear() || !still()) return false;   // (found by a search as well)
   if (mac() && ctrl) return true;   // (its menu is there already)
+  const at = rows().indexOf(r);
   if (shift) pickTo(r); else if (mac() ? cmd : ctrl) pick(itemOf(r)); else return false;
-  const now = rows().find((x) => idOf(x) === idOf(r));   // (drawn anew; the keys go on from it, wherever on it the click was)
+  const now = rows()[at];   // (drawn anew; the keys go on from it, wherever on it the click was)
   if (now) $('.meta', now).focus({ preventScroll: true });
   return true;
 }
@@ -54,14 +56,14 @@ function pickTo(r) {
 /* ---------- the keys ---------- */
 const MOVES = ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'];
 addEventListener('keydown', (e) => {
-  if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || typing(e.target) || !free()) return;
+  if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || typing(e.target) || !(S.select ? S.view.kind === 'home' && clear() && still() : free())) return;   // (picking: in what a search found as well)
   const one = mac() ? e.metaKey : e.ctrlKey, other = mac() ? e.ctrlKey : e.metaKey;
   if (one && !other && !e.shiftKey && !e.altKey) {   // (code: the same key while the keyboard is on 한글)
     if (/^a$/i.test(e.key) || e.code === 'KeyA') { e.preventDefault(); if (!e.repeat) pickAll(true); }
     return;
   }
   if (one || other || e.shiftKey || e.altKey) return;
-  if (MOVES.includes(e.key)) walk(e);
+  if (MOVES.includes(e.key)) { if (!S.q) walk(e); }
   else if (e.key === 'Delete' || e.key === 'F2') act(e);
 });
 // Delete: what is picked, or the one the ring is on. F2: the one the ring is on, or the only one picked. A press of the mouse

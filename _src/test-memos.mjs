@@ -344,7 +344,7 @@ for (const dir of DIRS) {
     const did = [], said = [], ask = { made: true, menu: [], menus: [], confirm: true, drafts: false }, now = { cards, uses: new Map(), marks: new Map(), files: new Map() };
     const c = Object.assign(made(), { replaceChildren() { root.parentElement = c; } });
     const asks = { lit: (b, m) => m, promptBox: async () => ask.name, confirmBox: async (...x) => { did.push(x); return ask.confirm; }, menu: async (at, list) => { ask.menus.push(list.map(([, t]) => t)); return ask.menu.shift(); } }, P = await desk([], [], asks);
-    const V = await loadShelf(new URL(dir, import.meta.url), ['app-memo-view.js', 'memos.js'], { ...(await import(new URL(dir + 'store.js', import.meta.url))), ...naming, shared: {}, S: { index: {}, view: { kind: 'memos' } }, I: {}, $, el: () => root, esc: (s) => String(s ?? '').replace(/[<>&"]/g, ''), setAttr() {}, setText() {}, narrow: () => true, document: { querySelectorAll: () => [] }, stopAsking() {}, tidy: P.tidy, nameNow: P.nameNow, askDrop: P.askDrop, askIssue: P.askIssue, boxFor: (x) => { ask.box = x; }, headFor: (x) => { ask.head = x; }, IntersectionObserver: watch, ResizeObserver: watch,
+    const V = await loadShelf(new URL(dir, import.meta.url), ['app-memo-view.js', 'memos.js'], { ...(await import(new URL(dir + 'store.js', import.meta.url))), ...naming, shared: {}, S: { index: {}, view: { kind: 'memos' } }, I: {}, $, el: () => root, esc: (s) => String(s ?? '').replace(/[<>&"]/g, ''), setAttr() {}, setText() {}, narrow: () => true, document: { querySelectorAll: () => [] }, stopAsking() {}, fileById: (id) => ({ id }), paperCite: () => ask.whole || '', tidy: P.tidy, nameNow: P.nameNow, askDrop: P.askDrop, askIssue: P.askIssue, boxFor: (x) => { ask.box = x; }, headFor: (x) => { ask.head = x; }, IntersectionObserver: watch, ResizeObserver: watch,
       checkNotebook() {}, notebookLabel() {}, queueEvidence() {}, queueNotebook() {}, fetchAllMarks: async () => false, closeWords() {}, forgetWords() {}, openWords() {}, keepWords: async () => {}, lateWords: async () => {}, openCard: () => null, memosSeen: () => null, wordsNow: () => [], whenSaved() {}, spanOf: () => '',
       readMemos: async () => now, hasDrafts: () => ask.drafts, labnext: async (...x) => { did.push(x); return ask.made; }, ...asks, act: async (make, say) => did.push([say, make()]), toast: (t) => said.push(t), backCloses: (shut) => { ask.back = shut; return () => { ask.back = null; }; } });
     V.renderMemoView(c); await new Promise(setImmediate);
@@ -402,6 +402,12 @@ for (const dir of DIRS) {
     const { footnote } = await import(new URL('refs.js', new URL(dir, import.meta.url)));
     const c = await shown([{ id: 'p1' }]); assert.equal(c.cite, now + ', 54면'); assert.equal(footnote(c.cite, c.kind, c.where), now + ', 54면.');
     const gone = await shown([]); assert.deepEqual([gone.there, gone.cite], [false, old]);
+  });
+  test(dir + ' 참고문헌: 책장에 있는 논문은 그 논문의 면수를 적고, 메모가 있는 쪽을 적지 않는다', async () => {
+    const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [row('나', '판결', '1', '')] })), refs = await import(new URL('refs.js', new URL(dir, import.meta.url)));
+    const list = async () => { s.ask.menu = ['refs']; s.bar({ mm: 'more' }); await new Promise(setImmediate); return s.did.pop()[1]; }, whole = '홍길동·김가상·이가상·박가상, "가상의 논문", 『가상공법연구』 제51집 제3호, 가상공법학회, 2023, 65-88면';
+    const of = (l) => l.find((x) => x.issue === '가'), kinds = (await list()).map((x) => x.kind).sort(); assert.deepEqual([of(await list()).cite, kinds], ['홍길동, "가상의 논문"', ['PDF', '판결']]);   // (not on the shelf: as it was kept)
+    s.ask.whole = whole; const its = of(await list()), rec = refs.parse(its.cite, its.kind); assert.deepEqual([its.cite, rec.type, rec.pages.last, rec.authors.length], [whole, 'article', 88, 4]);
   });
   test(dir + ' 화면: 원고가 없으면 안 쓴 것도 없고, 있으면 전과 같다', async () => {
     const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] })), names = async () => { s.bar({ mm: 'pick' }); await new Promise(setImmediate); return s.ask.menus.at(-1); };

@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 찾기 — names at once, then the text of every page
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, naming, cases, laws, $, esc, el, S, liveFiles, folderTrashed, texted } from './app.js';
+import { shared, naming, cases, laws, $, esc, el, S, liveFiles, folderPath, folderTrashed, texted } from './app.js';
 import { paint, setText, setAttr, patchList, narrow, render } from './app-draw.js';
 import { boxWait } from './app-head.js';
 import { sortBtn, sorted, patchShelfRows, fileRow } from './app-shelf.js';
@@ -10,7 +10,7 @@ import { courtCard, citedPassage } from './app-bills.js';
 import { textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { fetchAllMarks, pageLabel, printedPage, printedOffsets, markHits } from './app-marks.js';
-import { notePaper } from './app-paper-info.js';
+import { infoOf, notePaper } from './app-paper-info.js';
 import { applyNav, nav, noteScroll, stepBack } from './app-ui.js';
 /* ---------- the question: a search is one place of the history, whatever is written on in it ---------- */
 function searchFor(v) {
@@ -51,12 +51,23 @@ const keyFor = (k, f) => (f.han ? k.soft : k.plain);
    moment has passed). While the pages are read, papers are added at the foot as they are found; they are put in order of how
    often the words are found once every paper has been read — rows do not jump about while one reads them. */
 let searchGen = 0;
+// 이름: every word asked, in any order, somewhere in what the shelf knows a paper by — its name, whole title, authors, journal
+// line and folders (more: all but the name). 3 the name has the question as it was typed, 2 the name has every word, 1 all of it does
+const wordsOf = (q) => q.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(findKey);
+function nameRank(whole, words, name, more) {
+  const has = (text, keys) => {   // (as findForm compares, without its map: asked of every paper at each question)
+    const han = naming.HAS_HAN.test(text), flat = (han ? naming.searchForm(text) : text).replace(/\s+/g, '').toLowerCase();
+    return keys.every((k) => flat.includes(keyFor(k, { han })));
+  };
+  return has(name, [whole]) ? 3 : !words.length ? 0 : has(name, words) ? 2 : more && has([name, ...more()].join('|'), words) ? 1 : 0;
+}
+const knownBy = (f) => { const i = infoOf(f) || {}; return [f.title, f.authors, i.journal, i.issue, i.society, i.date, ...folderPath(f.folder).map((x) => x.name)]; };
 const textSig = () => liveFiles().filter((f) => f.text).map((f) => f.id + (f.ocr || '')).join(',');
 function renderSearch(c) {
   const q = S.q, key = q.replace(/\s+/g, '').toLowerCase(), k2 = findKey(q);
   const sig = k2.plain + '\u0001' + textSig();
   const old = c._sv && c._sv.root.parentNode === c && !c._sv.dead ? c._sv : null;
-  if (old && old.sig === sig) { old.patch(); return; }
+  if (old && old.sig === sig) { old.patch(q); return; }   // (the same letters, perhaps in other words: 홍길동2023, 홍길동 2023)
   const gen = ++searchGen;
   boxWait(key.length > 1);
   const root = el('div', 'find-res');
@@ -64,29 +75,40 @@ function renderSearch(c) {
   // a decision's or judgment's number, or an article: that first (the decision, the judgment, the article's text), then the
   // papers that cite it
   const caseNo = cases.caseQuery(q), courtNo = !caseNo && laws.courtQuery(q), artQ = !caseNo && !courtNo && laws.articleQuery(q);
-  root.innerHTML = `${caseNo ? '<div class="case-sec"></div>' : courtNo ? '<div class="court-sec"></div>' : artQ ? '<div class="art-sec slot-art"></div>' : ''}<div class="list-h name-h"></div><div class="list name-hits"></div><p class="none name-none" hidden>이름이 맞는 파일이 없습니다</p>
+  root.innerHTML = `${caseNo ? '<div class="case-sec"></div>' : courtNo ? '<div class="court-sec"></div>' : artQ ? '<div class="art-sec slot-art"></div>' : ''}<div class="list-h name-h"></div><div class="list name-hits"></div>
+    <div class="law-list"><button type="button" class="more name-more" hidden></button></div><p class="none name-none" hidden>이름이 맞는 파일이 없습니다</p>
     <div class="mark-sec" hidden><h2 class="sec-h">내 표시 <span class="sec-n mark-n"></span></h2><div class="list mark-list"></div></div>
     <h2 class="sec-h">본문 <span class="sec-n text-n"></span></h2><div class="list text-hits"></div>
     <div class="law-list"><button type="button" class="more text-more" hidden></button></div><p class="none text-none" hidden></p>`;
-  const batch = 80, more = $('.text-more', root);
+  const batch = 80, more = $('.text-more', root), moreNames = $('.name-more', root);
   const sv = { sig, gen, root, hits: null, marks: null, committed: false,
-    query: k2.plain, limit: old?.query === k2.plain ? old.limit : batch };
+    query: k2.plain, limit: old?.query === k2.plain ? old.limit : batch, names: old?.query === k2.plain ? old.names : 10 };
   const nameList = $('.name-hits', root), box = $('.text-hits', root), n = $('.text-n', root), none = $('.text-none', root);
-  const named = (name) => { const f = findForm(name); return f.flat.includes(keyFor(k2, f)); };
+  let words = wordsOf(q);
   const names = () => {
     const activeFiles = liveFiles();
     sv.fileCount = activeFiles.length;
-    const nameHits = sorted(activeFiles.filter((f) => named(f.name))), folderHits = S.index.folders.filter((f) => !f.trashed && !folderTrashed(f.id) && named(f.name));
-    patchShelfRows(nameList, folderHits, nameHits, activeFiles);
-    paint($('.name-h', root), `<h2 class="sec-h">이름</h2>${narrow() ? sortBtn() : ''}`);
-    const any = !!(nameHits.length || folderHits.length);
-    if ($('.name-none', root).hidden !== any) $('.name-none', root).hidden = any;
+    const ranks = new Map(activeFiles.map((f) => [f, nameRank(k2, words, f.name, () => knownBy(f))]));
+    const nameHits = sorted(activeFiles.filter((f) => ranks.get(f))).sort((a, b) => ranks.get(b) - ranks.get(a));
+    const folderHits = S.index.folders.filter((f) => !f.trashed && !folderTrashed(f.id) && nameRank(k2, words, f.name));
+    patchShelfRows(nameList, folderHits, nameHits.slice(0, sv.names), activeFiles);
+    sv.named = nameHits.length + folderHits.length;
+    paint($('.name-h', root), `<h2 class="sec-h">이름${sv.named ? ` <span class="sec-n">${sv.named}개</span>` : ''}</h2>${narrow() ? sortBtn() : ''}`);
+    moreNames.hidden = nameHits.length <= sv.names;
+    if (!moreNames.hidden) setText(moreNames, `더 보기 · ${sv.names} / ${nameHits.length}편`);
+    noNames();
+  };
+  // (none by name: said only once nothing else is found either — what is found does not stand under an empty heading)
+  const noNames = () => {
+    const h = sv.hits, say = !sv.named && !sv.marks?.hits.length && (key.length < 2 || (!!h && h.done === h.all && !h.results.length));
+    $('.name-h', root).hidden = !sv.named && !say;
+    $('.name-none', root).hidden = !say;
   };
   const drawHits = () => {
     if (!sv.hits) return;
     const { results, done, all, unread } = sv.hits;
     patchList(box, results.slice(0, sv.limit), (r) => r.f.id, (r) => fileRow(r.f, snipsHtml(r, q)));
-    boxWait(done < all);
+    boxWait(done < all); noNames();
     more.hidden = results.length <= sv.limit;
     if (!more.hidden) setText(more, `더 보기 · ${sv.limit} / ${results.length}편`);
     const missed = Math.max(0, sv.fileCount - all) + unread;
@@ -102,14 +124,20 @@ function renderSearch(c) {
     drawHits(); lazyThumbs();
     if (focused) box.children[first]?.querySelector('.meta')?.focus({ preventScroll: true });
   };
+  moreNames.onclick = () => {
+    const first = nameList.children.length, focused = document.activeElement === moreNames;
+    sv.names = Infinity; names(); lazyThumbs();
+    if (focused) nameList.children[first]?.querySelector('.meta')?.focus({ preventScroll: true });
+  };
   const drawMarks = () => {
     if (!sv.marks) return;
     const { hits, offs } = sv.marks, total = hits.reduce((t, r) => t + r.snips.length, 0), sec = $('.mark-sec', root);
     if (sec.hidden !== !total) sec.hidden = !total;
+    noNames();
     setText($('.mark-n', root), total ? `${total}개` : '');
-    patchList($('.mark-list', root), hits, (r) => r.f.id, (r) => fileRow(r.f, `<span class="snips">${r.snips.slice(0, 6).map((x) => `<button class="snip mark-snip" data-open="${r.f.id}" data-page="${x.m.p}" data-mark="${esc(x.m.id)}"><em>${pageLabel(r.f.id, x.m.p, offs.get(r.f.id))}</em><i class="${x.m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${esc(x.m.color)}"></i>${x.pre ? '…' : ''}${esc(x.a)}<mark>${esc(x.w)}</mark>${esc(x.b)}${x.post ? '…' : ''}</button>`).join('')}${r.snips.length > 6 ? `<span class="snip-more">외 ${r.snips.length - 6}곳</span>` : ''}</span>`));
+    patchList($('.mark-list', root), hits, (r) => r.f.id, (r) => fileRow(r.f, `<span class="snips">${r.snips.slice(0, 6).map((x) => `<button class="snip mark-snip" data-open="${r.f.id}" data-page="${x.m.p}" ${x.memo ? `data-y="${x.m.y}"` : `data-mark="${esc(x.m.id)}"`}><em>${pageLabel(r.f.id, x.m.p, offs.get(r.f.id))}${x.memo ? ' 메모' : ''}</em>${x.memo ? '' : `<i class="${x.m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${esc(x.m.color)}"></i>`}${x.pre ? '…' : ''}${esc(x.a)}<mark>${esc(x.w)}</mark>${esc(x.b)}${x.post ? '…' : ''}</button>`).join('')}${r.snips.length > 6 ? `<span class="snip-more">외 ${r.snips.length - 6}곳</span>` : ''}</span>`));
   };
-  sv.patch = () => { names(); drawMarks(); drawHits(); lazyThumbs(); };
+  sv.patch = (now) => { words = wordsOf(now); names(); drawMarks(); drawHits(); lazyThumbs(); };
   // the new answer takes the old one's place in one frame, once every paper is read (or 350 ms have passed)
   const commit = () => {
     if (sv.committed || searchGen !== gen || !S.q) return;
@@ -130,7 +158,7 @@ function renderSearch(c) {
   else if (courtNo) courtCard($('.court-sec', root), courtNo, live);
   else if (artQ) articleCard($('.art-sec', root), artQ, live);
   if (key.length < 2) { none.textContent = '본문·표시는 두 글자부터 검색합니다'; none.hidden = false; commit(); return; }
-  // my own marks: what I already found worth marking
+  // my own marks and memos: what I already found worth marking
   const fillMarks = async () => {
     const hits = await markHits(key);
     const offs = await printedOffsets(hits.map((r) => r.f.id));

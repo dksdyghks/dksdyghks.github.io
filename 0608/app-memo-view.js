@@ -1,10 +1,11 @@
 // 책장 (app.js's part): the 메모 screen — every memo as a card, under its issue, by its source or by day; searched, opened,
 // written, moved and taken away in its place. What it reads and saves is app-memo-store.js's, what a card is memos.js's.
-import { shared, $, esc, el, S, I, checkNotebook, notebookLabel, notebookReady, notebookState, queueEvidence, queueNotebook, syncNotebook, toggleNotebook } from './app.js';
+import { shared, $, esc, el, S, I, fileById, checkNotebook, notebookLabel, notebookReady, notebookState, queueEvidence, queueNotebook, syncNotebook, toggleNotebook } from './app.js';
 import { hasDrafts, labnext, narrow, setAttr, setText } from './app-draw.js';
 import { boxFor, headFor, stopAsking } from './app-head.js';
 import { fetchAllMarks } from './app-marks.js';
 import { copyText } from './app-tables.js';
+import { citeOf as paperCite } from './app-paper-info.js';
 import { openFile } from './app-reading.js';
 import { backupSheet, importFile } from './app-memo-files.js';
 import { act, askDrop, askIssue, closeWords, forgetWords, keepPassage, keepWords, lateWords, memosSeen, nameNow, openCard, openWords, readMemos, sameWords, spanOf, tidy, whenSaved, wordsNow, writePassage, writeWords } from './app-memo-store.js';
@@ -248,11 +249,13 @@ async function pickOnly(b) {
   const k = await lit(b, menu(b.getBoundingClientRect(), [...names.map((x, i) => ['i' + i, x || '모든 쟁점']), ...(hasDrafts() ? [['-'], ['unused', '안 쓴 것만']] : [])], ['i' + names.indexOf(ui.only), ui.unused && 'unused']));
   if (k) look(k === 'unused' ? { unused: !ui.unused } : { only: names[k.slice(1)] });
 }
+// what the list of works says of a memo's source: a paper on the shelf is written whole, its own pages with it (the memo has the page it is on)
+const workOf = (c) => { const f = c.file && fileById(c.file), cite = f && paperCite(f); return cite ? { cite, kind: '논문' } : { cite: c.cite, kind: c.kind }; };
 async function moreMenu(b) {
   const k = await lit(b, menu(b.getBoundingClientRect(), [['copy', '목록 복사'], ['hwpx', '한글 파일로'], ['refs', '참고문헌'], ['backup', '백업'], ['import', '가져오기'], ...(notebookReady || notebookState?.enabled ? [['sync', notebookState?.enabled ? '동기화 끄기' : '동기화 켜기']] : [])]));
   if (k === 'copy') copyList();
   if (k === 'hwpx') hwpxList();
-  if (k === 'refs') { await keepWords(); if (!await labnext('refsDialog', data.cards.filter(sourced).flatMap((c) => (c.issues.length ? c.issues : [NONE]).map((issue) => ({ issue, cite: c.cite, kind: c.kind }))))) toast('만들지 못했습니다. 다시 시도해 주세요.'); }
+  if (k === 'refs') { await keepWords(); if (!await labnext('refsDialog', data.cards.filter(sourced).flatMap((c) => (c.issues.length ? c.issues : [NONE]).map((issue) => ({ issue, ...workOf(c) }))))) toast('만들지 못했습니다. 다시 시도해 주세요.'); }
   if (k === 'backup') { await keepWords(); backupSheet(); }
   if (k === 'import') $('.mm-file', root).click();
   if (k === 'sync') toggleNotebook();

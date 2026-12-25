@@ -1931,6 +1931,10 @@ function token() {
 function cleanName(s, max = 40) {   // (and no characters that turn the text around: '\u202efdp.exe' would show as 'exe.pdf')
   return String(s || '').replace(/[\u202a-\u202e\u2066-\u2069]/g, '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
 }
+function fileName(s, max = 200) {   // (a long one is shortened before its ending: a 한글 file without .hwpx opens no more)
+  const n = cleanName(s, Infinity), end = (/\.[a-z0-9]{1,5}$/i.exec(n) || [''])[0];
+  return n.length > max ? n.slice(0, max - end.length).trim() + end : n;
+}
 
 // Sign-in tries. No one counter everyone shares: parallel requests all read it before any wrote it (60 at once got 51 checks),
 // and a stranger could fill it to keep the owner out. Each try is first written as its own small object, and only then are the
@@ -2395,6 +2399,7 @@ function descendants(idx, id) {   // all folder ids under (and including) id
 const givenAt = (op, now) => (!(Number.isFinite(op.at) && op.at > 0) ? now : Number.isFinite(op.sent) && op.sent > 0 ? now - Math.max(0, op.sent - op.at) : Math.min(op.at, now));
 const plainText = (v, n) => String(v ?? '').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, n);
 const lineOf = (p) => { const date = String((p && p.date) || ''); return { journal: plainText(p.journal, 120), society: plainText(p.society, 120), issue: plainText(p.issue, 60), date: /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/.test(date) ? date : '' }; };
+const REST = ['title', 'authors', 'span'];
 // what a device says of a paper on the shelf (op.set), taken over into its entry f; validFolder(id): one that is there, not in the trash
 function updateFile(f, op, now, validFolder) {
   const s = op.set || {}, r = { ok: true };
@@ -2409,7 +2414,7 @@ function updateFile(f, op, now, validFolder) {
   const older = !!f.v2 && !v2;
   if ('name' in s && older && !s.nameLock) r.old = true;
   else if ('name' in s && f.nameLock && !s.nameLock) r.nameLocked = true;
-  else if ('name' in s) { const n = cleanName(s.name, 200); if (n) f.name = n; }
+  else if ('name' in s) { const n = fileName(s.name); if (n) f.name = n; }
   if ('folder' in s) { if (!validFolder(s.folder ?? null)) return { ok: false, error: 'no_folder' }; f.folder = s.folder ?? null; }
   for (const k of ['pages', 'scan']) if (k in s) f[k] = Math.max(0, Math.floor(Number(s[k])) || 0);
   if ('ocr' in s) f.ocr = Math.max(0, Number(s.ocr) || 0);   // when its scanned pages were read (0: not yet)
@@ -2438,19 +2443,20 @@ function updateFile(f, op, now, validFolder) {
   else if ('paper' in s) {   // where it was published (학술지 · 학회 · 권호 · 발간일), kept here so every device shows it at once
     const p = s.paper && typeof s.paper === 'object' ? s.paper : null;
     const v = p ? lineOf(p) : null, was = f.paper || {};
-    if (['journal', 'issue'].some((k) => was[k] && was[k] !== (v || {})[k])) delete f.title;   // (it came from the record of another paper)
+    if (['journal', 'issue'].some((k) => was[k] && was[k] !== (v || {})[k])) for (const k of REST) delete f[k];   // (they came from the record of another paper)
     if (v && (v.journal || v.date)) f.paper = v; else delete f.paper;
   }
-  // title: the paper's whole title as its record has it, for its citations alone ('': its name says all of it); null takes it
-  // off. One that came with a line refused is not taken either
-  if ('title' in s && !r.locked) { if (s.title == null) delete f.title; else f.title = plainText(s.title, 300); }
+  // title, authors, span: the paper's whole title, all its authors and its pages as its record has them, for its citations alone
+  // ('': its name says all of it, or the record nothing). They come together: a title alone (an older app's) takes the other two
+  // off, null all. What came with a line refused is not taken either
+  if ('title' in s && !r.locked) for (const k of REST) { if (s.title == null || s[k] == null) delete f[k]; else f[k] = plainText(s[k], 300); }
   // suggest: what one witness alone gave for this paper (a name, a line, or that its line be taken off: drop), never shown as
   // its own — the owner takes it with one tap ('확인 필요'), with why: a few short words on what bore it out. Strings only,
   // bounded; null (or nothing left) clears it
   if ('suggest' in s) {
     const g = s.suggest && typeof s.suggest === 'object' && !Array.isArray(s.suggest) ? s.suggest : null;
     const v = {};
-    if (g && typeof g.name === 'string') { const n = cleanName(g.name, 200); if (n) v.name = n; }
+    if (g && typeof g.name === 'string') { const n = fileName(g.name); if (n) v.name = n; }
     if (g && g.paper && typeof g.paper === 'object' && !Array.isArray(g.paper)) { const p = lineOf(g.paper); if (p.journal || p.society || p.issue || p.date) v.paper = p; }
     if (g && g.drop === true) v.drop = true;
     if (v.name || v.paper || v.drop) {
@@ -2461,7 +2467,7 @@ function updateFile(f, op, now, validFolder) {
     } else delete f.suggest;
   }
   // (a line or a name filled in, a suggestion, a lock: no change of the paper; a name refused, none either)
-  if (Object.keys(s).some((k) => !['paper', 'paperLock', 'title', 'suggest', 'nameLock', 'po'].includes(k) && !(k === 'stars' && stale) && !(k === 'name' && (r.nameLocked || r.old)))) f.modified = now;
+  if (Object.keys(s).some((k) => !['paper', 'paperLock', ...REST, 'suggest', 'nameLock', 'po'].includes(k) && !(k === 'stars' && stale) && !(k === 'name' && (r.nameLocked || r.old)))) f.modified = now;
   r.file = f;
   return r;
 }
@@ -2496,10 +2502,10 @@ function apply(idx, ops, dev, now, inner = false) {
         const existing = file(f.id);
         if (existing && !existing.trashed && !isTrashedFolder(idx, existing.folder)) { r = { ok: false, error: 'exists', file: existing }; break; }
         const rec = {
-          id: f.id, name: cleanName(f.name, 200) || '이름 없음.pdf', folder: place,
+          id: f.id, name: fileName(f.name) || '이름 없음.pdf', folder: place,
           size: Math.max(0, Number(f.size) || 0), pages: Math.max(0, Number(f.pages) || 0),
           added: now, modified: now, by: dev.name, trashed: null, thumb: !!f.thumb, text: !!f.text,
-          orig: f.orig ? cleanName(f.orig, 200) || null : null,   // the file's own name, when it was tidied to 저자_제목
+          orig: f.orig ? fileName(f.orig) || null : null,   // the file's own name, when it was tidied to 저자_제목
           ...(f.pending ? { pending: true } : {}),                   // came from the share menu: a device still has to prepare it
           ...(Number(f.scan) > 0 ? { scan: Math.min(100000, Math.floor(Number(f.scan))) } : {}),   // pages that are only a picture (a scan)
           ...(Number(op.v) >= 2 ? { v2: true } : {}),   // added by an app that writes a name or a line only when two witnesses bear it out
@@ -2519,7 +2525,8 @@ function apply(idx, ops, dev, now, inner = false) {
         f.trashed = null; if (!validFolder(f.folder)) f.folder = null;   // its folder is gone: back to the top
         break;
       }
-      case 'purgeFile': purgeWhere((f) => f.id === op.id); break;
+      // (only what is still in the trash: another device may have put it back since this one last looked)
+      case 'purgeFile': { const f = file(op.id); if (f && !f.trashed && !isTrashedFolder(idx, f.folder)) r = { ok: false, error: 'not_trashed' }; else purgeWhere((x) => x === f); break; }
       case 'addFolder': {
         const f = op.folder;
         if (!newFolderOk(f) || folder(f.id)) { r = { ok: false, error: 'bad_folder' }; break; }
@@ -2559,7 +2566,7 @@ function apply(idx, ops, dev, now, inner = false) {
         f.trashed = null; if (f.parent && !validFolder(f.parent)) f.parent = null;
         break;
       }
-      case 'purgeFolder': purgeFolders([op.id]); break;
+      case 'purgeFolder': if (folder(op.id) && !isTrashedFolder(idx, op.id)) r = { ok: false, error: 'not_trashed' }; else purgeFolders([op.id]); break;
       case 'emptyTrash': purgeFolders(trashed(() => true), (f) => f.trashed); break;
       case 'atticBack': {   // a paper brought back from the attic (atticRestore): its entry as it was, out of the trash
         const f = inner && op.file;
@@ -2816,7 +2823,7 @@ async function inbox(req, env, ctx, dev, url) {
   const id = (await sha256hex(buf)).slice(0, 24);
   const key = 'files/' + id + '.pdf', full = !(await env.BUCKET.head(key)) && (await spaceTake(env, key, buf.byteLength));
   if (full) return full;
-  let name = cleanName(url.searchParams.get('name') || '', 200).replace(/[\\/]+/g, ' ').trim();
+  let name = fileName(url.searchParams.get('name')).replace(/[\\/]+/g, ' ').trim();
   if (name && !/\.pdf$/i.test(name)) name += '.pdf';
   if (!(await env.BUCKET.head(key))) await env.BUCKET.put(key, buf, { httpMetadata: { contentType: 'application/pdf' } });
   const r = await commit(env, ctx, [{ op: 'addFile', v: 2, file: { id, name: name || '공유로 넣은 PDF.pdf', orig: name || null, folder: null, size: buf.byteLength, pages: 0, thumb: false, text: false, pending: true } }], dev);

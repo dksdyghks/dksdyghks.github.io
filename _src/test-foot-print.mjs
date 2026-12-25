@@ -76,7 +76,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const with_ = (n, items, no = 5) => { const p = page(n, no, notes); p.items = p.items.filter((it) => it.h !== 11 || it.y < 330).concat(items); return p; };
     const quote = with_(0, [...q(350, 6), line(BODY, X, 420, 11, CW), line('7)', X + CW + 1, 416, 6, 9)]), table = with_(1, [line('구분 2020년', X + 40, 350, 8.5, 80), line('5)', X + 121, 346, 5, 8), line(BODY, X, 420, 11, CW)]), order = with_(2, [...q(350, 6), line(BODY, X, 420, 11, CW)], 7);
     const st = A.docStats([quote, table, order]), nos = (p) => A.footnotes(p, st).refs.map((r) => r.no);
-    assert.deepEqual(nos(quote), [5, 6, 7]); assert.deepEqual(Object.keys(A.footnotes(quote, st).refs[0]), ['no', 'x', 'y', 'w', 'h']);
+    assert.deepEqual(nos(quote), [5, 6, 7]); assert.deepEqual(Object.keys(A.footnotes(quote, st).refs[0]), ['no', 'x', 'y', 'w', 'h', 'ks']);
     assert.deepEqual(nos(table), [5]); assert.deepEqual(nos(order), [7], 'after the 7: a number of something else');
   });
 }
