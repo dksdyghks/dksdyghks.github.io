@@ -7,9 +7,9 @@ import { fetchAllMarks } from './app-marks.js';
 import { copyText } from './app-tables.js';
 import { openFile } from './app-reading.js';
 import { backupSheet, importFile } from './app-memo-files.js';
-import { act, closeWords, forgetWords, keepPassage, keepWords, lateWords, memosSeen, openCard, openWords, readMemos, sameWords, spanOf, whenSaved, wordsNow, writePassage, writeWords } from './app-memo-store.js';
-import { backCloses, confirmBox, lit, menu, noteScroll, promptBox, toast } from './app-ui.js';
-import { NONE, MOST, besideOf, byIssue, bySource, inIssue, isIt, issuesOf, keyOf, marked, matches, maxPassage, maxWords, move, newMemo, readCards, remove, rename, sourced, termsOf, usesOf, wordsOf } from './memos.js';
+import { act, askDrop, askIssue, closeWords, forgetWords, keepPassage, keepWords, lateWords, memosSeen, nameNow, openCard, openWords, readMemos, sameWords, spanOf, tidy, whenSaved, wordsNow, writePassage, writeWords } from './app-memo-store.js';
+import { backCloses, lit, menu, noteScroll, promptBox, toast } from './app-ui.js';
+import { NONE, MOST, besideOf, byIssue, bySource, inIssue, isIt, issuesOf, marked, matches, maxPassage, maxWords, move, newMemo, readCards, remove, rename, sourced, termsOf, usesOf, wordsOf } from './memos.js';
 
 const ui = { by: 'issue', only: '', unused: false, query: '', open: '', at: '', mending: false, limit: 40, fresh: null };
 let data = null, plan = [], root = null, marksOpen = new Set();
@@ -166,7 +166,8 @@ function load() {
     .finally(() => { loading = null; if (more) { more = false; load(); } });
   return loading;
 }
-async function again() {   // after an act
+async function again() {   // after an act (one done in a paper, before this screen was ever drawn: nothing to draw)
+  if (!root) return;
   while (loading) await loading;
   await load();
 }
@@ -201,23 +202,18 @@ function moveTo(id, from, to) {
   if (ui.open === id && ui.at === (from || NONE)) ui.at = to;
   return act(() => move(cardOf(id), from, to), to === NONE ? `‘${from}’에서 뺐습니다` : from && from !== NONE ? `‘${to}’${jong(to)} 옮겼습니다` : `‘${to}’에 넣었습니다`, again);
 }
-const tidy = (v) => v.normalize('NFKC').replace(/\s+/g, ' ').slice(0, 80).trim();   // (as both stores keep an issue)
-const nameNow = (v) => (keyOf(v) === keyOf(NONE) ? NONE : issuesOf(data.cards).find((x) => keyOf(x) === keyOf(v)) || tidy(v));
 async function pickIssue(id, from, b) {
-  const names = [...(from ? [NONE] : []), ...issuesOf(data.cards)], have = cardOf(id).issues;
-  const r = b.getBoundingClientRect(), at = { left: r.left, right: r.left, top: r.top - 6, bottom: r.bottom + 6 };   // (its left edge with the button's, which is at the card's own)
-  const k = await lit(b, menu(at, [...names.map((x, i) => ['i' + i, x]), ['-'], ['new', '새 쟁점']], names.flatMap((x, i) => (have.includes(x) ? ['i' + i] : []))));
-  const v = k === 'new' ? await promptBox('새 쟁점', '쟁점 이름', '', '넣기', '', 80) : k && names[k.slice(1)], to = v && nameNow(v);
+  const have = cardOf(id).issues, to = await askIssue(b, data.cards, have, !!from);
   if (to && to !== from && !(from !== to && have.includes(to) && !from) && !(to === NONE && !from)) moveTo(id, from, to);
 }
 async function drop(id) {
   const c = cardOf(id), words = (c.quote || wordsOf(c) || c.cite).replace(/\s+/g, ' ').trim();
   if (c.fresh && !words) { shutCard(); return paint(); }
-  if (!await confirmBox('메모 삭제', `‘${words.length > 24 ? words.slice(0, 24).trim() + '…' : words}’ 메모를 삭제합니다. 삭제한 직후에만 되돌릴 수 있습니다.`, '삭제', true)) return;
+  if (!await askDrop(words)) return;
   act(() => remove(cardOf(id)), '메모를 삭제했습니다', (done) => { if (ui.open === id) { ui.open = ''; forgetWords(); } return again(done); });
 }
 async function renameIssue(x) {
-  const v = await promptBox('쟁점 이름 고치기', '쟁점 이름', x, '고치기', '', 80), to = v && nameNow(v);
+  const v = await promptBox('쟁점 이름 고치기', '쟁점 이름', x, '고치기', '', 80), to = v && nameNow(v, data.cards);
   if (!v || tidy(v) === x) return;
   const joined = to !== NONE && to !== x && issuesOf(data.cards).includes(to), name = joined || to === NONE ? to : tidy(v);
   if (ui.only === x) ui.only = name;

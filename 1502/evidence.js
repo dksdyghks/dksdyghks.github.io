@@ -116,7 +116,6 @@ export function kindOf(row) {
 }
 function link(row) {
   const url=sourceURL(row.url);
-  if (row.file) return '<button type="button" data-ev="pdf">PDF 열기</button>';
   if (!url) return '';
   const label=row.kind==='법령'?'법령 확인 ↗':'출처 확인 ↗';
   return '<a href="'+escape(url)+'" target="_blank" rel="noopener noreferrer">'+label+'</a>';
@@ -142,7 +141,7 @@ function openWindow() {
   return {dialog,close};
 }
 // 근거 담기: a source, with the passage chosen in it, put under an issue. (The list of what is kept is 메모: app-memo-view.js.)
-export async function openEvidence({room,store,toast,live,source,held,openPDF,confirm}) {
+export async function openEvidence({room,store,toast,live,source,confirm}) {
   if (!live() || document.querySelector('.ev-dialog')) return;
   const {dialog,close}=openWindow(), $=sel=>dialog.querySelector(sel);
   let dirty=false, busy=false;
@@ -155,18 +154,11 @@ export async function openEvidence({room,store,toast,live,source,held,openPDF,co
   async function save() {
     const next={...entry(source,$('[name=issue]').value),memo:$('[name=memo]').value.trim()};
     if (next.memo.length>EVIDENCE_TEXT) throw new Error('글이 너무 깁니다.');
-    if (held) for (const r of await store.evidenceRows(room))
-      if (r.issue===next.issue && await held(r)) throw new Error(store.EVIDENCE_HELD);
     lastIssue=(await store.changeEvidence(room,next)).issue;
     close();
     toast('‘'+lastIssue+'’에 담았습니다.',4000);
   }
-  dialog.onclick=e=>{
-    const what=e.target.closest('[data-ev]')?.dataset.ev;
-    if (what==='close') leave();
-    if (what==='pdf' && (dirty || busy)) warn('수정한 내용을 먼저 저장하세요.');
-    else if (what==='pdf') { close(); openPDF(source); }
-  };
+  dialog.onclick=e=>{ if (e.target.closest('[data-ev]')?.dataset.ev==='close') leave(); };
   let topics=[];
   // (the issue the last source went to, unless this one brings its own; the newest first in the list to choose from)
   try { topics=[...new Set((await store.evidenceRows(room)).sort((a,b)=>b.at-a.at).map(r=>r.issue))]; }

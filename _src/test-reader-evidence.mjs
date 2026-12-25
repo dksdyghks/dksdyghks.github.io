@@ -1,4 +1,4 @@
-// 읽기: 담기 (근거함), 메모의 자취, 인쇄 쪽수, 패널의 첫 탭, 찾은 곳과 목록, PDF 엔진이 다시 열리기. 이름은 지어낸 것.
+// 읽기: 근거 담기의 줄, 메모의 자취, 인쇄 쪽수, 패널의 첫 탭, 찾은 곳과 목록, PDF 엔진이 다시 열리기. 이름은 지어낸 것.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readerWith, loadShelf, browserDefaults } from './lib-module-harness.mjs';
@@ -14,50 +14,17 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const app = await loadShelf(new URL(dir + '/', import.meta.url), ['app-marks.js', 'app-memos.js', 'app-paper-info.js', 'kci-match.js'], {
     S, naming, papers, biblio, kci, fileById: (id) => S.index.files.find((f) => f.id === id), store: { placeOf, mendEvidence: (f) => { mend = f; } },
     syncEvidenceNow: async () => {}, citeLine: (f) => f.line || (f.id === 'a' ? LINE : ''), stem: (s) => s.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '),
-  }, { expose: ['pdfSource'], swapDeclared: true });
+  }, { swapDeclared: true });
   const WHOLE = '선거제도와 대표성 - 비례대표제를 중심으로 -', reset = () => { delete file.po; delete file.title; S.state.files = {}; };
 
-  test(dir + ' 담기: a citation with the printed page only where it is known, the sentence and the memo together', () => {
+  test(dir + ' a passage of a paper is cited with the printed page only where it is known; an older row says its pages of the PDF', () => {
     reset();
-    const at = { p: 2, end: 3, rect: [0.12345, 0.3, 0.6, 0.02], quote: '입법자는 넓은 형성의 자유를 가진다.', memo: '반론을\n찾을 것', issue: '선거제도' };
-    let s = app.pdfSource(file, at);
-    assert.equal(s.cite, BASE);
-    assert.equal(s.memo, '“입법자는 넓은 형성의 자유를 가진다.”\n\n반론을\n찾을 것');
-    assert.deepEqual(JSON.parse(s.identity), ['a', 2, 3, [0.123, 0.3, 0.6, 0.02]]);
-    S.state.files.a = { o: 200 };
-    s = app.pdfSource(file, at);
-    assert.equal(s.cite, BASE + ', 203-204면');
-    file.po = 100;
-    assert.equal(app.pdfSource(file, { p: 2 }).cite, BASE + ', 103면');
-    // (each memo its own entry, with a place on the page or without)
-    const ids = [{ ...at, id: 'm1' }, { ...at, id: 'm2' }, { p: 2, id: 'm3' }, { p: 2, id: 'm4' }].map((x) => app.pdfSource(file, x).identity);
-    assert.equal(new Set(ids).size, 4); assert.deepEqual(JSON.parse(ids[2]), ['a', 2, 2, null, 'm3']);
-    assert.equal(ev.kindOf({ kind: 'PDF', file: 'a', page: 2, cite: BASE, identity: ids[0] }), 'PDF 3–4쪽');
-    assert.equal(ev.kindOf({ kind: 'PDF', file: 'a', page: 2, cite: BASE, identity: ids[2] }), 'PDF 3쪽');
-    const e = ev.entry(s, '쟁점');
-    assert.equal(e.memo, s.memo); assert.equal(e.cite, s.cite);
-    // (the longest sentence and the longest memo: whole)
-    const long = app.pdfSource(file, { p: 0, quote: '가'.repeat(6000), memo: '나'.repeat(4000) });
-    assert.equal(long.memo, '“' + '가'.repeat(6000) + '”\n\n' + '나'.repeat(4000));
-    assert.equal(ev.entry(long, '쟁점').memo, long.memo); assert.ok(long.memo.length <= EVIDENCE_TEXT);
-    // (a copy of a row has the place of the row)
-    assert.equal(ev.kindOf({ kind: 'PDF', file: 'a', page: 2, cite: BASE, identity: ids[0] + ' 사본 2' }), 'PDF 3–4쪽');
-  });
-
-  test(dir + ' 담기: a memo kept under its older name is known, and PDF 열기 goes to the memo itself', async () => {
-    let got, opened;
-    const notes = [{ id: 'm1', p: 2, end: 2, y: 0.2 }, { id: 'm2', p: 2, end: 2, y: 0.6 }];
-    const door = await loadShelf(new URL(dir + '/', import.meta.url), ['app-memos.js'], {
-      ROOM: 'r', S, naming, syncEvidenceNow: async () => {}, lockShown: false, api: { hasToken: () => true }, $: () => ({}), noteScroll() {}, toast() {}, liveFiles: () => [file],
-      store: { placeOf, mendEvidence() {}, readingMemoRecords: async () => [{ fileId: 'a', notes }] }, openFile: (id, at) => { opened = at; }, './evidence.js': { openEvidence: async (o) => { got = o; } },
-    });
-    const row = (...id) => ({ kind: 'PDF', file: 'a', page: 2, identity: JSON.stringify(['a', 2, 2, ...id]) });
-    await door.showEvidence({ kind: 'PDF', file: 'a', memoId: 'm1' }); assert.equal(await got.held(row()), true);
-    await door.showEvidence({ kind: 'PDF', file: 'a', memoId: 'm2' });
-    assert.equal(await got.held(row()), false); assert.equal(await got.held(row(null, 'm1')), false);
-    await got.openPDF(row(null, 'm2')); assert.deepEqual(opened, { page: 2, y: 0.6, memoRect: undefined });
-    await got.openPDF(row([0.1, 0.4, 0.5, 0.02])); assert.equal(opened.y, 0.4);
-    const copy = row(null, 'm2'); await got.openPDF({ ...copy, identity: copy.identity + ' 사본 1' }); assert.equal(opened.y, 0.6);
+    assert.equal(app.pinned(BASE, 2, 3, null), BASE); assert.equal(app.pinned(BASE, 2, 3, 200), BASE + ', 203-204면'); assert.equal(app.pinned(BASE, 2, 2, 100), BASE + ', 103면'); assert.equal(app.pinned(BASE, 2, 2, -4), BASE);
+    const row = (...id) => ({ kind: 'PDF', file: 'a', page: 2, cite: BASE, identity: JSON.stringify(['a', 2, ...id]) }), at = [3, [0.123, 0.3, 0.6, 0.02]];
+    assert.equal(ev.kindOf(row(...at)), 'PDF 3–4쪽'); assert.equal(ev.kindOf(row(2, null, 'm3')), 'PDF 3쪽');
+    assert.equal(ev.kindOf({ ...row(...at), identity: row(...at).identity + ' 사본 2' }), 'PDF 3–4쪽');   // (a copy of a row has the place of the row)
+    const memo = '“' + '가'.repeat(6000) + '”\n\n' + '나'.repeat(4000);   // (the longest sentence and the longest memo: whole)
+    assert.equal(ev.entry({ ...row(...at), title: '가', memo }, '쟁점').memo, memo); assert.ok(memo.length <= EVIDENCE_TEXT);
   });
 
   test(dir + ' 근거 담기 closed: its close event passes while the window is on the page (the round with the server), and only then it goes', async () => {
@@ -160,11 +127,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       { ...row('스캔 자료, PDF 3쪽'), title: '스캔 자료', file: 'b' }, { ...old, kind: '논문' }]) assert.equal(mend(r), r);
   });
 
-  test(dir + ' the whole title known since: a passage is kept with it, and what was kept with the main title alone is read with it', () => {
+  test(dir + ' the whole title known since: what was kept with the main title alone is read with it', () => {
     reset();
     const W = BASE.replace('대표성"', '대표성 - 비례대표제를 중심으로 -"'), row = (cite, x = {}) => ({ issue: '가', kind: 'PDF', title: '홍길동, 선거제도와 대표성', file: 'a', page: 2, identity: '["a",2,2]', rev: 'r', at: 1, cite, ...x });
     file.title = WHOLE;
-    const s = app.pdfSource(file, { p: 2 }); assert.deepEqual([s.cite, s.title], [W, '홍길동, 선거제도와 대표성']);
     for (const [was, now] of [[BASE, W], [BASE + ', 55면', W + ', 55면'], [`홍길동, 선거제도와 대표성, ${LINE}, PDF 3쪽`, W], [W + ', 55면', W + ', 55면'],
       [BASE.replace('제3호', '제4호') + ', 55면', W.replace('제3호', '제4호') + ', 55면']]) assert.deepEqual(mend(row(was)), { ...row(was), cite: now }, was);
     // (a footnote with no page of its own: only its title; the owner's words after it stay)
@@ -206,7 +172,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
       S: { ...S, cached: new Set(), prefs: {} }, shared: {}, document, naming, papers, biblio, kci, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, noteScroll() {}, toast: (t) => put.push(t),
       el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3 }) },
-      stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), hasDrafts: () => true, labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
+      passageDesk() {}, stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), hasDrafts: () => true, labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
     });
     const { o } = await openFile('a'); assert.deepEqual([o.title, o.citeTitle(), hooks[0].title, put], ['홍길동, 선거제도와 대표성', '홍길동, 선거제도와 대표성', '홍길동_선거제도와 대표성', []]);
     file.title = WHOLE;   // (known only since it was opened)
@@ -269,15 +235,6 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(layers.get(0).drawn, 1);
     r.memos = r.memos.slice(1); r.drawMemos();
     assert.equal(layers.get(0).children.length, 0); assert.equal(layers.get(2).drawn, 1);
-    const sent = [];
-    Object.assign(r, { labelOff: () => 4, loadMemos: async () => true, o: { onEvidence: (x, off) => { assert.equal(off, 4); sent.push(x); } }, memos: [{ id: 'm', p: 1, end: 1, rect: [0.1, 0.2, 0.3, 0.02], body: '메모', topics: ['쟁점'] }, { id: 'n', p: 1, end: 1, rect: [0.1, 0.4, 0.3, 0.02], body: '딴 곳' }] });
-    await r.toEvidence({ p: 1, end: 1, rect: [0.1, 0.201, 0.3, 0.02], quote: '문장' });
-    assert.deepEqual(sent[0], { p: 1, end: 1, rect: [0.1, 0.2, 0.3, 0.02], id: 'm', quote: '문장', memo: '메모', issue: '쟁점' });
-    await r.toEvidence({ id: 'w', p: 1, end: 1, quote: '대목', body: '', topics: [] });   // (a memo of a passage alone)
-    assert.deepEqual([sent[1].id, sent[1].quote, sent[1].memo], ['w', '대목', '']); sent.length = 1;
-    r.memos.push({ ...r.memos[0], id: 'm2', body: '둘째' });   // (two on one sentence: the sentence with both, or each by itself)
-    await r.toEvidence({ p: 1, end: 1, rect: [0.1, 0.2, 0.3, 0.02], quote: '문장' }); await r.toEvidence(r.memos[2]);
-    assert.deepEqual(sent.slice(1).map((x) => [x.id, x.memo]), [[undefined, '메모\n\n둘째'], ['m2', '둘째']]);
   });
 
   test(dir + ' 인쇄 쪽수 the owner set goes before what the pages were read to say, and back', async () => {

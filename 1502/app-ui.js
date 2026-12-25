@@ -244,7 +244,7 @@ function copiedMark() {
 }
 // (over the reader: above whichever of its floating controls it would lie on — the pages and zoom, the tools, 돌아가기)
 function clearOf(t) {
-  const bars = [...document.querySelectorAll('.reader-host :is(.rd-ind, .rd-tools, .rd-walk, .rd-ret)')].filter((x) => getComputedStyle(x).visibility !== 'hidden').map((x) => x.getBoundingClientRect()).filter((b) => b.width);
+  const bars = [...document.querySelectorAll('.reader-host :is(.rd-ind, .rd-tools, .rd-walk, .rd-ret, .rd-slip)')].filter((x) => getComputedStyle(x).visibility !== 'hidden').map((x) => x.getBoundingClientRect()).filter((b) => b.width);
   if (!bars.length) return;
   const was = parseFloat(getComputedStyle(t).bottom), h = t.offsetHeight, half = t.offsetWidth / 2 + 8, mid = innerWidth / 2; let foot = was;
   for (const b of bars.sort((a, c) => c.bottom - a.bottom)) if (b.left < mid + half && b.right > mid - half && innerHeight - b.bottom < foot + h + 8 && innerHeight - b.top > foot - 8) foot = innerHeight - b.top + 10;

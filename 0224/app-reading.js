@@ -6,6 +6,7 @@ import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-pre
 import { closeRail } from './app-shell.js';
 import { render, hasDrafts, labnext } from './app-draw.js';
 import { stopAsking } from './app-head.js';
+import { passageDesk } from './app-memo-store.js';
 import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel } from './app-shelf.js';
 import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './app-papers-find.js';
 import { paperLinks, readableMark, matchingFile, shelfTitles, kciSheet } from './app-paper-sheet.js';
@@ -479,8 +480,7 @@ async function openFile(id, at = {}) {
       onCited: openCited, onShelf: (work) => !!shelfCopy(work),
       doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,
       citeTitle: () => citeName(fileById(id) || f), sourceLine: () => citeLine(fileById(id) || f),
-      // 담기: the passage chosen, cited as this paper is, with the memo written on it
-      onEvidence: (at, off) => showEvidence(pdfSource(fileById(id) || f, at, off)),
+      passages: passageDesk(id),   // (메모: the passage chosen, kept at the press)
       // 인쇄 쪽수, set once for the paper (po: how far its printed numbers run ahead of the PDF's; null: as read from the paper)
       po: f.po, onPrinted: async (po) => {
         if (!await doOps([{ op: 'updateFile', id, set: { po } }])) return false;

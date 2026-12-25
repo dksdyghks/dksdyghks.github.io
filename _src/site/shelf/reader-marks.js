@@ -369,6 +369,7 @@ export class ReaderMarks {
     this.cjPaint();
   }
   cjSettle() {   // the pages have stopped: a mark gone to stays the place only if they rest where it left them
+    this.slipAway();
     const a = this.cjAnchor;
     if (a && a.going) { a.going = false; if (Math.abs(this.scroller.scrollTop - a.rest) > 6) this.cjAnchor = null; }   // (taken elsewhere on the way)
     { const pg = this.$('.rd-tools .rd-tpg'); if (pg && pg.textContent.length !== this.cjTpg) this.cjFit(); }   // (a longer page number: room again)
@@ -383,16 +384,19 @@ export class ReaderMarks {
       if (b.classList.contains('no-dn') !== d) b.classList.toggle('no-dn', d);
     }
   }
-  remember(entries) {   // [id, the mark as it was (null: it did not exist)] for one change
-    if (!entries.length) return;
+  remember(entries) {   // [id, the mark as it was (null: it did not exist)] for one change, or { memo: its id } for a memo kept
+    if (!entries.memo && !entries.length) return;
     this.undoStack.push(entries);
     if (this.undoStack.length > 80) this.undoStack.shift();
     this.paintUndo();
   }
   paintUndo() { const b = this.$('.rd-tools [data-undo]'); if (b && b.hidden !== !this.undoStack.length) { b.hidden = !this.undoStack.length; this.cjFit(); } }   // (its coming and going changes the room for the colour dots)
   undo() {
-    const e = this.undoStack.pop(); if (!e) return;
-    this.unchange(e);
+    let e;   // (a memo deleted since is nothing to take back)
+    while ((e = this.undoStack.at(-1))?.memo && e.memo !== this.slip?.id && this.memos && !this.memos.some((m) => m.id === e.memo)) this.undoStack.pop();
+    if (e?.memo) this.slipDrop(e.memo);
+    else if (this.undoStack.pop()) this.unchange(e);
+    this.paintUndo();
   }
   // one change taken back by name (the 되돌리기 of the notice that said it: '표시 3개를 지웠습니다') — not whatever was done
   // last, so a mark drawn since stays; and a mark changed again since is left as it is now

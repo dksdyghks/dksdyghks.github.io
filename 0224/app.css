@@ -2320,7 +2320,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .ev-dialog p { user-select:text; -webkit-user-select:text; margin:7px 0 12px; white-space:pre-line; }
 .ev-dialog .ev-warn { color:var(--danger); }
 .ev-actions { justify-content:flex-end; }
-.ev-actions :is(a,[data-ev=pdf]) { margin-right:auto; }
 @media(max-width:699px) {
   .ev-dialog { padding:16px; font-size:calc(14px * var(--fs, 1)); max-height:min(92dvh,100dvh - var(--kt, 0px) - var(--kb, 0px) - 16px); }
   .ev-head { margin-top:-16px; top:-16px; }
@@ -3601,3 +3600,36 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
   .mm-c :is(p, a, button) { display: block; margin: 0 0 4pt; text-align: left; }
 }
 @media screen and (prefers-color-scheme: dark) { .mm-sec { font: 600 calc(17px * var(--fs, 1))/1.4 var(--f); } }
+
+/* ===== 메모: the slip that says a passage is kept (reader-slip.js). A line — its name, an issue, 내 말 쓰기, 되돌리기 — or, open, a
+   box to write in: in the margin, at the foot of the right column (whose list ends over it), or under the pages ===== */
+@media screen {
+  .rd-slip { display: flex; flex-wrap: wrap; align-items: center; box-sizing: border-box; background: var(--n-sf0); color: var(--n-ink); font-size: calc(14px * var(--fs, 1)); }
+  .rd-slip[hidden] { display: none; }
+  .rd-slip > b { flex: 1; font-weight: 600; white-space: nowrap; }
+  .rd-slip > button:not(.ib) { height: 44px; padding: 0 12px; font-weight: 600; white-space: nowrap; color: var(--n-ink2); }
+  .rd-slip > .ib { width: 40px; height: 40px; margin: 0 -8px 0 4px; }
+  .rd-slip textarea { flex: 1 0 100%; box-sizing: border-box; min-height: 84px; max-height: min(260px, (100dvh - var(--kb, 0px)) * .3); padding: 9px 12px; border: 0; border-radius: var(--n-r2); outline: 0; resize: none; background: var(--n-sf1); box-shadow: var(--n-well); color: var(--n-ink); font: 400 max(16px, calc(16px * var(--fs, 1)))/1.6 var(--f); }
+  .rd-slip textarea::placeholder { color: var(--n-mute); }
+  .rd-slip textarea:focus { box-shadow: inset 0 0 0 1.5px var(--n-acc); }
+  .sl-is { display: flex; flex-wrap: wrap; gap: 0 6px; flex: 1 0 100%; min-width: 0; }
+  .sl-is .mm-chip { display: block; line-height: 32px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sl-is .mm-chip svg { vertical-align: -2px; margin-left: 2px; }
+  .sl-is .mm-chip[aria-pressed="true"] { background: var(--n-acc-w); color: var(--n-acc-ink); box-shadow: inset 0 0 0 1px var(--n-acc); }
+  .rd-slip.open > [data-sl="write"], .rd-slip:not(.open) > :is(.ib, .sl-is) { display: none; }
+  .rd-slip:not(.open) textarea { position: absolute; width: 1px; min-height: 0; max-height: 1px; padding: 0; opacity: 0; pointer-events: none; }   /* (there for the first letter typed, which opens it) */
+  .rd-slip.open { padding: 4px 16px 6px; }
+  .rd-slip:not(.open) > b { flex: 0 1 auto; margin-right: 14px; }
+
+  .rd-slip.foot { position: absolute; z-index: 9; left: 50%; bottom: max(calc(var(--safe-b) + 14px), calc(var(--kb, 0px) - var(--below, 0px) + 8px)); width: max-content; max-width: calc(100% - 20px); transform: translateX(-50%); border-radius: 16px; box-shadow: var(--n-e3); }
+  .rd-slip.foot.open { width: min(560px, 100% - 20px); }
+  .rd-slip.foot:not(.open) { padding: 2px 4px 2px 16px; background: var(--n-dark); color: var(--n-dark-ink); flex-wrap: nowrap; }
+  .rd-slip.foot:not(.open) button { color: var(--n-dark-acc); }
+  .rd:not(.tools-up):has(> .rd-slip.foot:not([hidden])) :is(.rd-tools, .rd-walk) { visibility: hidden; }   /* (it stands in their place) */
+  .rd-slip.under { flex: none; justify-content: center; box-shadow: inset 0 1px 0 var(--n-line); padding-bottom: max(var(--safe-b), var(--kb, 0px)); }
+  .rd-slip.under.open { padding: 4px max(16px, 50% - 380px) max(6px, var(--safe-b), var(--kb, 0px)); }
+  .rd-slip.side { position: absolute; z-index: 5; right: 0; bottom: 0; width: var(--panel); padding-bottom: max(6px, var(--kb, 0px)); box-shadow: inset 0 1px 0 var(--n-line), -1px 0 0 var(--n-line); }
+  .rd.wide .rd-panel { padding-bottom: max(var(--slip, 0px), var(--kb, 0px)); }
+  .rd-slip.margin { position: absolute; z-index: 5; width: 264px; border-radius: 14px; box-shadow: var(--n-e2); }
+}
+@media print { .rd-slip { display: none; } }

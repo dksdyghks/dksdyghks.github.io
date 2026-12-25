@@ -221,7 +221,7 @@ export class ReaderPanel {
       if (side && (was[1] || this.tab !== side)) this.showTab(side, true);
     }
     this.wasWide = wide;
-    this.scrimFit(); this.lit();
+    this.scrimFit(); this.lit(); this.slipFit();
   }
   lit() {   // the buttons in the head of what is open
     const pn = this.$('.rd-panel'), on = (k) => k === 'toc' && !this.$('.rd-toc').hidden || !pn.hidden && this.$('.rd-find').hidden && this.tab === k;
@@ -394,57 +394,86 @@ export class ReaderPanel {
     const tab = this.$('.rd-panel [data-tab="memos"]');
     if (tab) tab.textContent = this.memos?.length ? '메모 ' + this.memos.length : '메모';
     if (this.tab === 'memos' && !this.$('.rd-panel').hidden) this.renderMemos();
-    this.drawMemos();
+    this.drawMemos(); this.slipAgain();
   }
-  // a memo's trace on its page: a thin line under the first line it was written on and a dot at the column's edge (written
-  // on a place alone: the dot). Only a page whose memos came, went or moved is drawn, in shares of the page, so a zoom needs
-  // nothing; the memos themselves are taken anew each time, for a tap must open the words as they are now.
+  // a memo's trace on its page: a thin line under its passage and a dot at the column's edge (written on a place alone: the
+  // dot). Only a page whose memos came, went or moved is drawn, in shares of the page, so a zoom needs nothing; the memos
+  // themselves are taken anew each time, for a tap must open the words as they are now.
   drawMemos() {
-    const by = new Map(), pct = (v) => v * 100 + '%';
-    for (const m of this.memos || []) if (this.pages[m.p] && m.y >= 0 && m.y <= 1) by.set(m.p, [...(by.get(m.p) || []), m]);
+    const by = new Map(), add = (n, x) => by.set(n, [...(by.get(n) || []), x]);
+    for (const m of this.memos || []) if (this.pages[m.p] && m.y >= 0 && m.y <= 1) {
+      const first = Array.isArray(m.rect) && m.rect.length === 4 ? [m.rect] : [], lines = this.memoLines(m) || new Map([[m.p, first]]);
+      for (const [n, rects] of lines) add(n, { m, rects, y: n !== m.p ? null : first[0] ? m.y + first[0][3] / 2 : m.y });
+    }
+    const dotAt = (y) => { const dot = el('i', 'mm-dot'); dot.style.top = y * 100 + '%'; return dot; };
     for (const p of this.pages) {
-      const list = by.get(p.n) || [], key = list.map((m) => m.id + ':' + m.y).join(' ');
-      p.memos = list.map((m) => { const r = Array.isArray(m.rect) && m.rect.length === 4 ? m.rect : null; return { m, r, y: r ? r[1] + r[3] / 2 : m.y }; });
+      p.memos = by.get(p.n) || [];
+      const key = p.memos.map(({ m, rects }) => m.id + ':' + m.y + ':' + rects.length).join(' ');
       if (key === (p.memoKey || '')) continue;
       p.memoKey = key;
-      this.overlay(p, 'pg-memos').replaceChildren(...p.memos.flatMap(({ r, y }) => {
-        const dot = el('i', 'mm-dot'), line = r && el('i', 'mm-line');
-        dot.style.top = pct(y);
-        if (line) { line.style.left = pct(r[0]); line.style.top = pct(r[1] + r[3]); line.style.width = pct(r[2]); }
-        return line ? [line, dot] : [dot];
-      }));
+      this.overlay(p, 'pg-memos').replaceChildren(...p.memos.flatMap(({ rects, y }) => [...rects.map((r) => {
+        const line = el('i', 'mm-line');
+        line.style.left = r[0] * 100 + '%'; line.style.top = (r[1] + r[3]) * 100 + '%'; line.style.width = r[2] * 100 + '%';
+        return line;
+      }), ...(y == null ? [] : [dotAt(y)])]));
     }
+  }
+  // the lines of a memo's whole passage, { page: its boxes }: its words looked for from the line it begins on, once its pages
+  // are laid, and taken only when what stands between their first and last letters is that passage. null: its first line alone
+  memoLines(m) {
+    const kept = this.memoAt ||= new Map(), key = m.id + m.y + m.quote, a = this.pages[m.p], z = this.pages[m.end];
+    if (kept.has(key)) return kept.get(key);
+    if (!m.quote || !a?.tl || !z?.tl || !Array.isArray(m.rect)) return null;
+    const letters = (p) => {   // (kept with the words laid over the page)
+      if (p.letters?.tl === p.tl) return p.letters;
+      const at = []; let flat = '';
+      for (const w = document.createTreeWalker(p.tl, NodeFilter.SHOW_TEXT); w.nextNode();) for (let i = 0; i < w.currentNode.length; i++) if (/\S/.test(w.currentNode.data[i])) { flat += w.currentNode.data[i]; at.push([w.currentNode, i]); }
+      return (p.letters = { tl: p.tl, flat, at });
+    };
+    const bare = (s) => s.replace(/\s+/g, ''), all = (s, x) => { const out = []; for (let i = s.indexOf(x); i >= 0; i = s.indexOf(x, i + 1)) out.push(i); return out; };
+    const q = bare(m.quote), A = letters(a), Z = letters(z), one = a === z, box = a.el.getBoundingClientRect(), range = document.createRange(), unnoted = (s) => s.replace(/\d{1,3}\)/g, '');
+    const off = (i) => {   // (how far from the place kept with it; not on that line or by it: another one like it)
+      range.setStart(...A.at[i]); range.setEnd(A.at[i][0], A.at[i][1] + 1); const r = range.getBoundingClientRect(), y = Math.abs((r.top + r.bottom) / 2 - box.top - (m.y + m.rect[3] / 2) * box.height);
+      return y > box.height * .05 ? Infinity : y + Math.abs(r.left - box.left - m.rect[0] * box.width) / 100;
+    };
+    let found = null;
+    for (const n of [8, 4]) {   // (fewer letters where a note's number, which is not copied, stands among the first or last)
+      const from = found ? null : all(A.flat, q.slice(0, n)).map((i) => [off(i), i]).filter(([d]) => d < Infinity).sort((x, y) => x[0] - y[0])[0]?.[1]; if (from == null) continue;
+      const want = (one ? from : from - A.flat.length) + q.length, tail = q.slice(-n), ends = all(Z.flat, tail).map((i) => i + tail.length)
+        .filter((i) => !one || i > from && unnoted(A.flat.slice(from, i)) === unnoted(q)).sort((x, y) => Math.abs(x - want) - Math.abs(y - want));
+      for (const end of ends.slice(0, 2)) for (const loose of [false, true]) {
+        if (found) break;
+        const r = document.createRange(), [t, i] = Z.at[end - 1]; r.setStart(...A.at[from]); r.setEnd(t, i + 1); r.loose = loose;
+        if (one && A.flat.slice(from, end) === q || bare(this.rangeCopy(r)) === q) found = new Map(this.marksFromRange(r, 'hl', '', false).map((x) => [x.p, x.rects]));
+      }
+    }
+    if (!found?.has(m.p)) found = null;
+    kept.set(key, found);
+    return found;
   }
   // the memos whose line or dot is under a tap (the dot: 40px about it), nearest first
   memosUnder(p, fx, fy) {
     const x = fx * p.cw, y = fy * p.ch, dotX = p.cw * (1 - p.edge) + 6;
-    return (p.memos || []).map((t) => ({ ...t, d: Math.abs(y - t.y * p.ch) })).filter(({ r, d }) => (Math.abs(x - dotX) <= 20 && d <= 20) ||
-      (r && x >= r[0] * p.cw && x <= (r[0] + r[2]) * p.cw && d <= r[3] * p.ch / 2 + 4)).sort((a, b) => a.d - b.d).map((t) => t.m);
+    const off = ({ rects, y: dot }) => Math.min(dot != null && Math.abs(x - dotX) <= 20 && Math.abs(y - dot * p.ch) <= 20 ? Math.abs(y - dot * p.ch) : Infinity,
+      ...rects.map((r) => { const d = Math.abs(y - (r[1] + r[3] / 2) * p.ch); return x >= r[0] * p.cw && x <= (r[0] + r[2]) * p.cw && d <= r[3] * p.ch / 2 + 4 ? d : Infinity; }));
+    return (p.memos || []).map((t) => [off(t), t.m]).filter(([d]) => d < Infinity).sort((a, b) => a[0] - b[0]).map(([, m]) => m);
   }
   memoPop(ms, x, y) {
     this.hideNote(true);
+    if (ms.length === 1 && ms[0].quote?.trim()) { this.openMemo(ms[0]); return; }
     this.noteFrom = { x, y }; this.noteSide = null; this.noteView = { kind: 'memo' };
     const n = this.$('.rd-note');
     n.classList.add('case', 'foot-view');
     n.innerHTML = `<div class="note-h"><b>메모</b><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div>
-      <div class="note-t">${ms.map((m) => `<article data-mid="${esc(m.id)}"><div class="rm-body">${esc(m.body || m.quote)}</div>${m.topics?.length ? `<div class="rm-tags">${m.topics.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}<div class="mm-acts"><button data-act="edit">수정</button><button data-act="copy">복사</button>${this.o.onEvidence ? '<button data-act="evidence">담기</button>' : ''}</div></article>`).join('')}</div>`;
+      <div class="note-t">${ms.map((m) => `<article data-mid="${esc(m.id)}"><div class="rm-body">${esc(m.body || m.quote)}</div>${m.topics?.length ? `<div class="rm-tags">${m.topics.map((t) => `<span>${esc(t)}</span>`).join('')}</div>` : ''}<div class="mm-acts"><button data-act="edit">수정</button><button data-act="copy">복사</button></div></article>`).join('')}</div>`;
     n.onclick = (e) => {
       const act = e.target.closest('[data-act]')?.dataset.act; if (!act) return;
       const id = e.target.closest('[data-mid]')?.dataset.mid, m = [...(this.memos || []), ...ms].find((v) => v.id === id);   // (as it is now, should it have changed while the window was open)
       this.hideNote(true);
-      if (act === 'edit') this.editMemo(m);
+      if (act === 'edit') this.openMemo(m);
       else if (act === 'copy') this.copy(this.memoText(m));
-      else if (act === 'evidence') this.toEvidence(m);
     };
     this.notePlace();
-  }
-  // 담기: a passage — chosen, marked or written about — to 메모, with the memos written on it. With one memo it is
-  // that memo, whichever way it was reached, so it is kept once; a memo has its own entry even beside another on the place.
-  async toEvidence(at) {
-    await this.loadMemos();
-    const on = 'body' in at ? [at] : (this.memos || []).filter((m) => m.p === at.p && Array.isArray(m.rect) && m.rect.every((v, i) => Math.abs(v - at.rect[i]) < 0.004));
-    const one = on.length === 1 ? on[0] : null;
-    if (!this.dead) this.o.onEvidence({ p: at.p, end: at.end, rect: one ? one.rect : at.rect, id: one?.id, quote: at.quote, memo: on.map((m) => m.body).join('\n\n'), issue: on.find((m) => m.topics?.length)?.topics[0] }, this.labelOff());
   }
   memoAnchor(range) {
     if (!range) { const at = this.current(); return {p:at.page,end:at.page,y:at.y,quote:''}; }
@@ -453,7 +482,11 @@ export class ReaderPanel {
     const quote = this.rangeCopy(range).trim();
     if (!quote) return null;
     if (quote.length > 6000) { this.o.toast?.('한 번에 6,000자 이내의 문장을 선택해 주세요'); return null; }
-    return {p:ms[0].p,end:ms[ms.length-1].p,y:ms[0].rects[0][1],rect:ms[0].rects[0],quote};
+    // (the line it begins on: of two columns, not the higher one)
+    const [r] = [...range.getClientRects?.() || []].filter((x) => x.width >= .5), pr = r && this.pages[ms[0].p].el.getBoundingClientRect();
+    const x = r && ((r.left + r.right) / 2 - pr.left) / pr.width, y = r && ((r.top + r.bottom) / 2 - pr.top) / pr.height;
+    const rect = r && ms[0].rects.find((b) => x >= b[0] && x <= b[0] + b[2] && y >= b[1] && y <= b[1] + b[3]) || ms[0].rects[0];
+    return {p:ms[0].p,end:ms[ms.length-1].p,y:rect[1],rect,quote};
   }
   memoText(m) {
     const source = this.passage(m.quote || '',m.p,m.end).source;
@@ -489,8 +522,8 @@ export class ReaderPanel {
     if (!m) return;
     if (op === 'go') { this.leave(); if (this.panelOver()) this.setPanel(false); this.scrollToPage(m.p,m.y,false,m.rect); return; }
     if (op === 'copy') { this.copy(this.memoText(m)); return; }
-    if (op === 'edit') { this.editMemo(m); return; }
-    if (op === 'delete' && await this.o.confirm('메모 삭제',`‘${brief(m.body)}’ 메모를 삭제합니다. 되돌릴 수 없습니다.`,'삭제')) {
+    if (op === 'edit') { this.openMemo(m); return; }
+    if (op === 'delete' && await this.o.confirm('메모 삭제',`‘${brief(m.body || m.quote)}’ 메모를 삭제합니다. 되돌릴 수 없습니다.`,'삭제')) {
       try {
         this.memos = await memoStore.changeReadingMemo(this.memoKey(),m.id,null,m.rev);
         this.o.onNotebookChange?.();
@@ -520,12 +553,12 @@ export class ReaderPanel {
     const place = anchor.id || anchor.p + ':' + anchor.quote, left = this.memoLeft()[place];
     if (left) anchor = left.at;   // (the place, or the version of the memo, its words were written on)
     const old = anchor.id ? anchor : null;
-    this.clearSel(); this.hidePop();
+    this.clearSel(); this.hidePop(); this.slipShut();
     const d = this.memoDialog = el('dialog','rm-dialog');
     d.setAttribute('aria-label',old ? '연구 메모 수정' : '연구 메모 추가');
     d.innerHTML = `<form><div class="rm-dhead"><strong>${old?'메모 수정':'연구 메모'}</strong><span>${esc(this.citationPage(anchor.p,anchor.end).where)}</span></div>
       ${anchor.quote ? `<div class="rm-excerpt"><span>선택한 원문</span><blockquote>${esc(anchor.quote)}</blockquote></div>` : ''}
-      <label>내 메모<textarea name="body" rows="6" maxlength="4000" required></textarea></label>
+      <label>내 메모<textarea name="body" rows="6" maxlength="4000"${anchor.quote ? '' : ' required'}></textarea></label>
       <label>연구 주제 (쉼표로 구분, 최대 5개)<input name="topics" maxlength="410" placeholder="예: 영장주의, 선거관리" autocomplete="off"></label>
       <p class="rm-local"><span data-notebook-status>${esc(this.o.notebookInfo?.()||'이 브라우저에만 저장')}</span></p>
       <p class="rm-error" role="alert" hidden></p><div class="rm-dfoot"><button type="button" class="btn ghost" data-cancel>취소</button><button class="btn primary" type="submit">저장</button></div></form>`;
@@ -548,11 +581,11 @@ export class ReaderPanel {
     d.addEventListener('close',()=>{ if (d.isConnected && !d.open && !document.querySelector('.lock-wrap')) d.showModal(); });
     form.onsubmit=async e=>{
       e.preventDefault();
-      if(save.disabled || !body.value.trim()) return;
+      if(save.disabled || !(body.value.trim() || anchor.quote)) return;
       error.hidden=true; save.disabled=true;
       const now=Date.now(), id=asCopy?uid():(old?.id || uid());
       // Version 1 backups and notebook sync require a category. Retain legacy values on edit.
-      const item={...anchor,id,category:old?.category ?? memoStore.MEMO_CATEGORIES[0],body:body.value.trim(),topics:memoStore.memoTopics(topics.value),fileTitle:String(this.o.title||old?.fileTitle||'').slice(0,500),created:old?.created || now,updated:Math.max(now,old?.updated||0),rev:uid()};
+      const item={...anchor,id,category:old?.category ?? memoStore.MEMO_CATEGORIES[0],body:body.value.trim(),topics:memoStore.memoTopics(topics.value),fileTitle:String(old?.fileTitle||this.o.title||'').slice(0,500),created:old?.created || now,updated:Math.max(now,old?.updated||0),rev:uid()};
       try {
         if(asCopy){item.originId=old.originId||old.id;item.conflict=true;item.created=now;}
         this.memos=await memoStore.changeReadingMemo(this.memoKey(),id,item,asCopy?null:(old?.rev || null));

@@ -1,13 +1,13 @@
 // 책장 (app.js's part): what the 메모 screen reads and saves — the cards of both stores, one save for each act with its way
 // back, the words being written, and 백업 · 가져오기
 import * as store from './store.js';
-import { S, ROOM, fileById, liveFiles, notifyNotebook, queueEvidence } from './app.js';
+import { S, ROOM, fileById, liveFiles, notifyNotebook, queueEvidence, reloadNotebook } from './app.js';
 import { allMarks, printedOf, printedOffsets } from './app-marks.js';
 import { hasDrafts } from './app-draw.js';
 import { citeFile } from './app-paper-info.js';
-import { authorText, shownName, titleText, toast } from './app-ui.js';
+import { authorText, confirmBox, lit, menu, promptBox, shownName, titleText, toast } from './app-ui.js';
 import { pinned } from './app-memos.js';
-import { apply, boxed, follow, incoming, invert, readCards, remove, setPassage, setWords, sourced, usedIn, wordsOf } from './memos.js';
+import { MOST, NONE, apply, boxed, follow, incoming, invert, isIt, issuesOf, keyOf, maxWords, move, readCards, remove, setPassage, setWords, sourced, usedIn, wordsOf } from './memos.js';
 
 const makeId = () => 'm' + crypto.randomUUID().replace(/-/g, '');
 const stamp = () => ({ rev: crypto.randomUUID(), at: Date.now(), makeId });
@@ -51,6 +51,7 @@ async function commit(changes) {
     if (!await store.saveMemos(ROOM, r.notes, r.rows)) continue;
     notifyNotebook(r.notes.length ? 'change' : 'merged');   // (the other windows read again)
     if (r.rows.length) queueEvidence(1500);
+    if (S.reader) reloadNotebook();   // (the paper being read shows them)
     return r;
   }
   throw new Error('memo-busy');
@@ -58,24 +59,32 @@ async function commit(changes) {
 const failed = () => { toast('메모를 저장하지 못했습니다. 저장 공간을 확인해 주세요.', 6000); };
 let chain = Promise.resolve();   // (one save after another)
 const inTurn = (fn) => (chain = chain.then(fn).catch(failed));
-const commitAct = async (changes) => { const r = await commit(changes); for (const j of new Set([job, ...unsaved])) if (j) j.card = follow(j.card, r.done); return r; };
+const commitAct = async (changes) => { const r = await commit(changes); for (const j of new Set([job, ...slips, ...unsaved])) if (j) j.card = follow(j.card, r.done); return r; };
+const MISSED = '그사이 바뀐 메모가 있어 삭제하지 않았습니다';
+// a memo deleted while the last words typed on it could not be stored: the way back brings those words too
+const withWords = (done) => done.map((d) => {
+  const says = d.after ? [] : [...unsaved].filter((j) => j.dirty && !j.card.fresh).flatMap((j) => setWords(j.card, j.text));
+  const w = says.find(({ file = '', before: b }) => file === d.file && b.id === d.before.id && b.identity === d.before.identity && b.issue === d.before.issue);
+  return w ? { ...d, before: { ...d.before, ...(d.file ? { body: w.after.body } : { memo: w.after.memo }) } } : d;
+});
 // an act that says what it did and can be taken back alone. make(): its changes, asked once the words typed are saved;
-// again(done): the screen after it (which waits for the saves: it is not one of them). true: it is stored
-async function act(make, say, again) {
+// again(done): the screen after it (which waits for the saves: it is not one of them); stored(): called before it is said. true: it is
+async function act(make, say, again, stored) {
   keepWords();
   const r = await inTurn(() => commitAct(make()));
   if (!r) return false;
-  const undo = async () => { keepWords(); const back = await inTurn(() => commitAct(invert(r.done))); if (back) await again(back.done); };
-  if (r.missed) toast('그사이 바뀐 메모가 있어 삭제하지 않았습니다', 5000);
-  else if (r.done.length) toast(say, 7000, { label: '되돌리기', fn: undo });
+  const took = withWords(r.done), undo = async () => { keepWords(); const back = await inTurn(() => commitAct(invert(took))); if (back) await again(back.done); };
+  if (r.missed) toast(MISSED, 5000);
+  else if (r.done.length) { stored?.(); toast(say, 7000, { label: '되돌리기', fn: undo }); }
   await again(r.done);
   return true;
 }
 
-/* ---------- the words being written: kept as they are typed. job: the box of the open card. card: as the box was drawn, then as
+/* ---------- the words being written: kept as they are typed. job: the box of the open card on the 메모 screen; a slip in a paper
+   has its own (slips), for the screen stays open behind the paper and is drawn again as things are saved. card: as the box was drawn, then as
    it was last saved — what is typed goes on that one, so that a text written elsewhere meanwhile is met and not covered. text:
    what stands in the box, was: what stood in it, passage: the 대목 typed in its own box (null: untouched) */
-const LATE = 'memo-late:' + ROOM, unsaved = new Set();   // (the jobs with words not stored yet, their card open or not)
+const LATE = 'memo-late:' + ROOM, slips = new Set(), unsaved = new Set();   // (the jobs with words not stored yet, their card open or not)
 let job = null, late = true;
 // what the screen does with a save (app-memo-view.js says it as it loads). A var and a function, not const: the two files take
 // each other in, and whichever comes first, this must be there — with a const the app did not open at all when this file won
@@ -84,18 +93,19 @@ function whenSaved(saved, again) { heard = { saved, again }; }
 const redraw = async (...a) => heard?.again(...a);
 // (a memo without a passage is never saved without words)
 const empty = (j) => !j.text.trim() && !j.card.quote && (!!j.card.note || !sourced(j.card));
-function openWords(card) {
-  job = [...unsaved].find((j) => j.card.id === card.id) || { card: boxed(card), text: wordsOf(card), was: wordsOf(card), passage: null, dirty: false, timer: 0 };
-}
-function writeWords(text) {
-  const j = job; if (!j) return;
+const boxOf = (card) => [...unsaved].find((j) => j.card.id === card.id) || { card: boxed(card), text: wordsOf(card), was: wordsOf(card), passage: null, dirty: false, timer: 0 };
+function openWords(card) { job = boxOf(card); }
+function writeWords(text, j = job) {
+  if (!j) return;
   clearTimeout(j.timer); unsaved.add(j);
   Object.assign(j, { text, dirty: true, timer: setTimeout(() => keepWords(j), 500) });
 }
 const writePassage = (text) => { if (job) job.passage = text; };
-function keepWords(j = job) {
-  clearTimeout(j?.timer);
-  if (j?.dirty && !empty(j)) inTurn(() => saveWords(j));
+function keepWords(...js) {   // (of one box, or of all)
+  for (const j of js.length ? js : unsaved) {
+    clearTimeout(j.timer);
+    if (j.dirty && !empty(j)) inTurn(() => saveWords(j));
+  }
   return chain;
 }
 const settled = (j) => { if (!j.dirty && !j.passage) unsaved.delete(j); noteLate(); };
@@ -129,7 +139,7 @@ function closeWords() {
   }
   keepWords(j);
 }
-function forgetWords(j = job) { clearTimeout(j?.timer); unsaved.delete(j); if (j === job) job = null; noteLate(); }
+function forgetWords(j = job) { clearTimeout(j?.timer); if (j) j.dirty = false; unsaved.delete(j); if (j === job) job = null; noteLate(); }
 // what is typed and not stored yet, over what is read: [{ card, text }]
 const wordsNow = () => [...unsaved].map(({ card, text, passage }) => ({ card: passage ? { ...card, quote: passage } : card, text }));
 // a card read again while its box is typed in: where the same words are stored, what is typed next goes on that one
@@ -156,6 +166,78 @@ function lateWords() {
 addEventListener('pagehide', leaveWords);
 document.addEventListener('visibilitychange', () => { if (document.hidden) leaveWords(); });
 
+/* ---------- what the screen and the reader both ask */
+const tidy = (v) => v.normalize('NFKC').replace(/\s+/g, ' ').slice(0, 80).trim();   // (as both stores keep an issue)
+const nameNow = (v, cards) => (keyOf(v) === keyOf(NONE) ? NONE : issuesOf(cards).find((x) => keyOf(x) === keyOf(v)) || tidy(v));
+// b: the button pressed; have: the issues the card is under; out: 쟁점 없음 may be chosen too
+async function askIssue(b, cards, have, out) {
+  const names = [...(out ? [NONE] : []), ...issuesOf(cards)];
+  const r = b.getBoundingClientRect(), at = { left: r.left, right: r.left, top: r.top - 6, bottom: r.bottom + 6 };   // (its left edge with the button's, which is at the card's own)
+  const k = await lit(b, menu(at, [...names.map((x, i) => ['i' + i, x]), ...(names.length ? [['-']] : []), ['new', '새 쟁점']], names.flatMap((x, i) => (have.includes(x) ? ['i' + i] : []))));
+  const v = k === 'new' ? await promptBox('새 쟁점', '쟁점 이름', '', '넣기', '', 80) : k && names[k.slice(1)];
+  return v && nameNow(v, cards);
+}
+const askDrop = (words) => confirmBox('메모 삭제', `‘${words.length > 24 ? words.slice(0, 24).trim() + '…' : words}’ 메모를 삭제합니다. 삭제한 직후에만 되돌릴 수 있습니다.`, '삭제', true);
+
+/* ---------- 메모 pressed in a paper (reader-slip.js): the passage kept at once, a memo like the others. mine: the box of its slip */
+function passageDesk(file) {
+  let mine = null;
+  const all = async () => readCards(await read());   // (what a card's source is called is not asked: with many papers that takes a while)
+  const shown = (cards) => ({ id: mine.card.note?.id, words: mine.text, most: maxWords(mine.card), issues: mine.card.issues, recent: [...new Set(cards.flatMap((c) => c.issues))].slice(0, 3) });
+  const close = () => { const j = mine; mine = null; if (j) { slips.delete(j); keepWords(j); } };
+  const forget = (j) => { forgetWords(j); slips.delete(j); if (j === mine) mine = null; };
+  return {
+    // at: { p, end, y, rect, quote } → { id, fresh, words, most, issues, recent }, or nothing when it could not be stored. The same
+    // passage kept before, here or under an issue, is not kept twice. at.id: that memo, opened again
+    async keep(at) {
+      close();
+      const it = await inTurn(async () => {
+        const cards = await all(), was = cards.find((c) => c.file === file && (at.id ? c.note?.id === at.id : c.page === at.p && c.end === at.end && c.quote.trim() === at.quote && Math.abs(c.y - at.y) < 0.01));
+        if (was || at.id) return was && { cards, card: was, fresh: false };
+        const now = Date.now(), f = fileById(file);   // (by its citation, which stays with it should the paper leave the shelf)
+        const note = { ...at, id: makeId(), category: store.MEMO_CATEGORIES[0], body: '', topics: [], fileTitle: (f ? citeFile(f) : '').slice(0, 500), created: now, updated: now };
+        const { done } = await commit([{ file, before: null, after: note }]);
+        return { cards, card: readCards({ docs: [{ fileId: file, notes: [done[0].after] }], rows: [] })[0], fresh: true };
+      });
+      if (!it) return null;
+      mine = boxOf(Object.assign(it.card, about(it.card))); slips.add(mine);
+      return { fresh: it.fresh, ...shown(it.cards) };
+    },
+    write(text) { writeWords(text, mine); }, close,
+    // read again, for it may have been changed or deleted elsewhere; null: it is gone. false: nothing to say (what is typed waits
+    // for its own save, and meets there what was written meanwhile)
+    async again() {
+      const j = mine; if (!j || unsaved.has(j)) return false;
+      const cards = await all(), c = cards.find((x) => isIt(x, j.card));
+      if (j !== mine || unsaved.has(j)) return false;
+      if (!c) { forget(j); return null; }
+      Object.assign(j, { card: boxed(Object.assign(c, about(c))), text: wordsOf(c), was: wordsOf(c) });
+      return shown(cards);
+    },
+    // under an issue, or out of it where it is under it; no name: the one chosen in the list
+    async issue(name, b) {
+      const j = mine, cards = await all(), to = name || await askIssue(b, cards, j.card.issues), on = j.card.issues.includes(to);
+      if (!to || to === NONE || j !== mine || on && !name) return null;
+      if (!on && j.card.issues.length >= MOST) { toast('쟁점은 다섯까지입니다'); return null; }
+      if (!await inTurn(() => commitAct(on ? move(j.card, to, NONE) : move(j.card, '', to)))) return null;
+      const now = await all();
+      j.card.issues = now.find((c) => isIt(c, j.card))?.issues || [];
+      return j === mine ? shown(now) : null;
+    },
+    // the passage just kept (fresh), and nothing written on it: gone as it came. Else 삭제, asked and with its own way back. id: that
+    // memo, its slip gone since. stored(): it is gone, and is said next; until then the box is as it was
+    async drop(fresh, stored, id) {
+      const c = id && (await all()).find((x) => x.note?.id === id), j = c ? boxOf(c) : mine; if (!j || id && !c) return;
+      const words = j.text.trim(), bare = fresh && !words, gone = () => { forget(j); stored(); };
+      if (!bare) { if (await askDrop((j.card.quote || words).replace(/\s+/g, ' ')) && (c || j === mine)) await act(() => remove(j.card), '메모를 삭제했습니다', redraw, gone); return; }
+      keepWords(j);
+      const r = await inTurn(() => commitAct(remove(j.card)));
+      if (r?.missed) toast(MISSED, 5000);
+      else if (r) { gone(); toast('되돌렸습니다'); }
+    },
+  };
+}
+
 /* ---------- 백업 · 가져오기: both stores in one file, plain or under a password */
 async function backupParts() {
   const [{ docs, rows }, { validateRows }] = await Promise.all([read(), import('./evidence-backup.js')]), title = (d) => fileById(d.fileId)?.name || d.notes[0]?.fileTitle || '';
@@ -174,4 +256,4 @@ async function openBackup(file, secret) {
   return incoming(await read(), { docs: parts.flatMap((p) => store.parseMemoBackup(p, ROOM)), rows: parts.flatMap((p) => (p.evidence?.length ? validateRows(p.evidence) : [])) }, makeId);
 }
 
-export { readMemos, memosSeen, act, whenSaved, openWords, writeWords, writePassage, keepWords, keepPassage, closeWords, forgetWords, wordsNow, sameWords, openCard, lateWords, backupParts, sealedBackup, openBackup, spanOf };
+export { readMemos, memosSeen, act, askDrop, askIssue, nameNow, passageDesk, tidy, whenSaved, openWords, writeWords, writePassage, keepWords, keepPassage, closeWords, forgetWords, wordsNow, sameWords, openCard, lateWords, backupParts, sealedBackup, openBackup, spanOf };

@@ -1,11 +1,10 @@
 // 책장 (app.js's part): 근거 담기's door, and how a paper is cited in what is kept
 import * as api from './api.js';
 import * as store from './store.js';
-import { naming, papers, fileById, $, ROOM, lockShown, liveFiles } from './app.js';
-import { openFile } from './app-reading.js';
+import { naming, papers, fileById, $, ROOM, lockShown } from './app.js';
 import { printedOf } from './app-marks.js';
 import { citeLine, citeStem, citeFile } from './app-paper-info.js';
-import { confirmBox, noteScroll, toast, stem, shownName } from './app-ui.js';
+import { confirmBox, toast, stem, shownName } from './app-ui.js';
 
 // Source capture is lazy. Keep PDF parsing, the search list and startup free
 // from evidence reads. Only the requested citation and locator are retained.
@@ -14,45 +13,17 @@ async function showEvidence(source, box) {   // (box: the sheet or the article i
   if (said) source={...source,memo:'“'+said+'”'};
   const live=()=>!lockShown && api.hasToken() && !!$('.app');
   if (!live()) return;
-  // a passage's place is in its identity: [file, from page, to page, its first line's box, the memo it is]. One of the pages
-  // alone was saved from a memo before: the first on those pages
-  const partsOf=row=>{ try { const id=store.placeOf(row.identity); return Array.isArray(id) && id[0]===row.file ? id : null; } catch { return null; } };
-  const memoOf=async(file,id)=>(await store.readingMemoRecords(ROOM)).find(d=>d.fileId===file)?.notes
-    .find(n=>id[4] ? n.id===id[4] : !id[3] && n.p===id[1] && n.end===id[2]);
-  // that older entry is this very memo: not kept a second time under its new name
-  const held=source.memoId && (async row=>{
-    const id=row.kind==='PDF' && row.file===source.file && partsOf(row);
-    return !!id && id.length===3 && (await memoOf(row.file,id))?.id===source.memoId;
-  });
-  const openPDF=async row=>{
-    if (!live() || !liveFiles().some(f=>f.id===row.file)) return toast('이 자료가 현재 책장에 없습니다.');
-    let at={page:row.page};
-    try {
-      const id=partsOf(row), rect=id?.[3];
-      if (Array.isArray(rect)) at={page:id[1],y:rect[1],memoRect:rect};
-      else if (id) { const m=await memoOf(row.file,id); if (m) at={page:m.p,y:m.y,memoRect:m.rect}; }
-    } catch { /* the page alone */ }
-    if (!live()) return;
-    noteScroll();
-    openFile(row.file,at);
-  };
   try {
     const {openEvidence}=await import('./evidence.js');
-    await openEvidence({store,room:ROOM,live,toast,source,held,openPDF,confirm:confirmBox});
+    await openEvidence({store,room:ROOM,live,toast,source,confirm:confirmBox});
   } catch {
     toast('메모를 열지 못했습니다. 연결과 저장 공간을 확인해 주세요.');
   }
 }
 
 // A passage of a paper as 메모 keeps it under an issue: cited as its footnote would be, the page only where the printed one is known (the
-// PDF's own number is no page to cite; the row shows it apart). The sentence and the memo are kept whole.
+// PDF's own number is no page to cite; the row shows it apart).
 const pinned=(cite,p,end,off)=>off!=null && p+1+off>0 ? cite+', '+(p+1+off)+(end>p?'-'+(end+1+off):'')+'면' : cite;
-function pdfSource(f,{p,end=p,rect,quote='',memo='',issue='',id=''},found) {
-  const box=Array.isArray(rect) ? rect.map(x=>Math.round(x*1000)/1000) : null;
-  return {kind:'PDF',title:shownName(f),cite:pinned(citeFile(f),p,end,printedOf(f.id,found)),
-    file:f.id,page:p,identity:JSON.stringify([f.id,p,end,...(id?[box,id]:box?[box]:[])]),memoId:id,issue,
-    memo:[quote&&'“'+quote+'”',memo].filter(Boolean).join('\n\n')};
-}
 // A PDF's citation kept in 메모 or 내 원고, read again by what the shelf knows now. One written the old way ('저자, 제목, 학술지
 // · 학회 · 날짜, PDF 3쪽') takes the form of a citation, one written while only the main title was known takes the whole one (two
 // titles would make two sources of one paper), and a page follows 인쇄 쪽수. Only a line this app wrote for that very paper is
@@ -82,4 +53,4 @@ function mendCite(r) {
 }
 store.mendEvidence(mendCite);
 
-export { pdfSource, pinned, showEvidence };
+export { pinned, showEvidence };

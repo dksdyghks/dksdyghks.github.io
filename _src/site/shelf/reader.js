@@ -17,6 +17,7 @@ import { ReaderRefs } from './reader-refs.js';
 import { ReaderCite } from './reader-cite.js';
 import { ReaderPanel } from './reader-panel.js';
 import { ReaderFind } from './reader-find.js';
+import { ReaderSlip } from './reader-slip.js';
 
 // Highlights are drawn at 45% with Multiply (on screen and in the exported PDF), so on white paper these come out as
 // soft tints: butter, mint, sky, pink, lilac, apricot.
@@ -247,6 +248,7 @@ export class Reader {
           <div class="rd-panel-in"></div>
         </aside>
       </div>
+      <div class="rd-slip" role="group" aria-label="메모" hidden></div>
       <div class="rd-walk" role="toolbar" aria-label="표시한 곳만 넘겨 보기" hidden>
         <button type="button" class="wb" data-w="prev" aria-label="이전">${ICON.prev}</button>
         <span class="wn" aria-live="polite"></span>
@@ -291,7 +293,7 @@ export class Reader {
     const act = (e) => { const b = e.target.closest('[data-a]'); if (!b) return; this.action(b.dataset.a, b); if (e.detail && document.activeElement === b) this.focusPages(); };
     r.querySelector('.rd-acts').onclick = this.$('.rd-top > .rd-side').onclick = act;
     r.querySelector('.rd-ind').onclick = act;
-    this.wireFind();
+    this.wireFind(); this.slipWire();
     this.$('.rd-tools').onclick = (e) => {
       if (this.panelOver() && !e.target.closest('[data-a="panel"]')) this.setPanel(false);   // (the foot stays while the panel is over the pages: its first button shuts it, the others act on the pages)
       act(e);
@@ -771,6 +773,7 @@ export class Reader {
     if (!fit) for (const p of this.pages) p.el.style.marginLeft = whole((full - p.cw) / 2) + 'px';
     // ResizeObserver runs after the viewport changes and may already see a clamped scrollLeft.
     this.paneSize = { w, h, full: Math.max(w,full) };
+    this.slipFit();
   }
   pageAtY(y) {
     let lo = 0, hi = this.N - 1;
@@ -1609,6 +1612,7 @@ export class Reader {
     const src = lines && lines.length ? 'ocr' : 'pdf';
     if (p.casesSrc !== src && !this.o.comparison) this.casesFor(p, src);
     if (this.findQ) this.paintHits(p);
+    if (this.memos?.some((m) => m.p <= p.n && m.end >= p.n)) this.drawMemos();   // (the whole of their passages, now that its words are laid)
   }
   // A resize or pinch replaces the text nodes under a finished selection.
   // Match by position within this page, never by searching for a phrase
@@ -2748,8 +2752,9 @@ export class Reader {
     if (type === 'touch') {
       const lt = previous, now = Date.now();
       this.lastTap = { x, y, t: now };
-      if (lt && now - lt.t < 330 && Math.hypot(x - lt.x, y - lt.y) < 32) { this.lastTap = null; this.hidePop(); this.dblZoom(x, y); return; }
+      if (lt && now - lt.t < 330 && Math.hypot(x - lt.x, y - lt.y) < 32) { this.lastTap = null; this.hidePop(); if (this.panelOver()) this.slipShut(); this.dblZoom(x, y); return; }   // (the first may have opened a memo)
     }
+    if (this.slip && this.panelOver()) { this.slipShut(); this.lastTap = null; return; }   // a tap beside the slip over the pages is for no more than that
     if (!p) { this.hidePop(); return; }
     const pr = p.el.getBoundingClientRect();
     const fx = (x - pr.left) / pr.width, fy = (y - pr.top) / pr.height;
@@ -2936,7 +2941,7 @@ export class Reader {
     // Only the primary reader registers a document key handler. Route
     // shortcuts by the focused pane, including on a hardware iPad keyboard.
     const peer=this.peer, ref=peer?.root.contains(e.target);
-    const field=e.target?.closest?.('input,textarea,select,[contenteditable=true]');
+    const blank=this.slipBlank(e.target) && !e.target.value, field=!blank && e.target?.closest?.('input,textarea,select,[contenteditable=true]');   // (blank: the empty box of a memo just kept has the focus, the pages their keys)
     // (Ctrl+F searches and Ctrl+P prints the paper pressed last; not what stands beside a paper as a draft)
     const own=(e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !e.defaultPrevented && (ref || !e.target?.closest?.('.rd-compare')) ? e.key.toLowerCase() : '';
     if (own==='f' && (ref || !e.target?.closest?.('select,.rd-note'))) { e.preventDefault(); (ref ? peer : this).action('search'); return; }
@@ -2951,6 +2956,7 @@ export class Reader {
       if (peer && (peer.noteView || this.noteView)) return;
       if (side.jumpEnd) { side.jumpEnd(); return; }
       if ((!field || this.endCompare) && (this.sel || this.popKind)) { this.clearSel(); this.hidePop(); return; }
+      if (!field && this.slip) { this.slipShut(); return; }
       if (!field && side.$('.rd-find') && !side.$('.rd-find').hidden) { side.action('closefind'); return; }   // (its key goes the same way from the pages as from its words)
       if (this.endCompare) {this.endCompare();return;}
     }
@@ -2963,8 +2969,7 @@ export class Reader {
       return;
     }
     if (e.target?.closest?.('select,.rd-compare,.rd-note')) return;
-    const inField = e.target && e.target.closest && e.target.closest('input, textarea');
-    if (inField) return;
+    if (field && e.target.closest('input, textarea')) return;
     if (this.walking && !e.metaKey && !e.ctrlKey && !e.altKey) {
       if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) { e.preventDefault(); this.walkGo(this.walkI + 1); return; }
       if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) { e.preventDefault(); this.walkGo(this.walkI - 1); return; }
@@ -2981,8 +2986,9 @@ export class Reader {
     else if ((e.metaKey || e.ctrlKey) && e.key === '-') { e.preventDefault(); this.zoomBy(1 / 1.15); }
     else if ((e.metaKey || e.ctrlKey) && e.key === '0') { e.preventDefault(); this.setZoom(1); }
     else if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented) {
-      const t = e.target, idle = !t || t === document.body || t === document.documentElement || (!!t.closest?.('.app') && !this.root.contains(t));
+      const t = e.target, idle = blank || !t || t === document.body || t === document.documentElement || (!!t.closest?.('.app') && !this.root.contains(t));
       if (idle && this.navKey(e)) e.preventDefault();
+      else if ((idle && !blank || t === this.scroller) && this.slip?.fresh && !this.slip.writing && e.key.length === 1 && e.key !== ' ' && matchMedia('(pointer: coarse)').matches) this.slipWrite();   // (a tablet's keyboard: the first letter goes in the box, which a finger alone never opens)
     }
   }
 
@@ -2997,18 +3003,17 @@ export class Reader {
     pop.classList.add('slim');
     pop.innerHTML = colours
       ? `<div class="pop-row pal">${list.map((c, i) => `<button data-c="${c}" class="${m.kind === 'ul' ? 'pl' : 'pd'} ${c === m.color ? 'on' : ''}" style="--c:${c}" aria-label="${names[i]}" title="${names[i]}"><i></i></button>`).join('')}</div>`
-      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="memo"><span>메모</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button>${this.o.onEvidence ? '<span class="sep"></span><button data-act="evidence" aria-label="메모에 담기"><span>담기</span></button>' : ''}<span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
+      : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="memo"><span>메모</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;
       if (b.dataset.act === 'pal') { this.markPop(m, x, y, true); return; }
       const at = {p:m.p,end:m.p,y:m.rects[0][1],rect:m.rects[0],quote:m.text || ''};
-      if (b.dataset.act === 'memo') { this.editMemo(at); return; }
+      if (b.dataset.act === 'memo') { this.keepMemo(at); return; }
       if (b.dataset.c) this.setMark(m.id, { color: b.dataset.c });
       else if (b.dataset.act === 'swap') this.setMark(m.id, m.kind === 'ul' ? { kind: 'hl', color: this.hlColor } : { kind: 'ul', color: this.ulColor });
       else if (b.dataset.act === 'copy') this.copy(m.text);
       else if (b.dataset.act === 'related') this.o.onRelated(this.passage(m.text || '',m.p));
       else if (b.dataset.act === 'quote') this.copyQuote(m.text, m.p);
-      else if (b.dataset.act === 'evidence') this.toEvidence(at);
       else if (b.dataset.act === 'del') this.deleteMark(m.id);
       this.hidePop();
     };
@@ -3036,6 +3041,7 @@ export class Reader {
     if (this.onDetachedCaptureLoss) document.removeEventListener('lostpointercapture', this.onDetachedCaptureLoss, true);
     for (const t of ['pointerup','pointercancel']) document.removeEventListener(t, this.onLift, true);
     for (const t of ['blur','pagehide']) window.removeEventListener(t, this.onBlur);
+    this.slipShut(); window.visualViewport?.removeEventListener('resize', this.onRoom);
     this.endCompare?.(); this.panelFree?.(); this.noteFree?.();
     clearTimeout(this.findT); clearTimeout(this.hitTimer); this.findRequest = null;
     clearTimeout(this.posT); clearTimeout(this.fadeT); clearTimeout(this.cjT); clearTimeout(this.pairTimer);
@@ -3062,7 +3068,7 @@ export class Reader {
   }
 }
 // the parts of the Reader kept in files of their own (reader-*.js): their methods are the Reader's, as if written above
-for (const part of [ReaderMarks, ReaderSelect, ReaderRefs, ReaderCite, ReaderPanel, ReaderFind]) for (const k of Object.getOwnPropertyNames(part.prototype)) if (k !== 'constructor') Object.defineProperty(Reader.prototype, k, Object.getOwnPropertyDescriptor(part.prototype, k));
+for (const part of [ReaderMarks, ReaderSelect, ReaderRefs, ReaderCite, ReaderPanel, ReaderFind, ReaderSlip]) for (const k of Object.getOwnPropertyNames(part.prototype)) if (k !== 'constructor') Object.defineProperty(Reader.prototype, k, Object.getOwnPropertyDescriptor(part.prototype, k));
 // (what the parts use of this file)
 export { HL_NAMES, ICON, UL_NAMES, clamp, covers, el, esc, LINE_END, joinLines, uid, unreached, wholeOld, AHEAD_ALL, FIND_MAX, squeeze };
 

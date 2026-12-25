@@ -188,7 +188,7 @@ for (const dir of DIRS) {
     const S0 = await import(new URL(dir + 'store.js', import.meta.url)), db = { docs: docs_, rows }, said = [], late = new Map(), me = { db, said, late, race: null };
     const saveMemos = async (room, notes, list) => {
       if (me.race) { me.race(db); me.race = null; return false; }
-      if (me.full) throw new Error('full');
+      if (me.full === true || me.full && JSON.stringify([notes, list]).includes(me.full)) throw new Error('full');   // (true, or only for these words)
       const all = new Map(db.docs.map((d) => [d.fileId, d.notes]));
       for (const [f, was, x] of notes) all.set(f, [...(all.get(f) || []).filter((n) => n.id !== (was || x).id), ...(x ? [x] : [])]);
       const id = (r) => JSON.stringify([r.issue, r.kind, r.identity]), to = new Map(db.rows.map((r) => [id(r), r]));
@@ -225,7 +225,7 @@ for (const dir of DIRS) {
     d.openWords(made()); await write(d, '새 생각'); d.closeWords(); assert.deepEqual(d.wordsNow().map((x) => x.text), ['더 쓴 말', '새 생각']);
     const next = await desk(d.db.docs, d.db.rows); next.late.set(LATE, d.late.get(LATE)); next.forgetWords(); assert.equal(next.late.get(LATE), d.late.get(LATE), 'another act before they are taken in: still kept'); await next.lateWords(); await next.lateWords(); assert.deepEqual([await texts(next), next.late.size, next.wordsNow().length], [['|새 생각|쟁점', '대목|더 쓴 말'], 0, 0]);
     next.openWords(made()); next.writeWords(' '); next.closeWords(); await next.keepWords(); assert.equal((await texts(next)).length, 2, 'an empty one');
-    d.full = false; d.openWords(await cardIn(d, ':a')); assert.equal(d.wordsNow().length, 2); await write(d, '마저 쓴 말'); assert.deepEqual([await texts(d), d.wordsNow().length], [['대목|마저 쓴 말'], 1]);
+    d.full = false; d.openWords(await cardIn(d, ':a')); assert.equal(d.wordsNow().length, 2); await write(d, '마저 쓴 말'); assert.deepEqual([await texts(d), d.wordsNow().length], [['|새 생각|쟁점', '대목|마저 쓴 말'], 0], 'room again: all that waited is saved');
   });
   test(dir + ' 칸을 열어 둔 사이에 다른 기기가 고친 글은 덮지 않고, 삭제하거나 갈라 놓았어도 여기서 쓴 글은 저장된다', async () => {
     const d = await desk(docs(note('a', '대목', '첫 말.')), [row('나', '판결', '1', '결정.'), row('다', '판결', '1', '결정.')]);
@@ -273,15 +273,80 @@ for (const dir of DIRS) {
     }
   });
 
+  // 메모 pressed in a paper: the desk the reader keeps its passages on
+  const PLACE = { p: 2, end: 2, y: 0.3, rect: [0.1, 0.3, 0.6, 0.02], quote: '입법자는 형성의 자유를 가진다.' }, paper = { fileById: (id) => (id === 'f' ? { name: '홍길동, "가상의 논문", 『가상법학』 제1호' } : null), citeFile: (f) => f.name };
+  const kept = (d) => d.db.docs.flatMap((x) => x.notes.map((n) => [x.fileId, n]));
+  test(dir + ' 논문의 메모: 누르면 대목이 바로 저장되고 할 일이 없다. 같은 대목을 다시 누르면 그 메모가 열리고, 되돌리기는 묻지 않고 그 메모만 없앤다', async () => {
+    const asked = [], d = await desk(docs(note('a', '다른 대목', '말', ['가'])), [], { ...paper, confirmBox: async (...x) => { asked.push(x); return true; } }), P = d.passageDesk('f');
+    const { id, ...first } = await P.keep(PLACE); assert.deepEqual(first, { fresh: true, words: '', most: 4000, issues: [], recent: ['가'] });
+    const [, n] = kept(d).find(([, x]) => x.quote === PLACE.quote); assert.deepEqual([n.id, n.p, n.end, n.y, n.rect, n.body, n.topics, n.fileTitle], [id, 2, 2, 0.3, PLACE.rect, '', [], '홍길동, "가상의 논문", 『가상법학』 제1호']);
+    const again = await P.keep(PLACE); assert.equal(again.fresh, false); assert.equal(kept(d).length, 2);
+    assert.equal((await P.keep({ ...PLACE, y: 0.6, rect: [0.1, 0.6, 0.6, 0.02] })).fresh, true); assert.equal(kept(d).length, 3, 'the same words elsewhere on the page are another passage');
+    let gone = 0; await P.drop(true, () => gone++); assert.deepEqual([kept(d).length, asked.length, gone], [2, 0, 1]); assert.ok(kept(d).some(([, x]) => x.id === n.id));
+    P.close(); await d.keepWords(); assert.equal(kept(d).length, 2);
+  });
+  test(dir + ' 논문의 메모: 전에 쟁점에 담아 둔 같은 대목도 다시 담지 않고, 그 말을 이어 쓴다', async () => {
+    const d = await desk([], [twin('가', 'a', '“' + PLACE.quote + '”\n\n전에 쓴 말')], paper), P = d.passageDesk('p1');
+    const was = JSON.parse(d.db.rows[0].identity), at = { ...PLACE, p: was[1], end: was[2], y: was[3][1], rect: was[3] }, x = await P.keep(at);
+    assert.deepEqual([x.fresh, x.words, x.issues], [false, '전에 쓴 말', ['가']]); assert.equal(kept(d).length, 0);
+    P.write('전에 쓴 말. 더'); P.close(); await d.keepWords(); assert.deepEqual(await texts(d), [PLACE.quote + '|전에 쓴 말. 더|가']);
+  });
+  test(dir + ' 논문의 메모: 내 말은 치는 대로 저장되고, 닫자마자 닫혀도, 저장 공간이 찼어도, 앱이 닫혀도 남는다. 말이 생긴 뒤에는 삭제를 묻고 되돌릴 수 있다', async () => {
+    let yes = false; const asked = [], ears = {}, d = await desk([], [], { ...paper, addEventListener: (k, f) => { ears[k] = f; }, confirmBox: async (...x) => { asked.push(x); return yes; } }), P = d.passageDesk('f'), body = () => kept(d).map(([, n]) => n.body);
+    await d.lateWords(); await P.keep(PLACE); P.write('내'); P.write('내 말'); await new Promise((r) => globalThis.setTimeout(r, 650)); assert.deepEqual(body(), ['내 말'], 'by itself');
+    P.write('내 말 더'); P.close(); await d.keepWords(); assert.deepEqual(body(), ['내 말 더'], 'the paper closed at once');
+    assert.equal((await P.keep(PLACE)).words, '내 말 더');
+    d.full = true; P.write('찬 뒤에 쓴 말'); ears.pagehide(); await d.keepWords(); assert.match(d.said.at(-1)[0], /저장하지 못했습니다/);
+    const next = await desk(d.db.docs, d.db.rows, paper); next.late.set(LATE, d.late.get(LATE)); await next.lateWords(); assert.deepEqual(kept(next).map(([, n]) => n.body), ['찬 뒤에 쓴 말']);
+    d.full = false; await d.keepWords(); await P.drop(true, () => assert.fail()); assert.equal(asked[0][0], '메모 삭제'); assert.equal(kept(d).length, 1);
+    let shut = 0; yes = true; await P.drop(true, () => { shut = d.said.length; }); assert.equal(kept(d).length, 0); assert.equal(shut, d.said.length - 1, 'the slip is gone before it is said, so that it is said where the slip stood'); await d.said.at(-1)[1](); assert.deepEqual(body(), ['찬 뒤에 쓴 말']);
+  });
+  test(dir + ' 논문의 메모: 저장하지 못하면 담았다고 하지 않는다. 쟁점은 한 번 눌러 달고 다시 눌러 떼며, 쓰는 말은 그대로다', async () => {
+    const d = await desk(docs(note('a', '다른 대목', '말', ['가', '나'])), [], paper), P = d.passageDesk('f');
+    d.full = true; assert.equal(await P.keep(PLACE), null); assert.match(d.said.at(-1)[0], /저장하지 못했습니다/); assert.equal(kept(d).length, 1);
+    d.full = false; await P.keep(PLACE); P.write('쓰는 말'); assert.deepEqual((await P.issue('나')).issues, ['나']); assert.deepEqual((await P.issue('가')).issues.sort(), ['가', '나']); assert.deepEqual((await P.issue('나')).issues, ['가']);
+    P.close(); await d.keepWords(); assert.ok((await texts(d)).includes(PLACE.quote + '|쓰는 말|가'));
+  });
+
+  test(dir + ' 논문의 메모: 메모 화면이 뒤에 열려 있어도 논문에서 쓴 말은 그 메모에만 적히고, 삭제도 그 메모만 없앤다', async () => {
+    const asked = [], d = await desk(docs(note('a', '다른 대목', '전에 써 둔 말', ['가'])), [], { ...paper, confirmBox: async (...x) => { asked.push(x); return true; } }), P = d.passageDesk('f'), behind = async () => d.openWords(await cardIn(d, ':a'));
+    await behind(); await P.keep(PLACE); await behind(); P.write('새 생각'); await d.keepWords(); await behind(); P.write('새 생각. 이어서'); d.closeWords(); await d.keepWords();   // (drawn again after each save, as that screen is)
+    assert.deepEqual(await texts(d), [PLACE.quote + '|새 생각. 이어서', '다른 대목|전에 써 둔 말|가'].sort());
+    await behind(); await P.issue('나'); await behind(); await P.drop(true, () => {}); assert.ok(asked[0][1].includes(PLACE.quote.slice(0, 8))); assert.deepEqual(await texts(d), ['다른 대목|전에 써 둔 말|가']);
+  });
+  test(dir + ' 논문의 메모: 되돌리기나 삭제가 저장되지 않으면 메모와 쓰던 칸이 그대로이고, 이어 쓴 말도 저장된다', async () => {
+    const d = await desk([], [], { ...paper, confirmBox: async () => true }), P = d.passageDesk('f'), no = () => assert.fail('it is still there');
+    await P.keep(PLACE); d.full = true; await P.drop(true, no); assert.match(d.said.at(-1)[0], /저장하지 못했습니다/); d.full = false; P.write('그대로'); await d.keepWords(); assert.deepEqual(await texts(d), [PLACE.quote + '|그대로']);
+    d.full = true; await P.drop(true, no); d.full = false; P.write('그대로 더'); await d.keepWords(); assert.deepEqual(await texts(d), [PLACE.quote + '|그대로 더']);
+    // the last words did not fit, but the deletion does: 되돌리기 brings back the memo with them, here and from 메모
+    const w = await desk([], [twin('가', 'a', '“' + PLACE.quote + '”\n\n전에 쓴 말')], { ...paper, confirmBox: async () => true }), R = w.passageDesk('p1'); await R.keep(PLACE);
+    w.full = '넘친 말'; R.write('넘친 말'); await w.keepWords(); let gone = 0; await R.drop(true, () => gone++); assert.deepEqual([gone, await texts(w)], [1, []]);
+    w.full = false; await w.said.at(-1)[1](); assert.deepEqual(await texts(w), [PLACE.quote + '|넘친 말|가']);
+    w.openWords(await cardIn(w, 'p1')); w.full = '또 넘친'; await write(w, '또 넘친'); const c = await cardIn(w, 'p1'); await w.act(() => M.remove(c), '메모를 삭제했습니다', async () => w.forgetWords()); w.full = false; await w.said.at(-1)[1](); assert.deepEqual(await texts(w), [PLACE.quote + '|또 넘친|가']);
+    // words written on it by another device in the same moment: it stays, and that is what is said
+    const e = await desk([], [], paper), Q = e.passageDesk('f'); await Q.keep(PLACE); e.race = (db) => { db.docs = db.docs.map((x) => ({ ...x, notes: x.notes.map((n) => ({ ...n, body: '다른 기기의 말', rev: 'z' })) })); };
+    await Q.drop(true, no); assert.deepEqual([e.said.at(-1)[0], await texts(e)], ['그사이 바뀐 메모가 있어 삭제하지 않았습니다', [PLACE.quote + '|다른 기기의 말']]);
+  });
+  test(dir + ' 논문의 메모: 열린 메모를 다른 기기가 고치거나 지우면 다시 읽어 알고, 쓰는 중이면 쓰던 말을 건드리지 않는다. 메모를 짚어 열면 그 메모이다', async () => {
+    const d = await desk(docs(note('a', PLACE.quote, '옛 말')), [], paper), P = d.passageDesk('p1'), { id } = await P.keep({ ...PLACE, y: 0.7 });
+    assert.equal((await P.again()).words, ''); elsewhere(d, (n) => { if (n.id === id) Object.assign(n, { body: '폰에서 쓴 말', topics: ['가'], rev: 'z' }); });
+    const now = await P.again(); assert.deepEqual([now.words, now.issues], ['폰에서 쓴 말', ['가']]); P.write('폰에서 쓴 말. 더'); assert.equal(await P.again(), false); await d.keepWords();
+    const own = kept(d).find(([, n]) => n.id !== id)[1]; assert.equal((await P.keep({ ...PLACE, id: own.id })).words, '옛 말'); assert.equal(await P.keep({ ...PLACE, id: 'gone' }), null); assert.equal(kept(d).length, 2);
+    await P.keep({ ...PLACE, id }); d.db.docs = []; assert.equal(await P.again(), null); assert.equal(await P.again(), false);
+    // one kept a while ago is taken back the same way, whatever slip stands
+    await P.keep(PLACE); const [[, first]] = kept(d); await P.keep({ ...PLACE, y: 0.8 }); await P.drop(true, () => {}, first.id); assert.deepEqual(kept(d).map(([, n]) => n.y), [0.8]); assert.ok(await P.again());
+  });
+
   // the screen, its elements played: what stands in the list and what the search asks for
   const screen = async (cards) => {
     const parts = {}, ears = {}, made = () => ({ dataset: {}, style: {}, classList: { toggle() {}, add() {}, remove() {}, contains: () => false }, querySelectorAll: () => [], querySelector: () => null, addEventListener() {}, clientWidth: 384 }), $ = (q) => (parts[q] ||= made());
     const root = { ...made(), isConnected: true, contains: () => false, addEventListener: (k, f) => { ears[k] = f; } }, naming = await import(new URL('naming.js', new URL(dir, import.meta.url))), watch = class { observe() {} };
     const did = [], said = [], ask = { made: true, menu: [], menus: [], confirm: true, drafts: false }, now = { cards, uses: new Map(), marks: new Map(), files: new Map() };
     const c = Object.assign(made(), { replaceChildren() { root.parentElement = c; } });
-    const V = await loadShelf(new URL(dir, import.meta.url), ['app-memo-view.js', 'memos.js'], { ...(await import(new URL(dir + 'store.js', import.meta.url))), ...naming, shared: {}, S: { index: {}, view: { kind: 'memos' } }, I: {}, $, el: () => root, esc: (s) => String(s ?? '').replace(/[<>&"]/g, ''), setAttr() {}, setText() {}, narrow: () => true, document: { querySelectorAll: () => [] }, stopAsking() {}, boxFor: (x) => { ask.box = x; }, headFor: (x) => { ask.head = x; }, IntersectionObserver: watch, ResizeObserver: watch,
-      checkNotebook() {}, notebookLabel() {}, queueEvidence() {}, queueNotebook() {}, fetchAllMarks: async () => false, closeWords() {}, forgetWords() {}, openWords() {}, keepWords: async () => {}, lateWords: async () => {}, openCard: () => null, memosSeen: () => null, wordsNow: () => [], whenSaved() {}, promptBox: async () => ask.name, spanOf: () => '',
-      readMemos: async () => now, hasDrafts: () => ask.drafts, labnext: async (...x) => { did.push(x); return ask.made; }, menu: async (at, list) => { ask.menus.push(list.map(([, t]) => t)); return ask.menu.shift(); }, lit: (b, m) => m, confirmBox: async (...x) => { did.push(x); return ask.confirm; }, act: async (make, say) => did.push([say, make()]), toast: (t) => said.push(t), backCloses: (shut) => { ask.back = shut; return () => { ask.back = null; }; } });
+    const asks = { lit: (b, m) => m, promptBox: async () => ask.name, confirmBox: async (...x) => { did.push(x); return ask.confirm; }, menu: async (at, list) => { ask.menus.push(list.map(([, t]) => t)); return ask.menu.shift(); } }, P = await desk([], [], asks);
+    const V = await loadShelf(new URL(dir, import.meta.url), ['app-memo-view.js', 'memos.js'], { ...(await import(new URL(dir + 'store.js', import.meta.url))), ...naming, shared: {}, S: { index: {}, view: { kind: 'memos' } }, I: {}, $, el: () => root, esc: (s) => String(s ?? '').replace(/[<>&"]/g, ''), setAttr() {}, setText() {}, narrow: () => true, document: { querySelectorAll: () => [] }, stopAsking() {}, tidy: P.tidy, nameNow: P.nameNow, askDrop: P.askDrop, askIssue: P.askIssue, boxFor: (x) => { ask.box = x; }, headFor: (x) => { ask.head = x; }, IntersectionObserver: watch, ResizeObserver: watch,
+      checkNotebook() {}, notebookLabel() {}, queueEvidence() {}, queueNotebook() {}, fetchAllMarks: async () => false, closeWords() {}, forgetWords() {}, openWords() {}, keepWords: async () => {}, lateWords: async () => {}, openCard: () => null, memosSeen: () => null, wordsNow: () => [], whenSaved() {}, spanOf: () => '',
+      readMemos: async () => now, hasDrafts: () => ask.drafts, labnext: async (...x) => { did.push(x); return ask.made; }, ...asks, act: async (make, say) => did.push([say, make()]), toast: (t) => said.push(t), backCloses: (shut) => { ask.back = shut; return () => { ask.back = null; }; } });
     V.renderMemoView(c); await new Promise(setImmediate);
     const html = () => parts['.mm-list'].innerHTML, press = (part, mm, data = {}, sec) => { const card = cards.find((x) => x.id.includes(part)), art = parts['.mm-c.open'] = { dataset: { id: card.id, is: card.issues[0] || M.NONE }, classList: { contains: () => /mm-c open/.test(html()) }, getBoundingClientRect: () => ({ top: 0 }) };
       const b = { dataset: { mm, ...data }, closest: (q) => (q === '.mm-c' ? (sec ? null : art) : { dataset: { is: sec } }), getBoundingClientRect: () => ({}) }; ears.click({ target: { closest: () => b } }); return new Promise((ok) => setTimeout(ok, 5)); };
