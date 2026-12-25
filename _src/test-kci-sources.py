@@ -281,6 +281,12 @@ class SourceTests(unittest.TestCase):
         refresh_kyobo([row,dict(row,id='ART000000022',j='고려법학')],data,DAY,get,__import__('time').monotonic())
         self.assertEqual(data['official'],{'ART000000021':['kyobo','4010070433082','16453548']})
         self.assertEqual(calls,[('https://scholar.kyobobook.co.kr/external/scholarMainSearchAjax','20807')])
+        # a paper whose whole issue stands in for it is still looked for, and its own file then takes the place
+        data={'checked':{},'official':{'ART000000021':['mju','234567','179850']}}
+        refresh_kyobo([row],data,DAY,get,__import__('time').monotonic())
+        self.assertEqual(data['official'],{'ART000000021':['kyobo','4010070433082','16453548']})
+        refresh_kyobo([row],data,DAY+datetime.timedelta(days=8),get,__import__('time').monotonic())
+        self.assertEqual(len(calls),2)
 
     def test_gnu_board(self):
         row=dict(id='ART000000031',t='새로운 전문법원의 설치 가능성에 관한 연구',a=['조성제'],j='법학연구',p='법학연구소',

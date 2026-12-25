@@ -9,7 +9,7 @@ test('a journal without KCI originals leads to where its issues stand',()=>{
   // the pages the owner saw give the originals to anyone, 2026-12-22
   for(const [j,p,host] of [['상사법연구','한국상사법학회','www.korcla.net'],['노동법연구','서울대학교노동법연구회','snull.me'],['재산법연구','한국재산법학회','propertylaw.jams.or.kr'],
     ['노동법논총','한국비교노동법학회','kscll.org'],['환경법연구','한국환경법학회','journal.kstudy.com'],
-    ['민사법학','한국민사법학회','journal.kstudy.com'],['저스티스','한국법학원','www.dbpia.co.kr']]){
+    ['민사법학','한국민사법학회','journal.kstudy.com'],['저스티스','한국법학원','www.dbpia.co.kr'],['디지털금융법연구','사)디지털금융법포럼','www.dflf.or.kr']]){
     const page=journalPage(j,p); assert.ok(page.free,j); assert.equal(new URL(page.url).hostname,host);
   }
 });

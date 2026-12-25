@@ -19,7 +19,9 @@ BOARDS = {'의정논총': ('한국의정연구회', 'kpri', 'http://kpri.co.kr/h
           '보호관찰': ('한국보호관찰학회', 'kapps', 'http://www.kapps.kr/sub_html/sub_paper_search1.html?journal=1'),
           '산업재산권': ('한국지식재산학회', 'kipla', 'http://kipla.or.kr/sub/sub0301.html?journal=1'),
           '입법학연구': ('한국입법학회', 'kolex', 'http://www.kolex.or.kr/html/sub0301.html?journal=2')}
-JOURNALS = {**KSTUDY, **BOARDS}
+# (a post for each paper, '저자ㅣ제목(4권 1호)', newest first; the volume counts the years from 2023)
+FORUM = {'디지털금융법연구': ('사)디지털금융법포럼', 'dflf', 'https://www.dflf.or.kr/default/06/07.php?com_board_id=9')}
+JOURNALS = {**KSTUDY, **BOARDS, **FORUM}
 API = 'https://journal.kstudy.com/API/'
 A_NIGHT = 2   # journals
 
@@ -64,6 +66,18 @@ def board_paper(item, year):
     return None
 
 
+def forum_papers(journal, years, get):
+    """The same from the forum's two newest list pages, which give no pages of print."""
+    papers = []
+    for page in (1, 2):
+        html = get(f'{FORUM[journal][2]}&com_board_page={page}', 200000).decode('cp949', 'replace')
+        for number, text in re.findall(r'<a\b[^>]*[?&]com_board_idx=([1-9]\d{0,3})&[^>]*>(.*?)</a>', html, re.S):
+            post = re.fullmatch(r'([^ㅣ]+)ㅣ\s*(?:\(영어논문\)\s*)?(.+?)\s*\(제?\s*(\d+)권\s*제?\s*\d+호\)', plain(text))
+            if post and str(2022 + int(post[3])) in years:
+                papers.append((number, post[2], post[1], None, None))
+    return papers
+
+
 def same_paper(row, paper):
     _, title, authors, first, last = paper
     who = any(normal(a) and normal(a) in normal(authors) for a in row['a'])
@@ -87,7 +101,7 @@ def refresh_new_issues(docs, data, day, get):
         asked[j] = str(day)
         source = JOURNALS[j][1]
         years = sorted({str(row['y']) for row in waiting[j]}, reverse=True)
-        papers = (kstudy_papers if j in KSTUDY else board_papers)(j, years, get)
+        papers = (kstudy_papers if j in KSTUDY else forum_papers if j in FORUM else board_papers)(j, years, get)
         taken = {rec[1] for rec in official.values() if rec[0] == source}
         for row in waiting[j]:
             number = unique(p[0] for p in papers if p[0] not in taken and same_paper(row, p))

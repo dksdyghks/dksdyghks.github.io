@@ -84,6 +84,21 @@ class NewIssueTests(unittest.TestCase):
         self.assertEqual(self.find([school], site)['official'], {row['id']: ['ksel', '4000001', '1']})
         self.assertEqual(asked[-1]['clientKey'], ['3023'])
 
+    def test_the_forum_of_digital_finance_writes_author_title_and_issue_in_one_line(self):
+        asked = []
+
+        def site(url, size, data=None):
+            asked.append(url)
+            posts = [(39, '디지털금융법연구 제4권 제1호 ㅣ 발간사, 목차, 부록 , 판권'), (36, '김가상 이가상ㅣ(영어논문) Imaginary Payment Rules(4권1호)'),
+                     (35, '박가상ㅣ가상 자산의 신탁과 수탁자의 의무(4권 1호)'), (9, '박가상ㅣ가상 자산의 신탁과 수탁자의 의무(제1권 제2호)')] if 'com_board_page=1' in url else []
+            link = "<a href='/default/06/07.php?com_board_basic=read_form&com_board_idx={}&&com_board_id=9'>{} </a>"
+            return ''.join(link.format(*post) for post in posts).encode('cp949')
+        row = dict(id='ART000000006', j='디지털금융법연구', p='사)디지털금융법포럼', t='Imaginary Payment Rules', a=['김가상', '이가상'], y='2026', m='06', fp='3')
+        trust = dict(row, id='ART000000007', t='가상 자산의 신탁과 수탁자의 의무- 비교법적 검토', a=['박가상'])
+        other = dict(row, id='ART000000008', t='가상 자산의 신탁과 수탁자의 의무', a=['최가상'])
+        self.assertEqual(self.find([row, trust, other], site)['official'], {row['id']: ['dflf', '36', '1'], trust['id']: ['dflf', '35', '1']})
+        self.assertEqual(len(asked), 2)
+
 
 if __name__ == '__main__':
     unittest.main()

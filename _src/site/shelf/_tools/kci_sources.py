@@ -430,7 +430,7 @@ def refresh_kyobo(docs,data,day,get,start):
     pending=sorted((r for r in docs if r.get('j') in KYOBO_FREE and re.fullmatch(r'ART\d{9}',r.get('id',''))
         and r.get('t') and r.get('a') and normal(r['a'][0]) and re.fullmatch(r'[1-9]\d{0,3}',str(r.get('fp','')))
         and re.fullmatch(r'(?:[1-9]\d{0,2})?',str(r.get('v',''))) and re.fullmatch(r'[1-9]\d?',str(r.get('i','')))
-        and r['id'] not in official and checked.get(r['id'],'')<=week),key=lambda r:checked.get(r['id'],''))
+        and official.get(r['id'],['mju'])[0].startswith('mju') and checked.get(r['id'],'')<=week),key=lambda r:checked.get(r['id'],''))   # (mju: a whole issue)
     for row in pending[:12]:
         if time.monotonic()-start>55: break
         checked[row['id']]=str(day)

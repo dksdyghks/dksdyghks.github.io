@@ -227,6 +227,7 @@ for(const room of ['0608','1502']){
      ['KHU 글로벌기업법무리뷰','법학연구소',['kyobo','4010070433082','16453548'],/artlNum=16453548/,'scholar.kyobobook.co.kr',[]],
      ['국가법연구','사단법인 한국국가법학회',['kyobo','4010072964193','16706415'],/schlrCmdtcode=4010072964193&artlNum=16706415/,'nplak.org',[['kyobo','4010072964193','1/2']]],
      ['부패방지법연구','한국부패방지법학회',['kyobo','4010026887758','10449464'],/schlrCmdtcode=4010026887758&artlNum=10449464/,'www.kacla.or.kr',[]],
+     ['디지털금융법연구','사)디지털금융법포럼',['dflf','36','1'],/^https:\/\/www\.dflf\.or\.kr\/chtml\/board\.php\?.*com_board_basic=file_download&com_board_id=9&com_board_idx=36&com_board_file_seq=0$/,'www.dflf.or.kr',[['dflf','36','0'],['dflf','36&x=1','1'],['dflf','036','1']]],
      ['북한법연구','통일과북한법학회',['kyobo','4010027819954','10543615'],/schlrCmdtcode=4010027819954&artlNum=10543615/,'www.nkls.or.kr',[['kyobo','4010027819954','10543615&x=1']]],
      ['Journal of East Asia and International Law','(사)이준국제법연구원',['oak','27246','1'],/^https:\/\/oak\.go\.kr\/central\/journallist\/articlepdf\.do\?article_seq=27246$/,'journal.yiil.org',[['oak','27246','2'],['oak','1&x=2','1']]]]){
      const x={...visible,id:'ART000000042',j,p,open:false,o:'1'}, at={official:{[x.id]:good}}, r=route(x,at);
@@ -264,6 +265,18 @@ for(const room of ['0608','1502']){
      'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010070433082&artlNum=16453548&mmbrId=external&termlDvsnCode=P');
    for(const bad of [['kyobo','5010070433082','16453548'],['kyobo','4010070433082','12'],['kyobo','4010070433082','1/2']])
      assert.notEqual(route(myongji,{official:{[myongji.id]:bad}}).type,'pdf');
+   // 명지법학: a paper not to be had alone opens as its issue's file, said to be the whole issue (one is HWP), with the issue's post beside it.
+   {
+     const x={...myongji,open:false,o:'1'}, at=rec=>({official:{[x.id]:rec}}), post='https://col.mju.ac.kr/bbs/col/263/234567/artclView.do';
+     const whole=route(x,at(['mju','234567','179850'])), hwp=route(x,at(['mjuh','234567','119100']));
+     assert.deepEqual([whole.type,whole.label,whole.url,whole.site.url],['issue','명지법학 해당 호 전체 PDF','https://col.mju.ac.kr/bbs/col/263/179850/download.do',post]);
+     assert.deepEqual([hwp.type,hwp.format,hwp.service,hwp.whole,hwp.label,hwp.site.url],['article','hwp','권호 HWP',true,'명지법학 해당 호 전체 HWP',post]);   // (a button of a list says so too)
+     assert.equal(access(x,at(['mju','234567','179850'])).state,'file');
+     for(const bad of [['mju','234567','1/2'],['mju','2345','179850'],['mjuh','234567&x','119100']])assert.equal(route(x,at(bad)).type,'search');
+     assert.notEqual(route({...x,j:'가상법학'},at(['mju','234567','179850']))?.type,'issue');
+     // (KCI's own original stays first)
+     assert.equal(access({...x,open:true},at(['mju','234567','179850'])).target.type,'kci');
+   }
    assert.notEqual(route({...myongji,j:'고려법학'},{official:{[myongji.id]:['kyobo','4010070433082','16453548']}})?.type,'pdf');
    assert.equal(route({...inha,j:'법학논총'},{official:{[inha.id]:['inha','192500','187056']}}),undefined);
    const korea={...inha,id:'ART000000032',j:'고려법학',p:'법학연구원'},kr=route(korea,{official:{[korea.id]:['kulri','1588621','325522']}});
@@ -278,10 +291,10 @@ for(const room of ['0608','1502']){
      if(!x) continue; // the rolling catalogue can age out an older paper
      const given=route(unanswered(x)),out=['sila','ysl'].includes(host)?given.site:given,url=new URL(out.url);
      if(out!==given)assert.match(given.url,/^https:\/\/(?:sila|yla)\.jams\.or\.kr\/.*KCI_FI\d{9}$/);   // (the society's file first, that page beside it)
-     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.dbpia.co.kr','library.copyright.or.kr','www.kolex.or.kr','www.koreanbar.or.kr','oak.go.kr','db.koreascholar.com','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr','www.moj.go.kr','lawinst.sogang.ac.kr','lawinstitute.cbnu.ac.kr','kpri.co.kr','www.kassl.or.kr','www.kapps.kr','kipla.or.kr','journal.yiil.org','klea.ne.kr','lawresearch.cau.ac.kr','wkulaw.jams.or.kr'].includes(url.host));
-     const issue=['cri','kulri','dongguk','skkui'].includes(host) || (host==='mojlaw' && part==='2'), page=(host==='mojlaw' && part==='0') || (host==='wkulaw' && part==='hwp');
+     assert.ok(['www.knulaw.org','www.kicj.re.kr','kicj.re.kr','www.moleg.go.kr','ri.ccourt.go.kr','ils.inha.ac.kr','scholar.kyobobook.co.kr','www.gnu.ac.kr','kulri.korea.ac.kr','koreascience.kr','law.dongguk.edu','sila.or.kr','www.cudla.or.kr','journal.kstudy.com','www.dbpia.co.kr','library.copyright.or.kr','www.kolex.or.kr','www.koreanbar.or.kr','oak.go.kr','db.koreascholar.com','sls.skku.edu','ils.konkuk.ac.kr','lawins.jejunu.ac.kr','celpu.snu.ac.kr','kalp.or.kr','www.moj.go.kr','lawinst.sogang.ac.kr','lawinstitute.cbnu.ac.kr','kpri.co.kr','www.kassl.or.kr','www.kapps.kr','kipla.or.kr','www.dflf.or.kr','col.mju.ac.kr','ilaw.gnu.ac.kr','journal.yiil.org','klea.ne.kr','lawresearch.cau.ac.kr','wkulaw.jams.or.kr'].includes(url.host));
+     const issue=['cri','kulri','dongguk','skkui','mju'].includes(host) || (host==='mojlaw' && part==='2'), page=(host==='mojlaw' && part==='0') || (host==='wkulaw' && part==='hwp') || host==='mjuh';
      assert.equal(out.type,issue?'issue':page?'article':['sila','ysl','kolex','kba','korcla','kosc','kyobop','jeju','celpu','kalp','kacl','kela','ksel','kfl','dbps','cbnu','klea','caulaw','kpri','kassl','kapps','kipla','kcopy'].includes(host)?'article':'pdf');
-     if(!issue && !['celpu','klea'].includes(host) && !(host==='mojlaw' && page)){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
+     if(!issue && !['celpu','klea'].includes(host) && !(host==='mojlaw' && page) && host!=='mjuh'){assert.ok(!pdf.has(out.url));pdf.add(out.url);}
    }
    assert.ok(pdf.size>=141);
    paperActions({isConnected:true},issue);await tick();

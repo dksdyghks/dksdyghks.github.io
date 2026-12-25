@@ -95,6 +95,7 @@ const PAGES = [
   ["형사법의신동향", "대검찰청", "", "https://www.spo.go.kr/site/spo/ex/board/List.do?cbIdx=1303"],
   ["환경법연구", "한국환경법학회", "", "https://journal.kstudy.com/service-journal/list.asp?code=Y2xpZW50S2V5JTNEMzMzMSUyNlBkZk9LJTNEVHJ1ZSUyNnNvcnRUeXBlJTNEMCUyNmxhbmdU%0AeXBlJTNES09SJTI2ZGVmYXVsdFB1YmtleSUzRA==", 1],
   ["회생법학", "한국채무자회생법학회", "", "https://karbl.re.kr/html/sub0301.html"],
+  ["디지털금융법연구", "사)디지털금융법포럼", "", "https://www.dflf.or.kr/default/06/07.php?com_board_id=9", 1],
   ["금융법연구", "한국금융법학회", "", "https://journal.kstudy.com/service-journal/list.asp?code=Y2xpZW50S2V5JTNEMzQyMCUyNlBkZk9LJTNEVHJ1ZSUyNnNvcnRUeXBlJTNEMCUyNmxhbmdU%0AeXBlJTNES09SJTI2ZGVmYXVsdFB1YmtleSUzRA==", 1],
   ["노동법논총", "한국비교노동법학회", "", "https://kscll.org/homepage/custom/research", 1],
   ["가족법연구", "한국가족법학회", "", "https://ksfl.or.kr/subList/32000007350", 1],

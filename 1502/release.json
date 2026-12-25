@@ -29,7 +29,7 @@
   "app-order.js?v=e88f09fc64": "e88f09fc64",
   "app-outline.js?v=9e694bbcfa": "9e694bbcfa",
   "app-paper-info.js?v=d97f6c8000": "d97f6c8000",
-  "app-paper-sheet.js?v=52519c32e2": "52519c32e2",
+  "app-paper-sheet.js?v=b8646c5917": "b8646c5917",
   "app-papers-find.js?v=048a412bb2": "048a412bb2",
   "app-places.js?v=30fda22f25": "30fda22f25",
   "app-prefs.js?v=329cf9af27": "329cf9af27",
@@ -50,7 +50,7 @@
   "app-upload.js?v=fc0d58426a": "fc0d58426a",
   "app-wip.js?v=7e060cf6ca": "7e060cf6ca",
   "app.css?v=5ebebcd517": "5ebebcd517",
-  "app.js?v=6c2109b37b": "ae6c8b9b5c",
+  "app.js?v=a14b5555d0": "ae6c8b9b5c",
   "apple-touch-icon.png": "b6491eddde",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -79,7 +79,7 @@
   "icon-512.png": "0493a3a0e9",
   "icon-maskable-512.png": "29f63830bd",
   "icon.svg": "ce39ae6481",
-  "journal-pages.js?v=3929a56ff4": "3929a56ff4",
+  "journal-pages.js?v=a7a6ff0305": "a7a6ff0305",
   "kci-insights.js?v=a8de639c18": "a8de639c18",
   "kci-journals.json": "f413e38400",
   "kci-match.js?v=0bf3ef746d": "0bf3ef746d",
@@ -127,5 +127,5 @@
   "write.js?v=053038a998": "053038a998",
   "zipkit.js?v=1ad998af31": "1ad998af31"
  },
- "v": "6c2109b37b"
+ "v": "a14b5555d0"
 }

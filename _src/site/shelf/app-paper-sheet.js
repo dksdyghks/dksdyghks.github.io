@@ -154,6 +154,8 @@ const boardFiles={
   // (the commission's own reader opens on the paper: the number and the name of its file)
   '계간저작권':['kcopy','한국저작권위원회',/^([1-9]\d{3,6}) [0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}(?:-\1)?$/,(key,part,label)=>({type:'article',service:'원문 보기',free:true,format:'pdf',
     label:label+' 원문 보기',url:`https://library.copyright.or.kr/library/api/media?pmediaId=${key}&pmediaUuid=${part}&accessType=VIEW`})],
+  '디지털금융법연구':['dflf','디지털금융법포럼',/^[1-9]\d{0,3} 1$/,(key,_,label)=>pdfAt(label,
+    `https://www.dflf.or.kr/chtml/board.php?template=bizdemo149289&com_board_basic=file_download&com_board_id=9&com_board_idx=${key}&com_board_file_seq=0`)],
   '法學\uF941文集':['caulaw','중앙대학교 법학연구원',/^\d{1,4} 1$/,(key,_,label)=>postAt(label,'http://lawresearch.cau.ac.kr/bbs/board.php?bo_table=lawbooks&wr_id='+key,'pdf')],
 };
 const away=route=>'target="_blank" '+(route.from?'rel="noopener" referrerpolicy="origin"':'rel="noopener noreferrer"');
@@ -226,6 +228,13 @@ function officialRoute(j, record) {
     return {type:'pdf',label:(typeof kyoboFree[j]==='string' ? kyoboFree[j] : j)+' PDF · 교보 스콜라',url:`https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=${key}&artlNum=${part}&mmbrId=external&termlDvsnCode=P`};
   if (j==='고려법학' && source==='kulri' && key.length>=4 && key.length<=9 && part.length>=3 && part.length<=9)
     return {type:'issue',label:'고려법학 해당 호 전체 PDF',url:`https://kulri.korea.ac.kr/kulri/materials/KoreaPaper.do?mode=download&articleNo=${key}&attachNo=${part}`};
+  // 명지대학교 posts one file for each issue: key is the post, part its file, whose number is new when the office replaces it (then the
+  // post beside it still leads there). mjuh: the one issue posted as HWP. A paper found alone at 교보 스콜라 has that record instead.
+  if (j==='명지법학' && (source==='mju' || source==='mjuh') && [key,part].every(v=>v.length>=5 && v.length<=7)) {
+    const at='https://col.mju.ac.kr/bbs/col/263/', whole='명지법학 해당 호';
+    return {...(source==='mju' ? {type:'issue',label:whole+' 전체 PDF'} : {type:'article',service:'권호 HWP',whole:true,free:true,format:'hwp',label:whole+' 전체 HWP'}),
+      url:at+part+'/download.do',site:{type:'article',label:whole,url:at+key+'/artclView.do'}};
+  }
   if (j==='헌법재판연구' && source==='cri' && key==='13' && part==='1')
     return {type:'issue',label:'제13권 제1호 전체 PDF',url:'https://ri.ccourt.go.kr/common/board/Download.do?bcIdx=4266764&cbIdx=1508&streFileNm=5e9517e1-1b40-4080-af3a-0c2b3b2c757c.pdf'};
 }
@@ -787,7 +796,7 @@ function publisherRoute(x, data=publicLinks, now=Date.now()) {
   }
   // The page of a publisher with no route of its own above, and whether that page gives its papers free.
   const page=!site && journalPage(kciJn(x),kciPub(x));
-  const own=page?.free && {type:'search',free:true,label:String(kciPub(x) || page.name).replace(/^사단법인\s*|^\(사\)\s*/,'')+' 원문 공개 사이트',url:page.url};
+  const own=page?.free && {type:'search',free:true,label:String(kciPub(x) || page.name).replace(/^사단법인\s*|^\(?사\)\s*/,'')+' 원문 공개 사이트',url:page.url};
   if (id && page && !checkedPapers[id]) {
     const file=officialRoute(j,data.official?.[id]);
     if (file) return own && file.type==='pdf' ? {...file,site:own} : file;
@@ -1080,7 +1089,7 @@ function paperActions(box,x,mine) {
     const first=/^[1-9]\d{0,3}$/.test(x.fp)?` 이 논문은 인쇄면 ${x.fp}쪽부터입니다.`:'';
     const notes=[];
     if (route?.citationVariant) notes.push('발행처 PDF의 인쇄면은 KCI 서지와 다를 수 있습니다. 인용 쪽수는 원문에서 확인하세요.');
-    if (route?.type==='issue') notes.push(`발행처의 전체 PDF는 한 권 전체입니다.${first}`);
+    if (route?.type==='issue' || route?.whole) notes.push(`발행처의 전체 ${route.whole?'HWP':'PDF'}는 한 권 전체입니다.${first}`);
     else if (route?.free && route.type==='search' && !open) notes.push('최신호나 일부 논문은 없을 수 있습니다.');
     else if (route?.type==='search' && !open) notes.push('최신호는 늦게 올라올 수 있습니다.');
     else if (route?.format==='hwp') notes.push('학회 원문은 HWP입니다.');
