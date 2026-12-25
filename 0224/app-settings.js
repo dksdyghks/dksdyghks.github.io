@@ -179,6 +179,8 @@ function errHtml() {
   return `<section class="errs"><h3>오류 기록 <small>최근 ${ERR_MAX}건</small></h3><ol class="err-list">${l.map((x) => `<li><small>${esc(errLine(x))}</small><span>${esc(x.m)}</span></li>`).join('')}</ol><button class="btn ghost err-copy" type="button">복사</button></section>`;
 }
 const errText = () => errList().reverse().map((x) => errLine(x) + '\n' + x.m).join('\n\n');
+// 화면 모드: this device's own, put on by index.html
+const MODES = [['', '기기 설정대로'], ['light', '밝게'], ['dark', '어둡게']];
 async function settings() {
   const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0);
   const local = await store.filesSize().catch(() => 0);
@@ -190,6 +192,8 @@ async function settings() {
       <button class="btn ghost clear-local">이 기기에 받아 둔 파일 비우기</button></section>
     <section class="tz"><h3>글 크기 <small>이 기기</small></h3>
       <div class="opts" role="radiogroup" aria-label="글 크기">${SIZE_OPTS.map(([k, t]) => `<label class="tz-${k}"><input type="radio" name="textsize" value="${k}" ${textSize() === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
+    <section class="tz md"><h3>화면 모드 <small>이 기기</small></h3>
+      <div class="opts" role="radiogroup" aria-label="화면 모드">${MODES.map(([k, t]) => `<label class="md-${k || 'auto'}"><input type="radio" name="mode" value="${k}" ${(window.__shelfMode?.on || '') === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
     ${isApp() ? '' : `<section class="inst"><button class="btn primary install-go">앱으로 설치</button></section>`}
     <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3>
       <div class="opts" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
@@ -217,6 +221,11 @@ async function settings() {
     if (was === 'off') api.lockOn().catch(() => {});
   };
   $('.tz', box).onchange = (e) => { if (e.target.name !== 'textsize') return; S.prefs.textSize = e.target.value; store.put('kv', 'prefs', S.prefs); sizeText(); };
+  $('.md', box).onchange = (e) => {
+    const k = e.target.value;
+    try { if (k) localStorage.setItem('shelf.mode', k); else localStorage.removeItem('shelf.mode'); } catch (err) { /* this time only */ }
+    window.__shelfMode(k);
+  };
   const ig = $('.install-go', box); if (ig) ig.onclick = () => installApp();
   diagSection($('.dg-body', box));
   $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };

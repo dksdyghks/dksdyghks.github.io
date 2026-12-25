@@ -12,19 +12,20 @@ import { afterSheet, confirmBox, hideToast, sheet, toast } from './app-ui.js';
 /* ================= 화면 설정 되돌리기 ================= */
 // what was chosen of how the app looks and is laid out, and nothing made: the pen in hand, the lock, 받아 두기 and the names stay
 const LOOK_PREFS = ['textSize', 'fitText', 'paper', 'contrast', 'cjFold', 'toc', 'side', 'tocHalf', 'sideHalf', 'sort'];   // (S.prefs)
-const LOOK_LOCAL = ['shelf.railFold', 'shelf.favs.open', 'shelf.srcTab', 'shelf.markFilter', 'shelf.paperView', 'shelf.citedYears',
+const LOOK_LOCAL = ['shelf.mode', 'shelf.railFold', 'shelf.favs.open', 'shelf.srcTab', 'shelf.markFilter', 'shelf.paperView', 'shelf.citedYears',
   'shelf:cn-side', 'shelf:cn-tab', 'shelf:ct-tab', 'shelf:ct-area', 'hwp:zoom', 'hwp:size'];
 const forget = (ks) => { for (const k of ks) try { localStorage.removeItem(k); } catch (e) { /* blocked storage keeps nothing */ } };
 
 async function resetLook() {
   const list = !asIcons();   // (the one choice of the look that all devices share)
-  if (!(await confirmBox('화면 설정 되돌리기', '글 크기, 목록 모양과 정렬, 읽기 화면의 보기, 접고 펼친 칸을 처음 상태로 되돌립니다. 올린 파일, 표시, 메모는 그대로입니다.'
+  if (!(await confirmBox('화면 설정 되돌리기', '글 크기, 화면 모드, 목록 모양과 정렬, 읽기 화면의 보기, 접고 펼친 칸을 처음 상태로 되돌립니다. 올린 파일, 표시, 메모는 그대로입니다.'
     + (list ? ' 폴더는 다른 기기에서도 아이콘으로 보입니다.' : ''), '되돌리기'))) return;
   noteSrc('all');
   forget(LOOK_LOCAL);
   for (const k of LOOK_PREFS) delete S.prefs[k];
   store.put('kv', 'prefs', S.prefs).then(() => bus?.postMessage('look')).catch(() => {});
-  sizeText();
+  sizeText(); window.__shelfMode();
+  const size = $('.tz [value="m"]'); if (size) size.checked = true;   // (설정 is still open under the question)
   $('.app')?.classList.remove('rail-folded');
   S.sort = 'added'; FV.open = {};
   if (list) setFolderView('icon');

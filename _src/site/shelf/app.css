@@ -1020,6 +1020,10 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .tz span { font-family: var(--n-serif); font-size: calc(16px * 1); line-height: 1.2; }
 .tz b { font-weight: 600; }
 .tz-m span { font-size: calc(19px * 1); } .tz-l span { font-size: calc(22px * 1); } .tz-x span { font-size: calc(25px * 1); }
+/* 화면 모드: the same letter on a light sheet, a dark one, and one that is half and half */
+.md span { display: grid; place-items: center; width: 34px; height: 26px; border-radius: 7px; background: var(--n-paper); box-shadow: 0 0 0 1px var(--n-edge); color: var(--n-dark); }
+.md-dark span { background: var(--n-dark); color: var(--n-dark-ink); }
+.md-auto span { background: linear-gradient(90deg, var(--n-dark) 50%, var(--n-dark-ink) 50%), linear-gradient(90deg, var(--n-paper) 50%, var(--n-dark) 50%); -webkit-background-clip: text, border-box; background-clip: text, border-box; color: transparent; }
 .signout { margin-left: -12px; }
 .sheet.set-sheet { height: calc(100% - 20px); }   /* (one size from the start: the devices and the checks come in later) */
 @media (min-width: 1000px) {

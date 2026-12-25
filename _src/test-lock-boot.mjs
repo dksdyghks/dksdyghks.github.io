@@ -136,7 +136,7 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
   });
   test(at + ' the first picture of the next start is the PIN screen\'s own, and a shelf\'s frame only where the lock is off', async () => {
     const first = [...readFileSync(new URL('index.html', dir), 'utf8').matchAll(/<script>([^]*?)<\/script>/g)].find((x) => /boot-first/.test(x[1]))[1];
-    const picture = (kept) => { const on = []; Function('localStorage', 'document', first)({ getItem: (k) => kept.get(k) ?? null }, { createElement: () => node(), documentElement: { classList: { add: (c) => on.push(c) }, appendChild: noop } }); return on; };
+    const picture = (kept) => { const on = []; Function('localStorage', 'document', 'window', first)({ getItem: (k) => kept.get(k) ?? null }, { createElement: () => node(), documentElement: { classList: { add: (c) => on.push(c) }, appendChild: noop } }, { addEventListener: noop }); return on; };
     const kept = new Map(); assert.deepEqual(picture(kept), ['boot-first']);
     await start(dir, { localStorage: kept }); assert.deepEqual(picture(kept), ['boot-first']);
     await start(dir, { localStorage: kept, kv: { prefs: { lockAfter: 'off' } }, open: true }); assert.deepEqual(picture(kept), []);

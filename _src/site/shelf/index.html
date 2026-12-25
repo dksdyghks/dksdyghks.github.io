@@ -27,6 +27,36 @@ try { if (localStorage.getItem('shelf.lock') !== 'off') document.documentElement
 /* the strip that gives Safari the colour of the top edge (app.css .top-tint): a real element on <html>, beside <body>, so
    no screen the app draws into <body> takes it away (a ::before would not do: WebKit's hit test takes it for <body>) */
 (function () { var t = document.createElement('div'); t.className = 'top-tint'; t.setAttribute('aria-hidden', 'true'); document.documentElement.appendChild(t); })();
+/* 설정 › 화면 모드: what the stylesheets ask the device (prefers-color-scheme) is answered here once a mode is chosen */
+(function () {
+  var asked, bar;   // asked: [the media of a rule, its own words]
+  function look(rules) {
+    for (var i = 0; i < rules.length; i++) {
+      var m = rules[i].media;
+      if (m && m.mediaText.indexOf('prefers-color-scheme') >= 0) asked.push([m, m.mediaText]);
+      if (rules[i].cssRules) look(rules[i].cssRules);
+    }
+  }
+  window.__shelfMode = function (mode) {   // 'light', 'dark', or nothing: as the device
+    var tile = document.querySelector('.md [value="' + (mode || '') + '"]');
+    if (tile) tile.checked = true;   // (설정 is open here while the mode is chosen in another window, or taken back)
+    window.__shelfMode.on = mode;
+    if (!asked) {
+      if (!mode) return;
+      asked = [];
+      for (var i = 0; i < document.styleSheets.length; i++) try { look(document.styleSheets[i].cssRules); } catch (e) { /* an extension's own */ }
+    }
+    asked.forEach(function (a) {
+      a[0].mediaText = mode ? a[1].replace(/(?:screen and )?\(prefers-color-scheme: (\w+)\)/g, function (all, one) { return one === mode ? 'screen' : 'never'; }) : a[1];
+    });
+    if (bar) bar.remove();
+    bar = mode && document.querySelector('meta[name="theme-color"][media*="' + mode + '"]').cloneNode();
+    if (bar) { bar.removeAttribute('media'); document.head.prepend(bar); }
+  };
+  function kept() { try { window.__shelfMode(localStorage.getItem('shelf.mode')); } catch (e) { /* as the device */ } }
+  kept();
+  window.addEventListener('storage', function (e) { if (/shelf\.mode$/.test(e.key)) kept(); });   // (chosen in another window; a room's own prefix stands before the key)
+})();
 </script>
 <script>
 /* Outside the app's modules, so a module that fails to load stops neither: the service worker is registered here (it brings

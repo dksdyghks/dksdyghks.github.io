@@ -28,7 +28,7 @@ function database() {
 }
 const memory = (o) => ({ o, getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; }, key: (i) => Object.keys(o)[i] ?? null, get length() { return Object.keys(o).length; } });
 
-const LOOK = { 'shelf.railFold': '1', 'shelf.favs.open': '1', 'shelf.srcTab': 'cases', 'shelf.markFilter': 'star', 'shelf.paperView': 'list', 'shelf.citedYears': '3', 'shelf:cn-tab': 'main', 'shelf:ct-area': '민사', 'hwp:zoom': '1.4' };
+const LOOK = { 'shelf.mode': 'dark', 'shelf.railFold': '1', 'shelf.favs.open': '1', 'shelf.srcTab': 'cases', 'shelf.markFilter': 'star', 'shelf.paperView': 'list', 'shelf.citedYears': '3', 'shelf:cn-tab': 'main', 'shelf:ct-area': '민사', 'hwp:zoom': '1.4' };
 // what other rooms, the Log and the homepage keep in the same browser
 const OTHERS = { 'r0608:shelf.railFold': '1', 'r0608:hwp:zoom': '2', 'log:list': '[1]', 'log:draft:1': '쓰던 글', 'log:token': 't', lang: 'ko', 'shelf:api': '' };
 const ROW = ['쟁점', '판례', 'x'], ROWID = JSON.stringify(ROW);
@@ -82,8 +82,8 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
       asIcons: () => view === 'icon', setFolderView: (v) => log.push('folders:' + v), setMarkFilter: (v) => { log.push('filter:' + v); delete localStorage.o['shelf.markFilter']; }, exportAllMarks() {}, openFile: (id) => log.push('open:' + id), afterSheet: (fn) => fn(),
       confirmBox: rest['./app-ui.js'].confirmBox, toast: rest['./app-ui.js'].toast, hideToast() {}, sheet: (html) => { const box = { html, querySelector: () => (box.list ||= {}) }; sheets.push(box); return box; },
       setTimeout: (fn, ms) => { const t = setTimeout(fn, ms === 400 ? 5 : ms); if (ms > 2000) t.unref(); return t; },   // (the answer of another window is waited for no longer than it takes here)
-      runNotebookSync: async () => ({ status: 'complete' }), indexedDB: base.indexedDB, IDBRequest: Request, IDBKeyRange: Range, localStorage, sessionStorage, caches, BroadcastChannel, document, location, window: { caches }, navigator: { onLine: online, userAgent: '', maxTouchPoints: 0, serviceWorker: { addEventListener() {}, getRegistrations: async () => workers } } };
-    const m = { base, log, asked, said, sheets, local: localStorage.o, signIn: () => { signed = true; }, hear: (data) => bus.onmessage({ data }), session: sessionStorage.o, cached, workers, document, classes, kvNow: () => Object.fromEntries(base.disk.kv) };
+      runNotebookSync: async () => ({ status: 'complete' }), indexedDB: base.indexedDB, IDBRequest: Request, IDBKeyRange: Range, localStorage, sessionStorage, caches, BroadcastChannel, document, location, window: { caches, __shelfMode: (mode) => { m.mode = mode; } }, navigator: { onLine: online, userAgent: '', maxTouchPoints: 0, serviceWorker: { addEventListener() {}, getRegistrations: async () => workers } } };
+    const m = { mode: 'dark', base, log, asked, said, sheets, local: localStorage.o, signIn: () => { signed = true; }, hear: (data) => bus.onmessage({ data }), session: sessionStorage.o, cached, workers, document, classes, kvNow: () => Object.fromEntries(base.disk.kv) };
     const mod = await loadPart(new URL(dir, import.meta.url), ['store.js', 'app.js', 'app-reset.js'], env, { expose: ['loadRest', 'resetLook', 'resetDevice', 'notebookInit', 'syncEvidenceNow'], importsFor: { 'app.js': { api } } });
     m.mod = mod; m.store = Object.fromEntries(['get', 'put', 'del', 'entries', 'updateMarks', 'replaceEvidence'].map((k) => [k, mod[k]]));
     await mod.loadRest();
@@ -109,7 +109,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     await m.mod.resetLook();
     assert.match(m.asked[0][1], /올린 파일, 표시, 메모는 그대로입니다\. 폴더는 다른 기기에서도 아이콘으로 보입니다\.$/);
     assert.deepEqual(Object.keys(LOOK).filter((k) => k in m.local), []);
-    assert.deepEqual([m.mod.S.sort, m.classes.size, m.document.documentElement.style.size, m.log], ['added', 0, 1, ['folders:icon', 'filter:']]);
+    assert.deepEqual([m.mod.S.sort, m.classes.size, m.document.documentElement.style.size, m.mode, m.log], ['added', 0, 1, undefined, ['folders:icon', 'filter:']]);
     await new Promise((ok) => setTimeout(ok, 5));
     const { prefs, ...rest } = m.kvNow(), { prefs: old, ...before } = was;
     assert.deepEqual(rest, before);
