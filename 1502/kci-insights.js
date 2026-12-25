@@ -49,9 +49,9 @@ export function preferences(value) {
   const terms=[...new Set(String(value?.terms||'').slice(0,180).split(/[,，\n]/).map(s=>s.trim()).filter(Boolean))];
   return {labels:labels.length || terms.length ? labels : [...initial], terms:terms.join(', ')};
 }
-export function matcher(value) {
+export function matcher(value,but=[]) {   // (but: topics left out)
   const {labels,terms}=preferences(value);
-  const patterns=focusTopics.filter(([k])=>labels.includes(k)).map(([,re])=>re);
+  const patterns=focusTopics.filter(([k])=>labels.includes(k) && !but.includes(k)).map(([,re])=>re);
   const words=terms.split(',').map(clean).filter(Boolean);
   // (in an abstract as written, or its letters set apart from a word's start: two words that only meet there are not one)
   const written=words.length && new RegExp(words.map(w=>{

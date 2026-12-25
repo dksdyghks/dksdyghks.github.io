@@ -18,7 +18,7 @@ import { finePointer, paperRef, worded } from './app-papers-find.js';
 import { favShow } from './app-favs.js';
 import { artCardFav, artRowFav, caseCardFav, caseRowFav, dropRow } from './app-law-favs.js';
 import { allView } from './app-find-all.js';
-import { allHome, searchHome } from './app-search-home.js';
+import { allHome, ownFirst, searchHome } from './app-search-home.js';
 import { start as freshStart } from './fresh.js';
 import { srcHead, paintSteps } from './app-steps.js';
 import { loadRecent } from './app-recent.js';
@@ -180,12 +180,13 @@ async function renderLaw(cIn, force = false) {
     if (!live() || c._want !== key) return;
     setAsked(fr.cols, '');
     const alive = () => live() && c._want === key;
+    let home = null;
     if (mode === 'all') await allHome(c, alive);
     else {   // (판례: 헌법재판소 · 법원 are shown once they have come, or 200 ms)
-      const home = await searchHome(c, mode, alive);
+      home = await searchHome(c, mode, alive);
       if (home && mode === 'cases') await cnReady($('.hm-own', home), nodes ? 200 : 0);
     }
-    if (alive()) show();
+    if (alive()) { show(); if (home) ownFirst(home); }
     return;
   }
   const left = leftList(key);

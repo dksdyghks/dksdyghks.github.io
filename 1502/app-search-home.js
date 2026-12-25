@@ -1,21 +1,25 @@
 // 책장 (app.js's part): the first screens of 자료 검색 — one frame for 논문 · 판례 · 법령, and 전체's
+import * as store from './store.js';
 import { OPEN } from './research.js';
+import { anew, lastDecided, lastJudged } from './fresh.js';
 import { research, ccnews, $, esc, el, unreached, S, I, LOCAL_KCI } from './app.js';
-import { setAttr } from './app-draw.js';
+import { paint, setAttr } from './app-draw.js';
 import { FV, PAPERS, favSec, favHomePaint, favPress, favXk, named } from './app-favs.js';
 import { artLine, caseLine, keyOf, nameOfArt, ARTICLES, CASES } from './app-law-favs.js';
-import { campusSec, shelfTitles } from './app-paper-sheet.js';
+import { kciFav, kciFew, kciTop, kciTopics } from './app-kci.js';
+import { campusSec, paperLinks, shelfTitles } from './app-paper-sheet.js';
 import { freshInto, watchRowHtml } from './app-prefs.js';
-import { recCome, recEnd, recFresh, recHide, recMore, recNone, recOf, recReady, recSaving, recRow, recRows, newestInto } from './app-recs.js';
+import { recCome, recEnd, recFresh, recHide, recMore, recNone, recOf, recReady, recSaving, recSkip, recRow, recRows, keepView, newestInto } from './app-recs.js';
 import { anySeed, recordsReady } from './app-seeds.js';
-import { recentSec } from './app-recent.js';
+import { recentInto } from './app-recent.js';
 import { cnReady } from './app-law-screens.js';
 import { srcGo } from './app-bills.js';
 import { toast } from './app-ui.js';
 /* A first screen has two parts, each under two names of which one is shown, side by side where there is room (app.css .s-home):
      .hm-mine  추천 | 즐겨찾기 — what goes with the owner's bookmarks and what is 연구 중, and the bookmarks themselves
      .hm-own   what the kind has of its own: 논문 최신 | 피인용, 판례 헌법재판소 | 법원 (ccnews.js), 법령 분야별 법령
-   전체 has the first three 추천 of each kind. What comes later has its room from the start: nothing under it moves. */
+   전체 has a few of what is new of each kind, and the first three 추천. What comes later has its room from the start: nothing
+   under it moves. */
 const KIND = {
   papers: { rec: '추천 논문', none: '논문이', favs: () => PAPERS, page: 10, row: (x, more, shelf) => recRow(x, shelf, { x: more, jtap: more }) },
   cases: { rec: '추천 판례', none: '판례가', favs: () => CASES, page: 5, row: (r, more) => caseLine(more ? r : { ...r, line: '' }, false, more ? hideBtn(r.nick || r.name || r.no) : '') },
@@ -23,13 +27,15 @@ const KIND = {
 };
 const hideBtn = (of) => `<button type="button" class="kci-x" data-rec-x ${named('관심 없음 · 숨기기', of)} title="관심 없음 · 숨기기">${I.eyeOff}</button>`;
 const FIRST = 5, FEW = 3, LEAST = 3;
-const WAYS = '즐겨찾기하거나 ‘연구 중’으로 표시하면 추천합니다';
 const SAVING = '데이터 절약 모드에서는 논문을 추천하지 않습니다';
 const quiet = (t) => `<p class="hm-quiet">${t}</p>`;
 const grey = (n) => `<div class="list law-list kci-list sk-list" aria-hidden="true">${'<div class="kci-item sk-pp"></div>'.repeat(n)}</div>`;
 const nameHtml = ([id, t], on) => `<h2 class="sec-h">${on ? `<button type="button" data-hm="${id}" aria-pressed="${id === on}">${t}</button>` : t}</h2>`;
 // (one name alone is a heading, not something to press)
 const headHtml = (names, on) => names.map((n) => nameHtml(n, names.length > 1 ? on : '')).join('');
+
+// the room held for rows to come, at this width alone: turned, or a paper open beside it, a part is as tall as what is in it
+const hold = (at, room) => { const w = `${at.getBoundingClientRect().width}px`; at.style.minHeight = `calc(${room}px - 99 * max(100cqi - ${w}, ${w} - 100cqi))`; };
 
 /* ---------- 추천 ---------- */
 // The rows of a kind in its place, with their buttons and 더 보기 (which goes on from the very list they are of). few: 전체's three
@@ -83,7 +89,7 @@ async function recInto(at, kind, live, few = 0) {
   const reached = await recCome(kind);
   if (!alive()) return;
   const room = at.offsetHeight;   // (now: when it was put in, the screen itself may not have been in sight)
-  at.style.minHeight = `${room}px`;   // (nothing found: the room stays for this visit, and what is under it with it)
+  hold(at, room);   // (nothing found: the room stays for this visit, and what is under it with it)
   if (list.fill()) { list.within(room); recFresh().then(() => { if (alive()) list.further(room); }); } else at.innerHTML = quiet(why(kind, reached));
 }
 const away = () => navigator.onLine === false;
@@ -139,35 +145,88 @@ async function put(c, html, live, fill) {
   was.remove(); home.classList.remove('is-next'); at.scrollTop = y;
   return home;
 }
+// 전체's 모두 보기 of what is new: straight to the kind's own part, where it stands under 추천 (a narrow screen)
+let toOwn = false;
+function ownFirst(home) {
+  const own = home._own && $('.hm-own', home);
+  if (own && own.offsetTop > own.previousElementSibling.offsetTop) own.scrollIntoView();
+}
 // The first screen of a kind put into c, drawn from what this device holds; what is asked for goes on by itself
 async function searchHome(c, kind, live) {
   await Promise.race([Promise.all([recReady(), recordsReady()]), rest(200)]);
   if (!live()) return null;
   return put(c, homeHtml(kind), live, (home, again) => {
     const own = $('.hm-own', home);
+    home._own = toOwn; toOwn = false;
     mineInto(home, kind, live);
-    if (kind === 'papers') { campusSec($('.pp-campus', home)); return papersInto(own, live); }
+    if (kind === 'papers') { campusSec($('.pp-campus', home)); return papersInto(own, live).then(() => { if (live()) ownFirst(home); }); }
     if (OPEN && kind === 'cases') return newestInto(own, live);
     if (kind === 'cases') { ccnews.mount(own); return again && cnReady(own, 8000); }
     own.innerHTML = lawsHtml();
     return null;
   });
 }
-// 전체's: what was asked lately, on any of the screens, the articles watched and what is new on them, and the first 추천 of each kind
+/* ---------- 전체 ---------- */
+/* What is new: the papers of the chosen fields, 헌재's last 선고일, 대법원's month. The rows of the last visit are kept here (kv
+   'newest') and stand with the screen; what has come since takes their place within two seconds while no one has touched it, else
+   at the next visit */
+let NW = null;
+const newReady = async () => { const kept = await store.get('kv', 'newest').catch(() => null); NW ||= kept || {}; };
+const ownOf = (kind) => { toOwn = true; srcGo(kind, ''); };
+const heard = ({ due, n }) => `<div class="kci-item fav-item"><button type="button" class="lrow pq-row" data-due="${due}"><b>${esc(ccnews.withYear(due))} 선고 ${n}건</b><span class="lrow-end">결과는 아직 반영되지 않았습니다</span></button></div>`;
+const NEW = {
+  newest: { name: '최신 논문', what: '최신 논문을', n: 6, get: () => kciFew(12, recSkip()), out: () => recSkip(), row: (x, shelf) => recRow(x, shelf, {}), all: () => { S.pk = 'ARTICLE'; keepView('new'); kciTop(); ownOf('papers'); } },
+  hj: { name: '헌법재판소', what: '헌법재판소 소식을', n: 3, get: () => lastDecided(), row: (r) => (r.due ? heard(r) : caseLine(r)), all: (day) => { ccnews.turnTo('cc', 'sun', day); ownOf('cases'); } },
+  ct: { name: '대법원', what: '대법원 소식을', n: 2, get: async () => lastJudged((await kciTopics())?.judged), row: (r) => caseLine(r), all: () => { ccnews.turnTo('ct', 'top'); ownOf('cases'); } },
+};
+const partHtml = (of, name) => `<section class="hm" data-of="${of}"><div class="hm-h"><h2 class="sec-h">${name}</h2><button type="button" class="slot-more" aria-label="${name} 모두 보기">모두 보기</button></div><div class="hm-rec"></div></section>`;
+// on: what stands on the screen already; calm(): no one has touched it
+async function newInto(sec, live, on, calm, again) {
+  const id = sec.dataset.of, N = NEW[id], at = $('.hm-rec', sec), kept = NW?.[id], shelf = shelfTitles();
+  const by = Date.now() + 2000;
+  let rows = [], n = N.n;
+  const take = (l) => { const out = N.out?.(); rows = l.filter((x) => !on.includes(x.id || x.no) && !out?.(x)); n = N.n; };
+  const show = (html) => { paint(at, html); sec.hidden = !html; };
+  const draw = () => show(rows.length ? `<div class="list law-list kci-list">${rows.slice(0, n).map((x) => N.row(x, shelf)).join('')}</div>` : '');
+  $('.slot-more', sec).onclick = () => N.all(rows.find((r) => r.date)?.date);
+  at.onclick = (e) => { if (e.target.closest('[data-fav]')) kciFav(e); else { const b = e.target.closest('[data-due]'); if (b) N.all(b.dataset.due); } };
+  if (kept && !again) { take(kept); draw(); } else at.innerHTML = grey(N.n);
+  const got = await N.get().catch(() => null), was = at.innerHTML, room = at.offsetHeight;
+  if (got) { NW = { ...NW, [id]: got }; store.put('kv', 'newest', NW).catch(() => {}); }
+  if (!live() || !sec.isConnected || (kept && !again && (!got || !calm() || Date.now() > by || at.matches(':hover')))) return;
+  if (!again) hold(at, room);
+  if (!got && !kept) { at.innerHTML = quiet(`지금은 ${N.what} 불러오지 못했습니다`); return; }
+  take(got || kept); draw();
+  if (again) return;
+  while (at.offsetHeight > room && n > LEAST) { n--; draw(); }
+  if (kept && at.offsetHeight > room) show(was);   // (no room for them: at the next visit)
+}
+// what was asked lately, on any of the screens; the articles watched and what is new on them; what is new of each kind and,
+// under it, the first 추천 of each
 async function allHome(c, live) {
-  await Promise.race([Promise.all([recReady(), recordsReady()]), rest(200)]);
+  await Promise.race([Promise.all([recReady(), recordsReady(), newReady()]), rest(200)]);
   if (!live()) return;
-  const some = anySeed(), kinds = Object.keys(KIND).filter((k) => anySeed(k) && (away() || recSaving(k) ? recRows(k).length : !recNone(k)));
-  const html = `<div class="law-home s-all">${recentSec()}<div class="lw-watch">${watchRowHtml()}</div><div class="lw-fresh"></div>${OPEN ? `<section class="hm-own">${lawsHtml()}</section>` : ''}${kinds.length ? `<div class="hm-three">${kinds.map((k) => `<section class="hm" data-of="${k}"><div class="hm-h"><h2 class="sec-h">${KIND[k].rec}</h2><button type="button" class="slot-more" aria-label="${KIND[k].rec} 모두 보기">모두 보기</button></div><div class="hm-rec"></div></section>`).join('')}</div>` : LOCAL_KCI && (!some || away()) ? quiet(some ? why('') : WAYS) : ''}</div>`;
-  let news = null;
-  await put(c, html, live, (home) => {
-    for (const sec of home.querySelectorAll('.hm')) {
-      const kind = sec.dataset.of;
+  const kinds = Object.keys(KIND).filter((k) => anySeed(k) && (away() || recSaving(k) ? recRows(k).length : !recNone(k)));
+  const none = away() && !OPEN && !Object.keys(NW || {}).length, part = (of) => partHtml(of, NEW[of].name);
+  const news = none ? '' : part('newest') + (OPEN ? `<section class="hm lw-fresh">${grey(5)}</section>` : `<div class="hm-two">${part('hj')}${part('ct')}</div>`);
+  const html = `<div class="law-home s-all"><section class="rc-sec"></section><div class="lw-watch">${watchRowHtml()}</div>${OPEN ? '' : '<div class="lw-fresh"></div>'}${none ? quiet(unreached('최신 논문과 판례를 보여 드립니다')) : ''}<div class="hm-three">${news}${kinds.map((k) => partHtml(k, KIND[k].rec)).join('')}<section class="hm lw-laws">${lawsHtml()}</section></div></div>`;
+  let calm = true, first = null;
+  for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { calm = false; }, { once: true, capture: true, passive: true });
+  const made = await put(c, html, live, (home, again) => {
+    if (!again) home.style.visibility = 'hidden';   // (until its rows are in: at a start there is no other screen over it)
+    recentInto($('.rc-sec', home));
+    for (const sec of home.querySelectorAll('.hm[data-of]')) {
+      const kind = sec.dataset.of; if (!KIND[kind]) continue;
       $('.slot-more', sec).onclick = () => { FV.open[KIND[kind].favs().id] = false; if (kind === 'papers') S.pk = 'ARTICLE'; srcGo(kind, ''); };
       recInto($('.hm-rec', sec), kind, live, FEW);
     }
-    return (news = freshInto($('.lw-fresh', home)));
+    first = freshInto($('.lw-fresh', home), again).catch(() => []);
+    const all = first.then((on) => Promise.all([...home.querySelectorAll('.hm[data-of]')].filter((sec) => NEW[sec.dataset.of]).map((sec) => newInto(sec, live, on || [], () => calm, again))));
+    if (!OPEN) all.then(() => (window.requestIdleCallback || setTimeout)(paperLinks));   // (221 KB: once the screen stands; the buttons change where they are)
+    return all;
   });
-  await Promise.race([news, rest(250)]);
+  await Promise.race([first, rest(250)]);
+  if (made) made.style.visibility = '';
+  if (none) addEventListener('online', () => { if (live() && made?.isConnected) { anew(); allHome(c, live); } }, { once: true });
 }
-export { searchHome, allHome };
+export { searchHome, allHome, ownFirst };

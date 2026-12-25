@@ -172,4 +172,4 @@ async function newestInto(own, live, names) {
   await KH.local;
   await pick(LOCAL_KCI ? lastView() : 'new').catch(() => pick('new')).catch(() => {});
 }
-export { recRows, recNone, recCome, recOf, recMore, recEnd, recSaving, recHide, recRow, recSoon, recFresh, recReady, newestInto };
+export { recRows, recNone, recCome, recOf, recMore, recEnd, recSaving, recHide, recRow, recSoon, recFresh, recReady, recSkip, keepView, newestInto };

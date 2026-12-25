@@ -27,9 +27,9 @@ async function open(dir, months, options={}) {
     kciJn:x=>x.j, kciPub:()=>'', esc:s=>s,
     $:sel=>sel==='.kci-more'&&sec.innerHTML.includes('kci-more')?Object.assign(more,{disabled:false}):null
   };
-  const {kciNewSec}=await loadShelf(new URL(dir,import.meta.url),'app-kci.js',{recSwitch:()=>'',...env},{swapDeclared:true});
+  const {kciNewSec,kciTop}=await loadShelf(new URL(dir,import.meta.url),'app-kci.js',{recSwitch:()=>'',...env},{swapDeclared:true});
   await kciNewSec(sec,()=>true);
-  return {sec,filter,requested,settings,more,field,month,ids:()=>Array.from(sec.innerHTML.matchAll(/data-kci="(ART\d+)"/g),m=>m[1])};
+  return {again:()=>kciNewSec(sec,()=>true),kciTop,sec,filter,requested,settings,more,field,month,ids:()=>Array.from(sec.innerHTML.matchAll(/data-kci="(ART\d+)"/g),m=>m[1])};
 }
 
 for(const dir of ['site/shelf','../1502']) {
@@ -74,6 +74,12 @@ for(const dir of ['site/shelf','../1502']) {
     assert.deepEqual([h.ids(),h.requested.at(-1)],[[months['2026-08'][1].id],'2026-08']);
     await h.more.onclick();
     assert.equal(h.requested.at(-1),'2026-02');assert.match(h.sec.innerHTML,/2월에 표시할 관심 논문이 없습니다/);
+  });
+  test(dir+' the list comes back as it was left; from 전체\'s 모두 보기, at the newest of the chosen fields',async()=>{
+    const data=papers(12);data[0].pub=1;data[0].t='특허 출원의 쟁점';const h=await open(dir,{'2026-11':data,'2026-10':papers(2,10)}), first=h.ids();
+    h.field.value='all';await h.field.onchange();h.month.value='2026-10';await h.month.onchange();const left=h.ids();
+    await h.again();assert.deepEqual(h.ids(),left);assert.notDeepEqual(left,first);
+    h.kciTop();await h.again();assert.deepEqual(h.ids(),first);
   });
   test(dir+' a paper KCI registered twice stands once, under the number the index keeps',async()=>{
     const [a,b,c]=papers(3), h=await open(dir,{'2026-11':[a,b,c]},{twice:{[a.id]:b.id}});

@@ -1,15 +1,17 @@
 // 책장 (app.js's part): the choices kept across devices — the marks' names, 조문 지켜보기, 내 책장이 많이 인용한 결정
 import * as api from './api.js';
 import * as store from './store.js';
-import { laws, bills, precq, hjq, kciq, $, esc, S, I, liveFiles, folderById } from './app.js';
+import { laws, bills, precq, hjq, kciq, ccnews, $, esc, S, I, liveFiles, folderById } from './app.js';
 import { renderBg, paint, render } from './app-draw.js';
-import { KH, kciHidden, kciMerge, kciNew, kciRow } from './app-kci.js';
+import { KH, kciFav, kciHidden, kciMerge, kciNew } from './app-kci.js';
 import { newOn } from './fresh.js';
 import { FV, favMerge, favPush } from './app-favs.js';
 import { wipFile, wipJoin } from './app-wip.js';
 import { colorJoin } from './app-folders.js';
 import { shelfTitles } from './app-paper-sheet.js';
-import { lawRow, shortLaw } from './app-law-screens.js';
+import { shortLaw } from './app-law-screens.js';
+import { caseLine } from './app-law-favs.js';
+import { recRow } from './app-recs.js';
 import { toast } from './app-ui.js';
 /* ---------- choices kept across devices: the marks' names (A18), the articles watched (A19) ----------
    Kept here at once (kv 'uiPrefs') and sent with the server's prefs as { ui: { key: { at, v } } } — the newest word for each
@@ -114,7 +116,7 @@ for (const k of ['markNames', 'wip', 'folderColor', 'folderGlyph', 'folderView']
    새 법안 2'); opening the article takes it as seen. Kept with the server like the marks' names (ui 'watch'). 전체's first
    screen lists what is new itself (freshInto): what fresh.js has on them of these three months that is not among had — the ones
    there were when the article was first watched, and those opened from the list. */
-const WATCH_MAX = 30, WATCH_DAY = 20 * 3600e3, NEW_SHOW = 5;
+const WATCH_MAX = 30, WATCH_DAY = 20 * 3600e3, NEW_SHOW = 3;
 // (how cases are counted: 2, a decision of joined cases once, and those on what the article was before a 전부개정 with it)
 const WATCH_V = 3;
 const watchKey = (a) => `${laws.lawId ? laws.lawId(a.law) : String(a.law).replace(/\s+/g, '')}|${a.art}|${a.sub || 0}|${a.para || 0}`;
@@ -212,12 +214,13 @@ async function watchCheck() {
 function watchSoon(ms) { clearTimeout(watchSoon.t); watchSoon.t = setTimeout(() => { const go = () => watchCheck(); if (window.requestIdleCallback) requestIdleCallback(go, { timeout: 4000 }); else go(); }, ms); }
 setInterval(() => watchSoon(1000), 60 * 60e3);
 uiWhen('watch', () => { paintWatch(); if ($('.lw-fresh')) freshGather(); });   // (one watched on another device, the first screen open here)
-// 법령's first screen: the articles watched, what is new on each (only this line is drawn again when the counts change)
-function watchRowHtml() {
+// 법령's first screen and 전체's: the articles watched, what is new on each (only this line is drawn again when the counts change);
+// n: how much is listed under it
+function watchRowHtml(n = 0) {
   const list = watchList();
   if (!list.length) return '';
-  const chip = (w) => { const news = watchNews(w); return `<button type="button" data-lq="${esc(`${w.law} ${laws.artLabel(w)}${w.para ? ` 제${w.para}항` : ''}`)}"${news ? ' class="lw-new"' : ''}><span>${esc(w.label || watchLabel(w))}</span>${news ? `<small><b>${esc(news)}</b></small>` : ''}</button>`; };
-  return `<h2 class="sec-h">지켜보는 조문 <span class="sec-n">${list.length}개</span></h2><div class="law-ex">${list.map(chip).join('')}</div>`;
+  const word = (w) => { const news = watchNews(w); return `<button type="button" data-lq="${esc(`${w.law} ${laws.artLabel(w)}${w.para ? ` 제${w.para}항` : ''}`)}">${esc(w.label || watchLabel(w))}${news ? ` <b>${esc(news)}</b>` : ''}</button>`; };
+  return `<div class="hm-h"><h2 class="sec-h">지켜보는 조문</h2><div class="lw-v">${list.map(word).join('')}</div>${n ? `<span class="sec-n">새 자료 ${n}건</span>` : ''}</div>`;
 }
 // what is new on them, one on two of them once: gathered while the app stands idle and when the search is opened, kept on this
 // device and drawn from there at once ({ …a row of newOn's, on: [the articles' k] })
@@ -248,29 +251,31 @@ async function gatherFresh() {
 }
 function freshShow(at) {
   const list = freshList(), shelf = list.length && shelfTitles(), of = new Map(watchList().map((w) => [w.k, w.label || watchLabel(w)]));
-  const html = { paper: (x) => kciRow(x, shelf), law: lawRow.law, court: (x) => lawRow.court(x).replace(/<span class="pq-snip".*?<\/span>/, '') };
-  const row = (n) => html[n.kind](n.x).replace('<span>', `<span>${esc(n.on.map((k) => of.get(k)).join(', '))} · `);
+  const html = { paper: (x) => recRow(x, shelf, {}), law: (x) => { const [name, line] = ccnews.nameParts(x.name); return caseLine({ ...x, res: x.result, name, line }); }, court: (x) => caseLine({ ...x, date: x.day, enbanc: !!x.eb }) };
+  // (which of the articles it is on, where its own name does not say so)
+  const on = (n) => (of.size > 1 ? n.on.map((k) => of.get(k)).filter((a) => !(n.x.name || n.x.t || '').includes(a)).join(', ') : '');
+  const row = (n) => `<div class="hm">${html[n.kind](n.x).replace(/<span(?: class="lrow-end")?>/, (m) => (on(n) ? `${m}${esc(on(n))} · ` : m))}</div>`;
   const more = list.length > NEW_SHOW && !at._all;
-  paint(at, list.length ? `<h2 class="sec-h">지켜보는 조문의 새 자료 <span class="sec-n">${list.length}건</span></h2><div class="law-res"><div class="list law-list">${(more ? list.slice(0, NEW_SHOW) : list).map(row).join('')}${more ? '<button type="button" class="more">더 보기</button>' : ''}</div></div>` : '');
+  at._n = list.length;
+  paint(at, at._n ? `<div class="list law-list kci-list">${(more ? list.slice(0, NEW_SHOW) : list).map(row).join('')}${more ? '<button type="button" class="more">더 보기</button>' : ''}</div>` : '');
+  paintWatch();
   at.onclick = (e) => {
     if (!e.target.closest('a, button')) return;
+    if (e.target.closest('[data-fav]')) { kciFav(e); return; }   // (it stays under the finger until the next visit)
     const n = list[[...at.querySelectorAll('.law-list > :not(.more)')].findIndex((r) => r.contains(e.target))];
     if (n) for (const w of watchList().filter((x) => n.on.includes(x.k))) watchSave({ ...w, had: hadJoin([hadWord(n)], w.had), open: hadWhole(w) ? undefined : 1 });
     else at._all = true;
     setTimeout(() => freshShow(at));   // (the press has done its own work first)
   };
 }
-// drawn with the first screen; what is gathered after comes in only while no one has touched it, else at the next visit
-async function freshInto(at) {
-  at._calm = true;
-  for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { at._calm = false; }, { once: true, capture: true, passive: true });
+// drawn with the first screen: what is gathered after waits for the next visit, and 새로고침 (anew) for it. → what stands there
+async function freshInto(at, anew) {
   await Promise.all([freshKept(), KH.local]);
+  const going = freshGather();
+  if (anew) await going;
   freshShow(at);
-  freshGather();
+  return freshList().map((n) => n.x.id || n.x.no);
 }
-function paintWatch() {
-  for (const at of document.querySelectorAll('.lw-watch')) paint(at, watchRowHtml());
-  for (const at of document.querySelectorAll('.lw-fresh')) if (at._calm) freshShow(at);
-}
+function paintWatch() { for (const at of document.querySelectorAll('.lw-watch')) paint(at, watchRowHtml(at.nextElementSibling?._n)); }
 
 export { UI, uiLoad, uiGet, uiSet, uiWhen, uiMerge, uiPull, MARKS, ownName, marksNamed, markName, markFilter, anyMarked, mfOn, mfLabel, setMarkFilter, inSubtree, mfHere, mfHtml, WATCH_DAY, watchList, watchOf, watchCounts, watchToggle, watchSeen, watchBtn, watchSoon, watchRowHtml, freshInto };

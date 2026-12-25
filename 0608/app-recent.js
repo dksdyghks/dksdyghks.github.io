@@ -1,5 +1,5 @@
 // 책장 (app.js's part): the list under 검색's box — what was asked lately, and while one types the names of laws. One list for
-// 전체 · 논문 · 판례 · 법령, in .main under the head (app-shell.js); 전체's first screen has the top of it lying open
+// 전체 · 논문 · 판례 · 법령, in .main under the head (app-shell.js); 전체's first screen has the last of the questions in a line
 import * as store from './store.js';
 import { laws, research, $, esc, S, I } from './app.js';
 import { setAttr } from './app-draw.js';
@@ -19,7 +19,7 @@ async function loadRecent() {
 }
 function keep(list) {
   recent = once(list); store.put('kv', 'srcRecent', recent).catch(() => {});
-  const sec = $('.content .rc-sec'); if (sec) sec.innerHTML = secHtml();
+  const sec = $('.content .rc-sec'); if (sec) recentInto(sec);
   if (!$('.names').hidden) show(said);
 }
 // a question that was meant: Enter, a name or a question pressed, a result of it opened — never a rest while typing
@@ -37,7 +37,7 @@ async function forget(q) {
   toast(q == null ? '최근 검색을 모두 지웠습니다' : '기록을 지웠습니다', 5000, { label: '되돌리기', fn: () => keep([...recent.filter((x) => !was.some((y) => y.q === x.q)), ...was]) });
 }
 
-/* ---------- how it is drawn: the same rows in the list and on 전체's first screen ---------- */
+/* ---------- how it is drawn ---------- */
 const CLOCK = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.2"/><path d="M12 7.6V12l3 1.8"/></svg>';
 const HEAD = '<div class="nm-h"><h2>최근 검색</h2><button type="button" data-rc-clear>모두 지우기</button></div>';
 const bare = (s) => s.replace(/\s+/g, '').toLowerCase();
@@ -45,15 +45,20 @@ function lit(text, typed) {   // the letters typed, whatever the spaces between 
   const m = typed && new RegExp([...bare(typed)].map((ch) => ch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s*'), 'i').exec(text);
   return m ? `${esc(text.slice(0, m.index))}<b>${esc(m[0])}</b>${esc(text.slice(m.index + m[0].length))}` : esc(text);
 }
-// x: { q, lately (kept: with its ×), said (a word beside it) }; i: its place in the list, none on the first screen
+// x: { q, lately (kept: with its ×), said (a word beside it) }; i: its place in the list
 function rowHtml(x, i) {
-  const q = esc(x.q), listed = i !== undefined, off = listed ? ' tabindex="-1"' : '';
-  const x_ = x.lately ? `<button type="button" class="nm-x" data-rc-del="${q}" aria-label="‘${q}’ 기록 지우기" title="이 기록 지우기"${off}>${I.close}</button>` : '';
-  return `<div class="nm-row"><button type="button" data-rc="${q}"${listed ? ` role="option" id="nm-${i}" aria-selected="false"` : ''}${off}>${x.said === undefined ? CLOCK : ''}<span>${lit(x.q, listed ? said : '')}</span>${x.said ? `<small>${esc(x.said)}</small>` : ''}</button>${x_}</div>`;
+  const q = esc(x.q);
+  const x_ = x.lately ? `<button type="button" class="nm-x" data-rc-del="${q}" aria-label="‘${q}’ 기록 지우기" title="이 기록 지우기" tabindex="-1">${I.close}</button>` : '';
+  return `<div class="nm-row"><button type="button" data-rc="${q}" role="option" id="nm-${i}" aria-selected="false" tabindex="-1">${x.said === undefined ? CLOCK : ''}<span>${lit(x.q, said)}</span>${x.said ? `<small>${esc(x.said)}</small>` : ''}</button>${x_}</div>`;
 }
 const lately = (n) => recent.slice(0, n).map(({ q }) => ({ q, lately: true }));
-const secHtml = () => (recent.length ? HEAD + lately(5).map((x) => rowHtml(x)).join('') : '');
-const recentSec = () => `<section class="rc-sec">${recent ? secHtml() : ''}</section>`;
+// 전체's first screen: as many of them as go into one line whole (what the line cuts off is not there for the keys either)
+function recentInto(sec) {
+  sec.innerHTML = recent?.length ? `<span class="lw-k">최근 검색</span><div class="lw-v">${recent.slice(0, 8).map(({ q }) => `<button type="button" data-rc="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : '';
+  const line = $('.lw-v', sec); if (!line) return;
+  const seen = new IntersectionObserver((all) => { for (const e of all) e.target.inert = e.intersectionRatio < .5; }, { root: line, threshold: .5 });
+  for (const b of line.children) seen.observe(b);
+}
 function onRecent(t) {
   const b = t.closest('[data-rc], [data-rc-del], [data-rc-clear]'); if (!b) return false;
   if (b.dataset.rc === undefined) forget(b.dataset.rcDel ?? null); else askFor(b.dataset.rc);
@@ -112,4 +117,4 @@ function namesOn() {
   window.visualViewport?.addEventListener('resize', fit);
 }
 const names = { show, hide, key };
-export { loadRecent, remember, recentSec, onRecent, namesOn, names };
+export { loadRecent, remember, recentInto, onRecent, namesOn, names };

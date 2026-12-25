@@ -68,12 +68,15 @@ async function compareHere(host){
   }
 }
 
+// (the words of these two are in every criminal judgment)
+const CRIMINAL=['수사·형사절차','범죄·교정·피해자'];
 // Apply the local choices to the source records before the first page is
 // drawn. No DOM title extraction, and no work on reader or search results.
 export async function topicSettings() {
   let value = await get('kv',focusKey);
   const settings = {
     match: matcher(value),
+    judged: matcher(value,CRIMINAL),
     attach(section, refresh) {
       const head=section.querySelector(':scope > .kci-filter');
       if(!head || !window.HTMLDialogElement?.prototype.showModal)return;

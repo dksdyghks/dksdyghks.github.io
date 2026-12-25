@@ -63,22 +63,25 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
 
   /* ---------- the frame ---------- */
   const CASE = (i) => ({ no: `2020헌가${i}`, name: `사건 ${i}`, line: '까닭' + i, ...(i === 2 ? { now: '2024헌바9로 변경' } : {}) });
-  // (a screen made, and the place it is put in)
-  const page = (html) => { const cls = new Set(); return { innerHTML: html, isConnected: true, cls, classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), toggle() {} }, querySelectorAll: () => [], querySelector: () => null }; };
+  // (a screen made, with the parts of 전체 in it, and the place it is put in; a row is 100 high, what is grey 104, a line of words 30)
+  const held = (el) => parseInt(/\d+/.exec(el.style.minHeight), 10);   // (its room, at the width it has)
+  const place = () => { const el = { innerHTML: '', style: {}, isConnected: true, matches: () => !!el.under, contains: () => !!el.held, querySelectorAll: () => Array.from({ length: n() }, (_, i) => ({ i, focus() {} })), getBoundingClientRect: () => ({ width: 386 }), get offsetHeight() { return /sk-list/.test(this.innerHTML) ? 104 * n() : (el.tall || 100) * n() || 30; } }, n = () => (el.innerHTML.match(/kci-item/g) || []).length; return Object.assign(el, { n }); };
+  const page = (html) => { const cls = new Set(), one = (name) => ({ name, innerHTML: '', isConnected: true }), named = new Map(), parts = [...html.matchAll(/<section class="hm" data-of="(\w+)"><div class="hm-h"><h2 class="sec-h">([^<]*)/g)].map(([, of, name]) => { const at = place(), all = {}; return { of, name, dataset: { of }, hidden: false, isConnected: true, at, all, querySelector: (q) => ({ '.hm-rec': at, '.slot-more': all })[q] }; }); return { parts, part: (q) => named.get(q) || named.set(q, one(q)).get(q), innerHTML: html, isConnected: true, style: {}, cls, classList: { add: (c) => cls.add(c), remove: (c) => cls.delete(c), toggle() {} }, querySelectorAll: (q) => (q === '.hm[data-of]' ? parts : []), querySelector(q) { return html.includes(`class="${q.slice(1)}`) ? this.part(q) : null; } }; };
   const placed = () => { const c = { children: [], get innerHTML() { return this.children.map((x) => x.innerHTML).join(''); }, take(x) { x.remove = () => { c.children = c.children.filter((y) => y !== x); x.isConnected = false; c.dropped?.(); }; }, replaceChildren(x) { this.take(x); this.children = [x]; }, append(x) { this.take(x); this.children.push(x); }, querySelector() { return this.children.find((x) => !x.cls.has('is-next')) || null; } }; return c; };
-  async function framing({ rows = {}, come = {}, reached = true, any = true, local = true, online = true, end = true, papers = true, none = [], saving = false, more = null, then = null, content = null, store: kept = new Map() } = {}) {
-    const lists = { papers: [], cases: [], law: [], ...rows }, hid = [], toasts = [], seen = { fresh: 0, mount: 0 }, FV = { open: {} };
+  async function framing({ rows = {}, come = {}, reached = true, any = true, local = true, online = true, end = true, papers = true, none = [], saving = false, more = null, then = null, content = null, store: kept = new Map(), kv = {}, news = {}, fresh = [], onShelf = [], clock = {} } = {}) {
+    const lists = { papers: [], cases: [], law: [], ...rows }, hid = [], toasts = [], seen = { fresh: 0, mount: 0, went: [], links: 0 }, line = { onLine: online }, FV = { open: {} }, ears = [];
+    // (what is new of each kind: rows, null for a source not reached, or a promise of either)
+    const come2 = async (of) => { const l = await news[of]; return l === undefined ? null : l; };
     const m = await loadPart(at, 'app-search-home.js', {
-      LOCAL_KCI: local, navigator: { onLine: online }, localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } }, FV, I: { eyeOff: '' }, S: {}, esc: (s) => String(s), $: (q, el) => (q === '.content' ? content : el?.querySelector?.(q) || null), PAPERS: { id: 'p', unit: '편' }, CASES: { id: 'c', unit: '건' }, ARTICLES: { id: 'l', unit: '개' },
-      unreached: (then) => (online ? '서버에 닿지 않습니다' : '인터넷에 연결되면 ' + then), anySeed: (k) => local && any && !(papers === false && k === 'papers'), recNone: (k) => none.includes(k), recordsReady: async () => {}, recReady: async () => {}, shelfTitles: () => new Map(), recentSec: () => '<section class="rc-sec"></section>', cnReady: async () => {}, setAttr() {}, el: (t, c, html) => ({ firstElementChild: page(html) }), watchRowHtml: () => '<i class="watch"></i>', keepAnchor: (c, fn) => fn(),
+      LOCAL_KCI: local, navigator: line, localStorage: { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, v); } }, FV, I: { eyeOff: '' }, S: {}, esc: (s) => String(s), $: (q, el) => (q === '.content' ? content : el?.querySelector?.(q) || null), PAPERS: { id: 'p', unit: '편' }, CASES: { id: 'c', unit: '건' }, ARTICLES: { id: 'l', unit: '개' },
+      unreached: (then) => (online ? '서버에 닿지 않습니다' : '인터넷에 연결되면 ' + then), anySeed: (k) => local && any && !(papers === false && k === 'papers'), recNone: (k) => none.includes(k), recordsReady: async () => {}, recReady: async () => {}, shelfTitles: () => new Map(), recentInto: (sec) => { seen.recent = sec; }, store: { get: async (_, k) => structuredClone(kv[k]), put: async (_, k, v) => { kv[k] = structuredClone(v); } }, paint: (at, h) => { at.innerHTML = h; }, OPEN: false, addEventListener: (ev, f) => ears.push([ev, f]), Date: { now: () => clock.now || 0 },
+      kciFew: () => come2('newest'), kciTopics: async () => ({ judged: 'match' }), anew: () => { seen.anew = true; }, lastDecided: () => come2('hj'), lastJudged: (match) => { seen.match = match; return come2('ct'); }, recSkip: () => (x) => onShelf.includes(x.t), keepView: (v) => seen.went.push(['view', v]), kciTop: () => seen.went.push(['top']), kciFav: () => { seen.bookmarked = true; }, srcGo: (kind) => seen.went.push([kind]), paperLinks: () => seen.links++, cnReady: async () => {}, setAttr() {}, el: (t, c, html) => ({ firstElementChild: page(html) }), watchRowHtml: () => '<i class="watch"></i>', keepAnchor: (c, fn) => fn(),
       recRows: (k) => lists[k].slice(), recCome: async (k) => { await wait(); if (come[k]) lists[k] = come[k]; return reached; }, recOf: (k) => (k === 'papers' ? 'list 1' : null), recSaving: (k) => saving && k === 'papers', recEnd: (of) => end || of === null, recFresh: async () => { seen.fresh++; if (then) Object.assign(lists, then); }, keyOf: (r) => r.no || r.law, document: { activeElement: null }, recHide: (k, x, on) => hid.push([k, x.no, on]), recMore: async (of, n) => { (seen.more ||= []).push(of); return more ? more(of, n) : { of, rows: [] }; },
       caseLine: (r, own, more) => `<div class="kci-item">${r.no}|${r.now || ''}|${r.line || ''}|${more}</div>`, artLine: (r) => `<div class="kci-item">${r.law}</div>`, named: (w, of) => `aria-label="${w}: ${of}"`, nameOfArt: (r) => r.law, recRow: (x) => `<div class="kci-item">${x.t}</div>`, toast: (t, ms, act) => toasts.push({ t, act }),
-      freshInto: async () => {}, ccnews: { mount: () => { seen.mount++; } }, shortLaw: (n) => n, research: { FIELDS: [{ name: '정치관계법', laws: [['공직선거법'], ['집시법', '집회 및 시위에 관한 법률']] }] }, campusSec() {}, newestInto: async () => {}, favSec() {}, favHomePaint() { seen.paint = (seen.paint || 0) + 1; },
+      freshInto: async () => { await fresh.wait; if (fresh.fails) throw Error('a row not known'); return fresh; }, ccnews: { mount: () => { seen.mount++; }, turnTo: (...x) => seen.went.push(x), withYear: (d) => d }, shortLaw: (n) => n, research: { FIELDS: [{ name: '정치관계법', laws: [['공직선거법'], ['집시법', '집회 및 시위에 관한 법률']] }] }, campusSec() {}, newestInto: async () => {}, favSec() {}, favHomePaint() { seen.paint = (seen.paint || 0) + 1; },
     }, { expose: ['recInto', 'headHtml', 'homeHtml', 'lawsHtml', 'mineInto', 'put'] });
-    // (a place on the screen: rows are 100 high, what is grey 104, a line of words 30)
-    const place = () => { const el = { innerHTML: '', style: {}, isConnected: true, contains: () => !!el.held, querySelectorAll: () => Array.from({ length: n() }, (_, i) => ({ i, focus() {} })), get offsetHeight() { return /sk-list/.test(this.innerHTML) ? 104 * n() : 100 * n() || 30; } }, n = () => (el.innerHTML.match(/kci-item/g) || []).length; return Object.assign(el, { n }); };
     const press = (el, cls, i = 0) => el.onclick({ target: { closest: () => ({ matches: (q) => q === cls, dataset: {}, closest: () => el.row ?? el.querySelectorAll()[i] }) } });
-    return { m, FV, hid, toasts, seen, place, press };
+    return { m, line, FV, hid, toasts, seen, kv, news, place, press, touch: () => ears.forEach(([ev, f]) => ev === 'online' || f()), online: () => ears.forEach(([ev, f]) => ev === 'online' && f()) };
   }
   test(`${dir} frame: what is kept is drawn at once, five and 더 보기; what changed a case is always said`, async () => {
     const f = await framing({ rows: { cases: [1, 2, 3, 4, 5, 6, 7].map(CASE) } }), el = f.place(); f.m.recInto(el, 'cases', () => true);
@@ -95,18 +98,18 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(`${dir} frame: the first time its room is held in grey, and what comes stays within it`, async () => {
     const f = await framing({ come: { cases: [1, 2, 3, 4, 5, 6].map(CASE) } }), el = f.place(), p = f.m.recInto(el, 'cases', () => true);
     assert.match(el.innerHTML, /sk-list[^>]*aria-hidden/); assert.equal(el.n(), 5); const room = el.offsetHeight; await p;
-    assert.ok(el.n() >= 3 && el.offsetHeight <= room); assert.equal(el.style.minHeight, room + 'px'); assert.doesNotMatch(el.innerHTML, /sk-list/);
+    assert.ok(el.n() >= 3 && el.offsetHeight <= room); assert.equal(held(el), room); assert.doesNotMatch(el.innerHTML, /sk-list/);
     const gone = f.place(); let live = true; const q = (await framing({ come: { cases: [CASE(1)] } })).m.recInto(gone, 'cases', () => live); live = false; await q; assert.match(gone.innerHTML, /sk-list/);   // (another screen since: nothing drawn)
   });
   test(`${dir} frame: found by the bookmarks alone first, then by the papers for them too: the rest goes under what is there, within the room`, async () => {
     const f = await framing({ come: { cases: [CASE(9)] }, then: { cases: [1, 2, 9, 3].map(CASE) } }), el = f.place(); await f.m.recInto(el, 'cases', () => true); await wait();
-    assert.equal(el.n(), 4); assert.match(el.innerHTML, /헌가9\|[\s\S]*헌가1\|[\s\S]*헌가2\|[\s\S]*헌가3\|/); assert.equal((el.innerHTML.match(/헌가9\|/g) || []).length, 1); assert.ok(el.offsetHeight <= parseInt(el.style.minHeight, 10));
+    assert.equal(el.n(), 4); assert.match(el.innerHTML, /헌가9\|[\s\S]*헌가1\|[\s\S]*헌가2\|[\s\S]*헌가3\|/); assert.equal((el.innerHTML.match(/헌가9\|/g) || []).length, 1); assert.ok(el.offsetHeight <= held(el));
     const g = await framing({ come: { cases: [CASE(9)] }, then: { cases: [CASE(1), CASE(9)] } }), under = g.place(); under.held = true; await g.m.recInto(under, 'cases', () => true); await wait(); assert.equal(under.n(), 1);   // (a finger or the keyboard is on it: as it is)
   });
   test(`${dir} frame: nothing alike, not reached, offline: one quiet line; the room once held stays, known beforehand none is held`, async () => {
-    const say = async (o, held = '520px') => { const f = await framing(o), el = f.place(); await f.m.recInto(el, 'cases', () => true); assert.equal(el.style.minHeight || '', held); return el.innerHTML; };
-    assert.match(await say({ none: ['cases'] }, ''), /추천할 판례가 없습니다/);
-    assert.match(await say({}), /^<p class="hm-quiet">추천할 판례가 없습니다/); assert.match(await say({ reached: false }), /서버에 닿지 않습니다/); assert.match(await say({ online: false }, ''), /인터넷에 연결되면 추천합니다/);
+    const say = async (o, room = 520) => { const f = await framing(o), el = f.place(); await f.m.recInto(el, 'cases', () => true); assert.equal(held(el) || 0, room); return el.innerHTML; };
+    assert.match(await say({ none: ['cases'] }, 0), /추천할 판례가 없습니다/);
+    assert.match(await say({}), /^<p class="hm-quiet">추천할 판례가 없습니다/); assert.match(await say({ reached: false }), /서버에 닿지 않습니다/); assert.match(await say({ online: false }, 0), /인터넷에 연결되면 추천합니다/);
   });
   test(`${dir} frame: 더 보기 goes on from the list that is in sight, whatever has been kept behind it since`, async () => {
     const P = (a, n) => Array.from({ length: n }, (_, i) => ({ t: `글 ${a + i}` })), f = await framing({ rows: { papers: P(0, 5) }, end: false, more: (of, n) => ({ of: of + '+', rows: P(5 + 10 * (of.length - 6), n) }) }), el = f.place();
@@ -136,12 +139,71 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const { m } = await framing(), parts = (k) => (m.homeHtml(k).match(/hm-mine|hm-own|rc-sec|내 논문/g) || []).join(' ');
     for (const k of ['papers', 'cases', 'law']) assert.equal(parts(k), 'hm-mine hm-own');
   });
-  test(`${dir} frame: 전체 has 최근 검색 first, then what is watched, then three of each kind, or one quiet line`, async () => {
-    const c = async (o) => { const f = await framing(o), el = placed(); await f.m.allHome(el, () => true); return el.innerHTML; };
-    const h = await c({}); assert.match(h, /rc-sec"[\s\S]*watch[\s\S]*lw-fresh[\s\S]*추천 논문<[\s\S]*추천 판례<[\s\S]*추천 법령</); assert.equal((h.match(/>모두 보기</g) || []).length, 3);
-    for (const [o, line] of [[{ any: false }, /즐겨찾기하거나/], [{ online: false }, /인터넷에 연결되면/]]) { const q = await c(o); assert.match(q, line); assert.equal((q.match(/hm-quiet/g) || []).length, 1); assert.doesNotMatch(q, /hm-three/); }
-    const two = await c({ papers: false, none: ['law'] }); assert.match(two, /추천 판례</); assert.doesNotMatch(two, /추천 논문|추천 법령|hm-quiet/);   // (only cases bookmarked: no paper to go by)
-    assert.doesNotMatch(await c({ local: false }), /hm-quiet|hm-three/); assert.match(await c({ online: false, rows: { cases: [CASE(1)] } }), /추천 판례/);
+  /* 전체: what is new of each kind, the first 추천 of each, the fields' laws */
+  const PP = (n, t = '새 글 ' + n) => ({ id: 'ART' + n, t }), HJ = (n) => ({ no: `2026헌가${n}`, name: '결정 ' + n, date: '2026-12-01' }), CT = (n) => ({ no: `2026다${n}`, name: '판결 ' + n, date: '20261202' }), few = (of, n) => Array.from({ length: n }, (_, i) => of(i + 1));
+  const NEWS = () => ({ newest: few(PP, 12), hj: few(HJ, 9), ct: few(CT, 8) });
+  async function whole(o = {}, settled = true) {
+    const f = await framing({ any: false, news: NEWS(), ...o }), c = placed(), open = async () => { await f.m.allHome(c, () => true); if (settled) await wait(5); return c.children[0]; }, home = await open();
+    const shown = (h = c.children[0]) => h.parts.filter((p) => !p.hidden).map((p) => p.name), part = (of) => c.children[0].parts.find((p) => p.of === of), rows = (of) => [...part(of).at.innerHTML.matchAll(/kci-item[^>]*>(?:<button[^>]*><b>)?([^<|]*)/g)].map((x) => x[1]);
+    return { ...f, c, home, open, shown, part, rows };
+  }
+  test(`${dir} 전체: the first week, nothing bookmarked: the newest papers, what each court decided and the fields’ laws, no word on how to get 추천`, async () => {
+    const w = await whole(); assert.deepEqual(w.shown(), ['최신 논문', '헌법재판소', '대법원']);
+    assert.match(w.home.innerHTML, /rc-sec"[\s\S]*watch[\s\S]*lw-fresh[\s\S]*최신 논문<[\s\S]*헌법재판소<[\s\S]*대법원<[\s\S]*분야별 법령</); assert.doesNotMatch(w.home.innerHTML, /추천|hm-quiet/); assert.ok(w.seen.recent);
+    assert.deepEqual([w.rows('newest').length, w.rows('hj').length, w.rows('ct').length, w.seen.match], [6, 3, 2, 'match']);
+    await wait(20); assert.equal(w.seen.links, 1, 'where the originals are is asked for once all of it stands');
+  });
+  test(`${dir} 전체: 추천 of each kind comes under what is new, where there is something to go by, and then the laws`, async () => {
+    const w = await whole({ any: true, rows: { cases: [CASE(1)] } }), h = w.home.innerHTML;
+    assert.match(h, /대법원<[\s\S]*추천 논문<[\s\S]*추천 판례<[\s\S]*추천 법령<[\s\S]*분야별 법령</); assert.equal((h.match(/>모두 보기</g) || []).length, 6);
+    assert.deepEqual((await whole({ any: true, papers: false, none: ['law'] })).shown(), ['최신 논문', '헌법재판소', '대법원', '추천 판례']);   // (only cases bookmarked: no paper to go by)
+    assert.deepEqual((await whole({ any: true, local: false })).shown(), ['최신 논문', '헌법재판소', '대법원']);
+  });
+  test(`${dir} 전체: what is on the shelf, bookmarked or listed as new on a watched article is not listed again`, async () => {
+    const w = await whole({ onShelf: ['새 글 1', '새 글 3'], fresh: ['ART2', '2026헌가1', '2026다2'] });
+    assert.deepEqual([w.rows('newest').slice(0, 2), w.rows('hj')[0], w.rows('ct')], [['새 글 4', '새 글 5'], '2026헌가2', ['2026다1', '2026다3']]);
+  });
+  test(`${dir} 전체: at the next visit the rows of the last stand before anything has answered; the first time their room is held`, async () => {
+    const kv = {}; await whole({ kv }); let go; const hang = new Promise((ok) => { go = ok; });
+    const two = await whole({ kv, news: { newest: hang, hj: hang, ct: hang } }, false); assert.deepEqual([two.rows('newest').length, two.rows('hj').length, two.rows('ct').length], [6, 3, 2]); go();
+    let gathered; const slow = await framing({ any: false, news: NEWS(), fresh: Object.assign([], { wait: new Promise((ok) => { gathered = ok; }) }) }), box = placed(), opened = slow.m.allHome(box, () => true); await wait(5); assert.equal(box.children[0].style.visibility, 'hidden', 'no half of it is seen'); gathered(); await opened; assert.equal(box.children[0].style.visibility, '');
+    let come; const first = await whole({ news: { ...NEWS(), newest: new Promise((ok) => { come = ok; }) } }), at2 = first.part('newest').at; assert.match(at2.innerHTML, /aria-hidden/); assert.equal(at2.n(), 6);
+    come(few(PP, 12)); await wait(5); assert.equal(first.rows('newest').length, 6); assert.ok(at2.offsetHeight <= held(at2));
+  });
+  test(`${dir} 전체: what comes late takes the place of the kept rows only while no one has touched the screen, and where it fits; else it stands there at the next visit`, async () => {
+    const kv = {}; await whole({ kv }); const later = () => { let go; return { hj: new Promise((ok) => { go = () => ok([HJ(20), ...few(HJ, 9)]); }), go: () => go() }; };
+    const visit = async (act) => { const l = later(), w = await whole({ kv: structuredClone(kv), news: { ...NEWS(), hj: l.hj } }, false); act(w); l.go(); await wait(5); return w; };
+    assert.equal((await visit(() => {})).rows('hj')[0], '2026헌가20');
+    const clock = { now: 0 }, slow = later(), s = await whole({ kv: structuredClone(kv), clock, content: {}, news: { ...NEWS(), hj: slow.hj } }, false); clock.now = 2500; slow.go(); await wait(5); assert.equal(s.rows('hj')[0], '2026헌가1', 'a finger may be on its way'); await s.open(); assert.equal(s.rows('hj')[0], '2026헌가20');
+    const touched = await visit((w) => w.touch()); assert.equal(touched.rows('hj')[0], '2026헌가1'); touched.news.hj = [HJ(20)]; await touched.c.children[0].remove(); await touched.open(); assert.equal(touched.rows('hj')[0], '2026헌가20');
+    assert.equal((await visit((w) => { w.part('hj').at.under = true; })).rows('hj')[0], '2026헌가1', 'a mouse is on it');
+    const l = later(), w = await whole({ kv: structuredClone(kv), news: { ...NEWS(), hj: l.hj } }, false), at2 = w.part('hj').at; Object.defineProperty(at2, 'tall', { get: () => (/헌가20/.test(at2.innerHTML) ? 140 : 100) }); l.go(); await wait(5); assert.deepEqual(w.rows('hj'), ['2026헌가1', '2026헌가2', '2026헌가3'], 'taller than the room there is');
+  });
+  test(`${dir} 전체: ↻ brings what is new, touched or not, and keeps the place in the screen`, async () => {
+    const at2 = { scrollTop: 300 }, w = await whole({ content: at2 }); w.touch(); w.news.hj = [HJ(20), ...few(HJ, 9)]; await w.open();
+    assert.deepEqual([w.c.children.length, w.rows('hj')[0], w.rows('hj').length, at2.scrollTop], [1, '2026헌가20', 3, 300]);
+  });
+  test(`${dir} 전체: a source that does not answer is said in its own place, the others stand; with rows kept, those stay`, async () => {
+    const news = { newest: null, hj: null, ct: few(CT, 8) }, w = await whole({ news }), line = (of) => w.part(of).at.innerHTML.replace(/<[^>]*>/g, '');
+    assert.deepEqual([line('newest'), line('hj'), w.rows('ct').length], ['지금은 최신 논문을 불러오지 못했습니다', '지금은 헌법재판소 소식을 불러오지 못했습니다', 2]);
+    const kv = {}; await whole({ kv }); const k = await whole({ kv, news }); assert.deepEqual([k.rows('newest').length, k.rows('hj').length], [6, 3]); assert.equal(k.kv.newest.hj.length, 9);
+    assert.deepEqual((await whole({ news: { ...NEWS(), ct: [] } })).shown(), ['최신 논문', '헌법재판소'], 'a month with none: no empty part');
+  });
+  test(`${dir} 전체: offline, what is kept stands; with nothing kept one line says so, and the laws are there`, async () => {
+    const kv = {}; await whole({ kv }); const news = { newest: null, hj: null, ct: null };
+    const k = await whole({ kv, online: false, news }); assert.deepEqual([k.shown(), k.rows('ct').length], [['최신 논문', '헌법재판소', '대법원'], 2]); assert.doesNotMatch(k.home.innerHTML, /인터넷에/);
+    const w = await whole({ online: false, any: true, news, content: {} }); assert.deepEqual(w.shown(), []); assert.equal((w.home.innerHTML.match(/hm-quiet/g) || []).length, 1); assert.match(w.home.innerHTML, /인터넷에 연결되면 최신 논문과 판례를 보여 드립니다[\s\S]*분야별 법령</);
+    assert.ok((await whole({ online: false, any: true, news, rows: { cases: [CASE(1)] } })).shown().includes('추천 판례'));
+    w.line.onLine = true; Object.assign(w.news, NEWS()); w.online(); await wait(20); assert.deepEqual(w.shown().slice(0, 3), ['최신 논문', '헌법재판소', '대법원'], 'connected again, it does what the line says'); assert.ok(w.seen.anew, 'the courts asked at once, though not reached a moment ago'); assert.doesNotMatch(w.c.innerHTML, /인터넷에/);
+  });
+  test(`${dir} 전체: what is new on the watched articles not drawn, the rest of the screen stands and is seen`, async () => {
+    const w = await whole({ fresh: Object.assign([], { fails: true }) }); assert.deepEqual([w.shown(), w.rows('newest').length, w.home.style.visibility], [['최신 논문', '헌법재판소', '대법원'], 6, '']);
+  });
+  test(`${dir} 전체: 모두 보기 opens the very list its rows are from; a 선고일 whose results are awaited opens that day; a bookmark opens nothing`, async () => {
+    const w = await whole({ news: { ...NEWS(), hj: [{ due: '2026-12-23', n: 38 }, ...few(HJ, 9)] } }), went = (f) => { w.seen.went.length = 0; f(); return w.seen.went; };
+    assert.deepEqual(went(() => w.part('newest').all.onclick()), [['view', 'new'], ['top'], ['papers']]); assert.deepEqual(went(() => w.part('ct').all.onclick()), [['ct', 'top'], ['cases']]); assert.deepEqual(went(() => w.part('hj').all.onclick()), [['cc', 'sun', '2026-12-01'], ['cases']]);
+    assert.match(w.part('hj').at.innerHTML, /2026-12-23 선고 38건<\/b>[\s\S]*결과는 아직 반영되지 않았습니다/); const press = (q, dataset) => w.part('hj').at.onclick({ target: { closest: (x) => (x === q ? { dataset } : null) } });
+    assert.deepEqual(went(() => press('[data-due]', { due: '2026-12-23' })), [['cc', 'sun', '2026-12-23'], ['cases']]); assert.deepEqual(went(() => press('[data-fav]', {})), []); assert.ok(w.seen.bookmarked);
   });
   test(`${dir} frame: ↻ — the screen there stays, and the place in it, until the new lists have come; another question asked meanwhile, nothing is drawn`, async () => {
     const at2 = { scrollTop: 480 }, f = await framing({ content: at2 }), c = placed(), go = (live, till) => f.m.put(c, 'new', live, () => till);

@@ -111,12 +111,12 @@ for (const dir of DIRS) {
     assert.deepEqual(all.map((x) => [x.no, x.nos, x.date, x.full]), [['2026다900031', '2026다900031(본소), 2026다900032(반소)', back(2), true], ['2026다900029', '2026다900029', back(9), false]]);
     assert.ok(!w.asked.includes('court/day?seq=1') && !w.asked.includes('court/days?page=3')); assert.equal(missed.length, 0);
   });
-  test(`${name}: what 헌법재판소 decided this month and the last: joined cases together, none still 심리중 nor yet to come`, async () => {
+  test(`${name}: what 헌법재판소 decided this month and the last: joined cases together, none yet to come; one whose result is not put in yet without one`, async () => {
     const at = (iso) => iso.replace(/-/g, '') + '1400', soon = back(-3), day = back(0), months = {}, days = {};
     for (const [d, items] of [[day, [{ eventNo: '2024헌가1', title: '가상법제11조위헌제청', result: '위헌' }, { eventNo: '2024헌바2', title: '가상법제11조위헌소원', result: '합헌,각하', merged: ['2024헌가1', '2024헌바2'] }, { eventNo: '2025헌마3', title: '다른법제2조위헌확인', result: '심리중' }]], [soon, [{ eventNo: '2025헌마4', title: '다른법제3조위헌확인', result: '' }]]]) { (months[d.slice(0, 7)] ||= []).push({ at: at(d), date: d, time: '14:00' }); days[at(d)] = { items }; }
     const asked = [], fetch = async (u) => { asked.push(u); const q = new URL(u).searchParams, d = q.get('at') ? days[q.get('at')] : { sentence: months[`${q.get('year')}-${q.get('month').padStart(2, '0')}`] || [] }; return { ok: true, json: async () => d }; };
     const m = await loadPart(dir, ['court.js', 'ccnews.js'], { cases: {}, store: { get: async () => null, put: async () => {} }, api: { base: () => 'http://x', hasToken: () => true, ask: (path) => fetch('http://x/api' + path) } });
-    assert.deepEqual(await m.decided(() => assert.fail('all reached')), [{ no: '2024헌가1', nos: ['2024헌가1', '2024헌바2'], name: '가상법 제11조 위헌제청', date: day, result: '합헌,각하,위헌' }]);
+    assert.deepEqual(await m.decided(() => assert.fail('all reached')), [{ no: '2024헌가1', nos: ['2024헌가1', '2024헌바2'], name: '가상법 제11조 위헌제청', date: day, result: '합헌,각하,위헌' }, { no: '2025헌마3', nos: ['2025헌마3'], name: '다른법 제2조 위헌확인', date: day, result: '' }]);
     assert.ok(!asked.some((u) => u.includes(at(soon))));
   });
   test(`${name}: a search waits a moment for the news and takes the days that have come, the newest; the rest when they are there`, async () => {
@@ -126,5 +126,25 @@ for (const dir of DIRS) {
     m.start(); assert.deepEqual((await court()).map((x) => [x.no, x.refs]), [['2026다1', ['가상법|5']]]); assert.deepEqual(await hj(), []);
     const a = { law: '가상법', art: 5 }, papers = async () => [{ id: 'x', t: '가상법 제5조', d: back(1) }], early = await m.newOn(a, papers); assert.deepEqual([early.whole, early.list.map((n) => [n.id, n.x.name || n.x.t])], [false, [['c가', '가상법의 다툼'], ['px', '가상법 제5조']]]);   // (a judgment says what was at issue, not 손해배상 alone)
     rest(); assert.equal((await m.newOn(a, papers, true)).whole, false, 'most of the days were not reached'); assert.equal((await court()).length, 2);
+  });
+  // (전체's first screen: the newest of each court, the one to be read first at the top)
+  const freshOf = (ccnews, whole = true) => loadPart(dir, 'fresh.js', { ccnews: { decided: async (missed) => { if (!whole) missed(); return []; }, async* posted(days, missed) { if (!whole) missed(); }, nameParts: (n) => n.split(' / '), ...ccnews }, cases: { takeNews() {}, resultOf: (r) => r.replace(/,/g, ', '), struck: (r) => /^위헌|불합치/.test(r) }, hjq: { takeNews() {} }, laws: { scanArticles: () => [], lawOf: async (n) => ({ name: n }) }, precq: { NEW_DAYS: 91, citeKey: (l, a) => `${l}|${a}`, takeNews() {} } });
+  test(`${name}: 헌재's last 선고일 with results, the law struck down first and what was turned away last; a later 선고일 whose results are awaited is one line over them`, async () => {
+    const on = (no, date, result, title = '가상법 제1조 위헌소원') => ({ no, nos: [no], name: title, date, result }), last = back(9), rows = [on('2025헌마1', last, '각하'), on('2025헌마2', last, '인용(취소)', '기소유예처분취소'), on('2025헌바3', last, '합헌'), on('2025헌가4', last, '헌법불합치,각하', '가상법 제2조 위헌제청 / 가상의 사건'), on('2025헌가5', back(40), '위헌')];
+    const m = await freshOf({ decided: async () => rows }), got = await m.lastDecided();
+    assert.deepEqual(got.map((x) => x.no), ['2025헌가4', '2025헌바3', '2025헌마2', '2025헌마1']); assert.deepEqual([got[0].name, got[0].line, got[0].res, got[0].date], ['가상법 제2조 위헌제청', '가상의 사건', '헌법불합치, 각하', last]);
+    const w = await (await freshOf({ decided: async () => [...rows, on('2025헌마8', back(1), ''), on('2025헌마9', back(1), '')] })).lastDecided(); assert.deepEqual([w[0], w[1].no, w.length], [{ due: back(1), n: 2 }, '2025헌가4', 5]);
+    assert.equal(await (await freshOf({}, false)).lastDecided(), null, 'the court not reached is not a court that decided nothing');
+  });
+  test(`${name}: 대법원's month: the whole court's and those of the chosen fields first, then the rest, the newest first; none older`, async () => {
+    const on = (n, days, more = {}) => ({ no: `2026다${n}`, nos: `2026다${n}`, date: back(days), name: '손해배상', area: '민사', about: `다툼 ${n}`, issue: '', result: '상고기각', ...more });
+    const m = await freshOf({ async* posted() { yield [on(1, 1), on(2, 5, { about: '선거의 다툼', result: '파기환송' }), on(3, 9, { full: true })]; yield [on(4, 3), on(5, 60, { full: true })]; } });
+    const got = await m.lastJudged((x) => /선거/.test(x.t)); assert.deepEqual(got.map((x) => [x.no, x.nick, x.res, x.enbanc]), [['2026다2', '선거의 다툼', '파기환송', false], ['2026다3', '다툼 3', '상고기각', true], ['2026다1', '다툼 1', '상고기각', false], ['2026다4', '다툼 4', '상고기각', false]]);
+    assert.deepEqual((await m.lastJudged(null)).map((x) => x.no), ['2026다3', '2026다1', '2026다4', '2026다2']); assert.equal(await (await freshOf({}, false)).lastJudged(null), null);
+  });
+  test(`${name}: a case is called by its name, what it is about beside it, with a space before the bracket or none; a short word in brackets is part of the name`, async () => {
+    const { nameParts } = await load(dir), of = (s) => nameParts(s).map((x) => x.replace(/ /g, ''));
+    for (const gap of ['', ' ']) assert.deepEqual(of(`가상법 제9조 제1항 위헌제청${gap}(문서 배부를 금지한 조항(구법) 사건)`), ['가상법제9조제1항위헌제청', '문서배부를금지한조항(구법)사건']);
+    assert.deepEqual(of('가상법 제9조 위헌소원(병합)'), ['가상법제9조위헌소원(병합)', '']);
   });
 }

@@ -157,6 +157,10 @@ function kciRow(x, shelf, opts = {}) {
 }
 // (a row's bookmark pressed)
 const kciFav = (e) => { const b = e.target.closest('[data-fav]'); if (b) favPress(b, favXk(kciRows.get(b.closest('.kci-item').querySelector('[data-kci]').dataset.kci))); };
+// the chosen fields (kci-view.js); null: a room without them, or not reached
+async function kciTopics() {
+  return null;
+}
 // OAI is a change feed, not an issue catalogue: a month here is what has been gathered of it.
 const kciMonthKey = x => x.y + '-' + String(+x.m || 0).padStart(2, '0');
 function kciMonthRows(list, preferred, hidden, match) {
@@ -164,27 +168,43 @@ function kciMonthRows(list, preferred, hidden, match) {
   // A matching title can be published outside the usual journals.
   const ordered = [...unique.values()].filter(x=>!preferred || (match ? match(x) : x.pub!==0)).sort(kciOrder);
   // Interleave journals within a month so one long issue cannot hide all
-  // other publications. Preserve the page order of each individual issue.
+  // other publications, the one KCI took in last first (its numbers rise with
+  // the day). Preserve the page order of each individual issue.
   const rank = new Map();
   for (const x of ordered) {
-    const k = JSON.stringify([x.j||x.journal,x.p||x.publisher]);
-    const n = groups.get(k) || 0; groups.set(k,n+1); rank.set(x.id,n);
+    const k = JSON.stringify([x.j||x.journal,x.p||x.publisher]), g = groups.get(k) || {n:0,last:0};
+    rank.set(x.id,{n:g.n++,g}); g.last = Math.max(g.last,Number(x.id.slice(3))); groups.set(k,g);
   }
-  return ordered.sort((a,b)=>rank.get(a.id)-rank.get(b.id));
+  return ordered.sort((a,b)=>rank.get(a.id).n-rank.get(b.id).n || rank.get(b.id).g.last-rank.get(a.id).g.last);
+}
+const kciMonths = idx => Object.keys(idx?.months || {}).filter(k => /^\d{4}-\d\d$/.test(k) && idx.months[k] > 0).sort().reverse();
+// 전체's first screen: the newest of the chosen fields without those skip() knows, n or a little more, from the last three months; null: not reached
+async function kciFew(n, skip) {
+  kciHiddenReady().catch(()=>{});
+  const [idx, focus, twice] = await Promise.all([kciIndex(), kciTopics(), kciq.dropped(), KH.local]), out = [];
+  if (!idx) return null;
+  for (const key of kciMonths(idx).slice(0,3)) {
+    const all = await kciMonth(key,idx);
+    if (!all.length) return out.length ? out : null;
+    out.push(...kciMonthRows(all, !OPEN && (!LOCAL_KCI || !!focus), id=>kciHidden(id) || !!twice[id], focus?.match).filter(x=>!skip(x)).slice(0,n));
+    if (out.length >= n) break;
+  }
+  return out;
 }
 const KCI_FIRST = 10;
-let kciSeen = {preferred:!OPEN,filter:'',want:KCI_FIRST};   // (how the list was left)
+let kciSeen;   // (how the list was left)
+const kciTop = () => { kciSeen = {preferred:!OPEN,filter:'',want:KCI_FIRST}; };   // the newest of the chosen fields again
+kciTop();
 async function kciNewSec(sec, live) {
   if (!sec) return;
   const synced=kciHiddenReady().catch(()=>{});
-  let topics = null;
-  const [idx, focus, twice] = await Promise.all([kciIndex(), topics, kciq.dropped(), KH.local]);
+  const [idx, focus, twice] = await Promise.all([kciIndex(), kciTopics(), kciq.dropped(), KH.local]);
   const out = (id) => kciHidden(id) || !!twice[id];
   const alive = () => live() && sec.isConnected;
   if (!alive()) return;
   const today = new Date(Date.now() + 9 * 3600000);
   const recent = Array.from({length: 24}, (_,i) => new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth()-i, 1)).toISOString().slice(0,7));
-  const months = Object.keys(idx?.months || {}).filter(k => /^\d{4}-\d\d$/.test(k) && idx.months[k] > 0).sort().reverse();
+  const months = kciMonths(idx);
   const choices = [...new Set([...recent, ...months])].sort().reverse();
   const fallback = months.length || !navigator.onLine ? [] : await kciNew();
   if (!alive()) return;
@@ -289,4 +309,4 @@ async function kciNewSec(sec, live) {
   await draw();
 }
 
-export { KH, kciAnew, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine, kciRow, kciFav, kciNew, kciNewSec };
+export { KH, kciAnew, kciHiddenReady, kciMerge, kciHidden, kciSetHidden, kciRows, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine, kciRow, kciFav, kciNew, kciFew, kciTop, kciTopics, kciNewSec };

@@ -10,7 +10,7 @@ export const favPress = no, favShow = no, favHomePaint = no, favMerge = no, favP
 export const PAPERS = { id: 'p', unit: '편', list, row: none }, CASES = { id: 'c', unit: '건', list, row: none }, ARTICLES = { id: 'l', unit: '개', list, row: none };
 export const caseRowFav = row, artRowFav = row, caseCardFav = (card) => `<div class="fav-card">${card}</div>`, artCardFav = none, caseSheetFav = no;
 export const dropRow = (el) => el.remove(), caseLine = none, artLine = none, nameOfArt = none, keyOf = none;
-export const recRows = list, recNone = () => true, recCome = later, recOf = () => null, recMore = later, recEnd = () => true, recSaving = not, recHide = no, recFresh = later, recReady = later;
+export const recRows = list, recNone = () => true, recCome = later, recOf = () => null, recMore = later, recEnd = () => true, recSaving = not, recHide = no, recFresh = later, recReady = later, recSkip = () => not, keepView = no;
 export const anySeed = not, recordsReady = later;
 import { kciNewSec, kciRow } from '/1502/app-kci.js';
 export const recRow = (x, shelf, opts) => kciRow(x, shelf, { ...opts, fav: '' });
@@ -25,11 +25,11 @@ const decisions = fetch('/1502/hjq/first.json').then((r) => (r.ok ? r.json() : [
 const decision = ([no, day, res, name, nick, joined]) => `<div class="kci-item"><button type="button" class="lrow" data-case-open="${esc(no)}" data-cname="${esc(name)}" data-cdate="${esc(day)}" data-cnick="${esc(nick)}" data-cjoined="${!!joined}"><b>${esc(nick || name)}</b><span>${esc(no)} · ${esc(day)} · <em class="cn-res${cases.struck(res) ? ' cn-hot' : ''}">${esc(res)}</em></span></button></div>`;
 async function decisionsInto(at, n) {
   const rows = (await decisions).slice(0, n);
-  if (rows.length) at.innerHTML = `<div class="hm-h"><h2 class="sec-h">헌재 최신 결정</h2></div><div class="list law-list kci-list">${rows.map(decision).join('')}</div>`;
+  at.innerHTML = rows.length ? `<div class="hm-h"><h2 class="sec-h">헌법재판소</h2></div><div class="list law-list kci-list">${rows.map(decision).join('')}</div>` : '';
 }
 /* app-prefs.js */
 export const UI = { v: {}, at: {}, q: {} }, uiLoad = later, uiGet = (k, d) => d, uiSet = no, uiWhen = no, uiMerge = no, uiPull = no, marksNamed = not, markName = none;
-export const watchOf = () => null, watchCounts = later, watchToggle = no, watchSeen = no, watchBtn = (b) => b?.remove(), watchSoon = no, watchRowHtml = none, freshInto = (at) => decisionsInto(at, 5);
+export const watchOf = () => null, watchCounts = later, watchToggle = no, watchSeen = no, watchBtn = (b) => b?.remove(), watchSoon = no, watchRowHtml = none, freshInto = async (at) => { decisionsInto(at, 5); };   // (nothing else waits for it)
 /* the shelf, its files and its memos */
 export const doOps = later, lazyThumbs = no, lastPointer = '', openFile = no, compareFile = no, stopOpening = no, closeReader = no, openFrom = no;
 export const locked = not, infoOf = () => null, pubText = none, suggestLess = no, askedInfo = new Set(), fillPaperInfo = no, hasAuthor = not, notePaper = no;

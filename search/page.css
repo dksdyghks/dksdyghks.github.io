@@ -7,14 +7,9 @@
 .ev-add, .cs-select, .cs-select-issue, .cs-campus, .ct-put, .lc-watch, .pp-scope:not(:has(.pp-lateb)) { display: none !important; }
 /* (without 근거 담기 beside it, 인용 복사 has room on the line of the originals) */
 .paper-sheet .row-btns .cs-open.cs-orig { flex: 1 1 auto; }
-/* 전체's first screen: the newest decisions and the laws side by side where there is room */
+/* the newest decisions, in the frame of a room's list */
 .at-home .hm-h + .kci-list { border-top: 1px solid var(--hair); }
 .at-home .hm-h + .kci-list .lrow.lrow { padding: 13px 0; }
-.s-all > .hm-own { container: part / inline-size; }
-@container home (min-width: 880px) {
-  .s-all { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 44px; }
-  .s-all > :not(.lw-fresh, .hm-own), .s-all > .lw-fresh:empty + .hm-own { grid-column: 1 / -1; }
-}
 /* a judgment not reached: its number stands in the head already */
 .case-sheet .court-miss .lc-h, .cm-day:empty { display: none; }
 /* the card shown when the page did not start: no picture of a room's own */

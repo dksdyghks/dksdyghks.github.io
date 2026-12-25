@@ -69,7 +69,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 :root { --over: color-mix(in srgb, currentColor 5%, transparent); --press: color-mix(in srgb, currentColor 11%, transparent); }
 @property --bleed { syntax: "<length>"; inherits: false; initial-value: 0px; }
 /* what has no margin of its own (a line of a list, a fold, a bare word): the tint goes on past its words */
-:is(.kci-item, .pp-row, .law-list > .lrow, .cn-row, .lw-a, .pp-direct a, .pp-direct button, button.pp-direct, .pp-fc, .pp-fall, .pp-only, .law-idx button, .kci-filter select, .pp-fcs select, .src-mode .pp-sort button, .opt, .link, .lc-out, .mm-src, .mm-used, summary) { --bleed: 8px; }
+:is(.kci-item, .pp-row, .law-list .lrow, .cn-row, .lw-a, .pp-direct a, .pp-direct button, button.pp-direct, .pp-fc, .pp-fall, .pp-only, .law-idx button, .kci-filter select, .pp-fcs select, .src-mode .pp-sort button, .opt, .link, .lc-out, .mm-src, .mm-used, summary) { --bleed: 8px; }
 html { -webkit-tap-highlight-color: transparent; }
 :where(button:not(.more, .cn-row, .cn-more, .lw-a, .of-all), a, summary, .case-ln, .pp-jn, .mm-t, .sub-chk) { border-radius: 6px; }   /* (what has a hairline above it keeps its square ends) */
 :where(button, a, summary, .case-ln, .pp-jn, .mm-c, .sub-chk, .kci-item, .row) { transition: box-shadow .16s ease-out; }
@@ -718,7 +718,6 @@ a.btn { text-decoration: none; }   /* (a link dressed as a button is a button) *
 .lw-a { display: grid; gap: 1px; width: 100%; text-align: left; padding: 8px 0; border-top: 1px solid var(--rule); min-width: 0; }
 .lw-a b { font-size: 14px; font-weight: 600; }
 .lw-a span { font-size: 13px; color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.law-ex button small { font-size: 12px; font-weight: 500; color: var(--muted); }
 .law-ex button { display: inline-flex; align-items: center; gap: 7px; }
 .law-eg { color: var(--accent); font-weight: 600; font-size: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 35%, transparent); text-underline-offset: 3px; padding: 0 1px; }
 .court-also { margin: 10px 4px 18px; }
@@ -1631,9 +1630,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .bar .is-on svg { animation: anew .8s linear infinite; }
 @keyframes anew { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .bar .is-on svg { animation: none; opacity: .45; } }
-/* the list under the box (app-recent.js): what was asked lately, and the names of laws while one types; 전체's first screen has it lying open */
-@property --under { syntax: '<length>'; inherits: true; initial-value: 0px; }   /* (the box's width, reckoned where the head is: .law-body has a measure of its own) */
-:is(.names, .rc-sec):not(:empty) { box-sizing: border-box; padding: 6px 8px 8px; border-radius: 22px; background: var(--n-sf0); box-shadow: var(--n-e1); }
+/* the list under the box (app-recent.js): what was asked lately, and the names of laws while one types */
+.names:not(:empty) { box-sizing: border-box; padding: 6px 8px 8px; border-radius: 22px; background: var(--n-sf0); box-shadow: var(--n-e1); }
 .main > .names { position: absolute; z-index: 8; top: calc(var(--hd-h) - 2px); left: 20px; right: 20px; max-height: min(430px, 64vh, var(--room, 100vh)); overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--n-e3); }
 .nm-h { display: flex; align-items: center; justify-content: space-between; height: 40px; padding: 0 0 0 12px; }
 .nm-h h2 { margin: 0; font-size: 12.5px; font-weight: 600; color: var(--n-mute); }
@@ -1681,7 +1679,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .hd-line { padding-right: 10px; }
 }
 /* (the list as wide as the box, where that is wide enough) */
-@container hd (min-width: 600px) and (max-width: 929px) { .main > .names { right: 196px; } .rc-sec { margin-right: 176px; } }
+@container hd (min-width: 600px) and (max-width: 929px) { .main > .names { right: 196px; } }
 /* a room of 930 and more: all of it in one row, the box over the wide column; a list's line under it */
 @container hd (min-width: 930px) {
   .bar { --Fr: max(20px, (100cqi - var(--frame)) / 2); --in: max(var(--at) + 3 * var(--step), var(--Fr) - 10px); grid-template: "row left box docs acts" var(--hd) "line line line line line" var(--hd-row) / var(--in) calc(var(--Fr) + var(--col2) + var(--gut2) - var(--in)) minmax(0, 1fr) 56px calc(var(--hd-acts) + var(--Fr)); }
@@ -3350,26 +3348,24 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .at-home .sec-h { font: 600 17px/1.5 var(--n-serif); letter-spacing: -.03em; color: var(--n-ink); }
   .at-home .sec-h { margin-left: 0; margin-right: 0; } .at-home .sec-h::before { content: none; }
   .at-home .sec-h .sec-n { font: 500 13px var(--f); letter-spacing: 0; color: var(--n-mute); }
-  .at-home :is(.law-ex, .list-h, .kci-foot, .cn-head .sec-h) { margin-left: 0; margin-right: 0; }
-  .at-home :is(.rc-sec, .lw-watch:not(:empty), .lw-fresh:not(:empty)) { margin-bottom: 30px; } .at-home .rc-sec { margin-top: 8px; } .at-home .rc-sec:empty { display: none; }
-  .at-home .law-ex button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .at-home .law-ex button small { flex: none; }
+  .at-home :is(.list-h, .kci-foot, .cn-head .sec-h) { margin-left: 0; margin-right: 0; }
   .at-home .kci-filter { gap: 0 16px; padding: 0; }
   .at-home .kci-filter select { height: 40px; min-height: 0; padding: 0 20px 0 0; border-radius: 0; background-color: transparent; background-position: right 2px center; box-shadow: none; font: 500 13.5px var(--f); color: var(--n-ink2); }
 
   /* 논문 · 판례 · 법령: one frame, what is recommended or bookmarked and what the kind has of its own, each under two names — side by
-     side where there is room (app-search-home.js); 전체: three of each. A row: its name, what it is, and a line with why or its original and the buttons */
+     side where there is room (app-search-home.js); 전체: a few of what is new, and three 추천 of each. A row: its name, what it is, and a line with why or its original and the buttons */
   .at-home > .law-body { position: relative; container: home / inline-size; }
   .law-body > .is-next { position: absolute; inset: 0 0 auto; height: 0; overflow: hidden; visibility: hidden; }   /* (asked anew: laid out behind the one there) */
   .hm { container: part / inline-size; min-width: 0; }
   .s-home, .hm-three { display: grid; gap: 26px 44px; }
-  .s-home > * { min-width: 0; } .at-home .s-home > .lw-watch { margin-bottom: 0; } .s-home > :empty { display: none; }
+  .s-home > * { min-width: 0; } .s-home > :empty { display: none; }
   .hm-h { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 20px; min-height: 44px; }
   .at-home .hm-h .sec-h { margin: 0; white-space: nowrap; } .hm-h .sec-n { margin-left: 3px; }
   .at-home .hm-own > .cn { margin: 0; } .at-home .hm-own .cn-head { min-height: 44px; margin-bottom: 0; }
   .at-home .hm-own .cn-card { margin-top: 4px; }
   @media (min-width: 700px) { .s-home .cn-side:not(.cn-off) > .cn-card { --cn-h: 576px; } }   /* (half as wide here: four names of two lines, at either court) */
   .hm > .hm-rec > .list, .hm > .pp-favs > .list, .hm-own > :is(.kci-new, .pp-cited) { border-top: 1px solid var(--hair); }
-  .hm-quiet { margin: 6px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--n-mute); } .s-all > .hm-quiet { margin-top: 14px; }
+  .hm-quiet { margin: 6px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--n-mute); } .s-all > .hm-quiet { margin: 6px 0 20px; }
   .hm-rec .lrow > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .hm-rec .lrow > b > em { display: inline; }   /* (Safari cuts a line short before a box in it) */
   .hm .lr-o { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 1.6; color: var(--n-mute); }
   .hm .pp-favs > .pp-only { display: flex; margin: 0; }
@@ -3392,8 +3388,33 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .s-home { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
     .s-home > :not(.hm), .s-home.is-bare > .hm { grid-column: 1 / -1; }
   }
-  @container home (min-width: 880px) and (max-width: 1099px) { .hm-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-three > :is([data-of="papers"], :only-child) { grid-column: 1 / -1; } .hm-three > [data-of="papers"] .sk-pp { height: 86px; } .src-mode .hm-three > [data-of="papers"] .kci-item > .pp-fav { margin-right: -11px; } }   /* (its bookmarks under one another with those of the two narrow lists) */
-  @container home (min-width: 1100px) { .hm-three { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); } }
+  @container home (min-width: 880px) and (max-width: 1099px) { .hm-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-three > :is([data-of="papers"], .lw-laws, :only-child) { grid-column: 1 / -1; } .src-mode .hm-three > [data-of="papers"] .kci-item > .pp-fav { margin-right: -11px; } }   /* (its bookmarks under one another with those of the two narrow lists) */
+  @container home (min-width: 1100px) { .hm-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .hm-three > .lw-laws { grid-area: 1 / 3; } .hm-three > :only-child { grid-area: 1 / 1 / 2 / -1; } }
+  .hm-two { display: grid; align-content: start; gap: 22px; min-width: 0; }
+  /* (by the window: a paper opened beside its list hides no row of it) */
+  @media (max-width: 999px) { .hm-three .hm-rec .kci-item:nth-child(n + 5) { display: none; } }
+  @media (max-width: 699px) { .hm-three .hm-rec .kci-item:nth-child(n + 3) { display: none; } }
+  .hm-two .sk-pp { height: calc(var(--fs, 1) * 98px); } .hm-three > :is([data-of="newest"], [data-of="papers"]) .sk-pp { height: calc(var(--fs, 1) * 92px); }
+  @container part (max-width: 639px) { .hm-three > :is([data-of="newest"], [data-of="papers"]) .sk-pp { height: calc(var(--fs, 1) * 102px); } }
+  @container part (max-width: 419px) { .hm-three > :is([data-of="newest"], [data-of="papers"]) .sk-pp { height: calc(var(--fs, 1) * 110px); } }
+  /* 전체's rows: a name of two lines at most; in a column, its original at the end of the line under it */
+  .s-all .lrow > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .s-all .lrow > b > em { display: inline; }
+  @container part (max-width: 639px) {
+    .src-mode .s-all .kci-item.kci-item:has(> .pp-direct) > .pp-row { padding: 13px 0; }
+    .src-mode .s-all .kci-item.kci-item:has(> .pp-direct) > .pp-row > .lrow-end { padding-right: 128px; }
+    .src-mode .s-all .kci-item.kci-item > .pp-direct { grid-area: 1 / 2; align-self: end; margin: 0 4px calc(5px - var(--tap)) 0; }
+    .src-mode .s-all .kci-item.kci-item > .pp-fav.pp-fav { grid-area: 1 / 3; align-self: end; margin-top: 0; margin-bottom: calc(5px - var(--tap)); }
+  }
+  /* … over them what was asked lately, in one line, and the articles watched (법령's too) with what is new on them */
+  .rc-sec:not(:empty) { display: flex; gap: 20px; margin-bottom: 8px; } .rc-sec > .lw-k { flex: none; line-height: 36px; }
+  .rc-sec > .lw-v { max-height: 36px; margin: 0 -7px; padding: 0 7px; overflow: hidden; } .rc-sec button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lw-watch > .hm-h { align-items: flex-start; } .lw-watch .sec-h.sec-h { line-height: 44px; } .lw-watch > .hm-h > .lw-v { flex: 1 1 0; } .lw-watch .lw-v button { min-height: 44px; }
+  .lw-watch b { margin-left: 5px; font-size: 12.5px; font-weight: 600; color: var(--n-acc); } .lw-watch .sec-n { font: 500 13px/44px var(--f); color: var(--n-mute); }
+  .s-all > .lw-watch:not(:empty) { margin-bottom: 18px; } .s-all > .lw-fresh:not(:empty) { margin: -18px 0 26px; }
+  .s-all > .lw-fresh > .list { display: grid; gap: 0 44px; } .lw-fresh > .list > .more { grid-column: 1 / -1; }
+  @container home (min-width: 880px) { .s-all > .lw-fresh > .list { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @container home (min-width: 1100px) { .s-all > .lw-fresh > .list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @container home (max-width: 519px) { .lw-watch > .hm-h > .lw-v { order: 1; flex-basis: 100%; margin-top: -8px; } .lw-watch .sec-n { margin-left: auto; } .lw-watch .lw-v button { min-height: 40px; } }
   /* 분야별 법령: a line for each field, its laws as words to press */
   .lw-parts { border-top: 1px solid var(--hair); }
   .lw-l { display: grid; gap: 0 18px; padding: 11px 0 9px; } .lw-l + .lw-l { border-top: 1px solid var(--hair); }
@@ -3489,9 +3510,8 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .src-mode .of-res .kci-item > :is(.pp-direct, .pp-fav) { margin-top: calc(6px - var(--tap)); }
     .src-mode .of-res .kci-item > .pp-fav { width: 32px; margin-right: -9px; }
     .src-mode .of-res .pp-row > b, .src-mode .law-res.of-res .law-list > .lrow > b { font-size: 15px; }
-    /* the first screens: the whole width; 전체's 최근 검색 under the box */
+    /* the first screens: the whole width */
     .law-cols.at-home { display: block; }
-    .at-home[data-mode="all"] { --under: calc(100cqi - 2 * max(20px, (100cqi - var(--frame)) / 2) - var(--col2) - var(--gut2) - var(--hd-acts) - 56px); } .at-home[data-mode="all"] .rc-sec { width: var(--under); margin-left: calc(var(--col2) + var(--gut2)); }
   }
   /* a paper read beside its list (app-beside.js): the same sheet, set down the right under the box, its original in a foot that stays */
   .content :is(button, a, select, input, summary, [tabindex], details, section, h2, .det) { scroll-margin-top: 8px; }   /* (under the head's soft edge) */

@@ -40,8 +40,8 @@ function mend(s) {
     .replace(/(조|항|호|목|본문|단서|부분|등|조의\d+)(위헌|헌법소원|권한쟁의)/g, '$1 $2')
     .replace(/\s+$/, '');
 }
-function nameParts(s) {
-  const m = /^(.+?\S)\s+\(([^()]+)\)\s*$/.exec(String(s || ''));
+export function nameParts(s) {   // (as the lists write it, no space before the bracket either: '…조 제1항 위헌제청(문서 배부를 금지한 조항 사건)')
+  const m = /^(.+?\S)\s*\(([^()]{6,}(?:\([^()]*\)[^()]*)*)\)\s*$/.exec(String(s || ''));
   return m ? [mend(m[1]), mend(m[2])] : [mend(s), ''];
 }
 const resultHtml = (r) => (r ? `<em class="cn-res${struck(r) ? ' cn-hot' : ''}">${esc(r.replace(/\s*,\s*/g, '·'))}</em>` : '');   // ('합헌,각하' → 합헌·각하)
@@ -112,6 +112,9 @@ const SIDES = [
 const SIDE_KEY = 'shelf:cn-side', TWO = 760;   // (px of the section's width from which the two stand side by side)
 const saved = (key, all) => { try { const v = localStorage.getItem(key); return all.includes(v) ? v : all[0]; } catch (e) { return all[0]; } };
 const save = (key, v) => { try { localStorage.setItem(key, v); } catch (e) { /* this device keeps nothing */ } };
+// the side and the tab the next screen opens with, and the 선고일 there (전체's 모두 보기)
+let asked = '';
+export function turnTo(side, tab, date = '') { save(SIDE_KEY, side); save(SIDES.find((s) => s.id === side).key, tab); asked = date; }
 // (a screen is made out of sight: brought in for the moment of the measuring — no frame is drawn between)
 function widthOf(x) {
   const hid = x.clientWidth ? null : x.closest('[hidden]');
@@ -133,7 +136,7 @@ export function mount(home) {
     box.className = 'cn-side'; box.dataset.cnSide = id;
     box.innerHTML = `<div class="cn-head"><h2 class="sec-h"></h2><div class="cn-tabs" role="tablist" aria-label="${name}">${tabs.map(([k, t]) => `<button type="button" role="tab" id="cn-t-${k}" data-cn-tab="${k}" aria-controls="cn-p-${id}" aria-selected="${k === tab}" tabindex="${k === tab ? 0 : -1}">${t}</button>`).join('')}</div></div>`
       + `<div class="cn-card" id="cn-p-${id}" role="tabpanel" aria-labelledby="cn-t-${tab}"><p class="cn-wait">불러오는 중…</p></div>`;
-    const st = { side: id, key, tab, seq: 0, date: null, open: new Set() };
+    const st = { side: id, key, tab, seq: 0, date: id === 'cc' ? asked : '', open: new Set() };
     box.addEventListener('click', (e) => onClick(box, st, e));
     box.addEventListener('keydown', (e) => {
       const t = e.target.closest('[data-cn-tab]'); if (!t || !['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
@@ -162,6 +165,7 @@ export function mount(home) {
     show();
   };
   sec.addEventListener('click', (e) => { const b = e.target.closest('[data-cn-name]'); if (b && b.dataset.cnName !== on) { on = b.dataset.cnName; save(SIDE_KEY, on); show(); } });
+  asked = '';
   home.prepend(sec);
   lay();
   if (typeof ResizeObserver === 'function') { const ro = new ResizeObserver(() => { if (sec.isConnected) lay(); else ro.disconnect(); }); ro.observe(sec); }
@@ -285,8 +289,8 @@ function joinMerged(items) {
   }
   return out;
 }
-// what was decided this month and the last, the cases of one 병합 together: [{ no, nos, name, date, result }] (missed(): a part
-// not reached)
+// what was decided this month and the last, the cases of one 병합 together: [{ no, nos, name, date, result }] (result: '' until it is
+// put in, days after the 선고일; missed(): a part not reached)
 export async function decided(missed) {
   const got = await Promise.all([monthFrom(0), monthFrom(-1)].map((m) => get('schedule', { year: m.year, month: m.month }))), t = today();
   if (got.some((r) => r.old)) missed();
@@ -297,7 +301,7 @@ export async function decided(missed) {
   return all.filter((g) => g.nos.length > 1 || !joined.has(g.nos[0])).map((g) => {
     const mine = [g, ...all.filter((x) => x !== g && x.nos.length === 1 && g.nos.includes(x.nos[0]))], first = mine.find((x) => x.eventNo === g.nos[0]) || g;
     return { no: g.nos[0], nos: g.nos, name: mend(first.title), date: g.date, result: mine.every((x) => x.res) ? [...new Set(mine.flatMap((x) => x.res.split(',')))].join(',') : '' };
-  }).filter((x) => x.result);
+  });
 }
 function dayRow(x, d, t, at, hidden) {
   const lead = x.nos[0] || x.eventNo, joined = x.nos.length > 1, done = d <= t && x.res;

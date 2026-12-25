@@ -86,9 +86,9 @@ const skip = !chromium && 'no Playwright here';
 
 for (const [w, dark] of [[384, true], [820, false], [1536, false]]) test(`at ${w}: a question of each kind is answered and each window opens, with no word of a room and nothing asked of our server`, { skip }, async () => {
   const x = await visit(w, { dark }), { p, sees } = x; asked = [];
-  await x.go(); await sees('first', '.content', '헌재 최신 결정'); await sees('first', '.content', '분야별 법령'); assert.equal(await x.count('.content [data-case-open]'), 5);
+  await x.go(); await sees('first', '.content .sec-h', '헌법재판소'); await sees('first', '.content', '분야별 법령'); await p.waitForSelector('[data-of="newest"] [data-kci]'); assert.equal(await x.count('[data-of="newest"] .kci-item'), 6); assert.equal(await x.count('.content [data-case-open]'), 5);
   assert.equal(await p.locator('input[type=search]').getAttribute('placeholder'), '논문 · 판례 · 법령'); await p.evaluate(() => document.fonts.ready); await p.waitForTimeout(600);
-  const kb = Math.round(asked.reduce((n, a) => n + a[1], 0) / 1024); assert.ok(asked.length <= 72 && kb <= 1150, `the first screen is ${asked.length} files, ${kb} KB`);
+  const kb = Math.round(asked.reduce((n, a) => n + a[1], 0) / 1024); assert.ok(asked.length <= 72 && kb <= 1200, `the first screen is ${asked.length} files, ${kb} KB`);
   await p.fill('input[type=search]', '집회의 자유'); await p.keyboard.press('Enter');
   await sees('all', '.content', '모두 보기'); await p.waitForSelector('.content [data-pr]'); await p.waitForSelector('.content [data-court-open]'); assert.ok(await x.count('.content [data-case-open]'));
   await x.go('#papers=집회의 자유'); await sees('papers', '.content', '편'); await p.waitForSelector('.content .lrow'); const n = await x.number('.pp-n'); assert.ok(n > 20 && await x.count('.content .lrow') === 20, `${n} told`);
@@ -102,6 +102,19 @@ for (const [w, dark] of [[384, true], [820, false], [1536, false]]) test(`at ${w
   await x.go('#papers=홀랄랄없는말'); await sees('nothing', '.content', '검색 결과가 없습니다'); assert.equal(await x.count('.content .lrow'), 0);
   assert.deepEqual(x.wrong, []); assert.deepEqual([...new Set(x.out)], ['GET raw.githubusercontent.com']); assert.deepEqual(asked.filter((a) => !a[1] || /\/(?:api|r)\//.test(a[0])).map((a) => a[0]), []);
   await x.ctx.close();
+});
+
+// (its room was held in grey: kept as it was at another width, half the part was empty)
+test('전체: a paper opened from its list stays in sight there with all the others, and nothing is held empty under them, turned or not', { skip }, async () => {
+  for (const [w, nth] of [[1024, 3], [1180, 5], [1536, 6]]) {
+    const x = await visit(w), { p } = x, part = '[data-of="newest"]'; await x.go(); await p.waitForSelector(part + ' [data-kci]');
+    const now = () => p.evaluate((s) => { const at = document.querySelector(s + ' .hm-rec'), rows = [...at.querySelectorAll('.kci-item')].filter((r) => r.offsetHeight); return { rows: rows.length, empty: at.offsetHeight - at.firstElementChild.offsetHeight }; }, part);
+    const row = p.locator(`${part} .kci-item`).nth(nth - 1), first = await now(); await row.locator('.lrow').click(); await p.waitForSelector('.beside'); await p.waitForTimeout(300);
+    assert.deepEqual([await row.locator('.is-on').isVisible(), await now()], [true, { rows: 6, empty: 0 }], `${w}`);
+    await p.locator('.beside .cs-close, .beside [aria-label="닫기"]').first().click(); await p.waitForSelector('.beside', { state: 'detached' }); assert.deepEqual(await now(), first, `${w}: closed, all as it was`);
+    await p.setViewportSize({ width: 820, height: 1180 }); await p.waitForTimeout(300); assert.deepEqual(await now(), { rows: 4, empty: 0 }, `${w} turned`);
+    assert.deepEqual(x.wrong, []); await x.ctx.close();
+  }
 });
 
 test('an address made to do harm does none, and a room\'s own data on the device is neither read nor changed', { skip }, async () => {
@@ -121,7 +134,7 @@ test('an address made to do harm does none, and a room\'s own data on the device
 
 test('a source refused, or tonight\'s list not there: the ways on are shown, no card is empty, and the rest works', { skip }, async () => {
   const x = await visit(1536, { files: false, first: false }), { p, sees } = x;
-  await x.go(); await sees('first', '.content', '분야별 법령'); assert.doesNotMatch(await p.locator('.content').innerText(), /최신 결정/);
+  await x.go(); await sees('first', '.content', '분야별 법령'); assert.deepEqual((await p.locator('.content .sec-h:visible').allInnerTexts()).filter((t) => /헌법재판소/.test(t)), []);
   await x.go('#law=집시법 제10조'); await sees('an article', '.law-card', '지금은 이 조문을 불러오지 못했습니다'); await sees('an article', '.law-card a', '국가법령정보센터에서 검색');
   await x.go('#cases=2017다218475&open=2017다218475'); await sees('a judgment', '.sheet a', '대법원 종합법률정보에서 검색'); await sees('a judgment', '.sheet', '지금은 불러오지 못했습니다');
   assert.equal(await p.evaluate(() => [...document.querySelectorAll('.law-card, .cs-sec')].filter((e) => e.checkVisibility({ visibilityProperty: true }) && !e.innerText.trim()).length), 0);
@@ -145,9 +158,9 @@ test('a decision found by its number is cited with its day and 등; a citation w
 test('back, reload and an address put in the bar go where they say; the counts of an answer opened by its address are in sight', { skip }, async () => {
   const x = await visit(384), { p, sees } = x, at = () => decodeURIComponent(p.url()).split('/search/')[1];
   await x.go(); await p.fill('input[type=search]', '탄핵'); await p.keyboard.press('Enter'); await sees('asked', '.content', '모두 보기');
-  await p.goBack(); await sees('back', '.content', '헌재 최신 결정'); assert.equal(at(), '');
+  await p.goBack(); await sees('back', '.content .sec-h', '헌법재판소'); assert.equal(at(), '');
   await p.locator('.content [data-case-open]').first().click(); await sees('a decision', '.sheet h2', '헌재'); assert.match(at(), /^#find&open=\d+헌/); const h = await p.locator('.sheet h2').innerText();
-  await p.reload(); await sees('read again', '.sheet h2', h); await p.goBack(); await p.waitForSelector('.sheet', { state: 'detached' }); await sees('back from it', '.content', '헌재 최신 결정');
+  await p.reload(); await sees('read again', '.sheet h2', h); await p.goBack(); await p.waitForSelector('.sheet', { state: 'detached' }); await sees('back from it', '.content .sec-h', '헌법재판소');
   await p.evaluate(() => { location.href = '#cases=집회의 자유'; }); await p.waitForSelector('.law-idx'); await sees('another address', '.law-idx', '법원 판결'); await p.waitForTimeout(400);
   assert.equal(await p.evaluate(() => document.querySelector('.content').scrollTop), 0); assert.deepEqual(x.wrong, []); await x.ctx.close();
 });

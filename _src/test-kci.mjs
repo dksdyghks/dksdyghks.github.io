@@ -25,6 +25,23 @@ test('month filters retain preference and hidden choices without double-counting
   assert.ok(rows(sep,true,()=>false).length<all.length);
   assert.equal(rows(sep,false,id=>id===sep[0].id).length,all.length-1);
 });
+test('the journal KCI took in last comes first, each in turn and in its page order',()=>{
+  const x=(j,n,fp)=>({id:'ART00000'+n,j,fp:String(fp),y:'2026',m:'12',t:j+' '+fp});
+  const list=[x('가상법학',1001,1),x('가상법학',1002,20),x('나중연구',2002,1),x('나중연구',2001,30),x('다른논총',1500,7)];
+  assert.deepEqual(rows(list,false,()=>false).map(r=>r.t),['나중연구 1','다른논총 7','가상법학 1','나중연구 30','가상법학 20']);
+});
+for (const room of ['1502','0608','0224']) test(room+' the first screen of 전체: the newest of the chosen fields, those already on the shelf left out, a month further back when one is short; not reached is not none',async()=>{
+  const x=(n,m,t)=>({id:'ART00000'+n,j:'가상법학',fp:String(n-1000),y:'2026',m:String(m),t}), files={
+    '2026-12':[x(1201,12,'선거의 가상 원칙'),x(1202,12,'계약의 가상 원칙'),x(1203,12,'선거의 두 번째 글')],
+    '2026-11':[x(1101,11,'선거의 지난 글'),x(1102,11,'선거의 또 다른 글')], '2026-10':[x(1001,10,'선거의 옛 글')] };
+  const load=(answer)=>loadShelf(new URL('../'+room,import.meta.url),'app-kci.js',{naming,store:{get:async()=>null,put:async()=>{}},kciq:{dropped:async()=>({})},LOCAL_KCI:room==='1502',OPEN:false,navigator:{onLine:true},location:{href:'https://example.invalid/'+room+'/'},
+    './kci-view.js':{topicSettings:async()=>({match:(r)=>/선거/.test(r.t)})},fetch:async(u)=>{ const k=/(index|\d{4}-\d\d)\.json/.exec(String(u))?.[1], d=k==='index'?{months:Object.fromEntries(Object.entries(files).map(([m,l])=>[m,l.length])),checks:{}}:files[k]; if(!answer(k)||!d)throw Error('offline'); return {ok:true,json:async()=>structuredClone(d),arrayBuffer:async()=>new TextEncoder().encode(JSON.stringify(d)).buffer}; }});
+  const all=await load(()=>true), t=async(n,skip=()=>false)=>(await all.kciFew(n,skip)).map(r=>r.t), mine=room==='1502'?[]:['계약의 가상 원칙'];
+  assert.deepEqual(await t(2),['선거의 가상 원칙',...mine,'선거의 두 번째 글'].slice(0,2));
+  assert.deepEqual(await t(4,(r)=>r.t==='선거의 가상 원칙'),[...mine,'선거의 두 번째 글','선거의 지난 글','선거의 또 다른 글',...(mine.length?[]:['선거의 옛 글'])]);
+  assert.equal(await (await load(()=>false)).kciFew(2,()=>false),null); assert.equal(await (await load((k)=>k==='index')).kciFew(2,()=>false),null);
+  assert.deepEqual((await (await load((k)=>k!=='2026-11')).kciFew(6,()=>false)).length,2+mine.length,'the month reached is shown');
+});
 test('API zero, failure and partial local matches have distinct labels',async()=>{
   const v=state=>({state:k=>k==='kci'?{state,total:0}:k==='idx'?{state:'ok'}:null,srcs:[]});
   assert.match(scope(v('err'),new Set(['idx'])),/모아 둔 논문 · KCI 빠짐$/);
