@@ -79,22 +79,23 @@ async function setup({remote,texts=null,column=col(11,400),openFile}={}){
     $:s=>({hidden:true}),update(){},updateInd(){},pages:Array.from({length:8},(_,n)=>({n,w:600,h:840,el:target()}))
   });
   main.layout();main.scrollToPage(3,.42,false);
-  const errors=[],kept=[],S={reader:main,readerId:'main',tabs:[{id:'main'},{id:'other',page:2,y:.4}],state:{files:{other:{page:2,y:.4}}}};
+  const errors=[],kept=[],asked=[],S={reader:main,readerId:'main',tabs:[{id:'main'},{id:'other',page:2,y:.4}],state:{files:{other:{page:2,y:.4}}}};
   const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',citeOf:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):k==='texts'?texts:null},
     pdfkit:{openBytes:async()=>doc,openComing:async()=>Object.assign(await remote(),{file:new Promise(()=>{})})},navigator:{onLine:true},api:{},A:{},toast:(x,ms,act)=>errors.push(act?[x,act]:x),
-    rememberTab(){},rested:()=>false,savePosition:(id,at,n,now,moved)=>moved===0||kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
+    rememberTab(){},loadMarks:async id=>{asked.push(id)},rested:()=>false,savePosition:(id,at,n,now,moved)=>moved===0||kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx,openFile?{wrap:{openFile:()=>openFile}}:{});
   window.settle();document.settle();
-  return {main,doc,open,errors,document,window,S,kept};
+  return {main,doc,open,errors,document,window,S,kept,asked};
 }
 
 test('same type size, paper and contrast for different journal layouts, even after rotation',async()=>{
-  const {main,open,errors,doc,window,document}=await setup();
+  const {main,open,errors,doc,window,document,asked}=await setup();
   const before=main.current();
   await open('other');await tick();
   const ref=main.peer;
   assert.deepEqual(errors,[]);assert.ok(ref);assert.equal(ref.current().page,2);
+  assert.deepEqual(asked,['other']);   // (its marks as the server has them now)
   assert.equal(ref.passage('문장',2).source.split(' · ')[0],'other, 온전한 제목');   // (copied as it is cited, not as it is shown)
   assert.equal(pageOf(ref),'3 / 8쪽');
   assert.ok(ref.pages[2].canvas.paint.includes('#F9F6EE'));

@@ -2189,6 +2189,14 @@ html:not(.touch) :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > .rd-zoom
 @media(max-width:759px) { .rd-compare .rd-top { padding-block:2px; } }
 .rd.legal-side .rd-note.case:not([hidden]) { left:auto!important; right:0; top:60px!important; bottom:0!important; max-height:none!important; width:44%!important; border-radius:12px 0 0 0; }
 .rd.legal-side .rd-body { margin-right:44%; }
+@media(min-width:760px) {   /* (what floats, over the pages left of the page number: not under the card) */
+  .rd.legal-side:not(.tools-up) { --mid:calc(28% - var(--cj-room, 340px) / 4 + 5px); }
+  .rd.legal-side:not(.tools-up) .rd-tools { max-width:calc(56% - var(--cj-room, 340px) / 2 - 10px); }
+  .rd.legal-side .rd-ind { right:calc(44% + 14px); }
+  .rd.legal-side.walking:not(.tools-up) { --mid:28%; }   /* (its bar says the page: it has the number's place too) */
+  .rd.legal-side.walking:not(.tools-up) .rd-ind { visibility:hidden; }
+  .rd.legal-side:not(.tools-up) .rd-walk { max-width:calc(56% - 20px); }
+}
 @media(max-width:759px) {
   .rd.legal-side .rd-note.case:not([hidden]) { width:100%!important; top:52%!important; }
   .rd.legal-side .rd-body { margin-right:0; margin-bottom:48dvh; }

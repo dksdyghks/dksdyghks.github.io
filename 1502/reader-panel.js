@@ -96,7 +96,8 @@ export class ReaderPanel {
       err.hidden = false; num.focus(); num.select();
     };
     num.addEventListener('input', () => { err.hidden = true; });
-    const close = this.jumpEnd = () => { const had = box.contains(document.activeElement); this.jumpEnd = null; box.remove(); from.removeAttribute('aria-expanded'); if (had) this.focusPages(); };
+    const close = this.jumpEnd = () => { const had = box.contains(document.activeElement); this.jumpEnd = null; this.lay('jump', false); box.remove(); from.removeAttribute('aria-expanded'); if (had) this.focusPages(); };
+    this.lay('jump', true, close);
     box.onkeydown = (e) => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close(); } };
     if (matchMedia('(pointer: coarse)').matches) { num.onfocus = () => num.select(); rng.focus(); } else { num.focus(); num.select(); }   // (a phone: its keyboard would cover the slider — it comes when the number is pressed)
     rng.oninput = () => { num.value = Number(rng.value) + 1 + off; printAt(Number(rng.value)); sec(Number(rng.value)); go(Number(rng.value)); };
@@ -185,7 +186,7 @@ export class ReaderPanel {
   // stands in the 목차's place, which comes back when it goes. What was opened or closed is kept on this device — of half
   // a PC's screen (under 1180), where all are closed at first, apart
   keep(k, v) {
-    const key = this.room < 1180 ? k + 'Half' : k;
+    const key = (k === 'card' ? this.root.clientWidth : this.room) < 1180 ? k + 'Half' : k;   // (a card beside the pages takes of their room, not of the screen's)
     if (v !== undefined) { this.kept[key] = v; this.o.onPrefs && this.o.onPrefs({ [key]: v }); }
     return this.kept[key] ?? key === 'toc';
   }
@@ -233,8 +234,15 @@ export class ReaderPanel {
     pn.style.bottom = over && !this.root.classList.contains('tools-up') ? Math.max(0, pn.parentElement.getBoundingClientRect().bottom - foot.getBoundingClientRect().top + 8) + 'px' : '';
     foot.querySelector('[data-a="panel"]').setAttribute('aria-expanded', String(over));
     // (over the pages the phone's back closes the panel, not the paper)
-    if (over !== !!this.panelFree) { this.panelFree?.(); this.panelFree = over ? this.o?.backCloses?.(() => this.setPanel(false)) : null; }
+    this.lay('panel', over, () => this.setPanel(false));
+    this.lay('find', this.$('.rd-find')?.hidden === false && this.panelOver(), () => this.action('closefind'));
   }
+  // what lies over the pages goes with the back, one thing at a time, before the paper does: by a CloseWatcher, else by the shell (onPop)
+  lay(what, on, shut) {
+    const laid = this.laid ||= new Map(), was = laid.get(what); if (!on === !was) return;
+    if (on) laid.set(what, { shut, free: this.o?.backCloses?.(shut) }); else { laid.delete(what); was.free?.(); }
+  }
+  shutLast() { const last = [...this.laid?.values() || []].pop(); last?.shut(); return !!last; }
   async loadOutline() {
     try {
       const ol = await this.doc.getOutline();

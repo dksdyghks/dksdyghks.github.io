@@ -195,7 +195,11 @@ async function newInto(sec, live, on, calm, again) {
   if (got) { NW = { ...NW, [id]: got }; store.put('kv', 'newest', NW).catch(() => {}); }
   if (!live() || !sec.isConnected || (kept && !again && (!got || !calm() || Date.now() > by || at.matches(':hover')))) return;
   if (!again) hold(at, room);
-  if (!got && !kept) { at.innerHTML = quiet(`지금은 ${N.what} 불러오지 못했습니다`); return; }
+  if (!got && !kept) {
+    at.innerHTML = quiet(`지금은 ${N.what} 불러오지 못했습니다`);
+    addEventListener('online', () => { if (live() && sec.isConnected) newInto(sec, live, on, calm, true); }, { once: true });
+    return;
+  }
   take(got || kept); draw();
   if (again) return;
   while (at.offsetHeight > room && n > LEAST) { n--; draw(); }

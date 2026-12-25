@@ -195,15 +195,17 @@ export async function textIndex(doc, A, onProgress, signal) {
       await tick();
     }
     const scan = A.indexCollector([...sample.values()]);
+    let first;
     for (let i = 0; i < n; i++) {
       const sampled = sample.has(i);
       const page = sampled ? sample.get(i) : await extract(i);
-      sample.delete(i);
+      sample.delete(i); first ||= page;
       texts[i] = scan.add(page);
       if (!sampled) { read++; await tick(); }
     }
     check();
-    return { v: 2, pages: texts, ...scan.finish(), chars: texts.reduce((s, t) => s + t.length, 0) };
+    const { labels, outline } = scan.finish();
+    return { v: 2, pages: texts, labels: A.journalLabels(labels, n, texts[0], first), outline, chars: texts.reduce((s, t) => s + t.length, 0) };
   }
   for (let i = 0; i < n; i++) {
     if (signal && signal.aborted) throw new DOMException('aborted', 'AbortError');
@@ -224,7 +226,7 @@ export async function textIndex(doc, A, onProgress, signal) {
     try { texts[i] = A.pageText(pages[i], stats); }
     catch (e) { texts[i] = pages[i].items.map(x => x.s).join(' '); }
   }
-  return { v: 2, pages: texts, labels, outline, chars: texts.reduce((s, t) => s + t.length, 0) };
+  return { v: 2, pages: texts, labels: A.journalLabels(labels, n, texts[0], pages[0]), outline, chars: texts.reduce((s, t) => s + t.length, 0) };
 }
 
 // Pages that are pictures with (almost) no text, or whose letters are drawn as lines: a scan. A download notice laid over a scanned page still counts as almost none.

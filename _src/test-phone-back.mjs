@@ -139,10 +139,10 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     ui.sheet('<h2>관련 자료</h2>'); assert.equal(env.wraps.length, 1); assert.equal(await back(), 'a'); assert.deepEqual([env.wraps.length, n], [0, 1]);
     let asked = 0; ui.sheet('<h2>메모</h2>'); env.wraps[0]._leave = () => { asked++; }; await back(); assert.deepEqual([asked, env.wraps.length, n], [1, 1, 1], 'one that asks first, asks'); ui.closeSheet();
     // (a note, or the panel, over the paper goes before it; 책장 leaves at one press whatever lies over the paper, and a paper on its way is given up before the note)
-    const over = () => { const rd = env.S.reader, off = (k) => { rd[k] = null; }; Object.assign(rd, { noteStep: () => off('noteFree'), hideNote: () => off('noteFree'), setPanel: () => off('panelFree') }); return rd; };
-    let rd = over(); rd.noteFree = noop; assert.equal(await back(), 'a'); assert.deepEqual([rd.noteFree, n], [null, 1]);
-    rd.noteFree = noop; slow = new Promise((ok) => { go = ok; }); const later = ui.openFile('b', { tab: true }); await null; assert.equal(await back(), 'a'); assert.deepEqual([rd.noteFree, n], [noop, 1]); go(); slow = null; await later;
-    for (const k of ['noteFree', 'panelFree', '']) { if (!env.S.readerId) await open('a'); rd = over(); if (k) rd[k] = noop; else ui.sheet('<h2>관련 자료</h2>'); rd.o.onClose(); assert.deepEqual([env.S.readerId, n, env.wraps.length], [null, 0, 0], '책장, ' + k); }
+    const over = (...on) => { const rd = env.S.reader; rd.shutLast = () => !!on.pop(); return on; };
+    let on = over('note'); assert.equal(await back(), 'a'); assert.deepEqual([on, n], [[], 1]);
+    on = over('note'); slow = new Promise((ok) => { go = ok; }); const later = ui.openFile('b', { tab: true }); await null; assert.equal(await back(), 'a'); assert.deepEqual([on, n], [['note'], 1]); go(); slow = null; await later;
+    for (const what of [['panel', 'note'], []]) { if (!env.S.readerId) await open('a'); on = over(...what); if (!what.length) ui.sheet('<h2>관련 자료</h2>'); env.S.reader.o.onClose(); assert.deepEqual([env.S.readerId, n, env.wraps.length, on], [null, 0, 0, []], '책장, ' + what); }
     // (the word looked for in the paper left for one it cites is there again on the way back; not once it was closed)
     await open('a'); env.S.reader.found = { q: '위임입법', i: 4 }; await open('b', { tab: true }); await back(); assert.deepEqual(env.S.reader.o.at.find, { q: '위임입법', i: 4 });
     await open('b', { tab: true }); await back(); assert.ok(!env.S.reader.o.at.find);
@@ -254,5 +254,17 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     back(); assert.deepEqual([rd.noteView, note.hidden, open.length], [null, true, 0]);
     rd.noteShow({ kind: 'footnote', no: 7 }); rd.hideNote(true); assert.equal(open.length, 0, 'closed by its ✕');
     rd.noteShow({ kind: 'art' }); root.classList.add('legal-side'); rd.notePlace(); assert.equal(open.length, 0);
+  });
+
+  test(dir + ' whatever lies over a paper goes with the back, the last thing first, and the paper last of all; without a CloseWatcher too', async () => {
+    for (const watched of [true, false]) {
+      open = []; const env = page(), { backCloses } = await loadPart(here, 'app-ui.js', env), Reader = await readerWith(here, env), rd = Object.create(Reader.prototype), root = { ...element(), classList: marks(), clientWidth: 384, clientHeight: 800 };
+      Object.assign(rd, { root, o: watched ? { backCloses } : {}, $: (q) => root.querySelector(q), noteTrail: [], allMarks: [{ id: 'm', p: 0, kind: 'hl', color: '#FFE461', rects: [[0, 0, 1, 1]] }], pages: [], walkList: [], tab: 'toc', cjFit: noop, cjPaint: noop, showTab: noop, walkGo: noop, walkBuild: noop, walkNear: () => 0, leave: noop, resetFind: noop, clearSel() { this.sel = null; } });
+      const find = root.querySelector('.rd-find'), panel = root.querySelector('.rd-panel'), pop = root.querySelector('.rd-pop'), step = () => (watched ? back() : rd.shutLast()); panel.parentElement = element(); pop.style.setProperty = noop; find.hidden = panel.hidden = true;
+      rd.walkStart(); find.hidden = false; rd.scrimFit(); rd.sel = {}; rd.showPop('sel', { left: 0, top: 0, width: 9, height: 9 }); assert.equal(rd.laid.size, 3);
+      step(); assert.deepEqual([rd.sel, pop.hidden, find.hidden, rd.walking], [null, true, false, true]);
+      step(); assert.deepEqual([find.hidden, rd.walking], [true, true]); step(); assert.deepEqual([rd.walking, rd.laid.size, open.length], [false, 0, 0]);
+      assert.equal(rd.shutLast(), false, 'nothing more: the paper');
+    }
   });
 }

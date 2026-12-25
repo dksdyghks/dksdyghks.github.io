@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
 for (const dir of ['site/shelf','../1502','../0608']) {
-  const {pageLabels}=await import(new URL(dir+'/analyze.js',import.meta.url));
+  const {pageLabels,journalLabels}=await import(new URL(dir+'/analyze.js',import.meta.url));
   const {Reader}=await import(new URL(dir+'/reader.js',import.meta.url));
   function reader(title, header, footer=()=> '') {
     const pages=Array.from({length:8},(_,n)=>({
@@ -27,6 +27,14 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       rd.copyQuote('인용',1);
       assert.equal(rd.copied,'인용\n— 사례 · PDF 2쪽',label(1));
     }
+  });
+  test(dir+' an offprint numbered from 1 is cited by the pages of the journal its first page names',()=>{
+    const from1=n=>'- '+(1+n)+' -',cited=(first,label=from1,n=8)=>{ const rd=reader('사례',()=>'',label); rd.labels=journalLabels(rd.labels,n,first); rd.copyQuote('인용',1); return rd.copied.split(' · ')[1]; };
+    for (const first of ['가상법학 제17권 제1호, 241~248면','가상대학교 법학연구소 『가상법학』 제17권 제1호\n2031년 3월, 241-248쪽','2031. 3. 31. pp. 241∼248','가상법학 제17권 제1호(2031. 3.), 241∼247면']) assert.equal(cited(first),'242쪽',first);
+    assert.equal(cited('가상법학 제17권 제1호, 241~248면',()=>''),'242쪽','no numbers of its own');
+    for (const first of ['','가상법학 제17권 제1호, 1~8면','가상법학 제17권 제1호, 241~290면','2031년 가상법의 흐름 2003~2010','투고일 2031. 3. 15~22','논문접수일 2031년 3월 15~22일',
+      '가상의 제목\n'+'본문의 문장이다. '.repeat(60)+'\n\n1) 김가온, 「다른 논문」, 가상법학 제5권, 2021, 33-40면.']) assert.equal(cited(first),'2쪽',first);
+    assert.equal(cited('가상법학 제17권 제1호, 241~248면',n=>'- '+(101+n)+' -'),'102쪽','numbered as in the journal: by that');
   });
   test(dir+' two papers retain independent printed and PDF locators in alternating quotations',()=>{
     const other=reader('을',n=>'Article '+(41+n));

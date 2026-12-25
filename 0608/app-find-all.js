@@ -105,14 +105,15 @@ async function casesInto(at, q, { live, count, seen, said = '' }) {
     await (one.cno ? caseCard(at, one.cno, live, q) : courtCard(at, one.court, live, null, q));
     return { n: 1 };
   }
-  const { secs } = await caseAsks(q), got = {};
+  const { secs } = await caseAsks(q), got = {}, both = secs.filter(([k]) => k === 'hj' || k === 'court');
   const any = () => Object.values(got).some((r) => r.total), down = () => Object.entries(got).find(([, r]) => r.err);
-  // (헌재's and the courts' answer apart: what has come within 2.5 s is shown, the other's count joins the head)
-  const all = Promise.all(secs.filter(([k]) => k === 'hj' || k === 'court').map(([k, , page]) => page(1).then((r) => { got[k] = r; }, (e) => { got[k] = { err: e }; })));
+  // (헌재's and the courts' answer apart: what has come within 2.5 s is shown, the other said to be on its way)
+  const all = Promise.all(both.map(([k, , page]) => page(1).then((r) => { got[k] = r; }, (e) => { got[k] = { err: e }; })));
   await Promise.race([all, wait(2500)]);
   if (!any()) await all;
   if (!live()) return { n: 0 };
-  const miss = down(), came = Object.keys(got).length;
+  const miss = down(), due = () => both.filter(([k]) => !got[k]).map(([k]) => k), wanted = due();
+  const label = () => [casesCount(got), ...due().map((k) => (k === 'hj' ? '헌재 결정' : '법원 판결') + ' 검색 중')].filter(Boolean).join(' · ');
   const draw = () => { const rows = bestCases(got); at.innerHTML = (rows.length ? said : '') + rows.map(([k, r]) => lawRow[k](r)).join(''); courtSnips(at, q, live, drop); return rows.length; };
   // (judgments that turn out not to hold the word: the next ones in their place — of a page all gone, the next page's)
   let page = 1;
@@ -124,13 +125,18 @@ async function casesInto(at, q, { live, count, seen, said = '' }) {
     if (!live()) return;
     const on = new Set([...at.querySelectorAll('.pq-row')].map(ref));
     at.insertAdjacentHTML('beforeend', bestCases(got).filter(([k, r]) => k === 'court' && !on.has(refOf(r))).map(([, r]) => lawRow.court(r)).join(''));
-    courtSnips(at, q, live, drop); count(casesCount(got));
+    courtSnips(at, q, live, drop); count(label());
     if (!at.querySelector('.lrow')) { at.innerHTML = ''; slotState(at.closest('section'), 0, '없음'); }
   };
   const n = draw();
-  // (what came later: its count, and its rows too unless these are being read)
-  all.then(() => { if (!live() || !n) return; count(casesCount(got)); if (Object.keys(got).length > came && !seen(at)) keepAnchor($('.content'), draw); });
-  return { n, label: casesCount(got), note: miss ? secTrouble(miss[0], miss[1].err) : got.court && got.court.common ? '너무 흔한 낱말입니다' : '' };
+  // (what came later: its count and its rows, under these where they may be being read)
+  all.then(() => {
+    if (!live() || !n) return;
+    count(label());
+    const late = bestCases(got).filter(([k]) => wanted.includes(k));
+    if (late.length) keepAnchor($('.content'), () => { if (!seen(at)) draw(); else { at.insertAdjacentHTML('beforeend', late.map(([k, r]) => lawRow[k](r)).join('')); courtSnips(at, q, live, drop); } });
+  });
+  return { n, get label() { return label(); }, note: miss ? secTrouble(miss[0], miss[1].err) : got.court && got.court.common ? '너무 흔한 낱말입니다' : '' };
 }
 async function lawsInto(at, q, { live, named, said = '' }) {
   if (caseLike(q) || oneCase(q)) return { n: 0 };

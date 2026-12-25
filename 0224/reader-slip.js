@@ -80,7 +80,7 @@ export class ReaderSlip {
   // (the phone's back closes the box that lies over the pages, not the paper)
   slipBack() {
     const over = this.slipOpen() && this.panelOver();
-    if (over !== !!this.slipFree) { this.slipFree?.(); this.slipFree = over ? this.o.backCloses?.(() => this.slipShut()) : null; }
+    this.lay('slip', over, () => this.slipShut());
   }
   // the passage stays in sight over the box and the keyboard (which may have moved the view down), as much of it as there is room for
   slipClear() {
@@ -98,7 +98,7 @@ export class ReaderSlip {
   slipShut() {
     if (!this.slip) return;
     const b = this.$('.rd-slip'), held = b.contains(document.activeElement);
-    this.slip = null; clearTimeout(this.slipT); this.slipFree?.(); this.slipFree = null;
+    this.slip = null; clearTimeout(this.slipT); this.lay('slip', false);
     b.hidden = true; b.textContent = ''; this.$('.rd-panel').style.setProperty('--slip', '0px');
     this.o.passages.close();
     if (held) this.focusPages();

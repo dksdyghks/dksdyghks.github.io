@@ -127,12 +127,12 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
 
   test(dir + ' the sheet of a judgment kept here says so first, opens it, and warns of no wrong number; one not kept, as it was', async () => {
-    const opened = [], sheetOf = async (ref, { kind = 'cases', card = false, readerId = null } = {}) => {
+    const opened = [], sheetOf = async (ref, { kind = 'cases', card = false, readerId = null, there = null } = {}) => {
       const body = { html: '', set innerHTML(v) { this.html = v; }, insertAdjacentHTML(where, v) { this.html = v + this.html; }, querySelectorAll: () => [] }, heard = [];
       const box = { isConnected: true, dataset: {}, classList: { add: noop }, addEventListener: (type, f) => heard.push(f), querySelectorAll: () => [], closest: () => null };
-      const m = await loadPart(at, ['app-paper-info.js', 'app-bills.js'], { S: { index: { files }, view: { kind }, readerId }, lawView: () => kind === 'cases', liveFiles: () => files, esc: String, hereLine: (await loadPart(at, 'app-ui.js', { I: {} })).hereLine, I: {}, laws: { ...laws, courtCase: async () => null }, sheetRec: () => box, $: (q, n) => (q === '.cs-body' ? body : n === body ? null : { textContent: '' }), openFile: (id) => opened.push(id), leaveSheet: noop, linkByl: noop, ccnews: { known: () => null, find: async () => null }, setText: noop },
+      const m = await loadPart(at, ['app-paper-info.js', 'app-bills.js'], { S: { index: { files }, view: { kind }, readerId }, lawView: () => kind === 'cases', liveFiles: () => files, esc: String, hereLine: (await loadPart(at, 'app-ui.js', { I: {} })).hereLine, I: {}, laws: { ...laws, courtCase: async (no) => there?.(no) || null }, precq: { nowOf: async () => '' }, caseCardFav: String, lawErr: (e) => { throw e; }, sheetRec: () => box, $: (q, n) => (q === '.cs-body' ? body : n === body ? null : { textContent: '' }), openFile: (id) => opened.push(id), leaveSheet: noop, linkByl: noop, ccnews: { known: () => null, find: async () => null }, setText: noop },
         { expose: ['courtSheet', 'courtCard', 'appendShelfCites'], replace: { appendShelfCites: noop, aboutSec: noop } });
-      if (card) m.courtCard(body, { no: ref.split(' ').pop(), court: ref.split(' ')[0] }, () => true); else m.courtSheet(ref);
+      if (card) m.courtCard(body, { no: ref.split(' ').pop(), court: ref.includes(' ') ? ref.split(' ')[0] : '' }, () => true); else m.courtSheet(ref);
       await new Promise((r) => setTimeout(r, 20));
       return { html: body.html, press: () => heard.forEach((f) => f({ target: { closest: (q) => (q === '[data-open-file]' ? { dataset: { openFile: 'j' } } : null) } })) };
     };
@@ -142,6 +142,11 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     kept.press(); assert.deepEqual(opened, ['j']);
     const says = async (how) => /내 책장에 있습니다/.test((await sheetOf('대법원 2031-06-26 2030두101', how)).html);   // (found in 책장's own search, or read just now: known to be there)
     assert.deepEqual([await says({ card: true }), await says({ card: true, kind: 'library' }), await says({ readerId: 'j' })], [true, false, false]);
+    assert.match((await sheetOf('2031구합123', { card: true })).html, /내 책장에 있습니다 <button[^>]* data-open-file="k"/, 'a lower court\'s, asked for by its number alone');
+    // (another court's of that number is public: that one is shown, and the way to the one kept here stands beside it)
+    const pub = (court) => (no) => (no === '2031구합123' || no.startsWith(court) ? { no: '2031구합123', courtName: court, date: '2032. 2. 6.', summary: '가상의 판단' } : null), number = async (court) => (await sheetOf('2031구합123', { card: true, there: pub(court) })).html;
+    const theirs = await number('부산지방법원'); assert.match(theirs, /data-court-open[\s\S]*같은 번호의 다른 판결 <button[^>]* data-cq="서울행정법원 2031구합123">서울행정법원</); assert.doesNotMatch(theirs, /내 책장에|이 사건이 없습니다/);
+    const own = await number('서울행정법원'); assert.match(own, /내 책장에 있습니다[\s\S]*data-court-open/); assert.doesNotMatch(own, /다른 판결/);
     const other = await sheetOf('대법원 2031-06-26 2030두999');
     assert.doesNotMatch(other.html, /내 책장/); assert.match(other.html, /원문에서 확인해 주세요/);
   });

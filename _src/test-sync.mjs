@@ -102,6 +102,13 @@ test('remote changes are stored during a stroke and painted on idle only',async(
   assert.equal(v.rec().marks.length,2);assert.equal(r.allMarks.length,1);
   r.allMarks.push(mark('b'));r.drag=null;v.run();assert.equal(r.allMarks.length,3);
 });
+test('marks made elsewhere are drawn in the paper beside, as in the paper read; not in one closed since',async()=>{
+  const v=await setup(),paper=id=>({o:{id},allMarks:[mark('a')],setRemoteMarks(list){this.allMarks=list;}}),beside=paper('book');
+  v.S.readerId='other';v.S.reader=Object.assign(paper('other'),{peer:beside});
+  await v.takeMarks('book',[mark('c')],'new');assert.deepEqual([beside.allMarks.length,v.S.reader.allMarks.length],[2,1]);
+  beside.drag={};await v.takeMarks('book',[mark('d')],'newer');assert.equal(beside.allMarks.length,2);
+  v.S.reader.peer=null;beside.drag=null;v.run();assert.equal(beside.allMarks.length,2);
+});
 test('a remote pull arriving between upload and ack is preserved',async()=>{
   const v=await setup();let finish;
   v.api.putMarks=(_,marks)=>new Promise(resolve=>{finish=()=>resolve({marks});});

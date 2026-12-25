@@ -150,10 +150,10 @@ export async function openEvidence({room,store,toast,live,source,confirm}) {
   const drop=async()=>{ busy=true; try { return await confirm('변경 버리기','저장하지 않은 내용을 버립니다. 되돌릴 수 없습니다.','버리기',true); } finally { busy=false; } };
   const leave=async()=>{ if (!busy && (!dirty || await drop())) close(); };
   leavesOutside(dialog,leave);
-  dialog.onkeydown=e=>e.stopPropagation();
+  dialog.onkeydown=e=>{ e.stopPropagation(); if (e.key==='Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); $('form')?.requestSubmit(); } };
   const warn=text=>{ const out=$('.ev-status'); if (out) { out.textContent=text; out.classList.add('ev-warn'); } };
   async function save() {
-    const next={...entry(source,$('[name=issue]').value),memo:$('[name=memo]').value.trim()};
+    const next={...entry(source,$('[name=issue]').value),memo:[passageOf(source),$('[name=memo]').value.trim()].filter(Boolean).join('\n\n')};
     if (next.memo.length>EVIDENCE_TEXT) throw new Error('글이 너무 깁니다');
     lastIssue=(await store.changeEvidence(room,next)).issue;
     close();
@@ -177,8 +177,10 @@ export async function openEvidence({room,store,toast,live,source,confirm}) {
   (matchMedia('(pointer: fine)').matches && !issue.value ? issue : $('[type=submit]')).focus();
 }
 const HEAD='<div class="ev-head"><h2>메모에 담기</h2><button type="button" class="ib" data-ev="close" aria-label="닫기"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>';
+const passageOf=({quote,opinion})=>quote ? (opinion ? '['+opinion+'] ' : '')+'“'+quote+'”' : '';   // (an opinion that is not the Court's: whose it is stands before its words)
 const formHtml=(row,issue,topics)=>`<form><div class="ev-original"><strong>${escape(kindOf(row))}</strong>
     <p>${escape(row.cite)}</p>${link(row)}</div>
+    ${row.quote ? `<div class="rm-excerpt"><span>${escape(row.opinion || '대목')}</span><blockquote>${escape(row.quote)}</blockquote></div>` : ''}
     <label>쟁점<input name="issue" list="ev-topics" maxlength="80" autocomplete="off" placeholder="쟁점 없음" value="${escape(issue)}"></label>
     <datalist id="ev-topics">${topics.map(x=>'<option value="'+escape(x)+'"></option>').join('')}</datalist>
     <label>내 말<textarea name="memo" rows="3">${escape(row.memo)}</textarea></label>

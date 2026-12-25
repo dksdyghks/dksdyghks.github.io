@@ -226,6 +226,11 @@ function fileOfCase({ no, court = '', date = '' }) {
     return (court ? laws.courtName(is.court) === laws.courtName(court) : [CC, '대법원'].includes(is.court)) && (!date || !is.day || is.day === date);
   });
 }
+// a lower court's asked for by its number alone: meant as the one of that number kept here
+function keptCase(q) {
+  const f = !q.court && liveFiles().find((x) => isOfCase(x, q.no)), is = f && caseOf(f);
+  return is ? { ...q, court: is.court, date: is.day || '' } : q;
+}
 // that judgment as 판례 has it: its text, who cites it, the articles it is about
 function openCase(is) {
   if (is.court === CC) caseSheet(is.no, [], { name: is.name, date: dotted(is.day), joined: is.nos.length > 1 || is.more });
@@ -459,13 +464,14 @@ async function confirmLater(id) {
 }
 // after a batch of uploads: one quiet word when some of the new papers want the owner's look (none when all were confirmed)
 const upNew = new Set();
+let batch = [];   // (those of them, looked at one after another)
 function upCheck(force) {
   if (!upNew.size || S.uploads.some((u) => !['done', 'dup', 'error'].includes(u.status))) return;
   if (!force && confQ && [...upNew].some((id) => confQ[id] && !confQ[id].tried)) return;   // (not yet looked up)
   const ids = [...upNew].filter((id) => offerOf(fileById(id)));
   upNew.clear(); clearTimeout(upCheck.t);
   renderUploads();
-  if (ids.length) upSay(ids);
+  if (ids.length) upSay(batch = [...new Set([...batch, ...ids])]);
 }
 // (the toast leads to the first of them. While the panel shows them, each with its own way in and no sheet over it, it alone says
 // so.) Not over a paper being read — on a phone it sat on the middle of the text for its six seconds: kept until the shelf is
@@ -475,7 +481,7 @@ function upSay(ids) {
   if (ids) upHeld = ids;
   if (!upHeld || document.querySelector('.reader-host')) return;
   const now = upHeld.filter((id) => offerOf(fileById(id))); upHeld = null;
-  if (now.length && (document.querySelector('.sheet-wrap') || !$('.uploads:not([hidden]) [data-up-chk]'))) toast(`${now.length}편은 정보 확인이 필요합니다`, 6000, { label: '보기', fn: () => checkSheet(now[0]) });
+  if (now.length && !document.querySelector('.ck-lead') && (document.querySelector('.sheet-wrap') || !$('.uploads:not([hidden]) [data-up-chk]'))) toast(`${now.length}편은 정보 확인이 필요합니다`, 6000, { label: '보기', fn: () => checkSheet(now[0]) });
 }
 // the sheet: each value offered with what bore it out; 모두 쓰기 takes them all (and locks them: the owner's now), 이것만 one part,
 // 고치기 opens the name or the line to be written by hand, 그대로 두기 keeps what is there (also the owner's now)
@@ -494,7 +500,9 @@ function checkSheet(id) {
   const each = parts.length > 1 && !(other && !o.name);   // (another journal's line: one whole, no part of it alone)
   const val = (k) => (k === 'name' ? esc(o.name) : k === 'drop' ? `<s>${esc(paperLineText(f))}</s> <span class="ck-note">빼기</span>` : gone.includes(k) ? '<span class="ck-note">없음</span>' : esc(k === 'date' ? pubText(o.paper.date) : o.paper[k]));
   const rowOf = (k) => `<li data-k="${k}"><span class="ck-f">${FIELD_LABEL[k]}</span><span class="ck-v">${val(k)}${k !== 'name' && k !== 'drop' && cur[k] ? `<span class="ck-was">지금 ${esc(k === 'date' ? pubText(cur[k]) : cur[k])}</span>` : ''}<span class="ck-why">${esc(gone.includes(k) ? '이 기록에는 없음' : whyOf(k) || '한 곳에서만 확인됨')}</span></span>${each && !(other && k !== 'name' && k !== 'journal') ? `<button class="btn small ghost ck-one" data-one="${k}">이것만</button>` : '<span></span>'}</li>`;
-  const box = sheet(`<h2>정보 확인</h2><p class="sheet-p small">${esc(shownName(f))}</p><p class="sheet-p small ck-lead">${o.drop && !o.name ? '본문과 맞지 않아 보이는 학술지 정보입니다.' : (o.name && !nameFree(f)) || (Object.keys(o.paper).length && locked(f)) ? '지금 정보와 다른 기록이 있습니다. 지금 것은 그대로 둡니다.' : '한 곳에서만 확인되어 아직 쓰지 않은 정보입니다.'}</p><ul class="ck-list">${parts.map(rowOf).join('')}</ul>`
+  const left = batch.includes(id) ? batch.filter((x) => offerOf(fileById(x))).length : 0;
+  const next = () => { const x = batch.includes(id) && !offerOf(fileById(id)) && batch.find((k) => offerOf(fileById(k))); if (x && !document.querySelector('.sheet-wrap')) checkSheet(x); };
+  const box = sheet(`<h2>정보 확인${left > 1 ? ` <small>${left}편</small>` : ''}</h2><p class="sheet-p small">${esc(shownName(f))}</p><p class="sheet-p small ck-lead">${o.drop && !o.name ? '본문과 맞지 않아 보이는 학술지 정보입니다.' : (o.name && !nameFree(f)) || (Object.keys(o.paper).length && locked(f)) ? '지금 정보와 다른 기록이 있습니다. 지금 것은 그대로 둡니다.' : '한 곳에서만 확인되어 아직 쓰지 않은 정보입니다.'}</p><ul class="ck-list">${parts.map(rowOf).join('')}</ul>`
     + `<div class="row-btns"><button class="btn ghost keep">그대로 두기</button><span class="sp"></span><button class="btn ghost fix">고치기</button><button class="btn primary ok">${each ? '모두 쓰기' : o.drop ? '빼기' : '쓰기'}</button></div>`);
   // (written to meanwhile — by the round, by another device: what the sheet shows is no longer what 모두 쓰기 would mix with)
   const asIs = () => { const x = fileById(id); return JSON.stringify([x && x.name, x && infoOf(x), (x && x.suggest) || null]); }, shown = asIs();
@@ -520,6 +528,7 @@ function checkSheet(id) {
     await doOps([{ op: 'updateFile', id, set }], taken.length || ks.length > 1 || !each ? '확인했습니다' : '반영했습니다');
     if (!S.reader) renderBg();
     if (S.uploads.length) renderUploads();   // (its row in the upload panel: checked)
+    next();
   };
   $('.ok', box).onclick = () => take(parts);
   box.addEventListener('click', (e) => { const b = e.target.closest('[data-one]'); if (b) take(b.dataset.one === 'journal' && other ? LINE_KEYS.filter((k) => o.paper[k]) : [b.dataset.one]); });
@@ -532,12 +541,13 @@ function checkSheet(id) {
     await doOps([{ op: 'updateFile', id, set }]);
     if (!S.reader) renderBg();
     if (S.uploads.length) renderUploads();
+    next();
   };
   // (a name and a line offered: the name first, then the line, one sheet after the other)
   $('.fix', box).onclick = async () => {
     if (moved()) return;
     if (o.name && !(await renameFile(id, o.name))) return;
-    if (!o.name || Object.keys(o.paper).length || o.drop) pubEditSheet(fileById(id) || f, o.drop ? {} : { ...cur, ...(other ? o.whole : o.paper) });
+    if (!o.name || Object.keys(o.paper).length || o.drop) { pubEditSheet(fileById(id) || f, o.drop ? {} : { ...cur, ...(other ? o.whole : o.paper) }); document.querySelector('.sheet-wrap')._closed = next; } else next();
   };
 }
 // the title a name gives is the one the file has, in its name or as its record says it
@@ -875,4 +885,4 @@ async function libraryInfo() {
   }
 }
 
-export { notePaper, recordRound, settleRecord, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, citeLine, citeOf, citeStem, citeFile, citeName, citeReady, citeCopy, judged, caseName, isOfCase, fileOfCase, openCase, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };
+export { notePaper, recordRound, settleRecord, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, citeLine, citeOf, citeStem, citeFile, citeName, citeReady, citeCopy, judged, caseName, isOfCase, fileOfCase, keptCase, openCase, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };

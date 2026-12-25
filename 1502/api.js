@@ -322,7 +322,10 @@ export async function download(path, signal, take) {
       } });
       if (got < total) throw new ApiError('offline', 0);   // (ended early)
       return new Blob(parts, { type });
-    } catch (e) { if (!got || !total || !(isOffline(e) || e.status >= 500) || (++miss > 3 && !signal)) throw e; }
+    } catch (e) {
+      const again = got ? total : !miss && e.code !== 'timeout' && navigator.onLine !== false;   // (none of it here yet: asked for once more)
+      if (!again || !(isOffline(e) || e.status >= 500) || (++miss > 3 && !signal)) throw e;
+    }
     await rest(Math.min(15000, 500 * 2 ** miss));
   }
 }

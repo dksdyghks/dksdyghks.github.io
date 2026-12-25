@@ -62,13 +62,25 @@ for (const room of ['site/shelf','../1502','../0608']) {
     const nodes={}, kept=[], reasons={}, at=n=>({n,parentNode:reasons,textContent:'',matches:q=>q==='.cs-para',closest:q=>(q==='.cs-para'?at_[n]:null),compareDocumentPosition:o=>(o.n>n?4:2)}), at_=[], heads=[{name:'1. 판단',short:'판단'},null,{name:'2. 대법관 홍길동의 반대의견',short:'반대의견'},null];
     for(let i=0;i<4;i++) at_.push(at(i)); at_.forEach(x=>{x.parentElement=reasons;});
     let chosen=null; const box={isConnected:true,classList:{add:noop},addEventListener:noop,closest:()=>null,contains:()=>true,querySelectorAll:()=>at_}, $=k=>(k==='.law-whole'?null:nodes[k]??={});
-    const env={sheetRec:()=>box,sheet:()=>box,sheetLinks:noop,chainBack:noop,esc:String,$,linkByl:noop,copyText:noop,appendShelfCites:noop,aboutSec:noop,showEvidence:(x,from)=>kept.push([x.memo||'',!!from]),
+    const env={sheetRec:()=>box,sheet:()=>box,sheetLinks:noop,chainBack:noop,esc:String,$,linkByl:noop,copyText:noop,appendShelfCites:noop,aboutSec:noop,showEvidence:(x,from)=>kept.push([x.opinion||'',!!from]),
       partsOf:(b,all)=>{ assert.equal(all,true,'also in a part the reader has closed'); return at_.flatMap((el,i)=>heads[i]?[{el,...heads[i]}]:[]); },
       getSelection:()=>chosen==null?null:{rangeCount:1,getRangeAt:()=>({startContainer:{parentElement:at_[chosen]}}),toString:()=>'고른 문장'},
       laws:{courtQuery:no=>({no}),courtCase:async()=>({date:'2090. 1. 2.'}),courtCite:()=>'가상법원 1',lawGoKr:{case:()=>'/c'}},cases:{judgmentView:noop,wireCase:noop},ccnews:{known:()=>null,recent:()=>false,find:async()=>null}};
     (await handler(room,'courtSheet',env))('1',[]); await new Promise(r=>setImmediate(r));
     for(chosen of [3,1,null]) nodes['.ev-add'].onclick();
-    assert.deepEqual(kept,[['[대법관 홍길동의 반대의견] “고른 문장”',false],['',true],['',true]]);
+    assert.deepEqual(kept,[['대법관 홍길동의 반대의견',true],['',true],['',true]]);
+  });
+  test(room+' a passage taken along stands apart from 내 말, which is left empty; kept, it goes before what was written; Ctrl+Enter keeps it',async()=>{
+    const kept=[], keep=async(source,words,key)=>{ const els=new Map(), node=()=>({value:'',classList:{add:noop},addEventListener:noop,focus:noop}), at=q=>{ if(!els.has(q)) els.set(q,node()); return els.get(q); };
+      const dialog={...node(),setAttribute:noop,removeAttribute:noop,showModal(){this.open=true;},close(){this.open=false;},dispatchEvent:noop,querySelector:at};
+      const {openEvidence}=await loadPart(new URL(room+'/',import.meta.url),'evidence.js',{document:{createElement:()=>dialog,querySelector:()=>null,body:{append:noop}},NONE:'쟁점 없음',matchMedia:()=>({matches:true})});
+      await openEvidence({room:'1502',live:()=>true,toast:noop,confirm:noop,source:{kind:'헌재결정',cite:'헌재 2099. 1. 1. 2099헌가1',...source},store:{evidenceRows:async()=>[],changeEvidence:async(_,row)=>{ kept.push(row.memo); return row; }}});
+      const html=dialog.innerHTML, sent=[]; at('[name=memo]').value=words; at('form').requestSubmit=()=>sent.push(at('form').onsubmit({preventDefault:noop}));
+      dialog.onkeydown({key:'Enter',[key]:true,preventDefault:noop,stopPropagation:noop}); await Promise.all(sent); return [html,/<textarea name="memo"[^>]*>([^<]*)</.exec(html)[1]]; };
+    let [html,mine]=await keep({quote:'가상의 대목'},'내 생각','ctrlKey'); assert.equal(mine,''); assert.match(html,/<span>대목<\/span><blockquote>가상의 대목<\/blockquote>/);
+    [html,mine]=await keep({quote:'다른 대목',opinion:'재판관 가온의 반대의견'},'','metaKey'); assert.equal(mine,''); assert.match(html,/<span>재판관 가온의 반대의견<\/span><blockquote>다른 대목</);
+    [html]=await keep({},'말만','ctrlKey'); assert.doesNotMatch(html,/blockquote/); await keep({},'줄바꿈','shiftKey');
+    assert.deepEqual(kept,['“가상의 대목”\n\n내 생각','[재판관 가온의 반대의견] “다른 대목”','말만']);
   });
   test(room+' a judgment not come yet is named by its court, day and number, and not said to be a 판결 or a 결정',async()=>{
     let head=''; const {dateText}=await import(path('laws.js')), $=()=>({}), box={isConnected:true,classList:{add:noop},addEventListener:noop,closest:()=>null}, env={sheetRec:(r,html)=>{ head=/<h2>([^<]*)/.exec(html)[1]; return box; },sheetLinks:noop,chainBack:noop,esc:String,$,linkByl:noop,copyText:noop,appendShelfCites:noop,aboutSec:noop,

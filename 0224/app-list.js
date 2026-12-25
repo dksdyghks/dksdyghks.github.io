@@ -106,7 +106,8 @@ async function toolDo(t, b) {
   if (t === 'upload') uploadBox();
   else if (t === 'newfolder') {
     const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
-    if (name) doOps([{ op: 'addFolder', folder: { id: 'f_' + rid(10), name, parent: S.view.folder || null } }]);
+    const id = 'f_' + rid(10);
+    if (name && await doOps([{ op: 'addFolder', folder: { id, name, parent: S.view.folder || null } }])) $(`.content .row[data-fid="${id}"]`)?.scrollIntoView({ block: 'nearest' });   // (made from far down the list: shown)
   } else if (t === 'add') {
     const k = await lit(b, menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ['saveall', '모두 내려받기'], ['-'], ['select', '여러 개 선택']], null));
     if (k) toolDo(k, b);

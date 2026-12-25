@@ -9,7 +9,7 @@ import { caseCard, articleCard } from './app-law-screens.js';
 import { courtCard, citedPassage } from './app-bills.js';
 import { textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
-import { fetchAllMarks, pageLabel, printedPage, printedOffsets, markHits } from './app-marks.js';
+import { fetchAllMarks, pageLabel, printedOf, printedPage, printedOffsets, markHits } from './app-marks.js';
 import { infoOf, notePaper } from './app-paper-info.js';
 import { paperGo } from './app-paper-sheet.js';
 import { applyNav, nav, noteScroll, stepBack } from './app-ui.js';
@@ -284,7 +284,7 @@ async function pageHits(keys, live, onUpdate, art = null, citations = false) {
             }
           }
         }
-        if (count) results.push({ f, n: count, snips, passages, o: Number.isInteger(f.po) ? f.po : t.labels && t.labels.confident && t.labels.offset != null ? t.labels.offset : null });
+        if (count) results.push({ f, n: count, snips, passages, o: printedOf(f.id, t.labels?.confident ? t.labels.offset : null) });
       }
       done++;
       // Show the first match immediately. Group later progress updates so a

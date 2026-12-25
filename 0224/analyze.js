@@ -24,6 +24,7 @@
 //   scanFootnotes(lines, inWord?) -> { notes, refs, rest }   the same of a scan's page (ocr.js's lines), in parts of the page; rest:
 //                                   { text, next } what stands over the first note, numbered next, of a note of the page before
 //   pageLabels(pages)            -> { offset, confident, scheme }   printed page = page.n + 1 + offset
+//   journalLabels(labels, pages, first page) -> the same, by the journal's own pages where the PDF is numbered from 1
 //   outline(pages, stats?)       -> [{ title, level: 1..3, page, y }]
 //   pageText(page, stats?)       -> body paragraphs (markers removed, running head/foot dropped), then "\n\n" and the notes
 //   pageTextParts(page, stats?)  -> [[k, a, b]]: pageText's letters as page.items[k].s.slice(a, b), in its order
@@ -739,6 +740,17 @@ function printedArea(ps) {
 export function pageLabels(pages) {
   const ps = (pages || []).filter(p => p && p.items), read = (area) => labelsFrom(ps, p => marginNumbers(p, area)), found = read();
   return found.confident ? found : read(printedArea(ps));
+}
+// the journal's pages as the first page prints them ('2016년 1월, 313~329'): where they are as many as the PDF's, a page is cited
+// from the first of them, whatever an offprint has at its foot (1, 2, 3 …). Years (1987~2010) and days of a month (2016. 3. 5~8) are no pages
+const JOURNAL_PAGES = /(?:(?:19|20)\d{2}[^\n]{0,30}?|\bpp?\s*\.?\s*|[권호卷號]\s*[^\n\d]{0,12})(?<!\d\s*[.월]\s*(?=(?:[12]?\d|3[01])\D))(\d{1,4})\s*[~∼〜～\-–—―−]\s*(\d{1,4})(?!\d)/g;
+export function journalLabels(labels, n, ...first) {   // (first: that page's text, and the page as it is set, with its running head)
+  if (labels?.offset) return labels;
+  // (at its head only: further down a note may name another paper's pages, as many by chance)
+  const text = first.map((p) => (p?.items ? buildLines(usable(p.items)).map((L) => L.text).join('\n') : p || '').slice(0, 500)).join('\n');
+  const from = [...text.matchAll(JOURNAL_PAGES)].map((m) => [Number(m[1]), m[2] - m[1] + 1])
+    .find(([a, many]) => a > 1 && !(a > 1899 && a < 2100) && (many === n || labels?.confident && many === n - 1));
+  return from ? { ...labels, offset: from[0] - 1, confident: true } : labels;
 }
 function labelsFrom(ps, read) {
   const none = { offset: null, confident: false, scheme: null };

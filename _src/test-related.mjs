@@ -116,7 +116,7 @@ for(const room of ['0608','1502'])test(room+' ships the same citation scanner, c
 // The citation scanner (app-search.js pageHits) and the cited-case panel (app-bills.js) as shipped; the shelf's papers are played.
 async function citeHarness(papers,extra={}){
  const env={naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s,searchForm:s=>s},
-  liveFiles:()=>papers,texted:new Set(papers.map(x=>x.id)),textOf:async f=>f.text,...extra};
+  liveFiles:()=>papers,texted:new Set(papers.map(x=>x.id)),textOf:async f=>f.text,printedOf:(_,o)=>o,...extra};
  return loadShelf(new URL('site/shelf',import.meta.url),['app-search.js','app-bills.js'],env,{expose:['citedPair','citedPanel']});
 }
 const paper=(id,...pages)=>({id,name:id+'.pdf',text:{pages,labels:{confident:true,offset:15}}});

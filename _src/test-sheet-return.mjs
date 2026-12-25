@@ -7,7 +7,7 @@ import { loadPart } from './lib-module-harness.mjs';
 const noop = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // a sheet as a browser lays it out: as tall as what it shows, a fold's text put in just after it opens, never scrolled past
 // its end. The decision's text comes 30 ms after its sheet, its map (a fold of its own) later still
-async function room(dir, { rail = null, reader = false, cases = {}, paper = '', hjq = { decision: async () => null }, offline = () => false, page = false } = {}) {   // (page: a wide screen, a decision in the list's place; paper: the title of one written on every decision)
+async function room(dir, { rail = null, reader = false, cases = {}, paper = '', hjq = { decision: async () => null }, offline = () => false, page = false, lines = [], sayResult = noop } = {}) {   // (page: a wide screen, a decision in the list's place; paper: the title of one written on every decision)
   let wrap = null, ui, fs = 1; const keys = [];   // (fs: 글 크기)
   const about = { isConnected: true, nodes: {}, at(q) { return this.nodes[q] ||= {}; }, addEventListener(t, f) { this[t] = f; } };
   const names = new Set(), cls = { add: (...c) => { for (const x of c) names.add(x); }, remove: noop, contains: () => false };
@@ -27,7 +27,7 @@ async function room(dir, { rail = null, reader = false, cases = {}, paper = '', 
   };
   const $ = (q, at) => (q === '.app.rail-open' ? rail?.out && rail : at ? (at.box && q === '.sheet' ? at.box : at.at ? at.at(q) : null) : null);
   const document = { activeElement: null, body: { appendChild: (w) => { wrap = w; } }, documentElement: { style: {} }, querySelector: (q) => (q === '.sheet-wrap' ? wrap : q === '.sheet-wrap .sheet' ? wrap && wrap.box : null),
-    querySelectorAll: (q) => (q === '.sheet-wrap' && wrap ? [wrap] : []), addEventListener: noop };
+    querySelectorAll: (q) => (q.startsWith('.content') ? lines.filter((c) => !q.includes('.', 1) || q.slice(1).includes('.' + c)) : q === '.sheet-wrap' && wrap ? [wrap] : []), addEventListener: noop };
   const past = [{ nav: { kind: 'cases', cq: '낙태' }, depth: 0 }];
   let n = 0;
   const history = { get state() { return past[n]; }, pushState(s) { past.splice(++n, 9, structuredClone(s)); }, replaceState(s) { past[n] = structuredClone(s); }, go(k) { n += k; setTimeout(() => ui.onPop({ state: past[n] }), 1); }, back() { this.go(-1); }, forward() { this.go(1); } };
@@ -42,7 +42,7 @@ async function room(dir, { rail = null, reader = false, cases = {}, paper = '', 
     cases: { scanCases: () => [], decision: (no) => later({ no }), caseView: view, wireCase: noop, cite: (d) => d.no, holding: (seq) => later({ seq }), holdingView: view, wireHolding: noop, caseQuery: () => null, judgmentView: view, caseLawNote: () => '', askAgain: noop, ...cases }, hjq,
     laws: { courtCase: (no) => later({ no }), courtQuery: () => null, courtCite: (d) => d.no, lawGoKr: { decision: () => '', case: () => '' } },
     ccnews: { known: () => null, recent: () => false, find: async () => null },   // (none of these judgments is in the Supreme Court's news)
-    VIEWS: [], isSrc: (k) => /^(?:all|papers|cases|law)$/.test(k), stopAsking: noop, lockShown: false, linkByl: noop, showEvidence: noop, copyText: noop, labnext: noop, hintOf: () => ({}), ...(rail ? {} : { closeRail: noop }), render: noop, closeReader: noop, fileById: () => null, offline,
+    VIEWS: [], isSrc: (k) => /^(?:all|papers|cases|law)$/.test(k), stopAsking: noop, lockShown: false, linkByl: noop, showEvidence: noop, copyText: noop, labnext: noop, sayResult, hintOf: () => ({}), ...(rail ? {} : { closeRail: noop }), render: noop, closeReader: noop, fileById: () => null, offline,
   }, { replace: { appendShelfCites: noop, ...(paper ? { readableMark: () => '', paperLinks: async () => {} } : { aboutSec: noop }), noteScroll: noop, lawGo: () => history.pushState({ nav: { kind: 'law', lq: '형법 제270조' }, depth: 2 }) } });
   ui = parts;
   const box = () => wrap && wrap.box;
@@ -84,6 +84,10 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const r = await room(dir, { cases: { decision: async () => d, cite: (x) => x.no + (x.joined ? '등' : ''), wireCase: (b, x, o) => { asked.then(() => o.onBook(x)); } } });
     r.bills.caseSheet('2090헌바1'); await wait(20); const h = r.box().at('h2'); assert.equal(h.textContent, '2090헌바1');
     d.joined = true; told(); await wait(5); assert.equal(h.textContent, '2090헌바1등');
+  });
+  test(dir + ' a decision read says its result in the lines of the lists behind it; the card of a number searched for has it already', async () => {
+    const said = [], r = await room(dir, { lines: ['lrow', 'cn-row', 'case-card'], sayResult: (x, y) => said.push([x, y]), cases: { decision: async (no) => ({ no, order: '가상법은 헌법에 합치되지 아니한다.', result: '헌법불합치' }) } });
+    r.bills.caseSheet('2090헌바1'); await wait(20); assert.deepEqual(said, [['lrow', '헌법불합치'], ['cn-row', '헌법불합치']]);
   });
   test(dir + ' the court does not answer, and says so before this device\'s index has been read: the sheet ends in that word, never in 불러오는 중', async () => {
     for (const [ms, own] of [[40, { no: '2090헌바1', name: '가상법 위헌소원' }], [0, null]]) {

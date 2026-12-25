@@ -177,7 +177,7 @@ async function ocrFile(f, mod, auto) {
       else pages.push((await pdfkit.pageItems(doc, i, pg)).page);
       pg.cleanup();
     }
-    try { const L = A.pageLabels(pages); if (L && L.confident) t.labels = L; } catch (e) { /* no numbering */ }
+    try { const L = A.journalLabels(A.pageLabels(pages), pages.length, pages[0]); if (L && L.confident) t.labels = L; } catch (e) { /* no numbering */ }
     try { const o = A.outline(pages, A.docStats(pages)); if (o && o.length && !(t.outline || []).length) t.outline = o; } catch (e) { /* no headings */ }
     t.chars = t.pages.reduce((s, x) => s + x.length, 0);
     const known = await kci.names();

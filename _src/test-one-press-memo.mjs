@@ -93,8 +93,12 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     d.r.memos = [{ id: 'n3' }]; await d.r.slipDrop('n4', false); d.r.memos.push({ id: 'n4' }); d.r.undo(); await d.settle(); assert.deepEqual([did.slice(3), d.r.undoStack.length], [['drop n4', 'drop n3'], 0]);
   });
   test(dir + ' 폰에서 논문을 두드리면 한 줄 알림도 비켜난다. 두 번 두드려 확대하는 것은 메모 위에서도 된다', async () => {
-    const d = await open({ width: 384, text: 380 }); await d.press(); d.bare(); assert.equal(d.box.classList.contains('open'), false); d.r.pageUnder = () => null;
+    const d = await open({ width: 384, text: 380 }), { sel } = d.r; await d.press(); d.bare(); assert.equal(d.box.classList.contains('open'), false); d.r.pageUnder = () => null;
     d.r.tap(200, 300, 'touch'); assert.equal(d.box.hidden, true);
+    // (the tap itself does what it would: here a citation under it; beside a memo opened to be written, it only closes that)
+    const cited = []; Object.assign(d.r, { caseAt: () => ({ i: 0 }), refPop: () => cited.push(1), pageUnder: () => ({ el: element(near(0, 0, 100, 100)) }) });
+    for (const write of [false, true]) { Object.assign(d.r, { lastTap: null, sel }); await d.press(); assert.ok(d.r.slip); if (write) await d.tap('write'); d.bare(); d.r.tap(200, 300, 'touch'); assert.deepEqual([d.box.hidden, cited.length], [true, 1]); }
+    d.r.pageUnder = () => null;
     // two quick taps on a passage kept: the first opens its memo, and the page still comes closer
     let closer = 0; Object.assign(d.r, { dblZoom: () => closer++, slip: { at: { p: 0, y: 0 } }, lastTap: { x: 200, y: 300, t: Date.now() } }); d.r.tap(200, 300, 'touch'); assert.deepEqual([closer, d.r.slip], [1, null]);
   });

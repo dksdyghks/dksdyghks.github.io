@@ -23,7 +23,7 @@ const stepping = () => !!popThen;
 // (from a paper, and those it was opened from; what lies over it goes first, or the step back would take that alone: onPop)
 const toShelf = () => {
   const rd = S.reader;
-  closeSheet(true); if (rd?.noteFree) rd.hideNote(true); if (rd?.panelFree) rd.setPanel(false);
+  closeSheet(true); while (rd?.shutLast?.());
   history.go(-1 - (history.state?.over || 0));
 };
 // (Back or Forward pressed on the lock: what is under it stays, and once the lock is open the history goes to its place again)
@@ -66,9 +66,9 @@ function onPop(e) {
   if (box && !box.querySelector('.sheet-wrap')) { if (box.dispatchEvent(new Event('cancel', { cancelable: true }))) box.close(); stay(); return; }
   const over = S.readerId && !popThen && [...document.querySelectorAll('.sheet-wrap')].find((w) => w._free);
   if (over) { (over._leave || closeSheet)(); stay(); return; }   // (… and before it a sheet over the paper)
-  // (back takes the reader's note or panel away first: an iPhone has no CloseWatcher. A paper on its way is given up before them)
+  // (back takes what lies over the pages away first: an iPhone has no CloseWatcher. A paper on its way is given up before it)
   const rd = S.readerId && !popThen && !document.querySelector('.reader-host.rh-next') && S.reader;
-  if (rd?.noteFree || rd?.panelFree) { if (rd.noteFree) rd.noteStep(); else rd.setPanel(false); stay(); return; }
+  if (rd?.shutLast?.()) { stay(); return; }
   if (spotBack(e && e.state)) return;
   const st = stepTo(e && e.state);
   if (popThen) { const fn = popThen; popThen = null; shared.lastDepth = (history.state && history.state.depth) || 0; fn(); return; }

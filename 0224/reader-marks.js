@@ -85,7 +85,7 @@ export class ReaderMarks {
     this.clearSel(); this.hidePop();
     this.walking = true; this.walkColor = null;
     this.root.classList.add('walking'); this.$('.rd-walk').hidden = false;
-    this.walkBuild(); this.cjFit();
+    this.walkBuild(); this.cjFit(); this.lay('walk', true, () => this.walkStop());
     const c = this.current(true);
     const i = this.walkList.findIndex((m) => m.p > c.page || (m.p === c.page && m.rects[0][1] >= c.y - 0.02));
     this.walkGo(i < 0 ? 0 : i);
@@ -120,12 +120,12 @@ export class ReaderMarks {
     const n = this.walkList.length; if (!n) return;
     this.walkI = clamp(i, 0, n - 1);
     const m = this.walkList[this.walkI];
-    if (move) { this.scrollToPage(m.p, m.rects[0][1], true, m.rects[0]); this.flash(m.id); }
+    if (move) { this.leave(); this.scrollToPage(m.p, m.rects[0][1], true, m.rects[0]); this.flash(m.id); }
     this.$('.rd-walk .wn').innerHTML = `<b>${this.walkI + 1} / ${n}</b><small>${esc(this.pageName(m.p))}</small>`;
     this.$('.rd-walk [data-w="prev"]').disabled = this.walkI === 0;
     this.$('.rd-walk [data-w="next"]').disabled = this.walkI === n - 1;
   }
-  walkStop() { this.walking = false; this.root.classList.remove('walking'); this.$('.rd-walk').hidden = true; this.cjFit(); this.cjPaint(); }
+  walkStop() { this.walking = false; this.lay('walk', false); this.root.classList.remove('walking'); this.$('.rd-walk').hidden = true; this.cjFit(); this.cjPaint(); }
 
   marks() { return this.allMarks.filter((m) => !m.del); }
   // the 표시: every mark but the light orange highlighter (isMark) — what the 표시 list counts and shows, 모두 복사 copies and
@@ -243,7 +243,7 @@ export class ReaderMarks {
     t.classList.toggle('cj-tight', w >= 1000 && !root.contains('named'));
     this.snugFit();
     // (a pill: kept clear of the page card at the right, on both sides so it stays centred)
-    const ind = this.$('.rd-ind'); t.style.setProperty('--cj-room', 2 * ((ind && ind.offsetWidth) || 0) + 2 * 24 + 'px');
+    const ind = this.$('.rd-ind'); this.root.style.setProperty('--cj-room', 2 * ((ind && ind.offsetWidth) || 0) + 2 * 24 + 'px');
     const pg = this.$('.rd-tools .rd-tpg'); this.cjTpg = pg ? pg.textContent.length : 0;
     if (box.hidden || !box.clientWidth) { box.classList.remove('more'); return; }
     if (box.scrollWidth > box.clientWidth + 1) {

@@ -182,7 +182,7 @@ export class Reader {
     this.host = host; this.o = o;
     this.doc = o.doc; this.N = o.doc.numPages;
     this.A = o.analyze;
-    this.labels = (o.index && o.index.labels) || { offset: null, confident: false };
+    this.labels = this.numbering(o.index) || { offset: null, confident: false };
     this.texts = (o.index && o.index.pages) || null;
     // (the page texts go with it: a scan's chapters are mended by its printed 목차 box — analyze.tidyOutline)
     this.outlineData = o.analyze && o.analyze.tidyOutline ? o.analyze.tidyOutline((o.index && o.index.outline) || [], { pages: o.index && o.index.pages, ocr: !!(o.index && o.index.ocr) }) : (o.index && o.index.outline) || [];
@@ -201,7 +201,7 @@ export class Reader {
     // 여백 맞춤: the text column, not the page, fills the width, and the empty top and bottom of each page are cut (on unless
     // turned off on this device: the page whole on a phone was 6–7 px type)
     this.fitText = pref.fitText !== false;
-    this.kept = { toc: pref.toc, side: pref.side, tocHalf: pref.tocHalf, sideHalf: pref.sideHalf };   // the columns beside the pages (reader-panel.js keep)
+    this.kept = { toc: pref.toc, side: pref.side, tocHalf: pref.tocHalf, sideHalf: pref.sideHalf, card: pref.card, cardHalf: pref.cardHalf };   // the columns and the card beside the pages (reader-panel.js keep)
     this.paper = pref.paper !== false;        // 종이색 (on unless turned off)
     this.contrast = pref.contrast !== false;   // 글자 진하게 (on unless turned off)
     this.cjFold = pref.cjFold === true;       // the colour dots' own row on a phone, folded away (kept on this device)
@@ -288,7 +288,13 @@ export class Reader {
     this.$('.rd-title').addEventListener('click', (e) => {
       if (this.tabDragged) { this.tabDragged = false; e.stopPropagation(); return; }   // (the click that ends a drag: no switch)
       const x = e.target.closest('[data-doc-x]');
-      if (x) { e.stopPropagation(); this.o.onTabClose && this.o.onTabClose(x.dataset.docX); return; }
+      if (x) {
+        e.stopPropagation();
+        const tab = x.closest('[data-doc]'), from = tab?.parentElement.getBoundingClientRect().left;
+        if (tab?.getBoundingClientRect().left < from - 1 && tab.querySelector('span').getBoundingClientRect().right < from + 40) tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });   // (its name scrolled away under 책장: shown first, not closed unseen)
+        else this.o.onTabClose?.(x.dataset.docX);
+        return;
+      }
       const t = e.target.closest('[data-doc]');
       if (t) { this.o.onTab && this.o.onTab(t.dataset.doc); return; }   // (its own too: another on its way is given up)
       if (e.target.closest('.rd-tabcount')) this.o.onTabList && this.o.onTabList();
@@ -468,6 +474,7 @@ export class Reader {
   }
   painted() { for (const f of (this.paintWaiters || []).slice()) f(); }
 
+  numbering(index) { return index && (this.A?.journalLabels?.(index.labels, this.N, index.pages?.[0]) ?? index.labels); }
   setIndex(index) {
     if (!index || this.dead) return;
     const had = this.texts;
@@ -477,7 +484,7 @@ export class Reader {
       for (const p of this.pages) p.footData = p.tails = null;
       for (const p of this.pages) if (p.casesSrc) this.casesFor(p, p.tl && p.casesSrc);   // (one let go: once its words are laid again)
     }
-    if (index.labels && index.labels.confident) { this.labels = index.labels; this.updateInd(); }
+    const labels = this.numbering(index); if (labels?.confident) { this.labels = labels; this.updateInd(); }
     if (index.outline && index.outline.length && (!this.outline || !this.outline.length || this.outline === this.outlineData)) { this.outlineData = this.A && this.A.tidyOutline ? this.A.tidyOutline(index.outline, { pages: index.pages, ocr: !!index.ocr }) : index.outline; this.outline = this.outlineData; this.tocNew(); }
     this.tocParts();
     if (!this.$('.rd-panel').hidden && this.tab === 'marks') this.showTab('marks');
@@ -501,7 +508,7 @@ export class Reader {
           more.push(sample[i - from] || (await pageItems(this.doc, i)).page);
           if (this.dead) return;
         }
-        const l = this.A.pageLabels(more);
+        const l = this.A.journalLabels(this.A.pageLabels(more), this.N, more[0]);
         if (l && l.confident) { this.labels = l; this.updateInd(); }
       }
     } catch (e) { /* the reader works without it */ }
@@ -2789,7 +2796,8 @@ export class Reader {
       this.lastTap = { x, y, t: now };
       if (lt && now - lt.t < 330 && Math.hypot(x - lt.x, y - lt.y) < 32) { this.lastTap = null; this.hidePop(); if (this.panelOver()) this.slipShut(); this.dblZoom(x, y); return; }   // (the first may have opened a memo)
     }
-    if (this.slip && this.panelOver()) { this.slipShut(); this.lastTap = null; return; }   // a tap beside the slip over the pages is for no more than that
+    // a tap beside a memo's box over the pages is for no more than that; beside the line that says one was kept, it is for what it falls on
+    if (this.slip && this.panelOver()) { const open = this.slipOpen(); this.slipShut(); if (open) { this.lastTap = null; return; } }
     if (!p) { this.hidePop(); return; }
     const pr = p.el.getBoundingClientRect();
     const fx = (x - pr.left) / pr.width, fy = (y - pr.top) / pr.height;
@@ -3079,7 +3087,7 @@ export class Reader {
     for (const t of ['pointerup','pointercancel']) document.removeEventListener(t, this.onLift, true);
     for (const t of ['blur','pagehide']) window.removeEventListener(t, this.onBlur);
     this.slipShut(); window.visualViewport?.removeEventListener('resize', this.onRoom);
-    this.endCompare?.(); this.panelFree?.(); this.noteFree?.();
+    this.endCompare?.(); for (const x of this.laid?.values() || []) x.free?.();
     clearTimeout(this.findT); clearTimeout(this.hitTimer); this.findRequest = null;
     clearTimeout(this.posT); clearTimeout(this.fadeT); clearTimeout(this.cjT); clearTimeout(this.pairTimer);
     try { this.coverTask?.cancel(); } catch {}

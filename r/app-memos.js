@@ -10,7 +10,7 @@ import { confirmBox, toast, stem, shownName } from './app-ui.js';
 // from evidence reads. Only the requested citation and locator are retained.
 async function showEvidence(source, box) {   // (box: the sheet or the article it is pressed in — the passage chosen there goes with it, as one chosen in a paper does)
   const sel=box && getSelection(), said=sel?.rangeCount && box.contains(sel.getRangeAt(0).commonAncestorContainer) ? String(sel).replace(/\u2060/g,'').replace(/\u00a0/g,' ').trim() : '';
-  if (said) source={...source,memo:'“'+said+'”'};
+  if (said) source={...source,quote:said};
   const live=()=>!lockShown && api.hasToken() && !!$('.app');
   if (!live()) return;
   try {

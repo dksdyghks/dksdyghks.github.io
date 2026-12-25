@@ -47,12 +47,12 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
     const f = m.S.view.folder ?? null; rows = [...m.childFolders(f).map((x) => all.get(x.id)), ...m.S.index.files.filter((x) => !x.trashed && (x.folder ?? null) === f).map((x) => all.get(x.id))].filter(Boolean);
     if (doc.activeElement !== body && !rows.some((r) => r === doc.activeElement.parent)) doc.activeElement = body;
   };
-  const S0 = { lockShown: live(false) }, wrap = node(['.menu-wrap'], body);
+  const S0 = { lockShown: live(false) }, shown = [], wrap = node(['.menu-wrap'], body);
   const act = (ops, index) => { for (const o of ops) { const F = index.folders.find((x) => x.id === o.id), f = index.files.find((x) => x.id === o.id); if (o.op === 'trashFolder') F.trashed = 5; else if (o.op === 'restoreFolder') F.trashed = null; else if (o.op === 'trashFile') f.trashed = 5; else if (o.op === 'restoreFile') f.trashed = null; else if (o.op === 'updateFile') Object.assign(f, o.set); else if (o.op === 'renameFolder') F.name = o.name; else if (o.op === 'orderFolders') { index.order = { top: { ids: o.ids, at: o.at, ...(o.cells ? { cells: o.cells } : {}) } }; } else if (o.op === 'addFolder') index.folders.push(o.folder); } return index; };
   const kv = new Map(), copy = (x) => JSON.parse(JSON.stringify(x ?? null));
   const m = await loadShelf(new URL(room, import.meta.url), ['app-desk.js', 'app-list.js', 'app-answer-clicks.js', 'app-shelf.js', 'app-move.js', 'app-folders.js', 'app-paper-info.js'], { naming: await import(new URL('naming.js', new URL(room, import.meta.url))), match: await import(new URL('kci-match.js', new URL(room, import.meta.url))), onRecent: () => false,
     ...ear('window'), document: doc, navigator: { platform, onLine: true }, matchMedia: () => ({ matches: true, addEventListener() {}, removeEventListener() {} }), requestAnimationFrame: (f) => { frame = f; }, ...S0,
-    $: (sel, r) => (r ? (sel === '.meta' ? r.meta : null) : sel === '.content' ? content : sel === '.app' ? app : sel === '.tree' ? tree : sel.startsWith('.sheet-wrap') ? over : sel.startsWith('.menu-wrap') ? wrap : null), $$: () => [],
+    $: (sel, r) => (r ? (sel === '.meta' ? r.meta : null) : sel === '.content' ? content : sel === '.app' ? app : sel === '.tree' ? tree : sel.startsWith('.sheet-wrap') ? over : sel.startsWith('.menu-wrap') ? wrap : sel.startsWith('.content .row[data-fid=') ? { scrollIntoView: () => shown.push(/="(.*)"/.exec(sel)[1]) } : null), $$: () => [],
     api: { isOffline: () => cut, ops: async (ops) => { if (cut) throw new TypeError('Failed to fetch'); sent.push(copy(ops)); return { index: act(ops, copy(m.S.index)), results: ops.map(() => ({ ok: true })) }; } }, store: { get: async (s, k) => copy(kv.get(k)), put: async (s, k, v) => { kv.set(k, copy(v)); } },
     render: () => draw(), renderBg: () => draw(), toast: (t, ms, a) => said.push([t, a]), confirmBox: async (t, words) => { asked.push(words); return yes; }, promptBox: async (t, label, value) => { asked.push([t, value]); return yes === true ? '새 이름' : null; },
     openFile: (id) => opened.push(id), nav() {}, noteScroll() {}, scrollBackTo() {}, uploadBox: () => opened.push('upload'), uiGet: (k, d) => notes[k] ?? d, uiSet: (k, v) => { notes[k] = v; }, mfOn: () => marks, markFilter: 'all', narrow: () => false, lit: (b, p) => p, getSelection: () => ({ removeAllRanges() { words = ''; } }),
@@ -60,7 +60,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
   }, { expose: ['pickAll', 'step'] });
   Object.assign(m.S, { index: { updated: 1, folders, files, order: { top: { ids: folders.map((f) => f.id), at: 1, cells } } }, indexKnown: true, view: { kind: 'home', folder: null }, q: '', select: null }); draw(); m.paperDrag(content);
   const el = (x) => all.get(x), where = (x) => (typeof x === 'string' ? el(x).meta : x), P = { pointerType: 'mouse', pointerId: 1, isPrimary: true, button: 0, buttons: 1, clientX: 500, clientY: 400, detail: 1 };
-  const t = { ...m, S: m.S, kept: kv, said, asked, sent, opened, menus, doc, body, content, tree, app, el, node, fire, lock: S0.lockShown,
+  const t = { ...m, S: m.S, shown, kept: kv, said, asked, sent, opened, menus, doc, body, content, tree, app, el, node, fire, lock: S0.lockShown,
     sel: () => (m.S.select ? [...m.S.select.folders, ...m.S.select.files].sort().join('') : ''), at: () => { const r = doc.activeElement.closest('.row'); return r ? (r.dataset.fid || r.dataset.file) + (doc.ring ? '*' : '') : ''; },
     set over(x) { over = x; }, set under(x) { under = x; }, set yes(x) { yes = x; }, set cut(x) { cut = x; }, set marks(x) { marks = x; }, get words() { return words; }, set words(x) { words = x; }, tick: () => { const f = frame; frame = null; if (f) f(); },
     // a key goes down where the focus is (the ring shows with it, as in the browsers) and up again
@@ -197,6 +197,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     await s.said[0][1].fn(); await wait(5); assert.equal(s.childFolders(null).map((f) => f.id).join(''), 'abcdefghijk'); assert.deepEqual(s.S.index.order.top.cells.c, [0, 3]);
     await go('as-list'); await go('as-icon'); assert.equal(s.menus.at(-1).words.split(' | ').pop(), '아이콘으로 보기'); await go('upload'); assert.deepEqual(s.opened, ['upload']);
     await go('newfolder'); assert.deepEqual([s.asked.at(-1)[0], s.sent.at(-1)[0].op, s.sent.at(-1)[0].folder.name, s.sent.at(-1)[0].folder.parent], ['새 폴더', 'addFolder', '새 이름', null]);
+    assert.deepEqual(s.shown, [s.sent.at(-1)[0].folder.id], 'made where it cannot be seen, it is scrolled to');
     s.click('b', CTRL); await go(null); assert.equal(s.sel(), 'b'); s.S.select = null;   // (what is picked stays)
     s.marks = true; await go(null); assert.equal(s.menus.at(-1).words, '새 폴더 | 파일 올리기'); s.marks = false;   // (only the papers with a mark: no folder is there to be put in order or seen another way)
     const n = s.menus.length, not = (e) => { assert.equal(e.defaultPrevented, false); assert.equal(s.menus.length, n); };

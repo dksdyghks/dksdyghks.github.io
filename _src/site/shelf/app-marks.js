@@ -12,7 +12,7 @@ import { toast, hideToast, sheet, closeSheet, confirmBox, shownName } from './ap
 import { caseOf } from './judgment.js';
 // marks from another device, merged with this device's own (nothing is dropped: each mark keeps its newest version)
 function whenReaderIdle(rd, fn) {
-  if (rd.dead || S.reader !== rd) return;
+  if (rd.dead || S.reader !== rd && S.reader?.peer !== rd) return;
   if (rd.drag || rd.press || rd.two) { setTimeout(() => whenReaderIdle(rd, fn), 160); return; }
   fn();
 }
@@ -22,8 +22,8 @@ async function takeMarks(id, remote, tag) {
     pending: !!old?.pending, tag: tag || old?.tag || ''
   }));
   marksCache = null;
-  const rd = S.reader;
-  if (rd && S.readerId === id) whenReaderIdle(rd, () => {
+  const rd = S.readerId === id ? S.reader : S.reader?.peer?.o.id === id && S.reader.peer;   // (the paper read, or the one beside it)
+  if (rd) whenReaderIdle(rd, () => {
     const merged = mergeMarks(rec.marks, rd.allMarks);
     const active = new Set(rd.allMarks);
     if (merged.some(m => !active.has(m))) rd.setRemoteMarks(merged);

@@ -19,7 +19,7 @@ import { appendShelfCites, courtSheet, lawGo, caseSheet, ruleSheet } from './app
 import { textOf } from './app-tables.js';
 import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
-import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
+import { whenReaderIdle, takeMarks, SLOW, loadMarks, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
 import { ocrData, scanFound, scanOf } from './app-ocr.js';
 import { infoOf, citeLine, citeOf, citeStem, citeName, fillPaperInfo, paperLine, upSay, fileOfCase, openCase } from './app-paper-info.js';
 import { caseOf, contentsOf } from './judgment.js';
@@ -202,7 +202,7 @@ async function compareFile(id, start, restore, primaryAt) {
       // Only this file's cached index, tied to the PDF's current page count.
       if (gone || index?.pages?.length !== doc.numPages) return;
       if (index.ocr || index.v > 1) ref.texts = index.pages;   // (an older reading: its search reads the pages itself)
-      if (index.labels?.confident) { ref.labels = index.labels; ref.updateInd(); }
+      const labels = ref.numbering(index); if (labels?.confident) { ref.labels = labels; ref.updateInd(); }
     });
     await ref.start();
     if (gone) return;
@@ -218,6 +218,7 @@ async function compareFile(id, start, restore, primaryAt) {
     for (const press of ['wheel','pointerdown','keydown']) panel.addEventListener(press,()=>{ stood ||= ref.place(); },{capture:true,passive:true});
     status.remove();
     swapBtn.disabled = false;
+    loadMarks(id).catch(() => {});   // (as the server has them now: takeMarks draws them)
   } catch {
     if (gone) return;
     clear();

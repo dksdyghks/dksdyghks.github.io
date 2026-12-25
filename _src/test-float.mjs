@@ -170,7 +170,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const cls = classes(), said = {}, rect = (o) => () => o; let free = 0, close;
     const pn = { style: {}, parentElement: { getBoundingClientRect: rect({ bottom: 874 }) } }, scrim = {}, foot = { getBoundingClientRect: rect({ top: 778 }), querySelector: () => ({ setAttribute: (k, v) => { said[k] = v; } }) };
     const r = Object.assign(Object.create(Reader.prototype), { root: { classList: cls }, o: { backCloses: (f) => { close = f; return () => free++; } }, setPanel(on) { cls.toggle('panel-open', on); this.scrimFit(); }, $: (q) => ({ '.rd-scrim': scrim, '.rd-panel': pn, '.rd-tools': foot }[q]) });
-    r.setPanel(true); assert.deepEqual([scrim.hidden, pn.style.bottom, said['aria-expanded'], !!r.panelFree], [false, '104px', 'true', true]);
+    r.setPanel(true); assert.deepEqual([scrim.hidden, pn.style.bottom, said['aria-expanded'], !!close], [false, '104px', 'true', true]);
     close(); assert.deepEqual([scrim.hidden, pn.style.bottom, said['aria-expanded'], free], [true, '', 'false', 1]);
     cls.add('wide'); r.setPanel(true); assert.deepEqual([scrim.hidden, pn.style.bottom], [true, '']);
   });

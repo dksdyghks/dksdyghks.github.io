@@ -186,6 +186,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(`${dir} 전체: a source that does not answer is said in its own place, the others stand; with rows kept, those stay`, async () => {
     const news = { newest: null, hj: null, ct: few(CT, 8) }, w = await whole({ news }), line = (of) => w.part(of).at.innerHTML.replace(/<[^>]*>/g, '');
     assert.deepEqual([line('newest'), line('hj'), w.rows('ct').length], ['지금은 최신 논문을 불러오지 못했습니다', '지금은 헌법재판소 소식을 불러오지 못했습니다', 2]);
+    Object.assign(w.news, NEWS()); w.online(); await wait(20); assert.deepEqual([w.rows('newest').length > 0, w.rows('hj').length > 0], [true, true], 'connected again, they come');
     const kv = {}; await whole({ kv }); const k = await whole({ kv, news }); assert.deepEqual([k.rows('newest').length, k.rows('hj').length], [6, 3]); assert.equal(k.kv.newest.hj.length, 9);
     assert.deepEqual((await whole({ news: { ...NEWS(), ct: [] } })).shown(), ['최신 논문', '헌법재판소'], 'a month with none: no empty part');
   });

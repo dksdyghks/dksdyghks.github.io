@@ -106,7 +106,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
 
   test(room + ' a paper opened at a passage found: the place it was being read at is the way back; with none, no page is called the one read', async () => {
     const part = () => ({ style: {}, dataset: {}, classList: { add: noop, remove: noop, contains: () => false }, appendChild: noop, setAttribute: noop, removeAttribute: noop, querySelectorAll: () => [], focus: noop });
-    const Reader = await readerWith(dir, { document: { createElement: part, createDocumentFragment: part }, HAS_HAN: /[一-龥]/, hangulize: String, soft: String, searchForm: String });
+    let clock = 5000; const Reader = await readerWith(dir, { performance: { now: () => clock }, document: { createElement: part, createDocumentFragment: part }, HAS_HAN: /[一-龥]/, hangulize: String, soft: String, searchForm: String });
     const open = async (at, texts = Array(150).fill('가상').map((t, i) => (i === 101 ? '머리말 비례원칙' : t))) => {
       const parts = {}, scroller = { ...part(), clientHeight: 800, clientWidth: 600, scrollWidth: 600, scrollHeight: 150 * 1212, scrollLeft: 0, scrollTop: 0, scrollTo({ top }) { this.scrollTop = top; } };
       const rd = Object.assign(Object.create(Reader.prototype), { N: 150, pages: [], o: { at }, scale: 1, allMarks: [], scroller, root: part(), pagesEl: part(), texts, doc: { getPage: async () => ({ getViewport: () => ({ width: 600, height: 1200 }) }) }, $: (q) => (parts[q] ||= { ...part(), hidden: false, insertAdjacentHTML: noop, querySelector: () => part() }), firstPaint: async () => {}, layout() { this.pages.forEach((p, i) => Object.assign(p, { top: 12 + 1212 * i, ch: 1200, cw: 600 })); } });
@@ -121,6 +121,11 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     const stay = await open({ ...found, from: { page: 130, y: 0.4 } }); stay.dropRet(); assert.equal(stay.looking, false);
     const fresh = await open(found); assert.deepEqual([fresh.current().page, fresh.hitI, fresh.ret ?? null, fresh.looking], [101, 0, null, false]);
     fresh.gotoHit(0); assert.equal(fresh.ret.rp, 101, 'a hit gone to by hand still leaves its place');
+    // (from mark to mark, each looked at for a while: the page read before stays a press away, until pages are turned by hand)
+    const walk = await open({ page: 40, y: 0.3 }), look = () => { clock += 1500; walk.updateInd(); }; for (const k of ['cjFit', 'cjPaint', 'flash', 'clearSel', 'hidePop', 'markFoot']) walk[k] = noop;
+    walk.allMarks = Array.from({ length: 10 }, (_, i) => ({ id: 'm' + i, p: 50 + 5 * i, kind: 'hl', color: '#FFE461', rects: [[0, 0.4, 1, 0.42]] })); walk.updateInd(); walk.walkStart(); look();
+    for (let i = 1; i < 10; i++) { walk.walkGo(i); look(); } assert.deepEqual([walk.current().page, walk.ret?.rp], [95, 40]);
+    walk.walkStop(); for (let i = 0; i < 3; i++) { walk.scroller.scrollTop += 1212; look(); } assert.equal(walk.ret, null);
   });
 
   test(room + ' a passage only looked at: its page is kept neither when the device sleeps nor when the scrolling stops', async () => {
@@ -209,7 +214,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     const box = () => { const on = {}, set = new Set(); return { on, hidden: false, style: { setProperty: noop }, dataset: {}, clientHeight: 800, clientWidth: 600, scrollTop: 0, scrollLeft: 0, addEventListener: (t, f) => { on[t] = f; }, removeEventListener: noop, setAttribute: noop, removeAttribute: noop, append: noop, appendChild: noop, closest: () => null, contains: () => false, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, right: 600, top: 50, bottom: 850, width: 600, height: 800 }), setPointerCapture: noop,
       classList: { add: (c) => set.add(c), remove: (c) => set.delete(c), contains: (c) => set.has(c), toggle(c, w = !set.has(c)) { if (w) set.add(c); else set.delete(c); return w; } } }; };
     const Reader = await readerWith(dir, { ResizeObserver: class { observe() {} disconnect() {} }, requestAnimationFrame: () => 0, cancelAnimationFrame: noop, setTimeout: () => 0, clearTimeout: noop, el: box, ...more });
-    const parts = {}, rd = Object.assign(Object.create(Reader.prototype), { root: box(), scroller: box(), pagesEl: box(), pages: [], N: 0, o: {}, noteTrail: [], lp: { el: box(), on: false }, keys: 0, focusPages() { this.keys++; }, $: (q) => (parts[q] ||= Object.assign(box(), { querySelector: () => box() })) });
+    const parts = {}, rd = Object.assign(Object.create(Reader.prototype), { root: box(), scroller: box(), pagesEl: box(), pages: [], N: 0, o: {}, kept: {}, noteTrail: [], lp: { el: box(), on: false }, keys: 0, focusPages() { this.keys++; }, $: (q) => (parts[q] ||= Object.assign(box(), { querySelector: () => box() })) });
     rd.wire(); return rd;
   };
   test(room + ' 나란히 pressed in a law beside the paper: the reading keys go on turning the pages, and a press on the paper gives them back', async () => {
@@ -218,6 +223,23 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     assert.equal(press('dock').textContent, '띄우기'); assert.equal(rd.keys, 1);
     rd.caretAt = () => null; rd.scroller.on.pointerdown({ button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse', clientX: 9, clientY: 90, timeStamp: 1, preventDefault: noop, target: { closest: (q) => (q === '.textLayer' ? {} : null) } });
     assert.equal(rd.keys, 2);
+  });
+  test(room + ' a decision opened beside the paper: the next one opens beside it too, on this device from then on; one set afloat, the next floats', async () => {
+    const said = [], rd = await wired(), press = (act) => { const b = Object.assign({ dataset: { act }, setAttribute: noop }); rd.$('.rd-note').onclick({ target: { closest: (q) => (q === '[data-act]' ? b : null) } }); }, beside = () => rd.root.classList.contains('legal-side');
+    rd.root.clientWidth = 1536; Object.defineProperty(rd, 'room', { get: () => rd.root.clientWidth * (beside() ? 0.56 : 1) }); rd.o.onPrefs = (p) => said.push(p); rd.artFill = rd.caseFill = rd.notePlace = rd.$('.rd-note').replaceChildren = noop; const next = (v) => { rd.hideNote(true); assert.equal(beside(), false); rd.noteShow(v); return beside(); };
+    rd.noteShow({ kind: 'case', no: '2090헌바1' }); assert.equal(beside(), false); press('dock');
+    assert.equal(next({ kind: 'case', no: '2090헌바2' }), true); rd.noteHtml = () => ''; assert.equal(next({ kind: 'footnote', no: 3, text: '' }), false, 'a footnote is read where it is');
+    rd.root.clientWidth = 900; assert.equal(next({ kind: 'case', no: '2090헌바2' }), false, 'half a screen, apart'); rd.root.clientWidth = 1180;
+    assert.equal(next({ kind: 'case', no: '2090헌바3' }), true); press('dock'); assert.equal(next({ kind: 'case', no: '2090헌바4' }), false); assert.deepEqual(said, [{ card: true }, { card: false }]);
+  });
+  test(room + ' the × of a tab whose name has gone out of sight shows the tab first; in sight, it closes it', async () => {
+    const parts = {}, part = (q) => (parts[q] ||= { on: {}, style: {}, dataset: {}, classList: { toggle: noop }, querySelector: part, addEventListener(t, f) { this.on[t] = f; }, setAttribute: noop }), root = { ...part('root'), querySelector: part };
+    const rd = await wired({ el: () => root, MutationObserver: class { observe() {} } }), closed = [], shown = [];
+    Object.assign(rd, { host: { appendChild: noop }, renderTabs: noop, wireTabDrag: noop, wireFind: noop, slipWire: noop, cjWire: noop, cjFit: noop, wire: noop }); rd.build();
+    const press = (right, left = right - 160) => { const strip = { getBoundingClientRect: () => ({ left: 100 }) }, tab = { parentElement: strip, getBoundingClientRect: () => ({ left }), querySelector: () => ({ getBoundingClientRect: () => ({ right }) }), scrollIntoView: () => shown.push(right) }, x = { dataset: { docX: 'b' }, closest: () => tab };
+      rd.$('.rd-title').on.click({ stopPropagation: noop, target: { closest: (q) => (q === '[data-doc-x]' ? x : null) } }); };
+    rd.o.onTabClose = (id) => closed.push(id); press(90); assert.deepEqual([closed, shown], [[], [90]]); press(240); assert.deepEqual([closed, shown], [['b'], [90]]);
+    press(125, 100); assert.deepEqual([closed, shown], [['b', 'b'], [90]], 'the first of them, its name of one letter');
   });
   test(room + ' pages moved by a hand are a reading, kept with its time; where the app put them they are not', async () => {
     const waits = [], rd = await wired({ setTimeout: (fn, ms) => { if (ms === 700) waits.push(fn); return 0; } }), to = (y) => { rd.scroller.scrollTop = y; rd.scroller.on.scroll(); };
@@ -232,10 +254,10 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
   });
   test(room + ' 메모에 담기 with a passage chosen in the decision or the article takes it along, as from a paper; one chosen elsewhere is not taken', async () => {
     const got = [], inBox = {}, box = { contains: (n) => n === inBox }; let at = inBox, said = ' 제3조(가상)\u2060의 청구를\u00a0기각한다. ';   // (as the lines are kept whole: only the words go along)
-    const { showEvidence } = await loadShelf(dir, ['app-memos.js'], { lockShown: false, store: { mendEvidence: noop }, api: { hasToken: () => true }, $: () => ({}), toast: noop, './evidence.js': { openEvidence: async (o) => { got.push(o.source.memo ?? null); } }, getSelection: () => (said === null ? { rangeCount: 0 } : { rangeCount: 1, getRangeAt: () => ({ commonAncestorContainer: at }), toString: () => said }) });
+    const { showEvidence } = await loadShelf(dir, ['app-memos.js'], { lockShown: false, store: { mendEvidence: noop }, api: { hasToken: () => true }, $: () => ({}), toast: noop, './evidence.js': { openEvidence: async (o) => { got.push(o.source.quote ?? null); assert.equal(o.source.memo, undefined, 'not among the words of one\'s own'); } }, getSelection: () => (said === null ? { rangeCount: 0 } : { rangeCount: 1, getRangeAt: () => ({ commonAncestorContainer: at }), toString: () => said }) });
     const ask = () => showEvidence({ kind: '헌재결정', cite: '가' }, box);
     await ask(); at = {}; await ask(); at = inBox; said = ''; await ask(); said = null; await ask(); said = '나'; await showEvidence({ kind: '법령', cite: '가' });
-    assert.deepEqual(got, ['“제3조(가상)의 청구를 기각한다.”', null, null, null, null]);
-    for (const f of ['app-bills.js', 'app-law-screens.js', 'app-paper-sheet.js']) for (const m of text(f).matchAll(/showEvidence\(\{[^;]*\);/g)) assert.match(m[0], /\}, ?box\);$|memo:/);   // (or has the passage with it: a judge's own opinion, named)
+    assert.deepEqual(got, ['제3조(가상)의 청구를 기각한다.', null, null, null, null]);
+    for (const f of ['app-bills.js', 'app-law-screens.js', 'app-paper-sheet.js']) for (const m of text(f).matchAll(/showEvidence\(\{[^;]*\);/g)) assert.match(m[0], /\}, ?box\);$/);
   });
 }

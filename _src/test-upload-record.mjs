@@ -37,7 +37,7 @@ async function shelf({rows=[row],reading=said(T,row.a),files=[],texts={},prefs={
     api:{ops,serverDown:()=>false,opsTogether(o){return this.ops(o)},uploadFile:async()=>{},putMeta:async()=>{},getMeta:async id=>{if(!texts[id])throw Error('no text');return texts[id]},nlib:async()=>{throw Error('asked a library')}}};
   env.papers={...papers,ask:async()=>{env.asked=(env.asked||0)+1;return null},crossrefDoi:async()=>null};
   Object.assign(env,more);
-  const m=await loadShelf(dir,['app-upload.js','app-paper-info.js','kci-match.js'],env,{expose:['upload','libraryInfo','recordRound','judgmentRound','checkSheet','offerOf','catalogues'],importsFor:{'app-paper-info.js':{syncOn:true},'app-upload.js':{syncOn:true}}});
+  const m=await loadShelf(dir,['app-upload.js','app-paper-info.js','kci-match.js'],env,{expose:['upload','libraryInfo','recordRound','judgmentRound','checkSheet','offerOf','catalogues','upNew','upCheck'],importsFor:{'app-paper-info.js':{syncOn:true},'app-upload.js':{syncOn:true}}});
   const put=async(name,known,kciOriginal='')=>{const n=S.index.files.length;await m.upload([new File(['%PDF-1.7 '+'x'.repeat(n+1)],name,{type:'application/pdf'})],kciOriginal,known);await until(()=>S.uploads.every(u=>['done','dup','error'].includes(u.status)));assert.equal(S.uploads.at(-1).msg,undefined);return S.index.files.at(-1)};
   return {m,S,kv,sent,kciq,env,put};
 }
@@ -242,6 +242,21 @@ test('정보 확인 left open while something is written: what it shows is not m
   assert.deepEqual([sent2.length,sheets.length],[0,2]);   // (nothing written; the sheet is shown again as things are now)
   await taps['.ok'].onclick();
   assert.deepEqual([sent2.length,sent2[0][0].set.name,sent2[0][0].set.nameLock],[1,NAME,true]);
+});
+test('정보 확인 of several papers put in at once goes from one to the next, and says how many are left',async()=>{
+  const taps={}, sheets=[], sent2=[], says=[]; let files, up=false;
+  const more={document:{querySelector:q=>(up&&/sheet-wrap|ck-lead/.test(q)?{}:null)},sheet:html=>{sheets.push(html);up=true;return {addEventListener(){}}},closeSheet(){up=false},$:sel=>(/uploads/.test(sel)?null:taps[sel]=taps[sel]||{}),toast:(...a)=>says.push(a),shownName:f=>f.name,paperLineText:()=>'',
+    doOps:async ops=>{ sent2.push(...ops); for (const o of ops) { const f=files.find(x=>x.id===o.id); Object.assign(f,o.set); } }};
+  const of=(id,t)=>({id,name:t+' 받은 파일.pdf',orig:'x.pdf',suggest:{name:'김가온_'+t,why:['name:KCI 일치'],at:1}});
+  const {m,S}=await shelf({files:[of('a','가상 수사권한'),of('b','가상 영장주의'),of('c','가상 비례원칙'),of('d','가상 신뢰보호')],more}); files=S.index.files;
+  for (const id of ['a','b','c']) m.upNew.add(id); m.upCheck(true); says.at(-1)[2].fn();
+  assert.match(sheets[0],/정보 확인 <small>3편<\/small>/); await taps['.ok'].onclick(); assert.match(sheets[1],/<small>2편<\/small>[\s\S]*가상 영장주의/);
+  await taps['.keep'].onclick(); assert.equal(sheets.length,3); assert.doesNotMatch(sheets[2],/편<\/small>/); await taps['.ok'].onclick(); assert.equal(sheets.length,3);
+  assert.deepEqual(sent2.map(o=>o.id),['a','b','c']); m.checkSheet('d'); assert.doesNotMatch(sheets[3],/편<\/small>/); await taps['.ok'].onclick(); assert.equal(sheets.length,4,'one looked at by itself');
+  // (more come while one is looked at: they join those left; one mended by hand goes on to the next as well)
+  const later=await shelf({files:[of('a','가상 수사권한'),of('b','가상 영장주의'),of('c','가상 비례원칙')],more:{...more,promptBox:async(t,l,v)=>v}}); files=later.S.index.files; sheets.length=0; up=false;
+  for (const id of ['a','b']) later.m.upNew.add(id); later.m.upCheck(true); says.at(-1)[2].fn(); later.m.upNew.add('c'); later.m.upCheck(true);
+  await taps['.keep'].onclick(); assert.match(sheets[1],/<small>2편<\/small>[\s\S]*가상 영장주의/); up=false; await taps['.fix'].onclick(); assert.match(sheets[2],/가상 비례원칙/);
 });
 test('a name with nobody for its author, written by an earlier reading, gives way to the record; the owner’s own stays',async()=>{
   const wrong='대법관_가상청 수사권한의.pdf', texts={a:{pages:[FRONT]}};

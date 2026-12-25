@@ -480,17 +480,20 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     on = true; goOnReading({querySelector: () => null, querySelectorAll: (q) => (q === '.law-list' ? [list] : [])}, () => on); await wait(5); assert.deepEqual(asked, [1, 2, 3]);
     gate.shift()(); await io.near(1); assert.deepEqual(asked, [1, 2, 3, 4]);
   });
-  test(dir + ' 헌재 answering after the rows were drawn: its rows too, unless they are being read', async () => {
-    const run = async (seen) => {
-      const secs = [['hj', '', () => wait(900).then(() => page('hj', 9))], ['court', '', async () => page('court', 558)]], counts = [], snips = [];
+  test(dir + ' 헌재 answering after the rows were drawn: said to be on its way, then its rows; under those there where they are being read', async () => {
+    const run = async (seen, late = () => page('hj', 9)) => {
+      const secs = [['hj', '', () => wait(900).then(late)], ['court', '', async () => page('court', 558)]], counts = [], snips = [];
       const s = await screens({}, {replace: {caseAsks: async () => ({secs}), courtSnips: () => snips.push(1)}});
-      const at = {}, r = await s.casesInto(at, '가상의 물음', {live: () => true, count: (t) => counts.push(t), seen: () => seen}), first = at.innerHTML;
-      assert.equal(r.label, '법원 판결 558건'); await wait(1000);
-      assert.deepEqual(counts, ['헌재 결정 9건 · 법원 판결 558건']);
-      return [at.innerHTML === first, /2012헌가1/.test(at.innerHTML), snips.length];
+      const at = {insertAdjacentHTML(where, html) { assert.equal(where, 'beforeend'); this.innerHTML += html; }}, r = await s.casesInto(at, '가상의 물음', {live: () => true, count: (t) => counts.push(t), seen: () => seen}), first = at.innerHTML;
+      assert.equal(r.label, '법원 판결 558건 · 헌재 결정 검색 중'); await wait(1000);
+      assert.equal(r.label, counts[0], 'a section drawn only now says how it is now');
+      return [counts, at.innerHTML.startsWith(first), /2012헌가1/.test(at.innerHTML), snips.length];
     };
-    const [a, b] = await Promise.all([run(false), run(true)]);
-    assert.deepEqual(a, [false, true, 2]); assert.deepEqual(b, [true, false, 1]);
+    { const counts = []; let drop; const secs = [['hj', '', () => new Promise(() => {})], ['court', '', async () => page('court', 558)]], s = await screens({dropRow() {}}, {replace: {caseAsks: async () => ({secs}), courtSnips: (a, q, l, f) => { drop = f; }}});
+      const at = {querySelectorAll: () => [], querySelector: () => ({}), insertAdjacentHTML() {}}; await s.casesInto(at, '가상의 물음', {live: () => true, count: (t) => counts.push(t), seen: () => true}); await drop([{dataset: {courtOpen: '없는 줄'}}]);
+      assert.match(counts.join(), /^[^,]*557건 · 헌재 결정 검색 중$/); }
+    const [a, b, c] = await Promise.all([run(false), run(true), run(true, () => { throw new Error('none'); })]), both = ['헌재 결정 9건 · 법원 판결 558건'];
+    assert.deepEqual(a, [both, false, true, 2]); assert.deepEqual(b, [both, true, true, 2]); assert.deepEqual(c, [['헌재 미확인 · 법원 판결 558건'], true, false, 1]);
   });
 
   // what the court's own news has and no index yet (fresh.js), given as it gives it

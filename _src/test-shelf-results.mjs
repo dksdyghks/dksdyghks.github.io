@@ -21,7 +21,7 @@ async function fixture(dir, files, phone = false, more = {}) {
   const env = {S,document,el,$,cases:{caseQuery:()=>null},laws:{courtQuery:()=>null,articleQuery:()=>null},
     naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s,brief:s=>s},sorted:a=>a,liveFiles:()=>files,
     infoOf:f=>f.paper,folderPath:id=>S.index.folders.filter(f=>f.id===id),patchShelfRows(list,folders,found){list.children=[...folders,...found].map(f=>({name:f.name,querySelector:()=>({focus:()=>{focus=f.name}})}))},lazyThumbs(){},boxWait:on=>waits.push(on),setAttr(){},setText:(el,s)=>el.textContent=s,paint:(el,h)=>{el.html=h},narrow:()=>phone,sortBtn:()=>'<정렬>',
-    markHits:async()=>[],printedOffsets:async()=>new Map(),fetchAllMarks:async()=>false,
+    markHits:async()=>[],printedOf:(_,o)=>o,printedOffsets:async()=>new Map(),fetchAllMarks:async()=>false,
     texted:new Set(files.map(f=>f.id)), bundleTexts(){},
     textOf:async f=>{if(f.error) throw Error('unavailable'); return f.text},
     performance:{now:()=>0},setTimeout(){},esc:s=>s,fileRow:(f,h)=>h,shared:{fgUntil:0},

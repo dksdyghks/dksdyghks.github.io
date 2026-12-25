@@ -9,7 +9,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const r=Object.assign(Object.create(Reader.prototype),{
       $:key=>elements[key]??={hidden:true},root:{classList:{remove(){},add(){}}},pages:[],
       o:{onMarks:ms=>writes.push(ms.length),confirm:async()=>true},allMarks:[mark(0),mark(12),mark(30)],undoStack:[],
-      clearSel(){},hidePop(){},cjBuild(){},cjFit(){},cjPaint(){},paintUndo(){},flash(){},
+      leave(){},clearSel(){},hidePop(){},cjBuild(){},cjFit(){},cjPaint(){},paintUndo(){},flash(){},
       scrollToPage(p){moves.push(p)},pageName:p=>p+1,current:()=>({page:12,y:.1}),
     });
     r.walkStart();

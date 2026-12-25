@@ -250,6 +250,14 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     v = await line((n) => (n === 1 ? [200, [bits(1), bits(2), bits(3)], { 'content-length': '3' }] : cutOff()));
     try { const got = [], s = await v.pump(v.state(v.api.download('/files/a', new AbortController().signal, (p) => { got.push(...p); return got.length < 2; }))); assert.deepEqual([s.error.code, got, v.asked.length], ['left', [1, 2], 1]); } finally { v.restore(); }
   });
+  test(dir + ' a paper asked for as the line goes, or the server is busy, for a moment is asked for once more before it is said not to open', async () => {
+    for (const first of [() => cutOff(), () => [503, []]]) {
+      let v = await line((n) => (n === 1 ? first() : [200, [bits(1, 2)], { 'content-length': '2' }]));
+      try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.deepEqual([[...new Uint8Array(await s.value.arrayBuffer())], v.asked.length], [[1, 2], 2]); } finally { v.restore(); }
+      v = await line(first); try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.ok(s.error); assert.equal(v.asked.length, 2, 'once, and no more'); } finally { v.restore(); }
+    }
+    const v = await line(() => [404, []]); try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.deepEqual([s.error.status, v.asked.length], [404, 1]); } finally { v.restore(); }
+  });
   test(dir + ' a part of a file asked for out of turn and lost is asked for once more', async () => {
     const v = await line((n) => (n === 1 ? cutOff() : [206, []])), fetched = globalThis.fetch; globalThis.fetch = async (...a) => Object.assign(await fetched(...a), { arrayBuffer: async () => 'part' });
     try { const s = await v.pump(v.state(v.api.filePart('a', 4, 9))); assert.deepEqual([s.value, v.asked.map((q) => q[2])], ['part', ['bytes=4-8', 'bytes=4-8']]); } finally { v.restore(); }

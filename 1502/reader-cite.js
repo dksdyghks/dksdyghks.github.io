@@ -237,6 +237,7 @@ export class ReaderCite {
   noteShow(v) {
     this.noteView = v;
     const n = this.$('.rd-note');
+    if (v.kind !== 'footnote' && !this.o.comparison && !this.endCompare && this.keep('card')) this.root.classList.add('legal-side');   // (as the last one was read)
     n.classList.add('case');
     n.classList.toggle('foot-view',v.kind==='footnote');
     n.innerHTML = `<div class="note-h">${this.noteTrail.length ? `<button class="ib" data-act="back" aria-label="뒤로">${ICON.back}</button>` : ''}<b></b><button class="dock-btn" data-act="dock" aria-pressed="${this.root.classList.contains('legal-side')}">${this.root.classList.contains('legal-side') ? '띄우기' : '나란히'}</button><button class="ib" data-act="copy" aria-label="복사">${ICON.copy}</button><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div><div class="note-t"></div>`;
@@ -289,7 +290,7 @@ export class ReaderCite {
       if (b.dataset.act === 'dock') {
         // A citation in a comparison must not close the other paper.
         if (this.o.comparison || this.endCompare) return;
-        const dock = this.root.classList.toggle('legal-side');
+        const dock = this.keep('card', this.root.classList.toggle('legal-side'));
         b.setAttribute('aria-pressed',String(dock)); b.textContent=dock ? '띄우기' : '나란히';
         this.notePlace(); this.focusPages(); return;   // (beside it the paper is read on: the reading keys are the pages')
       }
@@ -740,7 +741,7 @@ export class ReaderCite {
     };
   }
   // the phone's back takes the note away before the paper, or goes back to the one it was opened from; one docked beside the pages stays
-  noteHeld(on) { if (on !== !!this.noteFree) { this.noteFree?.(); this.noteFree = on ? this.o?.backCloses?.(() => this.noteStep()) : null; } }
+  noteHeld(on) { this.lay('note', on, () => this.noteStep()); }
   noteStep() { this.noteHeld(false); if (this.noteTrail.length) this.noteBack(); else this.hideNote(true); }
   notePlace() {
     const n = this.$('.rd-note'), { x, y } = this.noteFrom || { x: 0, y: 0 };
@@ -785,8 +786,9 @@ export class ReaderCite {
     pop.classList.toggle('below', y > rect.top - R.top);
     pop.classList.remove('in'); void pop.offsetWidth; pop.classList.add('in');
     this.hideNote();
+    this.lay('pop', true, () => { this.clearSel(); this.hidePop(); });
   }
-  hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.openMark = null; this.markPair = null; this.mainQuote = null; this.hideNote(); }
+  hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.openMark = null; this.markPair = null; this.mainQuote = null; this.hideNote(); this.lay('pop', false); }
   // note: what the copied text leaves unsaid, said with it ('판례집 상·하 권은 확인하지 못했습니다')
   // Unverified pagination stays explicitly PDF-relative.
   citationPage(first, last = first) {

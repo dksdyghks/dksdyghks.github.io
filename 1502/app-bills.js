@@ -16,7 +16,7 @@ import { printedPage } from './app-marks.js';
 import { OPEN } from './research.js';
 import { upload } from './app-upload.js';
 import { partsOf } from './app-outline.js';
-import { fileOfCase, isOfCase } from './app-paper-info.js';
+import { fileOfCase, isOfCase, keptCase } from './app-paper-info.js';
 import { hereLine, nav, noteScroll, toast, sheetRec, placeOf, leaveSheet, sheet, closeSheet, nameHtml, shownName } from './app-ui.js';
 /* ---------- 국회 계류 법안 ---------- */
 // Under an article, the bills now before the Assembly that would change it; under a whole law, all of them, newest first.
@@ -136,16 +136,19 @@ function courtDayLine(box, q, results) {
 // (beside it, those it may be and those that cite it: later.js offer)
 const courtOffer = (box, ref) => import('./later.js').then((L) => L.offer($('.court-miss .lc-acts', box), ref)).catch(() => {});
 async function courtCard(box, q, live, mineP = null, asked = '') {
-  const ref = laws.courtRef(q);
-  const file = fileOfCase(q), here = hereLine(lawView() && file), plain = (why) => here + courtMissHtml(courtSaid(q), q.no, why, '');
+  const ref = laws.courtRef(q), own = keptCase(q);
+  const file = fileOfCase(own), here = hereLine(lawView() && file), plain = (why) => here + courtMissHtml(courtSaid(q), q.no, why, '');
   box._again = () => live() && courtCard(box, q, live, mineP, asked);   // (its file put in: app-judg.js)
   box.innerHTML = `<h2 class="sec-h">법원 판결</h2><p class="none">판결 검색 중…</p>`;
   try {
     const d = await laws.courtCase(ref);
     if (!live()) return;
+    if (!d && own !== q) return courtCard(box, own, live, mineP, asked);   // (none of that number alone is public: the one kept here)
+    const apart = d && file && laws.courtName(d.courtName) !== laws.courtName(own.court);   // (the one kept here is another court's of that number)
+    const others = d ? [...new Set([...d.others || [], ...(apart ? [own.court] : [])])] : [];
     const head = d && (d.points || d.summary || cases.partOf(d.reason, '주문') || d.reason || '').split('\n').find((l) => l.trim()) || '';
-    box.innerHTML = d ? `<h2 class="sec-h">법원 판결</h2>${here}${caseCardFav(`<button type="button" class="case-card" data-court-open="${esc(ref)}"><b>${esc(d.name || d.no)}</b><span>${esc(laws.courtCite(d))}</span>${head ? `<em>${esc(head.length > 160 ? head.slice(0, 158) + '…' : head)}</em>` : ''}</button>`, d)}`
-      + (d.others && d.others.length ? `<p class="law-note court-also">같은 번호의 다른 판결 ${d.others.map((c) => `<button type="button" class="law-eg" data-cq="${esc(c + ' ' + d.no)}">${esc(c)}</button>`).join(' · ')}</p>` : '')
+    box.innerHTML = d ? `<h2 class="sec-h">법원 판결</h2>${apart ? '' : here}${caseCardFav(`<button type="button" class="case-card" data-court-open="${esc(ref)}"><b>${esc(d.name || d.no)}</b><span>${esc(laws.courtCite(d))}</span>${head ? `<em>${esc(head.length > 160 ? head.slice(0, 158) + '…' : head)}</em>` : ''}</button>`, d)}`
+      + (others.length ? `<p class="law-note court-also">같은 번호의 다른 판결 ${others.map((c) => `<button type="button" class="law-eg" data-cq="${esc(c + ' ' + q.no)}">${esc(c)}</button>`).join(' · ')}</p>` : '')
       + (d.note ? `<p class="law-note">${esc(d.note)}</p>` : '') : plain(courtNone(q, file));
     if (d) precq.nowOf(String(d.courtName || '').replace(/\s+/g, ''), d.filed?.no || d.no).then((now) => { if (now && live()) $('.case-card > span', box).insertAdjacentHTML('beforeend', ` · <span class="pq-now">${esc(now)}</span>`); }, () => {});
     if (!d) { courtOffer(box, ref); box.onclick = (e) => { const b = e.target.closest('[data-court]'); if (b) courtSheet(b.dataset.court); }; courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }
@@ -445,11 +448,11 @@ function ruleSheet(t, r) {
   }, (e) => { if (box.isConnected) { body.innerHTML = rules.missHtml(t, r, e); cases.askAgain(body, () => ruleSheet(t, r)); } });
   sheetLinks(box, null, '', null);
 }
-// 메모에 담기 with a passage of an opinion that is not the Court's: whose it is stands before its words
+// 메모에 담기 with a passage of an opinion that is not the Court's: it goes with whose it is
 function keepPassage(source, box) {
   const s = getSelection(), at = s?.rangeCount && s.getRangeAt(0).startContainer.parentElement?.closest('.cs-para'), said = at && box.contains(at) && String(s).trim();
   const part = said && partsOf(box, true).filter((p) => p.el.parentNode === at.parentNode && !(at.compareDocumentPosition(p.el) & 4)).pop(), name = part ? part.name.replace(/^\d+\.\s*/, '') : '';
-  if (/의견$/.test(name) && !/(?:다수|법정)의견$/.test(name)) showEvidence({ ...source, memo: `[${name}] “${said}”` }); else showEvidence(source, box);
+  showEvidence(/의견$/.test(name) && !/(?:다수|법정)의견$/.test(name) ? { ...source, opinion: name } : source, box);
 }
 // links inside a decision or judgment: another decision or judgment opens in the sheet; an article, in 법령
 // the ‹ in the head of a sheet reached from another (a place of its own in the history): the history's own back
@@ -549,7 +552,7 @@ function caseSheet(no, trail = [], hint = {}, said = null) {
   cases.decision(no, show, hint).then((d) => {
     told = true;
     if (!box.isConnected) return;
-    if (d) { show(d); for (const row of document.querySelectorAll(`.content [data-case-open="${no}"]`)) sayResult(row, d.order && d.result); return; }
+    if (d) { show(d); for (const row of document.querySelectorAll(`.content :is(.lrow, .cn-row)[data-case-open="${no}"]`)) sayResult(row, d.order && d.result); return; }
     hint = { ...own, ...hint };
     // (a citation needs its day: from the line opened, or as the digest cites it — with its book then: missingCites)
     const mc = cases.missingCites(no, hint);
