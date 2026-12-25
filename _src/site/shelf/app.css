@@ -621,6 +621,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .pop-row.pick button { min-width: 38px; padding: 0 4px; }
 .mlist .sw, .mlist .uw { flex: none; margin-top: 3px; width: 12px; height: 12px; }
 .mlist .uw { height: 3px; margin-top: 9px; }
+.mk-n { margin: 8px 10px; font-size: 12.5px; color: var(--muted); }
 .rd-note { position: absolute; z-index: 12; background: var(--card); color: var(--ink); border-radius: 14px; padding: 6px 6px 14px 16px; max-height: 50vh; overflow: auto; }
 .note-h { display: flex; align-items: center; gap: 2px; }
 .note-h b { flex: 1; font-size: 13px; color: var(--accent); }
@@ -1169,6 +1170,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd-pop.slim .pal .pl[data-c="#3A4150"] i { box-shadow: 0 0 0 1px var(--n-edge); }   /* (먹색 too shows on the dark bar) */
 .rd-pop.slim .pal button.on { box-shadow: inset 0 0 0 1.5px var(--n-dark-acc); }
 .rd-pop.slim .pal .sep { margin: 0 4px; }
+.rd-pop.slim .pal-n { margin: 0; padding: 2px 8px 6px; font-size: 12px; line-height: 1.4; text-align: center; opacity: .78; }
 /* a paper, decision or judgment opened: room to read — wider, larger type, air between its parts, the ways out kept at its foot;
    from the top on a wide screen (it grows downward as it fills), from the bottom on a phone */
 .sheet-wrap:has(.case-sheet) { padding-top: max(6vh, 20px); }

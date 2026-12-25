@@ -11,6 +11,7 @@ import { pdfkit, $, esc, el, noNet, noteGone, I, S, fileById } from './app.js';
 import { openHwp, edit, split, real, merge, cut, typed, shown, visible, lookAt, walk, notesOf, counted, OBJ, setChar, setPara, setBreak, removeAt, insertNote, insertTable, addRow, addCol, delRow, delCol, slice, paste, pages, margins } from './hwpfile.js';
 import { renderBg } from './app-draw.js';
 import { takeIndex } from './app-list.js';
+import { REST } from './app-places.js';
 import { getBytes } from './app-reading.js';
 import { saveFile } from './app-share.js';
 import { toast, confirmBox } from './app-ui.js';
@@ -67,9 +68,14 @@ export class HwpView {
   // length is another line once a font has come or the window is turned)
   paras() { return [...this.scroll.querySelectorAll('.hw-body > .hw-b')].map((b) => b.getBoundingClientRect()); }
   keepPlace() {
-    if (!this.drawn) return;
+    if (!this.drawn || (this.rest && !this.scroll.scrollTop)) return;   // (at the first page after a rest: the place left stays)
     const top = this.scroll.getBoundingClientRect().top + 1, all = this.paras(), i = all.findLastIndex((r) => r.top < top), r = all[i];
-    store.put('kv', PLACE + this.file.id, r ? { i, part: (top - r.top) / (r.height || 1) } : null).catch(() => {});
+    store.put('kv', PLACE + this.file.id, r ? { i, part: (top - r.top) / (r.height || 1), at: Date.now() } : null).catch(() => {});
+  }
+  // (not read for ten days: from its first page, as a paper — app-places.js — with the way back to where it was)
+  resume() {
+    this.rest = Date.now() - this.place.at >= REST;
+    if (this.rest) toast('첫 면부터 열었습니다', 8000, { label: '읽던 곳으로', fn: () => { if (!this.dead) this.toPlace(this.place); } }); else this.toPlace(this.place);
   }
   toPlace({ i, part }) { const r = this.paras()[i]; if (r) this.scroll.scrollTop += r.top + part * r.height - this.scroll.getBoundingClientRect().top - 1; }
   destroy() {
@@ -189,7 +195,7 @@ export class HwpView {
     }
     this.drawn = true; this.renumber(); this.size(); this.relay(true); this.editable();
     if (!this.host.contains(document.activeElement)) this.scroll.focus({ preventScroll: true });   // (PageDown and Tab: in the document, not in the shelf under it)
-    if (this.query) this.find(this.query); else if (this.place) this.toPlace(this.place);
+    if (this.query) this.find(this.query); else if (this.place) this.resume();
   }
   renumber() { this.count(); for (const art of this.arts) { this.notes(art); this.number(art); } }
   // the notes numbered through the document as hwpfile.js numbers them on saving

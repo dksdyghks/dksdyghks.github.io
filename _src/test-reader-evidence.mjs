@@ -172,7 +172,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
       S: { ...S, cached: new Set(), prefs: {} }, shared: {}, document, naming, papers, biblio, kci, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, noteScroll() {}, toast: (t) => put.push(t),
       el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3 }) },
-      passageDesk() {}, stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), hasDrafts: () => true, labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
+      passageDesk() {}, stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), hasDrafts: () => true, rested: () => false, labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
     });
     const { o } = await openFile('a'); assert.deepEqual([o.title, o.citeTitle(), hooks[0].title, put], ['홍길동, 선거제도와 대표성', '홍길동, 선거제도와 대표성', '홍길동_선거제도와 대표성', []]);
     file.title = WHOLE;   // (known only since it was opened)

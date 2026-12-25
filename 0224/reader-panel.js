@@ -300,11 +300,10 @@ export class ReaderPanel {
     if (t === 'toc') this.tocDraw(box, center);
     else if (t === 'view') box.innerHTML = this.viewOpts(this.fitText && !this.col ? '이 문서는 본문 폭을 찾지 못해 쪽 전체로 봅니다' : '');
     else {
-      const ms = this.listMarks().sort(readOrder);
+      const all = this.marks(), ms = this.listMarks().sort(readOrder), light = all.length - ms.length;
+      const apart = light ? `<p class="mk-n">주황 형광펜 ${light}개는 목록에 넣지 않았습니다</p>` : '';
       this.$('.rd-panel .seg [data-tab="marks"]').textContent = ms.length ? `표시 ${ms.length}` : '표시';
-      box.innerHTML = ms.length ? '<ul class="mlist">' + ms.map((m) => `<li><button data-mark="${m.id}"><i class="${m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${m.color}"></i><span>${esc(m.text)}</span><em>${this.pageName(m.p)}</em></button></li>`).join('') + '</ul>'
-        : `<p class="empty">아직 표시가 없습니다.${this.marks().length ? '<br><small>주황 형광펜(가볍게)은 표시로 세지 않습니다.</small>' : ''}</p>`;
-      const all = this.marks();
+      box.innerHTML = ms.length ? '<ul class="mlist">' + ms.map((m) => `<li><button data-mark="${m.id}"><i class="${m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${m.color}"></i><span>${esc(m.text)}</span><em>${this.pageName(m.p)}</em></button></li>`).join('') + '</ul>' + apart : `<p class="empty">아직 표시가 없습니다.</p>${apart}`;
       if (all.length) box.insertAdjacentHTML('beforeend', `<div class="mfoot">${ms.length ? '<button type="button" class="btn ghost" data-copyall>모두 복사</button>' : ''}<span></span><button type="button" data-er="page">이 쪽 지우기 <em></em></button><button type="button" data-er="all">모두 지우기 <em>${all.length}</em></button></div>`);
       this.markFoot();
     }

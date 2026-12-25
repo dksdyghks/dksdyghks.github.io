@@ -22,7 +22,7 @@ import { shareSheet } from './app-share.js';
 import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
 import { ocrData, scanOf } from './app-ocr.js';
 import { infoOf, citeLine, citeOf, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
-import { savePosition } from './app-places.js';
+import { savePosition, rested } from './app-places.js';
 import { stepOver, paintSteps } from './app-steps.js';
 import { isDoc, nav, navNow, navHash, noteScroll, stepBack, toShelf, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
@@ -192,7 +192,7 @@ async function compareFile(id, start, restore, primaryAt) {
     if (gone) return;
     doc = bytes ? await pdfkit.openBytes(bytes) : (await api.turn(), await pdfkit.openUrl(api.fileUrl(id),api.authHeader()));
     if (gone) { doc.destroy(); return; }
-    const loc = S.state.files[id];
+    const loc = rested(id) ? null : S.state.files[id];
     const at = start != null ? {page:start,y:restore?.y || 0} : {page:loc?.page || 0,y:loc?.y || 0};
     ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,onPage,toast,
       decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
@@ -445,7 +445,7 @@ async function openFile(id, at = {}) {
   dropNext();
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; S.readerId = null; }
   const tab = isDoc(f) ? {} : addTab(id);
-  if (at.tab && tab.page != null) at = { ...at, page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom, resume: true };
+  if (at.tab && tab.page != null && !rested(id)) at = { ...at, page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom, resume: true };
   // (from a sheet that can be opened again from the history — a decision, a judgment: after it; another sheet: in its place)
   leaveBeside();
   // (the place is this paper's already — asked for twice in a row, or at another line of it: no second one)
@@ -497,7 +497,7 @@ async function openFile(id, at = {}) {
     const marks = saved?.marks || [];
     if (my !== openSeq) { doc.destroy(); return; }
     const ocr = ocrNow === SLOW ? null : ocrNow;
-    const s = S.state.files[id];
+    const s = S.state.files[id], left = s && !s.done && s.page > 0 ? { page: s.page, y: s.y } : null;   // (where it was being read)
     const rd = new Reader(host, {
       onCiting: (kind,no) => {
         const term = kind === 'court' ? (laws.courtQuery(no)?.no || no) : no;
@@ -517,7 +517,8 @@ async function openFile(id, at = {}) {
         toast(!kept ? '인쇄 쪽수를 저장하지 못했습니다' : po == null ? '인쇄 쪽수를 자동으로 바꿨습니다' : '인쇄 쪽수를 저장했습니다');
         return kept;
       },
-      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, nth: at.nth, mark: at.mark, memoRect:at.memoRect, find: at.find, from: !at.resume && s && !s.done && s.page > 0 ? { page: s.page, y: s.y } : null } : (s && !s.done ? { page: s.page, y: s.y } : {}),
+      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, nth: at.nth, mark: at.mark, memoRect:at.memoRect, find: at.find, from: at.resume ? null : left }
+        : rested(id) ? { from: left, rest: true } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
       id, tabs: tabInfo(), scan: () => scanOf(id),
       onTab: (t) => (t === S.readerId ? stayReading() : switchTab(t)),

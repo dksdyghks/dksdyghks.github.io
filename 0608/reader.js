@@ -33,19 +33,22 @@ export function readOrder(a, b) {
 export const HL = ['#FFE461', '#A8E9B8', '#ABD3FF', '#FFB3CC', '#CCBAFF', '#FFC78E'];
 // (the rightmost, 주황, is the light one: a passage only lit up to read by — kept, synced and exported like any other, but
 // no 표시: not in the 표시 list or its count, not walked through, not gathered — see isMark)
-const HL_NAMES = ['노랑', '초록', '하늘', '분홍', '보라', '주황 · 가볍게'];
+const HL_NAMES = ['노랑', '초록', '하늘', '분홍', '보라', '주황 · 목록에 넣지 않음'];
 export const LIGHT_HL = '#FFC78E';
+export const LIGHT_NOTE = '<p class="pal-n">주황은 표시 목록에 넣지 않습니다</p>';   // (under the colours to choose from)
 // a mark that counts as a 표시 (listed, counted, walked through, copied all together, found in the shelf's search): every
 // one but the light orange highlighter
 export function isMark(m) { return !!m && !m.del && !(m.kind === 'hl' && String(m.color || '').toUpperCase() === LIGHT_HL); }
 // the reader's choices kept on this device, brought up to date once: 여백 맞춤 became the default (rdV 2) — an off kept from
-// when it was a choice to turn on is let go, so it reaches this device too; an off chosen after that stays. So with 종이색 (rdV 3). (The column
+// when it was a choice to turn on is let go, so it reaches this device too; an off chosen after that stays. So with 종이색 (rdV 3)
+// and 대비 (rdV 4). (The column
 // edges kept under the old key, shelf:col2:*, are cleared then too.) Returns the prefs to keep, or null when nothing changed.
-export const PREFS_V = 3;
+export const PREFS_V = 4;
 export function migratePrefs(prefs) {
   const p = { ...(prefs || {}) };
   if (p.rdV >= PREFS_V) return null;
-  if (p.paper === false) delete p.paper;
+  if (p.contrast === false) delete p.contrast;
+  if (!(p.rdV >= 3) && p.paper === false) delete p.paper;
   if (!(p.rdV >= 2) && p.fitText === false) delete p.fitText;
   p.rdV = PREFS_V;
   try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('shelf:col2:')) localStorage.removeItem(k); } } catch (e) { /* not kept here */ }
@@ -192,7 +195,7 @@ export class Reader {
     this.fitText = pref.fitText !== false;
     this.kept = { toc: pref.toc, side: pref.side, tocHalf: pref.tocHalf, sideHalf: pref.sideHalf };   // the columns beside the pages (reader-panel.js keep)
     this.paper = pref.paper !== false;        // 종이색 (on unless turned off)
-    this.contrast = pref.contrast === true;   // 대비 (off unless chosen)
+    this.contrast = pref.contrast !== false;   // 대비 (on unless turned off)
     this.cjFold = pref.cjFold === true;       // the colour dots' own row on a phone, folded away (kept on this device)
     this.col = null;                         // that column's edges, once known (analyze.textColumn)
     this.pages = [];
@@ -400,8 +403,9 @@ export class Reader {
     const to = this.o.at || {};
     if (to.find) this.findAgain(to.find);   // (before the place: its bar takes some of the height the place is measured by)
     // (opened at a passage found on the shelf, a mark, a memo: the place it was being read at is the way back, and stays the
-    // paper's place until it is read on here — three pages turned, or ✕)
-    if (to.from) { this.scrollToPage(clamp(to.from.page, 0, this.N - 1), to.from.y || 0, false); this.leave(); if (this.ret) this.ret.look = true; }
+    // paper's place until it is read on here — three pages turned, or ✕; opened at its first page after a rest: until the
+    // page moves at all)
+    if (to.from) { this.scrollToPage(clamp(to.from.page, 0, this.N - 1), to.from.y || 0, false); this.leave(); if (this.ret) this.ret.look = to.rest ? 'rest' : true; }
     this.scrollToPage(clamp(to.page || 0, 0, this.N - 1), to.y || 0, false, to.memoRect);
     this.restoreColumn(to.page, to.x);
     this.lastW = this.scroller.clientWidth;
@@ -992,7 +996,7 @@ export class Reader {
   place() {
     const c = this.current(); return this.ret?.foot ? { page: this.ret.rp, y: this.ret.rf, o: c.o } : c;
   }
-  get looking() { for (let r = this.ret; r; r = r.before) if (r.look) return true; return false; }
+  get looking() { for (let r = this.ret; r; r = r.before) if (r.look === 'rest' ? this.scroller.scrollTop <= 0 : r.look) return true; return false; }
   goBack() {
     if (!this.ret) return;
     clearTimeout(this.hitTimer); this.cancelFoot();
@@ -3005,7 +3009,7 @@ export class Reader {
     const names = m.kind === 'ul' ? UL_NAMES : HL_NAMES;
     pop.classList.add('slim');
     pop.innerHTML = colours
-      ? `<div class="pop-row pal">${list.map((c, i) => `<button data-c="${c}" class="${m.kind === 'ul' ? 'pl' : 'pd'} ${c === m.color ? 'on' : ''}" style="--c:${c}" aria-label="${names[i]}" title="${names[i]}"><i></i></button>`).join('')}</div>`
+      ? `<div class="pop-row pal">${list.map((c, i) => `<button data-c="${c}" class="${m.kind === 'ul' ? 'pl' : 'pd'} ${c === m.color ? 'on' : ''}" style="--c:${c}" aria-label="${names[i]}" title="${names[i]}"><i></i></button>`).join('')}</div>${m.kind === 'ul' ? '' : LIGHT_NOTE}`
       : `<div class="pop-row acts"><button data-act="pal"><i class="${m.kind === 'ul' ? 'sa-line' : 'sa-dot'}" style="--c:${m.color}"></i><span>색</span></button><span class="sep"></span><button data-act="swap"><span>${m.kind === 'ul' ? '형광펜으로' : '밑줄로'}</span></button><span class="sep"></span><button data-act="memo"><span>메모</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button><span class="sep"></span><button data-act="del" class="danger"><span>지우기</span></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b) return;

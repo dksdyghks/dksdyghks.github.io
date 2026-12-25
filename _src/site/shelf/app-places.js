@@ -38,6 +38,9 @@ function savePosition(id, pos, pages, now, moved) {
   keepPositions();
   clearTimeout(stateT); stateT = setTimeout(pushState, now ? 0 : 1500);
 }
+// a paper not read for ten days opens at its first page (the owner's wish), and '읽던 n쪽으로' leads back
+const REST = 10 * 864e5;
+const rested = (id) => { const at = S.state.files[id]?.at; return !!at && Date.now() - at >= REST; };
 function pushState() {
   if (stateUpload) return stateUpload;
   const ids = [...stateDirty]; if (!ids.length || !navigator.onLine) return;
@@ -112,4 +115,4 @@ function keepMode() {
   return !touch ? 'opened' : Math.min(screen.width, screen.height) < 600 ? 'recent' : 'all';
 }
 
-export { stateDirty, restorePositions, savePosition, pushState, prefetch, keepMode };
+export { REST, stateDirty, restorePositions, savePosition, rested, pushState, prefetch, keepMode };

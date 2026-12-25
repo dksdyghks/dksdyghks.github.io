@@ -10,8 +10,9 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   test(dir + ' 종이색 is on by default and an old off is let go once', async () => {
     const { migratePrefs, PAPER } = await loadPart(at(''), ['reader.js', ...READER_PARTS], { localStorage: { length: 0 } });
     const old = migratePrefs({ rdV: 2, paper: false, fitText: false, contrast: true });
-    assert.deepEqual(old, { rdV: 3, fitText: false, contrast: true });   // (여백 맞춤 turned off since it became the default: stays)
-    assert.deepEqual(migratePrefs({ paper: false, fitText: false }), { rdV: 3 });
+    assert.deepEqual(old, { rdV: 4, fitText: false, contrast: true });   // (여백 맞춤 turned off since it became the default: stays)
+    assert.deepEqual(migratePrefs({ paper: false, fitText: false }), { rdV: 4 });
+    assert.deepEqual(migratePrefs({ rdV: 3, paper: false, contrast: false }), { rdV: 4, paper: false });   // (종이색 turned off since: stays; 대비 on for all once)
     assert.equal(migratePrefs({ ...old, paper: false }), null);
     assert.match(readFileSync(at('reader.js'), 'utf8'), /this\.paper = pref\.paper !== false;/);
     const css = readFileSync(at('app.css'), 'utf8');

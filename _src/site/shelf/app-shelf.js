@@ -225,7 +225,7 @@ function readingWidget(container, show) {
         (Number.isFinite(recent.y) && Number.isFinite(paired.y) && Math.abs(recent.y-paired.y)>=.01))) {
       const page = recent.page||0, label = pageLabel(id,page);
       const pdf = paired && printedOf(id) ? ' (PDF '+(page+1)+'쪽)' : '';
-      add('최근 논문 · '+label+pdf,title(id),()=>openFile(id));
+      add('최근 논문 · '+label+pdf,title(id),()=>openFile(id,{page,y:recent.y||0,resume:true}));
     }
     if (both) {
       const group=el('div','resume-pair');

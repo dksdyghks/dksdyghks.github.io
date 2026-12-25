@@ -219,7 +219,7 @@ async function opened(make, build, userAgent = '') {
 // a document opened as the app opens it, with a store as slow as the test wants and the window's own listeners
 async function room(bytes = hwpx()) {
   const page = smallPage(), kv = new Map(), files = new Map(), gone = [], said = [], ears = {}, clock = { now: 1000, wait: 0 }, slow = { go: null }, on = { addEventListener: (k, f) => { (ears[k] ||= new Set()).add(f); }, removeEventListener: (k, f) => { ears[k]?.delete(f); } }; Object.assign(page.document, on);
-  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, I: {}, S: {}, keyboardRoom: () => () => {}, fileById: (id) => files.get(id), noteGone: (...a) => gone.push(a), window: { CompressionStream: 1 }, navigator: { userAgent: '' }, noNet: () => !!clock.off, toast: (t) => said.push(t), getBytes: async () => new Blob([bytes]),
+  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, REST: 864e6, I: {}, S: {}, keyboardRoom: () => () => {}, fileById: (id) => files.get(id), noteGone: (...a) => gone.push(a), window: { CompressionStream: 1 }, navigator: { userAgent: '' }, noNet: () => !!clock.off, toast: (t, ms, act) => { said.push(t); clock.act = act; }, getBytes: async () => new Blob([bytes]),
     ...on, ResizeObserver: class { observe() {} disconnect() {} }, matchMedia: () => ({ matches: clock.mouse }), Date: { now: () => clock.now }, setTimeout: (f, ms) => { clock.wait = ms; }, clearTimeout: () => {},
     store: { get: async (k, id) => kv.get(id), put: async (k, id, v) => { await slow.go; kv.set(id, v); }, del: async (k, id) => { kv.delete(id); } } });
   const open = () => m.openHwpFile(page.el('div', 'hw-host'), { id: 'f', name: '가상.hwpx' }), write = (v, t) => { const l = v.doc.sections[0].list; l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.dirty(); };
@@ -233,6 +233,9 @@ test('a 한글 file opens at the line it was left at, whatever the height of its
   const v = lay(await r.open()); await v.render(); assert.equal(at.top, 0);
   at.top = 139; v.destroy(); at.top = 0; at.tall = 200;
   const w = lay(await r.open()); await w.render(); assert.equal(at.top, 279, 'as far into the same paragraph');
+  // (not read for ten days: from its first page, the place left kept until it is read on, and gone back to at a press)
+  w.destroy(); r.clock.now += 11 * 864e5; for (const press of [false, true]) { at.top = 0; const z = lay(await r.open()); await z.render(); assert.deepEqual([at.top, r.said.at(-1), r.clock.act.label], [0, '첫 면부터 열었습니다', '읽던 곳으로']); if (press) { r.clock.act.fn(); assert.equal(at.top, 279); } z.destroy(); }
+  at.top = 0; r.said.length = 0; const y = lay(await r.open()); await y.render(); assert.deepEqual([at.top, r.said], [279, []], 'read since');
   const found = lay(await r.open()); at.top = 0; found.query = '없는 말'; found.find = () => {}; await found.render(); assert.equal(at.top, 0);
   at.top = -1; w.keepPlace(); at.top = 0; const x = lay(await r.open()); await x.render(); assert.equal(at.top, 0, 'left at its top');
 });

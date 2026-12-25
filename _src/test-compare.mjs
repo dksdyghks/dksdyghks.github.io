@@ -80,7 +80,7 @@ async function setup({remote,texts=null,column=col(11,400)}={}){
   const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):k==='texts'?texts:null},
     pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){},turn(){}},A:{},toast:x=>errors.push(x),
-    rememberTab(){},savePosition:(id,at)=>kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
+    rememberTab(){},rested:()=>false,savePosition:(id,at)=>kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx);
   window.settle();document.settle();
   return {main,doc,open,errors,document,window,S,kept};

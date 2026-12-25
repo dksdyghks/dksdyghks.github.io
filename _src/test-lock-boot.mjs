@@ -169,7 +169,7 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     const v = await start(dir, { files: ['app-reading.js'], kv: { lockv: await digest('471902'), index: { folders: [], files: [{ id, name: '가.pdf' }] } },
       server: (p) => { in_ ||= p === '/login'; return p === '/unlock' ? json({ ok: true }) : in_ ? json(p === '/login' ? { token: 'u' } : {}) : json({ error: 'auth' }, 401); },
       modules: { './app-reading.js': new Promise((r) => { reading = r; }), './reader.js': { Reader, migratePrefs: noop }, './pdfkit.js': { warm: noop, openBytes: async () => ({ numPages: 3, destroy: noop }) }, location: { hash: '#r=' + id, pathname: '/', search: '' },
-        isDoc: () => false, passageDesk: noop, addTab: () => ({}), tabInfo: () => [], stepOver: noop, shownName: (f) => f.name, savePosition: noop, letSleep: noop, upSay: noop, watchList: () => [], paperLinks: noop, labnext: noop, hasDrafts: () => false, nav: noop, toast: noop, history: { pushState: noop, replaceState: noop } } });
+        isDoc: () => false, passageDesk: noop, addTab: () => ({}), tabInfo: () => [], stepOver: noop, shownName: (f) => f.name, savePosition: noop, rested: () => false, letSleep: noop, upSay: noop, watchList: () => [], paperLinks: noop, labnext: noop, hasDrafts: () => false, nav: noop, toast: noop, history: { pushState: noop, replaceState: noop } } });
     v.db.files.set(id, new Blob(['x'])); reading(v.app);
     await v.type('471902'); await until(() => v.find('.login'), 'signed out'); await until(() => readers.length || v.find('.login'));
     await new Promise((r) => setTimeout(r, 30)); readers[0]?.drawn(); await new Promise((r) => setTimeout(r, 30));
