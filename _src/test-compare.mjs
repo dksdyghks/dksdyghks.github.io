@@ -93,7 +93,7 @@ test('same type size, paper and contrast for different journal layouts, even aft
   assert.deepEqual(errors,[]);assert.ok(ref);assert.equal(ref.current().page,2);
   assert.equal(ref.passage('문장',2).source.split(' · ')[0],'other, 온전한 제목');   // (copied as it is cited, not as it is shown)
   assert.equal(ref.root.querySelector('input').value,'3');
-  assert.ok(ref.pages[2].canvas.paint.includes('#F6F0E3'));
+  assert.ok(ref.pages[2].canvas.paint.includes('#F9F6EE'));
   assert.ok(main.root.classList.contains('rd-paired'));
   assert.ok(Math.abs(main.current().y-before.y)<.002);
   for(const width of [380,384,410,512,590,683,720,800,960,1280]){
@@ -107,7 +107,7 @@ test('same type size, paper and contrast for different journal layouts, even aft
   assert.equal(ref.inkKey(),main.inkKey());
   assert.equal(ref.root.classList.contains('paper'),false);
   assert.ok(ref.pages[2].canvas.paint.includes('contrast'));
-  assert.ok(!ref.pages[2].canvas.paint.includes('#F6F0E3'));
+  assert.ok(!ref.pages[2].canvas.paint.includes('#F9F6EE'));
   await main.setFitText(false);assert.equal(ref.fitOn(),false);
   await main.setFitText(true);assert.equal(ref.fitOn(),true);
   const close=main.endCompare;close();close();

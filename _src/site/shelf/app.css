@@ -1355,8 +1355,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 /* 종이색 (reader.js PAPER, drawn into each page's canvas): the page's own colour and every picture of it — its small picture,
    the shelf's cover — take the same warm off-white (Multiply: black stays black), the end cover too; around the pages a calm
    warm grey to match, the pages' shadow warmer and softer */
-.rd.paper .pg { background-color: #F6F0E3; background-blend-mode: multiply; }
-.rd.paper .ec-pg { background: #F6F0E3; }
+.rd.paper .pg { background-color: #F9F6EE; background-blend-mode: multiply; }
+.rd.paper .ec-pg { background: #F9F6EE; }
 .rd.paper .ec-pg img { mix-blend-mode: multiply; }
 /* dark: a white page is softened a little, so it does not glare in a dark room (the marks keep their colour; black text stays
    black on light grey); around it not quite black — a page beside pitch black glared the more. With 종이색 the page is warm

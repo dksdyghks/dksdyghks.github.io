@@ -38,13 +38,14 @@ export const LIGHT_HL = '#FFC78E';
 // one but the light orange highlighter
 export function isMark(m) { return !!m && !m.del && !(m.kind === 'hl' && String(m.color || '').toUpperCase() === LIGHT_HL); }
 // the reader's choices kept on this device, brought up to date once: 여백 맞춤 became the default (rdV 2) — an off kept from
-// when it was a choice to turn on is let go, so it reaches this device too; an off chosen after that stays. (The column
+// when it was a choice to turn on is let go, so it reaches this device too; an off chosen after that stays. So with 종이색 (rdV 3). (The column
 // edges kept under the old key, shelf:col2:*, are cleared then too.) Returns the prefs to keep, or null when nothing changed.
-export const PREFS_V = 2;
+export const PREFS_V = 3;
 export function migratePrefs(prefs) {
   const p = { ...(prefs || {}) };
   if (p.rdV >= PREFS_V) return null;
-  if (p.fitText === false) delete p.fitText;
+  if (p.paper === false) delete p.paper;
+  if (!(p.rdV >= 2) && p.fitText === false) delete p.fitText;
   p.rdV = PREFS_V;
   try { for (let i = localStorage.length - 1; i >= 0; i--) { const k = localStorage.key(i); if (k && k.startsWith('shelf:col2:')) localStorage.removeItem(k); } } catch (e) { /* not kept here */ }
   return p;
@@ -104,12 +105,12 @@ const AHEAD_ALL = 80;      // while the reader rests, a paper of up to this many
 const FIT_GUTTER = 12;     // 여백 맞춤 on a phone: the room left beside the text column (8 put the letters against the glass)
 const FIT_PX = 19;         // 여백 맞춤 on a wide screen: the body text no larger than this (CSS px; the column at 980 px was
                            // 23–30 px type on an iPad or a PC, a third of a page on the screen)
-// 종이색: the page's white multiplied by a warm off-white (black stays black: body text 18.5:1 on it, about 15:1 under the
+// 종이색: the page's white multiplied by a warm off-white (black stays black: body text 19.4:1 on it, about 15:1 under the
 // dark mode's dimming); the same colour under every picture of a page (its small picture, the shelf's cover), the loupe
 // and the end cover. 대비: the page drawn over itself in Multiply at this strength — each tone v becomes v·(1 − k + k·v):
-// white and black stay, a grey #777 comes out #515151 (4.5 → 7.9:1 on white, 4.3 → 7.5:1 on the paper), a light grey line a little darker, a photo a little
+// white and black stay, a grey #777 comes out #515151 (4.5 → 7.9:1 on white, 4.4 → 7.7:1 on the paper), a light grey line a little darker, a photo a little
 // deeper; nothing is sharpened, so letters keep their shapes
-export const PAPER = '#F6F0E3';
+export const PAPER = '#F9F6EE';
 const CONTRAST_K = 0.6;
 const FIT_WAIT = 4000;     // 여백 맞춤: how long a first open waits, unseen, for the column's edges (else the whole page, this time)
 const COLS = new Map();    // the text column of each paper read this session (analyze.textColumn; null: none sure)
@@ -189,7 +190,7 @@ export class Reader {
     // turned off on this device: the page whole on a phone was 6–7 px type)
     this.fitText = pref.fitText !== false;
     this.kept = { toc: pref.toc, side: pref.side, tocHalf: pref.tocHalf, sideHalf: pref.sideHalf };   // the columns beside the pages (reader-panel.js keep)
-    this.paper = pref.paper === true;         // 종이색 (off unless chosen: paper is white)
+    this.paper = pref.paper !== false;        // 종이색 (on unless turned off)
     this.contrast = pref.contrast === true;   // 대비 (off unless chosen)
     this.cjFold = pref.cjFold === true;       // the colour dots' own row on a phone, folded away (kept on this device)
     this.col = null;                         // that column's edges, once known (analyze.textColumn)
