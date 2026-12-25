@@ -298,15 +298,26 @@ function backCloses(fn) {
   return () => { removeEventListener('unlocked', wait); w.destroy(); };
 }
 
-// how much of the page a keyboard on the screen covers, as --kb on what must stay above it; gives back what ends it
-function keyboardRoom(host) {
-  const v = window.visualViewport;
-  if (!v) return () => {};
-  const fit = () => host.style.setProperty('--kb', Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)) + 'px');
-  for (const t of ['resize', 'scroll']) v.addEventListener(t, fit);
-  fit();
-  return () => { for (const t of ['resize', 'scroll']) v.removeEventListener(t, fit); };
+// how much of the page a keyboard on the screen covers: --kb, over which what is typed into and its window stay; --kt: how far it has moved the view down
+function keyboardRoom() {
+  const v = window.visualViewport, page = document.documentElement; let was = '0 0', shown = null, high = 0;
+  const fit = () => {
+    const large = v.scale > 1.01, whole = large ? page.clientHeight : innerHeight, at = document.activeElement;   // (an iPhone's innerHeight shrinks as the page is enlarged)
+    const board = whole - v.height * v.scale, up = board > 2;   // (its own height: the page enlarged by two fingers alone has none)
+    const kb = up ? Math.max(0, Math.round(whole - v.height - v.offsetTop)) : 0, top = up ? Math.round(v.offsetTop) : 0, now = kb + ' ' + top;
+    if (now === was) return;
+    was = now; page.style.setProperty('--kb', kb + 'px'); page.style.setProperty('--kt', top + 'px');
+    if (up && (at !== shown || board > high + 20)) {   // (once for a field and a keyboard: the window may then be turned to read)
+      shown = at; high = board;
+      if (at?.closest?.('.sheet, .jump-card, dialog')) at.scrollIntoView({ block: 'nearest' });
+    }
+    if (up) return;
+    shown = null; high = 0;
+    if (!large) window.scrollTo(0, 0);   // (iOS can leave the page moved up when the keyboard goes: it never scrolls itself)
+  };
+  if (v) for (const t of ['resize', 'scroll']) v.addEventListener(t, fit);
 }
+keyboardRoom();
 
 // A sheet takes the focus (Tab stays in it), Escape closes it as ✕ does, and the focus goes back to what opened it. A sheet
 // that replaces another gives the focus back to what opened the first.
@@ -702,4 +713,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { sameNav, pullDown, applyNav, isStep, asAsked, backCloses, keyboardRoom, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { sameNav, pullDown, applyNav, isStep, asAsked, backCloses, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

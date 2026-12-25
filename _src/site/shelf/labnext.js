@@ -2,7 +2,7 @@
    내 원고 창 (sidedraft.js), 참고문헌 내보내기 (refs.js · refexport.js · docxkit.js · hwpxkit.js), 메모의 한글 파일 (docmodel.js · hwpxkit.js).
    app-draw.js calls it through one small helper — labnext(fn, …) — and nothing here runs until a screen that uses it is shown:
    each feature's module is imported when first needed. A feature that fails leaves the screen as it was.
-   env: { room, store, laws, cases, toast, copyText, showEvidence, queueDrafts(ms, saved), narrow(), draftStands(host, close), keyboardRoom(host),
+   env: { room, store, laws, cases, toast, copyText, showEvidence, queueDrafts(ms, saved), narrow(), draftStands(host, close),
    confirm(…), live(), openFile(id, {page}) } */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 function save(blob, name) {
@@ -90,8 +90,8 @@ export async function writing(env, at) {
   standing = true;
   const host = document.createElement('div');
   host.className = 'sd-stand';
-  const free = env.keyboardRoom(host), rd = { stand: true, host, root: host, o: { confirm: env.confirm, backCloses: env.backCloses, menu: env.menu } };
-  const gone = () => { free(); env.draftStands(host); if (paneNow?.rd === rd) paneNow = null; };
+  const rd = { stand: true, host, root: host, o: { confirm: env.confirm, backCloses: env.backCloses, menu: env.menu } };
+  const gone = () => { env.draftStands(host); if (paneNow?.rd === rd) paneNow = null; };
   env.draftStands(host, () => rd.endCompare?.());
   const pane = await openPane(env, rd, {}, gone);
   standing = false;

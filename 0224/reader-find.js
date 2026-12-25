@@ -23,8 +23,13 @@ export class ReaderFind {
   /* ---------------- find in this document ---------------- */
   wireFind() {
     // (찾기 put away, by its ✕ or Escape: the focus it held, gone with it, goes back to the pages)
-    this.$('.rd-find').onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) { this.action(b.dataset.a, b); if (b.dataset.a === 'closefind') this.focusPages(); } const it = e.target.closest('[data-hit]'); if (it) this.gotoHit(Number(it.dataset.hit)); };
     const fin = this.$('.rd-find input');
+    this.$('.rd-find').onclick = (e) => {
+      const b = e.target.closest('[data-a]'), it = e.target.closest('[data-hit]');
+      if (b) { this.action(b.dataset.a, b); if (b.dataset.a === 'closefind') this.focusPages(); }
+      if (it) this.gotoHit(Number(it.dataset.hit));
+      if ((it || /prev|next/.test(b?.dataset.a)) && matchMedia('(pointer: coarse)').matches) fin.blur();   // (gone to with a finger: the keyboard leaves the page)
+    };
     fin.addEventListener('keydown', (e) => {
       if (e.isComposing || e.keyCode === 229) return;
       if (e.key === 'Escape') { e.stopPropagation(); this.action('closefind'); this.focusPages(); }
@@ -161,15 +166,30 @@ export class ReaderFind {
   atHit(i, keepList) {
     this.hitI = i;
     this.$('.rd-find-n').textContent = `${i + 1} / ${this.hits.length}${this.hitsMore ? '+' : ''}`;
-    const over = this.panelOver();
-    if (over && (!keepList || innerWidth < 1000)) this.$('.rd-find-list').hidden = true;
-    this.$('.rd-find-list').querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) !== i) { x.removeAttribute('aria-current'); return; } x.setAttribute('aria-current', 'true'); if (!over) this.inList(x); });
+    const over = this.panelOver(), list = this.$('.rd-find-list');
+    // (between two papers side by side on a wide screen the list stands over the pages' top, not on them: it stays)
+    if (over && !((keepList || this.o?.comparison || this.root.classList.contains('rd-paired')) && innerWidth >= 1000)) list.hidden = true;
+    list.querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) !== i) { x.removeAttribute('aria-current'); return; } x.setAttribute('aria-current', 'true'); if (!list.hidden) this.inList(x); });
     this.findN();
+  }
+  // the reader made narrower than that (an iPad turned upright) with the list still open: it would lie over the pages, so it is put away
+  listFit() {
+    const wide = innerWidth >= 1000, list = this.$('.rd-find-list');
+    if (this.listWide && !wide && this.panelOver()) { list.hidden = true; this.findN(); }
+    this.listWide = wide;
   }
   // the list turned as far as the row stood at needs (its own scroll only: scrollIntoView would move the frames around it)
   inList(x) {
     const box = this.$('.rd-find-list'), r = x.getBoundingClientRect(), k = box.getBoundingClientRect();
     if (r.top < k.top || r.bottom > k.bottom) box.scrollTop += r.top - k.top - (box.clientHeight - r.height) / 2;
+  }
+  // from where to where, down the screen, nothing lies over the pages: under the list left open over them (it stays:
+  // it closes when the reader goes on to a hit), above the tools at the foot and a keyboard on the screen
+  clearPart() {
+    const s = this.scroller.getBoundingClientRect(), v = globalThis.visualViewport, list = this.$('.rd-find-list'), l = this.panelOver() && !list.hidden && list.getBoundingClientRect();
+    const from = Math.max(s.top, v ? v.offsetTop : 0, l ? l.bottom + 20 : 0);
+    const foot = ['.rd-tools', '.rd-ind', '.rd-ret'].map((q) => this.$(q)?.getBoundingClientRect?.()).filter((b) => b?.height && b.top > from).map((b) => b.top);
+    return [from, Math.min(s.top + s.height, v ? v.offsetTop + v.height : Infinity, ...foot)];
   }
   gotoHit(i, keepList, opened) {   // (opened: the page the paper was just opened at for this word. Its top was never read: no place to come back to)
     const h = this.hits[i]; if (!h) return;
@@ -178,11 +198,11 @@ export class ReaderFind {
     this.atHit(i, keepList);
     this.scrollToPage(h.page, 0, false);
     this.root.querySelectorAll('.hit.cur').forEach((x) => x.classList.remove('cur'));
-    const sc = this.scroller, over = this.panelOver(), y = () => sc.scrollTop - (over ? 0 : this.pages[h.page].top), top = y(), left = sc.scrollLeft, scale = this.scale;
+    const sc = this.scroller, y = () => sc.scrollTop - this.pages[h.page].top, top = y(), left = sc.scrollLeft, scale = this.scale;
     // The text layer may paint late. Never recenter under a finger or a
     // Pencil, after a manual pan, or once another jump has taken precedence.
-    // (beside its list the hit is to be seen: its page's words are waited for, 3 seconds more, and a page laid anew has not been moved by hand)
-    let more = over ? 0 : 20;
+    // (its page's words are waited for, 3 seconds more, and a page laid anew has not been moved by hand)
+    let more = 20;
     const come = () => {
       if (this.dead || this.hits?.[i] !== h || this.hitI !== i || this.scale !== scale ||
           this.drag || this.press || this.two || Math.abs(y() - top) > 2 || Math.abs(sc.scrollLeft - left) > 2) return;
@@ -191,11 +211,8 @@ export class ReaderFind {
         const r = target.getBoundingClientRect(), s = sc.getBoundingClientRect();
         const x = this.columnForBox(sc.scrollLeft + r.left - s.left, r.width);
         if (x != null) sc.scrollLeft = x;
-        // (the list left open lies over the pages: the hit comes to rest under it, as far as the pages can move. The list stays
-        // all the same — it closes when the reader goes on to a hit)
-        const list = this.$('.rd-find-list'), lr = !list.hidden && list.getBoundingClientRect();
-        const under = lr && lr.left < r.right && lr.right > r.left ? lr.bottom - s.top + 20 : 0;
-        sc.scrollTop += (r.top - s.top) - Math.max(s.height * 0.35, Math.min(under, s.height * 0.75));
+        const [from, to] = this.clearPart();
+        sc.scrollTop += r.top - from - Math.max(0, to - from) * 0.35;
       } else if (more-- > 0) this.hitTimer = setTimeout(come, 150);
     };
     this.hitTimer = setTimeout(come, 300);

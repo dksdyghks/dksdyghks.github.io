@@ -13,7 +13,7 @@ import { renderBg } from './app-draw.js';
 import { takeIndex } from './app-list.js';
 import { getBytes } from './app-reading.js';
 import { saveFile } from './app-share.js';
-import { keyboardRoom, toast, confirmBox } from './app-ui.js';
+import { toast, confirmBox } from './app-ui.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
 const DRAFT = 'hwp:draft:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
@@ -57,7 +57,6 @@ export class HwpView {
     this.onSel = () => { if (this.editing && !this.selT) this.selT = requestAnimationFrame(() => { this.selT = 0; this.selected(); }); }; document.addEventListener('selectionchange', this.onSel);
     this.onDown = (e) => { if (this.popup && !this.popup.contains(e.target) && !(e.target.closest && e.target.closest('[data-pop]'))) this.shut(); if (this.card && !this.card.contains(e.target)) this.uncard(); }; document.addEventListener('pointerdown', this.onDown, true);
     this.onUp = (e) => { if (e.type === 'pointercancel') this.press = null; if (this.down) { this.down = false; this.selected(); } }; for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, this.onUp);   // (a finger that scrolls has pressed nothing)
-    this.offView = keyboardRoom(host);
     this.onFonts = () => { clearTimeout(this.fontT); this.fontT = setTimeout(() => { met.clear(); this.relay(true); }, 120); }; if (document.fonts) document.fonts.addEventListener('loadingdone', this.onFonts);
     this.scroll.addEventListener('scroll', () => this.uncard(), { passive: true });
     this.watch = new ResizeObserver(() => { const w = this.scroll.clientWidth; if (w && w !== this.width && this.drawn) { const held = this.anchor(); this.size(); this.relay(true, held); if (this.editing) this.drawBar(); } }); this.watch.observe(this.scroll);
@@ -66,7 +65,6 @@ export class HwpView {
   destroy() {
     this.flush(); if (!this.saved) noteGone(false, true); this.dead = true; clearTimeout(this.findT); late = this.keep().then(() => removeEventListener('beforeunload', this.onLeave));
     removeEventListener('keydown', this.onKey); document.removeEventListener('visibilitychange', this.onHide); document.removeEventListener('selectionchange', this.onSel); document.removeEventListener('pointerdown', this.onDown, true); for (const k of ['pointerup', 'pointercancel']) document.removeEventListener(k, this.onUp);
-    this.offView();
     if (document.fonts) document.fonts.removeEventListener('loadingdone', this.onFonts); clearTimeout(this.fontT); this.watch.disconnect(); this.mark([]);
     this.urls.forEach((u) => URL.revokeObjectURL(u)); this.host.remove();
   }

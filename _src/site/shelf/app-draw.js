@@ -12,7 +12,7 @@ import { lawView, lawDrawn, syncFind, renderLaw } from './app-law-screens.js';
 import { copyText, textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { openFile, openFrom } from './app-reading.js';
-import { backCloses, confirmBox, keyboardRoom, navNow, toast } from './app-ui.js';
+import { backCloses, confirmBox, navNow, toast } from './app-ui.js';
 /* ---------- the stable-drawing contract ----------
    1. Only what changed is drawn: every region goes through paint (the same HTML again changes nothing), every list through
       patchList (a row whose HTML is the same stays the very node it was: its cover is not decoded again, the focus in it
@@ -186,7 +186,7 @@ function placeWriting() {
   }
 }
 /* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용 관계 지도 · 원고 창 · 참고문헌 내보내기): loaded when first used */
-const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, queueDrafts, cards: async () => (await readMemos(() => {})).cards, narrow, draftStands, keyboardRoom, confirm: confirmBox, backCloses, menu: () => $('.app').classList.toggle('rail-open'),
+const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, showEvidence, queueDrafts, cards: async () => (await readMemos(() => {})).cards, narrow, draftStands, confirm: confirmBox, backCloses, menu: () => $('.app').classList.toggle('rail-open'),
   openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 
 export { renderBg, paint, setText, setAttr, patchList, narrow, render, draftAway, hasDrafts, noteDrafts, labnext };

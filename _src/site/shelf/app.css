@@ -281,7 +281,7 @@ mark { color: inherit; border-radius: 3px; padding: 0 1px; }
 .toast { position: fixed; left: 50%; bottom: calc(var(--safe-b) + 24px); transform: translate(-50%, 8px); opacity: 0; transition: opacity .18s, transform .2s cubic-bezier(.2, .8, .2, 1); z-index: 80;
   width: max-content; max-width: calc(100vw - 32px); box-sizing: border-box; padding: 11px 18px; font-size: 14px; font-weight: 600; line-height: 1.4; pointer-events: none; }
 .toast.in { opacity: 1; transform: translate(-50%, 0); }
-.sheet-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px; opacity: 0; transition: opacity .15s; }
+.sheet-wrap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 20px 20px calc(20px + var(--kb, 0px)); opacity: 0; transition: opacity .15s; }
 .sheet-wrap.in { opacity: 1; }
 .sheet { position: relative; width: min(460px, 100%); max-height: calc(100% - 20px); overflow: auto; background: var(--card); color: var(--ink); padding: 22px 22px 18px; }
 .sheet h2 { margin: 0 40px 12px 0; font-size: 19px; }
@@ -395,11 +395,11 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-find { position: relative; display: flex; align-items: center; gap: 4px; padding: 8px 10px; z-index: 6; }
 .rd-find input { flex: 1; min-width: 0; height: 38px; border: 0; padding: 0 12px; outline: 0; font-size: 16px; }
 .rd-find-n { font-size: 13px; color: var(--faint); min-width: 54px; text-align: center; white-space: nowrap; }
-.rd-find-list { position: absolute; left: 10px; right: 10px; top: 100%; max-height: 46vh; overflow: auto; background: var(--card); z-index: 7; }
+.rd-find-list { position: absolute; left: 10px; right: 10px; top: 100%; max-height: calc((100vh - var(--kb, 0px)) * .46); overflow: auto; background: var(--card); z-index: 7; }
 .rd-find-list button { display: flex; gap: 10px; width: 100%; padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--rule); font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
 .rd-find-list em { font-style: normal; font-weight: 700; color: var(--accent); white-space: nowrap; }
 .rd-body { position: relative; flex: 1; min-height: 0; display: flex; }
-.rd-scroll { flex: 1; min-width: 0; overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; outline: 0; overscroll-behavior: contain; }
+.rd-scroll { flex: 1; min-width: 0; padding-bottom: var(--kb, 0px); overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; outline: 0; overscroll-behavior: contain; }
 .rd-pages { position: relative; margin: 0 auto; transform-origin: 0 0; display: flow-root; }   /* (flow-root: a page drawn up over the gap — 여백 맞춤 cutting its top — never pulls the column up with it) */
 .pg { position: absolute; left: 50%; transform: translateX(-50%); background: var(--n-paper); background-size: 100% 100%; background-repeat: no-repeat; overflow: hidden; }
 .rd-pages .pg { position: relative; margin: 14px auto 0; left: auto; transform: none; }
@@ -460,7 +460,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd { --panel: clamp(300px, 100vw - 720px, 340px); --mid: 50%; }   /* (the pages keep 720; the middle: of what floats over them) */
 @media (min-width: 1500px) { .rd { --panel: 315px; } }
 .rd-toc { width: 236px; flex: none; overflow: auto; overscroll-behavior: contain; padding: 8px 6px 20px; box-shadow: 1px 0 0 var(--n-line); z-index: 4; }
-.rd-panel { width: var(--panel); flex: none; display: flex; flex-direction: column; min-height: 0; z-index: 4; }
+.rd-panel { width: var(--panel); flex: none; display: flex; flex-direction: column; min-height: 0; padding-bottom: var(--kb, 0px); z-index: 4; }
 .seg { display: flex; gap: 4px; margin: 10px; padding: 4px; border-radius: 12px; background: var(--chip); }
 .seg button { flex: 1; height: 34px; border-radius: 9px; font-weight: 600; font-size: 14px; color: var(--muted); }
 .rd-panel-in { flex: 1; overflow: auto; padding: 0 8px 20px; }
@@ -572,8 +572,8 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 }
 
 /* page jump */
-.rd-jump { position: absolute; inset: 0; z-index: 14; background: var(--n-dim); display: grid; place-items: end center; padding-bottom: calc(var(--safe-b) + 84px); }
-.jump-card { width: min(420px, calc(100% - 24px)); background: var(--card); color: var(--ink); border-radius: 16px; padding: 14px 16px 16px; box-shadow: var(--n-e3); }
+.rd-jump { position: absolute; inset: 0; z-index: 14; background: var(--n-dim); display: grid; place-items: end center; padding-bottom: max(var(--safe-b) + 84px, var(--kb, 0px) + 12px); }
+.jump-card { width: min(420px, calc(100% - 24px)); max-height: calc(100dvh - var(--kb, 0px) - 24px); overflow: auto; background: var(--card); color: var(--ink); border-radius: 16px; padding: 14px 16px 16px; box-shadow: var(--n-e3); }
 .jump-card p { margin: 0 0 10px; font-size: 13px; color: var(--faint); }
 .jump-top { float: right; margin: -9px -10px 0; padding: 0 10px; height: 36px; color: var(--ink); font-size: 14px; font-weight: 600; }
 .jump-row { display: flex; align-items: center; gap: 8px; }
@@ -1345,7 +1345,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .bar .ib, .sheet-x, .sheet .ib, .row .more { width: 44px; height: 44px; }
   .sheet .btn, .row .btn.small { height: 44px; }
   .row .btn.small { padding: 0 13px; }
-  .orig-name .restore { display: inline-block; padding: 12px 4px; margin: -12px -4px; }
+  .orig-name .restore { display: inline-block; padding: 0 4px 12px; margin: 0 -4px -12px; }
   .sec-act { display: inline-flex; align-items: center; min-height: 44px; }
   .list-h { min-height: 44px; }
   .views button, .tree button, .settings-btn, .trash-btn, .menu .mi-b { min-height: 44px; }
@@ -2137,7 +2137,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .rd.rd-compare { left:50%; }
 .rd-compare::after { content:""; position:absolute; inset:0 auto 0 0; width:1px; z-index:6; pointer-events:none; }
 .rd-paired .rd-scroll,.rd-compare .rd-scroll { overflow-anchor:none; }
-.rd-compare .rd-scroll { padding-bottom:var(--safe-b); }
+.rd-compare .rd-scroll { padding-bottom:max(var(--kb, 0px), var(--safe-b)); }
 .cmp-head b { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:15px; }
 .cmp-head form { display:flex; gap:4px; align-items:center; font-size:13px; font-variant-numeric:tabular-nums; white-space:nowrap; color:var(--muted); }
 .cmp-head form button { width:40px; height:40px; font-size:24px; color:var(--ink); }
@@ -2164,6 +2164,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .rd.rd-paired { right:0; bottom:50%; --safe-b:0px; }
   .rd.rd-compare { top:50%; left:0; --safe-t:0px; }
   .rd-compare::after { width:100%; height:1px; }
+  :is(.rd-paired,.rd-compare) > .rd-find > .rd-find-list { max-height:max(82px,50dvh - 178px - var(--safe-t) - var(--safe-b)); }   /* (one above the other: no longer than its own paper, down to the tools over it) */
+  .rd-compare > .rd-find > .rd-find-list { max-height:max(82px,50dvh - var(--safe-b) - max(178px,120px + var(--kb, 0px))); }
 }
 @media(max-width:759px) {
   .rd-compare .rd-top { padding-block:2px; }
@@ -2241,6 +2243,12 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .resume-pair button { display:flex; flex-direction:row; align-items:center; justify-content:space-between; gap:10px; min-height:42px; background:none; box-shadow:none; padding:6px 0; }
 .resume-pair small { white-space:nowrap; font-variant-numeric:tabular-nums; }
 .resume-pair .resume-both { border-radius:0; border-top:1px solid var(--rule); color:var(--accent); font-weight:600; }
+/* Side by side on a wide screen the places found stand under the search, four lines of them, and the pages begin below them. */
+@media(min-width:1000px) {
+  :is(.rd-paired,.rd-compare) > .rd-find { flex-wrap:wrap; }
+  :is(.rd-paired,.rd-compare) > .rd-find > .rd-find-list { position:static; flex:0 0 calc(100% + 20px); max-height:min(163px,(100vh - var(--kb, 0px)) * .3); margin:4px -10px -4px; border-radius:0; box-shadow:inset 0 1px 0 var(--n-line); overscroll-behavior:contain; }
+  :is(.rd-paired,.rd-compare) > .rd-find > .rd-find-list span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+}
 /* Footnotes and cited decisions open in their own pane without changing either PDF. */
 :is(.rd-paired,.rd-compare) .rd-note.case:not([hidden]) {
   top:auto!important; bottom:calc(8px + var(--safe-b))!important; left:8px!important; width:calc(100% - 16px)!important;
@@ -2265,7 +2273,8 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .rm-actions button { min-height:38px; padding:0 10px; font-size:13px; color:var(--muted); }
 .rm-actions button:last-child { color:var(--danger); }
 .rm-foot { justify-content:space-between; padding:4px; flex-wrap:wrap; }
-.rm-dialog { color:var(--ink); max-height:min(88dvh,720px); overflow:auto; overscroll-behavior:contain; }
+dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
+.rm-dialog { color:var(--ink); max-height:min(88dvh,720px,100dvh - var(--kt, 0px) - var(--kb, 0px) - 16px); overflow:auto; overscroll-behavior:contain; }
 .rm-dialog form { display:grid; }
 .rm-dhead { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
 .rm-dhead strong { font-size:19px; }
@@ -2285,7 +2294,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 /* Issue notebook. Only a user-opened dialog participates in layout. */
 .ev-dialog {
   box-sizing:border-box; margin:auto; width:min(630px,calc(100% - 24px));
-  max-height:88vh; max-height:88dvh; overflow-y:auto; overscroll-behavior:contain;
+  max-height:88vh; max-height:min(88dvh,100dvh - var(--kt, 0px) - var(--kb, 0px) - 16px); overflow-y:auto; overscroll-behavior:contain;
   border:none; border-radius:18px; padding:22px; background:var(--card); color:var(--ink);
   font:14px/1.55 var(--f); overflow-wrap:anywhere;
 }
@@ -2313,7 +2322,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .ev-actions { justify-content:flex-end; }
 .ev-actions :is(a,[data-ev=pdf]) { margin-right:auto; }
 @media(max-width:699px) {
-  .ev-dialog { padding:16px; font-size:14px; max-height:92dvh; }
+  .ev-dialog { padding:16px; font-size:14px; max-height:min(92dvh,100dvh - var(--kt, 0px) - var(--kb, 0px) - 16px); }
   .ev-head { margin-top:-16px; top:-16px; }
   .ev-dialog :is(input,select,textarea) { font-size:16px; }
   .ev-dialog :is(button,a,select) { padding:7px 9px; min-height:44px; }
@@ -2704,8 +2713,10 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 /* (12.20) a finger's reach on the small words that act: 동기화 끄기 · 지금 다시 시도 and a journal's name in the papers
    list — each keeps its look and gains an unseen margin to tap, as the rows' marks already have */
 @media (pointer: coarse) {
+  .rd-find input { font-size: 16px; }   /* (under 16 px an iPhone enlarges the page as the field is pressed, and leaves it so) */
   button.link, .pp-jn { position: relative; }
   button.link::after, .pp-jn::after { content: ""; position: absolute; inset: -11px 0; }
+  .orig-name .restore::after { inset: 0 0 -11px; }   /* (the name is written right above it) */
 }
 
 /* =====================================================================================================================
@@ -2771,16 +2782,21 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
   .rm-excerpt blockquote { max-height:min(112px,14dvh); }
   .rm-dfoot button { min-width:84px; min-height:44px; }
   @media(min-width:1000px) {   /* (beside the passage it is written on, which stays in sight) */
-    .rm-dialog { width:360px; margin:calc(var(--safe-t) + 58px) 14px auto auto; max-height:calc(100dvh - 72px); padding:18px; }
+    .rm-dialog { width:360px; margin:calc(var(--safe-t) + 58px) 14px auto auto; max-height:calc(100dvh - 72px - var(--kt, 0px) - var(--kb, 0px)); padding:18px; }
     .rm-dialog::backdrop { background:transparent; }
   }
-  @media(max-width:699px) {   /* (from the top edge, 저장 in its head: the keyboard comes up over the foot) */
-    .rm-dialog { width:100%; max-width:none; max-height:100dvh; margin:0 0 auto; padding:calc(var(--safe-t) + 8px) 14px 14px; border-radius:0 0 var(--n-r4) var(--n-r4); }
+  @media(max-width:699px), (min-width:1000px) and (pointer:coarse) {   /* (저장 in its head: the keyboard comes up over the foot) */
     .rm-dialog form { gap:8px; }
     .rm-dialog .rm-dhead { grid-area:1/1; justify-content:flex-start; }
     .rm-dialog .rm-dfoot { grid-area:1/2; }
     .rm-dialog .rm-dfoot .btn { min-width:0; padding:0 12px; }
     .rm-dialog .rm-local { display:none; }
+    .rm-dialog { --pad:18px; scroll-padding-top:calc(var(--pad) + 52px); }   /* (and stays there as the rest goes by under it) */
+    .rm-dialog :is(.rm-dhead,.rm-dfoot) { position:sticky; top:calc(-1*var(--pad)); z-index:1; margin-top:calc(-1*var(--pad)); padding-top:var(--pad); background:var(--n-sf0); }
+    .rm-dialog .rm-dfoot { margin-left:-8px; padding-left:8px; }
+  }
+  @media(max-width:699px) {   /* (from the top edge) */
+    .rm-dialog { --pad:calc(var(--safe-t) + 8px); width:100%; max-width:none; max-height:calc(100dvh - var(--kt, 0px) - var(--kb, 0px)); margin:0 0 auto; padding:var(--pad) 14px 14px; border-radius:0 0 var(--n-r4) var(--n-r4); }
   }
 }
 
@@ -3080,8 +3096,8 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
 .jl-sheet .none { margin: 10px 2px; }
 @media (min-width: 700px) { .sheet.jl-sheet { max-height: min(620px, 100% - 20px); } }
 @media (max-width: 699px) {
-  .sheet-wrap:has(.jl-sheet) { place-items: end stretch; padding: 0; }
-  .sheet.jl-sheet { width: 100%; max-height: 78dvh; border-radius: 20px 20px 0 0; padding-bottom: calc(var(--safe-b) + 10px); animation: sheet-up .18s cubic-bezier(.2, .8, .2, 1); }
+  .sheet-wrap:has(.jl-sheet) { place-items: end stretch; padding: 0 0 var(--kb, 0px); }
+  .sheet.jl-sheet { width: 100%; max-height: min(78dvh, 100dvh - var(--kb, 0px) - 12px); border-radius: 20px 20px 0 0; padding-bottom: calc(var(--safe-b) + 10px); animation: sheet-up .18s cubic-bezier(.2, .8, .2, 1); }
 }
 
 /* the folders (12.22): tinted glass, as icons above the papers or as rows — app-folders.js */

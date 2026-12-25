@@ -318,7 +318,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       let job; const r = await reader({ setTimeout: (fn) => { job = fn; } });
       const sc = { scrollLeft: 0, y: top, get scrollTop() { return this.y; }, set scrollTop(v) { this.y = Math.max(0, v); }, getBoundingClientRect: () => ({ top: 50, left: 0, height: 700 }) };
       const list = { hidden: false, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, right: 900, bottom: 420 }) };
-      Object.assign(r, { scroller: sc, $: (s) => (s === '.rd-find-list' ? list : {}), root: { querySelectorAll: () => [] }, hits: [{ page: 0 }], pages: [{}], scale: 1, leave() {}, cancelFoot() {}, findN() {}, scrollToPage() {}, columnForBox() {}, panelOver: () => true,
+      Object.assign(r, { scroller: sc, $: (s) => (s === '.rd-find-list' ? list : {}), root: { classList: { contains: () => false }, querySelectorAll: () => [] }, hits: [{ page: 0 }], pages: [{ top: 0 }], scale: 1, leave() {}, cancelFoot() {}, findN() {}, scrollToPage() {}, columnForBox() {}, panelOver: () => true,
         markCur: () => ({ getBoundingClientRect: () => ({ top: hitAt + top - sc.y, left: 100, right: 200, width: 100 }) }) });
       r.gotoHit(0, first); job();
       assert.equal(list.hidden, !first);

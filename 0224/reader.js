@@ -1981,6 +1981,7 @@ export class Reader {
         if (room !== this.cjW) { this.cjW = room; this.cjFit(true); }
         this.scrimFit();
       }
+      this.listFit();
       if (!this.pages.length || !this.scale) return;
       const w = s.clientWidth;
       // Rotation can drop capture and both terminal events. Give a queued
