@@ -1,11 +1,10 @@
-// 다듬기 — the owner's own academic Korean, made better by Claude without losing the owner's voice, and its citations
-// checked against the app's own data.
+// 다듬기 — the owner's own academic Korean, made better by Claude without losing the owner's voice.
 // The text goes to the shelf's server, which holds the owner's Anthropic key and asks Claude (Fable first; Opus when Fable
-// declines or cannot be had); the answer comes back as it is written (server-sent events). What can be asked, in this
-// One thing is asked (the owner's choice, 2026-12): 내 문체로 다듬기 — the manuscript rewritten by the owner's principles,
+// declines or cannot be had); the answer comes back as it is written (server-sent events).
+// One thing is asked: 내 문체로 다듬기 — the manuscript rewritten by the owner's principles,
 // in the voice of the owner's own paragraphs and the form of the model papers (본보기 글), then why each change was made
 // and which principles the text still misses (after REVISE_MARK). What changed is marked word by word, as tracked changes
-// are. (인용 점검's code stays below, unused: the owner had 간결하게, 맞춤법, 논리 점검, 인용 점검 and 영어 초록 taken away.)
+// are.
 // A rewrite's [근거 필요: …] notes are kept out of the manuscript when it is taken (근거 메모, under the box), unless asked.
 // 본보기 글 picks paragraphs from the owner's own papers on the shelf (those filed '<owner>_…', or the ones the owner picks:
 // introductions, arguments, conclusions — never a note, a table or a reference) and from the model papers (김대인·조원용),
@@ -17,10 +16,7 @@ import * as store from './store.js';
 import { ME } from './research.js';
 import { filedBy } from './naming.js';
 import { cleanCopy } from './analyze.js';
-import * as cases from './cases.js';
 import * as laws from './laws.js';
-import * as kciq from './kciq.js';
-import * as papers from './papers.js';
 
 const ACTS = {
   revise: { label: '내 문체로 다듬기', rewrite: true },   // the manuscript rewritten, then why (REVISE_MARK)
@@ -45,7 +41,7 @@ const GO_ON = 8;          // an answer longer than one reply is carried on this 
 const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const nf = (n) => Number(n || 0).toLocaleString('ko-KR');
 // what the server counts: one per character (a Hangul syllable is one), whatever its bytes
-export const letters = (s) => { let n = 0; for (const c of String(s || '')) n++; return n; };
+export const letters = (s) => { let n = 0; for (const _ of String(s || '')) n++; return n; };
 const stem = (name) => String(name || '').replace(/\.pdf$/i, '');
 // a region drawn again only when what it shows changed (the same HTML twice is never written: no flicker, the focus and
 // a list's scroll stay)
@@ -61,7 +57,7 @@ const W = {
   draft: null, hist: null,   // (null until read from this device)
   from: undefined,           // where the draft came from (setDraft): { title, page, fileId } | null (undefined: not read yet)
   cur: null,                 // what the result card shows: an answer { act, input, out, state: wait|writing|done|stopped|error,
-                             // model, … } or a citation check { act: 'cite', input, items, state: checking|done }
+                             // model, … }
   run: null,                 // the request under way: { ctrl, cur }
   style: null,               // the style as learned: { text, at, papers, paragraphs, chars, model }
   styleOpen: false, learn: null, diffOn: true,
@@ -83,7 +79,7 @@ const infoSeen = () => { try { const v = JSON.parse(localStorage.getItem(INFO_LS
 // openFrom(from) — back to where a draft came from (optional)
 const NOTICE = '글은 Anthropic(Claude)으로 보내 처리합니다 · 학습에 쓰지 않고 30일 뒤 지웁니다';
 const NOTICE_FULL = 'API로 보낸 글은 학습에 쓰이지 않지만(기본 설정), Fable 모델의 조건에 따라 Anthropic이 30일 동안 보관한 뒤 지웁니다.';
-const actHtml = (k, a) => `${a.move ? '<span class="wr-move">옮기기</span>' : ''}<button type="button" class="btn wr-a${k === 'revise' ? ' primary' : ''}" data-act="${k}"${a.move ? ` aria-label="옮기기: ${esc(a.label)}"` : ''}${a.local ? ' title="판례·법령·논문 자료와 대조합니다 · Claude를 쓰지 않습니다"' : ''}>${esc(a.label)}${a.sub ? `<small>${esc(a.sub)}</small>` : ''}</button>`;
+const actHtml = (k, a) => `<button type="button" class="btn wr-a${k === 'revise' ? ' primary' : ''}" data-act="${k}">${esc(a.label)}</button>`;
 export function show(c, ctx) {
   W.ctx = ctx;
   if (W.root && W.root.isConnected && c.contains(W.root)) {   // drawn already: a redraw of the app leaves it as it is
@@ -136,7 +132,7 @@ async function load() {
   if (!W.style) { W.style = (await store.get('kv', 'write:style').catch(() => null)) || null; paintSty(); }
   // an answer asked for before the page went away (reloaded, closed, the phone locked): the server kept it
   const p = await store.get('kv', 'write:pending').catch(() => null);
-  if (p && p.id && ACTS[p.act] && !ACTS[p.act].local && !W.run && !W.cur && Date.now() - p.at < 6 * 3600e3) {
+  if (p && p.id && ACTS[p.act] && !W.run && !W.cur && Date.now() - p.at < 6 * 3600e3) {
     W.cur = { id: p.id, at: p.at, act: p.act, input: p.input, out: '', state: 'wait', t0: p.at };
     resume(W.cur);
   } else if (p && !W.run && !W.cur) store.del('kv', 'write:pending').catch(() => {});
@@ -194,7 +190,7 @@ function hook() {
 function wire() {
   const ta = $('.wr-in');
   ta.addEventListener('input', () => {
-    W.draft = ta.value; paintCount(); paintActs(); paintUse(); paintStale();
+    W.draft = ta.value; paintCount(); paintActs(); paintUse();
     clearTimeout(saveT); saveT = setTimeout(saveDraft, 400);
   });
   $('.wr-clear').onclick = () => {
@@ -213,7 +209,6 @@ function wire() {
     if (t.closest('.wr-tog input')) { W.diffOn = t.checked; paintRes(); return; }
     if (t.closest('.wr-sync input')) { setSync(t.checked); return; }
     const n = t.closest('[data-n]'); if (n) { noteAct(n.dataset.n, n.closest('[data-ni]')); return; }
-    const k = t.closest('[data-ck]'); if (k) { checkAct(k.dataset.ck, k); return; }
     const x = t.closest('[data-hx]'); if (x) { hxAct(x); return; }   // (before [data-h]: the × sits on the row)
     const h = t.closest('[data-h]'); if (h) { openHist(h.dataset.h); return; }
     const s = t.closest('[data-s]'); if (s) { styleAct(s.dataset.s); return; }
@@ -224,10 +219,10 @@ function wire() {
 }
 function putDraft(v) {
   const ta = $('.wr-in'); if (ta) ta.value = v;
-  W.draft = v; paintCount(); paintActs(); paintUse(); paintStale();
+  W.draft = v; paintCount(); paintActs(); paintUse();
   clearTimeout(saveT); saveDraft();
 }
-// 8차 계약: a text sent here from elsewhere — a passage chosen while reading (A17) — put in the box as the draft (saved at
+// a text sent here from elsewhere — a passage chosen while reading — put in the box as the draft (saved at
 // once, so a reload keeps it), with where it came from shown above it: '읽던 곳: <title> · 12쪽'.
 // from: { title, page (the page's label as shown: 12, '12' or '표지'), fileId, at (the reader's page index, for going back) } or null. Works whether or not the screen is drawn yet.
 export function setDraft(text, { from = null } = {}) {
@@ -268,13 +263,12 @@ function paintCount() {
   n.textContent = k > max ? `${nf(k)}자 · ${nf(max)}자까지 한 번에 보낼 수 있습니다. 나눠서 보내 주세요.` : `${nf(k)}자`;
   n.classList.toggle('over', k > max);
 }
-// the buttons, and the line under them: today's count, or why nothing can be asked now. 인용 점검 asks no one but the
-// app's own data: it waits only for a text (and for a check or an answer under way)
+// the buttons, and the line under them: today's count, or why nothing can be asked now
 function paintActs() {
   if (!live()) return;
   const ta = $('.wr-in'), k = letters(ta.value.trim());
   const can = ready() && k > 0 && k <= maxLetters(), full = dayFull(W.info);
-  W.root.querySelectorAll('.wr-a').forEach((b) => { b.disabled = b.dataset.act === 'cite' ? !(k > 0) || !!W.run || !!W.checking : !can || full; });
+  W.root.querySelectorAll('.wr-a').forEach((b) => { b.disabled = !can || full; });
   const st = $('.wr-status');
   st.classList.remove('warn');
   if (W.info && !W.info.key) { st.classList.add('warn'); st.textContent = '다듬기를 쓰려면 서버에 본인의 Claude(Anthropic) API 키를 넣어 두어야 합니다.'; return; }
@@ -294,7 +288,6 @@ const budgetText = (e) => `오늘 쓸 수 있는 비용(약 ${usd(e.budget || 40
 /* ---------------- asking ---------------- */
 function ask(k) {
   if (!ACTS[k]) return;
-  if (k === 'cite') { runCheck(); return; }
   if (W.run) return;
   const text = $('.wr-in').value.trim();
   if (!text) { W.ctx.toast('먼저 글을 넣어 주세요'); $('.wr-in').focus(); return; }
@@ -391,7 +384,6 @@ async function go(body, cur, paint) {
     paintActs(); paint(); paintSty();   // (내 문체's buttons too: a redraw of the app meanwhile drew them waiting for this run)
   }
   if (!lost) return;
-  if (body.action === 'profile') { Object.assign(cur, { state: 'error', err: 'lost_style', t1: Date.now() }); paint(); return; }
   cur.sent = sent;
   await recover(cur, paint);
 }
@@ -481,7 +473,6 @@ const ERR = {
   daily_budget: (c) => budgetText(c),
   stopped: () => '멈췄습니다.',
   lost: () => '연결이 끊긴 사이 서버도 답을 끝까지 받지 못했습니다(화면을 오래 떠나 있으면 그럴 수 있습니다). 다시 해 주세요.',
-  lost_style: () => '연결이 끊겼습니다. 서버가 끝까지 받았다면 문체는 저장되어 있으니, 잠시 뒤 이 화면을 다시 열어 확인해 주세요.',
   too_long: (c) => `글이 너무 깁니다(${nf(c.got)}자). ${nf(c.max || maxLetters())}자까지 보낼 수 있으니 나눠서 보내 주세요.`,
   rate_limited: (c) => `요청이 몰려 Anthropic이 잠시 받지 않습니다. ${nf(c.sec || 30)}초쯤 뒤에 다시 해 주세요.`,
   overloaded: () => 'Claude가 지금 붐벼 답하지 못했습니다. 잠시 뒤에 다시 해 주세요.',
@@ -508,10 +499,9 @@ function stateText(c) {
 }
 function paintTime(c) {
   if (!live()) return;
-  const el = c.kind === 'style' ? $('.wr-sty .wr-st') : $('.wr-res .wr-st');
+  const el = $('.wr-res .wr-st');
   if (el) el.textContent = stateText(c);
 }
-
 
 /* ---------------- the answer ---------------- */
 // [근거 필요: …], the mark the rewrites leave where a claim wants support, stands out wherever it is
@@ -522,7 +512,6 @@ function paintRes(textOnly) {
   const box = $('.wr-res'), c = W.cur;
   box.hidden = !c;
   if (!c) { box._h = null; return; }
-  if (c.act === 'cite') { paintCheck(box, c); return; }
   const a = actOf(c.act) || { label: '' };
   const running = W.run && W.run.cur === c;
   const out = box.querySelector('.wr-out');
@@ -712,7 +701,7 @@ const slim = (h) => ({ id: h.id, at: h.at, act: h.act, input: String(h.input || 
 function mergeHist(a, b) {
   const m = new Map();
   for (const h of [...(a || []), ...(b || [])]) if (h && h.id && h.act && !m.has(h.id) && !W.gone.has(h.id)) m.set(h.id, h);
-  return [...m.values()].filter((h) => actOf(h.act) && !actOf(h.act).local).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, KEEP);
+  return [...m.values()].filter((h) => actOf(h.act)).sort((x, y) => (y.at || 0) - (x.at || 0)).slice(0, KEEP);
 }
 function remember(c) {
   if (c.cut) return;   // (a part of an answer is not an answer to come back to)
@@ -990,25 +979,13 @@ function paintSty() {
   setHtml(box, `<div class="list-h"><h2 class="sec-h">본보기 글</h2>${meta}</div><div class="wr-card wr-sc">${card}</div>`);
 }
 
-/* ---------------- 인용 점검: the citations of the text against the app's own data (nothing goes to Claude) ----------------
-   Found in the box: 헌재 decisions (헌재 2011. 12. 29. 2007헌마1001, 판례집 23-2하, 739 — or a number alone), court
-   judgments (대법원 2010. 3. 25. 선고 2009두23617 전원합의체 판결), articles (laws.scanArticlesAll: 공직선거법 제93조 제1항,
-   구 정치자금에관한법률 제30조) and papers (저자, "제목", 『학술지』 제N권 제N호, 발행기관, 연도, 쪽.). Each is looked up as the
-   app's screens look it up — cases.decision and cases.book, laws.courtCase, the law's text and its 연혁 (laws.artHistory,
-   the record shipped with the app), laws.successor for an old or repealed law, the KCI index for a paper — six at a time,
-   each answer kept for the session. What it says: 맞음, 다름 (with 고치기, which puts right the exact words in the box,
-   undoable), or 확인 못 함 (not in the public data, or no answer in time). The card is drawn once when all have answered (a
-   progress line until then), so nothing in it moves while it is read. */
-const CK = new Map();
+/* ---------------- a law's 연혁, for 근거 메모 (each answer kept for the session) ---------------- */
+const kept = new Map();
 function once(key, make) {
-  if (!CK.has(key)) { const p = Promise.resolve().then(make); CK.set(key, p); p.catch(() => CK.delete(key)); }
-  return CK.get(key);
+  if (!kept.has(key)) { const p = Promise.resolve().then(make); kept.set(key, p); p.catch(() => kept.delete(key)); }
+  return kept.get(key);
 }
 const timed = (p, ms) => Promise.race([p, new Promise((ok, no) => setTimeout(() => no(Object.assign(new Error('slow'), { code: 'slow' })), ms))]);
-async function inTurn(jobs, n = 6) {
-  let i = 0;
-  await Promise.all(Array.from({ length: Math.min(n, jobs.length) }, async () => { while (i < jobs.length) { const k = i++; await jobs[k](); } }));
-}
 // a law as the screens read it; when its text cannot be had now (offline, the mirror out of reach), its 연혁 shipped with the
 // app still answers (the law's folder from the index on this device)
 function lawObj(name) {
@@ -1031,344 +1008,9 @@ function historyOf(name, art, sub = 0) {
     return h && Array.isArray(h.list) && h.list.length ? h : null;
   });
 }
-const CIRC = '①②③④⑤⑥⑦⑧⑨⑩⑪⑫⑬⑭⑮⑯⑰⑱⑲⑳';
-const flat = (s) => String(s || '').replace(/<[^<>]*>/g, '').replace(/[\s「」｢｣]/g, '').replace(/ㆍ/g, '·');
-// a paragraph of an article's text (①…, up to the next): the whole text when it has none so numbered
-function paraOf(text, para) {
-  const t = String(text || '');
-  if (!para) return t;
-  const a = t.indexOf(CIRC[para - 1]); if (a < 0) return '';
-  const b = CIRC[para] ? t.indexOf(CIRC[para], a + 1) : -1;
-  return t.slice(a, b > a ? b : undefined);
-}
-const artWords = (x) => `제${x.art}조${x.sub ? '의' + x.sub : ''}${x.para ? ` 제${x.para}항` : ''}`;
-const sameDay = (a, b) => String(a || '').replace(/\D/g, '') === String(b || '').replace(/\D/g, '') || (() => { const p = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(a || ''), q = /(\d{4})\D+(\d{1,2})\D+(\d{1,2})/.exec(b || ''); return !!(p && q && +p[1] === +q[1] && +p[2] === +q[2] && +p[3] === +q[3]); })();
-const dashOf = (s) => { const m = /((?:19|20)\d{2})\D+(\d{1,2})\D+(\d{1,2})/.exec(String(s || '')); return m ? dashDay(m[1], m[2], m[3]) : ''; };
-// the sentence a place belongs to: [start, end) — ended by . ? ! after a letter (not a digit) and a space, or a line break
-function sentenceAt(text, i, j = i) {
-  let s = 0; const re = /(?<![\d.])[.?!。]["”’」』)\]]*(?=\s)|\n/g; let m;   // (a date's '2011. 12. 29.' ends no sentence)
-  while ((m = re.exec(text)) && m.index + m[0].length <= i) s = m.index + m[0].length;
-  re.lastIndex = Math.max(j, s);
-  const e = re.exec(text);
-  return [s, e ? e.index + e[0].length : text.length];
-}
 
-/* the citations in a text, in order: { kind, i, len, src, … } */
-const CC_BACK = /(헌재|헌법재판소)\s*(?:((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?)?\s*(?:선고\s*)?$/;
-const PJ_AFTER = /^\s*[,，]\s*판례집\s*(\d{1,2})\s*-\s*(\d)\s*(상|하)?\s*[,，]\s*(\d{1,4})/;
-const GB_AFTER = /^\s*[,，]\s*(?:헌법재판소\s*)?공보\s*(?:제\s*)?(\d{1,4})\s*호?\s*[,，]\s*(\d{1,5})/;
-const COURT_BACK = /(대법원|대판|[가-힣]{2,10}(?:고등법원|지방법원|행정법원|가정법원|회생법원|특허법원|고법|지법|행법|가법)(?:\s?[가-힣]{2,4}지원)?)\s*(?:((?:19|20)\d{2})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?\s*(자|선고)?\s*)?$/;
-// (the authors: Korean names, two to five letters, joined by · and maybe ending 외 — or a Western name of a few words)
-const PAPER_RE = /(?<![가-힣A-Za-z])((?:[가-힣]{2,5}(?:\s*[·ㆍ]\s*[가-힣]{2,5})*|[A-Z][A-Za-z.'-]+(?:\s+[A-Z][A-Za-z.'-]+){0,3})(?:\s*외)?)\s*,\s*["“]([^"”\n]{4,200})["”]\s*,\s*[『「]([^』」\n]{2,40})[』」]\s*((?:통권\s*)?(?:제\s*)?\d+\s*[권집호](?:\s*(?:제\s*)?\d+\s*호)?)?/g;
-export function findCites(text) {
-  const out = [], taken = [];
-  const free = (i, j) => !taken.some(([a, b]) => i < b && j > a);
-  const take = (it) => { out.push(it); taken.push([it.i, it.i + it.len]); };
-  // 헌재 (a number the court gives after another, 2004헌마554·566, belongs to the cite before it)
-  const nos = cases.scanCases(text);
-  for (let k = 0; k < nos.length; k++) {
-    const c = nos[k];
-    if (!free(c.i, c.i + c.len)) continue;
-    const back = text.slice(Math.max(0, c.i - 44), c.i), h = CC_BACK.exec(back);
-    const i0 = h ? c.i - back.length + h.index : c.i;
-    let j = c.i + c.len;
-    while (nos[k + 1] && nos[k + 1].i - j <= 3 && /^[\s,·ㆍ]*$/.test(text.slice(j, nos[k + 1].i))) { k++; j = nos[k].i + nos[k].len; }
-    const t = /^(\s*\(병합\))?(\s*등)?(?:\s*(?:전원재판부\s*)?결정)?/.exec(text.slice(j));
-    const joined = !!t[2];
-    j += t[0].length;
-    const it = { kind: h ? 'cc' : 'ccno', no: c.no, i: i0, len: 0, joined, noAt: c.i, noEnd: c.i + c.len };
-    if (h && h[2]) { const ds = h[0].slice(h[0].indexOf(h[2])).replace(/\s*(?:선고\s*)?$/, ''); it.date = `${h[2]}. ${+h[3]}. ${+h[4]}.`; it.dateSpan = ds; it.dateAt = i0 + h[0].indexOf(h[2]); }
-    const b = h ? PJ_AFTER.exec(text.slice(j)) : null, g = h && !b ? GB_AFTER.exec(text.slice(j)) : null;
-    if (b) { it.book = { vs: b[1] + '-' + b[2], h: b[3] || '', p: +b[4] }; const lead = b[0].search(/판례집/); it.bookSpan = b[0].slice(lead); it.bookAt = j + lead; j += b[0].length; }
-    else if (g) { it.gazette = { n: +g[1], p: +g[2] }; j += g[0].length; }
-    it.len = j - i0; it.src = text.slice(i0, j);
-    take(it);
-  }
-  // 법원
-  const cs = laws.scanCourtCases(text);
-  for (let k = 0; k < cs.length; k++) {
-    const c = cs[k];
-    if (!free(c.i, c.i + c.len)) continue;
-    const back = text.slice(Math.max(0, c.i - 50), c.i), h = COURT_BACK.exec(back);
-    const i0 = h ? c.i - back.length + h.index : c.i;
-    // (the numbers decided with it, 2009두23617, 23624: one citation)
-    let j = c.i + c.len;
-    while (cs[k + 1] && cs[k + 1].i - j <= 3 && /^[\s,·ㆍ]*$/.test(text.slice(j, cs[k + 1].i))) { k++; j = cs[k].i + cs[k].len; }
-    const t = /^(\s*전원합의체)?\s*(판결|결정)?/.exec(text.slice(j));
-    const it = { kind: 'court', no: c.no, ref: c.ref, i: i0, len: j + t[0].length - i0, enbanc: !!t[1], form: t[2] || '', courtSaid: h ? h[1] : '', noAt: c.i, noEnd: c.i + c.len };
-    if (h && h[2]) { it.date = `${h[2]}. ${+h[3]}. ${+h[4]}.`; it.dateAt = i0 + h[0].indexOf(h[2]); it.dateSpan = h[0].slice(h[0].indexOf(h[2])).replace(/\s*(?:자|선고)?\s*$/, ''); }
-    if (t[1]) { it.ebAt = j + t[0].indexOf(t[1]); it.ebSpan = t[1]; }
-    it.src = text.slice(i0, i0 + it.len);
-    take(it);
-  }
-  // 조문 (one a sentence for the same article)
-  const seen = new Set();
-  for (const a of laws.scanArticlesAll(text)) {
-    if (a.foreign || a.oldcon || !free(a.i, a.i + a.len)) continue;
-    const [s] = sentenceAt(text, a.i), key = `${a.law}|${a.art}|${a.sub}|${a.para}|${s}`;
-    if (seen.has(key)) continue;
-    seen.add(key);
-    take({ kind: 'art', law: a.law, art: a.art, sub: a.sub || 0, para: a.para || 0, old: a.old || '', i: a.i, len: a.len, src: text.slice(a.i, a.i + a.len) });
-  }
-  // 논문
-  PAPER_RE.lastIndex = 0;
-  let m;
-  while ((m = PAPER_RE.exec(text))) {
-    const at = m.index + m[0].indexOf(m[1].trim());
-    if (!free(at, m.index + m[0].length)) continue;
-    const tail = /^\s*[,，]?\s*([^,，.\n]{2,30}?)?\s*[,，]?\s*((?:19|20)\d{2})(?:\s*\.\s*\d{1,2})?\s*\.?\s*(?:[,，]\s*(\d{1,4})\s*[-–~]\s*(\d{1,4})\s*(면|쪽)?)?/.exec(text.slice(m.index + m[0].length));
-    const end = m.index + m[0].length + (tail ? tail[0].length : 0);
-    const it = { kind: 'paper', who: m[1].trim(), title: m[2].trim(), journal: m[3].trim(), vol: m[4] ? m[4].trim() : '', i: at, len: end - at,
-      year: tail && tail[2] ? tail[2] : '', fp: tail && tail[3] ? tail[3] : '', lp: tail && tail[4] ? tail[4] : '' };
-    if (m[4]) { it.volAt = m.index + m[0].lastIndexOf(m[4]); }
-    it.src = text.slice(at, end);
-    take(it);
-  }
-  return out.sort((a, b) => a.i - b.i).slice(0, 60).map((x, n) => ({ ...x, id: 'c' + n, status: 'wait', msg: '', notes: [], fixes: [] }));
-}
-
-/* each citation looked up */
-const fix = (it, label, at, from, to) => { if (from !== to && at >= 0) it.fixes.push({ label, at, from, to }); };
-const caseResult = (r) => { const s = String(r || ''); return /한정합헌|합헌|기각/.test(s) ? 'keep' : /위헌|불합치|인용/.test(s) ? 'void' : /각하/.test(s) ? 'out' : ''; };
-async function checkCc(it, text) {
-  let d;
-  try { d = await once('cc:' + it.no, () => timed(cases.decision(it.no), 9000)); }
-  catch (e) { it.status = 'unknown'; it.msg = e && e.code === 'offline' ? '인터넷에 연결되지 않아 확인하지 못했습니다' : '헌법재판소 자료에 지금 닿지 않습니다'; return; }
-  if (!d) { it.status = 'unknown'; it.msg = `헌법재판소 공개 자료에서 ${it.no}를 찾지 못했습니다 · 사건번호를 확인하세요`; return; }
-  await timed(cases.book(d), 6000).catch(() => null);
-  const full = cases.citeFull(d), pj = /판례집 (\d{1,2}-\d)(상|하)?, (\d+)/.exec(full);
-  const bad = [];
-  it.found = full;
-  if (it.kind === 'ccno') {
-    it.status = 'ok'; it.msg = `${d.name ? d.name + ' · ' : ''}${d.date || ''} ${d.result || ''}`.trim();
-    it.notes.push(`인용할 때: ${full}`);
-    return;
-  }
-  if (it.date && d.date && !sameDay(it.date, d.date)) { bad.push(`선고일은 ${d.date}입니다`); fix(it, `날짜를 ${d.date}로`, it.dateAt, it.dateSpan, d.date); }
-  if (it.book && pj) {
-    const [vs, h, p] = [pj[1], pj[2] || '', +pj[3]];
-    const sure = !(d.book && d.book.sure === false);
-    if (it.book.vs !== vs || it.book.p !== p) bad.push(`판례집 ${vs}${h}, ${p}에 실렸습니다`);
-    else if (sure && h && it.book.h !== h) bad.push(it.book.h ? `판례집 ${vs}${h}입니다 (${it.book.h} → ${h})` : `상·하 권이 빠졌습니다: 판례집 ${vs}${h}`);
-    else if (sure && !h && it.book.h) bad.push(`판례집 ${vs}는 한 권입니다 (${it.book.h} 빼기)`);
-    else if (!sure && h !== it.book.h) it.notes.push('판례집 상·하 권은 공개 자료로 확인하지 못했습니다');
-    if (bad.length && (it.book.vs !== vs || it.book.p !== p || sure)) { const right = `판례집 ${vs}${sure ? h : it.book.h}, ${p}`; fix(it, `${right}로 고치기`, it.bookAt, it.bookSpan.replace(/\s+$/, ''), right); }
-  } else if (it.book && !pj) {
-    it.notes.push(/공보/.test(full) ? `공개 자료에는 공보로 실렸습니다: ${full}` : '공개 자료에 판례집 표기가 없어 권·쪽을 대조하지 못했습니다');
-  } else if (!it.book && !it.gazette && pj) {
-    // (no 판례집 in the text is no error: '헌법재판소 2004. 10. 21. 선고 2004헌마554 결정' is cited so in a sentence — the
-    // reference offered, the citation itself right)
-    it.notes.push(`판례집: ${pj[1]}${pj[2] || ''}, ${pj[3]}`);
-    fix(it, `판례집 ${pj[1]}${pj[2] || ''}, ${pj[3]} 넣기`, it.i + it.len, '', `, 판례집 ${pj[1]}${pj[2] || ''}, ${pj[3]}`);
-  }
-  if (d.joined && !it.joined) it.notes.push('함께 결정된 사건이 있어 보통 ‘등’을 붙입니다');
-  // the result the sentence gives it, when it gives one plainly at odds with the 주문
-  const [s, e] = sentenceAt(text, it.i, it.i + it.len), said = text.slice(s, e).replace(it.src, '');
-  const words = [...new Set((said.match(/한정위헌|한정합헌|헌법불합치|위헌|합헌/g) || []).map(caseResult))].filter(Boolean);
-  const real = caseResult(d.result);
-  if (words.length === 1 && real && real !== 'out' && words[0] !== real) it.notes.push(`주문은 ‘${d.result}’입니다 · 문장의 결론과 맞는지 확인하세요`);
-  it.status = bad.length ? 'bad' : 'ok';
-  it.msg = bad.length ? bad.join(' · ') : `${d.name || ''}${d.result ? ' · ' + d.result : ''}`.replace(/^ · /, '');
-}
-async function checkCourt(it) {
-  let d;
-  try { d = await once('court:' + it.ref, () => timed(laws.courtCase(it.ref), 9000)); }
-  catch (e) { it.status = 'unknown'; it.msg = e && e.code === 'offline' ? '인터넷에 연결되지 않아 확인하지 못했습니다' : '판결 자료에 지금 닿지 않습니다'; return; }
-  if (!d) { it.status = 'unknown'; it.msg = '공개된 판결 자료에 없습니다 · 대법원 종합법률정보에서 확인하세요'; return; }
-  const bad = [];
-  it.found = laws.courtCite(d);
-  if (it.date && d.date && !sameDay(it.date, d.date)) { bad.push(`선고일은 ${d.date}입니다`); fix(it, `날짜를 ${d.date}로`, it.dateAt, it.dateSpan, d.date); }
-  if (d.enbanc && !it.enbanc) { bad.push('전원합의체 판결입니다'); fix(it, '‘전원합의체’ 넣기', it.i + it.len - (/(?:판결|결정)$/.test(it.src) ? it.src.length - it.src.search(/\s*(?:판결|결정)$/) : 0), '', ' 전원합의체'); }
-  if (!d.enbanc && it.enbanc && d.courtName === '대법원') { bad.push('전원합의체 판결이 아닙니다'); fix(it, '‘전원합의체’ 빼기', it.ebAt, it.ebSpan, ''); }
-  if (it.form && d.kind && it.form !== d.kind && /^(판결|결정)$/.test(d.kind)) bad.push(`${d.kind}입니다`);
-  if (!it.date && d.date) it.notes.push(`인용할 때: ${laws.courtCite(d)}`);
-  it.status = bad.length ? 'bad' : 'ok';
-  it.msg = bad.length ? bad.join(' · ') : `${d.name || ''}`;
-}
-// the 'claims' a sentence makes of an article's words — a number with its unit and the words before it ('선거일전 180일',
-// '300만원 이하') — each to be found in the article as it stood
-const CLAIM = /([가-힣]{2,})\s*(전|후|이내|이상|이하|부터|까지)?\s*(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*(일|개월|년|시간|만\s*원|천만\s*원|억\s*원|원|명|인|퍼센트|%|세)/g;
-const reEsc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-// 은/는, 을/를 … by the word's last letter (a digit read as it is said: 1 일, 3 삼, 6 육, 7 칠, 8 팔, 0 영 … end in a consonant)
-const josaW = (w, withF, without) => { const t = String(w || '').trim(), ch = t[t.length - 1] || ''; if (/\d/.test(ch)) return '013678'.includes(ch) ? withF : without; const c = ch.charCodeAt(0) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? withF : without; };
-async function checkArt(it, text, all) {
-  const span = it.src, cut = span.search(/\s*제\s*\d/);
-  const named = cut > 0 ? span.slice(0, cut) : '';                      // the law's name as written ('「공직선거법」', '구 정치자금에관한법률')
-  const bare = named.replace(/\s*\([^()]*\)\s*$/, '').replace(/[「」｢｣『』]/g, '').replace(/^구\s*/, '').trim();
-  // (marked old by the text itself: '구 …', or a note that the version cited is one before some change)
-  const gu = /^구\s/.test(named) || /(?:^|[^가-힣])구\s*$/.test(text.slice(Math.max(0, it.i - 3), it.i)) || /(?:전의\s*것|개정\s*전|되기\s*전|이전의\s*것)\s*\)\s*$/.test(named);
-  const words = artWords(it);
-  const o = bare ? laws.oldLaw(bare) : null;
-  if (o) {   // an old name: renamed (the same numbers, or a 전부개정's new ones) or repealed
-    const s = await once(`succ:${bare}|${it.art}|${it.sub || 0}`, () => timed(laws.successor(bare, it.art, o.date || '', { sub: it.sub }), 8000)).catch(() => null);
-    const c = s && s.candidates && s.candidates[0];
-    const now = c ? `${c.law} 제${c.art}조${c.sub ? '의' + c.sub : ''}${c.title ? `(${c.title})` : ''}` : '';
-    if (gu) { it.status = 'ok'; it.msg = `구법으로 적었습니다${now ? ` · 지금은 ${now}` : ''}`; if (s && s.note) it.notes.push(s.note); return; }
-    it.status = 'bad';
-    it.msg = (s && s.note) || `${bare}${o.gone ? '은 폐지되었습니다' : '은 이름이 바뀌었습니다'}`;
-    if (now) it.notes.push(`지금의 조문: ${now}`);
-    const head = /^.*?제\s*\d+\s*조(?:\s*의\s*\d+)?/.exec(span);
-    if (c && named && head) fix(it, `${c.law} 제${c.art}조${c.sub ? '의' + c.sub : ''}로`, it.i, head[0], `${c.law} 제${c.art}조${c.sub ? '의' + c.sub : ''}`);
-    if (named) fix(it, '‘구’ 붙이기', it.i, named, '구 ' + bare);
-    return;
-  }
-  let law;
-  try { law = await lawObj(it.law); }
-  catch (e) {
-    if (e && e.code === 'repealed') { it.status = gu ? 'ok' : 'bad'; it.msg = `${it.law}은 폐지된 법률입니다${e.nowLaw || e.now ? ` · 뒤를 이은 법률: ${e.nowLaw || e.now}` : ''}`; if (!gu && named) fix(it, '‘구’ 붙이기', it.i, named, '구 ' + bare); return; }
-    it.status = 'unknown'; it.msg = e && e.code === 'offline' ? '인터넷에 연결되지 않아 조문을 확인하지 못했습니다' : `${it.law}의 조문을 지금 읽지 못했습니다`; return;
-  }
-  const x = law.arts ? laws.findArt(law, it.art, it.sub) : null;
-  const h = await historyOf(it.law, it.art, it.sub).catch(() => null);
-  const list = (h && h.list) || [];
-  if (law.arts && !x && !gu) { it.status = 'bad'; it.msg = `현행 ${law.full || it.law}에 ${words.replace(/ 제\d+항$/, '')}가 없습니다${list[0] && list[0].gone ? ` (${dotDay(list[0].d)} 삭제)` : ''}`; return; }
-  if (!law.arts && !list.length) { it.status = 'unknown'; it.msg = navigator.onLine === false ? '인터넷에 연결되지 않아 조문을 확인하지 못했습니다' : `${it.law}의 조문을 지금 읽지 못했습니다`; return; }
-  if (!x && list[0] && list[0].gone && !gu) { it.status = 'bad'; it.msg = `${dotDay(list[0].d)} 삭제된 조문입니다`; return; }
-  const nowText = x ? x.text : (list[0] && list[0].text) || '';
-  if (it.para && !paraOf(nowText, it.para)) { it.status = 'bad'; it.msg = `현행 ${words.replace(/ 제\d+항$/, '')}에는 제${it.para}항이 없습니다`; return; }
-  const isLaw = !/(?:령|규칙)$/.test(it.law);
-  const guFix = (chg) => { if (named && chg && chg.no && isLaw && !gu) fix(it, '구법으로 적기', it.i, named, `구 ${bare}(${dotDay(chg.d)} 법률 제${chg.no}호로 개정되기 전의 것)`); };
-  // the version the text speaks of: the one a note gives ('(2023. 8. 30. … 개정되기 전의 것)'), else today's
-  const asOf = /(\d{4}\.\s*\d{1,2}\.\s*\d{1,2}\.)\s*(?:개정|시행)\s*전/.exec(it.old || '');
-  const at = asOf ? dashOf(asOf[1]) : '';
-  const verIdx = at ? list.findIndex((e) => e.d < at) : 0;
-  const shown = at ? (verIdx >= 0 ? list[verIdx].text : '') : nowText;
-  const bad = [];
-  // 1. the numbers the sentence gives of it
-  const [s, e] = sentenceAt(text, it.i, it.i + it.len), sent = text.slice(s, e);
-  CLAIM.lastIndex = 0;
-  let m;
-  while ((m = CLAIM.exec(sent))) {
-    if (s + m.index >= it.i && s + m.index < it.i + it.len) continue;
-    const pre = flat(m[1] + (m[2] || '')).slice(-6), num = m[3].replace(/,/g, ''), unit = flat(m[4]);
-    if (pre.length < 2) continue;
-    const want = pre + num + unit, hay = flat(paraOf(shown, it.para) || shown);
-    if (!shown || hay.includes(want)) continue;
-    const other = new RegExp(reEsc(pre) + '(\\d+(?:\\.\\d+)?)' + reEsc(unit)).exec(hay);
-    if (!other) continue;   // (the article says nothing of it: a number of something else)
-    const k = list.findIndex((v) => flat(paraOf(v.text, it.para) || v.text).includes(want));
-    const chg = k > 0 ? list[k - 1] : null;
-    const curWords = m[0].replace(m[3], other[1].replace(/\B(?=(\d{3})+(?!\d))/g, m[3].includes(',') ? ',' : ''));
-    bad.push(chg ? `‘${m[0].trim()}’${josaW(m[0].trim(), '은', '는')} ${dotDay(chg.d)} 개정(${isLaw ? '법률' : ''} 제${chg.no}호) 전의 문구입니다 · ${at ? '그때' : '지금'}은 ‘${curWords.trim()}’` : `${at ? '그때' : '현행'} ${words}에는 ‘${curWords.trim()}’로 되어 있습니다`);
-    fix(it, `‘${curWords.trim()}’로`, s + m.index, m[0], curWords);
-    if (!at) guFix(chg);
-  }
-  // 2. a decision or judgment the same sentence cites, made before the article last changed: it spoke of the old text
-  if (!gu && !bad.length) {
-    const ref = all.filter((y) => (y.kind === 'cc' || y.kind === 'court') && y.date && y.i >= s && y.i < e).map((y) => dashOf(y.date)).sort().pop();
-    if (ref && list.length) {
-      const then = list.find((v) => v.d <= ref);
-      const after = list.filter((v) => v.d > ref).reverse();   // (oldest first)
-      if (then && after.length) {
-        let prev = flat(paraOf(then.text, it.para) || then.text), chg = null;
-        for (const v of after) { const t = flat(paraOf(v.text, it.para) || v.text); if (t !== prev) { chg = v; break; } prev = t; }
-        if (chg) { bad.push(`인용한 결정(${dotDay(ref)}) 뒤 ${dotDay(chg.d)} 개정으로 ${words}가 바뀌었습니다 · 결정이 다룬 것은 개정 전 조문입니다`); guFix(chg); }
-      }
-    }
-  }
-  it.status = bad.length ? 'bad' : 'ok';
-  it.msg = bad.length ? bad.join(' · ') : `${x && x.title ? `${x.title} · ` : ''}${at ? `${asOf[1]} 개정 전 조문` : '현행 조문'}${!at && list[0] && list[0].d ? ` · 최근 개정 ${dotDay(list[0].d)}` : ''}`;
-}
-async function checkPaper(it) {
-  const want = papers.norm(papers.mainTitle(it.title));
-  let r = null;
-  try { r = await once('kq:' + want, () => kciq.search(papers.mainTitle(it.title), { size: 20 })); } catch (e) { r = null; }
-  const row = r && (r.rows || []).find((x) => papers.norm(papers.mainTitle(x.t)) === want);
-  if (!row) { it.status = 'unknown'; it.msg = '이 기기의 KCI 법학 논문 색인에 없는 논문입니다 · 권호·쪽은 원문으로 확인하세요'; return; }
-  const bad = [], right = papers.issueText({ journal: row.journal, v: row.v, i: row.i, y: row.y });
-  if (row.journal && papers.norm(row.journal) !== papers.norm(it.journal)) bad.push(`학술지는 『${row.journal}』입니다`);
-  if (right && papers.norm(right) !== papers.norm(it.vol)) { bad.push(it.vol ? `권호는 ${right}입니다` : `권호가 빠졌습니다: ${right}`); if (it.vol) fix(it, `${right}로`, it.volAt, it.vol, right); }
-  if (row.y && it.year && row.y !== it.year) bad.push(`${row.y}년에 실렸습니다`);
-  if (row.fp && it.fp && (row.fp !== it.fp || (row.lp && it.lp && row.lp !== it.lp))) bad.push(`${row.fp}${row.lp ? '-' + row.lp : ''}면입니다`);
-  it.status = bad.length ? 'bad' : 'ok';
-  it.msg = bad.length ? bad.join(' · ') : `${row.journal} ${right}${row.y ? ` · ${row.y}` : ''}${row.fp ? ` · ${row.fp}${row.lp ? '-' + row.lp : ''}면` : ''}`;
-}
-async function checkOne(it, text, all) {
-  if (it.kind === 'cc' || it.kind === 'ccno') return checkCc(it, text);
-  if (it.kind === 'court') return checkCourt(it);
-  if (it.kind === 'art') return checkArt(it, text, all);
-  if (it.kind === 'paper') return checkPaper(it);
-}
-async function runCheck() {
-  if (W.run || W.checking) return;
-  const ta = $('.wr-in'), text = ta.value;
-  if (!text.trim()) { W.ctx.toast('먼저 글을 넣어 주세요'); ta.focus(); return; }
-  const items = findCites(text);
-  const cur = { act: 'cite', id: newId(), at: Date.now(), input: text.trim(), text, items, state: 'checking', t0: Date.now(), done: 0 };
-  W.cur = cur; W.checking = true;
-  paintActs(); paintRes(); reveal();
-  await inTurn(items.map((it) => async () => {
-    try { await checkOne(it, text, items); } catch (e) { it.status = 'unknown'; it.msg = '확인하지 못했습니다'; }
-    if (it.status === 'wait') it.status = 'unknown';
-    cur.done++;
-    if (W.cur === cur) paintCheckProgress(cur);
-  }));
-  cur.state = 'done'; cur.t1 = Date.now();
-  W.checking = false;
-  paintActs();
-  if (W.cur === cur) paintRes();
-}
-const KIND_NAME = { cc: '헌재 결정', ccno: '헌재 결정', court: '법원 판결', art: '조문', paper: '논문' };
-function paintCheckProgress(c) {
-  const p = $('.wr-res .wr-ckp i'), n = $('.wr-res .wr-ckn');
-  if (p) p.style.width = `${Math.round((100 * c.done) / Math.max(1, c.items.length))}%`;
-  if (n) n.textContent = `${nf(c.done)} / ${nf(c.items.length)}`;
-}
-function paintCheck(box, c) {
-  const head = (st) => `<div class="wr-rh"><b>인용 점검</b><span class="wr-tag">앱 자료로 대조 · Claude 쓰지 않음</span><span class="wr-st">${esc(st)}</span><span class="sp"></span>${c.state === 'done' ? '<button type="button" class="btn small" data-ck="again">다시 점검</button>' : ''}</div>`;
-  if (c.state === 'checking') {
-    setHtml(box, `<div class="wr-card wr-ckc">${head(`인용 ${nf(c.items.length)}건`)}<p class="wr-msg">판례·법령·논문 자료와 대조하는 중 · <span class="wr-ckn">${nf(c.done)} / ${nf(c.items.length)}</span></p><div class="wr-ckp" role="progressbar" aria-label="대조한 인용"><i style="width:0%"></i></div></div>`);
-    paintCheckProgress(c);
-    return;
-  }
-  if (!c.items.length) {
-    setHtml(box, `<div class="wr-card wr-ckc">${head('')}<p class="wr-msg">글에서 인용을 찾지 못했습니다. 이런 꼴을 찾습니다: 헌재 2011. 12. 29. 2007헌마1001 · 대법원 2010. 3. 25. 선고 2009두23617 판결 · 공직선거법 제93조 제1항 · 저자, "제목", 『학술지』 제N권 제N호, 연도.</p></div>`);
-    return;
-  }
-  const by = { bad: [], unknown: [], ok: [] };
-  for (const it of c.items) (by[it.status] || by.unknown).push(it);
-  const kinds = Object.entries(c.items.reduce((m, it) => { const k = KIND_NAME[it.kind]; m[k] = (m[k] || 0) + 1; return m; }, {})).map(([k, n]) => `${k} ${nf(n)}`).join(' · ');
-  const item = (it) => `<li class="wr-cki is-${it.status}${it.fixed ? ' is-fixed' : ''}" data-ci="${it.id}"><button type="button" class="wr-ckq" data-ck="find" title="글상자에서 찾기">${esc(it.src.length > 120 ? it.src.slice(0, 118) + '…' : it.src)}</button>
-    <p class="wr-ckm">${esc(it.fixed ? `고쳤습니다: ${it.fixed}` : it.msg)}</p>${it.notes.map((t) => `<p class="wr-cko">${esc(t)}</p>`).join('')}
-    ${!it.fixed && it.fixes.length ? `<div class="wr-ckx">${it.fixes.map((f, k) => `<button type="button" class="btn small${k ? '' : ' primary'}" data-ck="fix" data-fx="${k}">${esc(f.label)}</button>`).join('')}</div>` : ''}</li>`;
-  const group = (k, label) => (by[k].length ? `<h4 class="wr-ckh is-${k}">${label} <span>${nf(by[k].length)}</span></h4><ol class="wr-ckl">${by[k].map(item).join('')}</ol>` : '');
-  const secs = Math.max(1, Math.round(((c.t1 || Date.now()) - c.t0) / 1000));
-  setHtml(box, `<div class="wr-card wr-ckc">${head(`인용 ${nf(c.items.length)}건 · ${nf(secs)}초`)}
-    <p class="wr-msg">${esc(kinds)} — 다름 ${nf(by.bad.length)} · 확인 못 함 ${nf(by.unknown.length)} · 맞음 ${nf(by.ok.length)}</p>
-    <p class="wr-msg wr-ckstale"${(($('.wr-in') || {}).value || '').trim() === c.input ? ' hidden' : ''}>글이 바뀌었습니다 · 다시 점검하면 바뀐 글로 대조합니다</p>
-    ${group('bad', '다름')}${group('unknown', '확인 못 함')}${group('ok', '맞음')}</div>`);
-}
-// the line that says the text changed since it was checked (shown and hidden in place)
-function paintStale() {
-  const c = W.cur, el = $('.wr-res .wr-ckstale');
-  if (c && c.act === 'cite' && el) el.hidden = (($('.wr-in') || {}).value || '').trim() === c.input;
-}
-function checkAct(k, el) {
-  const c = W.cur; if (!c || c.act !== 'cite') return;
-  if (k === 'again') { runCheck(); return; }
-  const li = el.closest('[data-ci]'), it = li && c.items.find((x) => x.id === li.dataset.ci);
-  if (!it) return;
-  const ta = $('.wr-in');
-  if (k === 'find') { if (!selectIn(it.src, it.i)) W.ctx.toast('글상자에서 이 인용을 찾지 못했습니다'); return; }
-  if (k === 'fix') {
-    const f = it.fixes[Number(el.dataset.fx)]; if (!f) return;
-    const text = ta.value;
-    // (an insertion: after the citation, where it still stands; a change: the very words, nearest to where they were)
-    let at;
-    if (!f.from) { const p = locate(text, it.src, it.i); at = p < 0 ? -1 : p + (f.at - it.i); }
-    else at = locate(text, f.from, f.at);
-    if (at < 0) { W.ctx.toast('글이 바뀌어 고치지 못했습니다 · 다시 점검해 주세요'); return; }
-    const prev = text;
-    putDraft(text.slice(0, at) + f.to + text.slice(at + f.from.length));
-    c.input = $('.wr-in').value.trim();   // (put right here: not 'changed since the check')
-    it.fixed = f.to ? `${f.from || '…'} → ${f.to}` : `${f.from} 뺌`;
-    paintRes();
-    W.ctx.toast('고쳤습니다', 6000, { label: '되돌리기', fn: () => { putDraft(prev); it.fixed = ''; c.input = prev.trim(); if (W.cur === c) paintRes(); } });
-  }
-}
-
-/* ---------------- what app.css does not style yet: the parts this screen added in 8차 ----------------
-   (근거 메모, 인용 점검's card, 내 논문 고르기, the 기기 사이에 맞추기 switch — in the app's tokens; L2 may move them to app.css) */
+/* ---------------- what app.css does not style yet: the parts this screen adds ----------------
+   (근거 메모, 내 논문 고르기, the 기기 사이에 맞추기 switch — in the app's tokens) */
 function ensureStyle() {
   if (document.getElementById('wr-css8')) return;
   const st = document.createElement('style');
@@ -1378,7 +1020,7 @@ function ensureStyle() {
 .wr-reas h3 { margin: 0 0 6px; font-size: 14px; font-weight: 700; }
 .wr-reasb { white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; font-size: 14px; line-height: 1.7; color: var(--ink); }
 .wr-notes { margin-top: 10px; background: var(--card); border-radius: 14px; box-shadow: var(--shadow); padding: 10px 16px 6px; }
-.wr-notes[hidden], .wr-ckstale[hidden] { display: none; }
+.wr-notes[hidden] { display: none; }
 .wr-nh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 32px; }
 .wr-nh b { font-size: 14px; font-weight: 700; }
 .wr-nhb { display: flex; gap: 6px; margin-left: auto; }   /* (the two together: on a phone they go under the head as one) */
@@ -1387,23 +1029,7 @@ function ensureStyle() {
 .wr-nq { display: block; width: 100%; text-align: left; font-size: 13.5px; line-height: 1.6; color: var(--ink-2); padding: 0; }
 .wr-nn { margin: 4px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink); }
 .wr-nn::before { content: "근거 필요"; display: inline-block; margin-right: 6px; padding: 0 6px; border-radius: 4px; font-size: 11.5px; font-weight: 700; background: var(--n-warn-w); color: var(--n-warn); }
-.wr-nb, .wr-ckx { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
-.wr-ckp { height: 4px; margin: 10px 0 4px; border-radius: 2px; background: var(--chip); overflow: hidden; }
-.wr-ckp i { display: block; height: 100%; background: var(--accent); }
-.wr-ckh { display: flex; align-items: center; gap: 6px; margin: 16px 0 4px; font-size: 13px; font-weight: 700; color: var(--ink-2); }
-.wr-ckh span { font-weight: 600; color: var(--faint); }
-.wr-ckh.is-bad { color: var(--danger); }
-.wr-ckl { list-style: none; margin: 0; padding: 0; }
-.wr-cki { border-top: 1px solid var(--rule); padding: 9px 0 9px 12px; position: relative; }
-.wr-cki::before { content: ""; position: absolute; left: 0; top: 11px; bottom: 11px; width: 3px; border-radius: 2px; background: var(--rule); }
-.wr-cki.is-bad::before { background: var(--danger); }
-.wr-cki.is-ok::before { background: color-mix(in srgb, var(--accent) 55%, transparent); }
-.wr-cki.is-fixed::before { background: var(--accent); }
-.wr-ckq { display: block; width: 100%; text-align: left; padding: 0; font-size: 14px; line-height: 1.55; font-weight: 600; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
-.wr-ckm { margin: 3px 0 0; font-size: 13px; line-height: 1.55; color: var(--ink-2); }
-.wr-cki.is-bad .wr-ckm { color: var(--danger); font-weight: 600; }
-.wr-cki.is-fixed .wr-ckm { color: var(--accent); font-weight: 600; }
-.wr-cko { margin: 2px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); }
+.wr-nb { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 7px; }
 .wr-pick .wr-pq { display: block; width: 100%; height: 38px; margin: 10px 0 6px; padding: 0 12px; border-radius: 10px; border: 0; background: var(--chip); color: var(--ink); font: inherit; font-size: 14px; }
 .wr-pl { max-height: 300px; overflow: auto; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); overscroll-behavior: contain; }
 .wr-pi { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 2px; font-size: 13.5px; color: var(--ink-2); cursor: pointer; }
@@ -1417,7 +1043,7 @@ function ensureStyle() {
 .wr-hh .sec-h { margin: 0; }
 .wr-sync { display: inline-flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
 .wr-sync input { width: 16px; height: 16px; margin: 0; accent-color: var(--accent); }
-@media (pointer: coarse) { .wr-nb .btn, .wr-ckx .btn, .wr-nh .btn { min-height: 44px; } .wr-pi { min-height: 44px; } .wr-sync { min-height: 44px; } .wr-ckq, .wr-nq { min-height: 44px; } }
+@media (pointer: coarse) { .wr-nb .btn, .wr-nh .btn { min-height: 44px; } .wr-pi { min-height: 44px; } .wr-sync { min-height: 44px; } .wr-nq { min-height: 44px; } }
 `;
   document.head.appendChild(st);
 }

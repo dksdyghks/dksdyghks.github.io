@@ -1,7 +1,7 @@
 // One document for every file the app writes out (참고문헌 목록, 내 원고): ordered paragraphs, their footnotes where they are
 // cited, and the type they are set in. hwpxkit.js and docxkit.js write the same model, so the two files read the same.
 // Pure and without DOM: tested in node.
-/* 서식: the three presets the 한글 writer was used with before (기본 원고 · 헌법논총 · 통일과 법률), by the same names and numbers.
+/* 서식: the three presets (기본 원고 · 헌법논총 · 통일과 법률).
    기본 원고 is the default: 함초롬바탕, 본문 10pt, 각주 9pt, 줄간격 160%. */
 export const PRESETS = {
   basic: { name: '기본 원고', font: '함초롬바탕', body: 10, note: 9, leading: 160, noteLeading: 130, indent: 10, hanging: 10, left: 0, rule: 0 },
@@ -18,7 +18,7 @@ export function styleOf(source = {}) {
     const n = Number(source[k]);
     if (Number.isFinite(n) && n >= lo && n <= hi) s[k] = n;
   }
-  // (the note line, and a note's hanging and left margins: only the values a preset has, as before)
+  // (the note line, and a note's hanging and left margins: only the values a preset has)
   s.rule = source.rule === 50 ? 50 : 0; s.hanging = source.hanging === 12 ? 12 : 10; s.left = source.left === 3 ? 3 : 0;
   const font = String(source.font || '').trim();
   if (/^[\p{L}\p{N} ._-]{1,48}$/u.test(font)) s.font = font;

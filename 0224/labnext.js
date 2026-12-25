@@ -1,14 +1,18 @@
-/* labnext — the one door from the app to the features prepared after N1: 그때 조문 (lawtime.js), 인용 관계 지도 (citemap.js),
+/* labnext — the one door from the app to the features fetched when needed: 그때 조문 (lawtime.js), 인용 관계 지도 (citemap.js),
    내 원고 창 (sidedraft.js), 참고문헌 내보내기 (refs.js · refexport.js · docxkit.js · hwpxkit.js), 메모의 한글 파일 (docmodel.js · hwpxkit.js).
    app-draw.js calls it through one small helper — labnext(fn, …) — and nothing here runs until a screen that uses it is shown:
    each feature's module is imported when first needed. A feature that fails leaves the screen as it was.
    env: { room, store, laws, cases, toast, copyText, showEvidence, queueDrafts(ms, saved), narrow(), draftStands(host, close),
    confirm(…), live(), openFile(id, {page}) } */
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-function save(blob, name) {
+export function save(blob, name) {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+export async function saveRefs(what, recs, name) {
+  const X = await import('./refexport.js');
+  save(what === 'ris' ? new Blob([X.ris(recs)], { type: 'application/x-research-info-systems' }) : new Blob([X.bibtex(recs)], { type: 'application/x-bibtex' }), name);
 }
 
 /* ---------- 그때 조문: under a law card's 연혁. Opened by the reader, or at once when the card was opened from a decision
@@ -158,9 +162,8 @@ async function exportRefs(what, { R, recs, cases, name, say }) {
   try {
     if (what === 'copy') { await navigator.clipboard.writeText(R.bibliographyText(recs, { cases })); say('복사했습니다.'); }
     else if (what === 'ris' || what === 'bib') {
-      const X = await import('./refexport.js'), used = groups.flatMap((g) => g.items.map((it) => it.rec)).filter(Boolean);
-      const list = used.length ? used : recs;
-      save(new Blob([what === 'ris' ? X.ris(list) : X.bibtex(list)], { type: what === 'ris' ? 'application/x-research-info-systems' : 'application/x-bibtex' }), name + '.' + what);
+      const used = groups.flatMap((g) => g.items.map((it) => it.rec)).filter(Boolean);
+      await saveRefs(what, used.length ? used : recs, name + '.' + what);
       say((what === 'ris' ? 'RIS' : 'BibTeX') + ' 파일을 만들었습니다.');
     } else {
       const [D, K] = await Promise.all([import('./docmodel.js'), (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'))]);

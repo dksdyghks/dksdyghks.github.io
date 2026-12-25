@@ -414,10 +414,10 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' 헌재 answering after the rows were drawn: its rows too, unless they are being read', async () => {
     const run = async (seen) => {
-      const secs = [['hj', '', () => wait(290).then(() => page('hj', 9))], ['court', '', async () => page('court', 558)]], counts = [], snips = [];
+      const secs = [['hj', '', () => wait(900).then(() => page('hj', 9))], ['court', '', async () => page('court', 558)]], counts = [], snips = [];
       const s = await screens({}, {replace: {caseAsks: async () => ({secs}), courtSnips: () => snips.push(1)}});
       const at = {}, r = await s.casesInto(at, '가상의 물음', {live: () => true, count: (t) => counts.push(t), seen: () => seen}), first = at.innerHTML;
-      assert.equal(r.label, '법원 판결 558건'); await wait(100);
+      assert.equal(r.label, '법원 판결 558건'); await wait(1000);
       assert.deepEqual(counts, ['헌재 결정 9건 · 법원 판결 558건']);
       return [at.innerHTML === first, /2012헌가1/.test(at.innerHTML), snips.length];
     };

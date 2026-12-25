@@ -3,7 +3,7 @@
 // when the text has footnotes, word/footnotes.xml with its relationship. Footnotes are Word's own (numbered and placed by the
 // program that opens the file), text is always escaped, nothing is compressed (zipkit.js stores).
 // doc: docmodel.js's { title, paragraphs, notes, style }.
-import { ZipWriter, crc32 } from './zipkit.js';
+import { pack } from './zipkit.js';
 import { escapeXml, safeText, typography } from './docmodel.js';
 
 const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"';
@@ -57,10 +57,5 @@ export function docxParts(doc) {
   if (notes) parts['word/footnotes.xml'] = footnotesXml(doc);
   return parts;
 }
-export function docxBytes(doc) {
-  const z = new ZipWriter({ asciiOnly: true }), out = [], enc = new TextEncoder();
-  for (const [path, content] of Object.entries(docxParts(doc))) { const b = enc.encode(content); out.push(z.head(path, b.length, crc32(b)), b); }
-  out.push(z.end());
-  return out;
-}
+export const docxBytes = (doc) => pack(docxParts(doc));
 export const docx = (doc) => new Blob(docxBytes(doc), { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });

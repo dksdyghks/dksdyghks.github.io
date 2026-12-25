@@ -3,11 +3,10 @@
 // doc: { title, paragraphs: [{ kind: 'title' | 'heading' | 'body' | 'ref', runs: [string | { number, text }] }], notes: [{ number, text }],
 //        style } — docmodel.js makes it.
 // The package, its header (fonts, character and paragraph shapes, styles), the section and the footnote markup are those of
-// the writer this app had before (used with 한글 itself; _src/fixtures/hwpx-known-good.json is its output, and the tests
-// hold this one to it part by part). The one addition: a list of references (kind 'ref') gets a paragraph shape of its own,
+// a file known to open in 한글 itself (_src/fixtures/hwpx-known-good.json; the tests hold this writer to it part by part). The one addition: a list of references (kind 'ref') gets a paragraph shape of its own,
 // 내어쓰기 as in a journal's 참고문헌, put after the others only when the document has such a list.
 // The mimetype part is first and stored, paths are ASCII, nothing is compressed (zipkit.js): what 한글 and its viewers expect.
-import { ZipWriter, crc32 } from './zipkit.js';
+import { pack } from './zipkit.js';
 import { escapeXml, plainText, typography, styleOf } from './docmodel.js';
 
 const xml = text => escapeXml(text).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g,'');
@@ -62,16 +61,7 @@ export function hwpxParts(doc) {
     'Preview/PrvText.txt': plainText(doc).replace(/\n/g,'\r\n')
   };
 }
-export function hwpxBytes(doc) {
-  const archive = new ZipWriter({asciiOnly:true});
-  const buffers = [], encoder = new TextEncoder();
-  for (const [path,content] of Object.entries(hwpxParts(doc))) {
-    const bytes = encoder.encode(content);
-    buffers.push(archive.head(path,bytes.length,crc32(bytes)),bytes);
-  }
-  buffers.push(archive.end());
-  return buffers;
-}
+export const hwpxBytes = (doc) => pack(hwpxParts(doc));
 export const hwpx = doc => new Blob(hwpxBytes(doc),{type:'application/hwp+zip'});
 
 // 참고문헌's paragraph shape (id 22): 바탕글's (id 0) with the body's line spacing and a hanging indent of two notes' width

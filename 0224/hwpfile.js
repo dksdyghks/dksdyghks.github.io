@@ -71,11 +71,11 @@ export function split(list, at, i) {
   const end = i > 0 ? p.ch[i - 1] : p.end;
   list.paras = [...list.paras.slice(0, at), anew(p, { ...cut(0, i), end }), anew(p, { ...cut(i, p.c.length), end: i < p.c.length ? p.end : end, k: ++seq, fresh: true, brk: false }), ...list.paras.slice(at + 1)];
 }
+const glue = (a, b, o) => anew(a, { c: a.c + b.c, ch: a.ch.concat(b.ch), at: a.at.concat(b.at), tags: [...(a.tags || []), ...(b.tags || []).map(([s, e, t]) => [s + a.c.length, e + a.c.length, t])], ...o });
 export function merge(list, at) {   // a paragraph put at the end of the one before it, whose look it takes
-  const a = list.paras[at - 1], b = list.paras[at], n = a.c.length;
-  list.paras = [...list.paras.slice(0, at - 1), anew(a, { c: a.c + b.c, ch: a.ch.concat(b.ch), at: a.at.concat(b.at), end: b.c ? b.end : a.end,
-    tags: [...(a.tags || []), ...(b.tags || []).map(([s, e, t]) => [s + n, e + n, t])] }), ...list.paras.slice(at + 1)];
-  return n;
+  const a = list.paras[at - 1], b = list.paras[at];
+  list.paras = [...list.paras.slice(0, at - 1), glue(a, b, { end: b.c ? b.end : a.end }), ...list.paras.slice(at + 1)];
+  return a.c.length;
 }
 export function* walk(list, notes = true) {   // every paragraph, in reading order, those in tables and notes after the one they stand in
   for (const p of list.paras) {
@@ -126,6 +126,9 @@ export function cut(list, i, s, j, e, all = false) {
   list.paras = [...was.slice(0, i), head, tail, ...was.slice(j + 1)]; merge(list, i + 1);
 }
 const plain = (p) => p.c.replaceAll(OBJ, '');
+// the shapes made here, by the ids they have here; and whether a paragraph wears one
+const noShapes = () => ({ char: new Map(), para: new Map(), border: new Map() });
+const madeOf = (fresh) => (p) => fresh.para.has(p.pid) || fresh.char.has(p.end.id) || (fresh.char.size > 0 && p.ch.some((r) => fresh.char.has(r.id)));
 
 /* ================= HWPX: a ZIP of XML ================= */
 function readZip(b) {
@@ -278,6 +281,7 @@ const raised = (was, c) => [c.sup ?? (was.sup && !c.sub), c.sub ?? (was.sub && !
 const ROW = 282;   // the least height of a table's row; 한글 makes it as tall as its text
 const TAB = 4000;   // how wide a tab is said to be until 한글 lays the line out
 const spread = (w, n) => Array.from({ length: n }, (_, i) => Math.floor(w * (i + 1) / n) - Math.floor(w * i / n));
+const nsOf = (p) => p.tag.replace(/[^:]*$/, '');   // the file's own prefix, as 'hp:'
 const emptied = (p) => anew(p, { k: ++seq, fresh: true, brk: false, c: '', ch: [], at: [], tags: [], end: p.ch[0] || p.end });
 // as: the ids of shapes made here as the file will have them
 function hwpxWriter(as = SAME) {
@@ -293,7 +297,7 @@ function hwpxWriter(as = SAME) {
   function one(p) {
     if (!dirtyPara(p)) return p.src.slice(p.s, p.e);
     if (!p.dirty) return stretch(p.src, p.s, p.e, p.at.flatMap((a) => (a && a.lists) || []), p.seg);
-    const ns = p.tag.replace(/[^:]*$/, '');
+    const ns = nsOf(p);
     let a = withAttr(withAttr(p.a, 'paraPrIDRef', as.para(p.pid)), 'pageBreak', p.brk ? 1 : 0), out = '';
     if (p.fresh) a = a.replace(/(\s)(id)="[^"]*"/, (m, s, k) => `${s}${k}="${any()}"`).replace(/columnBreak="1"/g, 'columnBreak="0"');
     for (let i = 0; i < p.c.length || (!p.c.length && i === 0);) {
@@ -331,9 +335,9 @@ async function openHwpx(bytes) {
   if (/encryption-data/.test(manifest)) fail('암호가 걸린 한글 파일입니다. 한글에서 암호를 푼 뒤 올리세요.');
   const names = zip.map((e) => e.name).filter((n) => /^Contents\/section\d+\.xml$/i.test(n)).sort((a, b) => a.match(/\d+/)[0] - b.match(/\d+/)[0]);
   if (!names.length) fail('본문이 없는 한글 파일입니다');
-  const refs = new Map(), fresh = { char: new Map(), para: new Map(), border: new Map() }, sections = [];
+  const refs = new Map(), fresh = noShapes(), sections = [];
   const doc = { shape: (a) => { let r = refs.get(a); if (!r) refs.set(a, r = { a, id: (/charPrIDRef\s*=\s*"([^"]*)"/.exec(a) || [])[1] || '0' }); return r; },
-    made: (p) => (fresh.char.size || fresh.para.size) && (fresh.para.has(p.pid) || fresh.char.has(p.end.id) || p.ch.some((r) => fresh.char.has(r.id))) || false };
+    made: madeOf(fresh) };
   for (const name of names) sections.push({ name, ...hwpxSection(await text(name), doc) });
   const headText = await text('Contents/header.xml'), head = parseXml(headText), items = new Map(), of = (n) => n.src ?? headText;
   const hpf = parseXml(await text('Contents/content.hpf'));
@@ -416,14 +420,14 @@ async function openHwpx(bytes) {
     ref: (like, id) => doc.shape(withAttr(like.a, 'charPrIDRef', id)),
     style: (names) => { const s = kids(deep(head, 'styles'), 'style').find((q) => names.includes(attr(q, 'name')) || names.includes(attr(q, 'engName'))); return s ? { sid: attr(s, 'id'), pid: attr(s, 'paraPrIDRef'), cid: attr(s, 'charPrIDRef') } : null; },
     copy: (a) => { const x = hwpxWriter().atom(a), own = (m, k) => `${k}"${any()}"`; return read(x.replace(/(\sinst[iI]d=)"[^"]*"/g, own).replace(/<(?:[\w.-]+:)?(\w+)\s[^>]*>/g, (m, n) => (n === 'tbl' || n === 'equation' || PIC.test(n) || SHAPE.test(n) ? m.replace(/(\sid=)"[1-9]\d*"/, own) : m))); },   // (its own numbers, and those of what stands in it, given anew)
-    auto(p, end, no, f) { const ns = p.tag.replace(/[^:]*$/, ''); return read(`<${ns}ctrl><${ns}autoNum num="${no}" numType="${end ? 'ENDNOTE' : 'FOOTNOTE'}"><${ns}autoNumFormat type="${FORMS[f.form]}" userChar="" prefixChar="${quoted(f.pre)}" suffixChar="${quoted(f.post)}" supscript="0"/></${ns}autoNum></${ns}ctrl>`); },
+    auto(p, end, no, f) { const ns = nsOf(p); return read(`<${ns}ctrl><${ns}autoNum num="${no}" numType="${end ? 'ENDNOTE' : 'FOOTNOTE'}"><${ns}autoNumFormat type="${FORMS[f.form]}" userChar="" prefixChar="${quoted(f.pre)}" suffixChar="${quoted(f.post)}" supscript="0"/></${ns}autoNum></${ns}ctrl>`); },
     note(p, q, { end, no, f, old }) {
-      const ns = p.tag.replace(/[^:]*$/, ''), name = ns + (end ? 'endNote' : 'footNote'), side = (k, v) => (v ? ` ${k}="${v.charCodeAt(0)}"` : '');
+      const ns = nsOf(p), name = ns + (end ? 'endNote' : 'footNote'), side = (k, v) => (v ? ` ${k}="${v.charCodeAt(0)}"` : '');
       const a = old ? withAttr(withAttr(old.node.a, 'number', no), 'instId', any()) : ` number="${no}"${side('prefixChar', f.pre)}${side('suffixChar', f.post)} instId="${any()}"`;
       return read(`<${ns}ctrl><${name}${a}><${ns}subList${old ? old.lists[0].node.a : SUBLIST}>${hwpxWriter().one(q)}</${ns}subList></${name}></${ns}ctrl>`);
     },
     table(p, q, { rows, cols, w, bid }) {
-      const ns = p.tag.replace(/[^:]*$/, ''), side = 'left="510" right="510" top="141" bottom="141"', W = spread(w, cols), wr = hwpxWriter();
+      const ns = nsOf(p), side = 'left="510" right="510" top="141" bottom="141"', W = spread(w, cols), wr = hwpxWriter();
       const cell = (r, c) => `<${ns}tc name="" header="0" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="${bid}"><${ns}subList${SUBLIST.replace('TOP', 'CENTER')}>${wr.one(q)}</${ns}subList><${ns}cellAddr colAddr="${c}" rowAddr="${r}"/><${ns}cellSpan colSpan="1" rowSpan="1"/><${ns}cellSz width="${W[c]}" height="${ROW}"/><${ns}cellMargin ${side}/></${ns}tc>`;
       return read(`<${ns}tbl id="${any()}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="1" rowCnt="${rows}" colCnt="${cols}" cellSpacing="0" borderFillIDRef="${bid}" noAdjust="0"><${ns}sz width="${w}" widthRelTo="ABSOLUTE" height="${rows * ROW}" heightRelTo="ABSOLUTE" protect="0"/><${ns}pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/><${ns}outMargin left="283" right="283" top="283" bottom="283"/><${ns}inMargin ${side}/>`
         + Array.from({ length: rows }, (_, r) => `<${ns}tr>${Array.from({ length: cols }, (_, c) => cell(r, c)).join('')}</${ns}tr>`).join('') + `</${ns}tbl>`);
@@ -684,9 +688,9 @@ async function openHwp5(bytes) {
   const open = (e) => (packed ? inflate(e.data) : Promise.resolve(e.data));
   const entries = cf.under('BodyText').filter((e) => /^Section\d+$/.test(e.name)).sort((a, b) => a.name.slice(7) - b.name.slice(7)), sections = [];
   if (!entries.length) fail('본문이 없는 한글 파일입니다');
-  const refs = new Map(), fresh = { char: new Map(), para: new Map(), border: new Map() };
+  const refs = new Map(), fresh = noShapes();
   const doc = { shape: (id) => { let r = refs.get(id); if (!r) refs.set(id, r = { id }); return r; },
-    made: (p) => (fresh.char.size || fresh.para.size) && (fresh.para.has(p.pid) || fresh.char.has(p.end.id) || p.ch.some((r) => fresh.char.has(r.id))) || false };
+    made: madeOf(fresh) };
   for (const e of entries) sections.push({ entry: e, ...hwpSection(await open(e), doc) });
   const by = {}, info = cf.find('DocInfo'), ib = info ? await open(info) : new Uint8Array(0), rows = []; const flat = (rs) => { for (const r of rs) { (by[r.tag] = by[r.tag] || []).push(r.d); rows.push(r); flat(r.k); } }; flat(records(ib));
   const str = (d, o) => utf16.decode(d.subarray(o + 2, o + 2 + u16(d, o) * 2)), at = (t, i) => (by[t] || [])[i];
@@ -994,7 +998,6 @@ const noteless = (p) => { for (let k = p.c.length - 1; k >= 0; k--) { const a = 
 export function paste(d, l, at, i, cut, { notes = true } = {}) {
   const parts = slice(d, cut, 0, 0, cut.paras.length - 1, cut.paras.at(-1).c.length).paras.map((p) => (notes ? p : noteless(p)));
   const p = l.paras[at]; i = after(p, i); const one = parts.length === 1, first = parts[0], tail = parts.at(-1);
-  const glue = (x, y, o) => anew(x, { c: x.c + y.c, ch: x.ch.concat(y.ch), at: x.at.concat(y.at), tags: [...(x.tags || []), ...(y.tags || []).map(([s, e, t]) => [s + x.c.length, e + x.c.length, t])], ...o });
   const two = { paras: [p] }; split(two, 0, i); const [a, z] = two.paras, look = p.c ? {} : { pid: first.pid, sid: first.sid, end: first.end };
   if (one) { l.paras = [...l.paras.slice(0, at), glue(glue(a, first), z, { end: p.c ? p.end : first.end }), ...l.paras.slice(at + 1)]; return [at, i + first.c.length]; }
   l.paras = [...l.paras.slice(0, at), glue(a, first, { end: first.end, ...look }), ...parts.slice(1, -1), glue(tail, z, { end: z.c ? z.end : tail.end, ...(z.c ? { pid: p.pid, sid: p.sid } : {}) }), ...l.paras.slice(at + 1)];

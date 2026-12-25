@@ -7,12 +7,12 @@
    the pane's own (draftmodel.js steps): the browser's knows nothing of a paragraph divided or a footnote put in, and goes on into the title. */
 import * as M from './draftmodel.js';
 import { readAll as readKept, write, remove, copyOf, uid, newRev, stash, unstash, recover, arriving, desk } from './drafts.js';
-import { PRESETS } from './docmodel.js';
+import { PRESETS, escapeXml as esc } from './docmodel.js';
 import { brief, fileCite } from './naming.js';
 import { kindOf } from './evidence.js';
 import { joinText, sourced } from './memos.js';
+import { save, saveRefs } from './labnext.js';
 
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const SAVE_MS = 700, SAVE_MAX = 3000;   // after the last key; and at the longest, while the typing goes on
 
 // a footnote kept with a PDF's own page, or with 근거함's older line, is read as it would be written now (its place in the PDF
@@ -38,11 +38,6 @@ export function memoCitations(rd, file, cite) {
 // a card of 메모 as a footnote: what is kept of its source, or the paper it was read in with the printed page where that is known
 const fromCard = (c) => { const [r] = c.rows; return r ? { cite: r.cite, kind: r.kind, from: { type: 'evidence', file: r.file || '', page: r.file ? r.page : null, ref: r.identity } }
   : { cite: c.work || c.cite, kind: 'PDF', pin: /면$/.test(c.where) ? c.where : '', from: { type: 'memo', file: c.file, page: c.page, ref: c.note.id } }; };
-function save(blob, name) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
-}
 // 복사: the formatted text and the plain lines together (한글 takes the first, a plain editor the second); where the browser
 // gives no ClipboardItem, the plain lines alone
 export async function copyBoth(text, html) {
@@ -376,57 +371,57 @@ export async function open(ctx) {
       <input type="file" accept=".json,application/json" hidden></div>`);
     const input = sheet.querySelector('input[type=file]');
     sheet.querySelector('[data-sd="type"]').onchange = (e) => { type = PRESETS[e.target.value] ? e.target.value : 'basic'; try { localStorage.setItem('lab-draft-type:' + room, type); } catch (err) { /* private mode */ } };
+    const file = async (what) => {
+      if (M.isEmpty(d)) return toast('내보낼 글이 없습니다.');
+      const kit = await (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'));   // (each a literal: the build stamps them)
+      save(kit[what](M.toDoc(d, { type })), fileName(d, what));
+      toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
+    };
+    const refsFile = (what) => saveRefs(what, M.works(d), fileName(d, what));
+    input.onchange = async () => {   // 백업 파일 가져오기
+      const f = input.files && input.files[0];
+      input.value = '';
+      if (!f) return;
+      try {
+        if (f.size > M.LIMITS.bytes) throw new Error('파일이 너무 큽니다.');
+        await flush();
+        const mine = await readAll(store, room), add = M.merge(mine, M.parseFile(await f.text(), room));
+        for (const x of add) await write(store, room, x);
+        drafts = await readAll(store, room); list(); closeSheet(); sync(300, true);
+        toast(add.length ? `글 ${add.length}편을 가져왔습니다.` : '이미 모두 있는 글입니다.');
+      } catch (err) { toast(err && err.name === 'Error' ? err.message : '가져오지 못했습니다. 저장 공간을 확인해 주세요.', 5200); }
+    };
+    const outs = { docx: file, hwpx: file, ris: refsFile, bib: refsFile, restore: () => input.click(), delete: deleteDraft,
+      async txt() {
+        if (M.isEmpty(d)) return toast('복사할 글이 없습니다.');
+        toast(await copyBoth(M.toText(d, { type }), M.toHtml(d, { type })), 5200);
+      },
+      async backup() {
+        await flush();
+        let all = await readAll(store, room);
+        if (dirty && !M.isEmpty(d)) all = [d, ...all.filter((x) => x.id !== d.id || x.rev !== d.rev)];   // (it could not be saved: as it stands on the screen)
+        save(new Blob([M.exportFile(all.length ? all : [d], room)], { type: 'application/json' }), '내원고-' + store.localDay() + '.json');
+      } };
     sheet.onclick = async (e) => {
       const t = e.target.closest('button');
       if (!t) return;
       if (t.dataset.sd === 'sheet-x') return closeSheet();
       const what = t.dataset.out;
-      try {
-        if (what === 'docx' || what === 'hwpx') {
-          if (M.isEmpty(d)) return toast('내보낼 글이 없습니다.');
-          const kit = await (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'));   // (each a literal: the build stamps them)
-          save(kit[what](M.toDoc(d, { type })), fileName(d, what));
-          toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
-        } else if (what === 'txt') {
-          if (M.isEmpty(d)) return toast('복사할 글이 없습니다.');
-          toast(await copyBoth(M.toText(d, { type }), M.toHtml(d, { type })), 5200);
-        } else if (what === 'ris' || what === 'bib') {
-          const x = await import('./refexport.js'), recs = M.works(d);
-          save(new Blob([what === 'ris' ? x.ris(recs) : x.bibtex(recs)], { type: what === 'ris' ? 'application/x-research-info-systems' : 'application/x-bibtex' }), fileName(d, what));
-        } else if (what === 'backup') {
-          await flush();
-          let all = await readAll(store, room);
-          if (dirty && !M.isEmpty(d)) all = [d, ...all.filter((x) => x.id !== d.id || x.rev !== d.rev)];   // (it could not be saved: as it stands on the screen)
-          save(new Blob([M.exportFile(all.length ? all : [d], room)], { type: 'application/json' }), '내원고-' + store.localDay() + '.json');
-        } else if (what === 'restore') {
-          input.onchange = async () => {
-            const f = input.files && input.files[0];
-            input.value = '';
-            if (!f) return;
-            try {
-              if (f.size > M.LIMITS.bytes) throw new Error('파일이 너무 큽니다.');
-              await flush();
-              const mine = await readAll(store, room), add = M.merge(mine, M.parseFile(await f.text(), room));
-              for (const x of add) await write(store, room, x);
-              drafts = await readAll(store, room); list(); closeSheet(); sync(300, true);
-              toast(add.length ? `글 ${add.length}편을 가져왔습니다.` : '이미 모두 있는 글입니다.');
-            } catch (err) { toast(err && err.name === 'Error' ? err.message : '가져오지 못했습니다. 저장 공간을 확인해 주세요.', 5200); }
-          };
-          input.click();
-        } else if (what === 'delete') {
-          const name = brief(d.title || d.blocks.find((b) => b.text.trim())?.text);
-          if (!await ask('글 지우기', `${name ? `‘${name}’` : '이'} 글을 모든 기기에서 지웁니다. 지운 직후에만 되돌릴 수 있습니다.`, '지우기')) return;
-          clearTimeout(timer); dirty = false; since = 0; if (saving) await saving;
-          late();
-          const was = d;
-          if (!await remove(store, room, was)) { await refresh(); throw new Error('다른 곳에서 바뀐 글입니다. 다시 확인해 주세요.'); }
-          drafts = drafts.filter((x) => x.id !== was.id); closeSheet();
-          if (d.id === was.id) show(drafts[0] || M.create('')); else list(); sync(300, true);
-          toast('글을 지웠습니다', 8000, { label: '되돌리기', fn: () => giveBack(was) });
-        }
-      } catch (err) { toast(err && err.name === 'Error' ? err.message : '만들지 못했습니다. 다시 시도해 주세요.', 5200); }
+      try { await outs[what]?.(what); }
+      catch (err) { toast(err && err.name === 'Error' ? err.message : '만들지 못했습니다. 다시 시도해 주세요.', 5200); }
     };
     sheet.querySelector('button')?.focus({ preventScroll: true });
+  }
+  async function deleteDraft() {
+    const name = brief(d.title || d.blocks.find((b) => b.text.trim())?.text);
+    if (!await ask('글 지우기', `${name ? `‘${name}’` : '이'} 글을 모든 기기에서 지웁니다. 지운 직후에만 되돌릴 수 있습니다.`, '지우기')) return;
+    clearTimeout(timer); dirty = false; since = 0; if (saving) await saving;
+    late();
+    const was = d;
+    if (!await remove(store, room, was)) { await refresh(); throw new Error('다른 곳에서 바뀐 글입니다. 다시 확인해 주세요.'); }
+    drafts = drafts.filter((x) => x.id !== was.id); closeSheet();
+    if (d.id === was.id) show(drafts[0] || M.create('')); else list(); sync(300, true);
+    toast('글을 지웠습니다', 8000, { label: '되돌리기', fn: () => giveBack(was) });
   }
 
   /* ---------- events */
@@ -476,59 +471,57 @@ export async function open(ctx) {
   // the paragraph being written keeps its focus while ＋ 문단, a tool or a note's button is pressed: its tools would fold away on the press, move the row up
   // from under the pointer, and the click would be lost
   pane.addEventListener('mousedown', (e) => { if (e.target.closest('.sd-addrow, .sd-tools, .sd-links button')) e.preventDefault(); });
-  pane.addEventListener('click', async (e) => {
-    const t = e.target.closest('[data-sd]');
-    if (!t || sheet.contains(t)) return;
-    const act = t.dataset.sd, box = t.closest('.sd-b');
-    let b = box && blockOf(box.dataset.id);
-    const sure = async (...words) => await ask(...words) && (b = blockOf(b.id));   // (as it is after the answer)
-    if (act === 'close') return close();
-    if (act === 'menu') return rd.o.menu();
-    if (act === 'new') { if (await settled()) { fresh = false; show(M.create('')); } return; }
-    if (!d) return;   // (not read yet, or they could not be)
-    if (act === 'out') return outSheet();
-    if (act === 'view') { reading = !reading; closeSheet(); return render(); }
-    if (act === 'add-body' || act === 'add-heading') {
-      if (d.blocks.length >= M.LIMITS.blocks) return toast('문단이 너무 많습니다.');
-      const nb = M.block(act === 'add-heading' ? 'heading' : 'body'), last = d.blocks[d.blocks.length - 1];
-      return change([...d.blocks, nb], focus && blockOf(focus.id) ? focus : standing(last), { id: nb.id, at: 0 });
-    }
-    if (!b) return;
-    const i = d.blocks.indexOf(b);
-    if (act === 'cite') return citeSheet(b.id);
-    if (act === 'unlink') {
+  /* ---------- the buttons (data-sd) */
+  const sure = async (b, ...words) => await ask(...words) && blockOf(b.id);   // (the paragraph as it is after the answer)
+  const append = (kind) => {
+    if (d.blocks.length >= M.LIMITS.blocks) return toast('문단이 너무 많습니다.');
+    const b = M.block(kind), last = d.blocks[d.blocks.length - 1];
+    change([...d.blocks, b], focus && blockOf(focus.id) ? focus : standing(last), { id: b.id, at: 0 });
+  };
+  const move = (b, by) => {
+    const i = d.blocks.indexOf(b), j = i + by, next = d.blocks.slice();
+    if (j < 0 || j >= next.length) return;
+    next.splice(i, 1); next.splice(j, 0, b);
+    change(next, standing(b), undefined, true);
+  };
+  const ofPane = { close, menu: () => rd.o.menu(), new: async () => { if (await settled()) { fresh = false; show(M.create('')); } } };
+  const ofDraft = { out: outSheet, view: () => { reading = !reading; closeSheet(); render(); }, 'add-body': () => append('body'), 'add-heading': () => append('heading') };
+  const ofBlock = {   // (b: the paragraph, t: the button)
+    cite: (b) => citeSheet(b.id), up: (b) => move(b, -1), down: (b) => move(b, 1),
+    async unlink(b, t) {
       const id = t.closest('[data-link]').dataset.link, note = brief(M.notes(d).find((n) => n.id === id)?.text, 40);
-      if (!await sure('각주 지우기', `‘${note}’ 각주를 지웁니다.${SOON}`, '지우기')) return;
+      if (!(b = await sure(b, '각주 지우기', `‘${note}’ 각주를 지웁니다.${SOON}`, '지우기'))) return;
       change(swapped(M.dropLink(b, id)), standing(b), undefined, true);
-      return dropped('각주를 지웠습니다', b);
-    }
-    if (act === 'go') {
+      dropped('각주를 지웠습니다', b);
+    },
+    async go(b, t) {
       const l = b.links.find((x) => x.id === t.closest('[data-link]').dataset.link);
       if (l && l.from.file === ctx.fileId && rd.goTo) rd.goTo(l.from.page);
       else if (l && ctx.openFile) { await flush(); ctx.openFile(l.from.file, l.from.page); }
       else toast('지금 열린 문헌의 자리가 아닙니다.');
-      return;
-    }
-    if (act === 'kind') {
-      if (b.kind === 'body' && b.links.length && !await sure('소제목으로', `소제목에는 각주를 둘 수 없어 이 문단의 각주 ${b.links.length}개를 지웁니다.${SOON}`, '지우고 바꾸기')) return;
+    },
+    async kind(b) {
+      if (b.kind === 'body' && b.links.length && !(b = await sure(b, '소제목으로', `소제목에는 각주를 둘 수 없어 이 문단의 각주 ${b.links.length}개를 지웁니다.${SOON}`, '지우고 바꾸기'))) return;
       const n = b.links.length;
       change(swapped({ ...b, kind: b.kind === 'heading' ? 'body' : 'heading', links: [] }), { id: b.id, at: b.text.length });
-      return n ? dropped(`각주 ${n}개를 지웠습니다`, b) : null;
-    }
-    if (act === 'up' || act === 'down') {
-      const j = i + (act === 'up' ? -1 : 1);
-      if (j < 0 || j >= d.blocks.length) return;
-      const next = d.blocks.slice(); next.splice(i, 1); next.splice(j, 0, b);
-      return change(next, standing(b), undefined, true);
-    }
-    if (act === 'drop') {
+      if (n) dropped(`각주 ${n}개를 지웠습니다`, b);
+    },
+    async drop(b) {
       const what = b.kind === 'heading' ? '소제목' : '문단', full = b.text.trim() || b.links.length, name = brief(b.text);
-      if (full && !await sure(what + ' 지우기', `${name ? `‘${name}’` : '이'} ${what}${b.links.length ? `과 각주 ${b.links.length}개를` : '을'} 지웁니다.${SOON}`, '지우기')) return;
+      if (full && !(b = await sure(b, what + ' 지우기', `${name ? `‘${name}’` : '이'} ${what}${b.links.length ? `과 각주 ${b.links.length}개를` : '을'} 지웁니다.${SOON}`, '지우기'))) return;
       const at = d.blocks.indexOf(b), next = d.blocks.filter((x) => x !== b);
       if (!next.length) next.push(M.block('body'));
       change(next, standing(b), standing(next[Math.max(0, at - 1)]), true);
-      return full ? dropped(what + '을 지웠습니다', b, next[at - 1]?.id ?? null) : null;
-    }
+      if (full) dropped(what + '을 지웠습니다', b, next[at - 1]?.id ?? null);
+    },
+  };
+  pane.addEventListener('click', (e) => {
+    const t = e.target.closest('[data-sd]');
+    if (!t || sheet.contains(t)) return;
+    const act = t.dataset.sd, box = t.closest('.sd-b'), b = box && blockOf(box.dataset.id);
+    if (ofPane[act]) return ofPane[act]();
+    if (!d) return;   // (not read yet, or they could not be)
+    return ofDraft[act] ? ofDraft[act]() : b && ofBlock[act]?.(b, t);
   });
   $('.sd-title').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); $('.sd-b textarea')?.focus(); } });
   $('.sd-title').addEventListener('input', (e) => {

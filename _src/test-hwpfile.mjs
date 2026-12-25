@@ -321,6 +321,16 @@ test('.hwp what is written while the file is being made does not break it', asyn
 test('what is written on a table’s own empty line stands before the table', async () => {
   for (const [, make] of MADE) { const { d, s, l, i } = await start(make), t = insertTable(d, s, l.paras[i], 1, 1), q = typed(d, t, '글', []).p, k = q.at.findIndex((a) => a?.table); assert.ok(q.c.indexOf('글') < k); }
 });
+for (const [name, make] of MADE) test(name + ' the keys and the buttons of the strip change what is selected, and Ctrl+Z takes it back', async () => {
+  const h = await opened(make, (p) => [p[1], p[2]]), line = h.art.querySelector('.hw-p'), n = visible(h.l.paras[0]).length; h.v.showState = (r) => { h.v.now = h.v.stateOf(r); }; h.v.shut = () => false;
+  const all = () => { h.sel.setBaseAndExtent(...h.v.point(h.art.querySelector('.hw-p'), 0), ...h.v.point(h.art.querySelector('.hw-p'), n)); h.v.selected(); }, look = () => { const p = h.l.paras[0]; return { ...h.d.char(p.ch[visible(p)[0]].id), ...h.d.para(p.pid) }; };
+  const press = (key, code, o = {}) => { let held = false; all(); h.v.key({ key, code, target: line, preventDefault() { held = true; }, ...o }); return held; }, ctrl = { ctrlKey: true }, alt = { altKey: true, shiftKey: true }, first = look();
+  for (const [key, code, k] of [['b', 'KeyB', 'b'], ['ㅑ', 'KeyI', 'i'], ['u', 'KeyU', 'u']]) { assert.ok(press(key, code, ctrl), key); assert.equal(!!look()[k], !first[k]); press(key, code, ctrl); assert.equal(!!look()[k], !!first[k], 'and off again'); }
+  press(']', 'BracketRight', ctrl); assert.equal(look().size, first.size + 1); press('r', 'KeyR', alt); press('r', 'KeyR', alt); assert.equal(look().size, first.size - 1); press('p', 'KeyP', alt); assert.ok(look().sup); press('s', 'KeyS', alt); assert.ok(look().sub && !look().sup);
+  press('z', 'KeyZ', alt); const lh = look().lh; press('a', 'KeyA', alt); assert.ok(look().lh < lh); press('l', 'KeyL', { ctrlKey: true, shiftKey: true }); assert.equal(look().align, 'left');
+  const tool = (t, v) => { all(); h.v.tool(t, v); return look(); }; assert.equal(tool('align', 'center').align, 'center'); assert.equal(tool('size', '14').size, 14); assert.equal(tool('color', '#c00000').color, '#c00000'); assert.equal(tool('lh', '200%').lh, 2); assert.equal(tool('left+').left, (first.left || 0) + 10); assert.equal(tool('left-').left, first.left || 0);
+  assert.equal(press('b', 'KeyB', { ctrlKey: true, altKey: true }), false, 'not ours'); assert.equal(press('b', 'KeyB', { target: { closest: () => ({}) }, ...ctrl }), false, 'in the search box'); while (h.v.undo.length) press('z', 'KeyZ', ctrl); assert.deepEqual(look(), first);
+});
 test('the 한글 screen says 검색 as the rest of the app does; 찾기·바꾸기 is the name of the editing tool', async () => {
   const src = await (await import('node:fs/promises')).readFile(new URL('./site/shelf/app-hwp.js', import.meta.url), 'utf8');
   const said = [...src.matchAll(/(?:aria-label|title|placeholder)="([^"$]+)"|\bt\('\w+', '([^']+)'/g)].map((m) => m[1] || m[2]);

@@ -1,4 +1,4 @@
-// A ZIP written by hand for 모두 저장 (bulksave.js), and the names a folder's papers take on a disk. No DOM: tested in node.
+// A ZIP written by hand, for 모두 저장 (bulksave.js) and for the .hwpx and .docx files, and the names a folder's papers take on a disk. No DOM: tested in node.
 // Store only (a PDF hardly shrinks, and nothing is spent packing it): each file's bytes go in as they are, as Blob parts, never
 // copied. Names in UTF-8 (flag bit 11) and again in the Info-ZIP Unicode Path field (0x7075), so Korean names come out right
 // in Windows' and macOS' own unzip and in the older tools that read only the extra field. No ZIP64: a zip is kept under LIMIT
@@ -39,7 +39,6 @@ function unicodeExtra(name) {   // 0x7075: version 1, the CRC of the name field,
    new Blob(parts) is the zip. head() throws a RangeError when the entry would take the zip past what 32 bits hold. */
 export class ZipWriter {
   constructor({asciiOnly=false}={}) { this.asciiOnly=asciiOnly; this.at = 0; this.dir = []; }
-  get size() { return this.at; }
   get count() { return this.dir.length; }
   head(path, size, crc, when) {
     // HWPX identifies mimetype at a fixed byte offset. Its ASCII paths
@@ -73,6 +72,12 @@ export class ZipWriter {
     v.setUint32(p + 12, len, true); v.setUint32(p + 16, this.at, true);
     return out;
   }
+}
+// a document's package from its parts ({ path: text }), one after another as they are given
+export function pack(parts) {
+  const z = new ZipWriter({ asciiOnly: true }), out = [];
+  for (const [path, content] of Object.entries(parts)) { const b = enc.encode(content); out.push(z.head(path, b.length, crc32(b)), b); }
+  return [...out, z.end()];
 }
 
 /* ---------- names on a disk ----------

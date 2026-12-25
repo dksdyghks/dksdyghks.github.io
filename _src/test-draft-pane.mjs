@@ -57,7 +57,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     pane.click = () => files.push([pane.download, pane.href]);   // (every element made is the pane: a file saved, too)
     const fields = paper(pane.querySelector('.sd-blocks'), document), sheet = pane.querySelector('.sd-sheet');
     host.querySelector = () => null;
-    const { open } = await loadPart(new URL(dir, import.meta.url), 'sidedraft.js', { ...memos, ...D, readKept: D.readAll, ...M, ...await import(new URL(dir + 'docmodel.js', import.meta.url)), M, brief, fileCite: () => '', kindOf: (r) => r.kind, localStorage, CSS: { escape: String }, document, URL: { createObjectURL: (b) => b, revokeObjectURL: noop },
+    const { open } = await loadPart(new URL(dir, import.meta.url), ['sidedraft.js', 'labnext.js', 'docmodel.js'], { ...memos, ...D, readKept: D.readAll, ...M, M, brief, fileCite: () => '', kindOf: (r) => r.kind, localStorage, CSS: { escape: String }, document, URL: { createObjectURL: (b) => b, revokeObjectURL: noop },
       ResizeObserver: class { constructor(f) { document.sized = f; } observe() {} disconnect() { document.sized = noop; } },
       addEventListener: (t, f) => { win[t] = f; }, removeEventListener: noop });
     const beside = () => open({ rd: { root, host, dead: false, o: { backCloses: (shut) => { sure.back = shut; return () => { sure.back = null; }; }, confirm: async (...words) => { sure.words = words; return sure.answer(); } } }, room, store, cards: async () => cards, toast: (...x) => said.push(x) });

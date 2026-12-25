@@ -5,7 +5,7 @@
 import * as refs from './refs.js';
 import { textDoc, plainText, formattedHtml } from './docmodel.js';
 import { VERSION, FORMAT, LIMITS, uid, oneLine, link, check } from './drafts.js';
-export { VERSION, FORMAT, LIMITS, KINDS, prefix, keyOf, oneLine, block, create, link, check, isEmpty } from './drafts.js';
+export { LIMITS, prefix, keyOf, oneLine, block, create, link, check, isEmpty } from './drafts.js';
 
 /* the text of a paragraph changed: links keep their place. What lies before the change stays, what lies after moves by the
    difference, and a link inside what was replaced comes to rest at the end of the replacement. caret: where the change ended —
@@ -102,7 +102,7 @@ export function steps() {
 
 /* footnotes, numbered through the whole text in reading order. The first citation of a work is written in full and later ones
    as 위의 글 / 앞의 글(주 N); a line the formatter cannot read as a record is given as it was kept. */
-export function notes(draft, opt = {}) {
+export function notes(draft) {
   const flat = [];
   for (const b of draft.blocks) if (b.kind === 'body') for (const l of [...b.links].sort((x, y) => x.at - y.at)) flat.push({ block: b.id, link: l });
   const spans = new Map();   // the pages the first citation of a work gives
@@ -113,7 +113,7 @@ export function notes(draft, opt = {}) {
     // (a page written into the citation itself is the page meant, where none is given beside it — also in a later 앞의 글)
     return { rec, pin: l.pin || rec.pin || (!l.kind && span !== spans.get(k) ? span : '') };
   });
-  const lines = refs.footnotes(cites, { style: opt.style });
+  const lines = refs.footnotes(cites);
   return flat.map((f, i) => {
     const l = f.link;
     // (every note is closed with one period, a judgment and a statute too, which 인용 복사 and the list write without)
@@ -122,13 +122,12 @@ export function notes(draft, opt = {}) {
 }
 /* the works cited, once each, for the list of references and the RIS · BibTeX files */
 export function works(draft) {
-  const seen = new Set(), out = [];
-  for (const { rec } of notes(draft)) {
-    const k = refs.keyOf(rec);
-    if (seen.has(k)) continue;
-    seen.add(k); out.push(rec);
-  }
-  return out;
+  return once(notes(draft));
+}
+function once(list) {
+  const by = new Map();
+  for (const { rec } of list) { const k = refs.keyOf(rec); if (!by.has(k)) by.set(k, rec); }
+  return [...by.values()];
 }
 /* a paragraph cut at its footnote marks: ['text', {n, text}, 'text' …] */
 export function pieces(b, list) {
@@ -145,16 +144,16 @@ export function pieces(b, list) {
   return out;
 }
 /* the document the file writers take (docmodel.textDoc): empty paragraphs are left out. opt.type: the 서식 (a preset's
-   name, docmodel.PRESETS, or its values); opt.style: the citation style (refs.js) */
+   name, docmodel.PRESETS, or its values) */
 export function toDoc(draft, opt = {}) {
-  const list = notes(draft, opt);
+  const list = notes(draft);
   const blocks = [];
   for (const b of draft.blocks) {
     if (!b.text.trim() && !b.links.length) continue;
     blocks.push({ kind: b.kind === 'heading' ? 'heading' : 'body', parts: pieces(b, list).map((p) => (typeof p === 'string' ? p : { note: p.text })) });
   }
   if (opt.list !== false) {
-    const groups = refs.bibliography(works(draft), { cases: true, style: opt.style });
+    const groups = refs.bibliography(once(list), { cases: true });
     if (groups.length) {
       blocks.push({ kind: 'heading', parts: ['참고문헌'] });
       for (const g of groups) for (const it of g.items) blocks.push({ kind: 'ref', parts: [it.text] });
