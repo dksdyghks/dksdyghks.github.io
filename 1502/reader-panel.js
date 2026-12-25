@@ -30,10 +30,10 @@ export class ReaderPanel {
       if (!resized && this.ret && this.lastPage != null && performance.now() - (this.jumpT || 0) > 1200 && ++this.retWalk >= 3) this.dropRet();
       this.lastPage = c; this.markFoot();
     }
-    if (this.o.comparison) { this.o.onPage(c); this.refMarkPaint(); return; }
+    if (this.o.comparison) this.refMarkPaint();
     const b = this.$('.rd-pg');
     const txt = `${this.label(c)} / ${this.label(this.N - 1)}${this.unit()}`;
-    if (b.textContent !== txt) b.textContent = txt;
+    if (b && b.textContent !== txt) b.textContent = txt;
     // the same number in the tools' pill on phones (one floating thing there, not two): the page drawn in a box as wide as
     // the paper's longest, so the pill keeps its width from page to page
     const tp = this.$('.rd-tpg'), last = this.label(this.N - 1);
@@ -45,13 +45,13 @@ export class ReaderPanel {
     const off = this.labelOff() || 0;
     const unit = this.unit(), cur = this.current().page;
     const box = el('div', 'rd-jump'), up = this.root.classList.contains('tools-up'), from = this.$('.rd-tpg');
-    box.innerHTML = `<div class="jump-card"><p>${esc(this.label(0))}–${esc(this.label(this.N - 1))}${unit} 중</p>
+    box.innerHTML = `<div class="jump-card"><p>${esc(this.label(0))}–${esc(this.label(this.N - 1))}${unit} 중${(this.outline || []).length ? '<span class="jump-at"></span>' : ''}</p>
       <div class="jump-row"><input type="number" inputmode="numeric" value="${cur + 1 + off}" min="${1 + off}" max="${this.N + off}"><span>${unit}</span><button class="go">이동</button></div>
       <p class="jump-err" role="alert" hidden></p>
-      <input type="range" min="0" max="${this.N - 1}" value="${cur}">${(this.outline || []).length ? '<div class="jump-at"></div>' : ''}
+      <input type="range" min="0" max="${this.N - 1}" value="${cur}">
       ${this.o.onPrinted ? `<form class="jump-no"><b>논문에 찍힌 쪽 번호</b><label><em></em><input type="number" inputmode="numeric" min="1" max="99999" autocomplete="off" aria-label="논문에 찍힌 쪽 번호">쪽</label><button type="submit" disabled>저장</button></form>` : ''}
       ${up ? `<div class="jump-size"><span>크기</span><button type="button" class="ib" data-size="zout" aria-label="작게">${ICON.minus}</button><button type="button" class="jump-pct" title="처음 크기로"></button><button type="button" class="ib" data-size="zin" aria-label="크게">${ICON.plus}</button></div>` : ''}
-      ${up ? `<div class="jump-fit">${this.viewOpts()}</div>` : `<label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''} data-view="fit"><span>여백 맞춤</span></label>`}</div>`;
+      ${up ? `<div class="jump-fit">${this.viewOpts()}</div>` : this.o.comparison ? '' : `<label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''} data-view="fit"><span>여백 맞춤</span></label>`}</div>`;
     this.root.appendChild(box);
     if (up) {
       const r = from.getBoundingClientRect(), pct = box.querySelector('.jump-pct'), size = () => { pct.textContent = Math.round(this.zoom * 100) + '%'; };
@@ -59,16 +59,13 @@ export class ReaderPanel {
       box.querySelector('.jump-size').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; if (b === pct) this.setZoom(1); else this.action(b.dataset.size); size(); };
     }
     const num = box.querySelector('input[type=number]'), rng = box.querySelector('input[type=range]');
-    box.querySelector('.jump-fit').onchange = (e) => this.viewChange(e);
-    // where the slider is, by the 목차: 'III. 공법상의 위험책임 · 346쪽' (the entry the reading line will be in once there;
-    // on opening, the one it is in now)
+    const fit = box.querySelector('.jump-fit'); if (fit) fit.onchange = (e) => this.viewChange(e);   // (the paper beside follows the first one's)
+    // where the slider is, by the 목차 (the entry the reading line will be in once there; on opening, the one it is in now)
     const at = box.querySelector('.jump-at');
-    let shown = '';
     const sec = (idx, f) => {
       if (!at) return;
       const p = this.pages[idx], i = this.tocAt(idx, f != null ? f : p ? clamp(this.scroller.clientHeight * 0.3 / p.ch, 0, 1) : 0);
-      const html = i >= 0 ? `<span>${esc(this.outline[i].title)}</span><em>&nbsp;· ${esc(this.pageName(idx))}</em>` : '';
-      if (shown !== html) { shown = html; at.innerHTML = html; }
+      at.textContent = i >= 0 ? this.outline[i].title : '';
     };
     if (at) sec(cur, this.readingAt().f);
     // the number printed on the page the slider is at, kept for the whole paper; emptied, as read from the paper again
@@ -302,7 +299,7 @@ export class ReaderPanel {
       const all = this.marks(), ms = this.listMarks().sort(readOrder), light = all.length - ms.length;
       const apart = light ? `<p class="mk-n">주황 형광펜 ${light}개는 목록에 넣지 않았습니다</p>` : '';
       this.$('.rd-panel .seg [data-tab="marks"]').textContent = ms.length ? `표시 ${ms.length}` : '표시';
-      box.innerHTML = ms.length ? '<ul class="mlist">' + ms.map((m) => `<li><button data-mark="${m.id}"><i class="${m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${m.color}"></i><span>${esc(m.text)}</span><em>${this.pageName(m.p)}</em></button></li>`).join('') + '</ul>' + apart : `<p class="empty">아직 표시가 없습니다.</p>${apart}`;
+      box.innerHTML = ms.length ? '<ul class="mlist">' + ms.map((m) => `<li><button data-mark="${m.id}"><i class="${m.kind === 'ul' ? 'uw' : 'sw'}" style="--c:${m.color}"></i><span>${esc(m.text)}</span><em>${this.pageName(m.p)}</em></button></li>`).join('') + '</ul>' + apart : `<p class="empty">아직 표시가 없습니다</p>${apart}`;
       if (all.length) box.insertAdjacentHTML('beforeend', `<div class="mfoot">${ms.length ? '<button type="button" class="btn ghost" data-copyall>모두 복사</button>' : ''}<span><button type="button" data-er="page"></button><button type="button" data-er="all">모두 ${all.length}개 지우기</button></span></div>`);
       this.markFoot();
     }
@@ -319,7 +316,7 @@ export class ReaderPanel {
     let here = -1;
     if (ol.length && this.pages.length) { const r = this.readingAt(); here = this.tocAt(r.page, r.f); }
     box.innerHTML = ol.length ? '<ol class="toc">' + ol.map((x, i) => `<li class="lv${Math.min(3, x.level || 1)}"><button data-toc="${i}"${i === here ? ' aria-current="true"' : ''}><span>${esc(x.title)}</span><em>${this.label(x.page)}</em></button></li>`).join('') + '</ol>'
-      : `<p class="empty">${this.o.scan?.() ? '아직 글자를 읽지 않은 스캔본입니다.' : '이 문서에는 목차가 없습니다.'}</p>`;
+      : `<p class="empty">${this.o.scan?.() ? '아직 글자를 읽지 않은 스캔본입니다' : '이 문서에는 목차가 없습니다'}</p>`;
     this.tocTab(box);
     const hb = center && here >= 0 && box.querySelector(`[data-toc="${here}"]`);
     if (hb) {   // (the list's own scroll only: scrollIntoView would move the reader's frames around it too)
@@ -492,17 +489,17 @@ export class ReaderPanel {
   }
   renderMemos() {
     const box = this.$('.rd-panel-in');
-    if (!this.memoKey()) { box.innerHTML = '<p class="empty">이 문서에서는 메모를 사용할 수 없습니다.</p>'; return; }
+    if (!this.memoKey()) { box.innerHTML = '<p class="empty">이 문서에서는 메모를 쓸 수 없습니다</p>'; return; }
     const ms = (this.memos || []).slice().sort((a,b)=>a.p-b.p || a.y-b.y || a.created-b.created);
-    box.innerHTML = `<div class="rm-head"><button type="button" class="btn primary" data-memo="new">+ 이 쪽에 메모</button>
+    box.innerHTML = `<div class="rm-head"><button type="button" class="btn primary" data-memo="new">이 쪽에 메모</button>
       <p data-notebook-status>${esc(this.o.notebookInfo?.()||'')}</p></div>
-      ${!this.memoReady ? (this.memoError ? '<p class="empty">메모를 불러오지 못했습니다.</p><button class="btn ghost" data-memo="retry">다시 불러오기</button>' : '<p class="empty">메모를 불러오는 중…</p>') : ms.length ? `<div class="rm-list">${ms.map(m=>`<article class="rm-card" data-mid="${esc(m.id)}">
+      ${!this.memoReady ? (this.memoError ? '<p class="empty">메모를 불러오지 못했습니다</p><button class="btn ghost" data-memo="retry">다시 시도</button>' : '<p class="empty">메모를 불러오는 중…</p>') : ms.length ? `<div class="rm-list">${ms.map(m=>`<article class="rm-card" data-mid="${esc(m.id)}">
         <button type="button" class="rm-loc" data-memo="go" aria-label="원문 위치로 이동">${esc(this.citationPage(m.p,m.end).where)}</button>
         ${m.conflict?'<span class="rm-tags">다른 기기에서 고친 사본</span>':''}${m.body?`<div class="rm-body">${esc(m.body)}</div>`:''}
         ${m.topics?.length ? '<div class="rm-tags">'+m.topics.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>' : ''}
         ${m.quote ? `<blockquote class="rm-quote">${esc(m.quote)}</blockquote>` : ''}
         <div class="rm-actions"><button data-memo="edit">고치기</button><button data-memo="copy">복사</button><button data-memo="delete">삭제</button></div></article>`).join('')}</div>
-        <div class="rm-foot"><button class="btn ghost" data-memo="copyall">모두 복사</button></div>` : '<p class="empty">아직 메모가 없습니다.</p>'}`;
+        <div class="rm-foot"><button class="btn ghost" data-memo="copyall">모두 복사</button></div>` : '<p class="empty">아직 메모가 없습니다</p>'}`;
   }
   async memoPanelClick(b) {
     const op = b.dataset.memo;
@@ -584,7 +581,7 @@ export class ReaderPanel {
         if(!this.dead){end();this.refreshMemos();this.o.toast?.('저장했습니다');}
       } catch(e) {
         if(e?.message==='memo-conflict'){this.memoReady=false;this.loadMemos();if(old){asCopy=true;save.textContent='사본으로 저장';}}
-        error.textContent=e?.message==='memo-conflict'?'원래 메모가 변경되었거나 삭제되었습니다. 작성 중인 내용은 사본으로 저장할 수 있습니다.':'저장하지 못했습니다. 입력 내용은 유지됩니다. 다시 시도해 주세요.';
+        error.textContent=e?.message==='memo-conflict'?'원래 메모가 바뀌었거나 삭제되었습니다. 쓰던 내용은 사본으로 저장할 수 있습니다.':'저장하지 못했습니다. 쓰던 내용은 그대로입니다. 다시 해 주세요.';
         error.hidden=false; save.disabled=false;
       }
     };

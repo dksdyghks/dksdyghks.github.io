@@ -33,7 +33,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const prelude = `const queueEvidence = { stop: () => log.push('evidence-off') }, draftsLater = { stop: () => log.push('drafts-off') }; let notebookTimer = 1, notebookState = ${memoSync ? '{ enabled: true }' : '{}'}, notebookBusy = false, notebookAgain = false; const shared = { notebookStatus: '' };
       const clearTimeout = (t) => log.push('notebook-off'); const keepWords = async () => { log.push('words'); };
       async function syncNotebook() { log.push('memos'); const r = memo.rounds.shift() || 'error';
-        if (r === 'retry') notebookAgain = true; shared.notebookStatus = r === 'complete' ? '동기화 완료' : r === 'retry' ? '' : '동기화 미완료 · 2분 후 재시도'; }`;
+        if (r === 'retry') notebookAgain = true; shared.notebookStatus = r === 'complete' ? '동기화 완료' : r === 'retry' ? '' : '동기화하지 못했습니다 · 2분 뒤 다시 합니다'; }`;
     const run = Function('log', 'memo', ...Object.keys(env), prelude + code + ';return signOutHere')(log, memo, ...Object.values(env));
     return { run, log, asked, toasts, gone, uploads: env.S };
   }
@@ -48,7 +48,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' with a connection everything is sent, then wiped, with one question', async () => {
     const v = setup({ marks: [{ id: 'a', pending: true }], ops: [{ op: 'updateFile' }] });
     await v.run();
-    assert.deepEqual(v.asked.map((x) => x.text), ['이 기기에 받아 둔 파일과 표시가 지워집니다. 메모는 남습니다.']);
+    assert.deepEqual(v.asked.map((x) => x.text), ['이 기기에 받아 둔 사본을 지웁니다. 올린 파일, 표시, 메모는 그대로입니다.']);
     assert.deepEqual(v.log, ['marks', 'state', 'ops', 'words', 'drafts', ...WIPE]);
     assert.deepEqual(v.gone, ['shelf-inbox:https://example.invalid/1/']);   // (files on their way, kept for the next start)
     assert.equal(v.toasts[0], '로그아웃 전에 서버에 올리지 않은 변경을 올리는 중입니다…');   // (said while it waits on the server)
@@ -90,12 +90,12 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await held.run(); assert.match(held.asked[1].text, /^올리는 중인 파일 1개, 올리지 못한 파일 1개:/);
     const both = setup({ hwp: ['a'], marks: [{ id: 'a', pending: true }], answers: [true, false], online: false });
     await both.run();
-    assert.match(both.asked[1].text, /^논문 1편의 표시, 저장 전 한글 문서 1개: .* 인터넷에 연결한 뒤 다시 로그아웃하세요\.$/);
+    assert.match(both.asked[1].text, /^논문 1편의 표시, 저장 전 한글 문서 1개: .* 인터넷에 연결한 뒤 다시 로그아웃해 주세요\.$/);
   });
   test(dir + ' drafts not on the server are named and may be kept; a count that cannot be read asks too', async () => {
     const v = setup({ drafts: 2, answers: [true, false], online: false });
     await v.run();
-    assert.equal(v.asked[0].text, '이 기기에 받아 둔 파일과 표시, 원고 사본이 지워집니다. 메모는 남습니다.');
+    assert.equal(v.asked[0].text, '이 기기에 받아 둔 사본과 원고 사본을 지웁니다. 올린 파일, 표시, 메모는 그대로입니다.');
     assert.match(v.asked[1].text, /^원고 2편: 서버에 올라가지 않아/);
     assert.ok(!v.log.includes('logout'));
     const ok = setup({ drafts: 2 });

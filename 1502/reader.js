@@ -168,6 +168,14 @@ const FIND_BAR = `<div class="rd-find" hidden>
   <button class="ib" data-a="closefind" aria-label="닫기">${ICON.close}</button>
   <div class="rd-find-list" hidden></div>
 </div>`;
+// the tools of the paper beside: its marks one after another, and its page as in the tools of the first
+const BESIDE_BAR = `<div class="rd-tools" role="toolbar" aria-label="옆 논문 도구" hidden>
+  <div class="cmp-marknav" role="group" aria-label="표시" hidden><button type="button" data-markstep="prev" aria-label="이전 표시" title="이전 표시">${ICON.prev}</button>
+    <button type="button" data-markstep="quote" disabled></button><button type="button" data-markstep="next" aria-label="다음 표시" title="다음 표시">${ICON.next}</button></div>
+  <button type="button" class="rd-zoom" data-a="zout" aria-label="작게" title="작게">${ICON.minus}</button>
+  <button type="button" class="rd-tpg" title="쪽 이동"></button>
+  <button type="button" class="rd-zoom" data-a="zin" aria-label="크게" title="크게">${ICON.plus}</button>
+</div>`;
 
 export class Reader {
   constructor(host, o) {
@@ -211,6 +219,8 @@ export class Reader {
       this.root.classList.toggle('paper', this.paper);
       this.root.classList.toggle('contrast', this.contrast);
       this.$('.rd-body').insertAdjacentHTML('beforebegin', FIND_BAR);
+      this.$('.rd-body').insertAdjacentHTML('afterend', BESIDE_BAR);
+      this.$('.rd-tools').onclick = (e) => { if (e.target.closest('.rd-tpg')) return this.jump(); const b = e.target.closest('[data-a]'); if (b) this.action(b.dataset.a, b); if (e.detail) this.focusPages(); };
       this.wireFind(); this.wire();
     } else this.build();
   }
@@ -395,6 +405,7 @@ export class Reader {
       this.root.classList.toggle('paper', this.paper);
       this.root.classList.toggle('contrast', this.contrast);
       this.fitText = this.peer.fitText;
+      this.$('.rd-tools').hidden = false;
       this.peer.refreshFit();
     }
     this.layout();
@@ -1790,7 +1801,7 @@ export class Reader {
       // (side by side in a narrow pane: 읽기 stays within reach, and the ▯▯ beside it opens the same list as the count)
       const pairedN = tabs.length > 1 && this.root.classList.contains('rd-paired') && this.root.clientWidth >= 360 && !matchMedia('(max-width: 699px)').matches;
       box.innerHTML = `<b>${esc(this.o.title || '')}</b>` + (pairedN
-        ? `<div class="rd-mode" role="group" aria-label="보는 방식"><button type="button" data-mode="read" aria-pressed="false">읽기</button><button type="button" class="rd-tabmore" aria-pressed="true" aria-label="열린 문서 ${tabs.length}개 · 나란히 비교" title="열린 문서 · 나란히 비교">${ICON.side}</button></div>`
+        ? `<div class="rd-mode" role="group" aria-label="보는 방식"><button type="button" data-mode="read" aria-pressed="false">읽기</button><button type="button" class="rd-tabmore" aria-pressed="true" aria-label="나란히" title="나란히">${ICON.side}</button></div>`
         : tabs.length > 1 ? `<button type="button" class="rd-tabcount" aria-label="열린 문서 ${tabs.length}개 · 목록에서 닫기">${tabs.length}</button>` : '');
       box.classList.remove('one'); box.classList.add('has-tabs'); return;
     }
@@ -1807,7 +1818,7 @@ export class Reader {
     // iPad's or a PC's tabs had no way to it
     // 읽기 | 나란히: the same list (with 비교 beside each paper) under 나란히; 읽기 closes the pair and is lit while reading one paper
     const paired = this.root.classList.contains('rd-paired');
-    const more = this.o.onTabList ? `<div class="rd-mode" role="group" aria-label="보는 방식"><button type="button" data-mode="read" aria-pressed="${!paired}">읽기</button><button type="button" class="rd-tabmore" aria-pressed="${paired}" aria-label="열린 문서 · 나란히 비교" title="열린 문서 · 나란히 비교">${ICON.side}<span>나란히</span></button></div>` : '';
+    const more = this.o.onTabList ? `<div class="rd-mode" role="group" aria-label="보는 방식"><button type="button" data-mode="read" aria-pressed="${!paired}">읽기</button><button type="button" class="rd-tabmore" aria-pressed="${paired}" aria-label="나란히" title="나란히">${ICON.side}<span>나란히</span></button></div>` : '';
     box.innerHTML = `<div class="rd-tabs" role="tablist">${tabs.map((t) => `<button type="button" role="tab" data-doc="${t.id}" class="${t.id === this.o.id ? 'on' : ''}" aria-selected="${t.id === this.o.id}" title="${esc(t.title)}" aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"><span>${esc(t.title)}</span><i class="x" data-doc-x="${t.id}" role="button" aria-label="닫기">${ICON.close}</i></button>`).join('')}</div>${more}`;
     const on = box.querySelector('.on'); if (on) on.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
@@ -2676,7 +2687,7 @@ export class Reader {
     catch {
       // A page can be replaced during a real or recovered release.
       this.cancelDrag();
-      this.o?.toast?.('마지막 표시를 저장했는지 확인해 주세요.',6000);
+      this.o?.toast?.('마지막 표시가 저장되었는지 확인해 주세요',6000);
     }
   }
   completeInput(e) {
@@ -3162,7 +3173,7 @@ function upright(pdfjs, r) {
 function unreached(e, what) {
   const c = e && e.code;
   if (c !== 'offline' && c !== 'server') return '';
-  return c === 'offline' && navigator.onLine === false ? `인터넷에 연결되면 ${what} 볼 수 있습니다.` : '서버에 연결할 수 없습니다. 잠시 뒤 다시 눌러 보세요.';
+  return c === 'offline' && navigator.onLine === false ? `인터넷에 연결되면 ${what} 볼 수 있습니다.` : '서버에 닿지 않습니다. 잠시 뒤 다시 눌러 보세요.';
 }
 const FIND_MAX = 999;   // 찾기 keeps at most this many hits
 // every box of B lies within a box of A on the same line (A covers B)

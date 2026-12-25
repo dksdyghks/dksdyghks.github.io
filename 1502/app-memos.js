@@ -8,7 +8,7 @@ import { confirmBox, toast, stem, shownName } from './app-ui.js';
 // LOG1502-BEGIN
 function sendResearchDraft(passage,send,live) {
   if (!location.pathname.startsWith('/1502/') || !live()) return;
-  if (!navigator.onLine || !window.BroadcastChannel) return toast('온라인에서 새 탭을 지원하는 브라우저로 열어 주세요.');
+  if (!navigator.onLine || !window.BroadcastChannel) return toast('인터넷에 연결한 뒤 다시 눌러 주세요');
   const key = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2,'0')).join('');
   const channel = new BroadcastChannel('research-' + key);
   const stop = () => { clearTimeout(timer); channel.close(); send.disabled = false; };
@@ -18,7 +18,7 @@ function sendResearchDraft(passage,send,live) {
     if (data === 'cancel' || data === 'received') stop();
   };
   const tab = window.open('about:blank','_blank');
-  if (!tab) { stop(); return toast('팝업을 허용한 뒤 다시 시도해 주세요.'); }
+  if (!tab) { stop(); return toast('팝업을 허용하고 다시 눌러 주세요'); }
   tab.opener = null;
   tab.location.replace('/log/#research-' + key);
   send.disabled = true;

@@ -212,10 +212,10 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' the ✕ stays in its corner while the text goes by under it, and nothing is drawn that looks like a handle', () => {
     const css = readFileSync(new URL(dir + '/app.css', import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const x = css.split('}').filter((r) => /(?:^|,|\{)\s*\.sheet\.case-sheet \.sheet-x\s*\{/.test(r)).join(';');
+    const x = css.split('}').filter((r) => /(?:^|,|\{)\s*\.sheet:is\(\.case-sheet, \.set-sheet\) \.sheet-x\s*\{/.test(r)).join(';');
     assert.match(x, /position: sticky; float: right; z-index: 3;/);   // (over the foot's bar, which is at 1)
     assert.doesNotMatch(x, /position: absolute/);
-    assert.match(css, /:where\(\.case-sheet\) > \.sheet-x \{ background: var\(--card\);/);
+    assert.match(css, /:where\(\.case-sheet, \.set-sheet\) > \.sheet-x \{ background: var\(--card\);/);
     assert.doesNotMatch(css, /\.sheet\.case-sheet::before/);
   });
 }

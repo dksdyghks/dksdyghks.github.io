@@ -370,7 +370,7 @@ for (const dir of DIRS) {
     const html = () => parts['.mm-list'].innerHTML, press = (part, mm, data = {}, sec) => { const card = cards.find((x) => x.id.includes(part)), art = parts['.mm-c.open'] = { dataset: { id: card.id, is: card.issues[0] || M.NONE }, classList: { contains: () => /mm-c open/.test(html()) }, getBoundingClientRect: () => ({ top: 0 }) };
       const b = { dataset: { mm, ...data }, closest: (q) => (q === '.mm-c' ? (sec ? null : art) : { dataset: { is: sec } }), getBoundingClientRect: () => ({}) }; ears.click({ target: { closest: () => b } }); return new Promise((ok) => setTimeout(ok, 5)); };
     const cardsShown = () => { root.querySelectorAll = () => [...html().matchAll(/<article[^>]*data-id="([^"]*)"/g)].map((m) => ({ ...made(), dataset: { id: m[1] }, scrollIntoView() {} })); $('textarea').focus = () => {}; };
-    return { V, html, press, did, said, ask, cardsShown, c, wide: () => { $('.main').classList.contains = () => true; }, off: () => /data-mm="unused"/.test(ask.head.acts), bar: (dataset) => ask.head.press({ target: { closest: () => ({ dataset, getBoundingClientRect: () => ({}) }) } }) };
+    return { V, html, press, did, said, ask, cardsShown, c, pick: () => !parts['.pick'].hidden, wide: () => { $('.main').classList.contains = () => true; }, off: () => /data-mm="unused"/.test(ask.head.acts), bar: (dataset) => ask.head.press({ target: { closest: () => ({ dataset, getBoundingClientRect: () => ({}) }) } }) };
   };
   const shelfCards = (snap) => M.readCards(snap, (c) => (c.kind === 'PDF' ? { title: '가상의 논문', short: '홍길동 · 가상의 논문', cite: '홍길동, "가상의 논문"', where: '3면', there: true } : {}));
   test(dir + ' 화면: 한 메모는 한 카드이고 대목 · 내 말 · 출처 한 줄, 출처 없는 메모는 줄이 없다. 쟁점마다 한 번씩 서고, 없으면 그 말만 있다', async () => {
@@ -380,9 +380,25 @@ for (const dir of DIRS) {
     s.bar({ by: 'recent' }); assert.equal((s.html().match(/<article/g) || []).length, 2);
     assert.match((await screen([])).html(), /메모가 없습니다/);
   });
+  test(dir + ' 화면: 메모가 하나도 없으면 새 메모 하나로 시작하고, 할 수 없는 일은 메뉴에 없다', async () => {
+    const more = async (s) => { s.bar({ mm: 'more' }); await new Promise(setImmediate); return s.ask.menus.at(-1); };
+    const none = await screen([]); assert.match(none.html(), /data-mm="new"/); assert.equal(none.pick(), false); assert.deepEqual(await more(none), ['가져오기']);
+    const some = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] })); assert.doesNotMatch(some.html(), /data-mm="new"/); assert.equal(some.pick(), true); assert.equal((await more(some))[0], '목록 복사');
+  });
+  test(dir + ' 화면: 새 메모를 비운 채 지우면 묻지 않고, 글 없는 메모는 그 말로 묻는다. 첫 쟁점은 고를 것이 없으니 이름부터 적는다', async () => {
+    const cards = [], s = await screen(cards); s.cardsShown(); s.bar({ mm: 'new' }); cards.push({ id: /data-id="([^"]*)"/.exec(s.html())[1], kind: '메모', issues: [], rows: [] });
+    await s.press('', 'drop'); assert.deepEqual(s.did, []); assert.doesNotMatch(s.html(), /<article[^>]* open/);
+    const bare = await screen(shelfCards({ docs: [], rows: [M.newMemo('', '', 'x')[0].after] })); await bare.press('', 'drop'); assert.match(bare.did[0][1], /^이 메모를 삭제합니다/);
+    const first = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말')), rows: [] })); first.ask.name = '선거'; await first.press(':a', 'issue', { from: '' }); assert.deepEqual([first.ask.menus.length, first.did.at(-1)[0]], [0, '‘선거’에 넣었습니다']);
+  });
+  test(dir + ' 화면: 쟁점 없는 메모만 보다가 마지막 하나에 쟁점을 붙이면 목록 전체로 돌아온다', async () => {
+    const cards = shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가']), note('b', '다른 대목', '글')), rows: [] }), s = await screen(cards), n = () => (s.html().match(/<article/g) || []).length;
+    s.ask.menu = ['i1']; await s.press('', 'pick'); assert.equal(n(), 1);
+    cards.find((c) => c.id.includes(':b')).issues = ['가']; s.bar({ by: 'recent' }); assert.equal(n(), 2); assert.doesNotMatch(s.html(), /없습니다/);
+  });
   test(dir + ' 화면: 검색은 머리의 한 칸에서 띄어쓰기를 가리지 않고 찾는다. ×와 폰의 뒤로가 검색을 끝낸다', async () => {
     const s = await screen(shelfCards({ docs: docs(note('a', '선거 관리의 독립', ''), note('b', '입법 형성', '', [], { p: 4, end: 4 })), rows: [] })), n = () => (s.html().match(/<article/g) || []).length;
-    s.ask.box.typing('선거관리'); assert.deepEqual([n(), s.ask.box.words], [1, '선거관리']); s.ask.box.ask('없는 말'); assert.match(s.html(), /맞는 메모가 없습니다/); s.ask.box.clear(); assert.deepEqual([n(), s.ask.box.words, s.ask.back], [2, '', null]);
+    s.ask.box.typing('선거관리'); assert.deepEqual([n(), s.ask.box.words], [1, '선거관리']); s.ask.box.ask('없는 말'); assert.match(s.html(), /검색 결과가 없습니다/); s.ask.box.clear(); assert.deepEqual([n(), s.ask.box.words, s.ask.back], [2, '', null]);
     s.ask.box.typing('입법'); assert.equal(n(), 1); s.ask.back(); assert.deepEqual([n(), s.ask.box.words], [2, '']);
   });
   test(dir + ' 화면: 메모에서 연 결정이 목록 자리에 있을 때 보는 방법을 바꾸거나 검색하면 메모로 돌아온다. 같은 말이면 그대로다', async () => {
@@ -409,7 +425,7 @@ for (const dir of DIRS) {
   test(dir + ' 한글 파일로: 쟁점 하나, 화면에 보이는 것, 자료 하나를 보이는 순서대로 넘긴다. 쓰는 중인 말도 들어가고 빈 새 메모는 빠진다', async () => {
     const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가', '나']), note('b', '다른 대목', '', ['나'], { p: 4, end: 4 })), rows: [M.newMemo('', '출처 없는 생각', 'x')[0].after] }));
     const made = () => { const [fn, groups, only] = s.did.pop(); assert.equal(fn, 'memoFile'); return [only, groups.map((g) => [g.name, ...g.cards.map((c) => c.quote || c.body)])]; };
-    s.ask.made = false; s.ask.menu = ['hwpx']; await s.press(':a', 'sec', {}, '나'); assert.deepEqual(s.said, ['만들지 못했습니다. 다시 시도해 주세요.']); s.did.pop(); s.ask.made = true; s.said.length = 0;
+    s.ask.made = false; s.ask.menu = ['hwpx']; await s.press(':a', 'sec', {}, '나'); assert.deepEqual(s.said, ['만들지 못했습니다. 다시 해 주세요.']); s.did.pop(); s.ask.made = true; s.said.length = 0;
     s.ask.menu = ['hwpx']; await s.press(':a', 'sec', {}, '나'); assert.deepEqual(s.said, []); assert.deepEqual(made(), ['나', [['나', '고른 대목', '다른 대목']]]);
     const more = async () => { s.ask.menu = ['hwpx']; s.bar({ mm: 'more' }); await new Promise(setImmediate); return made(); };
     assert.deepEqual(await more(), ['', [['쟁점 없음', '출처 없는 생각'], ['가', '고른 대목'], ['나', '고른 대목', '다른 대목']]]);
@@ -436,7 +452,7 @@ for (const dir of DIRS) {
     const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] })), names = async () => { await s.press('', 'pick'); return s.ask.menus.at(-1); };
     s.wide(); s.bar({ by: 'issue' }); assert.equal(s.off(), false); assert.deepEqual(await names(), ['모든 쟁점', '가']);
     // (known while the screen is open: the head is not made anew, so its search goes on)
-    s.ask.drafts = true; s.V.renderMemoView(s.c); s.bar({ by: 'recent' }); assert.equal(s.off(), true); assert.deepEqual(await names(), ['모든 쟁점', '가', undefined, '안 쓴 것만']);
+    s.ask.drafts = true; s.V.renderMemoView(s.c); s.bar({ by: 'recent' }); assert.equal(s.off(), true); assert.deepEqual(await names(), ['모든 쟁점', '가', undefined, '안 쓴 것']);
     s.bar({ mm: 'unused' }); s.ask.drafts = false; s.bar({ by: 'issue' }); assert.equal(s.off(), false); assert.match(s.html(), /고른 대목/);
   });
 }

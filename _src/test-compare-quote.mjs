@@ -28,13 +28,13 @@ for (const dir of ['site/shelf','../1502','../0608']){
       const {rd,n,mark,nodes,classes}=fixture(labels),before=JSON.stringify(rd.allMarks);
       assert.equal(rd.referenceMark(mark),true);
       assert.equal(rd.noteView.kind,'mark');assert.equal(rd.placed,true);assert.ok(classes.has('foot-view'));
-      assert.equal(rd.copied,undefined);assert.equal(nodes.get('.note-h b').textContent,'저장된 표시 · '+where);
+      assert.equal(rd.copied,undefined);assert.equal(nodes.get('.note-h b').textContent,'표시 · '+where);
       const source='다른 논문 · 학술지 4권 (권호 확인 필요) · '+where;
-      assert.equal(nodes.get('.note-t').textContent,'저장 문장 <원문>\n\n'+source);
+      const shown=nodes.get('.note-t').textContent;assert.equal(shown,'저장 문장 <원문>\n— '+source);
       // The quote shown and copied stay the same if labels arrive asynchronously.
       rd.labels={offset:1234,confident:true};
       n.onclick({target:{closest:()=>({dataset:{act:'copy'}})}});
-      assert.equal(rd.copied,'저장 문장 <원문>\n— '+source);
+      assert.equal(rd.copied,shown);
       assert.equal(JSON.stringify(rd.allMarks),before);
     }
   });

@@ -112,7 +112,7 @@ async function resetDevice() {
   app.inert = true;   // (nothing is written while it is counted and let go)
   try {
     toast('이 기기에만 있는 것을 서버에 올리는 중입니다…', 1e9);   // (until the act ends)
-    if (await otherWindow()) { toast('다른 창에도 연구실이 열려 있습니다. 그 창을 닫고 다시 초기화하세요.', 6000); return; }
+    if (await otherWindow()) { toast('다른 창에도 연구실이 열려 있습니다. 그 창을 닫고 다시 해 주세요.', 6000); return; }
     await api.me(8000);   // (a server that says nothing holds the screen no longer than this)
     const { rows, ways, orphans } = await sendAll();
     if (rows.length || orphans) hideToast();

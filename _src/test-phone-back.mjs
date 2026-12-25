@@ -25,7 +25,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const document = { activeElement: null, addEventListener: noop, removeEventListener: noop, querySelector: (q) => wraps.find((w) => q.startsWith('.' + w.cls.split(' ')[0])) || null, querySelectorAll: (q) => wraps.filter((w) => q === '.' + w.cls.split(' ')[0]),
       body: { appendChild: (w) => { wraps.push(w); w.remove = () => { if (wraps.includes(w)) wraps.splice(wraps.indexOf(w), 1); }; } } };
     const env = { S, I: {}, document, wraps, stopAsking: noop, window: { CloseWatcher }, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' ? coarse : true, addEventListener: noop }), innerWidth: 1000, innerHeight: 800, requestAnimationFrame: noop, setTimeout: noop, esc: String,
-      history: { state: { nav: {}, depth: 0 }, pushState(st) { this.state = st; } }, location: { href: '' }, shared: {}, paintSteps: noop, el: (tag, cls) => element(cls), $: (q, root) => (root ? root.querySelector(q) : q === '.ask' ? document.querySelector(q) : null), ...more };
+      history: { state: { nav: {}, depth: 0 }, pushState(st) { this.state = st; } }, location: { href: '' }, shared: {}, paintSteps: noop, el: (tag, cls, html) => Object.assign(element(cls), { html }), $: (q, root) => (root ? root.querySelector(q) : q === '.ask' ? document.querySelector(q) : null), ...more };
     return env;
   };
   const press = (w, k) => w.on.click({ target: { closest: (q) => (q === '[data-k]' ? { dataset: { k } } : null) } });
@@ -43,6 +43,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   test(dir + ' a question stands over the sheet or the window it is asked in, which stays; closed by the back it is no answer, 취소 is no, and a second is never put over it', async () => {
     open = [];
     let now = 0; const env = page(true, { Date: { now: () => now } }), { confirmBox, sheet, closeSheet } = await loadPart(here, 'app-ui.js', env), ask = () => confirmBox('메모 버리기', '저장하지 않은 메모를 버립니다.', '버리기', true);
+    confirmBox('메모 삭제', '‘한계가 있다고 합니다. 그래서’ 메모를 삭제합니다. 되돌릴 수 있습니다.', '삭제', true); assert.match(env.wraps[0].html, /합니다\. 그래서’ 메모를 삭제합니다\.<br>되돌릴/); env.wraps[0].close();   // (each sentence on its own line, the memo's own words in one piece)
     env.S.readerId = 'a'; sheet('<h2>설정</h2>'); const under = env.wraps[0];
     let said = ask(); const box = env.wraps.at(-1); assert.deepEqual([env.wraps.length, box.open], [2, true]);
     assert.equal(await ask(), null); assert.equal(env.wraps.length, 2);
@@ -223,11 +224,11 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     open = [];
     const env = page(), { backCloses, closeMenus } = await loadPart(here, 'app-ui.js', env);
     Object.assign(env.S, { tabs: [{ id: 'a', at: 1 }], state: { files: {} } });
-    const { tabsSheet } = await loadPart(here, 'app-shelf.js', { ...env, backCloses, fileById: () => null, coverMark: () => '', lazyThumbs: noop }), gone = () => env.wraps.at(-1).classList.contains('out');
+    const { tabsPanel } = await loadPart(here, 'app-shelf.js', { ...env, backCloses, fileById: () => null, coverMark: () => '', lazyThumbs: noop }), gone = () => env.wraps.at(-1).classList.contains('out');
     let ended = 0; backCloses(() => { ended++; });   // (picking, or the reader's panel)
-    tabsSheet(); back(); assert.ok(gone()); assert.deepEqual([ended, open.length], [0, 1]);
-    tabsSheet(); env.wraps.at(-1).on.click({ target: { closest: () => null } }); assert.ok(gone()); assert.equal(open.length, 1, 'closed by a tap beside it');
-    tabsSheet(); closeMenus(); assert.equal(open.length, 1, 'closed by the page'); back(); assert.deepEqual([ended, open.length], [1, 0]);
+    tabsPanel(); back(); assert.ok(gone()); assert.deepEqual([ended, open.length], [0, 1]);
+    tabsPanel(); env.wraps.at(-1).on.click({ target: { closest: () => null } }); assert.ok(gone()); assert.equal(open.length, 1, 'closed by a tap beside it');
+    tabsPanel(); closeMenus(); assert.equal(open.length, 1, 'closed by the page'); back(); assert.deepEqual([ended, open.length], [1, 0]);
   });
 
   test(dir + ' the reader\'s panel over the pages goes with the back, the paper stays; beside the pages it asks for nothing', async () => {

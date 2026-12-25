@@ -78,10 +78,10 @@ export function chooseTopics(value,{sheet,esc,apply}) {
   const save=box.querySelector('.ki-save'), status=box.querySelector('[role=status]');
   save.onclick=async()=>{
     const labels=boxes.filter(el=>el.checked).map(el=>el.value);
-    if(!labels.length && !words.value.replace(/[,\s，]/g,'')) {status.textContent='주제나 추가 단어를 하나 이상 선택하세요.';return;}
+    if(!labels.length && !words.value.replace(/[,\s，]/g,'')) {status.textContent='주제나 추가 단어를 하나 이상 선택해 주세요';return;}
     save.disabled=true;
     try { await apply(preferences({labels,terms:words.value}),box); }
-    catch {status.textContent='저장하지 못했습니다. 기기 저장 공간을 확인하세요.';save.disabled=false;}
+    catch {status.textContent='저장하지 못했습니다. 저장 공간을 확인해 주세요.';save.disabled=false;}
   };
   return box;
 }

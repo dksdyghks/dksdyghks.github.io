@@ -78,7 +78,7 @@ function downNote(cIn, screen) {
   if (diagMem) paint(diagMem.d);
   diagLast().then(paint, () => {});
 }
-const whyText = (w) => (/^HTTP_\d{3}$/.test(w) ? w.replace('_',' ') : !w ? '' : /^HTTP \d+$/.test(w) ? w : w === 'refused' ? '요청을 받지 않음' : /timeout|abort/i.test(w) ? '응답 없음' : '연결 안 됨');
+const whyText = (w) => (!w ? '' : /^HTTP[_ ]\d+$/.test(w) ? '서버 오류' : w === 'refused' ? '요청을 받지 않음' : /timeout|abort/i.test(w) ? '응답 없음' : '연결 안 됨');
 function diagHtml(d, keptAt) {
   if (!d) return '<p class="kv-note">점검 기록 없음</p>';
   const now = Date.now(), cols = [];
@@ -102,7 +102,7 @@ function diagHtml(d, keptAt) {
     if (!last || last.ok[k] !== false) continue;
     let from = last.day;
     for (let i = recs.length - 2; i >= 0 && recs[i].ok[k] === false; i--) from = recs[i].day;
-    now0.push(`<li><b>${esc(name(k))}</b> ${from === last.day ? dayDot(from) : `${dayDot(from)}부터`} 안 됨${last.why && last.why[k] ? ` · ${esc(whyText(last.why[k]))}` : ''}</li>`);
+    now0.push(`<li${failing.includes(k) ? ' class="dg-bad"' : ''}><b>${esc(name(k))}</b> ${from === last.day ? dayDot(from) : `${dayDot(from)}부터`} 안 됨${last.why && last.why[k] ? ` · ${esc(whyText(last.why[k]))}` : ''}</li>`);
   }
   const cell = (day, k) => {
     const x = byDay.get(day), v = x && x.ok ? x.ok[k] : undefined;
@@ -115,7 +115,7 @@ function diagHtml(d, keptAt) {
   const lastLine = `<p class="kv"><span>마지막 점검</span><b>${esc([when, where].filter(Boolean).join(' · ') || '—')}</b></p>`;
   if (!srcs.length) return lastLine + '<p class="kv-note">날짜별 점검 기록 없음</p>';
   return lastLine
-    + (failing.length ? `<p class="dg-sum dg-warn">${stale ? dayDot(lastDay) + ' 점검에서 ' : ''}이틀 연속 안 된 곳 · ${failing.map((k) => esc(name(k))).join(', ')}</p>` : '<p class="dg-sum">이틀 연속 안 된 곳은 없습니다</p>')
+    + (now0.length || stale ? '' : '<p class="dg-sum">모두 정상입니다</p>')
     + (stale ? `<p class="kv-note">${dayDot(lastDay)} 뒤로는 점검한 기록이 없습니다</p>` : '')
     + (now0.length ? `<ul class="dg-why">${now0.join('')}</ul>` : '')
     + (keptAt ? `<p class="kv-note">지금은 새 결과를 받지 못해 ${esc(keptAt)}에 받은 결과를 보여 드립니다</p>` : '')
@@ -185,21 +185,20 @@ async function settings() {
   const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0);
   const local = await store.filesSize().catch(() => 0);
   const box = sheet(`<h2>설정</h2><div class="set-cols"><div class="set-col">
-    <section><h3>저장 공간</h3><p class="kv"><span>올린 파일</span><b>${size(used)} / ${size(CAP)}</b></p><p class="kv"><span>이 기기에 받아 둔 파일</span><b>${size(local)}</b></p>
-      <p class="keep-h">이 기기에 받아 두기</p>
+    <section><h3>저장 공간</h3><p class="kv"><span>올린 파일</span><b>${size(used)} / ${size(CAP)}</b></p></section>
+    <section><h3>이 기기에 받아 두기</h3>
       <div class="opts keep" role="radiogroup" aria-label="이 기기에 받아 두기">${[['all', '모든 논문'], ['recent', '최근 30일'], ['opened', '열어 본 것만']].map(([k, t]) => `<label><input type="radio" name="keep" value="${k}" ${keepMode() === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
-      <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p>
-      <button class="btn ghost clear-local">이 기기에 받아 둔 파일 비우기</button></section>
+      <p class="kv kept"><span>받아 둔 파일</span><b>${liveFiles().filter((f) => S.cached.has(f.id)).length} / ${liveFiles().length}개${local ? ' · ' + size(local) : ''}</b>${S.cached.size ? '<button class="btn small ghost clear-local">비우기</button>' : ''}</p></section>
     <section class="tz"><h3>글 크기 <small>이 기기</small></h3>
       <div class="opts" role="radiogroup" aria-label="글 크기">${SIZE_OPTS.map(([k, t]) => `<label class="tz-${k}"><input type="radio" name="textsize" value="${k}" ${textSize() === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
     <section class="tz md"><h3>화면 모드 <small>이 기기</small></h3>
       <div class="opts" role="radiogroup" aria-label="화면 모드">${MODES.map(([k, t]) => `<label class="md-${k || 'auto'}"><input type="radio" name="mode" value="${k}" ${(window.__shelfMode?.on || '') === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
-    ${isApp() ? '' : `<section class="inst"><button class="btn primary install-go">앱으로 설치</button></section>`}
     <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3>
       <div class="opts" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
     <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리</span></label></section>
     <section class="mk-names"><details class="set-fold"><summary><h3>표지 이름</h3></summary>
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(ownName(g))}" placeholder="${glyph}" maxlength="12" enterkeyhint="done"></label>`).join('')}</details></section>
+    ${isApp() ? '' : '<section><h3>앱 <small>이 기기</small></h3><button class="btn ghost install-go">앱으로 설치</button></section>'}
     </div><div class="set-col">${isIOS() ? '<section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><button class="btn share-key">공유 키 만들기</button></section>' : ''}
     <section><h3>백업</h3><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
     <section class="dg"><h3>점검 결과</h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div></section>
@@ -244,7 +243,7 @@ async function settings() {
   });
   $('.mk-names', box).addEventListener('compositionend', (e) => { if (e.target.dataset.mk) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
   $('.keep', box).onchange = (e) => { if (e.target.name !== 'keep') return; S.prefs.keep = e.target.value; store.put('kv', 'prefs', S.prefs); prefetch(); };
-  $('.clear-local', box).onclick = async () => {
+  const cl = $('.clear-local', box); if (cl) cl.onclick = async () => {
     if (!(await confirmBox('받아 둔 파일 비우기', '이 기기의 사본만 지웁니다. 올린 파일과 표시는 그대로입니다.', '비우기', true))) return;
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
@@ -253,7 +252,7 @@ async function settings() {
   $('.signout', box).onclick = signOutHere;
   try {
     const devs = await api.devices();
-    $('.devs', box).innerHTML = devs.map((d) => `<li><span><b>${esc(d.name)}</b>${d.current ? ' <em>이 기기</em>' : ''}<small>${d.kind === 'inbox' ? (d.seen ? '마지막으로 넣은 때 ' + ago(d.seen) : '아직 쓰지 않음') : '마지막 사용 ' + ago(d.seen)}</small></span>${d.current ? '' : `<button class="btn small ghost" data-drop="${d.id}">${d.kind === 'inbox' ? '끊기' : '로그아웃시키기'}</button>`}</li>`).join('');
+    $('.devs', box).innerHTML = devs.map((d) => `<li><span><b>${esc(d.name)}${d.current ? ' <em>이 기기</em>' : ''}</b><small>${d.kind === 'inbox' ? (d.seen ? '마지막으로 넣은 때 ' + ago(d.seen) : '아직 쓰지 않음') : '마지막 사용 ' + ago(d.seen)}</small></span>${d.current ? '' : `<button class="btn small ghost" data-drop="${d.id}">${d.kind === 'inbox' ? '끊기' : '로그아웃시키기'}</button>`}</li>`).join('');
     $('.devs', box).onclick = async (e) => {
       const b = e.target.closest('[data-drop]'); if (!b) return;
       const d = devs.find((x) => String(x.id) === b.dataset.drop), key = d.kind === 'inbox';

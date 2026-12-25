@@ -86,7 +86,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       + cut('let evidenceRun=null', "document.addEventListener('close'").replace("import('./evidence.js')", 'evidence') + ';return syncEvidenceNow')(
       { hasToken: () => true }, 'r', { get: async () => undefined }, { hidden: false, querySelector: () => null, querySelectorAll: () => [] }, () => true, () => 1, () => {}, { syncEvidence: async () => { if (answer) throw answer; return 'complete'; } }, { view: {} }, (q) => (q === '.mm-state' ? line : q === 'span' ? span : {}), () => {}, {}, 'w');
     const told = async (e) => { answer = e; await run(); return line.hidden ? '' : span.textContent; }, no = (status) => Object.assign(new Error('x'), { status });
-    assert.deepEqual([await told(no(413)), await told(no(400)), await told(no(500)), await told(new Error('offline')), await told(null)], ['동기화 용량 초과 · 백업 필요', '동기화 미완료 · 5분 후 재시도', '동기화 미완료 · 5분 후 재시도', '동기화 미완료 · 5분 후 재시도', '']);
+    assert.deepEqual([await told(no(413)), await told(no(400)), await told(no(500)), await told(new Error('offline')), await told(null)], ['메모가 많아 동기화하지 못합니다 · 백업해 주세요', '동기화하지 못했습니다 · 5분 뒤 다시 합니다', '동기화하지 못했습니다 · 5분 뒤 다시 합니다', '동기화하지 못했습니다 · 5분 뒤 다시 합니다', '']);
   });
 
   test(dir + ' a device whose sync was turned off says so on the 메모 screen, with the way to turn it on where the server is ready', async () => {

@@ -79,6 +79,14 @@ function ocrStop(id) {
   if (OCR.id === id) OCR.stop = true;
   toast('글자 읽기를 멈췄습니다'); showOcrProgress();
 }
+// a paper on the shelf looked at again: its pages carry no words of their own (drawn letters, a broken font). It is a scan from now on
+async function scanFound(f, doc, texts) {
+  const scan = (await pdfkit.picturePages(doc, texts).catch(() => [])).length;
+  if (scan <= (f.scan || 0)) return false;
+  await takeIndex((await api.ops([{ op: 'updateFile', id: f.id, set: { scan } }])).index);
+  ocrSoon(1500); if (!S.reader) renderBg();
+  return true;
+}
 // an open paper that is a scan not yet read, for its reader: how far its reading is, and the way to ask for it. Else null
 function scanOf(id) {
   const f = fileById(id); if (!needsOcr(f) || !isScan(f)) return null;
@@ -209,4 +217,4 @@ async function ocrData(f) {   // a read paper's words for the reader: kept here,
   return d;
 }
 
-export { OCR, morePages, nameFromBand, needsOcr, isScan, scanLine, ocrSoon, ocrAsk, ocrGoing, ocrStop, scanOf, ocrPageItems, ocrData };
+export { OCR, morePages, nameFromBand, needsOcr, isScan, scanFound, scanLine, ocrSoon, ocrAsk, ocrGoing, ocrStop, scanOf, ocrPageItems, ocrData };

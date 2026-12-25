@@ -71,8 +71,9 @@ export class ReaderRefs {
     next.disabled=t.next<0 || t.next>=ms.length;
     const count=box.querySelector('[data-markstep="quote"]');
     count.disabled=!(t.i>=0 && typeof ms[t.i]?.text==='string' && ms[t.i].text.trim());
-    const value=t.i<0 ? '표시 '+ms.length : '인용 '+(t.i+1)+'/'+ms.length;
+    const value='표시 '+(t.i<0 ? '' : (t.i+1)+'/')+ms.length;
     if (count.textContent!==value) count.textContent=value;
+    count.title=count.disabled ? '' : '표시한 문장 보기';
   }
   refMarkGo(step) {
     if (this.dead || !this.scale || !this.pages.length) return;
@@ -99,14 +100,17 @@ export class ReaderRefs {
     s.addEventListener('pointercancel',reset);
     s.addEventListener('pointerdown',e=>{
       reset();
-      if (!e.isPrimary || e.button!==0 || this.two || e.pointerType==='pen') return;
+      if (!e.isPrimary || e.button!==0 || this.two) return;
       this.noteTouch={id:e.pointerId,x:e.clientX,y:e.clientY,t:Date.now()};
     });
     s.addEventListener('scroll',reset,{passive:true});
     s.addEventListener('pointerup',e=>{
       const t=this.noteTouch;this.noteTouch=null;
-      if (!t || this.two || this.dead || t.id!==e.pointerId || Date.now()-t.t>500 ||
-          Math.hypot(e.clientX-t.x,e.clientY-t.y)>8) return;
+      if (!t || this.two || this.dead || t.id!==e.pointerId) return;
+      // a word held, or drawn over with the mouse: meant to be chosen, which only the first paper's can be
+      const moved=Math.hypot(e.clientX-t.x,e.clientY-t.y), held=Date.now()-t.t>500;
+      if (e.pointerType==='mouse' ? moved>24 : held && moved<=8) { this.o.onPick?.(); return; }
+      if (held || moved>8 || e.pointerType==='pen') return;
       if (this.noteView) {this.hideNote(true);return;}
       const node=e.target.closest?.('.pg');
       const p=node && this.pages[Number(node.dataset.n)];
@@ -148,15 +152,15 @@ export class ReaderRefs {
       main.markPair===this.pairKey && main.popKind==='mark' && main.openMark===selected && !main.$('.rd-pop').hidden &&
       main.mainQuote===anchor && anchor?.mark===selected && main.quoteLive(anchor,checkPosition) && this.quoteLive(own,checkPosition);
     const first=current(true) ? main.passage(selected.text,selected.p,selected.p,'서지 미확인') : null;
-    const pair=first ? '[본문] '+main.quoted(first)+'\n\n[비교] '+this.quoted(passage) : '';
+    const pair=first ? main.quoted(first)+'\n\n'+this.quoted(passage) : '';
     const view=this.noteView={kind:'mark',anchor:own,key:this.pairKey ||= Symbol()};
     this.noteFrom={x:this.root.clientWidth/2,y:this.root.clientHeight/2}; this.noteSide=null; this.noteTrail=[];
     n.classList.add('case','foot-view');
     n.innerHTML=`<div class="note-h"><b></b><button class="ib" data-act="x" type="button" aria-label="닫기">${ICON.close}</button></div>
-      <div class="note-t"></div><button type="button" class="note-return" data-act="copy">${pair?'비교 논문만 복사':'인용 문장과 출처 복사'}</button>
-      ${pair?'<button type="button" class="note-return" data-act="pair">두 근거 함께 복사</button>':''}`;
-    n.querySelector('.note-h b').textContent='저장된 표시 · '+where;
-    n.querySelector('.note-t').textContent=pair || passage.text+'\n\n'+(passage.note || passage.source);
+      <div class="note-t"></div><button type="button" class="note-return" data-act="copy">${pair?'이 문장만 복사':'복사'}</button>
+      ${pair?'<button type="button" class="note-return" data-act="pair">두 문장 함께 복사</button>':''}`;
+    n.querySelector('.note-h b').textContent='표시 · '+where;
+    n.querySelector('.note-t').textContent=pair || this.quoted(passage);
     n.onclick=e=>{
       const act=e.target.closest('[data-act]')?.dataset.act;
       if (this.noteView!==view) return;
@@ -166,11 +170,11 @@ export class ReaderRefs {
       // Keep the exact preview bound, while still rejecting a changed mark.
       if (act==='pair' ? !current(false) : !this.quoteLive(own,false)) {
         this.hideNote(true);
-        this.o.toast?.('표시가 바뀌었습니다. 다시 선택해 주세요.');
+        this.o.toast?.('표시가 바뀌었습니다. 다시 눌러 주세요.');
         return;
       }
       if (act==='copy') this.copy(this.quoted(passage),passage.printed?'출처 포함':'출처 포함 · PDF 기준 쪽수');
-      else this.copy(pair,first.printed && passage.printed?'두 근거와 출처':'두 근거와 출처 · PDF 기준 쪽수 포함');
+      else this.copy(pair,first.printed && passage.printed?'두 문장 · 출처 포함':'두 문장 · 출처 포함 · PDF 기준 쪽수');
     };
     this.notePlace();
     return true;

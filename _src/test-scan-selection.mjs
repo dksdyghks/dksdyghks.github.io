@@ -27,4 +27,11 @@ for (const room of ['1502', '0608']) {
     assert.equal(examined.length, 10);
     assert.deepEqual(released, examined);
   });
+  test(room + ' a paper whose letters are drawn is a scan; a blank page, a map with its caption and a short table are not', async () => {
+    const { OPS } = await lib(), many = [[1, 2, 3].flatMap(() => Array(1000).fill(14)), []];
+    const paper = (texts, args) => ({ numPages: texts.length, getPage: async (n) => ({ view: [0, 0, 100, 100], getOperatorList: async () => ({ fnArray: args[n - 1].map(() => OPS.constructPath), argsArray: args[n - 1] }), cleanup() {} }) });
+    const drawn = ['', '', ''], own = ['', '그림 1', '표 1', '본문'.repeat(200)];
+    assert.deepEqual(await picturePages(paper(drawn, [[many], [many, many], [many]]), drawn), [0, 1, 2]);
+    assert.deepEqual(await picturePages(paper(own, [[], [many], [[[13, 14], []]], []]), own), []);
+  });
 }

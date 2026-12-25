@@ -21,7 +21,7 @@ for (const dir of dirs) {
     // 한글 first: the owner writes in 한글, so .hwpx leads both export lists and Word comes last
     const order = (src, attr) => [...src.matchAll(new RegExp(attr + '="(\\w+)"', 'g'))].map((m) => m[1]).filter((k) => ['hwpx', 'txt', 'copy', 'ris', 'bib', 'docx'].includes(k));
     assert.deepEqual(order(read('sidedraft.js'), 'data-out'), ['hwpx', 'txt', 'ris', 'bib', 'docx']);
-    assert.deepEqual(order(read('labnext.js'), 'data-rx'), ['hwpx', 'copy', 'ris', 'bib', 'docx']);
+    assert.deepEqual(order(read('labnext.js'), 'data-rx'), ['hwpx', 'docx', 'copy', 'ris', 'bib']);
     assert.ok(!/HWPX_EXPORT|hwpxOn/.test(read('docmodel.js') + read('sidedraft.js') + read('labnext.js')), 'no switch hides 한글');
     for (const f of mine) {
       if (release) assert.ok(Object.keys(release).some((k) => k.startsWith(f + '?v=')), f + ' in release.json');

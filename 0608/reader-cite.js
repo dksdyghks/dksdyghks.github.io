@@ -411,7 +411,7 @@ export class ReaderCite {
       const why = unreached(e, '판결을') || '지금은 판결을 불러오지 못했습니다. 잠시 뒤 다시 눌러 보세요.';
       msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return;
     }
-    if (!d) { const why = courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일을 원문과 대조하세요.' : '판례 한 건을 특정하지 못했습니다. 법원·선고일·사건번호를 함께 확인하세요.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); this.offerNear(v, body); return; }
+    if (!d) { const why = courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일은 원문에서 확인해 주세요.' : '판례 한 건을 특정하지 못했습니다. 법원·선고일·사건번호를 함께 확인해 주세요.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); this.offerNear(v, body); return; }
     if (this.noteView !== v) return;
     head.textContent = courtCite(d); v.copy = courtCite(d);
     body.innerHTML = judgmentView(d); this.reasoningPanel(body,d); wireCase(body, d);
@@ -540,7 +540,7 @@ export class ReaderCite {
           + (x.date ? ' · ' + esc(x.date) : '') + (x.was ? ' · ' + esc(x.was) : x.oldName ? ' · 구 ' + esc(x.oldName) : '')
       ).join('<br>');
       if (state.list.length) rows.append(el('br'));
-      status.textContent = state.list.length ? '' : '조회된 결과가 없습니다.';
+      status.textContent = state.list.length ? '' : '조회된 결과가 없습니다';
       more.hidden = state.list.length >= state.total;
       more.textContent = '더 보기 · ' + state.list.length + ' / ' + state.total;
     };
@@ -559,7 +559,7 @@ export class ReaderCite {
         this.notePlace();
       } catch (error) {
         if (!current()) return;
-        status.textContent = (unreached(error, '자료를') || '자료를 불러오지 못했습니다.') + ' ';
+        status.textContent = (unreached(error, '자료를') || '자료를 불러오지 못했습니다') + ' ';
         more.hidden = false; more.textContent = '다시 시도';
       } finally { more.disabled = false; pending = false; }
     };
@@ -597,7 +597,7 @@ export class ReaderCite {
     const cs = (suc && suc.candidates) || [];
     const why = { map: '신구 대비', title: '제목이 같음', text: '내용이 비슷함', words: '본문 낱말' };
     const succ = cs.length ? `<div class="cs-name">이어받은 현행 조문${cs.some((c) => c.why === 'map') ? '' : '(후보)'}</div><p class="lc-succ">${cs.map((c) => `<button type="button" class="case-ln" data-art="${esc(`${c.law} ${artLabel(c)}`)}">${esc(c.law)} ${artLabel(c)}</button>${c.title ? `(${esc(c.title)})` : ''}${why[c.why] ? ` · ${why[c.why]}` : ''}`).join('<br>')}</p>`
-      : `<p class="cs-wait">${navigator.onLine === false ? unreached({ code: 'offline' }, '이어받은 현행 조문을') : '이어받은 현행 조문을 찾지 못했습니다. 국가법령정보센터의 신구법 비교에서 확인하세요.'}</p>`;
+      : `<p class="cs-wait">${navigator.onLine === false ? unreached({ code: 'offline' }, '이어받은 현행 조문을') : '이어받은 현행 조문을 찾지 못했습니다. 국가법령정보센터의 신구법 비교에서 확인해 주세요.'}</p>`;
     const nowName = (suc && suc.now) || w.now || r.law;
     const links = `<p><a class="btn ghost small" href="${lawGoKr.oldNew ? lawGoKr.oldNew(nowName) : lawGoKr.search(nowName)}" target="_blank" rel="noopener">국가법령정보센터 신구법 비교</a> ${outTo(null)}</p>`;
     // (the decisions on it: asked under the old name and number — a same-name 전부개정's old number is today's too: not asked)
@@ -629,7 +629,7 @@ export class ReaderCite {
       out.textContent = '연혁 조회 중…';
       const old = await lawsMod.versionAt(law.full,a.art,day,a.sub || 0).catch(()=>null);
       if (!fold.isConnected || key !== request) return;
-      if (!old?.text || !old.d) { out.textContent = '이 날짜의 조문을 확인할 수 없습니다. 아래 신구법 비교에서 확인하세요.'; return; }
+      if (!old?.text || !old.d) { out.textContent = '이 날짜의 조문을 확인할 수 없습니다. 아래 신구법 비교에서 확인해 주세요.'; return; }
       const diff = lawsMod.wordDiff(old.text,a.text);
       const label = old.eff && old.inForce != null ? (old.inForce ? '판본 시행일 ' : '기준일 당시 판본 시행 전 · 판본 시행일 ') + dateText(String(old.eff).replace(/-/g,'')) : '판본 시행일 미확인';
       const asOf = old.asOf && dateText(String(old.asOf).replace(/-/g,''));
@@ -677,7 +677,7 @@ export class ReaderCite {
         const remember=()=>{ const s=getSelection(); excerpt=s && para.contains(s.anchorNode) && para.contains(s.focusNode) ? s.toString().trim() : ''; };
         para.onpointerup=remember; para.onkeyup=remember; copy.onpointerdown=remember;
         copy.onclick=()=>{
-          if (!excerpt || !para.textContent.includes(excerpt)) return this.o.toast('원문에서 인용할 문장을 먼저 선택하세요.');
+          if (!excerpt || !para.textContent.includes(excerpt)) return this.o.toast('인용할 문장을 먼저 선택해 주세요');
           // Constitutional decisions store the bench name in court. Resolve the book at copy time.
           const ref = d.court === true ? { text: courtCite(d) } : citeCopy(d);
           this.copy(excerpt+'\n— '+ref.text+' · '+parts[sel.selectedIndex].name, ref.note);

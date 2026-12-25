@@ -38,7 +38,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
 
   test(dir + ' forty mixed memos: every word in its order, every footnote at the end of its passage with its own source', async () => {
     const all = memos(), { blob, name, said } = await made([{ name: '비례대표제', cards: all.map(([c]) => c) }], '비례대표제');
-    assert.deepEqual([name, said], ['비례대표제-메모.hwpx', ['한글 파일을 만들었습니다']]);
+    assert.deepEqual([name, said], ['비례대표제-메모.hwpx', ['내려받았습니다']]);
     const list = await read(blob), paras = list.paras.filter((p) => text(p));
     assert.deepEqual(paras.map(text), ['비례대표제', ...all.flatMap(([c]) => words(c))]);
     // (the paragraph its footnote stands in, and that it stands at its end)

@@ -5,7 +5,7 @@ import { S, ROOM, fileById, liveFiles, notifyNotebook, queueEvidence, reloadNote
 import { allMarks, printedOf, printedOffsets } from './app-marks.js';
 import { hasDrafts } from './app-draw.js';
 import { citeFile } from './app-paper-info.js';
-import { authorText, confirmBox, hideToast, lit, menu, promptBox, shownName, titleText, toast } from './app-ui.js';
+import { authorText, confirmBox, hideToast, lit, menu, promptBox, titleText, toast } from './app-ui.js';
 import { pinned } from './app-memos.js';
 import { MOST, NONE, apply, boxed, follow, incoming, invert, isIt, issuesOf, keyOf, maxWords, move, readCards, remove, setPassage, setWords, sourced, usedIn, wordsOf } from './memos.js';
 
@@ -16,12 +16,13 @@ const read = async () => { const [docs, rows] = await Promise.all([store.reading
 /* ---------- the cards: known at once from the last time, then as they are now */
 let seen = null, extras = { offs: new Map(), uses: new Map(), marks: new Map() };
 const spanOf = (c, off) => { const printed = off != null && c.page + 1 + off > 0, n = (p) => p + 1 + (printed ? off : 0), pages = n(c.page) + (c.end > c.page ? '-' + n(c.end) : ''); return printed ? pages + '면' : 'PDF ' + pages + '쪽'; };
+const nameOf = (f) => [authorText(f), titleText(f)].filter(Boolean).join(' · ');
 // what the shelf knows of a card's source now: a paper by its name and citation, with the printed page where that is known
 function about(c) {
   if (c.kind !== 'PDF') return {};
   const f = liveFiles().find((x) => x.id === c.file), off = printedOf(c.file, extras.offs.get(c.file));
-  const title = f ? shownName(f) : c.title || '제목을 확인할 수 없는 논문';
-  return { title, there: !!f, work: f ? citeFile(f) : '', short: f ? [authorText(f), titleText(f)].filter(Boolean).join(' · ') : title, where: spanOf(c, off), cite: c.cite || (f ? pinned(citeFile(f), c.page, c.end, off) : c.rows[0]?.cite || title) };
+  const title = f ? nameOf(f) : c.title || '제목을 확인할 수 없는 논문';
+  return { title, there: !!f, work: f ? citeFile(f) : '', short: title, where: spanOf(c, off), cite: c.cite || (f ? pinned(citeFile(f), c.page, c.end, off) : c.rows[0]?.cite || title) };
 }
 async function readExtras(snap) {
   const ids = new Set(snap.docs.map((d) => d.fileId));
@@ -33,7 +34,7 @@ async function readExtras(snap) {
     hasDrafts() && Promise.all([import('./drafts.js'), import('./draftmodel.js')]).then(async ([D, M]) => usedIn(await D.readAll(store, ROOM), M.notes)).catch(() => null)]);
   return { offs, uses: uses || new Map(), marks };
 }
-const marked = () => new Map(liveFiles().filter((f) => extras.marks.has(f.id)).map((f) => [f.id, { title: shownName(f), off: printedOf(f.id, extras.offs.get(f.id)) }]));
+const marked = () => new Map(liveFiles().filter((f) => extras.marks.has(f.id)).map((f) => [f.id, { title: nameOf(f), off: printedOf(f.id, extras.offs.get(f.id)) }]));
 // → { cards, uses, marks, files: the papers of the shelf marked in }; soon(d): the cards alone, when the rest takes longer than a moment
 async function readMemos(soon) {
   const snap = await read(), all = () => (seen = { cards: readCards(snap, about), uses: extras.uses, marks: extras.marks, files: marked() });
@@ -188,11 +189,11 @@ const nameNow = (v, cards) => (keyOf(v) === keyOf(NONE) ? NONE : issuesOf(cards)
 async function askIssue(b, cards, have, out) {
   const names = [...(out ? [NONE] : []), ...issuesOf(cards)];
   const r = b.getBoundingClientRect(), at = { left: r.left, right: r.left, top: r.top - 6, bottom: r.bottom + 6 };   // (its left edge with the button's, which is at the card's own)
-  const k = await lit(b, menu(at, [...names.map((x, i) => ['i' + i, x]), ...(names.length ? [['-']] : []), ['new', '새 쟁점']], names.flatMap((x, i) => (have.includes(x) ? ['i' + i] : []))));
+  const k = !names.length ? 'new' : await lit(b, menu(at, [...names.map((x, i) => ['i' + i, x]), ['-'], ['new', '새 쟁점']], names.flatMap((x, i) => (have.includes(x) ? ['i' + i] : []))));
   const v = k === 'new' ? await promptBox('새 쟁점', '쟁점 이름', '', '넣기', '', 80) : k && names[k.slice(1)];
   return v && nameNow(v, cards);
 }
-const askDrop = (words) => confirmBox('메모 삭제', `‘${words.length > 24 ? words.slice(0, 24).trim() + '…' : words}’ 메모를 삭제합니다. 삭제한 직후에만 되돌릴 수 있습니다.`, '삭제', true);
+const askDrop = (words) => confirmBox('메모 삭제', `${words ? `‘${words.length > 24 ? words.slice(0, 24).trim() + '…' : words}’` : '이'} 메모를 삭제합니다. 삭제한 직후에만 되돌릴 수 있습니다.`, '삭제', true);
 
 /* ---------- 메모 pressed in a paper (reader-slip.js): the passage kept at once, a memo like the others. mine: the box of its slip */
 function passageDesk(file) {

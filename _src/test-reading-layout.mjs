@@ -41,7 +41,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
 
   test(dir + ' the 목차 of a scan not read yet says so; of a paper without contents, that it has none', async () => {
     const Reader = await readerWith(here, {}), said = (scan) => { const box = {}; Object.assign(Object.create(Reader.prototype), { $: () => null, o: { scan: () => scan } }).tocDraw(box); return box.innerHTML.replace(/<[^>]+>/g, ''); };
-    assert.deepEqual([said({ doing: '' }), said(null)], ['아직 글자를 읽지 않은 스캔본입니다.', '이 문서에는 목차가 없습니다.']);
+    assert.deepEqual([said({ doing: '' }), said(null)], ['아직 글자를 읽지 않은 스캔본입니다', '이 문서에는 목차가 없습니다']);
   });
 
   test(dir + ' margins known only after the paper was laid out are fitted then, once; not in a paper left, fitted already or read whole', async () => {

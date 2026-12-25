@@ -109,6 +109,13 @@ for (const [n, dir] of ['site/shelf/', '../1502/', '../0608/'].entries()) {
     next.ocrSoon(); await turn(); assert.deepEqual(read, [1, 2, 3]);
   });
 
+  test(dir + ' a paper on the shelf found to have no words of its own is a scan from then on, once', async () => {
+    const f = { id: 'a', name: 'a', pages: 3 }, k = await shelf([f]), doc = {};
+    assert.equal(k.scanOf('a'), null);
+    assert.deepEqual([await k.scanFound(f, doc, ['', '', '']), f.scan, k.scanOf('a').doing], [true, 3, '']);
+    assert.equal(await k.scanFound(f, doc, ['', '', '']), false);
+  });
+
   test(dir + ' a long scan is asked about first; one read before is read again when asked; a computer goes on by itself', async () => {
     const no = await shelf([scan('a', { scan: 61, pages: 61 })], { ask: false });
     await no.ocrAsk('a'); await turn(); assert.deepEqual([no.asks.length, no.read, no.said], [1, [], []]);

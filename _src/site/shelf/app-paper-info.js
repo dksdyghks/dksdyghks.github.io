@@ -8,7 +8,7 @@ import { fgWait, copyText } from './app-tables.js';
 import { takeIndex, doOps } from './app-list.js';
 import { renderUploads, mendTexts } from './app-upload.js';
 import { getBytes } from './app-reading.js';
-import { OCR, morePages, needsOcr, ocrSoon, ocrPageItems, ocrData } from './app-ocr.js';
+import { OCR, morePages, needsOcr, scanFound, ocrPageItems, ocrData } from './app-ocr.js';
 import { isDoc, toast, sheet, closeSheet, promptBox, pubEditSheet, stem, shownName } from './app-ui.js';
 /* ---------- where a paper was published (journal · society · date), read from its first page and kept in its page texts,
    and in the library's index too (f.paper), so every device shows it at once — a new one without fetching any paper's texts.
@@ -547,14 +547,7 @@ async function fillPaperInfo() {
       let doc = null;
       try {
         doc = await pdfkit.openBytes(await (await getBytes(f)).arrayBuffer());
-        if (!f.ocr) {   // text that is garbage (a broken font), from before upload caught it: the paper is read like a scan, which also names it
-          const pics = await pdfkit.picturePages(doc, t.pages || []).catch(() => []);
-          if (pics.length > (f.scan || 0)) {
-            await sendOps([{ op: 'updateFile', id: f.id, set: { scan: pics.length } }]);
-            ocrSoon(1500); if (!S.reader) renderBg();
-            continue;
-          }
-        }
+        if (!f.ocr && await scanFound(f, doc, t.pages || [])) continue;   // (from before upload caught it: read like a scan, which also names it)
         const o = f.ocr ? await ocrData(f) : null;   // a read scan: its first pages are the words read, not the (empty) text layer
         const items = async (i) => {
           if (i >= doc.numPages) return null;

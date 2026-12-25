@@ -226,12 +226,14 @@ export async function textIndex(doc, A, onProgress, signal) {
   return { v: 2, pages: texts, labels, outline, chars: texts.reduce((s, t) => s + t.length, 0) };
 }
 
-// Pages that are pictures with (almost) no text: a scan. A download notice laid over a scanned page still counts as almost none.
+// Pages that are pictures with (almost) no text, or whose letters are drawn as lines: a scan. A download notice laid over a scanned page still counts as almost none.
 // A page counts only when an image covers most of it (PICTURE) as well: a page with little text and no picture — a slide, a
 // table, a short handout, a title or blank page with a journal's logo — is no scan (its own text would else give way to a scan
 // reader's words, and a computer would start reading a long PDF of short pages on its own). When most pages have little text,
 // a sample of them is looked at first: mostly pictures, it is a scan throughout; none, it is not a scan at all.
 const PICTURE = 0.5;
+const DRAWN = 1500;   // strokes: a page of drawn letters has thousands, any other page with little text a few hundred
+const strokes = (ops, O) => ops.fnArray.reduce((n, f, i) => (f === O.constructPath ? n + ops.argsArray[i][0].length : n), 0);
 export async function picturePages(doc, texts) {
   const empty = [], broken = [], hollow = [];
   for (let i = 0; i < doc.numPages; i++) {
@@ -245,7 +247,10 @@ export async function picturePages(doc, texts) {
   const sampled = new Map();
   const pictured = async (i) => {
     let pg = null;
-    try { pg = await doc.getPage(i + 1); return imageShare(await pg.getOperatorList(), pdfjs.OPS, pg.view) >= PICTURE; }
+    try {
+      pg = await doc.getPage(i + 1); const ops = await pg.getOperatorList(), O = pdfjs.OPS;
+      return imageShare(ops, O, pg.view) >= PICTURE || (!(texts[i] || '').trim() && strokes(ops, O) >= DRAWN);
+    }
     catch (e) { return null; /* an unreadable page */ } finally { if (pg) pg.cleanup(); }
   };
   if (empty.length + broken.length >= doc.numPages * 0.5) {

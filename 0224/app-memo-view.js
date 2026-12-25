@@ -100,10 +100,12 @@ function drawMore() {
   if (rest) list.lastElementChild.insertAdjacentHTML('beforeend', rest);
   list.insertAdjacentHTML('beforeend', next);
 }
+const choices = () => ['', ...(data.cards.some((c) => !c.issues.length) ? [NONE] : []), ...issuesOf(data.cards)];
 function column() {
+  if (!data.cards.length) return '';
   const count = (x) => data.cards.filter((c) => inIssue(c, x)).length;
   const row = (x) => `<button type="button" class="mm-r${ui.only === x ? ' on' : ''}" data-only="${esc(x)}"${ui.only === x ? ' aria-current="true"' : ''}><span>${esc(x || '전체')}</span><em>${count(x)}</em></button>`;
-  return ['', ...(count(NONE) ? [NONE] : []), ...issuesOf(data.cards)].map(row).join('') + `<button type="button" class="mm-r mm-new" data-mm="new">${I.plus}<span>새 메모</span></button>`;
+  return choices().map(row).join('') + `<button type="button" class="mm-r mm-new" data-mm="new">${I.plus}<span>새 메모</span></button>`;
 }
 // what is typed and not stored yet is ahead of what was last read, and stands on the screen though its card is not stored at all
 function wordsIn() {
@@ -117,7 +119,7 @@ function paint() {
   if (!data || !root?.isConnected || S.view.kind !== 'memos') return;
   wordsIn();
   if (!hasDrafts()) ui.unused = false;
-  if (ui.only && ui.only !== NONE && !issuesOf(data.cards).includes(ui.only)) ui.only = '';
+  if (!choices().includes(ui.only)) ui.only = '';
   const held = ui.open && openCard(), c = cardOf(ui.open) || (held && data.cards.find((x) => isIt(x, held)));
   const places = !c ? [] : ui.by !== 'issue' ? [''] : c.issues.length ? c.issues : [NONE];
   ui.open = c ? c.id : '';
@@ -125,9 +127,11 @@ function paint() {
   if (c && !places.includes(ui.at)) [ui.at] = places;
   plan = groupsNow().flatMap((g) => { const l = [...g.cards.map((x) => ({ g, c: x })), ...(g.marks?.length ? [{ g }] : [])]; l[0].first = true; l.at(-1).last = true; return l; });
   ui.limit = Math.max(ui.limit, plan.findIndex((x) => x.c?.id === ui.open) + 1);
-  const list = $('.mm-list', root), html = draw(0, Math.min(ui.limit, plan.length))[1] || `<p class="none">${data.cards.length ? '맞는 메모가 없습니다.' : '메모가 없습니다.'}</p>`;
+  const list = $('.mm-list', root), html = draw(0, Math.min(ui.limit, plan.length))[1] || (data.cards.length ? `<p class="none">${ui.query ? '검색 결과가 없습니다' : '안 쓴 메모가 없습니다'}</p>`
+    : `<div class="empty-big">${I.memo}<p>아직 메모가 없습니다</p><p class="sub"><button type="button" class="link" data-mm="new">새 메모</button></p></div>`);
   if (list._html !== html) list.innerHTML = list._html = html;   // (read again and the same: what the finger or the keys are on stays)
   $('.mm-col', root).innerHTML = column();
+  $('.pick', root).hidden = !issuesOf(data.cards).length && !hasDrafts();
   setText($('.pick span', root), (ui.only || '모든 쟁점') + (ui.unused ? ' · 안 쓴 것' : ''));
   memoHead();
   over('card', !!ui.open, () => press($('.mm-c.open', root)));
@@ -210,18 +214,18 @@ async function pickIssue(id, from, b) {
   if (to && to !== from && !(from !== to && have.includes(to) && !from) && !(to === NONE && !from)) moveTo(id, from, to);
 }
 async function drop(id) {
-  const c = cardOf(id), words = (c.quote || wordsOf(c) || c.cite).replace(/\s+/g, ' ').trim();
+  const c = cardOf(id), words = (c.quote || wordsOf(c) || (sourced(c) ? c.cite : '')).replace(/\s+/g, ' ').trim();
   if (c.fresh && !words) { shutCard(); return paint(); }
   if (!await askDrop(words)) return;
   act(() => remove(cardOf(id)), '메모를 삭제했습니다', (done) => { if (ui.open === id) { ui.open = ''; forgetWords(); } return again(done); });
 }
 async function renameIssue(x) {
-  const v = await promptBox('쟁점 이름 고치기', '쟁점 이름', x, '고치기', '', 80), to = v && nameNow(v, data.cards);
+  const v = await promptBox('쟁점 이름 바꾸기', '쟁점 이름', x, '바꾸기', '', 80), to = v && nameNow(v, data.cards);
   if (!v || tidy(v) === x) return;
   const joined = to !== NONE && to !== x && issuesOf(data.cards).includes(to), name = joined || to === NONE ? to : tidy(v);
   if (ui.only === x) ui.only = name;
   if (ui.at === x) ui.at = name;
-  act(() => rename(data.cards, x, name), joined ? `‘${to}’에 합쳤습니다` : to === NONE ? `‘${x}’에서 뺐습니다` : '이름을 고쳤습니다', (done) => { if (ui.only === name && !data.cards.some((c) => c.issues.includes(name))) ui.only = ''; return again(done); });
+  act(() => rename(data.cards, x, name), joined ? `‘${to}’에 합쳤습니다` : to === NONE ? `‘${x}’에서 뺐습니다` : '이름을 바꿨습니다', (done) => { if (ui.only === name && !data.cards.some((c) => c.issues.includes(name))) ui.only = ''; return again(done); });
 }
 
 /* ---------- copying */
@@ -241,24 +245,24 @@ function copyList(key) {
 async function hwpxList(key) {
   const groups = sections(key), one = key ? groups[0]?.name : ui.only !== NONE && ui.only;
   if (!groups.length) toast('메모가 없습니다');
-  else if (!await labnext('memoFile', groups, one || '')) toast('만들지 못했습니다. 다시 시도해 주세요.');
+  else if (!await labnext('memoFile', groups, one || '')) toast('만들지 못했습니다. 다시 해 주세요.');
 }
 
 /* ---------- the head (app-head.js): the box, the ways of looking, the menu */
 // (over the list a decision is read in its place: what is asked of the memos comes back to them, as in 검색)
 function look(set) { toList(); shutCard(); Object.assign(ui, set, { limit: 40 }); paint(); root.parentElement.scrollTop = 0; }
 async function pickOnly(b) {
-  const names = ['', ...(data.cards.some((c) => !c.issues.length) ? [NONE] : []), ...issuesOf(data.cards)];
-  const k = await lit(b, menu(b.getBoundingClientRect(), [...names.map((x, i) => ['i' + i, x || '모든 쟁점']), ...(hasDrafts() ? [['-'], ['unused', '안 쓴 것만']] : [])], ['i' + names.indexOf(ui.only), ui.unused && 'unused']));
+  const names = choices();
+  const k = await lit(b, menu(b.getBoundingClientRect(), [...names.map((x, i) => ['i' + i, x || '모든 쟁점']), ...(hasDrafts() ? [['-'], ['unused', '안 쓴 것']] : [])], ['i' + names.indexOf(ui.only), ui.unused && 'unused']));
   if (k) look(k === 'unused' ? { unused: !ui.unused } : { only: names[k.slice(1)] });
 }
 // what the list of works says of a memo's source: a paper on the shelf is written whole, its own pages with it (the memo has the page it is on)
 const workOf = (c) => { const f = c.file && fileById(c.file), cite = f && paperCite(f); return cite ? { cite, kind: '논문' } : { cite: c.cite, kind: c.kind }; };
 async function moreMenu(b) {
-  const k = await lit(b, menu(b.getBoundingClientRect(), [['copy', '목록 복사'], ['hwpx', '한글 파일로'], ['refs', '참고문헌'], ['backup', '백업'], ['import', '가져오기'], ...(notebookReady || notebookState?.enabled ? [['sync', notebookState?.enabled ? '동기화 끄기' : '동기화 켜기']] : [])]));
+  const k = await lit(b, menu(b.getBoundingClientRect(), [...(data.cards.length ? [['copy', '목록 복사'], ['hwpx', '한글 파일로'], ['refs', '참고문헌'], ['backup', '백업']] : []), ['import', '가져오기'], ...(notebookReady || notebookState?.enabled ? [['sync', notebookState?.enabled ? '동기화 끄기' : '동기화 켜기']] : [])]));
   if (k === 'copy') copyList();
   if (k === 'hwpx') hwpxList();
-  if (k === 'refs') { await keepWords(); if (!await labnext('refsDialog', data.cards.filter(sourced).flatMap((c) => (c.issues.length ? c.issues : [NONE]).map((issue) => ({ issue, ...workOf(c) }))))) toast('만들지 못했습니다. 다시 시도해 주세요.'); }
+  if (k === 'refs') { await keepWords(); if (!await labnext('refsDialog', data.cards.filter(sourced).flatMap((c) => (c.issues.length ? c.issues : [NONE]).map((issue) => ({ issue, ...workOf(c) }))))) toast('만들지 못했습니다. 다시 해 주세요.'); }
   if (k === 'backup') { await keepWords(); backupSheet(); }
   if (k === 'import') $('.mm-file', root).click();
   if (k === 'sync') toggleNotebook();
@@ -284,7 +288,7 @@ function onHead(e) {
 
 /* ---------- presses, keys and the mouse's drag in the list */
 async function onSecMenu(x, b) {
-  const k = await lit(b, menu(b.getBoundingClientRect(), [...(ui.by === 'issue' ? [['name', '쟁점 이름 고치기']] : []), ['copy', '목록 복사'], ['hwpx', '한글 파일로']]));
+  const k = await lit(b, menu(b.getBoundingClientRect(), [...(ui.by === 'issue' ? [['name', '이름 바꾸기']] : []), ['copy', '목록 복사'], ['hwpx', '한글 파일로']]));
   if (k === 'copy') copyList(x);
   if (k === 'hwpx') hwpxList(x);
   if (k === 'name') renameIssue(x);
@@ -367,7 +371,7 @@ whenSaved((was, next) => {
 function renderMemoView(c) {
   if (root?.isConnected && root.parentElement === c) { if (shared.memoSnapshotDirty || root._index !== S.index) load(); return; }
   shutCardLeft();
-  root = el('section', 'mm', `<button type="button" class="pick" data-mm="pick"><span></span>${DOWN}</button>` + '<p class="mm-state" role="status" hidden><span></span> <button type="button" class="link" data-mm="retry">지금 다시 시도</button></p><nav class="mm-col" aria-label="쟁점"></nav><div class="mm-list"><p class="none">메모를 불러오는 중…</p></div><div class="mm-end"></div><input type="file" class="mm-file" accept=".json,.evault,application/json" hidden>');
+  root = el('section', 'mm', `<button type="button" class="pick" data-mm="pick"><span></span>${DOWN}</button>` + '<p class="mm-state" role="status" hidden><span></span> <button type="button" class="link" data-mm="retry"></button></p><nav class="mm-col" aria-label="쟁점"></nav><div class="mm-list"><p class="none">메모를 불러오는 중…</p></div><div class="mm-end"></div><input type="file" class="mm-file" accept=".json,.evault,application/json" hidden>');
   root._reload = load;
   c.replaceChildren(root); c._html = null; c._first = undefined; setAttr(c, 'aria-busy', null);
   data ||= memosSeen();

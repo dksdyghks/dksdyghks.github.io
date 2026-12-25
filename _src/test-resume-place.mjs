@@ -74,3 +74,18 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     delete files.a; assert.equal(rested('a'),false,'never opened');
   });
 }
+
+test('나란히 with two papers open puts the other beside at once; with three, or one beside already, the list opens',async()=>{
+  const S={state:{files:{}},index:{files:[]},readerId:null,reader:null,tabs:[{id:'a'},{id:'b'}],cached:new Set(),prefs:{}}, did=[], noop=()=>{}; let tool;
+  class Reader { constructor(host,o){tool=o;this.o=o;Reader.last=this;} async start(){ throw Error('enough'); } destroy(){} }
+  const { document } = browserDefaults(); document.body.appendChild=noop;
+  const { openFile } = await loadShelf(new URL('site/shelf',import.meta.url),['app-reading.js'],{ S,Reader,document,shared:{},
+    fileById:id=>({id,name:id+'.pdf'}),isDoc:()=>false,tabInfo:()=>[],addTab:()=>({}),noteScroll:noop,noteGone:noop,toast:noop,passageDesk:noop,shownName:f=>f.name,leaveBeside:noop,closeRail:noop,rested:()=>false,
+    tabsPanel:()=>did.push('list'),el:()=>({style:{},classList:{remove(){}},remove(){}}),history:{pushState:noop,replaceState:noop},navigator:{onLine:false},store:{get:async k=>k==='files'?new Blob(['x']):null},
+    pdfkit:{openBytes:async()=>({numPages:50,destroy:noop})},api:{serverDown:()=>false},setTimeout:()=>0,clearTimeout:noop,window:{addEventListener:noop} },{ wrap:{compareFile:()=>id=>did.push(id)} });
+  await openFile('a',{});
+  const press=(at)=>{did.length=0;tool.onTabList(at);return did[0];}, button={};
+  assert.equal(press(button),'b'); assert.equal(press(),'list','a phone\'s count of open papers');
+  Reader.last.endCompare=noop; assert.equal(press(button),'list'); Reader.last.endCompare=null;
+  S.tabs.push({id:'c'}); assert.equal(press(button),'list');
+});

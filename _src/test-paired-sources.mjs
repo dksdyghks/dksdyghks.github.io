@@ -30,20 +30,20 @@ for(const dir of ['site/shelf','../1502','../0608']){
     const {a,b}=setup();
     await b.rd.referenceFoot(b.page,.2,.31,120,279,'touch');
     assert.equal(b.rd.refMarkAnchor.i,0);
-    const expected='[본문] 제1설\n— 공법 · 공법 출처 · 102쪽\n\n[비교] <반론>\n— 비교법 · 비교법 출처 · PDF 2쪽';
+    const expected='제1설\n— 공법 · 공법 출처 · 102쪽\n\n<반론>\n— 비교법 · 비교법 출처 · PDF 2쪽';
     assert.equal(b.nodes.get('.note-t').textContent,expected);
-    assert.match(b.note.innerHTML,/두 근거 함께 복사/);
+    assert.match(b.note.innerHTML,/두 문장 함께 복사/);
     assert.equal(b.rd.copied,undefined);
     b.rd.labels={offset:77,confident:true};
     b.click('pair');assert.equal(b.rd.copied,expected);
-    b.click('copy');assert.equal(b.rd.copied,expected.split('[비교] ')[1]);
+    b.click('copy');assert.equal(b.rd.copied,expected.split('\n\n')[1]);
     assert.equal(a.rd.scroller.scrollTop,55);assert.equal(b.rd.scroller.scrollTop,55);
   });
   test(dir+' each half of the pair as a footnote where its own journal and page are sure',async()=>{
     const refs=await import(new URL(dir+'/refs.js',import.meta.url)), {a,b}=setup(), cite='홍길동, "공법", 『공법연구』 제1호, 2020';
     for(const x of [a,b]){x.rd.refs=refs;x.rd.o.citeOf=()=>cite;}
     b.rd.referenceMark(b.mark);b.click('pair');
-    assert.equal(b.rd.copied,'[본문] "제1설"\n'+cite+', 102면.\n\n[비교] <반론>\n— 비교법 · 비교법 출처 · PDF 2쪽');
+    assert.equal(b.rd.copied,'"제1설"\n'+cite+', 102면.\n\n<반론>\n— 비교법 · 비교법 출처 · PDF 2쪽');
   });
   test(dir+' changed, closed, deleted or swapped evidence cannot be copied as a pair',()=>{
     for(const change of [
@@ -55,12 +55,12 @@ for(const dir of ['site/shelf','../1502','../0608']){
       assert.equal(b.rd.copied,undefined);assert.equal(b.notices.length,1);
     }
     const {a,b}=setup();a.rd.hidePop();b.rd.referenceMark(b.mark);
-    assert.doesNotMatch(b.note.innerHTML,/두 근거/);
+    assert.doesNotMatch(b.note.innerHTML,/두 문장/);
   });
   test(dir+' a new comparison requires an explicit new choice and shows missing bibliography',()=>{
     const {a}=setup(), c=fixture('새 논문','다른 논거',false);
     a.rd.peer=c.rd;c.rd.peer=a.rd;
-    c.rd.referenceMark(c.mark);assert.doesNotMatch(c.note.innerHTML,/두 근거/);
+    c.rd.referenceMark(c.mark);assert.doesNotMatch(c.note.innerHTML,/두 문장/);
     a.rd.o.sourceLine=()=>'';
     a.rd.markPop(a.mark,4,6);c.rd.referenceMark(c.mark);c.click('pair');
     assert.match(c.rd.copied,/공법 · 서지 미확인 · 102쪽/);
@@ -77,9 +77,9 @@ for(const dir of ['site/shelf','../1502','../0608']){
   test(dir+' a mark in the comparison can be chosen first, with a fresh preview and one copy',async()=>{
     const {a,b}=setup();a.rd.hidePop();
     await b.rd.referenceFoot(b.page,.2,.31,120,279,'touch');
-    assert.doesNotMatch(b.note.innerHTML,/두 근거/);
+    assert.doesNotMatch(b.note.innerHTML,/두 문장/);
     a.rd.markPop(a.mark,5,7);
-    assert.match(b.note.innerHTML,/두 근거 함께 복사/);
+    assert.match(b.note.innerHTML,/두 문장 함께 복사/);
     assert.equal(b.rd.copied,undefined);
     b.click('pair');
     assert.equal(b.rd.copied,b.nodes.get('.note-t').textContent);
@@ -98,10 +98,10 @@ for(const dir of ['site/shelf','../1502','../0608']){
     ]){
       const {a,b}=setup();a.rd.hidePop();b.rd.referenceMark(b.mark);
       change(a,b);a.rd.markPop(a.mark,5,7);
-      assert.doesNotMatch(b.note.innerHTML,/두 근거/);
+      assert.doesNotMatch(b.note.innerHTML,/두 문장/);
     }
     const {a,b}=setup();a.rd.hidePop();b.rd.referenceMark(b.mark);
-    a.rd.markPop(a.mark,5,7,true);assert.doesNotMatch(b.note.innerHTML,/두 근거/);
+    a.rd.markPop(a.mark,5,7,true);assert.doesNotMatch(b.note.innerHTML,/두 문장/);
   });
   test(dir+' deleted or replaced annotations cannot be copied by an old single-source action',()=>{
     for (const change of [b=>b.rd.allMarks=[], b=>b.mark.del=true, b=>b.mark.text='바뀜', b=>b.mark.p=0, b=>b.rd.hideNote()]){
@@ -113,7 +113,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
     for (const change of [a=>a.mark.text='바뀜',a=>a.mark.p=0,a=>a.rd.scroller.scrollLeft+=55,
       a=>a.rd.scroller.scrollTop+=70,a=>a.rd.scale=1.5]){
       const {a,b}=setup();change(a);b.rd.referenceMark(b.mark);
-      assert.doesNotMatch(b.note.innerHTML,/두 근거/);
+      assert.doesNotMatch(b.note.innerHTML,/두 문장/);
     }
   });
   test(dir+' once previewed, checking nearby text does not change the quotation',()=>{
@@ -152,7 +152,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
         const b=results[i];
         if(i<3){
           assert.equal(b.rd.noteView?.kind,'mark',kind);
-          b.click('pair');assert.equal(b.rd.copied,'[본문] 다수의견\n— 공법 · 공법 출처 · 102쪽\n\n[비교] '+text+'\n— 비교법 · 비교법 출처 · PDF 2쪽');
+          b.click('pair');assert.equal(b.rd.copied,'다수의견\n— 공법 · 공법 출처 · 102쪽\n\n'+text+'\n— 비교법 · 비교법 출처 · PDF 2쪽');
         } else assert.equal(b.rd.noteView?.kind,kind==='foot'?'footnote':kind==='link'?'link':undefined,kind);
       }
     } finally {if(saved===undefined)delete globalThis.document;else globalThis.document=saved}

@@ -786,7 +786,7 @@ export class HwpView {
       color: pop('color', '글자색', '<span class="hw-ink">가<i data-ink="color"></i></span>'), shade: pop('shade', '형광', '<span class="hw-ink hw-mark">가<i data-ink="shade"></i></span>'),
       sup: t('sup', '위 첨자', '가<sup>2</sup>', 'Alt+Shift+P'), sub: t('sub', '아래 첨자', '가<sub>2</sub>', 'Alt+Shift+S'),
       aligns: ALIGNS.map(([k, n]) => t('align', n, ICO[k], '', ` data-v="${k}"`)).join(''), align: pop('align', '정렬', ICO.justify), lh: pop('lh', '줄 간격', ICO.lh), out: t('left-', '내어쓰기', ICO.out1), in: t('left+', '들여쓰기', ICO.in1), first: pop('para', '첫 줄과 여백', ICO.first),
-      note: t('note', '각주 넣기', ICO.note), table: pop('table', '표', ICO.table), brk: t('brk', '쪽 나누기', ICO.brk, 'Ctrl+Enter'), sym: pop('sym', '특수문자', ICO.sym), find: t('find', '찾기·바꾸기', ICO.find, 'Ctrl+F'), more: pop('more', '더 보기', ICO.dots),
+      note: t('note', '각주 넣기', ICO.note), table: pop('table', '표', ICO.table), brk: t('brk', '쪽 나누기', ICO.brk, 'Ctrl+Enter'), sym: pop('sym', '특수문자', ICO.sym), find: t('find', '검색·바꾸기', ICO.find, 'Ctrl+F'), more: pop('more', '더 보기', ICO.dots),
     };
     const plan = { full: ['undo', 'font size', 'b i u s color shade sup sub', 'aligns', 'lh out in first', 'note table brk sym', 'find'], mid: ['undo', 'font size', 'b i u s color shade', 'align lh first', 'note table brk sym', 'find more'], slide: ['undo', 'b i u s color shade', 'size', 'note sym find', 'font', 'aligns', 'lh out in first', 'table brk', 'sup sub'], phone: ['undo', 'b u shade color', 'note sym', 'size', 'align', 'find'] }[mode];
     this.bar.innerHTML = `<div class="hw-strip">${plan.map((x) => `<div class="hw-g">${x.split(' ').map((k) => g[k]).join('')}</div>`).join('')}</div>${mode === 'phone' ? `<div class="hw-g hw-end">${g.more}</div>` : ''}`;

@@ -1,7 +1,8 @@
 // The pad of the PIN (app.js wirePad): each digit counts once, however it comes, and its key shows that it was pressed.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadShelf } from './lib-module-harness.mjs';
+import { readFileSync } from 'node:fs';
+import { fakeBox, loadShelf } from './lib-module-harness.mjs';
 
 const noop = () => {};
 const setUp = async (dir) => {
@@ -13,7 +14,7 @@ const setUp = async (dir) => {
     key.closest = () => key; return [d, key];
   }));
   const pad = { querySelector: (q) => keys[/"(.+)"/.exec(q)[1]] }, typed = app.wirePad(pad, (d) => got.push(d));
-  return { pad, keys, got, typed, later: () => timers.splice(0).forEach((f) => f()), gap: { closest: () => null } };
+  return { pad, keys, got, typed, wirePad: app.wirePad, later: () => timers.splice(0).forEach((f) => f()), gap: { closest: () => null } };
 };
 for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   test(dir + ' a tap is one digit, though a click follows it; two thumbs that overlap are two', async () => {
@@ -33,5 +34,13 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     assert.deepEqual(got, ['5', '5', '6', 'del']);
     assert.deepEqual(Object.keys(keys).filter((d) => keys[d].on.has('down')), ['5', '6', 'del']);
     later(); assert.ok(Object.values(keys).every((k) => !k.on.size));
+  });
+  test(dir + ' 잠금 끄기 takes the PIN from the keyboard as well', async () => {
+    const asked = [], { box, get, $ } = fakeBox(), { wirePad } = await setUp(dir), src = readFileSync(new URL(dir + 'app.js', import.meta.url), 'utf8');
+    get('.lk-pad').querySelector = (q) => ({ dataset: { d: /"(.+)"/.exec(q)[1] }, classList: { add: noop, remove: noop } });
+    new Function('sheet', '$', 'padHtml', 'wirePad', 'api', 'MutationObserver', 'document', src.slice(src.indexOf('function lockOffSheet'), src.indexOf('/* ================= library')) + ';return lockOffSheet')(
+      () => box, $, String, wirePad, { unlock: async (pin) => { asked.push(pin); throw { code: 'pin' }; } }, class { observe() {} }, {})(noop);
+    for (const key of ['1', '2', '9', 'Backspace', 'a', '3', '4', '5', '6']) box.on.keydown({ key });
+    assert.deepEqual(asked, ['123456']);
   });
 }

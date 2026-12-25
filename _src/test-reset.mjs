@@ -199,7 +199,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     assert.deepEqual([refused.said.at(-1), refused.log.includes('reload')], ['초기화하지 못했습니다. 잠시 뒤 다시 해 주세요.', false]);
     const two = await device({ answers: [true], others: true }), was = two.all();
     await two.mod.resetDevice();
-    assert.deepEqual([two.said.at(-1), two.all() === was, two.log], ['다른 창에도 연구실이 열려 있습니다. 그 창을 닫고 다시 초기화하세요.', true, ['bus:who']]);
+    assert.deepEqual([two.said.at(-1), two.all() === was, two.log], ['다른 창에도 연구실이 열려 있습니다. 그 창을 닫고 다시 해 주세요.', true, ['bus:who']]);
   });
   test(name('a round of the 근거함 that ends after the wipe, in this window or another, deletes nothing on the server at the next sign-in'), async () => {
     const { syncEvidence } = await import(new URL(dir + '/evidence.js', import.meta.url));

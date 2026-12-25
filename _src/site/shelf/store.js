@@ -516,7 +516,7 @@ export async function replaceEvidence(room,changes,more=[]) {
     putRows(kv,room,changes,row=>{ stale=row; t.abort(); });
     for (const [key,value] of more) kv.put(value,key);
     t.oncomplete=()=>resolve();
-    t.onabort=()=>stale ? resolve(stale) : reject(new Error('저장 공간을 확인한 후 다시 시도해 주세요.'));
+    t.onabort=()=>stale ? resolve(stale) : reject(new Error('저장 공간을 확인하고 다시 해 주세요.'));
   });
 }
 // Rows put and rows gone in one save, under one rev. Revision tokens also detect a delete followed by recreation in a second tab.

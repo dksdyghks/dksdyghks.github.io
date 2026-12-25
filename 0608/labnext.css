@@ -197,11 +197,10 @@ p.sd-r { text-indent: 1em; } h4.sd-r { margin-top: 32px; font-size: calc(17px * 
 .rx-dialog:focus-visible { outline: 0; }
 .rx-dialog::backdrop { background: var(--n-dim); }
 .rx-dialog > p[role=status] { margin: 24px; color: var(--ln-muted); }
-.rx-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 14px 10px 22px; }
+.rx-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 10px 6px 22px; }
 .rx-head h2 { margin: 0; font-size: calc(17px * var(--fs, 1)); letter-spacing: -.02em; }
-.rx-dialog button { min-height: 40px; padding: 0 14px; border: 0; border-radius: var(--ln-r2); background: var(--ln-btn); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink2); font: inherit; font-size: calc(13px * var(--fs, 1)); font-weight: 500; cursor: pointer; }
-.rx-head .ib { width: 40px; padding: 0; box-shadow: none; }
-.rx-head .ib { background: none; }
+.rx-dialog button { min-height: 44px; padding: 0 14px; border: 0; border-radius: var(--ln-r2); background: var(--ln-btn); box-shadow: var(--ln-e1), var(--ln-top); color: var(--ln-ink2); font: inherit; font-size: calc(13px * var(--fs, 1)); font-weight: 500; cursor: pointer; }
+.rx-head .ib { width: 44px; padding: 0; background: none; box-shadow: none; }
 .rx-acts button:first-child:not(:disabled) { background: var(--ln-pri); color: var(--n-dark-ink); font-weight: 600; box-shadow: var(--ln-pri-e); }
 .rx-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 4px 22px 10px; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; letter-spacing: .02em; color: var(--ln-muted); }
 .rx-opts label { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; }
@@ -209,13 +208,14 @@ p.sd-r { text-indent: 1em; } h4.sd-r { margin-top: 32px; font-size: calc(17px * 
 .rx-check { font-weight: 500; letter-spacing: 0; color: var(--ln-ink2); font-size: calc(13px * var(--fs, 1)); }
 .rx-check input { width: 20px; height: 20px; accent-color: var(--ln-acc); }
 .rx-list { flex: 1 1 auto; min-height: 80px; overflow-y: auto; margin: 0 22px; padding: 4px 16px 12px; border-radius: var(--ln-r3); background: var(--ln-sf1); box-shadow: inset 0 0 0 1px var(--ln-rule); }
+.rx-list .rx-none { margin: 20px 0; }
 .rx-list h3 { margin: 14px 0 4px; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; letter-spacing: .03em; color: var(--ln-accent); }
 .rx-list ul { margin: 0; padding: 0; list-style: none; }
 .rx-list li { padding: 3px 0 3px 2em; text-indent: -2em; font-family: var(--ln-serif); font-size: calc(13.5px * var(--fs, 1)); line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere; }
-.rx-note, .rx-none { margin: 8px 22px 0; font-size: max(12px, calc(12px * var(--fs, 1))); line-height: 1.6; color: var(--ln-muted); word-break: keep-all; }
-.rx-none { margin: 20px 22px; font-size: calc(13.5px * var(--fs, 1)); }
+.rx-lack { margin: 10px 22px 0; font-size: calc(13px * var(--fs, 1)); line-height: 20px; color: var(--ln-ink2); }
+.rx-none { margin: 20px 22px; font-size: calc(13.5px * var(--fs, 1)); color: var(--ln-muted); }
 .rx-acts { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 22px 4px; }
-.rx-status { min-height: 20px; padding: 0 22px 14px; font-size: calc(12.5px * var(--fs, 1)); color: var(--ln-ink2); }
+.rx-status { min-height: 34px; padding: 4px 22px 10px; font-size: calc(13px * var(--fs, 1)); line-height: 20px; color: var(--ln-ink2); word-break: keep-all; }
 
 /* (the app styles every svg as a line icon: not these) */
 .cm-svg, .lt-line { stroke: none; stroke-width: 0; fill: none; }

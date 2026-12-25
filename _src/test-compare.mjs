@@ -31,7 +31,7 @@ function target(){
   return {
     clientWidth:590,clientHeight:720,scrollTop:0,scrollLeft:0,scrollWidth:590,scrollHeight:9000,
     style:{setProperty(){}},dataset:{},children:[],
-    setAttribute(){},insertAdjacentHTML(){},remove(){this.removed=true},appendChild(b){this.children.push(b)},
+    setAttribute(){},removeAttribute(){},focus(){},select(){},contains(){return false},insertAdjacentHTML(){},remove(){this.removed=true},appendChild(b){this.children.push(b)},
     append(b){this.appendChild(b)},insertBefore(b){this.children.unshift(b)},
     getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}},
     scrollTo({top}){this.scrollTop=top},
@@ -43,7 +43,7 @@ function target(){
     classList:{add:s=>classes.add(s),remove:s=>classes.delete(s),contains:s=>classes.has(s),
       toggle:(s,on)=>on?classes.add(s):classes.delete(s)},
     querySelector(k){
-      if(['.rd-tools','.rd-cj','.rd-ret','.rd-scrim'].includes(k))return null;
+      if(['.rd-cj','.rd-ret','.rd-scrim','.jump-at','.jump-no','.jump-fit'].includes(k))return null;
       if(!parts.has(k))parts.set(k,target());
       return parts.get(k);
     },
@@ -58,7 +58,10 @@ function target(){
     }
   };
 }
-async function setup({remote,texts=null,column=col(11,400)}={}){
+// (what stands in the tools of the paper beside: '3 / 8쪽'; one of its buttons pressed)
+const pageOf=ref=>ref.root.querySelector('.rd-tpg').innerHTML.replace(/<[^>]+>/g,'');
+const press=(ref,a)=>ref.root.querySelector('.rd-tools').onclick({target:{closest:k=>k===(a==='jump'?'.rd-tpg':'[data-a]')?{dataset:{a}}:null}});
+async function setup({remote,texts=null,column=col(11,400),openFile}={}){
   const document=Object.assign(target(),{createElement:target,createDocumentFragment:target,documentElement:target()}),window=target();
   const doc={numPages:8,closed:0,destroy(){this.closed++},async getPage(){
     return {getViewport:({scale})=>({width:600*scale,height:840*scale}),cleanup:()=>true,
@@ -79,9 +82,9 @@ async function setup({remote,texts=null,column=col(11,400)}={}){
   const errors=[],kept=[],S={reader:main,readerId:'main',tabs:[{id:'main'},{id:'other',page:2,y:.4}],state:{files:{other:{page:2,y:.4}}}};
   const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):k==='texts'?texts:null},
-    pdfkit:{openBytes:async()=>doc,openComing:async()=>Object.assign(await remote(),{file:new Promise(()=>{})})},navigator:{onLine:true},api:{},A:{},toast:x=>errors.push(x),
+    pdfkit:{openBytes:async()=>doc,openComing:async()=>Object.assign(await remote(),{file:new Promise(()=>{})})},navigator:{onLine:true},api:{},A:{},toast:(x,ms,act)=>errors.push(act?[x,act]:x),
     rememberTab(){},rested:()=>false,savePosition:(id,at,n,now,moved)=>moved===0||kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
-  const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx);
+  const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx,openFile?{wrap:{openFile:()=>openFile}}:{});
   window.settle();document.settle();
   return {main,doc,open,errors,document,window,S,kept};
 }
@@ -93,7 +96,7 @@ test('same type size, paper and contrast for different journal layouts, even aft
   const ref=main.peer;
   assert.deepEqual(errors,[]);assert.ok(ref);assert.equal(ref.current().page,2);
   assert.equal(ref.passage('문장',2).source.split(' · ')[0],'other, 온전한 제목');   // (copied as it is cited, not as it is shown)
-  assert.equal(ref.root.querySelector('input').value,'3');
+  assert.equal(pageOf(ref),'3 / 8쪽');
   assert.ok(ref.pages[2].canvas.paint.includes('#F9F6EE'));
   assert.ok(main.root.classList.contains('rd-paired'));
   assert.ok(Math.abs(main.current().y-before.y)<.002);
@@ -118,28 +121,14 @@ test('same type size, paper and contrast for different journal layouts, even aft
   assert.equal(main.scale,main.ownFitScale());
 });
 
-test('leaving an untouched page field after scrolling keeps the new reference page and resume position',async()=>{
-  const {main,open,document,S}=await setup();
+test('the paper beside shows the page it is scrolled to, and opens there again',async()=>{
+  const {main,open,S}=await setup();
   await open('other');await tick();
-  const ref=main.peer, input=ref.root.querySelector('input'), scroll=ref.scroller;
-  input.select=()=>{};
-  const focus=()=>{document.activeElement=input;input.onfocus()};
-  const blur=()=>{document.activeElement=null;input.onblur()};
-  const first=main.current();
-  assert.equal(input.value,'3');
-  focus();
-  scroll.scrollTop=ref.pages[5].top;scroll.emit('scroll');
+  const ref=main.peer,first=main.current();
+  assert.equal(pageOf(ref),'3 / 8쪽');
+  ref.scroller.scrollTop=ref.pages[5].top;ref.scroller.emit('scroll');
   await new Promise(resolve=>setTimeout(resolve,20));
-  assert.equal(input.value,'3');
-  const pos=ref.current();
-  assert.equal(pos.page,5);
-  blur();
-  assert.deepEqual(ref.current(),pos);
-  assert.equal(input.value,'6');
-  for(const invalid of ['0','9','1.5','0x2','3e0','']){
-    focus();input.value=invalid;input.oninput();blur();
-    assert.equal(input.value,'6');assert.deepEqual(ref.current(),pos);
-  }
+  assert.equal(pageOf(ref),'6 / 8쪽');
   assert.deepEqual(main.current(),first);
   main.endCompare();
   assert.equal(S.lastPair.b.page,5);
@@ -148,11 +137,11 @@ test('leaving an untouched page field after scrolling keeps the new reference pa
 test('the paper beside shows its printed pages and goes to one typed, or else to the PDF\'s own',async()=>{
   const {main,open}=await setup({texts:{v:2,pages:Array(8).fill('본문'),labels:{offset:86,confident:true}}});
   await open('other',4);await tick();
-  const ref=main.peer,input=ref.root.querySelector('input'),type=v=>{input.value=v;input.oninput();input.onblur()};
-  assert.equal(input.value,'91');assert.equal(ref.root.querySelector('form span').textContent,'/ 94');
-  type('89');assert.equal(ref.current().page,2);assert.equal(input.value,'89');
-  type('6');assert.equal(ref.current().page,5);assert.equal(input.value,'92');
-  type('300');assert.equal(ref.current().page,5);assert.equal(input.value,'92');
+  const ref=main.peer,type=v=>{press(ref,'jump');const box=ref.root.children.at(-1);box.querySelector('input[type=number]').value=v;box.querySelector('.go').onclick();ref.updateInd()};
+  assert.equal(pageOf(ref),'91 / 94쪽');
+  type('89');assert.equal(ref.current().page,2);assert.equal(pageOf(ref),'89 / 94쪽');
+  type('6');assert.equal(ref.current().page,5);assert.equal(pageOf(ref),'92 / 94쪽');
+  type('300');assert.equal(ref.current().page,5);assert.equal(pageOf(ref),'92 / 94쪽');
 });
 
 test('reference jumps, continuous scrolling, zoom, pinch recovery and cancellation are isolated',async()=>{
@@ -160,14 +149,9 @@ test('reference jumps, continuous scrolling, zoom, pinch recovery and cancellati
   await open('other',4);await tick();assert.deepEqual(errors,[]);
   const ref=main.peer,box=ref.root,scroll=ref.scroller,loc=main.scroller.scrollTop;
   assert.equal(ref.current().page,4);
-  const [prev,next]=box.querySelectorAll('form button'),input=box.querySelector('input');
-  next.onclick();assert.equal(input.value,'6');prev.onclick();assert.equal(input.value,'5');
-  input.value='7';input.oninput();input.onblur();assert.equal(ref.current().page,6);
-  input.value='-2';input.oninput();input.onblur();assert.equal(input.value,'7');
   scroll.scrollTop=ref.pages[1].top;scroll.emit('scroll');
-  await new Promise(resolve=>setTimeout(resolve,10));assert.equal(input.value,'2');
-  const [,reset,plus]=box.querySelector('.cmp-zoom').querySelectorAll('button');
-  plus.onclick();assert.equal(ref.zoom,1.15);reset.onclick();assert.equal(ref.zoom,1);
+  await new Promise(resolve=>setTimeout(resolve,10));assert.equal(pageOf(ref),'2 / 8쪽');
+  press(ref,'zin');assert.equal(ref.zoom,1.2);press(ref,'zout');assert.ok(Math.abs(ref.zoom-1)<1e-9);ref.setZoom(1);
   const touch=(x,side)=>({clientX:x,clientY:140,target:{closest:()=>side}});
   scroll.emit('touchstart',{touches:[touch(0,scroll),touch(80,main.scroller)]});assert.ok(!ref.two);
   scroll.emit('touchstart',{touches:[touch(0,scroll),touch(80,scroll)]});
@@ -197,6 +181,53 @@ test('closing a loading PDF or losing the connection leaves one usable reader',a
   const b=await setup({remote:async()=>{throw Error('offline')}});
   await b.open('offline');assert.equal(b.errors.length,1);assert.equal(b.main.endCompare,null);
   assert.ok(!b.main.root.classList.contains('rd-paired'));assert.ok(!b.main.dead);
+});
+
+test('자리 바꾸기: the two papers change places, each at its line and in its size',async()=>{
+  const asked=[],{main,open,S,errors}=await setup({openFile:async(id,at)=>{asked.push([id,at]);main.endCompare();S.readerId=id;main.setZoom(at.zoom);main.scrollToPage(0,0,false);return main}});
+  await open('other',5,{y:.44,zoom:1.2});await tick();assert.deepEqual(errors,[]);
+  main.scrollToPage(3,.42,false);main.setZoom(1.1);
+  const left=main.localPlace(),right=main.peer.localPlace(),size=main.zoom;
+  const same=(rd,at,zoom)=>{const now=rd.localPlace();assert.equal(now.page,at.page);assert.ok(Math.abs(now.y-at.y)<.01);assert.ok(Math.abs(rd.zoom-zoom)<1e-9)};
+  await main.swapCompare();await tick();
+  assert.deepEqual(asked,[['other',{id:'other',...right,zoom:1.2,resume:true,replace:true}]]);
+  assert.equal(main.peer.o.id,'main');
+  same(main,right,1.2);same(main.peer,left,size);
+  assert.deepEqual([S.lastPair.a.id,S.lastPair.b.id],['other','main']);
+  main.endCompare();assert.equal(main.swapCompare,null);
+});
+
+test('자리 바꾸기 after a step to a mark beside: the paper comes over at that mark, not where it was left',async()=>{
+  const asked=[],{main,open}=await setup({openFile:async(id,at)=>{asked.push(at)}});
+  await open('other',1);await tick();
+  const ref=main.peer;
+  ref.allMarks=[{id:'m1',p:5,kind:'hl',color:'#FFE461',rects:[[.1,.35,.2,.02]],text:'표시한 문장'}];ref.flash=()=>{};
+  ref.wireReferenceMarks();ref.refMarkGo('next');
+  const seen=ref.current();assert.equal(seen.page,5);
+  await main.swapCompare();
+  assert.equal(asked[0].page,5);assert.ok(Math.abs(asked[0].y-seen.y)<1e-9);
+  main.endCompare();
+});
+
+test('words drawn over in the paper beside cannot be chosen there: 자리 바꾸기 is offered, not after a tap or a scroll',async()=>{
+  const {main,open,errors}=await setup();
+  await open('other');await tick();
+  const s=main.peer.scroller,say=(type,x,wait)=>{
+    errors.length=0;const at={isPrimary:true,button:0,pointerId:7,pointerType:type,clientX:10,clientY:10,target:{closest:()=>null}},now=Date.now;
+    s.emit('pointerdown',at);Date.now=()=>now()+(wait||0);
+    try{s.emit('pointerup',{...at,clientX:10+x})}finally{Date.now=now}
+    return errors.map(e=>e[1].label);
+  };
+  assert.deepEqual(say('mouse',120),['자리 바꾸기']);
+  for(const type of ['touch','pen'])assert.deepEqual(say(type,0,700),['자리 바꾸기'],type);
+  assert.deepEqual([say('mouse',2),say('touch',0),say('touch',60,700)],[[],[],[]]);
+  main.endCompare();
+});
+
+test('the tab of the paper beside changes the two about; another paper is opened by itself',async()=>{
+  const did=[],S={tabs:[],readerId:'a',reader:{peer:{o:{id:'b'}},swapCompare:()=>did.push('swap')}};
+  const {switchTab}=await loadShelf(shelf,'app-shelf.js',{S,openFile:id=>did.push(id)});
+  switchTab('a');switchTab('b');switchTab('c');assert.deepEqual(did,['swap','c']);
 });
 
 test('Esc in a pair takes back the last thing first: the words chosen, then what stands beside',async()=>{
@@ -557,7 +588,7 @@ test('comparison mark navigation walks same-line siblings, excludes light orange
   assert.ok(next.disabled);
   assert.deepEqual(flashed,['m1','m2','m3']);
   ref.refMarkGo('prev');assert.equal(ref.refMarkTargets().i,1);
-  assert.equal(quote.textContent,'인용 2/3');
+  assert.equal(quote.textContent,'표시 2/3');
   assert.equal(main.scroller.scrollTop,original);
   assert.equal(ref.retTop(),first);
   main.endCompare();

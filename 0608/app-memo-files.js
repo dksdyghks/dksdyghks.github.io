@@ -6,15 +6,16 @@ import { confirmBox, sheet, closeSheet, size, toast } from './app-ui.js';
 import { localDay } from './store.js';
 
 const named = (end) => `메모-${ROOM}-${localDay()}${end}`;
-const plain = (parts, i) => saveFile(parts[i], named((parts.length > 1 ? `-${i + 1}of${parts.length}` : '') + '.json'));
+const give = (blob, end) => { if (saveFile(blob, named(end))) toast('내려받았습니다'); };
+const plain = (parts, i) => give(parts[i], (parts.length > 1 ? `-${i + 1}of${parts.length}` : '') + '.json');
 // 백업: one file, or several where there is much; with a password written in, one encrypted file
 async function backupSheet() {
   let parts;
-  try { parts = await backupParts(); } catch (e) { return toast('백업 파일을 만들지 못했습니다. 메모를 확인해 주세요.', 5500); }
+  try { parts = await backupParts(); } catch (e) { return toast('백업 파일을 만들지 못했습니다. 다시 해 주세요.', 5500); }
   if (!parts.length) return toast('백업할 메모가 없습니다');
-  const box = sheet(`<h2>메모 백업</h2><form class="mm-form"><label class="field"><span>암호 (비워 두면 암호 없이 저장)</span><input type="password" name="secret" autocomplete="new-password" maxlength="200"></label>
+  const box = sheet(`<h2>메모 백업</h2><form class="mm-form"><label class="field"><span>암호 (비워 두면 암호 없이 받습니다)</span><input type="password" name="secret" autocomplete="new-password" maxlength="200"></label>
     <label class="field"><span>암호 확인</span><input type="password" name="again" autocomplete="new-password" maxlength="200"></label><p class="sheet-p">암호를 잊으면 열 수 없습니다.</p>
-    <div class="row-btns">${parts.length > 1 ? parts.map((p, i) => `<button type="button" class="btn ghost" data-part="${i}">${i + 1} / ${parts.length} · ${size(p.size)}</button>`).join('') : ''}<button type="submit" class="btn primary">저장</button></div></form>`);
+    <div class="row-btns">${parts.length > 1 ? parts.map((p, i) => `<button type="button" class="btn ghost" data-part="${i}">${i + 1} / ${parts.length} · ${size(p.size)}</button>`).join('') : ''}<button type="submit" class="btn primary">내려받기</button></div></form>`);
   const form = $('form', box), { secret, again } = form.elements, main = $('[type=submit]', form);
   const ways = () => { main.disabled = !secret.value && parts.length > 1; };   // (without a password each part has its own button)
   form.oninput = ways; ways();
@@ -25,7 +26,7 @@ async function backupSheet() {
     if (secret.value.trim().length < 8) return toast('암호를 8자 이상으로 정해 주세요');
     if (secret.value !== again.value) return toast('두 암호가 서로 다릅니다');
     main.disabled = true;
-    try { saveFile(new Blob([await sealedBackup(secret.value)], { type: 'application/octet-stream' }), named('.evault')); closeSheet(); } catch (err) { toast(err.message, 5500); }
+    try { give(new Blob([await sealedBackup(secret.value)], { type: 'application/octet-stream' }), '.evault'); closeSheet(); } catch (err) { toast(err.message, 5500); }
     main.disabled = false;
   };
 }

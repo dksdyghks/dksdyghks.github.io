@@ -34,7 +34,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     give(new Uint8Array([4]), 5); end('whole'); assert.equal(await doc.file, 'whole'); await tick(); assert.deepEqual([e.got.length, e.whole], [5, true]);
     let stop; const told = [], left = openComing((take, signal) => { give = take; signal.addEventListener('abort', () => { stop = true; }); return never; }, null, 60, (n) => { told.push(n); return n < 0.5; });
     await tick(); give(new Uint8Array(1), 4, 1); give(new Uint8Array(1), 4, 2); const [, no] = await soon(left); assert.deepEqual([told, no?.message, stop], [[0.25, 0.5], 'left', true], 'no longer wanted: the rest is not fetched');
-    assert.match(text('app-reading.js'), /\(e\.code === 'timeout' \|\| api\.serverDown\(\)\) && !S\.cached\.has\(id\) \? '서버에 연결할 수 없어 열지 못했습니다/);
+    assert.match(text('app-reading.js'), /\(e\.code === 'timeout' \|\| api\.serverDown\(\)\) && !S\.cached\.has\(id\) \? '서버에 닿지 않아 열지 못했습니다/);
   });
 
   test(room + ' a paper closed before it is all here takes no more of the line', async () => {
@@ -86,7 +86,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
 
   test(room + ' 참고문헌 whose part did not come says so', async () => {
     const run = async (part) => { const said = []; await Function('k', 'keepWords', 'labnext', 'data', 'sourced', 'NONE', 'toast', `return (async () => { ${slice(text('app-memo-view.js'), "if (k === 'refs')", "\n  if (k === 'backup')")} })()`)('refs', async () => {}, part, { cards: [] }, () => true, '', (t) => said.push(t)); return said; };
-    assert.deepEqual(await run(async () => undefined), ['만들지 못했습니다. 다시 시도해 주세요.']); assert.deepEqual(await run(async () => true), []);
+    assert.deepEqual(await run(async () => undefined), ['만들지 못했습니다. 다시 해 주세요.']); assert.deepEqual(await run(async () => true), []);
     const { refsDialog } = await import(new URL('labnext.js', dir).href); assert.equal(await refsDialog({ live: () => false }, []), true);   // (nothing to say of it)
   });
 

@@ -561,7 +561,7 @@ const ASK_WAIT = 600;   // (ms: the second tap of the double tap that opened it 
 function confirmBox(title, text, ok, danger) {
   if ($('.ask')) return Promise.resolve(null);
   return new Promise((resolve) => {
-    const box = el('dialog', 'ask', `<div><h2 id="ask-h">${esc(title)}</h2><p id="ask-p">${esc(text)}</p><div class="row-btns"><button type="button" class="btn ghost cancel">취소</button><button type="button" class="btn ${danger ? 'danger' : 'primary'} ok">${esc(ok)}</button></div></div>`);
+    const box = el('dialog', 'ask', `<div><h2 id="ask-h">${esc(title)}</h2><p id="ask-p">${esc(text).replace(/니다\. (?![^‘]*’)/g, '니다.<br>')}</p><div class="row-btns"><button type="button" class="btn ghost cancel">취소</button><button type="button" class="btn ${danger ? 'danger' : 'primary'} ok">${esc(ok)}</button></div></div>`);
     for (const [k, v] of [['role', 'alertdialog'], ['aria-labelledby', 'ask-h'], ['aria-describedby', 'ask-p'], ['tabindex', '-1']]) box.setAttribute(k, v);
     const at = Date.now();
     let yes = null;

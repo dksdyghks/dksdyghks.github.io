@@ -361,8 +361,8 @@ for (const [name, make] of MADE) test(name + ' the keys and the buttons of the s
   const tool = (t, v) => { all(); h.v.tool(t, v); return look(); }; assert.equal(tool('align', 'center').align, 'center'); assert.equal(tool('size', '14').size, 14); assert.equal(tool('color', '#c00000').color, '#c00000'); assert.equal(tool('lh', '200%').lh, 2); assert.equal(tool('left+').left, (first.left || 0) + 10); assert.equal(tool('left-').left, first.left || 0);
   assert.equal(press('b', 'KeyB', { ctrlKey: true, altKey: true }), false, 'not ours'); assert.equal(press('b', 'KeyB', { target: { closest: () => ({}) }, ...ctrl }), false, 'in the search box'); while (h.v.undo.length) press('z', 'KeyZ', ctrl); assert.deepEqual(look(), first);
 });
-test('the 한글 screen says 검색 as the rest of the app does; 찾기·바꾸기 is the name of the editing tool', async () => {
+test('the 한글 screen says 검색 as the rest of the app does', async () => {
   const src = await (await import('node:fs/promises')).readFile(new URL('./site/shelf/app-hwp.js', import.meta.url), 'utf8');
   const said = [...src.matchAll(/(?:aria-label|title|placeholder)="([^"$]+)"|\bt\('\w+', '([^']+)'/g)].map((m) => m[1] || m[2]);
-  assert.deepEqual(said.filter((w) => w.includes('찾')), ['찾기·바꾸기']); for (const w of ['검색', '검색 (Ctrl+F)', '검색어', '바꿀 말']) assert.ok(said.includes(w), w);
+  assert.deepEqual(said.filter((w) => w.includes('찾')), []); for (const w of ['검색', '검색·바꾸기', '검색 (Ctrl+F)', '검색어', '바꿀 말']) assert.ok(said.includes(w), w);
 });

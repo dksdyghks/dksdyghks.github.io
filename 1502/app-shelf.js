@@ -61,7 +61,10 @@ function moveTabs(ids) {
   S.tabs = next; saveTabs();
   shared.readerTabsSig = JSON.stringify(tabInfo());
 }
-function switchTab(id) { if (id && id !== S.readerId) openFile(id, { tab: true, replace: true }); }
+function switchTab(id) {
+  if (id && id === S.reader?.peer?.o.id) S.reader.swapCompare();   // (it stands beside: the two change places)
+  else if (id && id !== S.readerId) openFile(id, { tab: true, replace: true });
+}
 function closeTab(id) {
   const i = S.tabs.findIndex((x) => x.id === id);
   if (i < 0) { if (id === S.readerId) toShelf(); return; }
@@ -72,20 +75,20 @@ function closeTab(id) {
   else toShelf();   // the last tab: back to the shelf
 }
 // the papers left open, newest first: a tap goes back to one, × closes it, 모두 닫기 closes them all (undone from the toast)
-function tabsSheet() { tabsPanel(null); }
 function tabsPanel(anchor) {
   document.querySelectorAll('.menu-wrap').forEach((m) => m.remove());
   const list = S.tabs.slice().sort((x, y) => y.at - x.at);
   if (!list.length) return;
+  const seen = (id) => id === S.readerId || id === S.reader?.peer?.o.id;
   const where = (t) => {
     const f = fileById(t.id), st = S.state.files[t.id];
     const pg = t.page != null ? t.page : st && !st.done ? st.page : null;
-    return [t.id === S.readerId ? '지금 보는 문서' : '', f && f.pages && pg != null ? pageOf({ page: pg, o: printedOf(t.id) }, f.pages) : ''].filter(Boolean).join(' · ');
+    return [seen(t.id) ? '지금 보는 문서' : '', f && f.pages && pg != null ? pageOf({ page: pg, o: printedOf(t.id) }, f.pages) : ''].filter(Boolean).join(' · ');
   };
   const sheetLike = !anchor || (innerWidth < 700 && matchMedia('(pointer: coarse)').matches);
   const w = el('div', 'menu-wrap tabs-wrap' + (sheetLike ? ' as-sheet' : ''), `<div class="menu tabs-pop" role="dialog" aria-label="열린 문서" tabindex="-1">
     <div class="tp-h"><b>열린 문서</b><span class="tp-n">${list.length}</span><button type="button" class="tp-all">모두 닫기</button></div>
-    <ul class="tp-list">${list.map((t) => { const f = fileById(t.id); return `<li class="${t.id === S.readerId ? 'on' : ''}"><button type="button" class="tp-go" data-go="${t.id}"><span class="thumb" data-thumb="${f && f.thumb ? f.id : ''}">${coverMark(f && f.stars)}</span><span class="tp-m"><b>${f ? nameHtml(f) : ''}</b><small>${esc(where(t))}</small></span></button>${S.reader && t.id!==S.readerId ? `<button type="button" class="tp-compare" data-compare="${t.id}">비교</button>` : ''}<button type="button" class="ib tp-x" data-x="${t.id}" aria-label="닫기" title="닫기">${I.close}</button></li>`; }).join('')}</ul></div>`);
+    <ul class="tp-list">${list.map((t) => { const f = fileById(t.id); return `<li class="${seen(t.id) ? 'on' : ''}"><button type="button" class="tp-go" data-go="${t.id}"><span class="thumb" data-thumb="${f && f.thumb ? f.id : ''}">${coverMark(f && f.stars)}</span><span class="tp-m"><b>${f ? nameHtml(f) : ''}</b><small>${esc(where(t))}</small></span></button>${S.reader && !seen(t.id) ? `<button type="button" class="tp-compare" data-compare="${t.id}">나란히</button>` : ''}<button type="button" class="ib tp-x" data-x="${t.id}" aria-label="닫기" title="닫기">${I.close}</button></li>`; }).join('')}</ul></div>`);
   document.body.appendChild(w);
   const m = $('.menu', w);
   if (!sheetLike) placeMenu(m, anchor.getBoundingClientRect());
@@ -454,4 +457,4 @@ async function atticBack(id) {
   } finally { atticBusy.delete(id); }
 }
 
-export { renderTabsBtn, CAP, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, openResume, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };
+export { renderTabsBtn, CAP, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, openResume, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };

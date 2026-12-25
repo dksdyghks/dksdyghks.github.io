@@ -201,7 +201,7 @@ async function restoreMarksTo(f, ts, offerUndo) {
     // it over a failed upload or replace edits made during the request.
     const start=await store.get('marks',f.id);
     if (start?.pending) {
-      toast('이 기기의 표시를 먼저 동기화한 뒤 다시 복원하세요.',8000,
+      toast('이 기기에만 있는 표시가 있습니다. 먼저 동기화해 주세요.',8000,
         {label:'동기화',fn:()=>pushMarks(f.id)});
       return;
     }
@@ -210,7 +210,7 @@ async function restoreMarksTo(f, ts, offerUndo) {
     const r=await api.restoreMarks(f.id,ts);
     if (lockShown || !api.hasToken()) return;
     const result=await store.updateMarks(f.id,now=>store.mergeRestoredMarks(start,now,r));
-    if (!result) {toast('복원 중 저장 상태가 바뀌었습니다. 표시를 다시 확인하세요.');return;}
+    if (!result) {toast('되살리는 사이 표시가 바뀌었습니다. 표시를 확인해 주세요.');return;}
     marksCache=null;
     if (result.pending) scheduleMarks(f.id,100);
     if (S.reader && S.readerId===f.id) S.reader.setRemoteMarks(result.marks);
@@ -302,7 +302,7 @@ async function importMarks(file) {
   if (!file) return;
   let b = null;
   if (file.size < 200 * 1024 * 1024) { try { b = readBackup(await file.text()); } catch (e) { b = null; } }
-  if (!b) { toast('표시 백업 파일이 아닙니다 · ‘모든 표시를 파일로 받기’로 받은 파일을 고르세요', 5000); return; }
+  if (!b) { toast('표시 백업 파일이 아닙니다 · ‘모든 표시를 파일로 받기’로 받은 파일을 골라 주세요', 5000); return; }
   if (!b.marks.size) { toast('이 백업 파일에는 표시가 없습니다', 4000); return; }
   toast('되살리는 중…', 30000);
   const byId = new Map(S.index.files.map((f) => [f.id, f]));

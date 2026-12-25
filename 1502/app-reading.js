@@ -10,7 +10,7 @@ import { stopAsking } from './app-head.js';
 import { sendResearchDraft } from './app-memos.js';
 // LOG1502-END
 import { passageDesk } from './app-memo-store.js';
-import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsSheet, tabsPanel } from './app-shelf.js';
+import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel } from './app-shelf.js';
 import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './app-papers-find.js';
 import { paperLinks, readableMark, matchingFile, shelfTitles, kciSheet } from './app-paper-sheet.js';
 import * as match from './kci-match.js';
@@ -20,8 +20,8 @@ import { textOf } from './app-tables.js';
 import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
 import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
-import { ocrData, scanOf } from './app-ocr.js';
-import { infoOf, citeLine, citeOf, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
+import { ocrData, scanFound, scanOf } from './app-ocr.js';
+import { infoOf, citeLine, citeOf, citeStem, citeName, fillPaperInfo, paperLine, upSay } from './app-paper-info.js';
 import { savePosition, rested, goOn } from './app-places.js';
 import { paintSteps } from './app-steps.js';
 import { isDoc, nav, navNow, navHash, noteScroll, stepBack, toShelf, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
@@ -116,38 +116,32 @@ async function compareFile(id, start, restore, primaryAt) {
   closeSheet(); rd.endCompare?.(); rd.hideNote(true); rd.setPanel(false);
   const panel = el('aside','rd rd-compare',`<header class="rd-top cmp-head">
     <b title="${esc(shownName(f))}">${esc(shownName(f))}</b>
-    <form><button type="button" aria-label="비교 논문 이전 쪽" disabled>‹</button>
-      <input type="text" inputmode="numeric" enterkeyhint="go" autocomplete="off" aria-label="비교 논문 쪽수" disabled>
-      <span></span><button type="button" aria-label="비교 논문 다음 쪽" disabled>›</button></form>
-    <button class="ib" aria-label="비교 닫기">${I.close}</button>
-    </header><div class="rd-body"><div class="rd-scroll" tabindex="0" aria-label="비교 논문 본문"><div class="rd-pages"></div></div>
+    <button type="button" class="cmp-swap" disabled>${I.swap}<span>자리 바꾸기</span></button>
+    <button class="ib" aria-label="옆 논문 닫기" title="닫기">${I.close}</button>
+    </header><div class="rd-body"><div class="rd-scroll" tabindex="0" aria-label="옆 논문 본문"><div class="rd-pages"></div></div>
     <p role="status">여는 중…</p></div>
-    <div class="rd-ind cmp-marknav" hidden><button type="button" class="ib" data-markstep="prev" aria-label="비교 논문 이전 표시">‹</button>
-    <button type="button" class="cmp-quote" data-markstep="quote" aria-label="현재 표시 인용" disabled>표시</button><button type="button" class="ib" data-markstep="next" aria-label="비교 논문 다음 표시">›</button></div>
-    <div class="rd-ind cmp-zoom" hidden><button class="ib" aria-label="비교 논문 작게">−</button>
-    <button class="rd-pg" aria-label="비교 논문 기본 배율로">100%</button>
-    <button class="ib" aria-label="비교 논문 크게">+</button></div>
     <div class="rd-ret" hidden><button type="button" class="rt-go" data-ret="go"></button><button type="button" class="rt-x" data-ret="x" aria-label="돌아가기 닫기">${I.close}</button></div>
     <div class="rd-note" hidden></div>`);
-  panel.setAttribute('aria-label','비교 논문');
+  panel.setAttribute('aria-label','옆 논문');
   panel.classList.toggle('paper', rd.paper);
   rd.root.classList.add('rd-paired');
   rd.host.append(panel);
-  // A full-width tab can clamp the saved column. Restore it in the split
-  // pane before awaiting the other PDF, so later user scrolling wins.
-  if (primaryAt?.id === S.readerId && Number.isFinite(primaryAt?.x)) {
+  // A full-width tab can clamp the saved column, and has its line lower down
+  // than half a phone's screen. Restore both in the split pane before
+  // awaiting the other PDF, so later user scrolling wins.
+  if (primaryAt?.id === S.readerId) {
     rd.refreshFit();
+    rd.scrollToPage(primaryAt.page,primaryAt.y,false);
     rd.restoreColumn(primaryAt.page,primaryAt.x);
   }
-  const input = $('input',panel), status = $('[role=status]',panel), zoom = $('.cmp-zoom',panel);
-  const [prev,next] = panel.querySelectorAll('form button'), [minus,reset,plus] = zoom.querySelectorAll('button');
-  let doc, ref, gone = false, page = 0, ready = false, saveTimer, stood;   // (stood: where it was when its pane was first touched, then where it was last kept)
+  const status = $('[role=status]',panel), swapBtn = $('.cmp-swap',panel);
+  let doc, ref, gone = false, ready = false, saveTimer, stood;   // (stood: where it was when its pane was first touched, then where it was last kept)
   const primary = S.readerId;
+  const both = () => ({a:{id:primary,...rd.localPlace(),zoom:rd.zoom},b:{id,...ref.localPlace(),zoom:ref.zoom}});
   function remember() {
     clearTimeout(saveTimer);
     if (!ready || gone || !ref?.scale || !rd.scale) return;
-    const point = (reader,id) => ({id,...reader.localPlace(),zoom:reader.zoom});
-    const pair = {a:point(rd,primary),b:point(ref,id)};
+    const pair = both();
     S.lastPair = pair;
     store.put('kv','lastPair',pair).catch(()=>{});
     const at = ref.place();
@@ -167,7 +161,7 @@ async function compareFile(id, start, restore, primaryAt) {
       remember();
     }
     gone = true;
-    rd.endCompare = null;
+    rd.endCompare = rd.swapCompare = null;
     rd.cancelFoot();
     if (rd.noteView?.kind==='footnote') rd.hideNote(true);
     const dock = rd.noteView && rd.$('.rd-note [data-act="dock"]');
@@ -180,22 +174,14 @@ async function compareFile(id, start, restore, primaryAt) {
   }
   rd.endCompare = clear;
   $('.cmp-head .ib',panel).onclick = clear;
-  function onPage(index) {
-    page = index;
-    const text = ref.label(index), all = '/ ' + ref.label(doc.numPages - 1), of = $('form span',panel);
-    if (of.textContent !== all) of.textContent = all;
-    if (document.activeElement !== input && input.value !== text) input.value = text;
-    prev.disabled = index <= 0; next.disabled = index >= doc.numPages - 1;
-    const percent = Math.round(ref.zoom * 100) + '%';
-    if (reset.textContent !== percent) reset.textContent = percent;
-    minus.disabled = ref.zoom <= .5; plus.disabled = ref.zoom >= 4;
+  // the two change places, each at its line and size: the one now on the left is the one marked and quoted from
+  async function swap() {
+    if (!ready || gone || rd.dead) return;
+    ref.dropRet();   // (after a step to a mark: the line on screen, not the place left)
+    const {a,b} = both(), left = await openFile(id,{...b,resume:true,replace:true});
+    if (left && S.reader === left) compareFile(primary,a.page,a,b);
   }
-  function go(index) {
-    if (gone || !ref?.scale) return;
-    page = Math.min(doc.numPages - 1, Math.max(0,index));
-    ref.scrollToPage(page,0,false);
-    ref.update();
-  }
+  rd.swapCompare = swapBtn.onclick = swap;
   try {
     // Labels are useful for quotations, but opening the second file must not wait on its text index.
     const labels = store.get('texts',id).catch(() => null);
@@ -204,7 +190,8 @@ async function compareFile(id, start, restore, primaryAt) {
     if (gone) { doc.destroy(); return; }
     const loc = rested(id) ? null : S.state.files[id];
     const at = start != null ? {page:start,y:restore?.y || 0} : {page:loc?.page || 0,y:loc?.y || 0};
-    ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,onPage,toast,
+    ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,toast,
+      onPick:()=>toast('여기서는 문장을 고를 수 없습니다',6000,{label:'자리 바꾸기',fn:swap}),
       decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
       title:shownName(f) || '제목 미확인', citeTitle:()=>citeName(fileById(id)||f),
       po:f.po, onShare:(b,print)=>shareSheet(fileById(id)||f,print), sourceLine:()=>citeLine(fileById(id)||f) || '서지 미확인', citeOf:()=>citedAs(fileById(id)||f),
@@ -228,31 +215,11 @@ async function compareFile(id, start, restore, primaryAt) {
     window.addEventListener('pagehide',remember); remember();
     for (const press of ['wheel','pointerdown','keydown']) panel.addEventListener(press,()=>{ stood ||= ref.place(); },{capture:true,passive:true});
     status.remove();
-    zoom.hidden = false; input.disabled = false;
-    prev.onclick = () => go(page-1); next.onclick = () => go(page+1);
-    // Scrolling with the field focused leaves its displayed number stale.
-    // Only an actual edit is a request to jump to that page.
-    let edited = false;
-    input.onfocus = () => { edited = false; input.select(); };
-    input.oninput = () => { edited = true; };
-    input.onblur = () => {
-      if (gone) return;
-      const value = input.value.trim(), n = Number(value);
-      page = ref.current().page;
-      const there = (k) => k >= 0 && k < doc.numPages, printed = n - 1 - (ref.labelOff() || 0);   // (as in the reader: else the PDF's own)
-      const to = there(printed) ? printed : n - 1;
-      if (edited && /^\d+$/.test(value) && there(to) && to !== page) go(to);
-      edited = false;
-      input.value = ref.label(page);
-    };
-    $('form',panel).onsubmit = e => { e.preventDefault(); input.blur(); };
-    minus.onclick = () => ref.zoomBy(1/1.15);
-    reset.onclick = () => ref.setZoom(1);
-    plus.onclick = () => ref.zoomBy(1.15);
+    swapBtn.disabled = false;
   } catch {
     if (gone) return;
     clear();
-    toast('비교할 PDF를 열지 못했습니다. 연결 상태를 확인해 주세요.');
+    toast('옆에 놓을 논문을 열지 못했습니다. 연결을 확인해 주세요.');
   }
 }
 
@@ -292,8 +259,7 @@ function relatedMatcher() {
       let info=descriptions.get(f);
       if (!info) {
         const b=infoOf(f) || {};
-        const meta=[b.journal,b.issue,b.society,b.date].filter(Boolean).join(' · ');
-        info={meta, text:fold(stem(f.name)+' '+meta)};
+        info={text:fold([stem(f.name),b.journal,b.issue,b.society,b.date].filter(Boolean).join(' '))};
         descriptions.set(f,info);
       }
       let m=null, score=0;
@@ -309,7 +275,7 @@ function relatedMatcher() {
         if (score===2) break;
       }
       const title=rank(info.text);
-      if (m || title) hits.push({f,m,meta:info.meta,score:score*4+title});
+      if (m || title) hits.push({f,m,score:score*4+title});
     }
     return hits.sort((a,b)=>b.score-a.score).slice(0,6);
   };
@@ -378,11 +344,11 @@ function relatedSheet(text, again = false, passage = null) {
     const hits = await matchLocal(q,liveFiles(),map,S.readerId,valid);
     if (!valid()) return;
     if (!hits.length) {
-      local.innerHTML = '<p class="cs-wait">다른 논문의 제목·학술지·내 표시에서 일치하는 자료가 없습니다.</p>';
+      local.innerHTML = '<p class="cs-wait">제목이나 표시에 이 말이 있는 다른 논문이 없습니다</p>';
       return;
     }
-    local.innerHTML = '<h3 class="sec-h">내 책장 · 다른 논문</h3><div class="list law-list">' + hits.map(({f,m,meta}, i) =>
-      `<div class="rel-entry"><button class="lrow pp-row" data-hit="${i}"><b>${esc(shownName(f))}</b>${m ? `<span>${esc(pageLabel(f.id,m.p))} · 내 표시</span><span class="pp-ab">${paperExcerpt(m.text,q)}</span>` : meta ? `<span>${esc(meta)}</span>` : ''}</button><button class="side-btn" data-side="${i}">비교</button></div>`).join('') + '</div>';
+    local.innerHTML = '<h3 class="sec-h">내 책장 · 다른 논문</h3><div class="list law-list">' + hits.map(({f,m}, i) => { const line=m ? '' : paperLine(f);
+      return `<div class="rel-entry"><button class="lrow pp-row" data-hit="${i}"><b>${esc(shownName(f))}</b>${m ? `<span>${esc(pageLabel(f.id,m.p))} · 내 표시</span><span class="pp-ab">${paperExcerpt(m.text,q)}</span>` : line ? `<span>${line}</span>` : ''}</button><button class="side-btn" data-side="${i}">나란히</button></div>`; }).join('') + '</div>';
     local.onclick = (e) => {
       const cmp=e.target.closest('[data-side]');
       if (cmp) { const {f,m}=hits[cmp.dataset.side]; compareFile(f.id,m?.p); return; }
@@ -524,7 +490,10 @@ async function openFile(id, at = {}) {
       id, tabs: tabInfo(), scan: () => scanOf(id),
       onTab: (t) => (t === S.readerId ? stayReading() : switchTab(t)),
       onTabClose: (t) => closeTab(t),
-      onTabList: (at) => (at ? tabsPanel(at) : tabsSheet()),   // (at: the reader's ▯▯ beside its tabs, 12.13: a menu under it)
+      onTabList: (at) => {   // (at: the reader's 나란히 beside its tabs. Two papers open: the other one comes at once; else the list, under it)
+        const other = at && !rd.endCompare && S.tabs.length === 2 && S.tabs.find((t) => t.id !== id);
+        if (other) compareFile(other.id); else tabsPanel(at);
+      },
       onTabMove: (ids) => moveTabs(ids),
       prefs: S.prefs,
       onMemos: () => queueNotebook(1),   // (another device's memos, while its list is looked at)
@@ -571,6 +540,7 @@ async function openFile(id, at = {}) {
       if (saved?.pending) await pushMarks(id);
     }).catch(() => {});
     if (index?.v === 1 && !index.ocr && !f.ocr) readAgain(rd, id, index).catch(() => {});
+    if (index && !index.chars && !f.scan) scanFound(f, doc, index.pages).catch(() => {});
     if (!index && f.text) textOf(f).then((t) => { if (S.reader === rd) rd.setIndex(t); }).catch(() => {});
     return rd;
   } catch (e) {
@@ -585,7 +555,7 @@ async function openFile(id, at = {}) {
       S.reader = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at); toRow(id);
     }
     toast(e.engine ? 'PDF 보기를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.' : e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
-      : (e.code === 'timeout' || api.serverDown()) && !S.cached.has(id) ? '서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
+      : (e.code === 'timeout' || api.serverDown()) && !S.cached.has(id) ? '서버에 닿지 않아 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
 }
 // (an open still on its way: given up. stopOpening: by Back, the paper read staying on screen)

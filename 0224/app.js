@@ -210,6 +210,7 @@ const I = {
   sort: '<svg viewBox="0 0 24 24"><path d="M7 4v16M3 16l4 4 4-4M17 20V4M13 8l4-4 4 4"/></svg>',
   select: '<svg viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8.5 12.5l2.5 2.5 4.5-5"/></svg>',
   close: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  swap: '<svg viewBox="0 0 24 24"><path d="M4 8.5h15M15.5 5l3.5 3.5-3.5 3.5M20 15.5H5M8.5 12L5 15.5 8.5 19"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>',
   cloud: '<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.3 1.6A3.8 3.8 0 0 1 17 18z"/></svg>',
   device: '<svg viewBox="0 0 24 24"><path d="M7 18a4.5 4.5 0 0 1-.6-9 6 6 0 0 1 11.3 1.6A3.8 3.8 0 0 1 17 18z"/><path d="M9.5 13.5l2 2 3.5-4"/></svg>',
@@ -307,7 +308,7 @@ async function leaveDevice(all) {
 }
 async function signOutHere() {
   if (signingOut) return;
-  if (!(await confirmBox('로그아웃', `이 기기에 받아 둔 파일과 표시${hasDrafts() ? ', 원고 사본이' : '가'} 지워집니다. 메모는 남습니다.`, '로그아웃', true))) return;
+  if (!(await confirmBox('로그아웃', `이 기기에 받아 둔 사본${hasDrafts() ? '과 원고 사본' : ''}을 지웁니다. 올린 파일, 표시, 메모는 그대로입니다.`, '로그아웃', true))) return;
   if (signingOut) return;
   signingOut = true;
   try {
@@ -315,7 +316,7 @@ async function signOutHere() {
     const sent = await sendWaiting();
     hideToast();
     if (!sent || sent.rows.length) {
-      const text = sent ? `${sent.rows.map(([, t]) => t).join(', ')}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다.${sent.rows.some(([k]) => k !== 'docs' && k !== 'up') ? ' 인터넷에 연결한 뒤 다시 로그아웃하세요.' : ''}`
+      const text = sent ? `${sent.rows.map(([, t]) => t).join(', ')}: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다.${sent.rows.some(([k]) => k !== 'docs' && k !== 'up') ? ' 인터넷에 연결한 뒤 다시 로그아웃해 주세요.' : ''}`
         : '올리지 못한 변경이 있는지 확인하지 못했습니다. 지금 로그아웃하면 이 기기에만 있던 변경은 사라질 수 있습니다.';
       if (!(await confirmBox('아직 올리지 못한 변경', text, '그래도 로그아웃', true))) return;
     }
@@ -450,9 +451,9 @@ function showPinSetup() {
       if (e.code === 'weak_pin') again('누구나 짐작할 수 있는 번호입니다 · 다른 6자리로 정해 주세요');
       else if (e.code === 'bad_pin') again('숫자 6자리로 정해 주세요');
       else if (e.code === 'pin_set') { busy = false; showLogin('방금 다른 곳에서 비밀번호가 정해졌습니다. 그 비밀번호를 넣어 주세요.'); }
-      else if (e.status === undefined) again('저장 공간을 확인하고 다시 시도해 주세요');   // (not the server's word: this device would not keep the sign-in)
-      else if (api.isOffline(e)) again(navigator.onLine ? '서버에 연결할 수 없습니다 · 잠시 뒤에 다시 해 주세요' : '인터넷에 연결되어 있지 않습니다');
-      else again('지금은 정할 수 없습니다 · 잠시 뒤에 다시 해 주세요');
+      else if (e.status === undefined) again('저장 공간을 확인하고 다시 해 주세요');   // (not the server's word: this device would not keep the sign-in)
+      else if (api.isOffline(e)) again(navigator.onLine ? '서버에 닿지 않습니다 · 잠시 뒤 다시 해 주세요' : '인터넷에 연결되어 있지 않습니다');
+      else again('지금은 정할 수 없습니다 · 잠시 뒤 다시 해 주세요');
     }
   };
   document.onkeydown = wirePad($('.pad'), press);
@@ -496,9 +497,9 @@ function showLogin(message) {
       else if (e.code === 'locked' && e.slow) msg.textContent = '시도가 많습니다 · 1분 뒤 다시 넣어 주세요';
       else if (e.code === 'locked') msg.textContent = `여러 번 틀렸습니다 · ${wait()} 뒤 다시 넣어 주세요`;
       else if (e.code === 'no_pin' && FIRST_PIN) { showPinSetup(); return; }   // (no PIN set yet: the first visitor sets it)
-      else if (e.status === undefined) msg.textContent = '저장 공간을 확인하고 다시 시도해 주세요';   // (not the server's word: this device would not keep the sign-in)
-      else if (api.isOffline(e)) msg.textContent = navigator.onLine ? '서버에 연결할 수 없습니다. 잠시 뒤에 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다';
-      else msg.textContent = '지금은 로그인할 수 없습니다. 잠시 뒤에 다시 해 주세요.';
+      else if (e.status === undefined) msg.textContent = '저장 공간을 확인하고 다시 해 주세요';   // (not the server's word: this device would not keep the sign-in)
+      else if (api.isOffline(e)) msg.textContent = navigator.onLine ? '서버에 닿지 않습니다. 잠시 뒤 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다';
+      else msg.textContent = '지금은 로그인할 수 없습니다. 잠시 뒤 다시 해 주세요.';
     }
   };
   document.onkeydown = wirePad($('.pad'), press);
@@ -649,7 +650,7 @@ function showLock(opts = {}) {
       // dropped for wrong PINs (a mark of it is kept), only online
       const none = (k) => store.get('kv', k).then((v) => !v, () => false);
       if (await none('lockv') && await none('lockvGone')) { heldPin = pin; open(); return; }
-      fail(navigator.onLine ? '서버에 연결할 수 없습니다 · 잠시 뒤 다시 넣어 주세요' : '인터넷에 연결되어 있지 않습니다 · 인터넷에 연결되어야 열 수 있습니다');
+      fail(navigator.onLine ? '서버에 닿지 않습니다 · 잠시 뒤 다시 넣어 주세요' : '인터넷에 연결되어 있지 않습니다 · 인터넷에 연결되어야 열 수 있습니다');
     } finally { clearTimeout(timer); }
   };
   const typed = wirePad($('.pad', w), press);
@@ -676,7 +677,7 @@ function lockOffSheet(done) {
       msg.textContent = e.code === 'pin' ? `비밀번호가 다릅니다${e.left != null ? ` · ${e.left}번 남음` : ''}` : e.code === 'locked' ? '여러 번 틀렸습니다 · 잠시 뒤 다시 해 주세요' : '인터넷에 연결되어 있어야 끌 수 있습니다';
     }
   };
-  wirePad($('.lk-pad', box), press);
+  box.addEventListener('keydown', wirePad($('.lk-pad', box), press));
   const wrap = box.closest('.sheet-wrap');
   new MutationObserver((_, o) => { if (!wrap.isConnected) { o.disconnect(); done(ok); } }).observe(document.body, { childList: true });
 }
@@ -944,7 +945,7 @@ async function refresh(first) {
     if (S.reader) { renderUsage(); readerSync(); } else if (!was) render(); else renderBg();
     setTimeout(prefetch, 1500); setTimeout(preparePending, 600);
   } catch (e) {
-    if (first && !api.isOffline(e) && e.code !== 'auth' && e.code !== 'app_locked') toast('책장을 불러오지 못했습니다. 잠시 뒤에 다시 시도합니다.');
+    if (first && !api.isOffline(e) && e.code !== 'auth' && e.code !== 'app_locked') toast('책장을 불러오지 못했습니다. 잠시 뒤 다시 불러옵니다.');
     // (no answer on a device that had no shelf yet: the grey rows give way to a line that says so — not to '비어 있습니다')
     if (!S.indexKnown) { S.indexKnown = true; if (!S.reader) render(); }
   }
@@ -988,13 +989,13 @@ const notebookAllowed=()=>!!ROOM&&!!notebookAddr()&&api.hasToken()&&!lockShown&&
 // (said on the 메모 screen and over a paper's memos only when something is wrong; what is in both stores goes by one switch)
 const notebookInfo=()=> notebookState?.enabled===false ? '동기화 꺼짐' : [evidenceTrouble,shared.notebookStatus].find(t=>t===FULL||t?.startsWith(NOT_YET)) || '';
 let evidenceTrouble='';
-const FULL='동기화 용량 초과 · 백업 필요', NOT_YET='동기화 미완료 · ';
+const FULL='메모가 많아 동기화하지 못합니다 · 백업해 주세요', NOT_YET='동기화하지 못했습니다 · ';
 function notebookLabel(){
   const line=$('.mm-state'), off=notebookState?.enabled===false, trouble=notebookInfo();
   if(line){
     line.hidden=!trouble;
     $('span',line).textContent=trouble;
-    Object.assign($('button',line),{textContent:off?'켜기':'지금 다시 시도',disabled:notebookBusy,hidden:off&&!notebookReady});
+    Object.assign($('button',line),{textContent:off?'켜기':'다시 시도',disabled:notebookBusy,hidden:off&&!notebookReady});
   }
   for(const span of document.querySelectorAll('[data-notebook-status]'))span.textContent=trouble;
 }
@@ -1062,7 +1063,7 @@ async function toggleNotebook(){
   const on=!notebookState?.enabled;
   if(on&&!notebookReady)return;
   if(!await confirmBox(on?'이 기기에서 메모 동기화 켜기':'이 기기에서 메모 동기화 끄기',
-    on?'메모와 선택한 원문, 논문 제목을 서버에 올려 동기화를 켠 기기끼리 맞춥니다.':'올려 둔 메모와 이 기기의 메모는 그대로 남습니다.',on?'켜기':'끄기'))return;
+    on?'메모와 대목, 논문 제목을 서버에 두고 동기화를 켠 기기에서 함께 봅니다.':'올려 둔 메모와 이 기기의 메모는 그대로 남습니다.',on?'켜기':'끄기'))return;
   if(!api.hasToken()||lockShown)return;
   try{
     const state={enabled:on,epoch:rid(18),tag:'',base:[]};
@@ -1098,7 +1099,7 @@ async function syncNotebook(){
   }catch(e){
     if(e.status===409)wait=3500;
     shared.notebookStatus=e.status===413?FULL:
-      e.status===409?'다른 기기에서 변경됨 · 잠시 후 재시도':NOT_YET+'2분 후 재시도';
+      e.status===409?'다른 기기에서 고친 것을 맞추는 중':NOT_YET+'2분 뒤 다시 합니다';
   }finally{
     notebookBusy=false;notebookLabel();
     if(api.hasToken())queueNotebook(notebookAgain?1600:wait);
@@ -1142,7 +1143,7 @@ async function syncEvidenceNow(){
       // (409: written meanwhile elsewhere — again soon; 404: a server without the 근거함 yet — again in a while)
       wait=e&&e.status===409?3500:e&&e.status===404?1800000:300000;
       if(e?.status===413)evidenceTrouble=FULL;
-      else if(wait===300000)evidenceTrouble=NOT_YET+'5분 후 재시도';
+      else if(wait===300000)evidenceTrouble=NOT_YET+'5분 뒤 다시 합니다';
     }finally{evidenceRun=null;notebookLabel();queueEvidence(wait);}
   })();
 }
