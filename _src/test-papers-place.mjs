@@ -68,7 +68,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.match(readFileSync(new URL('app-find-all.js', at), 'utf8'), /^import \{[^}]*\besc\b[^}]*\} from '\.\/app\.js/m);
   });
   test(dir + ' a few papers wait a moment for the sources still answering: none stands alone under 12편', async () => {
-    const timers = [], row = (n) => ({n, ver: 1}), v = {srcs: [{state: 'ok'}, {state: 'busy'}], shown: [row(1)], avail: () => [], cmp: (a, b) => a.n - b.n, lv: () => 0, countLine: () => v.shown.length + '편', fixed: null}, f = {hear: new Set()};
+    const timers = [], row = (n) => ({n, ver: 1}), v = {srcs: [{state: 'ok'}, {state: 'busy'}], get waiting() { return this.srcs.some((s) => s.state === 'busy'); }, shown: [row(1)], avail: () => [], cmp: (a, b) => a.n - b.n, lv: () => 0, countLine: () => v.shown.length + '편', fixed: null}, f = {hear: new Set()};
     const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), paperLinks() {}, ppRow: (r) => r.n, ppWhyNone: () => '',
       setTimeout: (go, ms) => timers.push([go, ms]), clearTimeout() {}}, {expose: ['papersInto']});
     const ask = async () => { const got = {}, box = {classList: {add() {}}}; papersInto(box, '비례원칙', {live: () => true, free: () => true, count() {}}).then((r) => { got.n = r.n; got.html = box.innerHTML; }); await new Promise((r) => setImmediate(r)); return got; };

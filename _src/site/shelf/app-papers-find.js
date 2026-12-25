@@ -596,7 +596,7 @@ function ppPaint(cIn, cols, c, q, got, live) {
   if (rows.length < pfind.PAGE) rows.push(...v.next(pfind.PAGE - rows.length, ppSearchHidden));
   const jOf = ppJournalOf(jl);
   let trouble = ppTrouble(v, !!rows.length);
-  const waiting = () => !!v.f.mending || v.srcs.some((s) => s.state === 'busy');
+  const waiting = () => v.waiting;
   const delayed = () => v.srcs.some((s) => s.state === 'delayed');
   const drawn = new Map();   // the papers on screen, each with what it knew when drawn (one that learns more is drawn again)
   const onScreen = () => { const s = new Set(); for (const r of drawn.keys()) for (const b of r.srcs) s.add(b); return s; };

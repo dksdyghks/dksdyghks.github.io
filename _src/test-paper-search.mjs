@@ -1004,6 +1004,17 @@ test('similar papers: first those that hold the word a question is about, as a w
   assert.deepEqual(await similar('드론비행법 명확성', [row(1, '드론비행법의 양형기준', { ym: '202609' }), row(2, '드론비행법의 쟁점 — 죄형법정주의를 중심으로', { ym: '202201' }), row(3, '드론비행법과 의회의 정치과정', { ym: '202608' })]).then((l) => [l[0], l.length]), ['드론비행법의 쟁점 — 죄형법정주의를 중심으로', 3]);
 });
 
+test('nothing found is not said while it is still being found out what the words mean: similar papers come after that', async () => {
+  const rows = [row(1, '무지개 관찰자의 진술'), row(2, '관찰자 진술의 증거능력'), ...Array.from({ length: 300 }, (x, i) => row(100 + i, '계약의 해제 ' + (i + 1)))];
+  for (const q of ['가람학회지 무지개 관찰자 진술', '관찰자 진술 심청', '무지개 관찰자 진술 1998']) {
+    const { start } = await searching({ rows }), { f, v } = start(q), seen = [], look = () => seen.push([v.waiting, v.avail().length]);
+    await v.settle(410, 1, 850); const said = v.probe(); f.hear.add(look); look();   // (as app-papers-find.js's paperAsk does)
+    for (let on = true; on; look()) { on = v.waiting; await new Promise((ok) => setImmediate(ok)); }
+    await said; assert.ok(v.avail().length, q);
+    assert.deepEqual(seen.filter(([waiting, n]) => !waiting && !n), [], q);
+  }
+});
+
 test('a question with something wrong, missing or said otherwise still leads to the paper meant, and says that it is not all there', async () => {
   const journals = [['공법연구', '한국공법학회', 4], ['가람법학', '가람대학교 법학연구소', 607], ['저스티스', '한국법학원', 2]], meant = '무지개 관찰의 공법적 한계 -관측소의 운영을 중심으로-';
   const others = Array.from({ length: 600 }, (x, i) => row(100 + i, '계약의 해제 ' + (i + 1), { j: 1, a: '성춘향' })), report = (n, ym) => row(n, '지난해 천문 관측 판례의 동향과 과제', { j: 1, ym, a: '심청' });

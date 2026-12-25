@@ -1015,11 +1015,19 @@ class View {
   // nothing found holds every word, and the first or last word could be a name: is it someone's? The KCI index on this device
   // is asked first (its authors are in it: no server asked); then 국회도서관 for that author's papers on the rest — its answer
   // decides (named). Once a question, two words at most; true when it asked anything (the screen waits for it)
-  async probe() {
+  probe() {
+    let t = 0;   // (a line that hangs: given up as a source is)
+    return (this.probing ||= Promise.race([this.probeOnce(), new Promise((ok) => { t = setTimeout(ok, SRC_WAIT, false); })])
+      .finally(() => { clearTimeout(t); this.probing = null; if (this.f.cur === this) this.f.tell(this.srcs[0]); }));
+  }
+  async probeOnce() {
     for (let k = 0; k < 8 && this.mend(); k++) await (this.f.mending || Promise.race(this.srcs.filter((s) => s.state === 'busy').map((s) => s.p)));
     const named = await this.probeName();
     return this.relax() || named;
   }
+  // more may still come: a source answering, or this device finding out what the words mean, after which similar papers are
+  // asked for. Until then nothing found is not 'none'
+  get waiting() { return !!this.f.mending || !!this.probing || this.srcs.some((s) => s.state === 'busy'); }
   // what probeName would ask about: the first or last of two words or more, read as a name, with nothing holding every word
   mayBeName() {
     if (this.f.filter) return false;

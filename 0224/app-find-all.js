@@ -56,13 +56,13 @@ function redraw(c, row, html, bare) {
 async function papersInto(at, q, { live, free, count, few = FEW }) {
   const a = await paperAsk(q, live);
   if (!a) return { n: 0 };
-  const { f, v } = a, busy = () => v.srcs.some((s) => s.state === 'busy');
+  const { f, v } = a;
   // (the question's own papers, then similar ones. Looked at, not taken: 논문 lists them in its own order — and what it has
   // listed already is among them)
   const best = () => [...v.shown.filter((r) => !ppSearchHidden(r)), ...v.avail(ppSearchHidden)].sort(v.cmp).slice(0, few), own = (r) => !v.lv(r);
   // (none of its own, or only a few, while sources are still answering: waited for — a row that comes later is not put in above
   // what is being read under it, so one that did not wait would stand alone under '12편')
-  const short = () => live() && busy() && best().filter(own).length < few;
+  const short = () => live() && v.waiting && best().filter(own).length < few;
   if (short()) await new Promise((ok) => {
     let t = 0;
     const end = () => { f.hear.delete(h); clearTimeout(t); ok(); }, h = () => { if (!short()) end(); else if (best().length) t ||= setTimeout(end, REST); };
