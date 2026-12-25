@@ -11,12 +11,14 @@ import { pdfkit, $, esc, el, noNet, noteGone, I, S, fileById } from './app.js';
 import { openHwp, edit, split, real, merge, cut, typed, shown, visible, lookAt, walk, notesOf, counted, OBJ, setChar, setPara, setBreak, removeAt, insertNote, insertTable, addRow, addCol, delRow, delCol, slice, paste, pages, margins } from './hwpfile.js';
 import { renderBg } from './app-draw.js';
 import { takeIndex } from './app-list.js';
+import { judged, caseName } from './app-paper-info.js';
 import { REST } from './app-places.js';
 import { getBytes } from './app-reading.js';
 import { isIOS } from './app-settings.js';
 import { saveFile } from './app-share.js';
 import { toast, confirmBox } from './app-ui.js';
 import { wipCarry } from './app-wip.js';
+import { dayOf, judgmentOf } from './judgment.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
 const DRAFT = 'hwp:draft:', PLACE = 'hwp:place:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
@@ -1012,9 +1014,10 @@ export function hwpWords(doc) {   // its words, in the shape of a paper's page t
 // old: the file it was saved from, put in the trash in the same word to the library, its stars handed on
 export async function putHwp(bytes, name, folder, doc, onProgress, old) {
   const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), id = await pdfkit.sha256id(buf), blob = new Blob([buf], { type: 'application/octet-stream' });
-  const t = hwpWords(doc);
+  const orig = name, t = hwpWords(doc), lines = t.pages[0].split('\n'), is = judgmentOf(lines);
+  if (is) { is.day = dayOf(is, lines); if (!old) name = caseName(is, name) || name; }
   const [text] = await Promise.all([pdfkit.gzipJSON(t).then((z) => api.putMeta(id, 'text', z, 'application/gzip')).then(() => true, () => false), api.uploadFile(id, blob, onProgress)]);   // (no text: mendTexts, later)
-  const add = (f) => ({ op: 'addFile', v: 2, file: { id, name, orig: name, folder: f, size: buf.byteLength, pages: 0, thumb: false, text } }), lock = { op: 'updateFile', v: 2, id, set: { name, nameLock: true, paper: null, paperLock: true } };
+  const add = (f) => ({ op: 'addFile', v: 2, file: { id, name, orig, folder: f, size: buf.byteLength, pages: 0, thumb: false, text } }), lock = { op: 'updateFile', v: 2, id, set: judged(is, name) };
   const from = old && old.id !== id ? [...(old.stars ? [{ op: 'updateFile', id, set: { stars: old.stars } }] : []), { op: 'trashFile', id: old.id }] : [], tell = (f) => api.opsTogether([add(f), lock, ...from]);
   let r = await tell(folder);
   if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await tell(null);

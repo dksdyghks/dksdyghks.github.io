@@ -77,7 +77,7 @@ for (const [n, dir] of ['site/shelf/', '../1502/', '../0608/'].entries()) {
     await ocr.stop(); delete globalThis.document;
   });
 
-  const shelf = async (files, { phone = true, ask = true, readPage, on = {}, api = {}, kit } = {}) => {
+  const shelf = async (files, { phone = true, ask = true, readPage, on = {}, api = {}, kit, more = {} } = {}) => {
     const kept = new Map(), said = [], asks = [], read = [], byId = (id) => files.find((f) => f.id === id), local = new Map(), S = { reader: null };
     const env = {
       window: { addEventListener: (t, f) => { on[t] = f; } }, S, syncOn: true, navigator: { onLine: true, platform: '' }, screen: { width: 384, height: 800 }, matchMedia: () => ({ matches: phone }), setTimeout: (f) => f(), clearTimeout: noop,
@@ -88,12 +88,19 @@ for (const [n, dir] of ['site/shelf/', '../1502/', '../0608/'].entries()) {
       api: { putMeta: noop, ops: async ([o]) => { Object.assign(byId(o.id), o.set); return {}; }, hasToken: () => true, ...api },
       pdfkit: { openBytes: async () => ({ numPages: 3, destroy: noop, getPage: async (i) => ({ i, cleanup: noop, getViewport: () => ({ width: 6, height: 8 }) }) }), picturePages: async () => [0, 1, 2], gzipJSON: async (x) => x },
       A: { pageLabels: () => null, docStats: noop, outline: () => null }, kci: { names: async () => null }, naming: {}, readings: new Map(), confirmOf: async () => null, stamped: () => true, stampPaper: noop, paperOf: noop, notePaper: noop, nameFree: () => false, confirmLater: noop, libSoon: noop, settleRecord: noop,
-      './ocr.js': kit || { stop: async () => {}, textOf: () => '글자', readPage: readPage || (async (pg, lang) => { read.push(pg.i); return { lines: [], lang }; }) },
+      './ocr.js': kit || { stop: async () => {}, textOf: () => '글자', readPage: readPage || (async (pg, lang) => { read.push(pg.i); return { lines: [], lang }; }) }, ...more,
     };
     const m = await loadPart(here, 'app-ocr.js', env);
     return { ...m, m, said, asks, read, kept, local, S, again: () => loadPart(here, 'app-ocr.js', env) };
   };
   const scan = (id, more = {}) => ({ id, name: id, scan: 3, pages: 3, ...more });
+
+  test(dir + ' a judgment kept here is read and no library is asked about it, whatever its first page gives; a paper is asked about', async () => {
+    for (const [f, want] of [[scan('a', { name: '스캔.pdf', title: '대법원 2031. 6. 26. 선고 2030두101 판결 [가상허가취소처분취소]' }), []], [scan('b'), ['known', 'later']]]) {
+      const asked = [], k = await shelf([f], { phone: false, more: { confirmOf: async () => { asked.push('known'); return null; }, confirmLater: async () => { asked.push('later'); } } });
+      k.ocrSoon(); await turn(); assert.deepEqual([!!f.ocr, asked], [true, want]);
+    }
+  });
 
   test(dir + ' a phone reads a scan only when asked; stopped halfway it goes on at the next opening, with the pages still missing', async () => {
     const files = [scan('a'), scan('b')]; let stop = true; const read = [];

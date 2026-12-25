@@ -173,8 +173,8 @@ export class ReaderRefs {
         this.o.toast?.('표시가 바뀌었습니다. 다시 눌러 주세요.');
         return;
       }
-      if (act==='copy') this.copy(this.quoted(passage),passage.printed?'출처 포함':'출처 포함 · PDF 기준 쪽수');
-      else this.copy(pair,first.printed && passage.printed?'두 문장 · 출처 포함':'두 문장 · 출처 포함 · PDF 기준 쪽수');
+      if (act==='copy') this.copy(this.quoted(passage),passage.printed || passage.note?'출처 포함':'출처 포함 · PDF 기준 쪽수');
+      else this.copy(pair,[first,passage].every(x=>x.printed || x.note)?'두 문장 · 출처 포함':'두 문장 · 출처 포함 · PDF 기준 쪽수');
     };
     this.notePlace();
     return true;

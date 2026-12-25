@@ -9,6 +9,7 @@ import { paperLine } from './app-paper-info.js';
 import { saveFile } from './app-share.js';
 import { readCards } from './memos.js';
 import { toast, hideToast, sheet, closeSheet, confirmBox, shownName } from './app-ui.js';
+import { caseOf } from './judgment.js';
 // marks from another device, merged with this device's own (nothing is dropped: each mark keeps its newest version)
 function whenReaderIdle(rd, fn) {
   if (rd.dead || S.reader !== rd) return;
@@ -144,7 +145,9 @@ async function allMarks() {   // paper id -> its marks that have words, from thi
 }
 // how far a paper's printed numbers run ahead of the PDF's: as the owner set them (인쇄 쪽수), else as the reader last knew
 // them, else as its page texts tell (found); null when none does
+// (a judgment is cited by none: its print's are no pages of the judgment)
 function printedOf(id, found) {
+  if (caseOf(fileById(id))) return null;
   return [fileById(id)?.po, S.state.files[id]?.o, found].find((x) => Number.isInteger(x)) ?? null;
 }
 function pageLabel(id, p, found) {   // printed page number when known, else the PDF page (both ○쪽)

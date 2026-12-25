@@ -606,6 +606,7 @@ const MI = {
   move: '<svg viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M10 13h6M13.5 10.5L16 13l-2.5 2.5"/></svg>',
   order: I.sort,
   paper: '<svg viewBox="0 0 24 24"><path d="M5 19.5v-15A1.5 1.5 0 0 1 6.5 3H19v15H6.5A1.5 1.5 0 0 0 5 19.5a1.5 1.5 0 0 0 1.5 1.5H19"/><path d="M9 7.5h6M9 11h4"/></svg>',
+  case: '<svg viewBox="0 0 24 24"><path d="M12 4v16M8 20h8M5.5 7h13"/><path d="M5.5 7L3 13.5a2.8 2.8 0 0 0 5 0zM18.5 7L16 13.5a2.8 2.8 0 0 0 5 0z"/></svg>',
   cite: '<svg viewBox="0 0 24 24"><path d="M10 7.5H5.5A1.5 1.5 0 0 0 4 9v4h6zM10 13c0 2.5-1.4 4-4 4.5M20 7.5h-4.5A1.5 1.5 0 0 0 14 9v4h6zM20 13c0 2.5-1.4 4-4 4.5"/></svg>',
   print: '<svg viewBox="0 0 24 24"><path d="M7 9V4h10v5"/><rect x="4" y="9" width="16" height="7" rx="2"/><path d="M7 14h10v6H7z"/></svg>',
   orig: '<svg viewBox="0 0 24 24"><path d="M12 4v11M7.5 10.5L12 15l4.5-4.5"/><path d="M5 19h14"/></svg>',
@@ -735,4 +736,6 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { sameNav, sameChoice, narrowIn, pullDown, applyNav, isStep, isPassed, asAsked, backCloses, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+// a sheet's word that what it is about is a file here
+const hereLine = (f) => (f ? `<p class="pp-here">내 책장에 있습니다 <button type="button" class="btn ghost small" data-open-file="${f.id}" aria-label="책장에서 열기">열기</button></p>` : '');
+export { hereLine, sameNav, sameChoice, narrowIn, pullDown, applyNav, isStep, isPassed, asAsked, backCloses, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

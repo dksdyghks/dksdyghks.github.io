@@ -10,7 +10,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const at = new URL(dir, import.meta.url), own = await import(new URL(at.href + '/laws.js'));
   const pdf = (name) => Object.assign(new Blob(['%PDF-']), { name }), rowOf = (no) => ({ court: '대법원', day: '2031-06-25', no, nos: [no], name: '가상처분취소', kind: '판결' });
   // (a file's name says what is in it: a number, or the reason it is none)
-  async function world({ had = () => null, put = async () => {}, sure = true, d = {} } = {}) {
+  async function world({ had = () => null, put = async () => {}, sure = true, d = {}, more = {} } = {}) {
     const w = { said: [], put: [], shelved: null, opened: [], ears: [], gone: [], sheets: [], S: {}, on: {}, drawn: [], line: true };
     const button = {}, page = { all: {}, addEventListener: (type, f) => w.ears.push(f), querySelectorAll: (s) => page.all[s] || [] };
     w.page = page;
@@ -22,6 +22,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       el: () => ({ shown: [], append(x) { this.shown.push(x.alt); } }), Image: class {}, openBytes: async () => ({ destroy() { w.said.push('let go'); } }), thumbnail: async (doc, wide, i) => { w.drawn.push(i); return new Blob(['x']); }, URL: { createObjectURL: () => 'blob:' },
       pickPdf: async () => [pdf('2030두101.pdf')], upload: (fs) => { w.shelved = fs.map((f) => f.name); }, document: page,
       './judg.js': { judgmentFile: async (bytes, name) => (/^\d/.test(name) ? { row: rowOf(name.replace(/\.\w+$/, '')), d: { reason: '이유', ...d } } : { why: name.replace(/\.\w+$/, '') }) },
+      ...more,
     }));
     w.shelve = () => button.onclick();
     w.press = async (data) => { const b = { dataset: data, textContent: data.judgPages ? '[그림: 원본 PDF 3~5쪽]' : 'PDF 내려받기', after(x) { b.nextElementSibling = x; } }; w.ears.forEach((f) => f({ target: { closest: () => b } })); await wait(); return b; };
@@ -36,6 +37,14 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await w.putIn([pdf('판결문이 아닙니다.pdf')]);
     assert.equal(w.said.at(-1), '판결문이 아닙니다.pdf · 판결문이 아닙니다 [책장에 올리기]');
     w.act(); assert.deepEqual([w.shelved, w.put.length], [['판결문이 아닙니다.pdf'], 1]);
+  });
+
+  test(dir + ' one of ours is put on the shelf as a file is, and opened from there when pressed again; without a line nothing goes in', async () => {
+    const shelf = [], opened = [], w = await world({ more: { fileOfCase: (q) => shelf.find((f) => f.no === q.no && q.court === '대법원' && q.date === '2031-06-25'), openFile: (id) => opened.push(id), leaveSheet() {}, upload: ([file], kci, known, { done }) => { shelf.push({ id: 'f' + shelf.length, no: '2030두101', name: file.name }); done(true); } } });
+    w.start(); w.line = false; await w.press({ judgShelf: 'x1' }); assert.deepEqual([shelf.length, w.said], [0, ['인터넷에 연결되면 받을 수 있습니다']]);
+    w.line = true; const b = await w.press({ judgShelf: 'x1' });
+    assert.deepEqual([shelf.map((f) => f.name), b.textContent, b.disabled, opened], [['대법원 2030두101.pdf'], '책장에서 열기', false, []]);
+    await w.press({ judgShelf: 'x1' }); assert.deepEqual([shelf.length, opened], [1, ['f0']]);
   });
 
   test(dir + ' many: one line while they go in, at the end one sentence, and by name only those refused', async () => {

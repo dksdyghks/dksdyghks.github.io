@@ -6,6 +6,7 @@ import { lawSeeds } from './app-law-favs.js';
 import { hasAuthor, infoOf } from './app-paper-info.js';
 import { matchingFile, savedKciId } from './app-paper-sheet.js';
 import { isDoc, stem } from './app-ui.js';
+import { caseOf } from './judgment.js';
 import { wipFile } from './app-wip.js';
 /* A seed is a paper { x }, a decision { no } or an article { law, art, sub }, as recommend.js and recommend-law.js take them.
    The bookmarks and what is under way take turns, the newest first, so that neither fills the places alone; one that is both
@@ -19,6 +20,7 @@ const recordOf = (f) => { const e = REC.map[f.id]; return e && e.n === f.name ? 
 const splitName = (f) => { const n = stem(f.name), cut = hasAuthor(f.name) ? n.indexOf('_') : -1; return { by: cut > 0 ? n.slice(0, cut) : '', title: n.slice(cut + 1) }; };
 // a judgment on the shelf → its number, '' for a paper (one on a judgment bears its author)
 function judgmentNo(f) {
+  const is = caseOf(f); if (is) return is.no;
   if (hasAuthor(f.name)) return '';
   const n = stem(f.name), hit = cases.scanCases(n)[0] || laws.scanCourtCases(n)[0];
   return hit ? String(hit.no).replace(/\s+/g, '') : '';

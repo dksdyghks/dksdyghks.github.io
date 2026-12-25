@@ -56,8 +56,8 @@ export function browserDefaults() {
 class Live { constructor(value) { this.value = value; this.setters = []; } set(x) { this.value = x; this.setters.forEach((f) => f(x)); } }
 export const live = (value) => new Live(value);
 let liveSeq = 0;
-// (app-beside.js as on a screen with no room for a sheet beside its list, unless the test plays or loads it)
-const QUIET = { beside: () => null, canBeside: () => false, canPage: () => false, roomy: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop, lineAt: () => null, toLine: noop, toList: noop, textSize: () => 'm' };
+// (app-beside.js as on a screen with no room for a sheet beside its list, and no judgment's own file on the shelf, unless the test plays or loads it)
+const QUIET = { lawView: () => true, fileOfCase: () => null, isOfCase: () => false, hereLine: () => '', openHere: () => false, beside: () => null, canBeside: () => false, canPage: () => false, roomy: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop, lineAt: () => null, toLine: noop, toList: noop, textSize: () => 'm' };
 // (app-law-favs.js: rows and cards without their 즐겨찾기 button, likewise)
 // (unbroken: app.js's own, so that a test sees what a row holds)
 Object.assign(QUIET, { unbroken: Function(`${/const unbroken = .*/.exec(readFileSync(new URL('site/shelf/app.js', import.meta.url), 'utf8'))[0]}; return unbroken`)(), caseRowFav: (row) => row, artRowFav: (row) => row, caseCardFav: (card) => card, artCardFav: () => '', caseSheetFav: noop, favSec: noop, dropRow: (x) => x.remove() });
@@ -76,6 +76,7 @@ export async function loadPart(dir, files, env = {}, { expose = [], replace = {}
   const here = path.join(tmpRoot, String(seq));
   mkdirSync(here);
   const shippedTerms = await import(new URL('terms.js', folder).href).catch(() => undefined);   // (plain lists that laws.js reads as it is loaded)
+  const judgment = await import(new URL('judgment.js', folder).href).catch(() => ({}));   // (reads a text and no more: the shipped one, unless the test gives its own)
   const bindings = {};
   const globals = { ...browserDefaults(), ...env };
   // (modules listen on the window and the document when they are loaded: one played by the test that does not listen is
@@ -89,8 +90,8 @@ export async function loadPart(dir, files, env = {}, { expose = [], replace = {}
     const imported = new Set();
     // (importsFor[f]: what this one file imports, ahead of env)
     const own = { terms: shippedTerms, ...env, ...(importsFor[f] || {}) };
-    const bind = (n) => {
-      const k = f + ':' + n; bindings[k] = n in own ? own[n] : QUIET[n];
+    const bind = (n, mod) => {
+      const k = f + ':' + n; bindings[k] = n in own ? own[n] : mod === 'judgment' ? judgment[n] : QUIET[n];
       // (a live(…) value is imported as a live binding: the test changes it with .set(v), as the exporting module would)
       if (own[n] instanceof Live) {
         const mod = `__live${++liveSeq}.js`;
@@ -113,7 +114,7 @@ export async function loadPart(dir, files, env = {}, { expose = [], replace = {}
         if (names.has(mod) && !(local in own)) linked.push(alias ? `${name} as ${alias}` : name);
         else given.push(local);
       }
-      return (linked.length ? `import { ${linked.join(', ')} } from './${mod}.js'; ` : '') + given.map(bind).join(' ');
+      return (linked.length ? `import { ${linked.join(', ')} } from './${mod}.js'; ` : '') + given.map((n) => bind(n, mod)).join(' ');
     });
     if (/^import\s+(?!.*from '\.\/[\w.-]+\.js';)/m.test(src)) throw new Error(url + ': an import this harness does not rewrite');
     const word = (n) => `(?<![\\w$])${n.replace(/\$/g, '\\$')}(?![\\w$])`;

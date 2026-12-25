@@ -37,7 +37,7 @@ async function shelf({rows=[row],reading=said(T,row.a),files=[],texts={},prefs={
     api:{ops,serverDown:()=>false,opsTogether(o){return this.ops(o)},uploadFile:async()=>{},putMeta:async()=>{},getMeta:async id=>{if(!texts[id])throw Error('no text');return texts[id]},nlib:async()=>{throw Error('asked a library')}}};
   env.papers={...papers,ask:async()=>{env.asked=(env.asked||0)+1;return null},crossrefDoi:async()=>null};
   Object.assign(env,more);
-  const m=await loadShelf(dir,['app-upload.js','app-paper-info.js','kci-match.js'],env,{expose:['upload','libraryInfo','recordRound','checkSheet','offerOf','catalogues'],importsFor:{'app-paper-info.js':{syncOn:true},'app-upload.js':{syncOn:true}}});
+  const m=await loadShelf(dir,['app-upload.js','app-paper-info.js','kci-match.js'],env,{expose:['upload','libraryInfo','recordRound','judgmentRound','checkSheet','offerOf','catalogues'],importsFor:{'app-paper-info.js':{syncOn:true},'app-upload.js':{syncOn:true}}});
   const put=async(name,known,kciOriginal='')=>{const n=S.index.files.length;await m.upload([new File(['%PDF-1.7 '+'x'.repeat(n+1)],name,{type:'application/pdf'})],kciOriginal,known);await until(()=>S.uploads.every(u=>['done','dup','error'].includes(u.status)));assert.equal(S.uploads.at(-1).msg,undefined);return S.index.files.at(-1)};
   return {m,S,kv,sent,kciq,env,put};
 }
@@ -75,6 +75,46 @@ test('a judgment put in from the court\u2019s news keeps its citation as its nam
   env.api.uploadFile=async()=>{throw Error('offline')};
   await m.upload([new File(['%PDF-1.7 another judgment'],name,{type:'application/pdf'})],'',null,{given:true,done:x=>told.push(x)}); await until(()=>told.length===3);
   assert.equal(told[2],false);
+});
+// a judgment's own file: what its pages say, line by line
+const PRINT=['서 울 행 정 법 원','제 3 부','판 결','사 건 2031구합123 가상허가취소처분취소','원 고 갑 주식회사','피 고 가온시장','판결선고 2032. 2. 6.','주 문','이 사건 소를 각하한다.','이 유','가상의 경위이다.'], SERVICE=['서울행정법원 2032. 2. 6. 선고 2031구합123 판결 [가상허가취소처분취소]','【원 고】 갑 주식회사','【주 문】','이 사건 소를 각하한다.','【이 유】','가상의 경위이다.'];
+const CASE='서울행정법원 2032. 2. 6. 선고 2031구합123 판결', asPages=(env,says)=>{env.pdfkit.pageItems=async()=>({page:{H:800,items:says.now.map((t,i)=>({s:t,x:60,y:60+30*i,h:12,eol:true}))}})};
+test('a judgment by any door is named by its case, locked against being taken for a paper, and no library is asked; another print of it is told as one that is there',async()=>{
+  const says={now:PRINT}, {put,sent,kv,env,S,m,kciq}=await shelf({reading:said(T,row.a)}); asPages(env,says);
+  const f=await put('2031구합123_판결서.pdf');
+  assert.deepEqual([...brief(f),f.title,f.nameLock,f.paperLock],[CASE+'.pdf',null,CASE+' [가상허가취소처분취소]',true,true]);
+  assert.deepEqual(sent[0].map(o=>o.op),['addFile','updateFile']);
+  await m.libraryInfo();
+  assert.deepEqual([kv.confirmQ,env.asked,kciq.asked.length],[undefined,undefined,0]);
+  says.now=SERVICE; const g=await put('download (3).pdf');
+  assert.deepEqual([g.name,S.uploads[0].twin||S.uploads.at(-1).twin],[CASE+'.pdf',f.id]);
+  says.now=[...PRINT,T,'김 가 온* · 이 나 래**']; const own=await put('원문.pdf',{name:NAME,title:T,authors:row.a,line:LINE});   // (the paper chosen on its own sheet, whatever it opens with)
+  assert.deepEqual([own.name,own.paper],[NAME,LINE]);
+  says.now=['가상허가의 취소에 관한 평석','김 가 온*','대상판결: '+CASE,'Ⅰ. 서론']; const h=await put('download.pdf');
+  assert.deepEqual([h.name,!!h.nameLock],[NAME,false]);   // (in doubt a paper, as it was)
+});
+test('names off: a judgment keeps the file\'s name, and is one all the same',async()=>{
+  const {put,env}=await shelf({prefs:{autoName:false}}); asPages(env,{now:PRINT});
+  const f=await put('처분 사건.pdf'); assert.deepEqual([...brief(f),f.title,f.paperLock],['처분 사건.pdf',null,CASE+' [가상허가취소처분취소]',true]);
+});
+test('judgments put in before they were known are put right once: a name read as a paper\'s, never the owner\'s; a paper is left',async()=>{
+  const wrong={journal:'가상법학',society:'',issue:'제17권 제1호',date:''}, files=[{id:'a',name:'갑_이 사건 소를 각하한다.pdf',text:1,paper:wrong},{id:'b',name:'허가 사건 1심.pdf',text:1,nameLock:true},{id:'c',name:CASE+'.pdf',text:1,nameLock:true,paperLock:true},{id:'d',name:NAME,text:1}];
+  const texts={a:{pages:[PRINT.join('\n')]},b:{pages:[PRINT.join('\n')]},c:{pages:[SERVICE.join('\n')]},d:{pages:[FRONT]}}, {m,S,sent}=await shelf({files,texts});
+  await m.judgmentRound();
+  const at=id=>S.index.files.find(f=>f.id===id), title=CASE+' [가상허가취소처분취소]';
+  assert.deepEqual([...brief(at('a')),at('a').title],[CASE+'.pdf',null,title]);
+  assert.deepEqual([...brief(at('b')),at('b').title],['허가 사건 1심.pdf',null,title]);
+  assert.deepEqual([at('c').name,at('c').title],[CASE+'.pdf',title]);   // (its case's name joined to it)
+  assert.deepEqual(at('d'),{id:'d',name:NAME,text:1});
+  const n=sent.length; await m.judgmentRound(); assert.equal(sent.length,n);
+});
+test('a name the owner gives on another device meanwhile stands, and what did not go through goes the next time',async()=>{
+  const files=[['a','갑_이 사건 소를 각하한다.pdf'],['b','갑_이 사건 소를 각하한다.pdf'],['c','허가 사건.hwpx']].map(([id,name])=>({id,name,text:1})), pages=[PRINT.join('\n')], {m,S,env}=await shelf({files,texts:{a:{pages},b:{pages},c:{pages}},more:{isDoc:f=>/hwpx$/.test(f.name)}}), title=CASE+' [가상허가취소처분취소]';
+  const theirs=S.index.files[1], real=env.api.ops; let n=0;
+  env.api.ops=async list=>{if(++n===2){theirs.name='내가 지은 이름.pdf';theirs.nameLock=true;throw Object.assign(Error('line'),{code:'offline'})}return real(list)};
+  await m.judgmentRound(); assert.deepEqual([S.index.files[0].name,theirs.title],[CASE+'.pdf',undefined]);
+  await m.judgmentRound(); assert.deepEqual([theirs.name,theirs.title,theirs.paperLock],['내가 지은 이름.pdf',title,true]);
+  assert.deepEqual([S.index.files[2].name,S.index.files[2].title],['허가 사건.hwpx',title]);   // (a 한글 file's name is the owner's)
 });
 test('a paper the index does not hold keeps to what its page proves',async()=>{
   const {put,kv}=await shelf({rows:[],reading:said('색인에 없는 글의 제목을 지어 본다',['박다솜'],'색인에 없는 글의 제목을 지어 본다\n박 다 솜')}), f=await put('내 자료.pdf');

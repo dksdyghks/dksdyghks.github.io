@@ -15,7 +15,7 @@ for (const dir of ['site/shelf','../1502','../0608']){
       return {page:{text:'pdf'+i},textContent:{}};
     };
     const bar={textContent:'',hidden:true};
-    const r=Object.assign(Object.create(Reader.prototype),{N:20,pages:Array.from({length:20},()=>({})),A:{pageText:p=>p.text},$:()=>bar,findRequest:{}});
+    const r=Object.assign(Object.create(Reader.prototype),{o:{},N:20,pages:Array.from({length:20},()=>({})),A:{pageText:p=>p.text},$:()=>bar,findRequest:{}});
     return {r,release,bar,reads:()=>reads};
   }
   test(dir+' index received during PDF extraction wins immediately and on later searches',async()=>{

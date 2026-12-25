@@ -80,7 +80,7 @@ async function setup({remote,texts=null,column=col(11,400),openFile}={}){
   });
   main.layout();main.scrollToPage(3,.42,false);
   const errors=[],kept=[],S={reader:main,readerId:'main',tabs:[{id:'main'},{id:'other',page:2,y:.4}],state:{files:{other:{page:2,y:.4}}}};
-  const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
+  const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',citeOf:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):k==='texts'?texts:null},
     pdfkit:{openBytes:async()=>doc,openComing:async()=>Object.assign(await remote(),{file:new Promise(()=>{})})},navigator:{onLine:true},api:{},A:{},toast:(x,ms,act)=>errors.push(act?[x,act]:x),
     rememberTab(){},rested:()=>false,savePosition:(id,at,n,now,moved)=>moved===0||kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};

@@ -108,6 +108,10 @@ export function parse(line, kind = '') {
   const base = { type: 'misc', authors: [], title: raw, raw };
   if (!raw) return base;
   for (const [of, read] of READERS) { const r = (kind === '' || kind === of) && read(t, kind); if (r) return { ...base, title: '', ...r }; }
+  if (kind === 'PDF' || kind === '논문') {   // (a file of the shelf that is a judgment: cited as one, with no page)
+    const r = constitutional(t) || judgment(t);
+    if (r?.date && !r.reporter && !r.pin) return { ...base, title: '', ...r };
+  }
   return literature(t, kind, base);
 }
 // each reads its own kind of line, or gives null; tried in this order when the kind is not known
@@ -126,7 +130,7 @@ function judgment(t) {
   if (!m || !(m[2] || m[8] || /법원|대법원/.test(m[1]))) return null;
   const rest = clean(m[9]).replace(/^,\s*/, '');
   if (rest && !/^[\[(（]|^\d|^공\d|^집\d|^판례|^미간행|^하집|^각공/.test(rest)) return null;
-  return { type: 'case', court: m[1].replace(/\s+/g, ' '), date: dayText(m[2], m[3], m[4]), by: m[5] || '', no: m[6].replace(/\s+/g, ''),
+  return { type: 'case', court: m[1].replace(/\s+/g, ' '), date: dayText(m[2], m[3], m[4]), by: m[5] || '', no: m[6].replace(/\s+/g, '').replace(/,/g, ', '),
     enbanc: !!m[7], kindWord: m[8] || (m[5] === '자' ? '결정' : '판결'), reporter: rest, pin: '' };
 }
 function bill(t) {
@@ -316,9 +320,9 @@ export function footnotes(cites, opt = {}) {
 
 // one source as a footnote that stands by itself: in full, closed with a period (pin: the page, where the line has none).
 // An article that is not the one in force goes on saying so: without that it would read as today's
-export function footnote(cite, kind, pin = '') {
+export function footnote(cite, kind, pin = '') {   // (a judgment by no page of its file: a print's are none of its own)
   const rec = parse(cite, kind), when = /전부개정 전|폐지된|시행 예정/.test(rec.appNote) ? ` (${rec.appNote})` : '';
-  const text = full(rec, { pin: rec.pin || pin }) + when;
+  const text = full(rec, { pin: rec.pin || (/^c?case$/.test(rec.type) ? '' : pin) }) + when;
   return /[.?!。…][”"’']*$/.test(text) ? text : text + '.';
 }
 

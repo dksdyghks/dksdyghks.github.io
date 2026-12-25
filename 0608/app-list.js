@@ -14,13 +14,14 @@ import { openFile } from './app-reading.js';
 import { shareSheet } from './app-share.js';
 import { mergeMarks, loadMarks, saveMarks, pushMarks, marksBack } from './app-marks.js';
 import { needsOcr, isScan, ocrAsk, ocrGoing, ocrStop } from './app-ocr.js';
-import { infoOf, paperLineText, citeOf, citeReady, citeCopy, offerOf, checkSheet, renameFile } from './app-paper-info.js';
+import { infoOf, paperLineText, citeOf, citeReady, citeCopy, offerOf, checkSheet, renameFile, openCase } from './app-paper-info.js';
 import { itemMenu, moveMany, slide } from './app-move.js';
 import { orderSheet } from './app-order.js';
 import { brief } from './naming.js';
 import { pour } from './arrange.js';
 import { asIcons, setFolderView, colorSheet } from './app-folders.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
+import { caseOf } from './judgment.js';
 import { pickClick } from './app-desk.js';
 import { isDoc, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, lit, stem, rid, shownName } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
@@ -138,16 +139,17 @@ async function toolDo(t, b) {
 }
 
 async function fileMenu(id, at) {
-  const f = fileById(id); if (!f) return;
+  const f = fileById(id), is = caseOf(f); if (!f) return;
   citeReady();
   const marked = await store.get('marks', id).then((r) => !r || (r.marks || []).some((m) => !m.del), () => true);   // (not opened here yet: clearAllMarks asks the server)
-  const k = await itemMenu(at, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ...(citeOf(f) ? [['cite', '인용 복사']] : []), ['share', isDoc(f) ? '내보내기' : '공유하기'], ...(isDoc(f) ? [] : [['paper', '학술지 정보 수정']]), ['wip', '연구 중', '', wipFile(f)], ['-'], ...(isScan(f) && (f.ocr || needsOcr(f)) ? [['ocr', ocrGoing(f) ? '글자 읽기 멈추기' : f.ocr ? '글자 다시 읽기 (스캔본)' : '글자 읽기 (스캔본)']] : []), ...(isDoc(f) ? [] : [['back', '예전 표시 되살리기'], ...(marked ? [['clear', '표시 모두 지우기', 'danger']] : [])]), ['trash', '휴지통으로', 'danger']], { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') }, { file: id });
+  const k = await itemMenu(at, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ...(citeOf(f) ? [['cite', '인용 복사']] : []), ['share', isDoc(f) ? '내보내기' : '공유하기'], ...(is ? [['case', '판례에서 보기']] : isDoc(f) ? [] : [['paper', '학술지 정보 수정']]), ['wip', '연구 중', '', wipFile(f)], ['-'], ...(isScan(f) && (f.ocr || needsOcr(f)) ? [['ocr', ocrGoing(f) ? '글자 읽기 멈추기' : f.ocr ? '글자 다시 읽기 (스캔본)' : '글자 읽기 (스캔본)']] : []), ...(isDoc(f) ? [] : [['back', '예전 표시 되살리기'], ...(marked ? [['clear', '표시 모두 지우기', 'danger']] : [])]), ['trash', '휴지통으로', 'danger']], { title: stem(f.name), sub: paperLineText(f) || (f.pages ? f.pages + '쪽' : '') }, { file: id });
   if (k && k.startsWith('g:')) { const g = Number(k.slice(2)); rate(id, g === (f.stars || 0) ? 0 : g); return; }
   if (k === 'wip') wipToggle({ file: id });
   else if (k === 'rename') renameFile(id);
   else if (k === 'check') checkSheet(id);
   else if (k === 'cite') citeCopy([f]);
   else if (k === 'share') shareSheet(f);
+  else if (k === 'case') openCase(is);
   else if (k === 'paper') pubEditSheet(f, infoOf(f) ? null : (offerOf(f) || {}).whole);   // (no line yet: what was read of it, as in 정보 확인)
   else if (k === 'clear') clearAllMarks(f);
   else if (k === 'back') marksBack(f);

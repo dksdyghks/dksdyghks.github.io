@@ -6,6 +6,7 @@ import { boxFor, headFor, stopAsking } from './app-head.js';
 import { fetchAllMarks } from './app-marks.js';
 import { copyText } from './app-tables.js';
 import { citeOf as paperCite } from './app-paper-info.js';
+import { cited } from './judgment.js';
 import { openFile } from './app-reading.js';
 import { backupSheet, importFile } from './app-memo-files.js';
 import { act, askDrop, askIssue, closeWords, forgetWords, keepPassage, keepWords, lateWords, memosSeen, nameNow, openCard, openWords, readMemos, sameWords, spanOf, tidy, whenSaved, wordsNow, writePassage, writeWords } from './app-memo-store.js';
@@ -229,7 +230,8 @@ async function renameIssue(x) {
 }
 
 /* ---------- copying */
-const citeOf = (c) => c.cite + (c.where?.startsWith('PDF') ? ' (' + c.where + ')' : '');
+// (a judgment by itself, with no page: its print's are none of its own)
+const citeOf = (c) => c.cite + (c.where?.startsWith('PDF') && !cited(c.cite) ? ' (' + c.where + ')' : '');
 const asText = (c) => [c.quote && '“' + c.quote + '”', c.body, c.apart, sourced(c) && citeOf(c)].filter(Boolean).join('\n');
 // the sections in sight, or one of them, with what is typed and not stored yet
 function sections(key) {

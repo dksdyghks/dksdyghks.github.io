@@ -1124,7 +1124,7 @@ export function judgmentView(d) {
     + fold('참조조문', 'laws')
     + fold('전문', 'reason').replace('<details', !d.points && !d.summary && !order ? '<details open' : '<details')   // the whole text, when that is all there is
     + (d.url ? `<p class="cs-out"><a class="btn ghost small" href="${esc(d.url)}" target="_blank" rel="noopener">국가법령정보센터에서 보기</a></p>`
-      : d.pdf ? `<p class="cs-out"><button type="button" class="btn ghost small" data-judg-pdf="${esc(d.own)}">PDF 내려받기</button></p>` : '');   // (one of ours: app-judg.js)
+      : d.pdf ? `<p class="cs-out"><button type="button" class="btn ghost small" data-judg-pdf="${esc(d.own)}">PDF 내려받기</button><button type="button" class="btn ghost small" data-judg-shelf="${esc(d.own)}">책장에 넣기</button></p>` : '');   // (one of ours: app-judg.js)
 }
 const lines = (s) => String(s || '').split('\n').filter((l) => l.trim()).length;
 // how many decisions and judgments a 참조판례 names, each once: a judgment's are one line ('대법원 2005. 9. 9. 선고 2005도2014

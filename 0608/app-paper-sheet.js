@@ -20,7 +20,7 @@ import { openFile } from './app-reading.js';
 import { infoOf, hasAuthor } from './app-paper-info.js';
 import { uiGet, uiSet, uiWhen } from './app-prefs.js';
 import { beside, canBeside } from './app-beside.js';
-import { isDoc, nav, noteScroll, toast, reopenSheet, sheet, closeSheet, stem, rid } from './app-ui.js';
+import { hereLine, isDoc, nav, noteScroll, toast, reopenSheet, sheet, closeSheet, stem, rid } from './app-ui.js';
 import { paintSteps } from './app-steps.js';
 // one KCI paper: who wrote it and from where, the abstract (its whole text fetched from KCI on open), the citation ready to
 // copy, and the ways to the full text — KCI's page (its PDF where 원문 공개), the journal's own list, 국회도서관
@@ -1569,7 +1569,7 @@ function paperSheet(row, back, fx = favXn(row)) {
       ${p.authors.length ? `<div class="pp-by">${p.authors.map((a, i) => `<button type="button" class="pp-au" data-author="${esc(a)}" data-aid="${esc((p.ids || {})[a] || '')}" data-aff="${esc(((p.affOf || {})[a]) || (p.authors.length === 1 && p.affs && p.affs[0]) || '')}" title="${esc(a)} 연구자 정보">${esc(a)}</button>`).join('')}</div>` : ''}
       <p class="pp-meta">${esc([where, p.when || p.year, pagesT].filter(Boolean).join(' · '))}</p>
       ${p.advisor ? `<p class="pp-meta">지도교수 ${esc(p.advisor)}</p>` : ''}
-      ${mine ? `<p class="pp-here">내 책장에 있습니다 <button type="button" class="btn ghost small" data-open-file="${mine.id}" aria-label="책장에서 열기">열기</button></p>` : ''}
+      ${hereLine(mine)}
       ${abs ? `<div class="cs-sec"><h4>초록</h4><p>${paperCaseText(abs)}</p></div>` : ''}
       ${p.toc ? `<details class="cs-fold"><summary>목차</summary><p>${esc(p.toc)}</p></details>` : ''}
       ${kwHtml(p.keywords)}

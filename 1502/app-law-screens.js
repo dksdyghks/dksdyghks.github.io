@@ -23,10 +23,11 @@ import { start as freshStart } from './fresh.js';
 import { srcHead, paintSteps } from './app-steps.js';
 import { loadRecent } from './app-recent.js';
 import { theBox, boxWait } from './app-head.js';
-import { isStep, nav, navNow, sameNav, noteScroll, sheet, closeSheet, toast } from './app-ui.js';
+import { fileOfCase, isOfCase } from './app-paper-info.js';
+import { hereLine, isStep, nav, navNow, sameNav, noteScroll, sheet, closeSheet, toast } from './app-ui.js';
 /* ---------- 헌재 결정: a card in 찾기, and the decision in a sheet ---------- */
 async function caseCard(box, no, live, typed = '') {
-  const head = '<h2 class="sec-h">헌재 결정</h2>';
+  const head = `<h2 class="sec-h">헌재 결정</h2>${hereLine(lawView() && fileOfCase({ no }))}`;
   // (a citation typed or pasted with its day — 헌재 2006. 3. 30. 2005헌마19 — whose day is not the court's: said, under the card)
   const tm = /(\d{4})\s*\.\s*(\d{1,2})\s*\.\s*(\d{1,2})\s*\.?/.exec(String(typed || '').split(/\d{2,4}\s*헌/)[0] || '');
   const said = tm ? `${tm[1]}. ${Number(tm[2])}. ${Number(tm[3])}.` : '';
@@ -705,6 +706,7 @@ function mineSec(box, keys, q, live, art = null, after = null) {
   const list = $('.mine-list', sec), n = $('.sec-n', sec), st = $('.slot-st', sec);
   let fin = null; const out = new Promise((ok) => { fin = ok; });   // (what was found, once every paper is read)
   pageHits(keys.map((k) => k.toLowerCase()), live, (results, done, all) => {
+    results = results.filter((r) => !keys.some((k) => isOfCase(r.f, k)));   // (the judgment itself, kept here)
     if (done === all && fin) { const f = fin; fin = null; setTimeout(() => f(results.slice()), 0); }
     patchList(list, results.slice(0, 40), (r) => r.f.id, (r) => fileRow(r.f, snipsHtml(r, q)));
     setText(n, results.length && done === all ? `${results.length}편이 인용` : '');

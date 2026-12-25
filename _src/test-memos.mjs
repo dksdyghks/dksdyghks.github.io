@@ -365,7 +365,7 @@ for (const dir of DIRS) {
     const asks = { lit: (b, m) => m, promptBox: async () => ask.name, confirmBox: async (...x) => { did.push(x); return ask.confirm; }, menu: async (at, list) => { ask.menus.push(list.map(([, t]) => t)); return ask.menu.shift(); } }, P = await desk([], [], asks);
     const V = await loadShelf(new URL(dir, import.meta.url), ['app-memo-view.js', 'memos.js'], { ...(await import(new URL(dir + 'store.js', import.meta.url))), ...naming, shared: {}, S: { index: {}, view: { kind: 'memos' } }, I: {}, $, el: () => root, esc: (s) => String(s ?? '').replace(/[<>&"]/g, ''), setAttr() {}, setText() {}, narrow: () => true, document: { querySelectorAll: () => [] }, stopAsking() {}, fileById: (id) => ({ id }), paperCite: () => ask.whole || '', tidy: P.tidy, nameNow: P.nameNow, askDrop: P.askDrop, askIssue: P.askIssue, boxFor: (x) => { ask.box = x; }, headFor: (x) => { ask.head = x; }, IntersectionObserver: watch, ResizeObserver: watch,
       checkNotebook() {}, notebookLabel() {}, queueEvidence() {}, queueNotebook() {}, fetchAllMarks: async () => false, closeWords() {}, forgetWords() {}, openWords() {}, keepWords: async () => {}, lateWords: async () => {}, openCard: () => null, memosSeen: () => null, wordsNow: () => [], whenSaved() {}, spanOf: () => '',
-      readMemos: async () => now, hasDrafts: () => ask.drafts, labnext: async (...x) => { did.push(x); return ask.made; }, ...asks, act: async (make, say) => did.push([say, make()]), toast: (t) => said.push(t), backCloses: (shut) => { ask.back = shut; return () => { ask.back = null; }; }, toList: () => { ask.away = html(); } });
+      readMemos: async () => now, hasDrafts: () => ask.drafts, labnext: async (...x) => { did.push(x); return ask.made; }, ...asks, act: async (make, say) => did.push([say, make()]), toast: (t) => said.push(t), copyText: (t) => ask.copied?.push(t), backCloses: (shut) => { ask.back = shut; return () => { ask.back = null; }; }, toList: () => { ask.away = html(); } });
     V.renderMemoView(c); await new Promise(setImmediate);
     const html = () => parts['.mm-list'].innerHTML, press = (part, mm, data = {}, sec) => { const card = cards.find((x) => x.id.includes(part)), art = parts['.mm-c.open'] = { dataset: { id: card.id, is: card.issues[0] || M.NONE }, classList: { contains: () => /mm-c open/.test(html()) }, getBoundingClientRect: () => ({ top: 0 }) };
       const b = { dataset: { mm, ...data }, closest: (q) => (q === '.mm-c' ? (sec ? null : art) : { dataset: { is: sec } }), getBoundingClientRect: () => ({}) }; ears.click({ target: { closest: () => b } }); return new Promise((ok) => setTimeout(ok, 5)); };
@@ -441,6 +441,10 @@ for (const dir of DIRS) {
     const { footnote } = await import(new URL('refs.js', new URL(dir, import.meta.url)));
     const c = await shown([{ id: 'p1' }]); assert.equal(c.cite, now + ', 54면'); assert.equal(footnote(c.cite, c.kind, c.where), now + ', 54면.');
     const gone = await shown([]); assert.deepEqual([gone.there, gone.cite], [false, old]);
+    // (a judgment's own file: by no page, in the footnote and copied alike)
+    const its = '대법원 2031. 6. 26. 선고 2030두101 판결', s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [] }).map((x) => ({ ...x, cite: its, where: 'PDF 6쪽' }))), lines = [];
+    assert.deepEqual([footnote(its, 'PDF', 'PDF 6쪽'), footnote('헌재 2032. 5. 27. 2031헌마1234', 'PDF', 'PDF 6쪽')], [its + '.', '헌재 2032. 5. 27. 2031헌마1234.']);
+    s.ask.copied = lines; await s.press(':a', 'cite'); s.ask.menu = ['copy']; s.bar({ mm: 'more' }); await new Promise(setImmediate); assert.deepEqual(lines, [its, `가\n\n“고른 대목”\n말\n${its}`]);
   });
   test(dir + ' 참고문헌: 책장에 있는 논문은 그 논문의 면수를 적고, 메모가 있는 쪽을 적지 않는다', async () => {
     const s = await screen(shelfCards({ docs: docs(note('a', '고른 대목', '말', ['가'])), rows: [row('나', '판결', '1', '')] })), refs = await import(new URL('refs.js', new URL(dir, import.meta.url)));

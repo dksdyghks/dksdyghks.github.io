@@ -21,13 +21,15 @@ import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
 import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
 import { ocrData, scanFound, scanOf } from './app-ocr.js';
-import { infoOf, citeLine, citeOf, citeStem, citeName, fillPaperInfo, paperLine, upSay } from './app-paper-info.js';
+import { infoOf, citeLine, citeOf, citeStem, citeName, fillPaperInfo, paperLine, upSay, fileOfCase, openCase } from './app-paper-info.js';
+import { caseOf, contentsOf } from './judgment.js';
 import { savePosition, rested, goOn } from './app-places.js';
 import { paintSteps } from './app-steps.js';
 import { isDoc, nav, navNow, navHash, noteScroll, stepBack, toShelf, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 // what a sentence copied from a paper is footnoted with: none for a scan, whose words were read by machine
 const citedAs = (f) => (f.ocr ? '' : citeOf(f));
+const sourceOf = (f) => citeLine(f) || caseOf(f)?.name || '';
 // this device's copy, read here (iOS spoils one now and then: it is there, and empty or not to be read; such a one is fetched again)
 const keptBytes = (id) => store.get('files', id).then((b) => (b?.size ? b.arrayBuffer() : null)).catch(() => null);
 async function getBytes(f, far) {
@@ -194,7 +196,7 @@ async function compareFile(id, start, restore, primaryAt) {
       onPick:()=>toast('여기서는 문장을 고를 수 없습니다',6000,{label:'자리 바꾸기',fn:swap}),
       decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
       title:shownName(f) || '제목 미확인', citeTitle:()=>citeName(fileById(id)||f),
-      po:f.po, onShare:(b,print)=>shareSheet(fileById(id)||f,print), sourceLine:()=>citeLine(fileById(id)||f) || '서지 미확인', citeOf:()=>citedAs(fileById(id)||f),
+      po:f.po, onShare:(b,print)=>shareSheet(fileById(id)||f,print), sourceLine:()=>sourceOf(fileById(id)||f) || '서지 미확인', citeOf:()=>citedAs(fileById(id)||f),
       prefs:{paper:rd.paper,contrast:rd.contrast,fitText:rd.fitText} });
     labels.then(index=>{
       // Only this file's cached index, tied to the PDF's current page count.
@@ -464,18 +466,20 @@ async function openFile(id, at = {}) {
     if (my !== openSeq) { doc.destroy(); return; }
     const ocr = ocrNow === SLOW ? null : ocrNow;
     const s = S.state.files[id], left = s && !s.done && s.page > 0 ? { page: s.page, y: s.y } : null;   // (where it was being read)
-    const rd = new Reader(host, {
+    const is = caseOf(f), rd = new Reader(host, {
       onCiting: (kind,no) => {
         const term = kind === 'court' ? (laws.courtQuery(no)?.no || no) : no;
         const box = sheet(`<div class="cs-head"><h2>${esc(no)}</h2></div><div class="cs-body"></div>`);
         box.classList.add('case-sheet');
         appendShelfCites(box,term,'내 책장 인용 논문','이 사건번호를');
       },
+      onCaseFile: ({ kind, no }) => { const file = fileOfCase(kind === 'court' ? laws.courtQuery(no) || { no } : { no }); return file && file.id !== id && (() => openFile(file.id)); },
+      ...(is && { onCase: () => openCase(is), contents: (texts, had) => contentsOf(texts, had, async (n) => (await pdfkit.pageItems(doc, n)).page) }),
       onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
       onCited: openCited, onShelf: (work) => !!shelfCopy(work),
       interp: (ask) => rules.interp(ask), onInterp: (row) => ruleSheet('expc', row),
       doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,
-      citeTitle: () => citeName(fileById(id) || f), sourceLine: () => citeLine(fileById(id) || f), citeOf: () => citedAs(fileById(id) || f),
+      citeTitle: () => citeName(fileById(id) || f), sourceLine: () => sourceOf(fileById(id) || f), citeOf: () => citedAs(fileById(id) || f),
       passages: passageDesk(id),   // (메모: the passage chosen, kept at the press)
       // 인쇄 쪽수, set once for the paper (po: how far its printed numbers run ahead of the PDF's; null: as read from the paper)
       po: f.po, onPrinted: async (po) => {

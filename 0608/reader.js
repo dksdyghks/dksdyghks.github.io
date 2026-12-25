@@ -479,6 +479,7 @@ export class Reader {
     }
     if (index.labels && index.labels.confident) { this.labels = index.labels; this.updateInd(); }
     if (index.outline && index.outline.length && (!this.outline || !this.outline.length || this.outline === this.outlineData)) { this.outlineData = this.A && this.A.tidyOutline ? this.A.tidyOutline(index.outline, { pages: index.pages, ocr: !!index.ocr }) : index.outline; this.outline = this.outlineData; this.tocNew(); }
+    this.tocParts();
     if (!this.$('.rd-panel').hidden && this.tab === 'marks') this.showTab('marks');
   }
 

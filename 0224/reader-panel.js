@@ -261,7 +261,15 @@ export class ReaderPanel {
       }
     } catch (e) { /* none */ }
     if (!this.outline) this.outline = this.outlineData || [];
-    this.tocNew();
+    this.tocNew(); this.tocParts();
+  }
+  // a judgment's own parts, 주문 and 이유, beside the headings found by their looks (o.contents): in a file without bookmarks
+  async tocParts() {
+    const had = this.outlineData, texts = this.texts;
+    if (!this.o.contents || !texts || this.outline !== had) return;
+    const all = await this.o.contents(texts, had).catch(() => null);
+    if (!all || this.dead || this.outline !== had) return;
+    this.outline = this.outlineData = all; this.tocNew();
   }
   tocNew() { if (this.dead) return; this.colFit(); const box = this.tocBox(); if (box) this.tocDraw(box); }   // (the contents came, or its pages have other numbers)
   tocBox() { const l = this.$('.rd-toc'), pn = this.$('.rd-panel'); return l && !l.hidden ? l : pn && !pn.hidden && this.tab === 'toc' ? this.$('.rd-panel-in') : null; }   // (a paper beside has neither)
@@ -317,6 +325,7 @@ export class ReaderPanel {
     if (ol.length && this.pages.length) { const r = this.readingAt(); here = this.tocAt(r.page, r.f); }
     box.innerHTML = ol.length ? '<ol class="toc">' + ol.map((x, i) => `<li class="lv${Math.min(3, x.level || 1)}"><button data-toc="${i}"${i === here ? ' aria-current="true"' : ''}><span>${esc(x.title)}</span><em>${this.label(x.page)}</em></button></li>`).join('') + '</ol>'
       : `<p class="empty">${this.o.scan?.() ? '아직 글자를 읽지 않은 스캔본입니다' : '이 문서에는 목차가 없습니다'}</p>`;
+    if (this.o.onCase) box.insertAdjacentHTML('beforeend', '<div class="mfoot"><button type="button" class="btn ghost" data-case-of>판례에서 보기</button></div>');
     this.tocTab(box);
     const hb = center && here >= 0 && box.querySelector(`[data-toc="${here}"]`);
     if (hb) {   // (the list's own scroll only: scrollIntoView would move the reader's frames around it too)
@@ -594,6 +603,7 @@ export class ReaderPanel {
   panelClick(e) {
     const mb = e.target.closest('[data-memo]'); if (mb) { this.memoPanelClick(mb); return; }
     const er = e.target.closest('[data-er]'); if (er) { this.erase(er.dataset.er); return; }
+    if (e.target.closest('[data-case-of]')) { this.o.onCase(); return; }
     if (e.target.closest('[data-copyall]')) {
       const ms = this.listMarks().sort(readOrder);
       const header = [this.o.citeTitle?.() || this.o.title, this.o.sourceLine?.()].filter(Boolean).join(' · ');

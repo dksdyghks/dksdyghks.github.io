@@ -4,8 +4,10 @@ import * as judg from './judg-store.js';
 import { laws, naming, $, el, esc, noNet, offline, S } from './app.js';
 import { courtSheet } from './app-bills.js';
 import { dropRow } from './app-law-favs.js';
+import { fileOfCase } from './app-paper-info.js';
+import { openFile } from './app-reading.js';
 import { saveFile } from './app-share.js';
-import { closeSheet, confirmBox, hideToast, sheet, toast } from './app-ui.js';
+import { closeSheet, confirmBox, hideToast, leaveSheet, sheet, toast } from './app-ui.js';
 import { pickPdf, upload } from './app-upload.js';
 import { openBytes, thumbnail } from './pdfkit.js';
 
@@ -74,9 +76,10 @@ async function bring(btn, id, use) {
   if (btn.disabled) return;
   const word = btn.textContent;
   btn.disabled = true; btn.textContent = '받는 중…';
-  try { await use(await judg.pdf(id), word); }
+  let then = '';
+  try { then = await use(await judg.pdf(id), word); }
   catch (e) { toast(offline(e) ? (noNet() ? '인터넷에 연결되면 받을 수 있습니다' : '서버에 닿지 않습니다 · 잠시 뒤 다시 해 주세요') : 'PDF를 받지 못했습니다'); }
-  btn.disabled = false; btn.textContent = word;
+  btn.disabled = false; btn.textContent = then || word;
 }
 // the pages a judgment has as pictures alone ('[그림: 원본 PDF 3~7쪽]'), out of its PDF, under the line that names them
 async function pages(btn) {
@@ -88,6 +91,12 @@ async function pages(btn) {
     doc.destroy();
     btn.after(box);
   });
+}
+// put on the shelf as a file is let go on it; one that is there already, opened
+async function toShelf(btn) {
+  const x = await judg.rowOf(btn.dataset.judgShelf), f = x && fileOfCase({ no: x.no, court: x.court, date: laws.courtDate(x.day) });
+  if (f) { leaveSheet(); openFile(f.id); return; }
+  await bring(btn, btn.dataset.judgShelf, (file) => new Promise((ok) => upload([file], '', null, { tell: true, done: (there) => ok(there && '책장에서 열기') })));
 }
 async function takeOut(id) {
   const x = await judg.rowOf(id);
@@ -103,9 +112,10 @@ export function start() {
   if (on) return;
   on = true;
   document.addEventListener('click', (e) => {
-    const b = e.target.closest?.('[data-judg-in], [data-judg-pdf], [data-judg-pages], [data-judg-del]');
+    const b = e.target.closest?.('[data-judg-in], [data-judg-pdf], [data-judg-shelf], [data-judg-pages], [data-judg-del]');
     if (!b) return;
-    if (b.dataset.judgPdf) bring(b, b.dataset.judgPdf, (file) => saveFile(file));
+    if (b.dataset.judgPdf) bring(b, b.dataset.judgPdf, (file) => { saveFile(file); });
+    else if (b.dataset.judgShelf) toShelf(b);
     else if (b.dataset.judgPages) pages(b);
     else if (b.dataset.judgDel) takeOut(b.dataset.judgDel);
     else pickPdf(null, true).then((fs) => { if (fs) putIn(fs); });

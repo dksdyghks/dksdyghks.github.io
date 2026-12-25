@@ -36,7 +36,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       querySelector() { return { value: '', focus() {} }; }
     }
     let win, lock = null; const later = () => new Promise((r) => setTimeout(r, 5));
-    globalThis.document = { querySelector: (q) => (q === '.lock-wrap' ? lock : null), createElement: () => (win = new Win()), body: { append: (x) => { x.on = true; } } };
+    globalThis.document = { addEventListener() {}, querySelector: (q) => (q === '.lock-wrap' ? lock : null), createElement: () => (win = new Win()), body: { append: (x) => { x.on = true; } } };
     try {
       await ev.openEvidence({ room: 'r', source: { kind: '판결', cite: '시험 1' }, store: { evidenceRows: async () => [] }, live: () => true });
       lock = {}; win.close(); await later(); assert.deepEqual([win.on, win.up], [true, false]);   // (closed by the lock, which shows it again: kept, with what was written)
@@ -222,7 +222,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const was = globalThis.document, fields = { issue: { value: '쟁점' }, memo: {} }, status = { classList: { add() {} } }, form = {}, kept = [];
     const win = Object.assign(new EventTarget(), { setAttribute() {}, removeAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; }, remove() {},
       querySelector: (q) => (q === 'form' ? form : q === '.ev-status' ? status : q === '[type=submit]' ? { focus() {} } : fields[/^\[name=(\w+)\]$/.exec(q)?.[1]] || null) });
-        globalThis.document = { querySelector: () => null, body: { append() {} }, createElement: () => win };
+        globalThis.document = { addEventListener() {}, querySelector: () => null, body: { append() {} }, createElement: () => win };
     try {
       await ev.openEvidence({ room: 'r', live: () => true, toast() {}, source: { kind: '판결', cite: '시험 1' }, store: { evidenceRows: async () => [], changeEvidence: async (r, x) => { kept.push(x); return x; } } });
       const save = async (text) => { fields.memo.value = text; form.onsubmit({ preventDefault() {} }); await new Promise(setImmediate); };

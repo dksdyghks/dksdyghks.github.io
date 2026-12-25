@@ -15,6 +15,7 @@ import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
 import { memoHead } from './app-memo-view.js';
 import { isScan, scanLine } from './app-ocr.js';
+import { caseOf } from './judgment.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
 import { pullDown, isDoc, backCloses, toShelf, toast, MI, placeMenu, size, date, keepLeft, pageOf, stem, nameHtml, shownName, titleText, authorText } from './app-ui.js';
 function renderTabsBtn() {
@@ -188,7 +189,7 @@ function renderHead() {
 
 function sorted(files) {
   const opened = (f) => Math.max(S.state.files[f.id]?.at || 0, S.tabs.find((t) => t.id === f.id)?.at || 0);   // (looked at here without a page turned: its tab knows)
-  const pub = (f) => (infoOf(f) || {}).date || '';
+  const pub = (f) => infoOf(f)?.date || caseOf(f)?.day || '';
   const by = { added: (a, b) => b.added - a.added, published: (a, b) => (pub(b) > pub(a) ? 1 : pub(b) < pub(a) ? -1 : b.added - a.added), name: (a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }), opened: (a, b) => opened(b) - opened(a) || b.added - a.added, stars: (a, b) => gradeRank(b.stars) - gradeRank(a.stars) || b.added - a.added }[S.sort];
   return files.slice().sort(by);
 }

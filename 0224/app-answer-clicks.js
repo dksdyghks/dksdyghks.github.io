@@ -6,13 +6,14 @@ import { kciRows } from './app-kci.js';
 import { openCheckedPdf, kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
 import { tlGo, ruleRows, hintOf } from './app-law-screens.js';
 import { onRecent } from './app-recent.js';
-import { billRows, billSheet, courtSheet, courtPost, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
+import { billRows, billSheet, openHere, courtSheet, courtPost, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
 import { copyText } from './app-tables.js';
 // → true: the click was one of these
 export function answerClick(e) {
   const t = e.target;
   const findTitle=t.closest('[data-find-title]');
   if (findTitle) {copyText(findTitle.dataset.findTitle,'학회 검색창에 붙여넣으세요');return true;}
+  if (openHere(e)) return true;
   const co = t.closest('[data-case-open]'); if (co) { caseSheet(co.dataset.caseOpen, [], hintOf(co)); return true; }
   const cc = t.closest('[data-court-open]'); if (cc) { courtSheet(cc.dataset.courtOpen); return true; }
   const po = t.closest('[data-court-post]'); if (po) { courtPost(po.dataset.courtPost); return true; }

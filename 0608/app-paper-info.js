@@ -2,14 +2,16 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import * as match from './kci-match.js';
-import { pdfkit, naming, papers, research, biblio, kci, kciq, LOCAL_KCI, verify, $, esc, S, syncOn, liveFiles, fileById, folderPath, texted, citedY, infoAsked } from './app.js';
+import { caseOf, CC, citation, dayOf, dotted, heading, judgmentOf, sameCase } from './judgment.js';
+import { pdfkit, laws, naming, papers, research, biblio, kci, kciq, LOCAL_KCI, verify, $, esc, S, syncOn, liveFiles, fileById, folderPath, texted, citedY, infoAsked } from './app.js';
+import { caseSheet, courtSheet } from './app-bills.js';
 import { renderBg } from './app-draw.js';
-import { fgWait, copyText } from './app-tables.js';
+import { fgWait, copyText, textOf } from './app-tables.js';
 import { takeIndex, doOps } from './app-list.js';
 import { renderUploads, mendTexts } from './app-upload.js';
 import { getBytes } from './app-reading.js';
 import { OCR, morePages, needsOcr, scanFound, ocrPageItems, ocrData } from './app-ocr.js';
-import { isDoc, toast, sheet, closeSheet, promptBox, pubEditSheet, stem, shownName } from './app-ui.js';
+import { authorText, isDoc, toast, sheet, closeSheet, promptBox, pubEditSheet, stem, shownName } from './app-ui.js';
 /* ---------- where a paper was published (journal · society · date), read from its first page and kept in its page texts,
    and in the library's index too (f.paper), so every device shows it at once — a new one without fetching any paper's texts.
    S.info: id -> { journal, society, issue, date } or null, what this device read ---------- */
@@ -93,8 +95,11 @@ function paperLine(f) {   // 학술지 · 학회 · 발간일, as a citation lis
   const b = paperBits(f);
   return b ? b.j + (b.d ? (b.j ? ' · ' : '') + b.d : '') + b.p : '';
 }
+// of a judgment, what the case is called (or its citation, under a name of the owner's own)
+const caseLine = (f, is) => (stem(f.name) === citation(is) ? is.name : citation(is));
 function paperBits(f) {   // paperLine's pieces: j 학술지 권호 (· 학회), d 발간일, p ' · 권호 확인 필요' (html each, '' when none); null for none
-  const i = infoOf(f);
+  const is = caseOf(f), i = infoOf(f);
+  if (is) return caseLine(f, is) ? { j: esc(caseLine(f, is)), d: '', p: '' } : null;
   if (!i || !(i.journal || i.date)) return null;
   const jn = String(i.journal || '').replace(/[\s┃│|ㅣ]+$/, '');   // a stray rule character read with it
   // (the society the line holds, and none else: a table's society for the journal is one witness, never shown as the line's —
@@ -106,19 +111,22 @@ function paperBits(f) {   // paperLine's pieces: j 학술지 권호 (· 학회),
   return { j, d: i.date ? esc(pubText(i.date)) : '', p: part ? '<span class="pl-part"> · 권호 확인 필요</span>' : '' };
 }
 function paperLineText(f) {   // the same, as plain words (a menu's head)
-  const i = infoOf(f);
+  const is = caseOf(f), i = infoOf(f);
+  if (is) return caseLine(f, is);
   if (!i || !(i.journal || i.date)) return '';
   const jn = String(i.journal || '').replace(/[\s┃│|ㅣ]+$/, '');
   return [[jn, jn && i.issue].filter(Boolean).join(' '), naming.publisherOf(jn, i.society), i.date ? pubText(i.date) : ''].filter(Boolean).join(' · ');
 }
 // the line as a citation of the paper gives it: none for one the record refutes, '(권호 확인 필요)' where its issue is missing
 function citeLine(f) {
-  const i = infoOf(f), line = i && (locked(f) || !refuted(f.id, i)) ? paperLineText(f) : '';
+  const i = caseOf(f) ? null : infoOf(f), line = i && (locked(f) || !refuted(f.id, i)) ? paperLineText(f) : '';
   return line && naming.issuePartial(i) ? line + ' (권호 확인 필요)' : line;
 }
 /* ---------- 인용 복사 (a paper's menu: a footnote; the choice's bar: 참고문헌), written by the formatter of the 원고 and the
    메모. Only a paper whose journal is known and not refuted by its own text can be cited; one without its 권호 says so. */
 function citeOf(f) {
+  const is = caseOf(f);
+  if (is) return citation(is);
   const i = isDoc(f) ? null : infoOf(f);
   return i && i.journal && citeLine(f) ? citeFile(f) + (f.span ? `, ${f.span}면` : '') : '';
 }
@@ -128,6 +136,8 @@ function citeOf(f) {
 const AND_OTHERS = /\s+외(?:\s*\d+\s*[인명])?$/;
 const names = (au) => au.replace(AND_OTHERS, '').split(/\s*·\s*/).filter(Boolean);
 function citeStem(f) {
+  const is = caseOf(f);
+  if (is) return citation(is);
   const name = stem(f.name), [by, t] = naming.filedBy(name), all = names(f.authors || '');
   const au = all.length && names(by).every((a) => all.includes(a)) ? f.authors : by, named = au === by ? name : au + '_' + t;
   if (!f.title) return named;
@@ -148,7 +158,7 @@ async function citeCopy(files, list) {
   const refs = await citeReady(), lines = files.map(citeOf).filter(Boolean);
   if (!refs || !lines.length) { toast('복사하지 못했습니다'); return; }
   const recs = lines.map((l) => refs.parse(l, '논문')), left = files.length - lines.length;
-  if (list) copyText(refs.bibliographyText(recs), `참고문헌 ${new Set(recs.map(refs.keyOf)).size}편${left ? ` · 정보 없는 ${left}편 제외` : ''}`);
+  if (list) copyText(refs.bibliographyText(recs, { cases: true }), `참고문헌 ${new Set(recs.map(refs.keyOf)).size}편${left ? ` · 정보 없는 ${left}편 제외` : ''}`);
   else copyText(refs.full(recs[0]));
 }
 /* ---------- written, or only offered. A paper's name (저자_제목) and its line are written only where two witnesses of
@@ -181,6 +191,45 @@ async function confirmCtx(f, more = {}) {
   const t = f.id ? await store.get('texts', f.id).catch(() => null) : null;
   return { fileName: f.orig || f.name || '', folder: f.folder ? folderPath(f.folder).map((x) => x.name).join(' / ') : '', texts: t && Array.isArray(t.pages) ? t.pages : [],
     own: await ownWorks(), kciJournals: await kci.journals().catch(() => []), ...more };
+}
+/* ---------- a judgment on the shelf (judgment.js) is no paper: named as a note cites it, no library asked about it ---------- */
+// name: what it is called from now on, if that is to change
+const judged = (is, name) => ({ ...(name && { name }), nameLock: true, paper: null, paperLock: true, suggest: null, title: is?.day ? heading(is) : null });
+const caseName = (is, was) => (is.day && S.prefs.autoName !== false ? citation(is) + (/\.hwpx?$/i.exec(was) || ['.pdf'])[0] : '');
+// those put in before this was known, once: their names set right but for one the owner gave
+async function judgmentRound() {
+  const done = (await store.get('kv', 'judged1').catch(() => null)) || {};
+  let put = false;
+  for (const f of liveFiles().filter((x) => x.text && !x.pending && !done[x.id] && !caseOf(x)?.name && !needsOcr(x) && (caseOf(x) || isDoc(x) || (!locked(x) && !lineWhole(infoOf(x)))))) {
+    if (document.hidden) break;
+    await fgWait();
+    const t = await textOf(f).catch(() => null); if (!t?.pages) continue;
+    const is = judgmentOf(t.pages.slice(0, 2).join('\n').split('\n'));
+    if (is) is.day = dayOf(is, t.pages.slice(-2).join('\n').split('\n'));
+    if (is?.day) {
+      // (its name apart, without the lock: the server then leaves one the owner gave, here or on another device, since this list was drawn)
+      const name = !isDoc(f) && caseName(is, f.name), set = (x) => ({ op: 'updateFile', id: f.id, set: x });
+      try { await sendOps([...(name ? [set({ name })] : []), set(judged(is))]); } catch (e) { break; }   // (next time)
+      S.info[f.id] = null; put = true;
+    }
+    done[f.id] = 1;
+  }
+  if (put && !S.reader) renderBg();
+  await store.put('kv', 'judged1', done);
+}
+// whether a file is that very case, by its number; and the file of a judgment asked for ({ no, court, date }: of a lower court's, whose
+// number may be another's too, only with its court)
+const isOfCase = (f, no) => !!caseOf(f)?.nos.includes(no);
+function fileOfCase({ no, court = '', date = '' }) {
+  return liveFiles().find((f) => {
+    const is = isOfCase(f, no) && caseOf(f); if (!is) return false;
+    return (court ? laws.courtName(is.court) === laws.courtName(court) : [CC, '대법원'].includes(is.court)) && (!date || !is.day || is.day === date);
+  });
+}
+// that judgment as 판례 has it: its text, who cites it, the articles it is about
+function openCase(is) {
+  if (is.court === CC) caseSheet(is.no, [], { name: is.name, date: dotted(is.day), joined: is.nos.length > 1 || is.more });
+  else courtSheet(laws.courtRef({ court: is.court, date: is.day, no: is.no }));
 }
 /* ---------- KCI's record of the very paper (kci-match.js): asked first. Told by its number, its DOI, or its title and authors on
    its first pages, the paper's name and line are the record's, whole; what is read from the page alone is only for a paper the
@@ -510,7 +559,10 @@ async function renameFile(id, value) {
   if (!typed) return false;
   const n = asFiled(typed, f);
   const ext = (/\.hwpx?$/i.exec(f.name) || ['.pdf'])[0], set = { name: n.endsWith(ext) ? n : n + ext, nameLock: true };
-  if (!titled(f, naming.filedBy(stem(set.name))[1])) set.title = null;   // (another paper's name: what the record gave the first — title, authors, pages — goes; titleRound asks anew)
+  const is = caseOf(f), other = caseOf(set);
+  // (a judgment stays one under any name but a paper's, 김가온_…; another case's citation is taken at its word)
+  if (is) set.title = authorText({ name: stem(set.name) }) ? null : heading(other && !sameCase(other, is) ? other : is);
+  else if (!titled(f, naming.filedBy(stem(set.name))[1])) set.title = null;   // (another paper's name: what the record gave the first — title, authors, pages — goes; titleRound asks anew)
   if (f.suggest && f.suggest.name) { const left = suggestLess(f, ['name']); set.suggest = left && offerOf({ ...f, ...set, suggest: left }) ? left : null; }
   await doOps([{ op: 'updateFile', id, set }]);
   return true;
@@ -527,6 +579,7 @@ async function fillPaperInfo() {
   filling = true;
   try {
     await mendTexts();
+    await judgmentRound().catch(() => {});
     // (a number or a bare title for a name is what the shelf shows worst: put right before anything else is read)
     if (livePapers().some(unnamed)) await recordRound().catch(() => {});
     for (const f of livePapers().filter((x) => x.text && !x.paper && !locked(x) && !askedInfo.has(x.id) && ((!(x.id in S.info) && Date.now() - (infoAsked[x.id] || 0) > 864e5) || askAgain(x.id)))) {   // (a line the index keeps needs no texts fetched)
@@ -822,4 +875,4 @@ async function libraryInfo() {
   }
 }
 
-export { notePaper, recordRound, settleRecord, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, citeLine, citeOf, citeStem, citeFile, citeName, citeReady, citeCopy, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };
+export { notePaper, recordRound, settleRecord, paperOf, refuted, locked, infoOf, seedPapers, pubText, paperLine, paperBits, paperLineText, citeLine, citeOf, citeStem, citeFile, citeName, citeReady, citeCopy, judged, caseName, isOfCase, fileOfCase, openCase, stampPaper, stamped, readings, nameFree, confirmOf, offerOf, suggestLess, confirmLater, upNew, upCheck, upSay, checkSheet, renameFile, askedInfo, fillPaperInfo, hasAuthor, libSoon };

@@ -242,6 +242,8 @@ export class ReaderCite {
       citing.type = 'button';
       citing.textContent = '내 책장에서 인용 논문 검색';
       citing.onclick = () => this.o.onCiting(v.kind,v.no);
+      const open = this.o.onCaseFile?.(v), here = open && el('button','note-citing');
+      if (here) { here.type = 'button'; here.textContent = '책장에서 열기'; here.onclick = open; n.append(here); }
       n.append(citing);
     }
     n.onpointerdown = (e) => { this.noteDown = [e.clientX, e.clientY]; };
@@ -411,7 +413,7 @@ export class ReaderCite {
       const why = unreached(e, '판결을') || '지금은 판결을 불러오지 못했습니다. 잠시 뒤 다시 눌러 보세요.';
       msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); return;
     }
-    if (!d) { const why = courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일은 원문에서 확인해 주세요.' : '판례 한 건을 특정하지 못했습니다. 법원·선고일·사건번호를 함께 확인해 주세요.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); this.offerNear(v, body); return; }
+    if (!d) { const why = this.o.onCaseFile?.(v) ? '법제처가 공개한 판결 가운데 이 사건이 없습니다.' : courtQuery(v.no)?.date ? '인용의 선고일과 일치하는 판례를 확인하지 못했습니다. 법원·사건번호·선고일은 원문에서 확인해 주세요.' : '판례 한 건을 특정하지 못했습니다. 법원·선고일·사건번호를 함께 확인하세요.'; msg(`<p class="cs-wait">${why}</p><p>${out}</p>`); this.offerNear(v, body); return; }
     if (this.noteView !== v) return;
     head.textContent = courtCite(d); v.copy = courtCite(d);
     body.innerHTML = judgmentView(d); this.reasoningPanel(body,d); wireCase(body, d);
@@ -772,20 +774,21 @@ export class ReaderCite {
     const {where, printed} = this.citationPage(first, last);
     const source = this.o.sourceLine ? this.o.sourceLine() : '';
     const line = [this.o.citeTitle?.() || this.o.title, source || fallback, where].filter(Boolean).join(' · ');
-    return {text:text.trim(), source:line, printed, note:printed ? this.footnoteOf(first,last) : ''};
+    return {text:text.trim(), source:line, printed, note:this.footnoteOf(first,last,printed)};
   }
   // The paper as a footnote names it, by the function that writes the footnotes of the memos' 한글 file (refs.js): '' where its
-  // journal, 권호 or year is not known
-  footnoteOf(first, last) {
-    const cite = this.refs && this.o.citeOf?.() || '', off = this.labelOff() + 1;
-    if (!cite || /권호 확인 필요/.test(cite) || !this.refs.parse(cite,'논문').year) return '';
+  // journal, 권호 or year is not known, or the page's printed number. A judgment is cited whole: its print's pages are none of its own
+  footnoteOf(first, last, printed) {
+    const cite = this.refs && this.o.citeOf?.() || '', off = this.labelOff() + 1, rec = cite && this.refs.parse(cite,'논문');
+    if (/^c?case$/.test(rec?.type)) return this.refs.footnote(cite,'논문');
+    if (!printed || !rec?.year || /권호 확인 필요/.test(cite)) return '';
     return this.refs.footnote(cite, '논문', first + off + (last > first ? '-' + (last + off) : '') + '면');
   }
   quoted({text, source, note}) { return note ? `"${this.refs.innerQuotes(text)}"\n${note}` : text + '\n— ' + source; }
   copyQuote(text, first, last = first) {
     if (!text || !text.trim()) return;
     const it = this.passage(text,first,last);
-    this.copy(this.quoted(it), it.printed ? '출처 포함' : '출처 포함 · PDF 기준 쪽수');
+    this.copy(this.quoted(it), it.printed || it.note ? '출처 포함' : '출처 포함 · PDF 기준 쪽수');
   }
   copy(text, note = '') {
     const done = () => this.o.toast && this.o.toast(note ? `복사했습니다 · ${note}` : '복사했습니다', note ? 4200 : 2600);

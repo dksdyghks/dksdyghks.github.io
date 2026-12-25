@@ -8,7 +8,8 @@ import { textOf } from './app-tables.js';
 import { takeIndex } from './app-list.js';
 import { getBytes } from './app-reading.js';
 import { whenReaderIdle } from './app-marks.js';
-import { notePaper, paperOf, stampPaper, stamped, readings, nameFree, confirmOf, confirmLater, settleRecord, libSoon } from './app-paper-info.js';
+import { notePaper, paperOf, stampPaper, stamped, readings, nameFree, confirmOf, confirmLater, settleRecord, libSoon, judged, caseName } from './app-paper-info.js';
+import { caseOf, dayOf, judgmentOf, linesOf } from './judgment.js';
 import { confirmBox, toast } from './app-ui.js';
 /* ---------- 스캔본 글자 읽기 (OCR) ----------
    A paper whose pages are pictures gets its words read on this device (ocr.js; nothing leaves it but the result).
@@ -182,9 +183,11 @@ async function ocrFile(f, mod, auto) {
     const known = await kci.names();
     const first = (() => { try { return naming.withFileName(naming.readFirstPages(pages[0], pages[1] || null, pages.slice(2, 6), known), f.orig || f.name); } catch (e) { return null; } })();
     readings.set(f.id, first);
-    const c = await confirmOf(f, first, { texts: t.pages }), rec = c && c.known;   // (KCI's record of it, else only what two witnesses bear out is written; the rest is offered)
+    const is = judgmentOf([pages[0], pages[1]].flatMap((p) => linesOf(p).map((l) => l.s)));
+    if (is) is.day = dayOf(is, t.pages.slice(-2).join('\n').split('\n'));
+    const court = is || caseOf(f), c = court ? null : await confirmOf(f, first, { texts: t.pages }), rec = c && c.known;   // (KCI's record of it, else only what two witnesses bear out is written; the rest is offered)
     if (!stamped(t)) t.paper = null;   // (an older engine's reading is not kept)
-    stampPaper(t, (rec && rec.line) || t.paper || (c && paperOf(c.line)) || null);
+    stampPaper(t, court ? null : (rec && rec.line) || t.paper || (c && paperOf(c.line)) || null);
     notePaper(f.id, t);
     const when = Date.now();
     t.ocr = when;   // these texts carry the read words (devices holding older ones fetch these)
@@ -195,11 +198,12 @@ async function ocrFile(f, mod, auto) {
     const set = { ocr: when, text: true };
     const now = fileById(f.id);
     if (nameFree(now) && pages[0] && saved.pages[0] && c && c.name) set.name = c.name + '.pdf';   // still its file name: named 저자_제목 when sure
+    if (is && !f.paperLock) Object.assign(set, judged(is, nameFree(now) && caseName(is, now.name)));
     await takeIndex((await api.ops([{ op: 'updateFile', id: f.id, set }])).index);
     await store.del('kv', 'ocr:' + f.id); for (const i of todo) await store.del('kv', key(i));
     if (S.reader && S.readerId === f.id) { const rd = S.reader; whenReaderIdle(rd, () => rd.setOcr(data.pages, t)); }
     if (S.reader) { renderUsage(); readerSync(); } else renderBg();
-    if (rec) await settleRecord(f.id, rec); else await confirmLater(f.id);
+    if (rec) await settleRecord(f.id, rec); else if (!court) await confirmLater(f.id);
     libSoon();
   } finally { doc.destroy(); }
 }

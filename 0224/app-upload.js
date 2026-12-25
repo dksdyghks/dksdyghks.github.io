@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import * as match from './kci-match.js';
+import { caseOf, dayOf, judgmentOf, linesOf, sameCase } from './judgment.js';
 import { INBOX, pdfkit, A, naming, papers, laws, kci, kciq, LOCAL_KCI, $, esc, el, noNet, offline, S, I, syncOn, lockShown, folderTrashed, liveFiles, fileById, folderById, folderPath } from './app.js';
 import { renderBg, paint, patchList } from './app-draw.js';
 import { CAP } from './app-shelf.js';
@@ -11,7 +12,7 @@ import { openFile, getBytes } from './app-reading.js';
 import { savePosition } from './app-places.js';
 import { textOf, fgWait } from './app-tables.js';
 import { morePages, nameFromBand, ocrSoon } from './app-ocr.js';
-import { notePaper, paperOf, stampPaper, refuted, readings, confirmOf, offerOf, confirmLater, upNew, upCheck, checkSheet, libSoon } from './app-paper-info.js';
+import { notePaper, paperOf, stampPaper, refuted, readings, confirmOf, offerOf, confirmLater, upNew, upCheck, checkSheet, libSoon, judged, caseName } from './app-paper-info.js';
 import { isIOS } from './app-settings.js';
 import { isDoc, toast, sheet, closeSheet, confirmBox, stem, shownName, size, rid } from './app-ui.js';
 /* ================= upload ================= */
@@ -287,8 +288,10 @@ function sameIssue(rec, read) {   // the record's 권호, or the paper's printin
   return p.length && (!r.length || r.every((n) => p.includes(n))) ? String(read).trim() : rec;
 }
 // the same paper on the shelf in another file: the very author and title (its name, the one offered for it, or the one it was just
-// read as: two copies let go together) and as many pages
+// read as: two copies let go together) and as many pages; of a judgment, the same case
 function twinOf(id, name) {
+  const judgment = caseOf(fileById(id));
+  if (judgment) return liveFiles().find((o) => o.id !== id && sameCase(caseOf(o), judgment))?.id || '';
   const f = fileById(id), k = f && name && naming.filedBy(name)[0] && bare(stem(name)), is = (n) => !!n && bare(stem(n)) === k;
   const x = k && liveFiles().find((o) => o.id !== id && o.pages === f.pages && !(o.title && f.title && o.title !== f.title) && (is(o.name) || is(o.suggest?.name) || S.uploads.some((u) => u.id === o.id && is(u.as))));
   return x ? x.id : '';
@@ -313,7 +316,7 @@ async function uploadDoc(u, buf, set) {   // a 한글 file: opened first, so onl
   if (!fileById(id) && S.index.files.reduce((s, f) => s + (f.size || 0), 0) + buf.byteLength > CAP) { set('error', { msg: FULL_MSG, full: true }); return; }
   set('up', { p: 0 });
   await putHwp(new Uint8Array(buf), u.name, u.folder, doc, (p) => { u.p = p; renderUploads(); });
-  set('done'); renderBg();
+  set('done', { twin: twinOf(id) }); renderBg();
 }
 // a PDF that opens, is not on the shelf and has room there, its id noted; null: refused, its row says why
 async function openPdf(u, buf, set) {
@@ -331,9 +334,11 @@ async function whichPaper(u, doc) {
   if (!u.orig) u.orig = u.name = naming.tidyFileName(u.name);   // (….pdf.pdf, a stray ` at the end: the file's own name, tidied)
   if (u.kciOk && u.known) u.name = u.orig;   // keep the download name on a read failure or conflict
   let first = null, c = null, rec = null, front = [];
-  if (!u.given) try {
+  try {
     front = [(await pdfkit.pageItems(doc, 0)).page, doc.numPages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null];
-    await wholeIssue(u, doc, front);
+    const asked = u.known ? [u.known] : u.pressed ? await soughtAll() : [];
+    if (!u.kciOk && !asked.some((r) => told(front, r)) && await isJudgment(u, doc, front)) return {};
+    if (!u.given) await wholeIssue(u, doc, front);
   } catch (e) { /* taken as a paper */ }
   if (!u.given) try {
     const [p1, p2] = front;
@@ -363,6 +368,14 @@ async function whichPaper(u, doc) {
   } catch (e) { /* keeps the file's own name */ }
   return { first, c, rec };
 }
+async function isJudgment(u, doc, front) {
+  const words = (pages) => pages.flatMap((p) => linesOf(p).map((l) => l.s)), is = judgmentOf(words(front));
+  if (!is) return false;
+  const last = []; if (!is.day) for (let n = Math.max(0, doc.numPages - 2); n < doc.numPages; n++) last.push((await pdfkit.pageItems(doc, n)).page);
+  is.day = dayOf(is, words(last));
+  Object.assign(u, { given: true, is, known: null, name: caseName(is, u.name) || u.name, note: u.pressed ? OTHER : u.note }); renderUploads();
+  return true;
+}
 async function sendThumb(id, doc) {   // → whether it has a picture
   try { const b = await pdfkit.thumbnail(doc); if (!b) return false; await api.putMeta(id, 'thumb', b, 'image/jpeg'); await store.put('thumbs', id, b).catch(() => {}); return true; } catch (e) { return false; }
 }
@@ -370,7 +383,7 @@ async function sendThumb(id, doc) {   // → whether it has a picture
 // looked up later is laid over it, nothing offered.) → its line
 async function shelve(u, { rec }, file) {
   const id = u.id, line = u.sure ? u.known.line : rec ? rec.line : null;
-  const says = line ? { paper: line, ...match.restOf(rec ? rec.row : { ...u.known, t: u.known.title, a: u.known.authors }, u.name), ...(u.sure ? { paperLock: true, nameLock: true } : {}), suggest: null } : u.given ? { nameLock: true, paper: null, paperLock: true, suggest: null } : null;
+  const says = line ? { paper: line, ...match.restOf(rec ? rec.row : { ...u.known, t: u.known.title, a: u.known.authors }, u.name), ...(u.sure ? { paperLock: true, nameLock: true } : {}), suggest: null } : u.given ? judged(u.is) : null;
   const add = (folder) => api.opsTogether([{ op: 'addFile', file: { id, name: u.name, orig: u.orig, folder, ...file, text: false } }, ...(says ? [{ op: 'updateFile', id, set: says }] : [])]);
   let r = await add(u.folder);
   if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await add(null);
