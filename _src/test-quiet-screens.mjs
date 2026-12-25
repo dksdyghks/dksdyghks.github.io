@@ -32,10 +32,10 @@ for (const dir of DIRS) {
     const u = { hidden: true, html: '' }, S = { indexKnown: true, index: { files: [] } };
     const m = await loadShelf(dir, 'app-shelf.js', { S, $: () => u, size: (n) => (n / 1024 ** 3).toFixed(1) + 'GB', paint: (e, h) => { e.html = h; } });
     const at = (gb, known = true) => { S.indexKnown = known; S.index.files = [{ size: gb * 1024 ** 3 }]; m.renderUsage(); return u.hidden ? '' : u.html.replace(/<[^>]*>/g, ''); };
-    assert.equal(at(8), '');
-    assert.equal(at(8.2), '8.2GB / 9GB · 거의 참');
-    assert.equal(at(9), '9.0GB / 9GB · 가득 참');
-    assert.equal(at(9, false), '');
+    assert.equal(at(4.4), '');
+    assert.equal(at(4.6), '4.6GB / 5.0GB · 거의 참');
+    assert.equal(at(5), '5.0GB / 5.0GB · 가득 참');
+    assert.equal(at(5, false), '');
     assert.equal(at(1), '');
   });
 }

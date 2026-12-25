@@ -2,18 +2,18 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import * as match from './kci-match.js';
-import { pdfkit, A, naming, papers, kci, kciq, LOCAL_KCI, $, esc, el, noNet, offline, S, I, syncOn, lockShown, folderTrashed, liveFiles, fileById, folderById, folderPath } from './app.js';
+import { INBOX, pdfkit, A, naming, papers, kci, kciq, LOCAL_KCI, $, esc, el, noNet, offline, S, I, syncOn, lockShown, folderTrashed, liveFiles, fileById, folderById, folderPath } from './app.js';
 import { renderBg, paint, patchList } from './app-draw.js';
 import { CAP } from './app-shelf.js';
 import { takeIndex } from './app-list.js';
 import { INTO, shelfBare } from './app-desk.js';
 import { openFile, getBytes } from './app-reading.js';
 import { savePosition } from './app-places.js';
-import { fgWait } from './app-tables.js';
+import { textOf, fgWait } from './app-tables.js';
 import { morePages, nameFromBand, ocrSoon } from './app-ocr.js';
 import { notePaper, paperOf, stampPaper, refuted, readings, confirmOf, offerOf, confirmLater, upNew, upCheck, checkSheet, libSoon } from './app-paper-info.js';
 import { isIOS } from './app-settings.js';
-import { isDoc, toast, sheet, closeSheet, stem, shownName, rid } from './app-ui.js';
+import { isDoc, toast, sheet, closeSheet, confirmBox, stem, shownName, size, rid } from './app-ui.js';
 /* ================= upload ================= */
 // files dropped in: a dropped folder is opened, and the folders inside it, for its PDFs
 function filesFromDrop(dt) {
@@ -140,16 +140,29 @@ const FULL_MSG = '자리가 없습니다';   // the panel says once, above the r
 // a KCI download (KCI_FI….pdf) finding its paper by its name
 async function takeShared() {
   if (/[?&]shared=1/.test(location.search)) history.replaceState(history.state, '', location.pathname + location.hash);
-  const name = 'shelf-inbox:' + new URL('./', location.href).href;
   try {
-    if (!window.caches || !navigator.onLine || !(await caches.has(name))) return;   // (offline: kept for when the shelf opens online)
-    const c = await caches.open(name);
+    if (!window.caches || !(await caches.has(INBOX()))) return;
+    const c = await caches.open(INBOX()), unsure = [];
+    const take = ({ req, r, file }) => {
+      const to = r.headers.has('x-folder') ? r.headers.get('x-folder') || null : undefined;   // (one chosen here: holdFile)
+      upload([file], '', null, { inbox: req.url, to, taken: () => c.delete(req), ...(downs < 3 ? {} : { status: 'error', msg: '올리지 못했습니다' }) });
+    };
     for (const req of await c.keys()) {
       if (S.uploads.some((u) => u.inbox === req.url)) continue;   // (signed in again on the same page: on its way already)
       const r = await c.match(req), file = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || '') || '공유한 PDF.pdf', { type: r.headers.get('content-type') || 'application/pdf' });
-      upload([file], '', null, { inbox: req.url, taken: () => c.delete(req) });
+      if (r.headers.has('x-ask')) unsure.push({ req, r, file }); else take({ req, r, file });
     }
+    if (!unsure.length || $('.ask')) return;
+    const yes = await confirmBox('받은 PDF를 책장에 넣을까요?', unsure.map((x) => x.file.name).join(', ').slice(0, 200), '넣기');
+    for (const x of unsure) if (yes) take(x); else if (yes === false) await c.delete(x.req);   // (closed without an answer: asked again at the next start)
   } catch (e) { /* left in the inbox: taken in the next time the shelf opens */ }
+}
+// (a phone puts the app away without a word: what was chosen there waits in the same inbox until it is in. A very big one would fill it)
+function holdFile(u) {
+  if (u.inbox || !window.caches || u.size > 5e7 || !matchMedia('(pointer: coarse)').matches) return;
+  u.inbox = new URL(`inbox/${Date.now()}-${u.key}`, location.href).href;
+  const c = caches.open(INBOX()), put = c.then((x) => x.put(u.inbox, new Response(u.file, { headers: { 'content-type': u.file.type, 'x-name': encodeURIComponent(u.name), 'x-folder': u.folder || '' } }))).catch(() => {});
+  u.taken = () => put.then(() => c).then((x) => x.delete(u.inbox)).catch(() => {});
 }
 // the files opened with 연구실 from the computer (연결 프로그램: the manifest's file_handlers): in, and a single one opened to be read
 function takeOpened() {
@@ -175,28 +188,48 @@ async function upload(fileList,kciOriginal='',known=null,how={}) {
   // Keep the KCI identifier for bibliography checks even with a readable display name.
   const orig=pdfs.length===1 && /^KCI_FI\d{9}\.pdf$/.test(kciOriginal)?kciOriginal:'';
   const kn = pdfs.length === 1 && known && known.line ? known : null;
-  for (const file of pdfs) S.uploads.push({ key: rid(8), file, name: file.name, orig, kciOk: !!orig, known: kn, chosen: !!kn, ...how, size: file.size, folder, status: 'wait', p: 0 });
-  renderUploads();
+  for (const file of pdfs) { const u = { key: rid(8), file, name: file.name, orig, kciOk: !!orig, known: kn, chosen: !!kn, status: 'wait', ...how, size: file.size, folder, p: 0 }; S.uploads.push(u); holdFile(u); }
+  shut = false; renderUploads();
   pumpUploads();
+  if (noLine || noNet()) S.uploads.forEach(heldUp);
 }
-let running = 0;   // four small files at once, or two big ones (each held in memory whole)
+// how many times in a row the app went down with files on their way, none of them ended: after three, what is kept in the inbox waits
+// for a press (다시), for one of those files may be what does it
+const DOWNS = 'shelf:upload-downs';
+let downs = (() => { try { return +localStorage.getItem(DOWNS) || 0; } catch (e) { return 0; } })();
+const noteDowns = (n) => { try { localStorage.setItem(DOWNS, n); } catch (e) { /* begun each time */ } };
+let running = 0, noLine = 0;   // four small files at once, or two big ones (each held in memory whole); noLine: the line broke under one, or the lock came up
 function pumpUploads() {
-  for (;;) {
+  while (!noLine && !noNet()) {
     const u = S.uploads.find((x) => x.status === 'wait'), n = u && u.size < 5e6 ? 1 : 2;
     if (!u || running + n > 4) break;
-    running += n;
-    uploadOne(u).finally(() => { running -= n; renderUploads(); pumpUploads(); settled(u); });
+    running += n; noteDowns(downs + 1);
+    uploadOne(u).finally(() => { running -= n; noteDowns(downs = 0); if (u.status === 'error') shut = false; renderUploads(); pumpUploads(); if (u.status !== 'wait') settled(u); });
   }
 }
-// what an upload was for, once it is in (or was there already)
+// the line is there again (or it is time to see whether it is): what waited goes on
+function goOnUploads() { clearTimeout(noLine); noLine = 0; pumpUploads(); renderUploads(); }
+function retry(list) { for (const u of list.filter(failed)) Object.assign(u, { status: 'wait', msg: '', full: false, p: 0, settled: false, said: false }); goOnUploads(); }
+const shelved = (u) => ['index', 'done', 'dup'].includes(u.status), failed = (u) => u.status === 'error';
+const behind = (u) => u.tell && !!document.querySelector('.reader-host, .sheet-wrap');   // (a paper being read, or a sheet, hides the panel: a toast says how it went)
+const WAITS = '연결되면 이어서 올립니다', OTHER = '누른 논문과 다른 파일 같습니다';
+// (said once, and not behind the lock; a moment later, for the sheet it was put in from is just closing)
+function heldUp(u) { if (u.status !== 'wait' || u.waited || lockShown) return; u.waited = true; setTimeout(() => { if (behind(u)) toast(WAITS, 4000); }, 0); }
+const onShelf = (u) => { const id = u.status === 'dup' ? u.have : failed(u) ? '' : u.id; return fileById(id) ? id : ''; };
+// what an upload was for, as soon as it is on the shelf (its text still being read), was there already, or did not go in
 function settled(u) {
-  const id = u.status === 'done' ? u.id : u.status === 'dup' ? u.have : null, there = !!id && !!fileById(id);
-  if (u.done) u.done(there);
+  if (u.settled) return; u.settled = true;
+  const there = onShelf(u);
+  if (u.done) u.done(!!there);
   if (u.taken && (there || u.bad)) u.taken();
-  if (u.open) { if (there && !S.readerId && !lockShown) openFile(id); return; }
-  if (!u.tell || !document.querySelector('.reader-host, .sheet-wrap') || S.uploads.some((x) => x.tell && !['done', 'dup', 'error'].includes(x.status))) return;   // (one word for all of them, at the last)
-  if (there) toast(u.status === 'dup' ? '이미 책장에 있습니다' : '책장에 넣었습니다', 6000, { label: '열기', fn: () => { closeSheet(); openFile(id); } });
-  else toast(u.msg || '올리지 못했습니다');
+  if (u.open) { if (there && !S.readerId && !lockShown) openFile(there); return; }
+  const all = S.uploads.filter((x) => x.tell && !x.said), not = all.filter(failed), again = not.filter((x) => !x.bad);
+  if (!all.length || all.some((x) => !shelved(x) && !failed(x))) return;   // (one word for all of them, at the last)
+  for (const x of all) x.said = true;
+  if (!behind(u)) return;
+  if (not.length) { toast(all.length > 1 ? `올리지 못함 ${not.length}편` : u.msg, 6000, again.length ? { label: '다시', fn: () => retry(again) } : undefined); return; }
+  const one = all.find((x) => x.note) || u, id = onShelf(one);   // (of several, the one there is something to say of)
+  toast(one.note || (one.status === 'dup' ? '이미 책장에 있습니다' : '책장에 넣었습니다'), 6000, id ? { label: '열기', fn: () => { closeSheet(); openFile(id); } } : undefined);
 }
 // a paper's title on its first pages (letters and digits only: a line break, a 〈〉 or a ･ is no difference)
 const bare = (v) => String(v || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
@@ -242,6 +275,7 @@ async function wholeIssue(u, doc, front) {
 }
 // (the paper chosen on its sheet and the one the index knows the file for: one work)
 const sameWork = (rec, known) => match.bears(rec.row, known.title) && (!known.authors?.length || !rec.authors?.length || known.authors.some((a) => rec.authors.some((b) => bare(a) === bare(b))));
+const nodeOf = (v) => (/NODE\d{8}(?!\d)/i.exec(v || '') || [''])[0].toUpperCase();   // (DBpia's number of a paper: in its address, and its file's name)
 const wordsOn = (pages) => pages.some((p) => bare((p?.items || []).map((i) => i.s).join('')).length > 20);
 const nums = (v) => (String(v || '').match(/\d+/g) || []).map(Number);
 function sameIssue(rec, read) {   // the record's 권호, or the paper's printing of it (every number of the record in it)
@@ -257,17 +291,21 @@ function twinOf(id, name) {
 }
 const going = (id, but) => S.uploads.some((x) => x !== but && x.id === id && ['read', 'up', 'index'].includes(x.status));
 // the very file is on the shelf already, or was let go twice and is on its way there
-function isThere(u, set) {
+async function isThere(u, set) {
   const have = fileById(u.id), there = have && !have.trashed && !folderTrashed(have.folder);
-  if (!there && !going(u.id, u)) return false;
-  set('dup', { msg: `이미 있습니다${there && have.folder ? ' · ' + ((folderById(have.folder) || {}).name || '') : ''}`, have: u.id });
+  if ((!there && !going(u.id, u)) || (there && u.tried && !have.text)) return false;   // (put in just now, its answer lost: to be finished)
+  if (there && u.pressed) {   // (it may be another paper than the one pressed, there long since: its name and first pages are asked, as a new one's are)
+    const asked = u.known ? [u.known] : await soughtAll(), t = await textOf(have).catch(() => null), words = [have.name, ...(t?.pages.slice(0, 2) || [])].map((s) => ({ items: [{ s }] }));
+    if (wordsOn(words) && !asked.some((r) => r.issue || told(words, r))) u.note = OTHER;
+  }
+  set('dup', { msg: u.note || `이미 있습니다${there && have.folder ? ' · ' + ((folderById(have.folder) || {}).name || '') : ''}`, have: u.id });
   return true;
 }
 async function uploadDoc(u, buf, set) {   // a 한글 file: opened first, so only one that can be read is taken in
   const [{ openHwp }, { putHwp }] = await Promise.all([import('./hwpfile.js'), import('./app-hwp.js')]);
   let doc; try { doc = await openHwp(new Uint8Array(buf)); } catch (e) { set('error', { msg: e.hwp ? e.message : '열 수 없는 한글 파일입니다', bad: true }); return; }
   const id = u.id = await pdfkit.sha256id(buf);
-  if (isThere(u, set)) return;
+  if (await isThere(u, set)) return;
   if (!fileById(id) && S.index.files.reduce((s, f) => s + (f.size || 0), 0) + buf.byteLength > CAP) { set('error', { msg: FULL_MSG, full: true }); return; }
   set('up', { p: 0 });
   await putHwp(new Uint8Array(buf), u.name, u.folder, doc, (p) => { u.p = p; renderUploads(); });
@@ -278,7 +316,7 @@ async function openPdf(u, buf, set) {
   if (!/%PDF-/.test(new TextDecoder('latin1').decode(new Uint8Array(buf, 0, Math.min(1024, buf.byteLength))))) { set('error', { msg: 'PDF 파일이 아닙니다', bad: true }); return null; }
   const id = u.id = await pdfkit.sha256id(buf);
   if (!fileById(id) && S.index.files.reduce((s, f) => s + (f.size || 0), 0) + buf.byteLength > CAP) { set('error', { msg: FULL_MSG, full: true }); return null; }
-  if (isThere(u, set)) return null;
+  if (await isThere(u, set)) return null;
   try { return await pdfkit.openBytes(buf); }
   catch (e) { if (offline(e)) throw e; set('error', { msg: e && e.name === 'PasswordException' ? '암호가 걸린 PDF는 올릴 수 없습니다' : '열 수 없는 PDF입니다', bad: true }); return null; }   // (bad: the file itself — 다시 could only fail the same way, so its row offers 닫기)
 }
@@ -298,11 +336,15 @@ async function whichPaper(u, doc) {
     first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), u.orig || u.name), u.orig || u.name);
     c = await confirmOf({ orig: u.orig, name: u.name, folder: u.folder }, first);
     rec = c && c.known;
+    // (a scan has no words: the number of the address pressed, in its name, says which paper was pressed for it; another number, that it is another)
+    const node = nodeOf(u.orig), pressed = !u.known && node && (await soughtAll()).find((r) => nodeOf(r.url) === node);
+    if (pressed) Object.assign(u, { known: pressed, chosen: true });
     const is = (r) => (rec ? sameWork(rec, r) : titleOn([p1, p2], r.title, r.authors) && !knownConflict(r, first)), asked = u.known ? [u.known] : await soughtAll();
     if (!u.known || !is(u.known)) u.known = (await soughtAll()).find(is) || u.known;
+    const words = wordsOn([p1, p2]), theirs = nodeOf(u.known?.url), other = !!node && !!theirs && node !== theirs;
     const same = !!(rec && u.known) && sameWork(rec, u.known), conflict = rec ? !!u.known && !same : knownConflict(u.known, first);
     // (a scan has no words to bear it out: the paper it was put in for, if the owner chose one, is taken at their word)
-    u.sure = !!u.known && !conflict && (same || u.kciOk || titleOn([p1, p2], u.known.title, u.known.authors) || (u.chosen && !wordsOn([p1, p2])));
+    u.sure = !!u.known && !conflict && (same || u.kciOk || titleOn([p1, p2], u.known.title, u.known.authors) || (u.chosen && !words && !other));
     if (u.sure) {
       if (same) u.known = { ...u.known, name: rec.name + '.pdf', title: rec.row.t, line: rec.line };
       u.name = u.known.name;
@@ -313,7 +355,7 @@ async function whichPaper(u, doc) {
       renderUploads();
     }
     else if ((rec || !conflict) && S.prefs.autoName !== false && c && c.name) { u.name = c.name + '.pdf'; renderUploads(); }   // (chosen for another paper: it is named as what it is)
-    if (u.pressed && !u.sure && wordsOn([p1, p2]) && !asked.some((r) => told([p1, p2], r))) u.note = '누른 논문과 다른 파일 같습니다';
+    if (u.pressed && !u.sure && (words ? !asked.some((r) => told([p1, p2], r)) : other)) u.note = OTHER;
   } catch (e) { /* keeps the file's own name */ }
   return { first, c, rec };
 }
@@ -347,6 +389,7 @@ async function shelveTexts(u, doc, t, c, line) {
 }
 // papers on the shelf whose words (or picture) did not reach the server — the line broke off, the app was shut —: read again from
 // this device's copy, or 검색 would never find a word of them. Tried again while there is no line; what cannot be read is let be
+const sick = (e) => e.status >= 500 && e.code !== 'full';   // (the server in trouble)
 let mending = false; const unread = new Set();
 async function mendTexts() {
   if (mending || !syncOn) return;
@@ -364,8 +407,8 @@ async function mendTexts() {
         if (!f.text) await shelveTexts({ id, sure: true }, doc, hwp ? hwp[1].hwpWords(await hwp[0].openHwp(new Uint8Array(buf))) : await pdfkit.textIndex(doc, A), null, f.paper);
         if (!hwp && !f.thumb) { if (await sendThumb(id, doc)) await takeIndex((await api.opsTogether([{ op: 'updateFile', id, set: { thumb: true } }])).index); else unread.add(id); }
       } catch (e) {
-        if (offline(e)) mendTexts.t = setTimeout(mendTexts, 30000);
-        if (e.status !== undefined && e.status !== 413) break;   // (the server's trouble, not the file's)
+        if (offline(e) || sick(e)) { mendTexts.t = setTimeout(mendTexts, 30000); break; }
+        if (e.status !== undefined && e.status !== 413) break;   // (a refusal, not the file's fault)
         unread.add(id);
       }
       finally { doc?.destroy(); }
@@ -384,16 +427,17 @@ async function uploadOne(u) {
     // on its way at once, while its names, its picture and its pages are read: the shelf has it only when it is all there
     const id = u.id, blob = new Blob([buf], { type: 'application/pdf' });
     set('up', { p: 0 });
-    const sending = api.uploadFile(id, blob, (p) => { u.p = p; renderUploads(); }), picture = sendThumb(id, doc);
-    sending.catch(() => {});   // (told below, where it is waited for)
+    const sending = api.uploadFile(id, blob, (p) => { u.p = p; renderUploads(); }, u.tried), picture = sendThumb(id, doc);
+    u.tried = true; sending.catch(() => {});   // (told below, where it is waited for)
     const paper = await whichPaper(u, doc);
-    let read = 0; const reading = pdfkit.textIndex(doc, A, (p) => { read = p; if (u.status === 'index') { u.p = p; renderUploads(); } }).catch(() => null);
+    let read = 0; const reading = pdfkit.textIndex(doc, A, (p) => { read = p; if (u.status === 'index') { u.p = p; renderUploads(); } return fgWait(); }).catch(() => null);
     await sending;
+    await store.put('files', id, blob).then(() => S.cached.add(id), () => {});   // (no room here: fetched again when read. Before its row: should the answer be lost, mendTexts reads it from here)
     const line = await shelve(u, paper, { size: blob.size, pages: doc.numPages, thumb: await picture });
-    await store.put('files', id, blob).then(() => S.cached.add(id), () => {});   // (no room here: it is on the shelf, and fetched again when read)
     if (u.start >= 0) savePosition(id, { page: u.start, y: 0 }, doc.numPages, true);
     renderBg();
     set('index', { p: read });
+    settled(u);
     // page texts for search: after the file is safely stored, so a failure here never loses the upload
     const t = await reading;
     if (t) try { await shelveTexts(u, doc, t, paper.c, line); } catch (e) { /* mendTexts, soon */ }
@@ -407,38 +451,48 @@ async function uploadOne(u) {
     // (the word on what wants the owner's look comes once the catalogues answered — or a minute after the last upload)
     clearTimeout(upCheck.t); upCheck.t = setTimeout(() => upCheck(true), 60000);
   } catch (e) {
-    set('error', { msg: offline(e) ? (noNet() ? '인터넷 연결이 끊겼습니다' : '서버에 닿지 않습니다') : e.code === 'full' ? FULL_MSG : e.code === 'too_large' ? '파일이 너무 큽니다' : '올리지 못했습니다', full: e.code === 'full', bad: e.code === 'too_large' });
+    // the line gone, the lock up, or the server in trouble (that once for each file: it could be the file): it waits, and goes by itself
+    const locked = e.code === 'app_locked';
+    if (offline(e) || locked || (sick(e) && !u.again)) {
+      u.again ||= sick(e);
+      noLine ||= locked && lockShown ? -1 : setTimeout(goOnUploads, 15000);   // (-1: until the PIN is given, sendKept in app.js)
+      set('wait', { p: 0 });
+      if (offline(e)) heldUp(u);
+      return;
+    }
+    set('error', { msg: e.code === 'full' ? FULL_MSG : e.code === 'too_large' ? '파일이 너무 큽니다' : '올리지 못했습니다', full: e.code === 'full', bad: e.code === 'too_large' });
   } finally { doc?.destroy(); }
 }
+let shut = false;   // ✕ pressed while files are on their way: they go on out of sight, till one fails, all have ended or more come
 function renderUploads() {
   const box = $('.uploads'); if (!box) return;
   const room = (px) => { const v = px ? px + 'px' : ''; if (document.documentElement.style.getPropertyValue('--up-room') !== v) { if (v) document.documentElement.style.setProperty('--up-room', v); else document.documentElement.style.removeProperty('--up-room'); } };
-  if (!S.uploads.length) { if (!box.hidden) box.hidden = true; room(0); return; }
-  const active = S.uploads.filter((u) => !['done', 'dup', 'error'].includes(u.status)).length;
-  const label = { wait: '기다리는 중', read: '확인하는 중', up: '올리는 중', index: '본문 색인 중', done: '완료', dup: '', error: '' };
+  const active = S.uploads.filter((u) => !['done', 'dup', 'error'].includes(u.status)).length; if (!active) shut = false;
+  if (!S.uploads.length || shut) { if (!box.hidden) box.hidden = true; room(0); return; }
+  const label = { wait: noLine || noNet() ? WAITS : '기다리는 중', read: '확인하는 중', up: '올리는 중', index: '본문 색인 중', done: '완료', dup: '', error: '' };
   if (box.hidden) box.hidden = false;
   // (the panel's frame once; its head drawn only when it changes, its rows keyed: the row going up is drawn anew with each
   // step, the others — 열기 on a file already there, 다시 — stay the very buttons they are, so a press on one is never lost)
   if (!box._up || box._up.top.parentNode !== box || box._up.ul.parentNode !== box) { box.innerHTML = '<div class="up-top"></div><ul></ul>'; box._html = null; box._up = { top: box.firstElementChild, ul: box.lastElementChild }; }
   const chk = (u) => u.status === 'done' && u.id && !upNew.has(u.id) && !!offerOf(fileById(u.id));   // (once looked up: upCheck)
-  const nChk = active ? 0 : S.uploads.filter(chk).length, twin = (u) => (u.twin && fileById(u.twin) ? u.twin : '');
-  paint(box._up.top, `<div class="up-h"><b>${active ? `올리는 중 ${S.uploads.length - active}/${S.uploads.length}` : '올리기 끝' + (nChk ? ` · ${nChk}편 확인 필요` : '')}</b>${active ? '' : '<button class="ib" data-x aria-label="닫기">' + I.close + '</button>'}</div>
-    ${S.uploads.some((u) => u.status === 'error' && u.full) ? '<p class="up-note">저장 공간(9GB)이 찼습니다. 휴지통을 비우거나 논문을 지운 뒤 <b>다시</b>를 누르세요.</p>' : ''}
+  const nFail = S.uploads.filter(failed).length, nChk = active ? 0 : S.uploads.filter(chk).length, twin = (u) => (u.twin && fileById(u.twin) ? u.twin : '');
+  paint(box._up.top, `<div class="up-h"><b>${active ? `올리는 중 ${S.uploads.filter(shelved).length}/${S.uploads.length}` : (nFail ? `올리지 못함 ${nFail}편` : '올리기 끝') + (nChk ? ` · ${nChk}편 확인 필요` : '')}</b><button class="ib" data-x aria-label="닫기">${I.close}</button></div>
+    ${S.uploads.some((u) => u.status === 'error' && u.full) ? `<p class="up-note">저장 공간(${size(CAP)})이 찼습니다. 휴지통을 비우거나 논문을 지운 뒤 <b>다시</b>를 누르세요.</p>` : ''}
     ${S.uploads.length > 30 ? `<p class="up-sum">${S.uploads.filter((u) => u.status === 'done').length}편 완료${S.uploads.filter((u) => u.status === 'dup').length ? ` · 이미 있던 ${S.uploads.filter((u) => u.status === 'dup').length}편` : ''}${S.uploads.filter((u) => u.status === 'error').length ? ` · 실패 ${S.uploads.filter((u) => u.status === 'error').length}편` : ''}${active ? ` · 남은 ${active}편` : ''}</p>` : ''}`);
-  patchList(box._up.ul, (S.uploads.length > 30 ? S.uploads.filter((u) => !['done', 'dup', 'wait'].includes(u.status) || twin(u)).concat(S.uploads.filter((u) => u.status === 'wait').slice(0, 3)) : S.uploads), (u) => u.key, (u) => `<li class="${u.status}${u.status === 'dup' ? ' up-dup' : ''}${twin(u) ? ' up-twin' : ''}"><span class="n">${esc(shownName({ name: u.name }))}</span><span class="s">${u.msg ? esc(u.msg) : twin(u) ? '완료 · 같은 제목 있음' : label[u.status]}${u.status === 'up' || u.status === 'index' ? ' ' + Math.round(u.p * 100) + '%' : ''}</span>${u.status === 'error' ? (u.bad ? `<button class="btn small ghost" data-up-drop="${u.key}">닫기</button>` : `<button class="btn small" data-retry="${u.key}">다시</button>`) : u.status === 'dup' && u.have && fileById(u.have) ? `<button class="btn small ghost" data-up-open="${u.have}">열기</button>` : chk(u) ? `<button class="btn small ghost" data-up-chk="${u.id}">확인</button>` : u.status === 'done' && u.id && fileById(u.id) ? `<button class="btn small ghost" data-up-open="${twin(u) || u.id}">${twin(u) ? '기존 파일 ' : ''}열기</button>` : ''}<i class="upbar"><b style="width:${u.status === 'done' || u.status === 'dup' ? 100 : Math.round((u.status === 'up' ? u.p * 0.9 : u.status === 'index' ? 0.9 + u.p * 0.1 : 0) * 100)}%"></b></i></li>`);
+  patchList(box._up.ul, (S.uploads.length > 30 ? S.uploads.filter((u) => !['done', 'dup', 'wait'].includes(u.status) || twin(u)).concat(S.uploads.filter((u) => u.status === 'wait').slice(0, 3)) : [...S.uploads.filter(failed), ...S.uploads.filter((u) => !failed(u))]), (u) => u.key, (u) => `<li class="${u.status}${u.status === 'dup' ? ' up-dup' : ''}${twin(u) || u.note ? ' up-twin' : ''}"><span class="n">${esc(shownName((u.status !== 'dup' && shelved(u) && fileById(u.id)) || { name: u.name }))}</span><span class="s">${u.msg ? esc(u.msg) : twin(u) ? '완료 · 같은 제목 있음' : label[u.status]}${u.status === 'up' || u.status === 'index' ? ' ' + Math.round(u.p * 100) + '%' : ''}</span>${u.status === 'error' ? (u.bad ? `<button class="btn small ghost" data-up-drop="${u.key}">닫기</button>` : `<button class="btn small" data-retry="${u.key}">다시</button>`) : u.status === 'dup' && u.have && fileById(u.have) ? `<button class="btn small ghost" data-up-open="${u.have}">열기</button>` : chk(u) ? `<button class="btn small ghost" data-up-chk="${u.id}">확인</button>` : shelved(u) && u.id && fileById(u.id) ? `<button class="btn small ghost" data-up-open="${twin(u) || u.id}">${twin(u) ? '기존 파일 ' : ''}열기</button>` : ''}<i class="upbar"><b style="width:${u.status === 'done' || u.status === 'dup' ? 100 : Math.round((u.status === 'up' ? u.p * 0.9 : u.status === 'index' ? 0.9 + u.p * 0.1 : 0) * 100)}%"></b></i></li>`);
   // (a file already on the shelf is a finished one too — its row grey, with the way to it: the panel goes by itself 5 s after
   // the last one is done; one that failed keeps it, for 다시)
   room(Math.ceil(box.getBoundingClientRect().height) + 18);   // (the list's end kept clear of the panel: room at its foot, nothing above moves)
   clearTimeout(S.upT);
-  const finished = () => S.uploads.length && S.uploads.every((u) => (u.status === 'done' && !u.note) || u.status === 'dup');
+  const finished = () => S.uploads.length && S.uploads.every((u) => ['done', 'dup'].includes(u.status) && !u.note);
   if (!active && finished()) S.upT = setTimeout(() => { if (finished()) { S.uploads = []; renderUploads(); } }, 5000);
   box.onclick = (e) => {
-    if (e.target.closest('[data-x]')) { S.uploads = []; renderUploads(); return; }
+    if (e.target.closest('[data-x]')) { if (active) shut = true; else S.uploads = []; renderUploads(); return; }
     const uc = e.target.closest('[data-up-chk]'); if (uc) { checkSheet(uc.dataset.upChk); return; }
     const op = e.target.closest('[data-up-open]'); if (op) { S.uploads = S.uploads.filter((u) => (u.have || twin(u) || u.id) !== op.dataset.upOpen); renderUploads(); openFile(op.dataset.upOpen); return; }
     const dr = e.target.closest('[data-up-drop]'); if (dr) { S.uploads = S.uploads.filter((x) => x.key !== dr.dataset.upDrop); renderUploads(); return; }
-    const r = e.target.closest('[data-retry]'); if (r) { const u = S.uploads.find((x) => x.key === r.dataset.retry); if (u) { u.status = 'wait'; u.msg = ''; u.full = false; u.p = 0; renderUploads(); pumpUploads(); } }
+    const r = e.target.closest('[data-retry]'); if (r) retry(S.uploads.filter((x) => x.key === r.dataset.retry));
   };
 }
 
-export { fileKinds, takeDrops, pickPdf, seek, uploadBox, upload, renderUploads, mendTexts, takeShared, takeOpened };
+export { fileKinds, takeDrops, pickPdf, seek, uploadBox, upload, renderUploads, mendTexts, takeShared, takeOpened, goOnUploads };

@@ -10,8 +10,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
   const { unsentOf, wipeLocal, localKeys } = await import(new URL(dir + '/store.js', import.meta.url));
   const code = app.slice(app.indexOf('let signingOut = false;'), app.indexOf('/* ================= start ================= */'));
-  function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, drafts = 0, memoSync = false, memoRounds = ['complete'], unreadable = false, hwp = [], uploads = [], queued = 0 } = {}) {
-    const log = [], asked = [], toasts = [];
+  function setup({ marks = [], ops = [], answers = [true, true], online = true, places = 0, drafts = 0, memoSync = false, memoRounds = ['complete'], unreadable = false, hwp = [], uploads = [], inbox = [], queued = 0 } = {}) {
+    const log = [], asked = [], toasts = [], gone = [];
     const state = { marks: marks.map((m) => [m.id, { ...m }]), ops: [...ops], places: new Set(Array.from({ length: places }, (_, i) => 'p' + i)) };
     const memo = { rounds: [...memoRounds] };
     const env = {
@@ -25,7 +25,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       store: { unsent: async () => { if (unreadable) throw new Error('blocked'); return unsentOf(state.marks, state.ops); }, clear: async (s) => { log.push('clear:' + s); }, wipeLocal: () => { log.push('web-storage'); },
         keys: async (s) => (s === 'kv' ? [...KV, ...hwp.map((id) => 'hwp:draft:' + id)] : []), delAll: async (s, list) => { log.push(...list.map((k) => 'del:' + k)); } },
       api: { logout: async () => { log.push('logout'); } },
-      location: { reload: () => log.push('reload') },
+      location: { href: 'https://example.invalid/1/#x', reload: () => log.push('reload') }, window: { caches: { delete: async (name) => { gone.push(name); }, open: async () => ({ keys: async () => inbox.map((url) => ({ url })) }) } },
       toast: (m) => toasts.push(m), hideToast: () => toasts.push('-'),
       setTimeout: (fn) => fn(), ROOM: '1502', hasDrafts: () => !!drafts,
     };
@@ -35,7 +35,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       async function syncNotebook() { log.push('memos'); const r = memo.rounds.shift() || 'error';
         if (r === 'retry') notebookAgain = true; shared.notebookStatus = r === 'complete' ? '동기화 완료' : r === 'retry' ? '' : '동기화 미완료 · 2분 후 재시도'; }`;
     const run = Function('log', 'memo', ...Object.keys(env), prelude + code + ';return signOutHere')(log, memo, ...Object.values(env));
-    return { run, log, asked, toasts, uploads: env.S };
+    return { run, log, asked, toasts, gone, uploads: env.S };
   }
   // this device's keys in IndexedDB 'kv': a sign-out leaves the memos in both stores, words not stored yet (and where their sync stands), the rest goes
   const KV = ['prefs', 'index', 'memo-late:1502', 'reading-memos:["1502","a"]', 'notebook-sync:1502', 'evidence:v1:["1502","쟁점","판례","x"]', 'evidence-sync:1502', 'lockv', 'side-draft:v1:["1502","d"]', 'side-draft-sync:1502'];
@@ -50,6 +50,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await v.run();
     assert.deepEqual(v.asked.map((x) => x.text), ['이 기기에 받아 둔 파일과 표시가 지워집니다. 메모는 남습니다.']);
     assert.deepEqual(v.log, ['marks', 'state', 'ops', 'words', 'drafts', ...WIPE]);
+    assert.deepEqual(v.gone, ['shelf-inbox:https://example.invalid/1/']);   // (files on their way, kept for the next start)
     assert.equal(v.toasts[0], '로그아웃 전에 서버에 올리지 않은 변경을 올리는 중입니다…');   // (said while it waits on the server)
   });
   test(dir + ' a second tap while the first sign-out is sending does nothing', async () => {
@@ -85,6 +86,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const ok = setup({ hwp: ['a'], uploads: ['up'] });
     await ok.run();
     assert.equal(ok.log.at(-1), 'reload'); assert.deepEqual(ok.uploads.uploads, [], 'the browser does not ask once more, with the shelf signed out behind it');
+    const held = setup({ uploads: [{ status: 'up', inbox: 'in/a' }], inbox: ['in/a', 'in/b'], answers: [true, false] });   // (b: it failed, and the panel was closed over it)
+    await held.run(); assert.match(held.asked[1].text, /^올리는 중인 파일 1개, 올리지 못한 파일 1개:/);
     const both = setup({ hwp: ['a'], marks: [{ id: 'a', pending: true }], answers: [true, false], online: false });
     await both.run();
     assert.match(both.asked[1].text, /^논문 1편의 표시, 저장 전 한글 문서 1개: .* 인터넷에 연결한 뒤 다시 로그아웃하세요\.$/);

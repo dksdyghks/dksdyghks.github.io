@@ -225,4 +225,70 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       assert.equal(s.error.code, 'auth'); assert.equal(out, 1); assert.equal(reach, true);
     } finally { v.restore(); }
   });
+
+  // the server and its line in real time (the waits cut short): each request is answered by the test, its body in pieces, an Error among them the line breaking
+  async function line(answer) {
+    const v = await setup(), asked = [], reply = (init, status, pieces, headers = {}) => ({ ok: status < 300, status, headers: { get: (k) => headers[k] ?? null }, json: async () => ({}), body: { getReader: () => ({ read: async () => { const value = pieces.shift(); if (value instanceof Error) throw value; if (value === 'silence') return new Promise((_, no) => init.signal.addEventListener('abort', () => no(Object.assign(new Error('aborted'), { name: 'AbortError' })))); return value ? { value } : { done: true }; } }) } });
+    globalThis.fetch = async (url, init) => { asked.push([init.method, String(url).replace(/^.*\/api/, ''), init.headers.range]); const r = answer(asked.length, init); if (r instanceof Error) throw r; return reply(init, ...r); };
+    return { ...v, asked, pump: async (s) => { for (let i = 0; i < 400 && !s.done; i++) await v.advance(1000); return s; } };
+  }
+  const bits = (...n) => new Uint8Array(n), cutOff = () => new TypeError('network error');
+  test(dir + ' a file whose line breaks off on the way is taken up where it stopped, and handed on once; what never comes is given up', async () => {
+    let v = await line((n) => (n === 1 ? [200, [bits(1, 2), cutOff()], { 'content-length': '5' }] : n === 2 ? cutOff() : [206, [bits(3), bits(4, 5)], { 'content-length': '3' }]));
+    try {
+      const got = [], s = await v.pump(v.state(v.api.download('/files/a', undefined, (p, total) => got.push([...p, total]))));
+      assert.deepEqual([...new Uint8Array(await s.value.arrayBuffer())], [1, 2, 3, 4, 5]); assert.deepEqual(got, [[1, 2, 5], [3, 5], [4, 5, 5]]); assert.deepEqual(v.asked.map((q) => q[2]), [undefined, 'bytes=2-', 'bytes=2-']);
+    } finally { v.restore(); }
+    v = await line((n) => (n === 1 ? [200, [bits(1, 2), cutOff()], { 'content-length': '3' }] : n === 2 ? [503, []] : [206, [bits(3)], { 'content-length': '1' }]));
+    try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.deepEqual([...new Uint8Array(await s.value.arrayBuffer())], [1, 2, 3], 'the server busy for a moment, half way'); } finally { v.restore(); }
+    // (a place that gives no parts: from the start again; one that ends early without a word)
+    v = await line((n) => (n === 1 ? [200, [bits(1, 2)], { 'content-length': '3' }] : [200, [bits(1, 2, 3)], { 'content-length': '3' }]));
+    try { const s = await v.pump(v.state(v.api.getMeta('a', 'text'))); assert.deepEqual([...new Uint8Array(await s.value.arrayBuffer())], [1, 2, 3]); } finally { v.restore(); }
+    v = await line((n) => (n === 1 ? [200, [bits(1)], { 'content-length': '3' }] : cutOff()));
+    try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.ok(v.api.isOffline(s.error)); assert.equal(v.asked.length, 4); } finally { v.restore(); }
+    // (no longer wanted: where the one it is told to says no, it ends there and is not taken up again)
+    v = await line((n) => (n === 1 ? [200, [bits(1), bits(2), bits(3)], { 'content-length': '3' }] : cutOff()));
+    try { const got = [], s = await v.pump(v.state(v.api.download('/files/a', new AbortController().signal, (p) => { got.push(...p); return got.length < 2; }))); assert.deepEqual([s.error.code, got, v.asked.length], ['left', [1, 2], 1]); } finally { v.restore(); }
+  });
+  test(dir + ' a part of a file asked for out of turn and lost is asked for once more', async () => {
+    const v = await line((n) => (n === 1 ? cutOff() : [206, []])), fetched = globalThis.fetch; globalThis.fetch = async (...a) => Object.assign(await fetched(...a), { arrayBuffer: async () => 'part' });
+    try { const s = await v.pump(v.state(v.api.filePart('a', 4, 9))); assert.deepEqual([s.value, v.asked.map((q) => q[2])], ['part', ['bytes=4-8', 'bytes=4-8']]); } finally { v.restore(); }
+  });
+  test(dir + ' a paper\'s words whose answer goes quiet half way do not hold the search for good', async () => {
+    const v = await line(() => [200, [bits(1), 'silence'], { 'content-length': '3' }]);
+    try { const s = await v.pump(v.state(v.api.getMeta('a', 'text'))); assert.ok(v.api.isOffline(s.error)); assert.equal(v.asked.length, 4); } finally { v.restore(); }
+  });
+  test(dir + ' a change of the shelf whose answer was lost is said once more; a refusal is not', async () => {
+    const yes = [200, [new TextEncoder().encode('{"index":{},"results":[{"ok":true}]}')]];
+    for (const [first, n] of [[cutOff(), 2], [[500, []], 2], [[409, []], 2], [[400, []], 1]]) {
+      const v = await line((k) => (k === 1 ? first : [yes[0], [...yes[1]]]));
+      try { const s = await v.pump(v.state(v.api.ops([{ op: 'addFolder', folder: { id: 'f' } }]))); assert.deepEqual([v.asked.length, !!s.error], [n, n === 1]); } finally { v.restore(); }
+    }
+  });
+  test(dir + ' a name given anew while the one before was lost on its way is not written over by it; one the server may be busy with is never said twice', async () => {
+    const v = await setup(), name = (id, n) => v.state(v.api.ops([{ op: 'updateFile', id, set: { name: n } }])), went = () => v.calls.map((c) => c.init.method + JSON.parse(c.init.body).ops[0].set.name), yes = (c) => c.head(200, '{"index":{},"results":[{"ok":true}]}');
+    try {
+      const a = name('p', '가'); await v.advance(0); v.calls[0].head(500, '{}'); await v.advance(500); const b = name('p', '나'); await v.advance(0); yes(v.calls[1]); await v.advance(5000);
+      assert.deepEqual([went(), a.error?.status, b.done], [['POST가', 'POST나'], 500, true]);
+      name('p', '다'); await v.advance(0); v.calls[2].head(500, '{}'); const q = name('q', '라'); await v.advance(0); yes(v.calls[3]); await v.advance(1000); assert.deepEqual([went().slice(2), q.done], [['POST다', 'POST라', 'POST다'], true], 'another paper is no matter');
+      const c = name('p', '마'); await v.advance(v.api.TIMEOUT.LONG * 3); assert.equal(c.error.code, 'timeout'); assert.equal(went().filter((x) => x === 'POST마').length, 1);
+    } finally { v.restore(); }
+  });
+  test(dir + ' a file put up again is not sent when the server has all of it already', async () => {
+    for (const [size, sends] of [['4', 0], ['3', 1]]) {
+      const v = await line(() => [200, [], { 'content-length': size }]); let sent = 0; const was = globalThis.XMLHttpRequest;
+      globalThis.XMLHttpRequest = class { upload = {}; status = 200; responseText = '{}'; open() {} setRequestHeader() {} send() { sent++; queueMicrotask(() => { this.onload(); this.onloadend?.(); }); } };
+      const every = globalThis.setInterval; globalThis.setInterval = () => 0;
+      try { const s = await v.pump(v.state(v.api.uploadFile('a', new Blob(['1234']), null, true))); assert.deepEqual([s.error, sent, v.asked[0][0]], [undefined, sends, 'HEAD']); } finally { globalThis.XMLHttpRequest = was; globalThis.setInterval = every; v.restore(); }
+    }
+  });
+  test(dir + ' a big file whose one part failed sends that part again, not the whole file', async () => {
+    const v = await line((n) => [200, [new TextEncoder().encode(n === 1 ? '{"uploadId":"u"}' : '{}')]]), parts = [], was = globalThis.XMLHttpRequest, every = globalThis.setInterval; globalThis.setInterval = () => 0;
+    globalThis.XMLHttpRequest = class { upload = {}; status = 200; responseText = '{}'; open(m, url) { this.n = url.split('/').pop(); } setRequestHeader() {} send() { parts.push(this.n); queueMicrotask(() => (parts.length === 2 ? this.onerror() : this.onload())); } };
+    try { const s = await v.pump(v.state(v.api.uploadFile('a', { size: 120 * 1024 ** 2, slice: (a, b) => ({ size: b - a }) }))); assert.deepEqual([s.error, parts, v.asked.map((q) => q[0])], [undefined, ['1', '2', '2', '3'], ['POST', 'POST']]); } finally { globalThis.XMLHttpRequest = was; globalThis.setInterval = every; v.restore(); }
+  });
+  test(dir + ' refused with an old token after another window has signed in anew: the new one stays', async () => {
+    const v = await line(() => [401, []]);
+    try { v.kv.set('token', 'NEW'); const s = await v.pump(v.state(v.api.diagnose())); assert.equal(s.error.code, 'auth'); assert.equal(v.kv.get('token'), 'NEW'); } finally { v.restore(); }
+  });
 }

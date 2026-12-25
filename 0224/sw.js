@@ -5,9 +5,9 @@
      same bytes saved for an earlier release are reused: only changed files are fetched), then the page: a saved release
      with its page is whole. A file that does not match (a deploy landing meanwhile, a cut download, a portal's page) fails
      the install; the installed release keeps working and the next visit tries again.
-   - The page is the saved one, at once, and a newer release is looked for behind it: the open page registers its worker, which
-     saves it whole for the next start. Until it is saved the page goes to the network first (else the saved one), so an
-     earlier release is opened once after a deploy, never again.
+   - The page is the saved one, always and at once, and a newer release is looked for behind it: the open page registers its
+     worker, which saves it whole for the next start. A page taken from the network before its parts are all here would start,
+     on a weak line, with none of them.
    - Modules and styles are addressed by content (?v=<hash>; the entry app.js by the release, as <html data-v>): an
      address is served from any saved release, else from the network when the bytes are that file's, so one page never
      runs two releases' modules.
@@ -128,29 +128,24 @@ self.addEventListener('install', (event) => event.waitUntil((async () => {
   self.skipWaiting();
 })()));
 
-// Drop other releases' copies; while a tab of an earlier release may be open (more tabs than `own`), it may still import
-// its modules: the newest three whole earlier releases stay (one is not enough: a window can stay open over several).
-async function prune(own) {
+// Drop other releases' copies; while a tab is open it may be of an earlier release and still import its modules: the newest
+// three whole earlier releases stay (one is not enough: a window can stay open over several).
+async function prune() {
   const tabs = (await self.clients.matchAll({ type: 'window', includeUncontrolled: true }).catch(() => [])).filter((t) => t.url.startsWith(ROOT));
-  let spare = tabs.length > own ? 3 : 0;
+  let spare = tabs.length ? 3 : 0;
   for (const k of await releases()) {
     if (k === APP) continue;
     if (spare && await caches.match(ROOT, { cacheName: k })) spare--;
     else await caches.delete(k);
   }
 }
-self.addEventListener('activate', (event) => event.waitUntil(prune(0).then(() => self.clients.claim())));
+self.addEventListener('activate', (event) => event.waitUntil(prune().then(() => self.clients.claim())));
 
 // A page of this release has started: put back what is missing from its saved copy (online only).
 async function heal() {
   if (!(await caches.has(APP))) return;   // (an older worker still finishing never makes its dropped copy again)
-  const app = await caches.open(APP);
-  let list = await app.match(ROOT + 'release.json');
-  if (!list) {
-    list = await fetch(ROOT + 'release.json', { cache: 'no-cache' });
-    if ((await list.clone().json()).v !== REL) return;
-    await app.put(ROOT + 'release.json', list.clone());
-  }
+  const app = await caches.open(APP), list = await app.match(ROOT + 'release.json');
+  if (!list) return;
   await Promise.all(saves((await list.json()).files).map(async ([path, want]) => {
     const url = new URL(path, ROOT).href;
     if (!(await app.match(url))) await keep(app, url, want).catch(() => {});
@@ -160,35 +155,27 @@ async function heal() {
   if (page.status === 200 && shell(await page.clone().text()) === REL) await app.put(ROOT, page);
 }
 
-// A saved release whose list is gone (release.json) is known to be behind the site's.
+// Another release at the site: the open page is told, and registers its worker.
 async function newer(client) {
   const page = await fetch(ROOT, { cache: 'no-cache' }), v = page.status === 200 && shell(await page.text());
   if (!v || v === REL) return;
-  await (await caches.open(APP)).delete(ROOT + 'release.json');
   (await self.clients.get(client))?.postMessage({ release: v });
 }
 
 async function launch(event) {
   const req = event.request, ordinary = req.cache !== 'reload' && req.cache !== 'no-cache';
-  const saved = (url = ROOT) => caches.match(url, { cacheName: APP }).catch(() => null);
+  const saved = () => caches.match(ROOT, { cacheName: APP }).catch(() => null);
   if (ordinary) {
-    const copy = await saved(), offline = self.navigator?.onLine === false;
-    if (copy && (offline || await saved(ROOT + 'release.json'))) {
-      if (!offline) event.waitUntil(newer(event.resultingClientId).catch(() => {}));
+    const copy = await saved();
+    if (copy) {
+      if (self.navigator?.onLine !== false) event.waitUntil(newer(event.resultingClientId).catch(() => {}));
       return copy;
     }
   }
-  // Bound the body read as well as the wait for headers. Only shorten the wait when this release has its saved page.
+  // Bound the body read as well as the wait for headers.
   const net = fetch(req, { cache: 'no-cache' });
-  const pending = Promise.race([net.then(async (r) => r.status === 200 && shell(await r.clone().text()) ? r : Promise.reject(r)), timeout(WAIT)]);
   try {
-    if (ordinary) {
-      const ready = await Promise.race([pending, timeout(1250).catch(() => null)]);
-      if (ready) return ready;
-      const copy = await saved();
-      if (copy) return copy;
-    }
-    return await pending;
+    return await Promise.race([net.then(async (r) => r.status === 200 && shell(await r.clone().text()) ? r : Promise.reject(r)), timeout(WAIT)]);
   } catch {
     return (await saved()) || net.catch(() => Response.error());
   }
@@ -196,8 +183,8 @@ async function launch(event) {
 
 // An address of one release's module or style: a saved copy, else the network's answer when its bytes are that file's.
 async function addressed(event, req, name, v) {
-  if (name === 'app.js' && v === REL) event.waitUntil(prune(1).then(heal).catch(() => {}));
-  for (const k of await releases()) {
+  if (name === 'app.js' && v === REL) event.waitUntil(heal().catch(() => {}));
+  for (const k of req.cache === 'reload' ? [] : await releases()) {   // (index.html's 다시 불러오기 asks the network)
     const hit = await caches.match(req.url, { cacheName: k });
     if (hit) return hit;
   }
@@ -247,15 +234,19 @@ async function engine(req, url) {
 
 // A PDF shared to 연구실 from another app (the manifest's share_target: Android's 공유 → 연구실) comes as a form posted to
 // ./share, which no server answers: the files wait in this folder's own inbox and the shelf takes them in when it opens
-// (app-upload.js takeShared), as if they were dropped on it.
+// (app-upload.js takeShared), as if they were dropped on it. A form on any web page can post here too: one that comes from
+// another site is not taken; one that hides where it comes from (a phone's own post names nothing either) is told by the
+// boundary a browser gives a page's form, and waits for the owner's word (x-ask).
 const INBOX = 'shelf-inbox:' + ROOT;
 async function shared(req) {
+  if ([req.headers.get('origin'), req.referrer].some((u) => /^https?:/.test(u) && new URL(u).origin !== self.location.origin)) return Response.redirect(ROOT, 303);
+  const ask = /WebKitFormBoundary/.test(req.headers.get('content-type')) ? { 'x-ask': '1' } : {};
   try {
     const form = await req.formData(), c = await caches.open(INBOX);
     let n = 0;
     for (const f of form.getAll('pdf')) {
       if (!f || typeof f === 'string' || !f.size) continue;
-      await c.put(ROOT + 'inbox/' + Date.now() + '-' + n++, new Response(f, { headers: { 'content-type': f.type || 'application/pdf', 'x-name': encodeURIComponent(f.name || '공유한 PDF.pdf') } }));
+      await c.put(ROOT + 'inbox/' + Date.now() + '-' + n++, new Response(f, { headers: { 'content-type': f.type || 'application/pdf', 'x-name': encodeURIComponent(f.name || '공유한 PDF.pdf'), ...ask } }));
     }
   } catch (e) { /* nothing kept: the shelf opens as usual */ }
   return Response.redirect(ROOT + '?shared=1', 303);

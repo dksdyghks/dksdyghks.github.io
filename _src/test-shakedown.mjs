@@ -22,15 +22,39 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     assert.equal(f.FV.map['k:ART009000001'].x.sere, 'SER000000001'); assert.equal(shown.length, 1);
   });
 
-  test(room + ' a paper asked of a server that says nothing is given up; one that comes slowly is not', async () => {
-    const tasks = [], pdfjs = { getDocument: () => { let ok; const t = { promise: new Promise((r) => { ok = r; }), ok: (d) => ok(d), destroy: async () => { t.gone = true; } }; tasks.push(t); return t; } };
-    const { openUrl } = await loadPart(dir, 'pdfkit.js', {}, { replace: { engine: async () => pdfjs } });
-    const [how, e] = await soon(openUrl('u', {}, 40)); assert.deepEqual([how, e?.code, tasks[0].gone], ['failed', 'timeout', true]);
-    const slow = openUrl('u', {}, 60); await tick(); for (let i = 0; i < 4; i++) { await tick(30); tasks[1].onProgress({ loaded: i }); } tasks[1].ok('doc');
-    assert.deepEqual(await soon(slow), ['came', 'doc']); await tick(80); assert.equal(tasks[1].gone, undefined);
-    const told = [], left = openUrl('u', {}, 60, (n) => { told.push(n); return n < 0.5; }); await tick(); tasks[2].onProgress({ loaded: 1, total: 4 }); tasks[2].onProgress({ loaded: 2, total: 4 });   // (no longer wanted: the rest is not fetched)
-    const [, why] = await soon(left); assert.deepEqual([told, why?.message, tasks[2].gone], [[0.25, 0.5], 'left', true]);
+  // pdf.js, stood in for: what it was handed, in the order it came; ok: the paper opens
+  const engine = () => { const e = { got: [] }; e.pdfjs = { PDFDataRangeTransport: class { constructor(length, first) { e.length = length; e.got.push(...first); e.range = this; } onDataProgressiveRead(p) { e.got.push(...p); } onDataProgressiveDone() { e.whole = true; } onDataRange(from, p) { e.part = [from, ...p]; } }, getDocument: (o) => (e.data = o.data, { promise: new Promise((r) => { e.ok = () => r({}); }), destroy: async () => { e.gone = true; } }) }; return e; };
+  test(room + ' a paper asked of a server that says nothing is given up; one that comes slowly is not, opens before it is all here, and is handed on whole', async () => {
+    const e = engine(), { openComing } = await loadPart(dir, 'pdfkit.js', {}, { replace: { engine: async () => e.pdfjs } });
+    let stopped; const [how, why] = await soon(openComing((take, signal) => { signal.addEventListener('abort', () => { stopped = true; }); return never; }, null, 40)); assert.deepEqual([how, why?.code, stopped], ['failed', 'timeout', true]);
+    let give, end; const opening = openComing((take) => { give = take; return new Promise((r) => { end = r; }); }, async (from) => { if (from === 7) throw new Error('lost'); return new Uint8Array([9]).buffer; }, 60);
+    for (let i = 0; i < 4; i++) { await tick(30); give(new Uint8Array([i]), 5); }
+    e.ok(); const doc = await opening; assert.deepEqual([e.length, e.got, e.whole], [5, [0, 1, 2, 3], undefined]);
+    e.range.requestDataRange(7, 8); e.range.requestDataRange(3, 4); await tick(); assert.deepEqual(e.part, [3, 9], 'a part asked for that did not come is no failure: it is in the whole');
+    give(new Uint8Array([4]), 5); end('whole'); assert.equal(await doc.file, 'whole'); await tick(); assert.deepEqual([e.got.length, e.whole], [5, true]);
+    let stop; const told = [], left = openComing((take, signal) => { give = take; signal.addEventListener('abort', () => { stop = true; }); return never; }, null, 60, (n) => { told.push(n); return n < 0.5; });
+    await tick(); give(new Uint8Array(1), 4, 1); give(new Uint8Array(1), 4, 2); const [, no] = await soon(left); assert.deepEqual([told, no?.message, stop], [[0.25, 0.5], 'left', true], 'no longer wanted: the rest is not fetched');
     assert.match(text('app-reading.js'), /\(e\.code === 'timeout' \|\| api\.serverDown\(\)\) && !S\.cached\.has\(id\) \? '서버에 연결할 수 없어 열지 못했습니다/);
+  });
+
+  test(room + ' a paper closed before it is all here takes no more of the line', async () => {
+    const e = engine(), { openComing } = await loadPart(dir, 'pdfkit.js', {}, { replace: { engine: async () => e.pdfjs } });
+    let line, part; const opening = openComing((take, signal) => { line = signal; take(new Uint8Array([1]), 5); return never; }, (from, to, signal) => { part = signal; return never; }, 60);
+    await tick(); e.ok(); const doc = await opening; e.range.requestDataRange(3, 4); await tick(80); assert.deepEqual([line.aborted, part.aborted, e.gone], [false, false, undefined], 'open: the rest goes on coming');
+    await doc.destroy(); assert.deepEqual([line.aborted, part.aborted, e.gone], [true, true, true], 'nor the parts asked for out of turn');
+  });
+
+  test(room + ' a paper sent without its length opens all the same, once it is all here; one that fails says so', async () => {
+    const e = engine(), { openComing } = await loadPart(dir, 'pdfkit.js', {}, { replace: { engine: async () => e.pdfjs } });
+    const opening = openComing(async (take) => { take(new Uint8Array([1, 2]), 0); await tick(10); take(new Uint8Array([3]), 0); return new Blob([new Uint8Array([1, 2, 3])]); }, never, 60);
+    await tick(30); assert.deepEqual([[...new Uint8Array(e.data)], e.range], [[1, 2, 3], undefined]); e.ok(); assert.equal((await (await opening).file).size, 3);
+    const [how, why] = await soon(openComing(async (take) => { take(new Uint8Array([1]), 0); throw Object.assign(new Error('gone'), { code: 'no_file' }); }, never, 60)); assert.deepEqual([how, why?.code], ['failed', 'no_file']);
+  });
+
+  test(room + ' a newer release heard of is fetched by the page itself, before any part of the app has started', () => {
+    const own = slice(text('index.html'), "(function () {\n  var v = ", '  window.__shelfUp = ') + '})();', got = [], ears = {}, navigator = { serviceWorker: { register: (u) => { got.push(u); return Promise.resolve(); }, addEventListener: (k, f) => { ears[k] = f; } } };
+    Function('document', 'navigator', 'location', own)({ documentElement: { getAttribute: () => 'r1' } }, navigator, { protocol: 'https:' });
+    ears.message({ data: { other: 1 } }); ears.message({ data: null }); ears.message({ data: { release: 'r2' } }); assert.deepEqual(got, ['sw.js?v=r1', 'sw.js?v=r2']);
   });
 
   test(room + ' 다시 불러오기: a part that failed, or left no trace, is asked of the server again before the page is read again; what came is not', async () => {
@@ -40,6 +64,16 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     Function('window', 'location', 'navigator', 'performance', 'document', 'fetch', 'setTimeout', own + 'fresh();')(win, { href: at + '#r=a', reload: () => { read++; } }, {}, { getEntriesByType: () => [e('came.js?v=1', 900), e('failed.js?v=1', 0), e('data.json', 0), { name: 'https://other.invalid/x.js?v=1', transferSize: 0 }] },
       { querySelector: () => ({ textContent: '{"imports":{"./came.js":"./came.js?v=1","./failed.js":"./failed.js?v=1","./cut.js":"./cut.js?v=1"}}' }) }, async (u, o) => { asked.push([u.slice(at.length), o.cache, read]); return { ok: true, blob: async () => 1 }; }, noop);
     await tick(20); assert.deepEqual(asked, [['', 'reload', 0], ['cut.js?v=1', 'reload', 0], ['failed.js?v=1', 'reload', 0]]); assert.equal(read, 1);
+  });
+
+  test(room + ' 다시 불러오기 on a line that brings only some parts keeps this device\'s copies of the app', async () => {
+    const own = slice(text('index.html'), '  function fresh() {', '  function stuck() {'), at = 'https://example.invalid/1/', own1 = room.includes('0608') ? 'shelf0608-app-1' : 'shelf-app-1';
+    for (const all of [false, true]) {
+      const dropped = []; let read = 0; const caches = { keys: async () => [own1, 'shelf9999-app-1', 'other'], delete: async (k) => dropped.push(k) };
+      Function('window', 'caches', 'location', 'navigator', 'performance', 'document', 'fetch', 'setTimeout', own + 'fresh();')({ caches }, caches, { href: at, reload: () => { read++; } }, {}, { getEntriesByType: () => [] },
+        { querySelector: () => ({ textContent: '{"imports":{"./a.js":"./a.js?v=1","./b.js":"./b.js?v=1"}}' }) }, async (u) => { if (!all && u.includes('b.js')) throw new Error('cut'); return { ok: true, blob: async () => 1 }; }, noop);
+      await tick(20); assert.deepEqual([dropped, read], [all ? [own1] : [], 1]);
+    }
   });
 
   test(room + ' the writer of marks did not come: no PDF is made, and the paper is not said to be locked', async () => {
@@ -98,6 +132,21 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     assert.equal(text('app-reading.js').match(/if \(!\S+\.looking\) savePosition\(/g)?.length, 1, 'closing, going to another paper, two parted: all by keepRead');
   });
 
+  test(room + ' a file the server cannot give does not keep the ones after it from being fetched; a line gone does', async () => {
+    for (const [code, left] of [['http_500', ['b', 'c']], ['offline', []]]) {
+      const kept = [], f = (id) => ({ id, added: 1, size: 1, text: true }), S = { index: { files: [] }, cached: new Set(), state: { files: {} }, prefs: {} };
+      const { prefetch } = await loadPart(dir, 'app-places.js', { S, liveFiles: () => ['a', 'b', 'c'].map(f), store: { get: async () => null, estimate: async () => null }, navigator: { onLine: true }, fgWait: noop, bundleTexts: noop, renderBg: noop, ocrData: noop, setTimeout: (fn) => fn(), clearTimeout: noop, uiGet: () => 'all', localStorage: { getItem: () => 'all' },
+        api: { isOffline: (e) => e.code === 'offline' }, textOf: async (x) => { if (x.id === 'a') throw Object.assign(new Error(code), { code }); kept.push(x.id); }, getBytes: async () => { throw Object.assign(new Error('offline'), { code: 'offline' }); } });
+      await prefetch(); await tick(5); assert.deepEqual(kept.sort(), left);
+    }
+  });
+
+  test(room + ' an address opened in this very window is gone to; Back is Back', () => {
+    const at = slice(text('app.js'), "window.addEventListener('popstate', ", '\n'), went = [], S = { readerId: null };
+    Function('window', 'S', 'openHash', 'onPop', at)({ addEventListener: (k, fn) => { S.pop = fn; } }, S, () => went.push('open'), () => went.push('back'));
+    S.pop({ state: null }); S.pop({ state: { nav: 1 } }); S.readerId = 'a'; S.pop({ state: null }); assert.deepEqual(went, ['open', 'back', 'back']);
+  });
+
   // a reader wired as shipped, its boxes stood in for: the parts it asks for are kept by their name
   const wired = async (more = {}) => {
     const box = () => { const on = {}, set = new Set(); return { on, hidden: false, style: { setProperty: noop }, dataset: {}, clientHeight: 800, clientWidth: 600, scrollTop: 0, scrollLeft: 0, addEventListener: (t, f) => { on[t] = f; }, removeEventListener: noop, setAttribute: noop, removeAttribute: noop, append: noop, appendChild: noop, closest: () => null, contains: () => false, querySelectorAll: () => [], getBoundingClientRect: () => ({ left: 0, right: 600, top: 50, bottom: 850, width: 600, height: 800 }), setPointerCapture: noop,
@@ -112,6 +161,12 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
     assert.equal(press('dock').textContent, '띄우기'); assert.equal(rd.keys, 1);
     rd.caretAt = () => null; rd.scroller.on.pointerdown({ button: 0, isPrimary: true, pointerId: 1, pointerType: 'mouse', clientX: 9, clientY: 90, timeStamp: 1, preventDefault: noop, target: { closest: (q) => (q === '.textLayer' ? {} : null) } });
     assert.equal(rd.keys, 2);
+  });
+  test(room + ' pages moved by a hand are a reading, kept with its time; where the app put them they are not', async () => {
+    const waits = [], rd = await wired({ setTimeout: (fn, ms) => { if (ms === 700) waits.push(fn); return 0; } }), to = (y) => { rd.scroller.scrollTop = y; rd.scroller.on.scroll(); };
+    rd.movedAt = 0; rd.scroller.scrollTop = 1200; rd.still(); rd.scroller.on.scroll(); assert.deepEqual([rd.movedAt, waits.length], [0, 0]);
+    to(1260); assert.ok(rd.movedAt > 0); assert.equal(waits.length, 1);
+    rd.movedAt = 0; to(1200); assert.ok(rd.movedAt > 0, 'and where they were put, come back to by hand, is a place read'); assert.equal(waits.length, 2);
   });
   test(room + ' the bar of a mark pressed goes once its place has left the view; a little way off it stays', async () => {
     const rd = await wired(), pop = rd.$('.rd-pop'), mark = { id: 'm', p: 0, kind: 'hl', color: 'y', text: '가상', rects: [[0, 0, 1, 1]] }, to = (y) => { rd.scroller.scrollTop = y; rd.scroller.on.scroll(); return [rd.popKind, pop.hidden]; };

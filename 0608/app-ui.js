@@ -549,21 +549,22 @@ function pubEditSheet(f, prefill) {   // (prefill: an offered line)
   box.addEventListener('keydown', (e) => { if (e.isComposing || e.keyCode === 229) return; if (e.key === 'Enter' && e.target.tagName === 'INPUT') { e.preventDefault(); $('.ok', box).click(); } });
 }
 // The one question before something is lost: over whatever is open (a sheet or a window under it stays), 취소 first. Closed in any
-// way but its own button — Esc, back, the lock, a press beside it — the answer is no; a second one is never put over it.
+// way but its own buttons — Esc, back, the lock, a press beside it — nothing is done (null); a second one is never put over it.
 const ASK_WAIT = 600;   // (ms: the second tap of the double tap that opened it presses nothing)
 function confirmBox(title, text, ok, danger) {
-  if ($('.ask')) return Promise.resolve(false);
+  if ($('.ask')) return Promise.resolve(null);
   return new Promise((resolve) => {
     const box = el('dialog', 'ask', `<div><h2 id="ask-h">${esc(title)}</h2><p id="ask-p">${esc(text)}</p><div class="row-btns"><button type="button" class="btn ghost cancel">취소</button><button type="button" class="btn ${danger ? 'danger' : 'primary'} ok">${esc(ok)}</button></div></div>`);
     for (const [k, v] of [['role', 'alertdialog'], ['aria-labelledby', 'ask-h'], ['aria-describedby', 'ask-p'], ['tabindex', '-1']]) box.setAttribute(k, v);
     const at = Date.now();
-    let yes = false;
+    let yes = null;
     box.onclose = () => { box.remove(); resolve(yes); };
     box.onkeydown = (e) => { e.stopPropagation(); if (e.repeat) e.preventDefault(); };   // (a key still held from before answers nothing)
     box.onclick = (e) => {
       const go = e.target.closest('.ok');
       if (!e.target.closest('.cancel') && (!(go || e.target === box) || Date.now() - at < ASK_WAIT)) return;
-      yes = !!go; box.close();
+      if (e.target !== box) yes = !!go;
+      box.close();
     };
     document.body.appendChild(box); box.showModal(); $('.cancel', box).focus();
   });

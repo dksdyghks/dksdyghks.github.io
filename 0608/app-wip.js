@@ -44,4 +44,6 @@ function wipToggle({ file, folder }) {
   if ((file ? wipFile(fileById(file)) : wipFolder(folder)) !== now) say(now ? 1 : 0);
   toast(now ? '‘연구 중’으로 표시했습니다' : '‘연구 중’ 표시를 뺐습니다', 5000, { label: '되돌리기', fn: () => say(was) });
 }
-export { wipJoin, wipFolder, wipFile, wipTag, wipToggle };
+// a file saved anew under another id keeps its word
+function wipCarry(from, to) { const w = wip()[from]; if (w != null) wipSave(to, w); }
+export { wipJoin, wipFolder, wipFile, wipTag, wipToggle, wipCarry };

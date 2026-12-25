@@ -124,9 +124,9 @@ async function sheetSide(){
   let clock=1e12;class Clock extends Date{static now(){return clock}}
   const window=listeners(),document=Object.assign(listeners(),{hidden:false,sheets:{},querySelector(s){return this.sheets[s]||null},querySelectorAll:()=>[]});
   const toasts=[],sought=[],uploads=[],locked=live(false),S={index:{files:[]},info:{}};let mine=null;
-  const env={window,document,Date:Clock,S,naming,papers,lockShown:locked,isDoc:x=>/\.hwpx?$/i.test(x.name||''),toast:(m,ms,act)=>toasts.push({m,act}),seek:r=>sought.push(r),pickPdf:async()=>env.file,upload:(f,original,known)=>uploads.push({f:f.map(x=>x.name),original,known}),
+  const env={window,document,Date:Clock,S,naming,papers,lockShown:locked,isDoc:x=>/\.hwpx?$/i.test(x.name||''),toast:(m,ms,act)=>toasts.push({m,act}),seek:r=>sought.push(r),pickPdf:async()=>env.file,upload:(f,original,known,how)=>uploads.push({f:f.map(x=>x.name),original,known,how}),
     unbidi:s=>s,esc:s=>s,safeHref:s=>s,el:node,$:()=>null,fetch:async()=>({ok:false}),api:{},liveFiles:()=>[],kci:{artiIdOf:n=>n.match(/KCI_FI(\d{9})/)?'ART'+n.match(/KCI_FI(\d{9})/)[1]:''},kciJn:x=>x.j,kciPub:x=>x.p,kciIssue:()=>'제1권 제1호',journalPage:()=>null};
-  const m=await loadShelf(dir,'app-paper-sheet.js',env,{expose:['shelvePaper'],replace:{matchingFile:()=>mine,shelfTitles:()=>[]}});
+  const m=await loadShelf(dir,'app-paper-sheet.js',env,{expose:['shelvePaper'],replace:{matchingFile:()=>mine,shelfTitles:()=>[],publisherRoute:()=>({type:'article',url:'https://example.invalid/NODE09990001'})}});
   const x={id:'ART000000001',t:'가상 위원회의 독립성에 관한 연구',a:['한가람','서누리'],j:'모의법학',p:'모의학회',y:'2020',m:'1',open:true};
   const press=()=>{const k=/data-k="([^"]+)"/.exec(m.paperShortcut(x))[1];document.fire('click',{target:{closest:()=>({closest:()=>({dataset:{k}})})}})};
   const away=ms=>{window.fire('blur');clock+=ms;window.fire('focus')};
@@ -137,12 +137,14 @@ test('back from a paper’s original, one word offers to take the file in; a gla
   const s=await sheetSide();
   s.away(9000);await tick(said);assert.equal(s.toasts.length,0);      // (no link was pressed)
   s.press();assert.equal(s.sought[0].line.journal,'모의법학');assert.equal(s.sought[0].line.date,'2020-01');
+  assert.match(s.sought[0].url,/NODE09990001/);                      // (the address pressed: a scan brought back bears its number)
   s.away(1000);await tick(said);assert.equal(s.toasts.length,0);
   s.away(9000);await tick(said);assert.equal(s.toasts.length,1);assert.equal(s.toasts[0].act.label,'넣기');
   s.away(9000);await tick(said);assert.equal(s.toasts.length,1);      // (once for each going)
   // (one file chosen: of the paper pressed last; several: each finds its own paper by its text)
   s.env.file=[pdf('download (3).pdf','x')];await s.toasts[0].act.fn();assert.deepEqual([s.uploads[0].f,s.uploads[0].known.title],[['download (3).pdf'],'가상 위원회의 독립성에 관한 연구']);
   s.env.file=[pdf('a.pdf','x'),pdf('b.pdf','y')];await s.toasts[0].act.fn();assert.deepEqual([s.uploads[1].f,s.uploads[1].known],[['a.pdf','b.pdf'],null]);
+  assert.ok(s.uploads.every(u=>u.how.tell),'the shelf’s panel may be out of sight: a toast says how it went');
   s.env.file=null;await s.toasts[0].act.fn();assert.equal(s.uploads.length,2);
   s.press();s.own({id:'f'});s.away(9000);await tick(said);assert.equal(s.toasts.length,1);
   s.own(null);s.press();s.away(2*36e5);await tick(said);assert.equal(s.toasts.length,1);
@@ -162,5 +164,5 @@ test('a file given for a paper: its record goes with it; a file that says anothe
   await m.shelvePaper(x,new File(['PK'],'원문.hwpx'));assert.deepEqual(uploads[2].f,['한가람·서누리_가상 위원회의 독립성에 관한 연구.hwpx']);
   assert.equal(await m.shelvePaper(x,pdf('KCI_FI000000002.pdf')),false);assert.match(toasts.at(-1).m,/KCI 번호/);
   assert.equal(await m.shelvePaper(x,new File(['PK'],'표.xlsx')),false);assert.match(toasts.at(-1).m,/PDF나 한글/);
-  assert.equal(uploads.length,3);
+  assert.equal(uploads.length,3);assert.ok(uploads.every(u=>u.how.tell));
 });

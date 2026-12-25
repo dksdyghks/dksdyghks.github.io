@@ -40,14 +40,15 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     for (const quiet of [page(false), page(true, { window: {} })]) { const { menu: m } = await loadPart(here, 'app-ui.js', quiet); m(at, [['upload', '파일 올리기']]); assert.equal(open.length, 0); }
   });
 
-  test(dir + ' a question stands over the sheet or the window it is asked in, which stays; closed by the back it is answered no, and a second is never put over it', async () => {
+  test(dir + ' a question stands over the sheet or the window it is asked in, which stays; closed by the back it is no answer, 취소 is no, and a second is never put over it', async () => {
     open = [];
-    const env = page(), { confirmBox, sheet, closeSheet } = await loadPart(here, 'app-ui.js', env), ask = () => confirmBox('메모 버리기', '저장하지 않은 메모를 버립니다.', '버리기', true);
+    let now = 0; const env = page(true, { Date: { now: () => now } }), { confirmBox, sheet, closeSheet } = await loadPart(here, 'app-ui.js', env), ask = () => confirmBox('메모 버리기', '저장하지 않은 메모를 버립니다.', '버리기', true);
     env.S.readerId = 'a'; sheet('<h2>설정</h2>'); const under = env.wraps[0];
     let said = ask(); const box = env.wraps.at(-1); assert.deepEqual([env.wraps.length, box.open], [2, true]);
-    assert.equal(await ask(), false); assert.equal(env.wraps.length, 2);
-    box.close(); assert.equal(await said, false); assert.deepEqual(env.wraps, [under]);
-    closeSheet(); said = ask(); closeSheet(); env.wraps.at(-1).close(); assert.equal(await said, false);
+    assert.equal(await ask(), null); assert.equal(env.wraps.length, 2);
+    box.close(); assert.equal(await said, null); assert.deepEqual(env.wraps, [under]);
+    closeSheet(); said = ask(); closeSheet(); env.wraps.at(-1).close(); assert.equal(await said, null);
+    for (const [on, answer] of [['.cancel', false], ['.ok', true], ['', null]]) { said = ask(); const b = env.wraps.at(-1); now += 1000; b.closest = () => null; b.onclick({ target: on ? { closest: (q) => q === on || null } : b }); assert.equal(await said, answer, on || 'beside it'); }
   });
 
   test(dir + ' pressed on the lock it changes nothing under it: after the PIN the paper and the question stand as they were, and Back works as ever', async () => {
@@ -65,10 +66,10 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     env.history.back(); await null; assert.deepEqual([said, n, env.S.view.folder], [null, 1, 'f']);
     // a question, over the folder and over a paper: a step back is its 취소 alone, and what is under it stays; the lock closes it so too
     const ask = () => { said = undefined; ui.confirmBox('메모 삭제', '메모를 삭제합니다.', '삭제', true).then((v) => { said = v; }); }; env.wraps.length = 0; open = [];
-    ask(); env.history.back(); await null; assert.deepEqual([said, env.wraps.length, n, env.S.view.folder, env.shared.lastDepth], [false, 0, 1, 'f', 1]);
+    ask(); env.history.back(); await null; assert.deepEqual([said, env.wraps.length, n, env.S.view.folder, env.shared.lastDepth], [null, 0, 1, 'f', 1]);
     env.history.pushState({ r: 'p1', depth: 2 }); env.shared.lastDepth = 2; env.S.readerId = 'p1';
-    ask(); env.history.back(); await null; assert.deepEqual([said, closed, n], [false, [], 2]);
-    ask(); locked.set(true); env.wraps[0].close(); env.history.back(); unlock(); await null; assert.deepEqual([said, closed, n, env.shared.lastDepth], [false, [], 2, 2]);
+    ask(); env.history.back(); await null; assert.deepEqual([said, closed, n], [null, [], 2]);
+    ask(); locked.set(true); env.wraps[0].close(); env.history.back(); unlock(); await null; assert.deepEqual([said, closed, n, env.shared.lastDepth], [null, [], 2, 2]);
     env.history.back(); assert.deepEqual([closed, n], [['p1'], 1]);
     env.S.readerId = 'p1'; const free = ui.backCloses(noop); locked.set(true); back(); free(); unlock(); assert.equal(open.length, 0, 'let go of meanwhile');
   });
@@ -94,7 +95,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       const past = [{ nav: { kind: 'home', folder: null }, depth: 0 }, { nav: { kind: 'home', folder: 'f' }, depth: 1 }]; let n = 1, ui;
       const env = page(true, { shared: { lastDepth: 1 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: doc ? 'a.hwp' : 'a.pdf' }), closeRail: noop, render: noop, narrow: () => true, addTab: () => ({}), unbidi: String, hasAuthor: () => false, navigator: { onLine: false }, setTimeout: () => 0, clearTimeout: noop,
         store: { get: async () => null }, api: { serverDown: () => false }, './app-hwp.js': { openHwpFile: async () => { throw new Error('gone'); } } });
-      env.document.body.classList = marks(); env.S.cached = new Set(); env.S.view = { kind: 'home', folder: 'f' }; env.el = (tag, cls) => ({ ...element(cls), remove: noop, appendChild: noop, replaceChildren: noop });
+      env.document.body.classList = marks(); env.S.cached = new Set(); env.S.tabs = []; env.S.view = { kind: 'home', folder: 'f' }; env.el = (tag, cls) => ({ ...element(cls), remove: noop, appendChild: noop, replaceChildren: noop });
       env.location = { get hash() { return past[n].r ? '#r=' + past[n].r : ''; }, href: '', pathname: '/', search: '' };
       env.history = { get state() { return past[n]; }, pushState(st) { past.splice(++n, 9, st); }, replaceState(st) { past[n] = st; }, go(k) { n += k; ui.onPop({ state: past[n] }); }, back() { this.go(-1); } };
       ui = await loadPart(here, ['app-ui.js', 'app-reading.js'], env);
@@ -179,8 +180,8 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       class Reader { constructor() { drawn.push('pdf'); } async start() {} focusPages() {} place() { return { page: 0, y: 0 }; } setTabs() {} destroy() {} }
       const env = page(true, { window: {}, shared: { lastDepth: 0 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: '홍길동_느린 논문.' + (doc ? 'hwp' : 'pdf') }), folderTrashed: () => false, closeRail: noop, narrow: () => true, render: noop, Reader, navigator: { onLine: true },
         setTimeout: (f, ms) => { timers.push([f, ms]); return timers.length; }, clearTimeout: (t) => { if (t) timers[t - 1] = null; }, store: { get: async () => null, put: async () => {} }, savePosition: noop, rested: () => false, noteGone: noop, hasDrafts: () => false, noteUp: noop, watchList: () => [], upSay: noop, infoOf: () => null, printedOf: () => null, unbidi: String, esc: String, hasAuthor: () => false,
-        naming: await import(new URL('naming.js', here)), api: { serverDown: () => false, turn: async () => {}, fileUrl: String, authHeader: noop, getMarks: async () => null }, passageDesk: noop, letSleep: noop,
-        pdfkit: { openUrl: (url, head, quiet, f) => asked(f) }, './app-hwp.js': { openHwpFile: (host, f, at) => asked(at.far) } });
+        naming: await import(new URL('naming.js', here)), api: { serverDown: () => false, getMarks: async () => null }, passageDesk: noop, letSleep: noop,
+        pdfkit: { openComing: (load, part, quiet, f) => asked(f) }, './app-hwp.js': { openHwpFile: (host, f, at) => asked(at.far) } });
       Object.assign(env.S, { tabs: [], cached: new Set(), prefs: {}, state: { files: {} } });
       env.document.body.classList = marks(); env.document.body.insertBefore = noop;
       env.el = (tag, cls, html = '') => { const e = { ...element(cls), html, inside: [], gone: false }; e.append = (...x) => e.inside.push(...x); e.replaceChildren = (...x) => { e.inside = x; }; e.remove = () => { e.gone = true; }; e.focus = () => { e.has = true; }; made.push(e); return e; };
@@ -193,8 +194,8 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       const [card] = cards(); assert.match(card.html, /느린 논문/); assert.equal(card.has, true, 'the keys go to it');
       far(0.25); assert.equal(card.querySelector('.lbar i').style.width, '25%');
       if (way === '책장') card.querySelector('.rd-back').onclick(); else if (way === 'Escape') card.onkeydown({ key: 'Escape', preventDefault: noop });
-      if (way !== 'here') { assert.deepEqual([env.S.readerId, n], [null, 0], way); if (!doc) assert.equal(far(0.5), false, 'the rest is not fetched'); }
-      come(doc ? { render: async () => { drawn.push('hwp'); }, destroy: noop } : { numPages: 9, destroy: noop, getDownloadInfo: async () => {}, getData: async () => new Uint8Array() }); await opening.catch(noop); await still();
+      if (way !== 'here') { assert.deepEqual([env.S.readerId, n], [null, 0], way); assert.equal(far(0.5), false, 'the rest is not fetched'); }
+      come(doc ? { render: async () => { drawn.push('hwp'); }, destroy: noop } : { numPages: 9, destroy: noop, file: Promise.resolve(new Blob([])) }); await opening.catch(noop); await still();
       assert.deepEqual(drawn, way === 'here' ? [doc ? 'hwp' : 'pdf'] : [], way); assert.equal(env.S.readerId, way === 'here' ? 'p1' : null);
     }
   });

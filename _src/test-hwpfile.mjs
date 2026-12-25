@@ -180,22 +180,22 @@ test('.hwpx the mark of a field that runs over paragraphs is not left without it
 });
 // the view (app-hwp.js) as far as it stands without a page: what is saved, and what is kept on the device
 test('저장 puts up what is on the screen, also when all was undone; what is written meanwhile is kept for the new file', async () => {
-  const store = new Map(), up = [], S = { index: {} }, files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null }]]), says = []; let meanwhile = null;
-  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { S, takeIndex: async (i) => { S.index = i; }, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, navigator: { userAgent: '' },
+  const store = new Map(), up = [], told = [], S = { index: {} }, files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null, stars: [0] }]]), says = []; let meanwhile = null;
+  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { S, takeIndex: async (i) => { S.index = i; }, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, wipCarry: () => {}, navigator: { userAgent: '' },
     document: { createElement: () => ({ getContext: () => ({}) }) }, history: { replaceState: () => {} }, pdfkit: { sha256id: async (b) => 'id' + crc32(new Uint8Array(b)), gzipJSON: async () => new Blob([]) },
     store: { get: async (k, id) => store.get(id), put: async (k, id, v) => { store.set(id, v); }, del: async (k, id) => { store.delete(id); } },
-    api: { uploadFile: async (id, b) => { up.push([id, new Uint8Array(await b.arrayBuffer())]); files.set(id, { id, name: '가상.hwpx', folder: null }); if (meanwhile) meanwhile(); }, putMeta: async () => {}, opsTogether(o) { return this.ops(o); }, ops: async (o) => ({ results: o.map(() => ({ ok: true })), index: {} }) } });
+    api: { uploadFile: async (id, b) => { up.push([id, new Uint8Array(await b.arrayBuffer())]); files.set(id, { id, name: '가상.hwpx', folder: null }); if (meanwhile) meanwhile(); }, putMeta: async () => {}, opsTogether(o) { return this.ops(o); }, ops: async (o) => { told.push(o.map((x) => [x.op, x.id || x.file.id, ...(x.set?.stars ? ['stars'] : [])])); return { results: o.map(() => ({ ok: true })), index: {} }; } } });
   S.cached = new Set();
   const bytes = hwpx(), doc = await openHwp(bytes), l = doc.sections[0].list, v = Object.assign(Object.create(HwpView.prototype), { file: files.get('old'), doc, was: bytes, undo: [], redo: [], rev: 0, saved: true, touched: new Set(), paint: () => {}, flush: () => {} }), had = l.paras;
   const write = (t) => { l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.saved = false; v.rev++; }, last = async () => texts(await openHwp(up.at(-1)[1]))[1];
-  write('고침'); await v.save(); assert.ok(v.saved); assert.match(await last(), /^고침/);
+  write('고침'); await v.save(); assert.ok(v.saved); assert.match(await last(), /^고침/); const now = v.file.id; assert.deepEqual(told, [[['addFile', now], ['updateFile', now], ['updateFile', now, 'stars'], ['trashFile', 'old']]], 'one word: never both of them on the shelf, nor neither');
   l.paras = had; v.saved = false; v.rev++; await v.save(); assert.equal(up.length, 2); assert.equal(await last(), had[1].c, 'undone, and saved so');
   write('하나'); meanwhile = () => { meanwhile = null; write('나중'); v.keeping = v.rev; }; await v.save(); assert.equal(v.saved, false); for (let k = 0; k < 100 && !store.has('hwp:draft:' + v.file.id); k++) await new Promise((r) => setTimeout(r, 20));
   const kept = store.get('hwp:draft:' + v.file.id); assert.ok(kept, 'by the new file'); assert.match(texts(await openHwp(new Uint8Array(await kept.bytes.arrayBuffer())))[1], /^나중하나/); assert.match(await last(), /^하나/);
 });
 test('저장 on a device with no room left: the file is on the shelf, so it is saved, and once', async () => {
   const files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null }]]), says = [], S = { index: {}, cached: new Set() }, full = async () => { throw new Error('full'); };
-  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { S, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, takeIndex: async (i) => { S.index = i; }, navigator: { userAgent: '' }, document: { createElement: () => ({ getContext: () => ({}) }) }, history: { replaceState: () => {} },
+  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { S, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, wipCarry: () => {}, takeIndex: async (i) => { S.index = i; }, navigator: { userAgent: '' }, document: { createElement: () => ({ getContext: () => ({}) }) }, history: { replaceState: () => {} },
     pdfkit: { sha256id: async (b) => 'id' + crc32(new Uint8Array(b)), gzipJSON: async () => new Blob([]) }, store: { get: async () => null, put: full, del: full },
     api: { uploadFile: async () => {}, putMeta: async () => {}, opsTogether(o) { return this.ops(o); }, ops: async (o) => { for (const x of o) x.op === 'addFile' ? files.set(x.file.id, x.file) : x.op === 'trashFile' && files.delete(x.id); return { results: o.map(() => ({ ok: true })), index: {} }; } } });
   const bytes = hwpx(), doc = await openHwp(bytes), l = doc.sections[0].list, v = Object.assign(Object.create(HwpView.prototype), { file: files.get('old'), doc, was: bytes, undo: [], redo: [], rev: 0, saved: true, touched: new Set(), paint: () => {}, flush: () => {} });
@@ -218,12 +218,12 @@ async function opened(make, build, userAgent = '') {
 }
 // a document opened as the app opens it, with a store as slow as the test wants and the window's own listeners
 async function room(bytes = hwpx()) {
-  const page = smallPage(), kv = new Map(), files = new Map(), gone = [], said = [], ears = {}, clock = { now: 1000, wait: 0 }, slow = { go: null }, on = { addEventListener: (k, f) => { (ears[k] ||= new Set()).add(f); }, removeEventListener: (k, f) => { ears[k]?.delete(f); } }; Object.assign(page.document, on);
-  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, REST: 864e6, I: {}, S: {}, keyboardRoom: () => () => {}, fileById: (id) => files.get(id), noteGone: (...a) => gone.push(a), window: { CompressionStream: 1 }, navigator: { userAgent: '' }, noNet: () => !!clock.off, toast: (t, ms, act) => { said.push(t); clock.act = act; }, getBytes: async () => new Blob([bytes]),
+  const page = smallPage(), kv = new Map(), files = new Map(), shelf = { files: [] }, gone = [], said = [], ears = {}, clock = { now: 1000, wait: 0 }, slow = { go: null }, on = { addEventListener: (k, f) => { (ears[k] ||= new Set()).add(f); }, removeEventListener: (k, f) => { ears[k]?.delete(f); } }; Object.assign(page.document, on);
+  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, REST: 864e6, I: {}, S: { index: shelf }, keyboardRoom: () => () => {}, fileById: (id) => files.get(id), noteGone: (...a) => gone.push(a), window: { CompressionStream: 1 }, navigator: { userAgent: '' }, noNet: () => !!clock.off, toast: (t, ms, act) => { said.push(t); clock.act = act; }, confirmBox: async () => true, getBytes: async () => new Blob([bytes]),
     ...on, ResizeObserver: class { observe() {} disconnect() {} }, matchMedia: () => ({ matches: clock.mouse }), Date: { now: () => clock.now }, setTimeout: (f, ms) => { clock.wait = ms; }, clearTimeout: () => {},
     store: { get: async (k, id) => kv.get(id), put: async (k, id, v) => { await slow.go; kv.set(id, v); }, del: async (k, id) => { kv.delete(id); } } });
-  const open = () => m.openHwpFile(page.el('div', 'hw-host'), { id: 'f', name: '가상.hwpx' }), write = (v, t) => { const l = v.doc.sections[0].list; l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.dirty(); };
-  return { open, write, clock, slow, kv, files, gone, said, page, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
+  const open = (at) => m.openHwpFile(page.el('div', 'hw-host'), shelf.files.find((x) => x.id === 'f') || { id: 'f', name: '가상.hwpx' }, at), write = (v, t) => { const l = v.doc.sections[0].list; l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.dirty(); };
+  return { open, write, clock, slow, kv, files, shelf, gone, said, page, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
 }
 test('a 한글 file opens at the line it was left at, whatever the height of its paragraphs is by then; at a word looked for, there', async () => {
   const r = await room(), at = { top: 0, tall: 100 };
@@ -236,6 +236,8 @@ test('a 한글 file opens at the line it was left at, whatever the height of its
   // (not read for ten days: from its first page, the place left kept until it is read on, and gone back to at a press)
   w.destroy(); r.clock.now += 11 * 864e5; for (const press of [false, true]) { at.top = 0; const z = lay(await r.open()); await z.render(); assert.deepEqual([at.top, r.said.at(-1), r.clock.act.label], [0, '첫 면부터 열었습니다', '읽던 곳으로']); if (press) { r.clock.act.fn(); assert.equal(at.top, 279); } z.destroy(); }
   at.top = 0; r.said.length = 0; const y = lay(await r.open()); await y.render(); assert.deepEqual([at.top, r.said], [279, []], 'read since');
+  // (with words written and not saved it goes on where they are, and its notice stays that of the words)
+  r.write(y, '하나'); await y.due; y.destroy(); r.clock.now += 11 * 864e5; at.top = 0; r.said.length = 0; const u = lay(await r.open()); await u.render(); assert.deepEqual([at.top, r.said], [279, ['저장하지 않은 내용을 이어서 엽니다']]); assert.match(r.says(u), /하나/); u.destroy(); r.kv.delete('hwp:draft:f');
   const found = lay(await r.open()); at.top = 0; found.query = '없는 말'; found.find = () => {}; await found.render(); assert.equal(at.top, 0);
   at.top = -1; w.keepPlace(); at.top = 0; const x = lay(await r.open()); await x.render(); assert.equal(at.top, 0, 'left at its top');
 });
@@ -244,6 +246,16 @@ test('the browser asks before the page goes only while something written is not 
   r.write(v, '하나'); assert.equal(r.leave(), true); await v.due; assert.equal(r.leave(), false, 'it is kept'); r.write(v, '둘'); assert.equal(r.leave(), true); await v.due;
   let done; r.slow.go = new Promise((f) => { done = f; }); r.write(v, '셋'); v.destroy(); assert.equal(r.leave(), true, 'closed, and not kept yet'); const again = r.open(); await new Promise((f) => setTimeout(f, 40)); done(); const w = await again;
   assert.match(r.says(w), /^셋둘하나/); assert.equal(r.leave(), false); r.write(w, '넷'); r.slow.go = Promise.reject(new Error('full')); r.slow.go.catch(() => {}); assert.equal(r.leave(), true); await w.due; assert.equal(r.leave(), true, 'it could not be kept'); assert.match(w.state.textContent, /남기지 못했습니다/);
+});
+test('another device saved the file, which is a new one now: what was written here and not saved is opened in its place, however often it saved, and saved beside it', async () => {
+  const r = await room(), v = await r.open(), f = (id, added, trashed = null, name = '가상.hwpx') => ({ id, name, added, trashed });
+  r.write(v, '하나'); await v.due; v.destroy(); await r.open(); const words = r.kv.get('hwp:draft:f');   // (which waits until the words are kept)
+  for (const [what, was, reopens] of [['saved there', [f('w', 1, 50)], true], ['by an older app, which told it in two words', [f('w', 1, 52)], true], ['saved there three times', [f('w', 1, 20), f('m', 20, 30), f('n', 30, 50)], true],
+    ['thrown away the day before', [f('w', 1, 40)], false], ['thrown away long after', [f('w', 1, 90000)], false], ['another file of that name, on the shelf', [f('w', 1)], false], ['a file of another name', [f('w', 1, 50, '다른.hwpx')], false]]) {
+    r.kv.clear(); r.kv.set('hwp:draft:w', words); r.shelf.files = [...was, f('f', 50)];
+    let again = 0; const v = await r.open({ again: () => { again++; } }); assert.equal(/하나/.test(r.says(v)), reopens, what); assert.equal(v.file.id, reopens ? 'w' : 'f', what + ': the file a 저장 here puts in the trash'); assert.deepEqual([...r.kv.keys()], ['hwp:draft:w'], what);
+    if (reopens) { await r.clock.act.fn(); assert.deepEqual([r.kv.size, again], [0, 1], '원래 파일 열기'); assert.ok(!/하나/.test(r.says(await r.open()))); }
+  }
 });
 test('a 저장 that fails says that the words are on this device only when they are', async () => {
   const r = await room(), v = await r.open(), kept = () => [/고친 내용은 이 기기에 남아 있습니다/.test(r.said.pop()), !!r.kv.get('hwp:draft:f')];

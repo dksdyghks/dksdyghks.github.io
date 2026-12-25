@@ -34,28 +34,31 @@ try { if (localStorage.getItem('shelf.lock') !== 'off') document.documentElement
    afresh, without this device's saved copies of the app. Papers, marks and the sign-in are kept. */
 (function () {
   var v = document.documentElement.getAttribute('data-v') || 'dev', up = false, shown = false;
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(v)).catch(function () {});
+  // (a newer release sw.js has seen at the site is taken here, not by a module: one whose modules do not start gives way to it)
+  function take(v) { navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(v)).catch(function () {}); }
+  if ('serviceWorker' in navigator && location.protocol === 'https:') { take(v); navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.release) take(e.data.release); }); }
   window.__shelfUp = function () { up = true; };
   function fresh() {
-    // the page is fetched afresh first (past the service worker's copy: sw.js lets this one through), and only once it has
-    // come are the saved copies of the app and its worker dropped: with no connection they stay, so the app still opens offline
+    // the page and its parts are fetched afresh first (past the service worker's copies: sw.js lets these through), and only once
+    // all have come are the saved copies of the app and its worker dropped: on no line or a weak one they stay, and open the app
     var root = new URL('./', location.href).href, done = function () { location.reload(); };
     fetch(location.href.split('#')[0], { cache: 'reload' }).then(function (r) {
       if (!r.ok) return;
-      var steps = [];
-      if (window.caches) steps.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('shelf-app-') === 0; }).map(function (k) { return caches.delete(k); })); }));
-      if (navigator.serviceWorker) steps.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.filter(function (r) { return r.scope.indexOf(root) === 0; }).map(function (r) { return r.unregister(); })); }));
       // (WebKit keeps a part that failed past a reload, and refuses it again unasked: each part not known to have come from the server
-      // is asked for once more, those that left no trace first; 4 s at most)
+      // is asked for once more, those that left no trace first)
       var came = {}, map = {}, part = /\.(js|css)\?/;
       performance.getEntriesByType('resource').forEach(function (e) { if (e.name.indexOf(root) === 0 && part.test(e.name)) came[e.name] = e.transferSize > 0; });
       try { map = JSON.parse(document.querySelector('script[type=importmap]').textContent).imports; } catch (e) {}
       var ask = Object.keys(map).map(function (k) { return new URL(map[k], root).href; }).filter(function (u) { return !(u in came); });
       ask = ask.concat(Object.keys(came).filter(function (u) { return !came[u]; }));
-      steps.push(Promise.race([new Promise(function (ok) { setTimeout(ok, 4000); }), Promise.all(ask.map(function (u) { return fetch(u, { cache: 'reload' }).then(function (r) { return r.blob(); }).catch(function () {}); }))]));
-      return Promise.all(steps.map(function (p) { return p.catch(function () {}); }));
+      return Promise.all(ask.map(function (u) { return fetch(u, { cache: 'reload' }).then(function (r) { if (!r.ok) throw r; return r.blob(); }); })).then(function () {
+        return Promise.all([
+          window.caches && caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('shelf-app-') === 0; }).map(function (k) { return caches.delete(k); })); }),
+          navigator.serviceWorker && navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.filter(function (r) { return r.scope.indexOf(root) === 0; }).map(function (r) { return r.unregister(); })); })
+        ]);
+      });
     }).then(done, done);
-    setTimeout(done, 10000);
+    setTimeout(done, 20000);
   }
   window.__shelfFresh = fresh;   // (app.js bootFail: the same button)
   function stuck() {

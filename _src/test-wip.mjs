@@ -23,6 +23,9 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.match(s.wipTag(s.S.index.folders[0], true), /연구 중/);
     assert.equal(s.wipTag(s.S.index.folders[1], true) + s.wipTag(s.file('f1')), '');   // (what follows from the folder is not said again)
   });
+  test(dir + ' a file saved anew under another id keeps its word', async () => {
+    const s = await shelf(); s.wipToggle({ file: 'f3' }); s.change((i) => { i.files.push({ id: 'n', folder: 'd3' }, { id: 'n2', folder: 'd3' }); }); s.wipCarry('f3', 'n'); s.wipCarry('d5', 'n2'); assert.deepEqual([s.wipFile(s.file('n')), s.wipFile(s.file('n2'))], [true, false]);
+  });
   test(dir + ' the owner\'s word: on, off, taken back, and a named folder off', async () => {
     const s = await shelf();
     s.wipToggle({ file: 'f3' });

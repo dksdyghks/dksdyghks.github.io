@@ -45,7 +45,7 @@ for (const room of ['0608','1502']) {
 // The marks' sync as shipped (app-marks.js, each setup loading its own): the device's store, the server, the clock and the
 // lock screen (app.js's lockShown) are played.
 async function setup() {
-  const S={reader:null,readerId:'book'}, records=new Map(), timers=new Map(), notices=[];
+  const S={reader:null,readerId:'book'}, records=new Map(), timers=new Map(), notices=[], waits=[];
   let serial=Promise.resolve(), next=0;
   const store={
     updateMarks(id,change){
@@ -60,13 +60,13 @@ async function setup() {
   };
   const env={
     api:{putMarks:async(_,marks)=>({marks,tag:'ok'}),hasToken:()=>true}, store, S, navigator:{onLine:true},
-    setTimeout(fn){timers.set(++next,fn);return next;}, clearTimeout(id){timers.delete(id);},
-    toast:t=>notices.push(t)
+    setTimeout(fn,ms){timers.set(++next,fn);waits.push(ms);return next;}, clearTimeout(id){timers.delete(id);},
+    AGAIN:30000, toast:t=>notices.push(t)
   };
   const lockShown=live(false);
   const m=await loadShelf(new URL('site/shelf',import.meta.url),'app-marks.js',{...env,lockShown},{expose:['loadMarks'],importsFor:{'app-marks.js':{syncOn:true}}});
   const f={loadMarks:m.loadMarks,saveMarks:m.saveMarks,takeMarks:m.takeMarks,pushMarks:m.pushMarks,syncMarksAll:m.syncMarksAll,fetchAllMarks:m.fetchAllMarks,lock(v){lockShown.set(v)}};
-  return {...f, ...env, notices, rec:()=>records.get('book'), run(){const todo=[...timers.values()];timers.clear();for(const fn of todo)fn();}};
+  return {...f, ...env, notices, waits, rec:()=>records.get('book'), run(){const todo=[...timers.values()];timers.clear();for(const fn of todo)fn();}};
 }
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 const mark=(id,t=1)=>({id,t,p:0});
@@ -76,15 +76,12 @@ test('failed upload and offline edits stay pending until the server confirms',as
   await v.saveMarks('book',[mark('a')]); await v.syncMarksAll(); assert.ok(v.rec().pending);
   v.navigator.onLine=true;v.api.putMarks=async()=>{throw Error('busy');};
   await v.pushMarks('book');assert.ok(v.rec().pending);
-  assert.equal(v.notices.length,1);   // (a failed upload on the open document offers one retry)
-  // An unacknowledged upload stays pending too, but says nothing over the lock screen or after sign-out.
+  // A failed or unacknowledged upload goes again by itself, half a minute later, whatever is on the screen; not after a sign-out.
+  assert.equal(v.waits.at(-1),30000);const n=v.waits.length;
   v.api.putMarks=async()=>({marks:[]});
-  v.lock(true); await v.pushMarks('book');assert.ok(v.rec().pending);assert.equal(v.notices.length,1);
-  v.lock(false); v.api.hasToken=()=>false; await v.pushMarks('book');assert.equal(v.notices.length,1);
-  v.api.hasToken=()=>true; await v.pushMarks('book');assert.ok(v.rec().pending);
-  assert.equal(v.notices.length,2);
-  v.S.readerId='other'; await v.pushMarks('book');assert.equal(v.notices.length,2);v.S.readerId='book';
-  v.api.putMarks=async(_,marks)=>({marks});await v.syncMarksAll();assert.equal(v.rec().pending,false);
+  v.api.hasToken=()=>false; await v.pushMarks('book');assert.equal(v.waits.length,n);
+  v.api.hasToken=()=>true; v.S.readerId='other'; await v.pushMarks('book');assert.ok(v.rec().pending);assert.equal(v.waits.at(-1),30000);
+  v.api.putMarks=async(_,marks)=>({marks});v.run();await tick();assert.equal(v.rec().pending,false);assert.deepEqual(v.notices,[]);
 });
 test('a slow acknowledgment cannot clear new marks or resurrect a deletion',async()=>{
   const v=await setup();let finish;

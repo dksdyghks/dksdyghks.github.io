@@ -68,6 +68,12 @@ export function worker(room, { serve, tabs = [ORIGIN + '/' + room + '/'], versio
       listeners.fetch({ request: { url, method: 'GET', mode, cache }, resultingClientId: mode === 'navigate' ? 'page' : '', respondWith(p) { reply = p; }, waitUntil(p) { background.push(p); } });
       return reply;
     },
+    // a form with these files posted to it (the manifest's share_target, or any web page's)
+    post(url, files, { referrer = '', headers = {} } = {}) {
+      let reply; const form = new FormData(); for (const f of files) form.append('pdf', f);
+      listeners.fetch({ request: { url, method: 'POST', mode: 'navigate', referrer, headers: new Headers(headers), formData: async () => form }, respondWith(p) { reply = p; }, waitUntil() {} });
+      return reply;
+    },
     settle: () => Promise.all(background.splice(0)),
   };
 }

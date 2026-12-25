@@ -22,19 +22,29 @@ import { shareSheet } from './app-share.js';
 import { whenReaderIdle, takeMarks, SLOW, saveMarks, pushMarks, allMarks, pageLabel } from './app-marks.js';
 import { ocrData, scanOf } from './app-ocr.js';
 import { infoOf, citeLine, citeOf, citeStem, citeName, fillPaperInfo, upSay } from './app-paper-info.js';
-import { savePosition, rested } from './app-places.js';
+import { savePosition, rested, goOn } from './app-places.js';
 import { stepOver, paintSteps } from './app-steps.js';
 import { isDoc, nav, navNow, navHash, noteScroll, stepBack, toShelf, backCloses, toast, sheet, closeSheet, leaveBeside, confirmBox, stem, shownName } from './app-ui.js';
 /* ================= reading ================= */
 // what a sentence copied from a paper is footnoted with: none for a scan, whose words were read by machine
 const citedAs = (f) => (f.ocr ? '' : citeOf(f));
-async function getBytes(f, onProgress) {
+async function getBytes(f, far) {
   const b = await store.get('files', f.id);
   if (b) return b;
-  const blob = await api.download('/files/' + f.id, onProgress);
+  const blob = await api.download('/files/' + f.id, null, far && ((piece, total, got) => far(got / total)));
   await store.put('files', f.id, blob); S.cached.add(f.id);
   if (!f.text || !(f.id in S.info)) { clearTimeout(getBytes.t); getBytes.t = setTimeout(fillPaperInfo, 3000); }   // now its first page can be read here
   return blob;
+}
+
+// a paper's document: this device's copy, else as it comes from the server, and then kept here (far: as pdfkit's openComing)
+async function docOf(id, far) {
+  const kept = await store.get('files', id);
+  if (kept) return pdfkit.openBytes(await kept.arrayBuffer());
+  if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
+  const doc = await pdfkit.openComing((take, signal) => api.download('/files/' + id, signal, take), (from, to, signal) => api.filePart(id, from, to, signal), undefined, far);
+  doc.file.then((blob) => store.put('files', id, blob)).then(() => S.cached.add(id), () => { /* not kept */ });
+  return doc;
 }
 
 /* A paper opens over the shelf. Its reader is made underneath, out of sight, and shown only once its first pages are drawn:
@@ -142,7 +152,7 @@ async function compareFile(id, start, restore, primaryAt) {
     if (!stood || (at.page === stood.page && Math.abs(at.y - stood.y) < .01)) return;
     stood = at;   // read on beside: its own place from now on, as if it had been read alone
     const tab = S.tabs.find((t) => t.id === id); if (tab) Object.assign(tab, {page:at.page,y:at.y});
-    rememberTab(); savePosition(id,at,ref.N,false,ref.movedAt);
+    rememberTab(); savePosition(id,at,ref.N);
   }
   function later() {
     if (ready && !gone) { clearTimeout(saveTimer); saveTimer = setTimeout(remember,600); }
@@ -187,11 +197,8 @@ async function compareFile(id, start, restore, primaryAt) {
   try {
     // Labels are useful for quotations, but opening the second file must not wait on its text index.
     const labels = store.get('texts',id).catch(() => null);
-    const [cached,saved] = await Promise.all([store.get('files',id),store.get('marks',id).catch(() => null)]);
-    if (gone) return;
-    const bytes = cached && await cached.arrayBuffer();
-    if (gone) return;
-    doc = bytes ? await pdfkit.openBytes(bytes) : (await api.turn(), await pdfkit.openUrl(api.fileUrl(id),api.authHeader()));
+    let saved;
+    [doc, saved] = await Promise.all([docOf(id, () => !gone), store.get('marks', id).catch(() => null)]);
     if (gone) { doc.destroy(); return; }
     const loc = rested(id) ? null : S.state.files[id];
     const at = start != null ? {page:start,y:restore?.y || 0} : {page:loc?.page || 0,y:loc?.y || 0};
@@ -445,8 +452,8 @@ async function openFile(id, at = {}) {
   if (old) keepRead(at.noRemember);
   dropNext();
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; S.readerId = null; }
-  const tab = isDoc(f) ? {} : addTab(id);
-  if (at.tab && tab.page != null && !rested(id)) at = { ...at, page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom, resume: true };
+  const used = S.tabs.find((t) => t.id === id)?.at, tab = isDoc(f) ? {} : addTab(id);
+  if (at.tab && tab.page != null && !rested(id)) at = { ...at, resume: true, ...(used < S.state.files[id]?.at ? {} : { page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom }) };   // (read on on another device since it was left here: there)
   // (from a sheet that can be opened again from the history — a decision, a judgment: after it; another sheet: in its place)
   leaveBeside();
   // (the place is this paper's already — asked for twice in a row, or at another line of it: no second one)
@@ -478,15 +485,7 @@ async function openFile(id, at = {}) {
   if (!old) S.readerId = id;
   let doc;
   try {
-    const cached = await store.get('files', id);
-    if (cached) doc = await pdfkit.openBytes(await cached.arrayBuffer());
-    else {
-      if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
-      await api.turn();
-      // stream from the server: the first pages show before the whole file has arrived; the copy is kept once complete
-      doc = await pdfkit.openUrl(api.fileUrl(id), api.authHeader(), undefined, (n) => { if (my !== openSeq) return false; cover?.card.far(n); });
-      doc.getDownloadInfo().then(async () => { try { const data = await doc.getData(); await store.put('files', id, new Blob([data], { type: 'application/pdf' })); S.cached.add(id); } catch (e) { /* not kept */ } });
-    }
+    doc = await docOf(id, (n) => { if (my !== openSeq) return false; cover?.card.far(n); });
     if (my !== openSeq) { doc.destroy(); return; }
     const remoteMarks = navigator.onLine ? api.getMarks(id).catch(() => null) : null;
     const ocrAsk = f.ocr ? ocrData(f).catch(() => null) : null;
@@ -520,7 +519,7 @@ async function openFile(id, at = {}) {
         return kept;
       },
       at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, nth: at.nth, mark: at.mark, memoRect:at.memoRect, find: at.find, from: at.resume ? null : left }
-        : rested(id) ? { from: left, rest: true } : (s && !s.done ? { page: s.page, y: s.y } : {}),
+        : rested(id) ? { from: left, rest: true } : (s && (at.resume || !s.done) ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
       id, tabs: tabInfo(), scan: () => scanOf(id),
       onTab: (t) => (t === S.readerId ? stayReading() : switchTab(t)),
@@ -532,7 +531,8 @@ async function openFile(id, at = {}) {
       onClose: toShelf, backCloses,
       onNotebookChange:notifyNotebook, notebookInfo,
       onMarks: (list) => {
-        const persist = () => saveMarks(id, list).catch(() => toast('이 기기에 표시를 저장하지 못했습니다', 9000, { label:'다시 시도', fn:persist }));
+        // (no room on this device: straight to the server)
+        const persist = () => saveMarks(id, list).catch(() => api.putMarks(id, list)).catch(() => toast('이 기기에 표시를 저장하지 못했습니다', 9000, { label:'다시 시도', fn:persist }));
         return persist();
       },
       onPrefs: (p) => { S.prefs = { ...S.prefs, ...p }; store.put('kv', 'prefs', S.prefs); },
@@ -556,7 +556,7 @@ async function openFile(id, at = {}) {
     // drawn: shown in one frame, and what was on screen goes (two side by side: parted first, and this one stays the tab last used)
     if (old?.reader.endCompare) { old.reader.endCompare(); addTab(id).at++; }
     if (old) { try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy(); }
-    S.reader = rd; S.readerId = id; shared.readerTabsSig = JSON.stringify(tabInfo());
+    S.reader = rd; S.readerId = id; if (S.state.files[id] !== s && at.page == null) goOn(rd); shared.readerTabsSig = JSON.stringify(tabInfo());
     if (hasDrafts()) labnext('reader', rd, { id, get title() { return citeStem(fileById(id) || f); } });   // LABNEXT-HOOK 4/4 (내 원고 창)
     host.classList.remove('rh-next'); host.style.visibility = ''; host._shown = true; host._reader = null;
     rd.focusPages();   // (only now: the reader's own focus at start fell on a hidden host)
@@ -677,7 +677,7 @@ async function openDoc(f, host, at, my) {
   S.readerId = f.id;
   try {
     const { openHwpFile } = await import('./app-hwp.js');
-    const v = await openHwpFile(host, f, { query: at.query, far: card.far, again: () => openFile(f.id, { replace: true }) });
+    const v = await openHwpFile(host, f, { query: at.query, far: (n) => { if (my !== openSeq) return false; card.far(n); }, again: () => openFile(f.id, { replace: true }) });
     if (my !== openSeq) { v.destroy(); return; }
     S.hwp = v; await v.render();
   } catch (e) {

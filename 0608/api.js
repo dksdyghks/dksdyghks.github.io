@@ -17,13 +17,13 @@ export function setLockedHandler(fn) { onLocked = fn; }
 function lockedNow() { try { onLocked(); } catch (e) { /* the app's own */ } }
 export async function loadToken() { token = (await store.get('kv', 'token')) || null; return token; }
 export function hasToken() { return !!token; }
-export function authHeader() { return token ? { authorization: 'Bearer ' + token } : {}; }
+const authHeader = () => (token ? { authorization: 'Bearer ' + token } : {});
 // the server refused the token a request went out with: sign out once (a late answer to an older token, or a
 // second refusal while the sign-in screen is already up, changes nothing)
 async function signedOut(sent) {
   if (!sent || token !== sent) return;
   token = null;
-  await store.del('kv', 'token');
+  if (await store.get('kv', 'token').catch(() => sent) === sent) await store.del('kv', 'token');   // (another window has signed in anew: its own stays)
   onSignedOut();
 }
 
@@ -52,8 +52,8 @@ function reached(ok) { if (ok === reach) return; reach = ok; try { onReach(ok); 
 const OPEN = new Set(['/login', '/room', '/setup']);   // asked before signing in (/room, /setup: a 연구실 whose first visitor sets its PIN)
 // How long a call waits for the server (ms). A call had no bound at all: a server that accepted the connection and then
 // went quiet left the sync loop, a sign-in or a sign-out waiting for ever. The bound covers the wait for the answer's
-// headers and, for an answer read here (JSON, raw 'text'), its body; an answer handed on to be read by the caller (raw:
-// true or 'stream' — a file coming down, 모두 저장, the texts bundle) is bounded to its headers only, and a Blob going
+// headers and, for an answer read here (JSON, raw 'text', the pieces given to `take`), its body; an answer handed on to be read
+// by the caller (raw: true or 'stream' — 모두 저장, the texts bundle) is bounded to its headers only, and a Blob going
 // up (no progress to watch) is not bounded unless the caller says so. LONG is above the server's own longest wait on an
 // outside source (58 s: KCI, 법령). Per call: { timeout: ms } — 0 for none.
 // Slow connections are not cut off: a JSON body going up gets extra time at a weak phone's pace (SLOW_UP bytes a ms, each
@@ -65,13 +65,12 @@ export const SLOW_UP = 8;
 // (what is asked while a promise given here is open waits for it: the PIN on its way to the server goes first)
 let first = null;
 export const after = (p) => { first = p; };
-export const turn = () => first;
 // the same for a caller that reads the answer itself: this device's word to the server in its turn, given up after ms
 export async function ask(path, ms, { headers, ...more } = {}) {
   await first;
   return fetch(base() + '/api' + path, { cache: 'no-store', signal: ms && AbortSignal.timeout ? AbortSignal.timeout(ms) : null, ...more, headers: { ...authHeader(), ...headers } });
 }
-async function call(path, { method = 'GET', body, headers = {}, raw = false, signal, timeout } = {}) {
+async function call(path, { method = 'GET', body, headers = {}, raw = false, signal, timeout, take } = {}) {
   if (first && path !== '/unlock' && !OPEN.has(path)) await first;
   if (!base()) throw new ApiError('no_server', 0);
   const sent = token;
@@ -86,23 +85,26 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
   const arm = (t) => { if (timer) clearTimeout(timer); timer = setTimeout(() => { late = true; ctl.abort(); }, t); };
   if (ms > 0) arm(ms + (json ? Math.ceil(json.length * 3 / SLOW_UP) : 0));
   // an answer's body read here, piece by piece: each piece restarts the bound (old engines without a stream: one bound)
-  const bodyText = async (r) => {
-    const rd = r.body && typeof r.body.getReader === 'function' ? r.body.getReader() : null;
-    if (!rd) return r.text();
-    const dec = new TextDecoder();
-    let out = '';
+  const read = async (r, take) => {
+    const rd = r.body?.getReader(); if (!rd) return;
     for (;;) {
-      const { done, value } = await rd.read();
-      if (done) return out + dec.decode();
-      out += dec.decode(value, { stream: true });
+      const { done, value } = await rd.read().catch((e) => { throw e.name === 'AbortError' ? e : new ApiError('offline', 0); });   // (the line broke off)
+      if (done) return;
+      take(value, r);
       if (ms > 0) arm(ms);
     }
+  };
+  const bodyText = async (r) => {
+    if (typeof r.body?.getReader !== 'function') return r.text();
+    const parts = []; await read(r, (v) => parts.push(v));
+    return new Blob(parts).text();
   };
   const settle = () => { if (timer) { clearTimeout(timer); timer = null; } };   // (the caller's signal still stops a body being read)
   const tooLate = () => new ApiError('timeout', 0, { timeout: true, ms });
   try {
     return await answer();
   } catch (e) {
+    ctl.abort();   // (what is not read to its end takes no more of the line)
     if (late && e && (e.name === 'AbortError' || e.code === 'offline')) throw tooLate();
     throw e;
   } finally {
@@ -133,11 +135,12 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
   if (raw) {
     if (!r.ok) { const d = raw === 'text' || raw === 'stream' ? await r.json().catch(() => null) : null; throw new ApiError((d && d.error) || 'http_' + r.status, r.status, d || {}); }
     if (raw === 'text') return await bodyText(r);   // (read within the bound)
+    if (take) return await read(r, take);
     settle();   // the caller reads the body: no bound on a long file, only the caller's own signal
     return r;
   }
   let data = null;
-  try { data = JSON.parse(await bodyText(r)); } catch (e) { if (late) throw tooLate(); if (e && e.name === 'AbortError') throw e; /* not JSON */ }
+  try { data = JSON.parse(await bodyText(r)); } catch (e) { if (late) throw tooLate(); if (e.name === 'AbortError' || e.code === 'offline') throw e; /* not JSON */ }
   if (!r.ok) throw new ApiError((data && data.error) || 'http_' + r.status, r.status, data || {});
   return data;
   }
@@ -233,24 +236,27 @@ export const bills = (law) => call('/bills?' + new URLSearchParams({ law }), { t
 export const bill = (no, id) => call('/bills/one?' + new URLSearchParams({ no, id }));   // one bill: 제안이유 및 주요내용, 회의록
 // (v: 2 on each paper's add and update: this app writes a name or a line only where two witnesses bear it out, and the server
 // keeps a file it has added or read from an older app's guesses — worker.js apply, f.v2)
-// (500 at a time, the most the server takes in one go)
+// (500 at a time, the most the server takes in one go. Lost on a broken line, or refused by the server's own trouble, it is said once
+// more, a second later — but not after a newer word on the same paper or folder, a second name say, which it would undo)
+const rest = (ms = 1000) => new Promise((ok) => setTimeout(ok, ms)), told = new Map();
 export async function ops(list) {
-  const r = await call('/lib/ops', { method: 'POST', body: { ops: list.slice(0, 500).map((o) => (o && (o.op === 'addFile' || o.op === 'updateFile') ? { ...o, v: 2 } : o)) } });
+  const about = list.map((o) => o.id || (o.file || o.folder)?.id), mine = {}, newer = () => about.some((id) => told.get(id) !== mine);
+  for (const id of about) told.set(id, mine);
+  const tell = () => call('/lib/ops', { method: 'POST', body: { ops: list.slice(0, 500).map((o) => (o && (o.op === 'addFile' || o.op === 'updateFile') ? { ...o, v: 2 } : o)) } });
+  const r = await tell().catch(async (e) => { if (!(e.code === 'offline' || e.status >= 500 || e.status === 409) || navigator.onLine === false) throw e; await rest(); if (newer()) throw e; return tell(); });
   if (list.length <= 500) return r;
-  const rest = await ops(list.slice(500)); return { ...rest, results: [...r.results, ...rest.results] };
+  const more = await ops(list.slice(500)); return { ...more, results: [...r.results, ...more.results] };
 }
 // the same for papers being put in: what is said while another word is on its way goes in the next one, a second after its answer
-// (R2 takes one write a second of the library, and every answer is the whole of it). Refused by the server's own trouble, it is
-// said once more: adding a paper and setting its fields can be said twice
+// (R2 takes one write a second of the library, and every answer is the whole of it)
 const waiting = []; let telling = false;
 export const opsTogether = (list) => new Promise((ok, no) => { waiting.push({ list, ok, no }); if (!telling) tellAll(); });
 async function tellAll() {
-  const rest = () => new Promise((r) => setTimeout(r, 1000));
   telling = true;
   while (waiting.length) {
     const all = waiting.splice(0), list = all.flatMap((x) => x.list);
     try {
-      const r = await ops(list).catch(async (e) => { if (!(e.status >= 500 || e.status === 409)) throw e; await rest(); return ops(list); });
+      const r = await ops(list);
       let at = 0;
       for (const x of all) x.ok({ ...r, results: r.results.slice(at, at += x.list.length) });
     } catch (e) { for (const x of all) x.no(e); }
@@ -275,22 +281,33 @@ export const getPrefs = () => call('/prefs');
 export const putPrefs = (hidden) => call('/prefs', { method: 'PUT', body: { hidden } });
 export const putFavs = (fav) => call('/prefs', { method: 'PUT', body: { fav } });   // (the papers bookmarked: the answer has every one)
 
-export function fileUrl(id) { return base() + '/api/files/' + id; }
+const fileUrl = (id) => base() + '/api/files/' + id;
 
-// Download a whole file (or a thumbnail / text) as a Blob, reporting progress (0..1)
-export async function download(path, onProgress, signal) {
-  const r = await call(path, { raw: true, signal });
-  const total = Number(r.headers.get('content-length')) || 0;
-  if (!r.body || !onProgress || !total) return r.blob();
-  const reader = r.body.getReader();
-  const chunks = []; let got = 0;
+// A whole file (or a thumbnail / text) as a Blob. The line broken off or gone quiet on the way, or the server in trouble, it is taken
+// up again where it stopped: three times in a row, or (signal: the paper being read) until the caller stops it. take: its pieces handed
+// on, with the whole size and how much is here; where it says false the rest is not fetched
+export async function download(path, signal, take) {
+  const parts = []; let got = 0, total = 0, type = '', miss = 0;
   for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value); got += value.length; onProgress(Math.min(1, got / total));
+    let from = got;
+    try {
+      await call(path, { raw: true, signal, timeout: TIMEOUT.QUICK, headers: got ? { range: `bytes=${got}-` } : {}, take: (piece, r) => {
+        if (from && r.status !== 206) { parts.length = got = from = 0; }   // (not part by part here: from the start)
+        if (!got) { total = Number(r.headers.get('content-length')) || 0; type = r.headers.get('content-type') || 'application/octet-stream'; }
+        parts.push(piece); got += piece.length; if (r.status === 206) miss = 0;
+        if (take?.(piece, total, got) === false) throw new ApiError('left', 0);
+      } });
+      if (got < total) throw new ApiError('offline', 0);   // (ended early)
+      return new Blob(parts, { type });
+    } catch (e) { if (!got || !total || !(isOffline(e) || e.status >= 500) || (++miss > 3 && !signal)) throw e; }
+    await rest(Math.min(15000, 500 * 2 ** miss));
   }
-  return new Blob(chunks, { type: r.headers.get('content-type') || 'application/octet-stream' });
 }
+// one part of a file, asked for out of turn (from, up to); lost on the way, asked for once more
+export const filePart = (id, from, to, signal) => {
+  const ask = () => call('/files/' + id, { raw: true, signal, headers: { range: `bytes=${from}-${to - 1}` } }).then((r) => r.arrayBuffer());
+  return ask().catch(() => rest().then(ask));
+};
 // a file's answer as it comes, its body to be read once (모두 저장): never kept among this device's copies, as download's
 // callers do — a whole shelf saved to a computer would fill them. A refusal keeps the server's word for it (no_file …)
 export const fileStream = (id, signal) => call('/files/' + id, { raw: 'stream', signal });
@@ -327,8 +344,10 @@ async function xhrPut(url, blob, onProgress, contentType) {
 }
 
 const PART = 50 * 1024 * 1024;
-export async function uploadFile(id, blob, onProgress) {
+// (again: it was put up before, and may be there although its answer was lost)
+export async function uploadFile(id, blob, onProgress, again) {
   if (!base()) throw new ApiError('no_server', 0);
+  if (again && await call('/files/' + id, { method: 'HEAD', raw: true, timeout: TIMEOUT.QUICK }).then((r) => Number(r.headers.get('content-length')) === blob.size, () => false)) return {};
   if (blob.size <= 95 * 1024 * 1024) return xhrPut(fileUrl(id), blob, onProgress, 'application/pdf');
   // big files go up in 50 MB parts
   const { uploadId } = await call('/files/' + id + '/mpu', { method: 'POST', body: { size: blob.size } });
@@ -337,7 +356,9 @@ export async function uploadFile(id, blob, onProgress) {
     for (let off = 0, n = 1; off < blob.size; off += PART, n++) {
       const part = blob.slice(off, off + PART);
       const done = off;
-      const res = await xhrPut(fileUrl(id) + '/mpu/' + encodeURIComponent(uploadId) + '/' + n, part, (f) => onProgress && onProgress((done + f * part.size) / blob.size), 'application/octet-stream');
+      const send = () => xhrPut(fileUrl(id) + '/mpu/' + encodeURIComponent(uploadId) + '/' + n, part, (f) => onProgress && onProgress((done + f * part.size) / blob.size), 'application/octet-stream');
+      const once = async (e) => { if (!isOffline(e)) throw e; await rest(3000); return send(); };   // (one part again, twice, before all of them)
+      const res = await send().catch(once).catch(once);
       parts.push({ partNumber: res.partNumber, etag: res.etag });
     }
     return await call('/files/' + id + '/mpu/' + encodeURIComponent(uploadId) + '/complete', { method: 'POST', body: { parts } });
@@ -348,10 +369,7 @@ export async function uploadFile(id, blob, onProgress) {
 }
 
 export const putMeta = (id, kind, blob, type) => xhrPut(base() + '/api/meta/' + id + '/' + kind, blob, null, type);
-export async function getMeta(id, kind) {
-  const r = await call('/meta/' + id + '/' + kind, { raw: true });
-  return r.blob();
-}
+export const getMeta = (id, kind) => download('/meta/' + id + '/' + kind);
 
 /* ---------------- 8차 계약 (L5 fills the server side in): routes a server may not have yet ----------------
    Each resolves null when the server lacks the route (an older server: 404/405/501), so the app keeps its own way then;

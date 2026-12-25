@@ -112,8 +112,9 @@ function ocrQueue() {
         catch (e) {
           if (e.code === 'auth') break;   // (signed out: one asked for goes on after the sign-in)
           if (own) toast(offline(e) ? unreached('할 수 있습니다') : '글자를 읽지 못했습니다');
-          if (own && !offline(e)) noteAsked(f.id);   // (one that fails is not tried at every start)
-          break;
+          if (offline(e)) break;
+          if (own) noteAsked(f.id);   // (one that fails is not tried at every start)
+          ocrSkip.add(f.id); continue;   // (… and does not hold up the others)
         }
         if (own) noteAsked(f.id);
         if (own && r !== 'gone') toast(r === 'none' ? '글자가 이미 들어 있는 PDF입니다. 따로 읽을 쪽이 없습니다' : '글자를 다 읽었습니다');

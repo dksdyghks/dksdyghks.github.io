@@ -39,27 +39,41 @@ const OPTS = () => ({
   enableXfa: false,
 });
 
-// Open from bytes (pdf.js takes the buffer it is given, so a copy is passed) or from the server with range requests
+// Open from bytes (pdf.js takes the buffer it is given, so a copy is passed)
 export async function openBytes(bytes, password) {
   const pdfjs = await engine();
   const data = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes.slice(0));
   return opened(pdfjs.getDocument({ ...OPTS(), data, password }));
 }
-// (a server that takes the question and then says nothing: given up once nothing has come for `quiet` ms.
-// far: told how much has come, 0 to 1; where it says false the paper is no longer wanted, and the rest is not fetched)
-export async function openUrl(url, headers, quiet = 20000, far) {
-  const pdfjs = await engine();
-  const task = pdfjs.getDocument({ ...OPTS(), url, httpHeaders: headers, withCredentials: false, rangeChunkSize: 262144, disableAutoFetch: false });
-  let t;
-  const late = new Promise((_, no) => {
-    task.onProgress = (got) => {
-      clearTimeout(t);
-      if (got?.total && far?.(got.loaded / got.total) === false) no(new Error('left'));
-      else t = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), quiet);
-    };
+// … or while the file comes, so its first pages show before all of it is here: load(take, signal) hands on its pieces in order and
+// gives the whole at the end (doc.file), part(from, to, signal) one asked for out of turn. The line is the caller's to mend: pdf.js itself
+// never asks again for a piece that did not come. (nothing at all for `quiet` ms before it opens: given up; its size not told: opened
+// once all of it is here. far: told until then how much has come, 0 to 1; where it says false the paper is no longer wanted, and the
+// rest is not fetched)
+export async function openComing(load, part, quiet = 20000, far) {
+  const pdfjs = await engine(), stop = new AbortController();
+  let range, t, tick, left;
+  const late = new Promise((_, no) => { left = no; tick = () => { clearTimeout(t); t = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), quiet); }; });
+  tick();
+  let file;
+  const begun = new Promise((ok, no) => {
+    file = load((piece, total, got) => {
+      if (t) { tick(); if (total && far?.(got / total) === false) left(new Error('left')); }
+      if (!total) return;
+      if (range) { range.onDataProgressiveRead(piece.slice()); return; }
+      range = new pdfjs.PDFDataRangeTransport(total, piece.slice());
+      range.requestDataRange = (from, to) => { part(from, to, stop.signal).then((d) => range.onDataRange(from, new Uint8Array(d))).catch(() => {}); };   // (did not come: it is in the whole, later)
+      ok();
+    }, stop.signal);
+    file.then(() => { range?.onDataProgressiveDone(); ok(); }, no);
   });
-  task.onProgress();
-  return opened({ promise: Promise.race([task.promise, late]).finally(() => { clearTimeout(t); task.onProgress = null; }), destroy: () => task.destroy() });
+  try {
+    await Promise.race([begun, late]);
+    const task = pdfjs.getDocument({ ...OPTS(), ...(range ? { range, rangeChunkSize: 262144 } : { data: await (await file).arrayBuffer() }) });
+    const doc = await opened({ promise: Promise.race([task.promise, late]), destroy: () => task.destroy() });
+    // (closed: no more of it is fetched. pdf.js itself says so only once its worker has ended, which waits for the whole file)
+    return Object.assign(doc, { file, destroy: () => { stop.abort(); return task.destroy(); } });
+  } catch (e) { stop.abort(); throw e; } finally { clearTimeout(t); t = 0; }
 }
 
 // Column fitting, heading detection, search and selection can request the
@@ -165,7 +179,7 @@ export async function textIndex(doc, A, onProgress, signal) {
       } finally { pg.cleanup(); }
     };
     const tick = async () => {
-      if (onProgress && (read % 5 === 0 || read === n)) onProgress(read / n);
+      if (onProgress && (read % 5 === 0 || read === n)) await onProgress(read / n);
       if (Date.now() - last >= 16) {
         await new Promise(resolve => setTimeout(resolve, 0));
         last = Date.now();
@@ -193,7 +207,7 @@ export async function textIndex(doc, A, onProgress, signal) {
     const { page, pdfPage } = await pageItems(doc, i);
     pages.push(page);
     pdfPage.cleanup();
-    if (onProgress && (i % 5 === 4 || i === n - 1)) onProgress((i + 1) / n);
+    if (onProgress && (i % 5 === 4 || i === n - 1)) await onProgress((i + 1) / n);
     if (i % 20 === 19) await new Promise((r) => setTimeout(r, 0));   // stay responsive on long books
   }
   const stats = A.docStats(pages);

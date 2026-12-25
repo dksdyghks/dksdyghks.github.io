@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 설정 › 초기화 — the look of the app put back to its start, and this device made fresh
 import * as api from './api.js';
 import * as store from './store.js';
-import { $, el, esc, S, ROOM, noteSrc, sizeText, unreached, offline, fileById, notebookState, syncEvidenceNow, counted, sendWaiting, leaveDevice } from './app.js';
+import { $, el, esc, S, ROOM, INBOX, noteSrc, sizeText, unreached, offline, fileById, notebookState, syncEvidenceNow, counted, sendWaiting, leaveDevice } from './app.js';
 import { setMarkFilter } from './app-prefs.js';
 import { FV } from './app-favs.js';
 import { asIcons, setFolderView } from './app-folders.js';
@@ -34,8 +34,7 @@ async function resetLook() {
 
 /* ================= 이 기기 초기화 ================= */
 const PREFIX = ROOM === '1502' ? 'shelf-' : `shelf${ROOM}-`;
-const HERE = new URL('./', location.href).href, INBOX = 'shelf-inbox:' + HERE;
-const ownCache = (n) => n.startsWith(PREFIX + 'app-') || n === PREFIX + 'vendor' || n === PREFIX + 'fonts' || n === INBOX;
+const ownCache = (n) => n.startsWith(PREFIX + 'app-') || n === PREFIX + 'vendor' || n === PREFIX + 'fonts' || n === INBOX();
 
 // another window of this room would write back what it holds: asked for before, and told after (one asleep hears it as it wakes)
 const bus = typeof BroadcastChannel === 'function' ? new BroadcastChannel('shelf-reset-' + ROOM) : null;
@@ -80,10 +79,6 @@ function memoDrafts() {
   }
   return ids;
 }
-async function sharedIn() {   // PDFs shared to the app and not taken in yet
-  if (!window.caches || !(await caches.has(INBOX))) return 0;
-  return (await (await caches.open(INBOX)).keys()).filter((r) => !S.uploads.some((u) => u.inbox === r.url)).length;
-}
 
 // everything sent, then what is still only here: rows of [kind, words], and the way on that a kind has. orphans: 한글 documents
 // written in whose file is no longer on the shelf, which the server has no place for
@@ -95,8 +90,7 @@ async function sendAll() {
   const writing = memoDrafts(), memos = new Set([...await memosLeft(), ...evidence, ...memoWords()]).size;
   return {
     orphans: sent.keys.filter((k) => /^hwp:draft:/.test(k) && !fileById(k.slice(10))).length,
-    rows: [...sent.rows, ...counted([['memos', memos, '메모 #개' + (notebookState?.enabled ? '' : ' (동기화 꺼짐)')],
-      ['shared', await sharedIn(), '공유받은 파일 #개'], ['writing', writing.length, '쓰던 메모가 있는 논문 #편']])],
+    rows: [...sent.rows, ...counted([['memos', memos, '메모 #개' + (notebookState?.enabled ? '' : ' (동기화 꺼짐)')], ['writing', writing.length, '쓰던 메모가 있는 논문 #편']])],
     ways: { marks: ['파일로 받기', exportAllMarks], memos: ['메모 열기', () => $('[data-view="memos"]').click()],
       docs: ['열기', () => openFile(sent.docs[0])], writing: ['열기', () => openFile(writing[0])] },
   };
@@ -127,7 +121,7 @@ async function resetDevice() {
     forget(['hwp:zoom', 'hwp:size', 'sd-last:' + ROOM, 'lab-draft-type:' + ROOM]);
     bus?.postMessage('gone');
     try { for (const n of await caches.keys()) if (ownCache(n)) await caches.delete(n); } catch (e) { /* no caches here */ }
-    try { for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope === HERE) await r.unregister(); } catch (e) { /* no worker here */ }
+    try { for (const r of await navigator.serviceWorker.getRegistrations()) if (r.scope === new URL('./', location.href).href) await r.unregister(); } catch (e) { /* no worker here */ }
     S.uploads = [];
     location.reload();
   } catch (e) {

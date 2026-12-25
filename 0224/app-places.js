@@ -1,14 +1,15 @@
 // 책장 (app.js's part): reading positions, and new files fetched ahead
 import * as api from './api.js';
 import * as store from './store.js';
-import { S, mergeState, liveFiles } from './app.js';
+import { S, liveFiles } from './app.js';
 import { renderBg } from './app-draw.js';
 import { bundleTexts } from './app-search.js';
 import { textOf, fgWait } from './app-tables.js';
 import { getBytes } from './app-reading.js';
 import { ocrData } from './app-ocr.js';
-import { toast } from './app-ui.js';
+import { whenReaderIdle } from './app-marks.js';
 /* ---------- reading positions ---------- */
+const AGAIN = 30000;   // what the server did not take (a place, a mark, a change of the shelf) is sent again after this
 let stateT = null, stateUpload = null, stateRevision = 0;
 const stateDirty = new Set();
 function restorePositions() {
@@ -20,19 +21,22 @@ function restorePositions() {
 function keepPositions() {
   // One IndexedDB record keeps the positions and their unsent IDs together.
   S.state.pending = [...stateDirty];
-  return store.put('kv', 'state', S.state).catch(() => {
-    toast('이 기기에 읽던 위치를 저장하지 못했습니다', 5000);
-  });
+  return store.put('kv', 'state', S.state).catch(() => {});   // (no room here: it goes to the server all the same)
 }
-// moved: when the pages last moved here (a place saved by closing or sleeping). Another device's place since then is the
-// newer reading: a paper left open does not put its old place over it
-// (at: never behind the place it follows — a device whose clock runs ahead would hold the place there for days)
-const wrote = {};   // (the last place this window wrote for each paper, by its at: no other device's)
+// moved: when a hand last moved the pages here, for a place saved by closing or sleeping (0: none did, and nothing was read; not
+// given: now). The place bears that time, and another device's since then is the newer reading: a paper left open never puts its
+// old place over it (at: never behind the place it follows — a device whose clock runs ahead would hold the place there for days)
+// the places written on this device, by their at: true by this window, false by another one of it, in which the same paper is
+// open at another page (the text here, its references there): neither takes the other along
+const wrote = new Map(), windows = window.BroadcastChannel && new BroadcastChannel('places');
+if (windows) windows.onmessage = (e) => wrote.set(e.data, false);
 function savePosition(id, pos, pages, now, moved) {
-  if (!id || !pos || !Number.isInteger(pos.page) || pos.page < 0) return;
-  const cur = S.state.files[id];
-  if (moved && cur && cur.at > moved && cur.at !== wrote[id] && (cur.page !== pos.page || cur.y !== pos.y)) return;
-  S.state.files[id] = { page: pos.page, y: pos.y, at: wrote[id] = Math.max(Date.now(), (cur?.at || 0) + 1), done: pages ? pos.page >= pages - 1 : false };
+  if (!id || moved === 0 || !pos || !Number.isInteger(pos.page) || pos.page < 0) return;
+  const cur = S.state.files[id], read = moved || Date.now();
+  // (the same place is written again only when it had rested: the paper is being read once more)
+  if (cur && ((cur.at > moved && !wrote.get(cur.at)) || (read - cur.at < REST && cur.page === pos.page && cur.y === pos.y && (cur.o ?? null) === (pos.o ?? null)))) return;
+  const at = Math.max(read, (cur?.at || 0) + 1); wrote.set(at, true); windows?.postMessage(at);
+  S.state.files[id] = { page: pos.page, y: pos.y, at, done: pages ? pos.page >= pages - 1 : false };
   if (Number.isInteger(pos.o)) S.state.files[id].o = pos.o;
   stateDirty.add(id); stateRevision++;
   keepPositions();
@@ -40,26 +44,40 @@ function savePosition(id, pos, pages, now, moved) {
 }
 // a paper not read for ten days opens at its first page (the owner's wish), and '읽던 n쪽으로' leads back
 const REST = 10 * 864e5;
-const rested = (id) => { const at = S.state.files[id]?.at; return !!at && Date.now() - at >= REST; };
+const aged = (p) => !!p?.at && Date.now() - p.at >= REST, rested = (id) => aged(S.state.files[id]);
+// the places as the server has them. held: those known here when it was asked. The paper open here, read on on another device
+// since: the pages go there too ('읽던 N쪽으로' leads back) — a hand may have moved them only while the answer was on its way
+function mergeState(st, held = S.state.files) {
+  for (const [id, v] of Object.entries(st?.files || {})) {
+    const cur = S.state.files[id], on = id === S.readerId && v.at > (held[id]?.at || 0) && !wrote.has(v.at);
+    if (cur && v.at <= cur.at) { if (on && !aged(v)) savePosition(id, v, v.done ? v.page + 1 : 0, true); }
+    else { S.state.files[id] = v; if (stateDirty.delete(id)) S.state.pending = [...stateDirty]; }
+    if (on && S.reader) goOn(S.reader, v);
+  }
+}
+const goOn = (rd, p = S.state.files[S.readerId]) => whenReaderIdle(rd, () => {   // (never from under words chosen, or being written here)
+  if (!p || rd.sel || document.activeElement?.matches('input,textarea,[contenteditable]')) return;
+  if (rd.looking && !rd.rested) return;
+  if (aged(p) || rd.rested) { if (!p.done && p.page > 0) rd.wayBack(p); return; }   // (at its first page after a rest, it stays there: that place is the way back)
+  clearTimeout(rd.posT); rd.leave(); rd.scrollToPage(p.page, p.y, false); rd.still();
+});
 function pushState() {
   if (stateUpload) return stateUpload;
   const ids = [...stateDirty]; if (!ids.length || !navigator.onLine) return;
   const files = {}; for (const id of ids) files[id] = S.state.files[id];
-  const revision = stateRevision;
+  const revision = stateRevision, held = { ...S.state.files };
   stateUpload = Promise.resolve().then(() => api.putState(files)).then(st => {
     // A response acknowledges only the exact snapshot sent, even when two
     // page changes happened inside one clock tick.
     for (const id of ids) {
       if (S.state.files[id] === files[id] && st?.files?.[id]?.at >= files[id].at) stateDirty.delete(id);
     }
-    mergeState(st);
+    mergeState(st, held);
     return keepPositions();
-  }).catch(() => { /* Still pending on this device. Retry on reconnect or next open. */ })
+  }).catch(() => { /* still pending here */ })
     .finally(() => {
       stateUpload = null;
-      if (revision !== stateRevision && stateDirty.size) {
-        clearTimeout(stateT); stateT = setTimeout(pushState, 120);
-      }
+      if (stateDirty.size) { clearTimeout(stateT); stateT = setTimeout(pushState, revision !== stateRevision ? 120 : AGAIN); }
     });
   return stateUpload;
 }
@@ -68,9 +86,7 @@ function saveBeforeSleep() {
   if (!rd || rd.dead || !rd.N) return;
   clearTimeout(rd.posT);   // (saved here: a save still waiting would run on waking, with the time of waking)
   if (rd.looking) return;
-  const pos = rd.place(), old = S.state.files[S.readerId];
-  if (old && old.page === pos.page && old.y === pos.y && old.o === pos.o) return;
-  savePosition(S.readerId, pos, rd.N, true, rd.movedAt);
+  savePosition(S.readerId, rd.place(), rd.N, true, rd.movedAt);
 }
 window.addEventListener('pagehide', saveBeforeSleep);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveBeforeSleep(); });
@@ -89,7 +105,7 @@ async function prefetchRun() {
     const have = await store.get('texts', f.id).catch(() => null);
     if (have && (!f.ocr || have.ocr === f.ocr)) continue;
     await fgWait();
-    try { await textOf(f); } catch (e) { break; }
+    try { await textOf(f); } catch (e) { if (api.isOffline(e)) break; }
   }
   const mode = keepMode();
   if (mode === 'opened') return;
@@ -103,7 +119,7 @@ async function prefetchRun() {
     await fgWait();
     if (f.size > budget) continue;
     // (kept here now: that one row's mark — a redraw of the frame's own, which writes that row only)
-    try { await getBytes(f); budget -= f.size; renderBg(); } catch (e) { break; }
+    try { await getBytes(f); budget -= f.size; renderBg(); } catch (e) { if (api.isOffline(e)) break; }
     if (f.ocr) await ocrData(f);
   }
 }
@@ -115,4 +131,4 @@ function keepMode() {
   return !touch ? 'opened' : Math.min(screen.width, screen.height) < 600 ? 'recent' : 'all';
 }
 
-export { REST, stateDirty, restorePositions, savePosition, rested, pushState, prefetch, keepMode };
+export { AGAIN, REST, stateDirty, restorePositions, savePosition, rested, mergeState, goOn, pushState, prefetch, keepMode };

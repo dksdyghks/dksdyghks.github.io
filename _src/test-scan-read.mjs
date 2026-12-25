@@ -143,6 +143,10 @@ for (const [n, dir] of ['site/shelf/', '../1502/', '../0608/'].entries()) {
     await a.ocrAsk('late'); await turn();
     assert.deepEqual(a.read, [1, 2, 3]);
   });
+  test(dir + ' a scan that cannot be read does not hold up the ones after it', async () => {
+    const files = [scan('a'), scan('b')], k = await shelf(files, { phone: false, readPage: async (pg, lang) => { if (!files[1].ocr && k.OCR.id === 'a') throw new Error('broken'); return { lines: [], lang }; } });
+    k.ocrSoon(); await turn(); await turn(); assert.deepEqual([!!files[0].ocr, !!files[1].ocr], [false, true]);
+  });
   test(dir + ' signed out from elsewhere while it reads: it stops at the page in hand, says nothing, and goes on after the sign-in', async () => {
     let on = true; const read = [], k = await shelf([scan('a')], { api: { hasToken: () => on }, readPage: async (pg, lang) => { read.push(pg.i); on = read.length > 1; return { lines: [], lang }; } });
     await k.ocrAsk('a'); await turn(); assert.deepEqual([read, k.said, k.local.get('shelf:ocr-asked'), k.OCR.id], [[1], ['글자를 읽기 시작했습니다'], '{"a":0}', null]);

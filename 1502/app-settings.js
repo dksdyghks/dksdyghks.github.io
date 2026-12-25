@@ -5,6 +5,7 @@ import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME,
 import { uiGet, uiSet, MARKS, ownName } from './app-prefs.js';
 import { render } from './app-draw.js';
 import { copyText } from './app-tables.js';
+import { CAP } from './app-shelf.js';
 import { exportAllMarks, importMarks } from './app-marks.js';
 import { prefetch, keepMode } from './app-places.js';
 import { resetSection } from './app-reset.js';
@@ -182,7 +183,7 @@ async function settings() {
   const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0);
   const local = await store.filesSize().catch(() => 0);
   const box = sheet(`<h2>설정</h2><div class="set-cols"><div class="set-col">
-    <section><h3>저장 공간</h3><p class="kv"><span>올린 파일</span><b>${size(used)} / 9GB</b></p><p class="kv"><span>이 기기에 받아 둔 파일</span><b>${size(local)}</b></p>
+    <section><h3>저장 공간</h3><p class="kv"><span>올린 파일</span><b>${size(used)} / ${size(CAP)}</b></p><p class="kv"><span>이 기기에 받아 둔 파일</span><b>${size(local)}</b></p>
       <p class="keep-h">이 기기에 받아 두기</p>
       <div class="opts keep" role="radiogroup" aria-label="이 기기에 받아 두기">${[['all', '모든 논문'], ['recent', '최근 30일'], ['opened', '열어 본 것만']].map(([k, t]) => `<label><input type="radio" name="keep" value="${k}" ${keepMode() === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
       <p class="keep-n">${S.cached.size} / ${liveFiles().length}편 받아 둠</p>

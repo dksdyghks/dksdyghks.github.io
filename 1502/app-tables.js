@@ -106,7 +106,7 @@ async function textOf(f) {
   }
   return textAsking.get(f.id);
 }
-// the paper being opened comes first: what is fetched in the background waits until its first pages are drawn
-async function fgWait() { while (Date.now() < shared.fgUntil) await new Promise((r) => setTimeout(r, 250)); }
+// the paper being opened comes first: what is fetched in the background waits until its first pages are drawn, and while they are being scrolled
+async function fgWait() { while (Date.now() < shared.fgUntil || Date.now() - (S.reader?.lastScroll || 0) < 400) await new Promise((r) => setTimeout(r, 250)); }
 
 export { linkByl, copyText, textOf, fgWait };

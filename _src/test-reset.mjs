@@ -162,7 +162,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     ['choices', { stuck: { prefs: true } }, '즐겨찾기와 설정 변경 1건'],
     ['a file on its way up', { uploads: [{ status: 'up' }, { status: 'done' }] }, '올리는 중인 파일 1개'],
     ['a file refused, waiting for 다시 (one that cannot be taken at all is not)', { uploads: [{ status: 'error' }, { status: 'error', bad: true }] }, '올리지 못한 파일 1개'],
-    ['a PDF shared to the app and not taken in', { inbox: ['https://home.invalid/x'] }, '공유받은 파일 1개'],
+    ['a PDF shared to the app and not taken in', { inbox: ['https://home.invalid/x'] }, '올리지 못한 파일 1개'],
     ['a 한글 document not saved', { kv: { ['hwp:draft:' + FILE]: { at: 1 } } }, '저장 전 한글 문서 1개'],
     ['a memo being written', { local: { [`memo-draft:${memoKey}`]: '{"0":{}}' } }, '쓰던 메모가 있는 논문 1편'],
   ]) test(name('이 기기 초기화 stops for what is only here, and names it: ' + what), async () => {

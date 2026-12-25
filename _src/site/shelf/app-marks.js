@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import * as store from './store.js';
 import { readOrder, isMark, $, esc, el, noNet, unreached, offline, S, APP_NAME, lockShown, syncOn, liveFiles, fileById, ROOM } from './app.js';
+import { AGAIN } from './app-places.js';
 import { attic, atticLoad } from './app-shelf.js';
 import { findForm, findKey, keyFor } from './app-search.js';
 import { paperLine } from './app-paper-info.js';
@@ -63,12 +64,8 @@ async function saveMarks(id, list) {
 }
 function pushMarks(id) {
   if (markUploads.has(id)) return markUploads.get(id);
-  // A failed acknowledgement leaves the local revision pending. Offer
-  // retry on the open document only, never once per file on reconnection.
-  const retry=()=>{
-    if (S.readerId===id && !lockShown && api.hasToken())
-      toast('표시 동기화 미완료 · 저장 상태를 확인하세요',7000,{label:'다시 시도',fn:()=>pushMarks(id)});
-  };
+  // (not taken: it stays pending here, and goes again by itself)
+  const retry = () => { if (api.hasToken()) scheduleMarks(id, AGAIN); };
   const upload = (async () => {
     const rec = await store.get('marks', id);
     if (!rec?.pending || !navigator.onLine) return;

@@ -39,6 +39,14 @@ for (const room of ['1502','0608']) {
     assert.equal(progress.at(-1),1);
     assert.ok(progress.every((f,i)=>!i || progress[i-1]<f));
   });
+  test(room+' reading goes no further while the one it is read for asks it to wait: a page being scrolled comes first',async()=>{
+    for(const n of [81,20]){
+      let go;const p=paper('갑',n),reading=kit.textIndex(p,A,()=>new Promise(ok=>{go=ok}));
+      await new Promise(ok=>setTimeout(ok,60));assert.equal(p.reads.length,5);
+      go();await new Promise(ok=>setTimeout(ok,60));assert.equal(p.reads.length,10);
+      const t=setInterval(()=>go(),1);assert.equal((await reading).pages.length,n);clearInterval(t);
+    }
+  });
   test(room+' release sample and stop on cancellation or failed extraction',async()=>{
     const p=paper('갑'),q=paper('을',81,1);
     const c=new AbortController();

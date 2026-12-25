@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet;
+let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, navNow, navHash, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -98,14 +98,14 @@ function loadRest() {
     ({ favLoad, queuesSent } = m[28]);
     ({ caseLike, unhash } = m[30]);
     ({ courtSheet, caseSheet } = m[32]);
-    ({ takeShared, takeOpened } = m[35]);
+    ({ takeShared, takeOpened, goOnUploads } = m[35]);
     ({ textOf } = m[33]);
     ({ flushOps, takeIndex, doOps } = m[34]);
     ({ getBytes, openFile, closeReader } = m[36]);
     ({ whenReaderIdle, takeMarks, syncMarksAll, fetchAllMarks } = m[38]);
     ({ morePages, nameFromBand, needsOcr, ocrSoon, ocrData } = m[39]);
     ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon } = m[40]);
-    ({ stateDirty, restorePositions, pushState, prefetch } = m[41]);
+    ({ stateDirty, restorePositions, mergeState, pushState, prefetch } = m[41]);
     ({ onPop, navNow, navHash, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet } = m[43]);
   }).catch((e) => { restP = null; throw e; });
   return restP;
@@ -270,6 +270,10 @@ const counted = (list) => list.filter(([, n]) => n).map(([kind, n, words]) => [k
 // what a sign-out leaves on this device: the memos (both stores), with where their sync stands (they are kept on the
 // room's server too, and come back with the next sign-in here — the owner's choice, 2026-12)
 const KEPT_AT_SIGNOUT = /^(?:reading-memos|memo-late|notebook-sync|evidence:v1|evidence-sync):/;
+// the files on their way in wait here till they are on the shelf (sw.js shared, app-upload.js holdFile)
+const INBOX = () => 'shelf-inbox:' + new URL('./', location.href).href;
+// what waits here for the server: the shelf's changes, the marks, the reading places, the files going up
+function sendKept() { flushOps(); syncMarksAll(); pushState(); goOnUploads(); }
 // everything that waits here sent, then what could not go, counted (null: it could not be read). docs: the 한글 documents written in
 // and not saved (the owner's to finish); keys: what this device's kv holds
 async function sendWaiting() {
@@ -280,8 +284,9 @@ async function sendWaiting() {
   try {
     const left = await store.unsent(), drafts = await draftsLeft(), keys = await store.keys('kv');
     const docs = keys.filter((k) => /^hwp:draft:/.test(k) && fileById(k.slice(10))).map((k) => k.slice(10)), files = (fn) => S.uploads.filter(fn).length;
+    const kept = await window.caches?.open(INBOX()).then((c) => c.keys()).catch(() => []) || [], held = kept.filter((r) => !S.uploads.some((u) => u.inbox === r.url)).length;
     return { keys, docs, rows: counted([['marks', left.marks, '논문 #편의 표시'], ['places', stateDirty.size, '읽던 위치 #편'], ['ops', left.ops, '책장 변경 #건'], ['drafts', drafts, '원고 #편'], ['queues', queues, '즐겨찾기와 설정 변경 #건'],
-      ['docs', docs.length, '저장 전 한글 문서 #개'], ['up', files((u) => ['wait', 'read', 'up'].includes(u.status)), '올리는 중인 파일 #개'], ['up', files((u) => u.status === 'error' && !u.bad), '올리지 못한 파일 #개']]) };
+      ['docs', docs.length, '저장 전 한글 문서 #개'], ['up', files((u) => ['wait', 'read', 'up'].includes(u.status)), '올리는 중인 파일 #개'], ['up', files((u) => u.status === 'error' && !u.bad) + held, '올리지 못한 파일 #개']]) };
   } catch (e) { return null; }
 }
 // signed out, and this device's copies away. all (이 기기 초기화): nothing is left here but words of the put-away 다듬기, and nothing is
@@ -296,6 +301,7 @@ async function leaveDevice(all) {
   await (kv ? store.delAll('kv', kv.filter((k) => !stay.test(k))) : store.clear('kv')).catch(() => {});   // (the keys could not be read: everything)
   if (all) await store.put('kv', WIPED, 1).catch(() => {});
   for (const s of ['files', 'thumbs', 'texts', 'marks']) await store.clear(s).catch(() => {});
+  await window.caches?.delete(INBOX()).catch(() => {});
   store.wipeLocal(undefined, stay);
 }
 async function signOutHere() {
@@ -321,13 +327,11 @@ async function signOutHere() {
 /* ================= start ================= */
 // the first screen is up (sign-in, the shelf, or a notice): index.html's watchdog stands down (it offers a fresh load after 12 s)
 const booted = () => { try { if (window.__shelfUp) window.__shelfUp(); } catch (e) { /* no watchdog */ } };
-// this page came from the device's own copy and sw.js has seen a newer release: its worker saves it whole, for the next start
+// a newer release than this page's is being saved on this device (index.html): said once it is
 let saved = false;
 const tellSaved = () => { if (saved && syncOn) { saved = false; toast('새 버전을 받았습니다', 10000, { label: '다시 열기', fn: () => location.reload() }); } };
 navigator.serviceWorker?.addEventListener('message', ({ data }) => {
-  if (!data?.release) return;
-  navigator.serviceWorker.addEventListener('controllerchange', () => { saved = true; tellSaved(); }, { once: true });
-  navigator.serviceWorker.register('sw.js?v=' + data.release).catch(() => {});
+  if (data?.release) navigator.serviceWorker.addEventListener('controllerchange', () => { saved = true; tellSaved(); }, { once: true });
 });
 // (the page read again is the way on: a browser may keep a part that failed for as long as this page stands — WebKit does)
 function bootCard(text) {
@@ -341,7 +345,7 @@ async function boot() {
   api.setSignedOutHandler(() => showLogin('다른 곳에서 이 기기를 로그아웃했습니다. 비밀번호를 다시 넣어 주세요.'));
   // (the server answers again: what waited for it goes now — the library's changes, the marks, the reading places — not only
   // at the next switch back to the app)
-  api.setReachHandler((ok) => { renderOffline(); if (ok && syncOn) { flushOps(); syncMarksAll(); pushState(); } });
+  api.setReachHandler((ok) => { renderOffline(); if (ok && syncOn) sendKept(); });
   S.prefs = (await store.get('kv', 'prefs').catch(() => null)) || {};
   S.sort = S.prefs.sort || S.sort;   // (as the shelf was last put in order here)
   sizeText();
@@ -611,7 +615,7 @@ function showLock(opts = {}) {
     hiddenAt = 0;
     lockClose();
     queueNotebook(800); queueEvidence(2000);
-    if (lockSync) { lockSync = false; syncOn = true; lastTouch = Date.now(); pullLoop(); flushOps(); pull(); }
+    if (lockSync) { lockSync = false; syncOn = true; lastTouch = Date.now(); pullLoop(); sendKept(); pull(); }
     if (opts.onOpen) opts.onOpen(); else window.dispatchEvent(new Event('unlocked'));
   };
   const press = async (k) => {
@@ -725,23 +729,22 @@ async function openLibrary(opened, up) {
   laws.lawIndex();   // the names of every filed law, so a citation in a paper links to its law from the first page read
   if (!wired) {   // once per page, even after signing in again
     wired = true;
-    window.addEventListener('online', async () => { if (!syncOn) return; queueNotebook(500); await flushOps(); refresh(); syncMarksAll(); pushState(); renderOffline(); });
-    window.addEventListener('offline', () => { if (syncOn) renderOffline(); });
+    window.addEventListener('online', async () => { renderOffline(); if (!syncOn) return; queueNotebook(500); await flushOps(); refresh(); sendKept(); });
+    window.addEventListener('offline', renderOffline);
     document.addEventListener('visibilitychange', () => {
       if (document.hidden || !syncOn) return;
       queueNotebook(800);lastTouch = Date.now(); if (!pullT) pullLoop();
-      flushOps(); syncMarksAll(); pushState(); pull();
+      sendKept(); pull();
     });
-    window.addEventListener('popstate', onPop);
+    window.addEventListener('popstate', (e) => { if (!e.state && !S.readerId) openHash(); else onPop(e); });   // (none: an address opened in this very window)
   }
   // the place in the address: at once when this device has it, else when the server's list is in
   const named = /^#[rf]=(.+)$/.exec(location.hash)?.[1], here = S.indexKnown && (!named || !!folderById(named) || S.cached.has(named) && !!fileById(named));
   if (here) openHash();
+  takeShared(); takeOpened();   // (files shared to 연구실 from another app, or opened with it: in as a drop)
   await refresh(true);
   if (!api.hasToken()) return;
-  flushOps();   // changes kept while offline (or signed out: a device signed in again) go out now
-  syncMarksAll();
-  pushState();
+  sendKept();   // changes kept while offline (or signed out: a device signed in again) go out now
   if (lockShown) lockSync = true;   // (a lock came up while the shelf was opening: its sync starts when the lock is opened)
   else { syncOn = true; lastTouch = Date.now(); pullLoop(); }
   setTimeout(() => pdfkit.warm(), 1500);
@@ -757,7 +760,6 @@ async function openLibrary(opened, up) {
   }, 20000);
   if (!here) openHash();
   tellSaved();
-  takeShared(); takeOpened();   // (files shared to 연구실 from another app, or opened with it: in as a drop)
 }
 // the screen the address names: a paper, a folder, a search …
 function openHash() {
@@ -818,7 +820,7 @@ async function pull() {
   if (!syncOn || pulling || document.hidden || !navigator.onLine) return;
   pulling = true;
   try {
-    const id = S.readerId || '';
+    const id = S.readerId || '', held = { ...S.state.files };
     const r = await api.sync({ lib: syncTags.lib, state: syncTags.state, marks: id, mtag: id && id === syncTags.marksId ? syncTags.marks : '' });
     if (r.lib) {
       await takeIndex(r.lib);
@@ -831,7 +833,7 @@ async function pull() {
     }
     if (r.libTag) syncTags.lib = r.libTag;
     if (Date.now() - (UI.pulled || 0) > 60e3) uiPull();   // (즐겨찾기, 연구 중 and the names given on another device: once a minute)
-    if (r.state) { mergeState(r.state); await store.put('kv', 'state', S.state); if (!S.reader) renderBg(); }
+    if (r.state) { mergeState(r.state, held); await store.put('kv', 'state', S.state); if (!S.reader) renderBg(); }
     if (r.stateTag) syncTags.state = r.stateTag;
     if (id && r.marks && S.readerId === id) await takeMarks(id, r.marks.marks || [], r.marksTag);
     if (id && r.marksTag && S.readerId === id) { syncTags.marks = r.marksTag; syncTags.marksId = id; }
@@ -910,6 +912,7 @@ async function loadTabs() { S.lastPair = await store.get('kv','lastPair').catch(
 
 async function refresh(first) {
   if (first) syncTags.lib = syncTags.state = '';   // (signed in again on this page: nothing here is taken for the server's)
+  const held = { ...S.state.files };
   try {
     // the same question as pull's, so the first pull after it is told only what has changed since
     // (a new device: the owner's folder colours and names come before the first drawing, not over it)
@@ -918,7 +921,7 @@ async function refresh(first) {
     if (r.libTag) syncTags.lib = r.libTag;
     noteGone();
     const was = S.indexKnown; S.indexKnown = true; S.indexSrc = 'server'; noteLastN();
-    if (r.state) { mergeState(r.state); await store.put('kv', 'state', S.state); }
+    if (r.state) { mergeState(r.state, held); await store.put('kv', 'state', S.state); }
     if (r.stateTag) syncTags.state = r.stateTag;
     if (S.reader) { renderUsage(); readerSync(); } else if (!was) render(); else renderBg();
     setTimeout(prefetch, 1500); setTimeout(preparePending, 600);
@@ -928,16 +931,6 @@ async function refresh(first) {
     if (!S.indexKnown) { S.indexKnown = true; if (!S.reader) render(); }
   }
   renderOffline();
-}
-
-function mergeState(st) {
-  for (const [id, v] of Object.entries((st && st.files) || {})) {
-    const cur = S.state.files[id];
-    if (!cur || v.at > cur.at) {
-      S.state.files[id] = v;
-      if (stateDirty.delete(id)) S.state.pending = [...stateDirty];
-    }
-  }
 }
 
 const liveFiles = () => S.index.files.filter((f) => !f.trashed && !folderTrashed(f.folder));
@@ -1174,6 +1167,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, srcLast, noteSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, folderGone, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
+export { INBOX, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, srcLast, noteSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

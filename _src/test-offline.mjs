@@ -86,14 +86,14 @@ for (const room of ['1502', '0608']) {
     const sw = await installed();
     const gone = Object.keys(rel.files).filter((k) => /^(?:reader|laws|naming|app)\.(?:js|css)\?|^icon-192/.test(k));
     for (const k of gone) sw.app().m.delete(root + k);
-    sw.app().m.delete(root); sw.app().m.delete(root + 'release.json');
+    sw.app().m.delete(root);
     sw.requests.length = 0;
     await sw.open(root + 'app.js?v=' + rel.v);
     await sw.settle();
-    for (const k of [...gone, '', 'release.json']) assert.ok(sw.app().m.has(root + k), k);
-    // fetched: the missing files, the list and the page; nothing else
+    for (const k of [...gone, '']) assert.ok(sw.app().m.has(root + k), k);
+    // fetched: the missing files and the page; nothing else
     const asked = new Set(sw.requests.map((r) => r.url.slice(root.length)));
-    assert.deepEqual([...asked].sort(), [...gone, '', 'release.json'].sort());
+    assert.deepEqual([...asked].sort(), [...gone, ''].sort());
   });
 
   // the launch page
@@ -101,10 +101,9 @@ for (const room of ['1502', '0608']) {
     ['cut off', () => page(html.slice(0, -10))], ['wrong room', () => page(peer)]]) {
     test(room + ' recovers the saved launch page from ' + label, async () => {
       const sw = await installed();
-      sw.app().m.delete(root + 'release.json');   // (behind the site: the network is asked first)
       const bad2 = worker(room, { stores: sw.stores, serve: (u) => (/\/(?:index\.html)?$/.test(new URL(u).pathname) && u.startsWith(root) ? bad() : undefined) });
       for (const path of ['', 'index.html?bookmark=1']) {
-        const r = await bad2.open(root + path, { mode: 'navigate' });
+        const r = await bad2.open(root + path, { mode: 'navigate', cache: 'reload' });
         assert.equal(r.status, 200);
         assert.equal(await r.text(), html);
       }
@@ -113,10 +112,9 @@ for (const room of ['1502', '0608']) {
   for (const [label, stall] of [['no headers', () => new Promise(() => {})], ['no body', () => ({ status: 200, ok: true, clone() { return this; }, text: () => new Promise(() => {}) })]]) {
     test(room + ' bounded fallback on ' + label, async () => {
       const sw = await installed();
-      sw.app().m.delete(root + 'release.json');
       const slow = worker(room, { stores: sw.stores, clock: 50, serve: (u) => (u === root ? stall() : undefined) });
-      assert.equal(await (await slow.open(root, { mode: 'navigate' })).text(), html);
-      assert.ok(slow.delays.includes(1250));
+      assert.equal(await (await slow.open(root, { mode: 'navigate', cache: 'reload' })).text(), html);
+      assert.ok(slow.delays.includes(4000));
     });
   }
   test(room + ' a new page is taken; a slow one still comes with no saved copy or on reload; data, reloads and other pages pass', async () => {
@@ -131,7 +129,7 @@ for (const room of ['1502', '0608']) {
     const other = worker(room, { serve: () => page('other') });
     assert.equal(await (await other.open(root + 'research.json')).text(), 'other');
   });
-  test(room + ' opens the saved page at once; a newer release is told to it, and is opened with the next start at the latest', async () => {
+  test(room + ' opens the saved page, always and at once; a newer release is told to it, and is opened once its worker has saved it', async () => {
     const { stores } = await installed(), list = root + 'release.json', next = 'aabb112233', nav = { mode: 'navigate' };
     const at = (serve) => worker(room, { stores, serve }), text = async (sw) => (await sw.open(root, nav)).text();
     const site = (u) => (u === root ? page(html.replace(/data-v="\w+"/, `data-v="${next}"`)) : u === list ? Response.json({ v: next, files: {} }) : undefined);
@@ -142,13 +140,15 @@ for (const room of ['1502', '0608']) {
     }
     const sw = at(site);
     assert.equal(await text(sw), html); await sw.settle(); assert.deepEqual(sw.told, [{ release: next }]);
-    // its worker did not save it (cut off, no room): the network's page is opened now, the saved one only without an answer
+    // its worker did not save it (cut off, no room): the saved page still, whole, and it is told again
     await sw.open(root + 'app.js?v=' + rel.v); await sw.settle();
-    assert.match(await text(sw), new RegExp(`data-v="${next}"`));
-    sw.offline(); assert.equal(await text(sw), html);
-    // the deploy taken back: the saved release is the site's again, and opens at once as before
-    const back = at(); assert.equal(await text(back), html); await back.open(root + 'app.js?v=' + rel.v); await back.settle();
-    assert.equal(await text(at((u) => (u === root ? new Promise(() => {}) : undefined))), html);
+    assert.equal(await text(sw), html); await sw.settle(); assert.equal(sw.told.length, 2); assert.ok(sw.app().m.has(list));
+  });
+  test(room + ' a page of this release starting leaves the copy a newer worker has saved meanwhile', async () => {
+    const sw = await installed(), newer = room === '1502' ? 'shelf-app-newer' : 'shelf' + room + '-app-newer'; sw.stores.set(newer, saved([[root, page()]]));
+    await sw.open(root + 'app.js?v=' + rel.v); await sw.settle(); assert.ok(sw.stores.has(newer));
+    // 다시 불러오기 asks the network for a part, not the copy
+    sw.requests.length = 0; const part = root + Object.keys(rel.files).find((k) => k.startsWith('cite.js')); await sw.open(part); assert.equal(sw.requests.length, 0); await sw.open(part, { cache: 'reload' }); assert.equal(sw.requests.length, 1);
   });
   test(room + ' the icon of the first screen comes from the saved copy, without waiting for the line', async () => {
     const sw = await installed(); sw.requests.length = 0;
@@ -226,6 +226,17 @@ for (const room of ['1502', '0608']) {
       vendor.m.set(url, bad()); broken = false;
       assert.deepEqual(await bytes(sw.open(url + '?source=pdf')), good);
       assert.equal(sw.requests.at(-1).cache, 'reload');
+    }
+  });
+  test(room + ' a PDF shared from the phone is kept for the shelf; one posted by another site is not, and one that hides its site waits for the owner', async () => {
+    const pdf = new File(['%PDF-1.7 x'], '지어낸 글.pdf', { type: 'application/pdf' }), far = 'https://elsewhere.invalid', form = 'multipart/form-data; boundary=----WebKitFormBoundaryx', phone = 'multipart/form-data; boundary=----MultipartBoundary--x----';
+    for (const [why, from, want] of [
+      ['the phone, nothing said', { headers: { 'content-type': phone } }, ['?shared=1', '-']], ['the phone, a null origin', { headers: { 'content-type': phone, origin: 'null' }, referrer: 'android-app://com.example/' }, ['?shared=1', '-']],
+      ['a site', { headers: { 'content-type': form, origin: far }, referrer: far + '/' }, ['']], ['its address alone', { headers: { 'content-type': form, origin: 'null' }, referrer: far + '/a' }, ['']], ['its origin alone', { headers: { origin: far } }, ['']],
+      ['a page that hides its site', { headers: { 'content-type': form, origin: 'null' } }, ['?shared=1', '1']]]) {
+      const sw = worker(room), r = await sw.post(root + 'share', [pdf], from), box = sw.cache('shelf-inbox:' + root), got = box ? await Promise.all([...box.m.keys()].map((u) => box.match(u))) : [];
+      assert.deepEqual([r.status, r.headers.get('location').slice(root.length), ...got.map((x) => x.headers.get('x-ask') || '-')], [303, ...want], why);
+      for (const x of got) assert.equal(decodeURIComponent(x.headers.get('x-name')), pdf.name);
     }
   });
   test(room + ' a failed PDF engine download fails the install and keeps the previous release', async () => {

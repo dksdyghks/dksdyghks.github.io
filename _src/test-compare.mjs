@@ -79,8 +79,8 @@ async function setup({remote,texts=null,column=col(11,400)}={}){
   const errors=[],kept=[],S={reader:main,readerId:'main',tabs:[{id:'main'},{id:'other',page:2,y:.4}],state:{files:{other:{page:2,y:.4}}}};
   const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):k==='texts'?texts:null},
-    pdfkit:{openBytes:async()=>doc,openUrl:remote},api:{fileUrl(){},authHeader(){},turn(){}},A:{},toast:x=>errors.push(x),
-    rememberTab(){},rested:()=>false,savePosition:(id,at)=>kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
+    pdfkit:{openBytes:async()=>doc,openComing:async()=>Object.assign(await remote(),{file:new Promise(()=>{})})},navigator:{onLine:true},api:{},A:{},toast:x=>errors.push(x),
+    rememberTab(){},rested:()=>false,savePosition:(id,at,n,now,moved)=>moved===0||kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx);
   window.settle();document.settle();
   return {main,doc,open,errors,document,window,S,kept};

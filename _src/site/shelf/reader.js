@@ -180,7 +180,7 @@ export class Reader {
     this.outlineData = o.analyze && o.analyze.tidyOutline ? o.analyze.tidyOutline((o.index && o.index.outline) || [], { pages: o.index && o.index.pages, ocr: !!(o.index && o.index.ocr) }) : (o.index && o.index.outline) || [];
     this.outline = this.outlineData;   // (the PDF's own bookmarks may take its place: loadOutline)
     this.po = o.po ?? null;
-    this.movedAt = Date.now();   // when the pages last moved (or were opened)
+    this.movedAt = 0;   // when a hand last moved the pages (none yet: what is on them is no reading)
     this.allMarks = (o.marks || []).slice();   // includes deletions (kept for syncing)
     this.undoStack = [];   // this reading's changes to marks, newest last (되돌리기)
     this.ocr = o.ocr || null;   // a scan's words, page by page (read by ocr.js)
@@ -405,9 +405,10 @@ export class Reader {
     // (opened at a passage found on the shelf, a mark, a memo: the place it was being read at is the way back, and stays the
     // paper's place until it is read on here — three pages turned, or ✕; opened at its first page after a rest: until the
     // page moves at all)
-    if (to.from) { this.scrollToPage(clamp(to.from.page, 0, this.N - 1), to.from.y || 0, false); this.leave(); if (this.ret) this.ret.look = to.rest ? 'rest' : true; }
+    if (to.from) this.wayBack(to.from, to.rest ? 'rest' : true);
     this.scrollToPage(clamp(to.page || 0, 0, this.N - 1), to.y || 0, false, to.memoRect);
     this.restoreColumn(to.page, to.x);
+    this.still();
     this.lastW = this.scroller.clientWidth;
     this.update();
     if (this.o.comparison) {
@@ -423,7 +424,7 @@ export class Reader {
     this.sizeAll(this.N > AHEAD_ALL ? this.widthSample() : this.N);
     if (!matchMedia('(pointer: coarse)').matches) this.scroller.focus({ preventScroll: true });
     if (to.query) { this.action('search'); this.$('.rd-find input').value = to.query; this.find(to.query, to.page, false, to.nth); }
-    if (to.mark) { const mk = this.allMarks.find((m) => m.id === to.mark && !m.del && m.rects); if (mk) { this.scrollToPage(mk.p, mk.rects[0][1], false, mk.rects[0]); this.flash(mk.id); } }
+    if (to.mark) { const mk = this.allMarks.find((m) => m.id === to.mark && !m.del && m.rects); if (mk) { this.scrollToPage(mk.p, mk.rects[0][1], false, mk.rects[0]); this.still(); this.flash(mk.id); } }
     // (a memo's place, from 메모: the highlight it was written on, if one is there, shown as a mark's is)
     else if (Array.isArray(to.memoRect)) {
       const r = to.memoRect, near = (q) => Array.isArray(q) && q.length === 4 && q.every((v, i) => Math.abs(v - r[i]) < 0.004);
@@ -938,6 +939,7 @@ export class Reader {
     if (column) this.restoreColumn(column.page, column.x);
     else if (relX != null) s.scrollLeft = Math.max(0, relX * s.scrollWidth - s.clientWidth / 2);
     if (markAnchor) this.refMarkAnchor = { ...markAnchor, top:s.scrollTop, scale:this.scale };
+    this.still();
   }
   // laid out again; pages already drawn are drawn again only when their size on screen changed (until then the old drawing
   // stays, stretched, so nothing goes blank)
@@ -980,6 +982,8 @@ export class Reader {
     const {clientWidth:w, scrollWidth:full} = this.scroller;
     if (w > 0 && full > 0) return clamp(x * full - w / 2, 0, Math.max(0, full - w));
   }
+  // the pages are where the app put them (opened, laid out anew, another device's place): their coming to rest there is no reading
+  still() { this.ownTop = this.scroller.scrollTop; }
   retTop() {
     const r = this.ret, p = r && this.pages[r.page];
     if (!p || (r.foot && r.start)) return 0;
@@ -997,6 +1001,14 @@ export class Reader {
     const c = this.current(); return this.ret?.foot ? { page: this.ret.rp, y: this.ret.rf, o: c.o } : c;
   }
   get looking() { for (let r = this.ret; r; r = r.before) if (r.look === 'rest' ? this.scroller.scrollTop <= 0 : r.look) return true; return false; }
+  get rested() { return this.ret?.look === 'rest' && this.looking; }
+  // the paper's place while others of its pages are on screen: the way back there, nothing moved (look: see start)
+  wayBack({ page, y }, look = 'rest') {
+    const s = this.scroller, { scrollTop: top, scrollLeft: left } = s;
+    this.ret = null; this.scrollToPage(clamp(page, 0, this.N - 1), y || 0, false); this.leave();
+    if (this.ret) this.ret.look = look;
+    s.scrollTo({ top, left, behavior: 'auto' }); this.still(); this.retFit();
+  }
   goBack() {
     if (!this.ret) return;
     clearTimeout(this.hitTimer); this.cancelFoot();
@@ -1976,9 +1988,10 @@ export class Reader {
       }
       // (the bar of a mark goes with it: left standing over another page, its 지우기 took away a mark out of sight)
       if (this.popKind === 'mark') { const at = this.popSpot - s.scrollTop, box = s.getBoundingClientRect(); if (at < box.top + 40 || at > box.bottom - 40) this.hidePop(); }
-      this.movedAt = Date.now();
-      clearTimeout(this.posT); this.posT = setTimeout(() => { if (!this.looking) this.o.onPosition?.(this.place()); }, 700);
       clearTimeout(this.cjT); this.cjT = setTimeout(() => this.cjSettle(), 140);   // (the ▲ ▼ beside each colour: once the pages rest)
+      if (Math.abs(s.scrollTop - this.ownTop) < 1) return;
+      this.movedAt = Date.now(); this.ownTop = -1;   // (come back to by hand, that place is a place read)
+      clearTimeout(this.posT); this.posT = setTimeout(() => { if (!this.looking) this.o.onPosition?.(this.place()); }, 700);
     }, { passive: true });
     // A change of the screen's height alone (a phone's address bar or keyboard, a bar opening above the pages) moves nothing
     // and redraws nothing; only a change of width lays the pages out again, keeping the reader's place.

@@ -26,7 +26,7 @@ function renderTabsBtn() {
 }
 // the papers open as tabs; only the one in front is drawn, the others keep just their place
 const MAX_TABS = 8;
-const CAP = 9 * 1024 ** 3;   // the server takes PDFs only up to this, so the shelf never leaves R2's free tier
+const CAP = 5 * 1024 ** 3;   // the server takes PDFs only up to this (its ROOM_CAP)
 function pruneTabs() {
   const before = S.tabs.length;
   S.tabs = S.tabs.filter((t) => { const f = fileById(t.id); return f && !f.trashed && !folderTrashed(f.folder); });
@@ -136,7 +136,7 @@ function renderTree() {
 function renderUsage() {
   const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0), near = S.indexKnown && used >= CAP * 0.9, u = $('.usage');
   if (u.hidden === near) u.hidden = !near;
-  paint(u, near ? `<span>${size(used)}<i> / 9GB</i></span><i> · </i><b>${used >= CAP ? '가득 참' : '거의 참'}</b>` : '');
+  paint(u, near ? `<span>${size(used)}<i> / ${size(CAP)}</i></span><i> · </i><b>${used >= CAP ? '가득 참' : '거의 참'}</b>` : '');
 }
 
 const SORTS = [['added', '최근 올린 순'], ['opened', '최근 읽은 순'], ['published', '발간일 순'], ['stars', '★ 순'], ['name', '이름순']];
@@ -178,7 +178,7 @@ function renderHead() {
 }
 
 function sorted(files) {
-  const opened = (f) => (S.state.files[f.id] && S.state.files[f.id].at) || 0;
+  const opened = (f) => Math.max(S.state.files[f.id]?.at || 0, S.tabs.find((t) => t.id === f.id)?.at || 0);   // (looked at here without a page turned: its tab knows)
   const pub = (f) => (infoOf(f) || {}).date || '';
   const by = { added: (a, b) => b.added - a.added, published: (a, b) => (pub(b) > pub(a) ? 1 : pub(b) < pub(a) ? -1 : b.added - a.added), name: (a, b) => a.name.localeCompare(b.name, 'ko', { numeric: true }), opened: (a, b) => opened(b) - opened(a) || b.added - a.added, stars: (a, b) => gradeRank(b.stars) - gradeRank(a.stars) || b.added - a.added }[S.sort];
   return files.slice().sort(by);

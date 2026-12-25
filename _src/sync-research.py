@@ -1,6 +1,7 @@
 """Make each room's published app from the shared sources (_src/site/shelf) and its settings (_src/rooms.json): every module
 and stylesheet whole (608호: the 1502-only blocks taken out, the shared indexes read from 1502/), config.js, sw.js, and the
-release: release.json (each file of the app → the SHA-256 of its content, first 10 hex digits) and index.html's addresses.
+release: release.json (each file of the app → the SHA-256 of its content, first 10 hex digits) and index.html's scripts and
+addresses (its title and first screen are each room's own).
 Without --write it only checks that the published files are what it would write (rc 1 when not).
 
 One release stamp. Modules and stylesheets are addressed by their content (name?v=<hash>): modules import each other by
@@ -65,6 +66,12 @@ def outputs(room):
     address = lambda n: n + '?v=' + (SPOT if n == 'app.js' else sums[n]) if n.endswith(('.js', '.css')) else n
 
     html = (folder / 'index.html').read_text()
+    # (the page's own scripts are the source's, with this room's cache name)
+    own = re.compile(r'<script>\n.*?</script>\n', re.S)
+    mine = own.findall((SOURCE / 'index.html').read_text().replace("'shelf-app-'", "'shelf%s-app-'" % ('' if room == MAIN else r['room'])))
+    if len(own.findall(html)) != len(mine):
+        raise ValueError('index.html of '+room+' has not the scripts of the source')
+    html = own.sub(lambda m: mine.pop(0), html)
     html = re.sub(r'<html lang="ko"[^>]*>', '<html lang="ko" data-v="%s">' % SPOT, html, count=1)
     # (app.js too: its parts, app-*.js, import it, and the map gives them the entry's own address — one module, never two)
     mapping = {'./'+n: './'+address(n) for n in names if n.endswith('.js') and n != 'config.js'}

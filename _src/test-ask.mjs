@@ -109,6 +109,13 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     net.on = false; assert.equal(await w.m.toTrash(['a'], []), false); w.press('[data-purge]', { purge: 'gone' }); await wait(); assert.equal(q.n, 1);
     const j = await journal(q, true); j.go(''); await wait(); assert.deepEqual([q.n, j.here()], [1, false]);
   });
+  test(room + ' a paper with marks says so before it goes to the trash; marks from a device whose clock runs ahead are cleared too, and come back', async () => {
+    const q = asking(), w = await shelf(q); w.m.toTrash(['a'], []); await wait(); assert.ok(q.words[1].startsWith('표시 2개가 있는 ‘가상 논문’ 파일을 휴지통으로'), q.words[1]); q.answer(false);
+    w.m.toTrash(['b'], []); await wait(); assert.ok(q.words[1].startsWith('‘둘’ 파일을'), q.words[1]); q.answer(false);
+    const { mergeMarks } = await loadShelf(dir, ['app-marks.js'], { addEventListener: noop }), far = Date.now() + 9e6, first = [mark('m1', { t: far })];
+    let kept = first, back; const m = await loadShelf(dir, ['app-list.js'], { onRecent: () => false, addEventListener: noop, navigator: { onLine: true }, $: () => null, $$: () => [], render: noop, renderBg: noop, shownName: String, brief: String, confirmBox: async () => true, toast: (t, ms, act) => { back = act; }, mergeMarks, loadMarks: async () => copy(kept), saveMarks: async (id, ms) => { kept = mergeMarks(kept, ms); }, pushMarks: async () => {}, api: {}, store: { get: async () => null } });
+    await m.clearAllMarks({ id: 'a', name: 'a' }); await wait(); assert.deepEqual(kept.map((x) => !!x.del), [true]); await back.fn(); await wait(); assert.deepEqual(kept.map((x) => !!x.del), [false]);
+  });
   test(room + ' 되돌리기 is not lost to another notice: it comes back for the time it had left, until another 되돌리기 takes its place', async () => {
     const parts = [], timers = [], node = (tag, cls) => ({ cls, style: {}, children: [], classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, setAttribute: noop, appendChild(x) { this.children.push(x); }, set textContent(v) { this.text = v; this.children = []; }, get textContent() { return this.text; } });
     const m = await loadPart(dir, 'app-ui.js', { I: {}, MI: {}, narrow: () => false, addEventListener: noop, el: node, setTimeout: (f, ms) => timers.push([f, ms]), clearTimeout: noop, $: () => parts[0] || null, document: { addEventListener: noop, querySelector: () => null, body: { appendChild: (x) => parts.push(x) } } });

@@ -8,7 +8,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const papers = await import(url('papers.js')), biblio = await import(url('biblio.js')), kci = await import(url('kci.js'));
   const naming = await import(url('naming.js')), refs = await import(url('refs.js')), M = await import(url('draftmodel.js')), ev = await import(url('evidence.js')), { placeOf, EVIDENCE_TEXT } = await import(url('store.js'));
   const file = { id: 'a', name: '홍길동_선거제도와 대표성.pdf' }, bare = { id: 'b', name: '스캔 자료.pdf' };
-  const S = { index: { files: [file, bare] }, state: { files: {} } };
+  const S = { index: { files: [file, bare] }, state: { files: {} }, tabs: [] };
   const LINE = '공법연구 제51집 제3호 · 한국공법학회 · 2023. 2.', BASE = '홍길동, "선거제도와 대표성", 『공법연구』 제51집 제3호, 한국공법학회, 2023. 2.';
   let mend;
   const app = await loadShelf(new URL(dir + '/', import.meta.url), ['app-marks.js', 'app-memos.js', 'app-paper-info.js', 'kci-match.js'], {
@@ -177,6 +177,20 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const { o } = await openFile('a'); assert.deepEqual([o.title, o.citeTitle(), hooks[0].title, put], ['홍길동, 선거제도와 대표성', '홍길동, 선거제도와 대표성', '홍길동_선거제도와 대표성', []]);
     file.title = WHOLE;   // (known only since it was opened)
     assert.deepEqual([o.title, o.citeTitle(), hooks[0].title], ['홍길동, 선거제도와 대표성', '홍길동, ' + WHOLE, '홍길동_' + WHOLE]);
+  });
+
+  test(dir + ' a paper left on its last page comes back there; read on on another device since, or while it opened, it is there it opens; marks this device has no room for go straight to the server', async () => {
+    reset(); const { document } = browserDefaults(), sent = [], went = [], said = []; document.body.appendChild = () => {}; let meanwhile = () => {};
+    class Reader { constructor(host, o) { this.o = o; } async start() { meanwhile(); } focusPages() {} }
+    const S3 = { ...S, cached: new Set(), prefs: {}, tabs: [], state: { files: { a: { page: 11, y: .3, at: 50, done: true } } } };
+    const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js'], { AGAIN: 1, rested: () => false, goOn: () => went.push(S3.state.files.a.page), saveMarks: async () => { throw new Error('full'); }, api: { putMarks: async (id, list) => { sent.push([id, list]); } },
+      S: S3, shared: {}, document, naming, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({ page: 4, y: .1, zoom: 1 }), noteGone() {}, noteScroll() {}, toast: (t) => said.push(t), shownName: (f) => f.name,
+      el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {}, replaceState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 12, destroy() {} }) }, passageDesk() {}, hasDrafts: () => false, setTimeout: () => 0 });
+    const at = async (how) => { S3.reader = S3.readerId = null; const { o } = await openFile('a', how); return [o.at.page, o.at.y]; };
+    assert.deepEqual(await at({ resume: true }), [11, .3]); assert.deepEqual(await at(), [undefined, undefined], 'opened from the shelf a paper read to its end begins again');
+    S3.tabs = [{ id: 'a', at: 60 }]; assert.deepEqual(await at({ tab: true }), [4, .1]); S3.tabs = [{ id: 'a', at: 40 }]; assert.deepEqual(await at({ tab: true }), [11, .3]);
+    meanwhile = () => { S3.state.files.a = { page: 6, y: 0, at: 90 }; }; await at(); assert.deepEqual(went, [6]);
+    S3.reader = S3.readerId = null; const { o } = await openFile('a'); await o.onMarks([{ id: 'm' }]); assert.deepEqual([sent, said], [[['a', [{ id: 'm' }]]], []]);
   });
 
   test(dir + ' a paper whose drawing fails is closed whole: its PDF does not stay in memory', async () => {

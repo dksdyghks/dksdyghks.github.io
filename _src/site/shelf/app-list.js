@@ -14,6 +14,7 @@ import { onRecent } from './app-recent.js';
 import { billRows, billSheet, courtSheet, courtPost, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
 import { copyText, fgWait } from './app-tables.js';
 import { uploadBox } from './app-upload.js';
+import { AGAIN } from './app-places.js';
 import { openFile } from './app-reading.js';
 import { shareSheet } from './app-share.js';
 import { mergeMarks, loadMarks, saveMarks, pushMarks, marksBack } from './app-marks.js';
@@ -200,7 +201,8 @@ function askPurge({ file, folder }) {
 async function toTrash(files, folders, going = () => {}) {
   const n = files.length + folders.length; if (!n || away()) return false;
   const inner = folders.length ? liveFiles().filter((f) => f.folder && folderPath(f.folder).some((x) => folders.includes(x.id))).length : 0;
-  if (!await confirmBox('휴지통으로 옮기기', `${goingWords(files, folders, inner)} 휴지통으로 옮깁니다. 7일 안에 되살릴 수 있습니다.`, '휴지통으로', true)) return false;
+  const marks = n === 1 && files.length ? ((await store.get('marks', files[0]).catch(() => null))?.marks || []).filter((m) => !m.del).length : 0;   // (they stay with this file: a better copy of the paper has none)
+  if (!await confirmBox('휴지통으로 옮기기', `${marks ? `표시 ${marks}개가 있는 ` : ''}${goingWords(files, folders, inner)} 휴지통으로 옮깁니다. 7일 안에 되살릴 수 있습니다.`, '휴지통으로', true)) return false;
   const r = await doOps(files.map((id) => ({ op: 'trashFile', id })).concat(folders.map((id) => ({ op: 'trashFolder', id }))), '', (draw) => { going(); draw(); });   // (going: only if they do; else all stays picked)
   if (!r) return false;
   if ((r.results || []).some((x) => !x.ok)) return true;   // (doOps said what went wrong)
@@ -283,7 +285,7 @@ async function flushOps() {   // changes made without internet, in order, each w
       });
       await takeIndex(r.index); noteGone();
       if (S.reader) { renderUsage(); readerSync(); } else renderBg();
-    } catch (e) { left = []; again = false; /* kept; sent later */ } finally { flushing = null; }
+    } catch (e) { left = []; again = false; clearTimeout(flushOps.t); flushOps.t = setTimeout(flushOps, AGAIN); /* kept here */ } finally { flushing = null; }
     return again || left.length > held.length;
   })().then((more) => { if (more) flushOps(); });   // (given while these were on their way: sent now, not at the next return to the app)
   return flushing;
@@ -317,13 +319,13 @@ async function clearAllMarks(f) {
   await pushMarks(f.id);   // (the server keeps them as they were before the last one goes: they have to be there)
   const kept = !(await store.get('marks', f.id))?.pending;
   if (!await confirmBox('표시 모두 지우기', `‘${brief(shownName(f), 40)}’의 표시(밑줄·형광펜) ${live.length}개를 모두 지웁니다. PDF 원본은 그대로입니다. ${kept ? '60일 동안 ‘예전 표시 되살리기’로' : '지운 직후에만'} 되돌릴 수 있습니다.`, '모두 지우기', true)) return;
-  const t = Date.now();
-  const next = all.map((m) => (m.del ? m : { id: m.id, del: true, t }));
+  const now = Date.now(), after = (m) => Math.max(now, (m.t || 0) + 1);   // (a mark from a device whose clock runs ahead goes too)
+  const next = all.map((m) => (m.del ? m : { id: m.id, del: true, t: after(m) }));
   await saveMarks(f.id, next);
   if (S.reader && S.readerId === f.id) S.reader.setRemoteMarks(next);
   toast(`표시 ${live.length}개를 지웠습니다`, 9000, { label: '되돌리기', fn: async () => {
     const rec = await store.get('marks', f.id);
-    const back = mergeMarks(rec ? rec.marks : next, live.map((m) => ({ ...m, t: Date.now() })));
+    const back = mergeMarks(rec ? rec.marks : next, live.map((m) => ({ ...m, t: Math.max(Date.now(), after(m) + 1) })));
     await saveMarks(f.id, back);
     if (S.reader && S.readerId === f.id) S.reader.setRemoteMarks(back);
     toast('되돌렸습니다');
@@ -355,7 +357,7 @@ async function doOps(ops, done, draw = (f) => f()) {   // (draw: how the list go
   if (opsBusy.has(key)) return false;
   opsBusy.add(key);
   let slowShown = false;
-  const slow = setTimeout(() => { slowShown = true; toast('저장하는 중…', 20000); }, 500);
+  const slow = setTimeout(() => { slowShown = true; toast('저장하는 중…', 180000); }, 500);
   const settle = () => { clearTimeout(slow); opsBusy.delete(key); };
   try {
     let r;
@@ -363,7 +365,7 @@ async function doOps(ops, done, draw = (f) => f()) {   // (draw: how the list go
     if (slowShown && !done) hideToast();
     await takeIndex(r.index); noteGone(true);
     if (ops.some((o) => /^purge|^emptyTrash$/.test(o.op))) shared.atticAt = 0;   // (the attic has them now: asked again as the trash is drawn)
-    const bad = (r.results || []).find((x) => !x.ok);
+    const bad = (r.results || []).find((x, i) => !x.ok && !(ops[i].op === 'addFolder' && folderById(ops[i].folder.id)));   // (a folder made at the first telling, its answer lost: made)
     if (S.reader) readerSync();
     draw(render);
     if (bad) toast(bad.error === 'cycle' ? '폴더를 그 안의 폴더로 옮길 수는 없습니다' : bad.error === 'no_folder' ? '그 폴더가 더 이상 없습니다' : '일부를 처리하지 못했습니다');

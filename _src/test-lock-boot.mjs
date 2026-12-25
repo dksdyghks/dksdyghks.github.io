@@ -61,7 +61,7 @@ async function start(dir, { kv = {}, localStorage = new Map(), server = () => ne
   let app; try { app = await loadPart(dir, ['app.js', 'api.js', ...files], env); } finally { globalThis.SHELF_CONFIG = config; }
   await until(() => find(first), 'the first screen');
   const lock = () => find('.lock-wrap');
-  return { app, db, asked, drawn, find, lock, on: () => page.map((x) => [x.className, x.inert]), said: () => lock()?.querySelector('.gate-s').textContent,
+  return { app, db, asked, drawn, find, lock, put: (x) => page.push(put(x)), on: () => page.map((x) => [x.className, x.inert]), said: () => lock()?.querySelector('.gate-s').textContent,
     async type(pin) { const pad = (lock() || find('.login')).querySelector('.pad'); for (const d of pin) await pad.onclick({ target: { closest: () => ({ dataset: { d }, classList: { add() {}, remove() {} } }) } }); } };
 }
 const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } });
@@ -146,11 +146,16 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     }
   });
   test(at + ' a PIN changed elsewhere: the old one is refused, the lock is back, and it opens this device no more', async () => {
-    let inside = false; const v = await start(dir, { kv: { lockv: await digest('471902') }, server: (p, b) => { inside ||= b?.pin === '830164'; return inside ? json({ ok: true }) : p === '/unlock' ? json({ error: 'pin', left: 9 }, 401) : json({ error: 'app_locked' }, 423); } });
+    let inside = false, went = 0; const v = await start(dir, { kv: { lockv: await digest('471902') }, modules: { './app-upload.js': { takeShared: noop, takeOpened: noop, goOnUploads: () => { went++; } } }, server: (p, b) => { inside ||= b?.pin === '830164'; return inside ? json({ ok: true }) : p === '/unlock' ? json({ error: 'pin', left: 9 }, 401) : json({ error: 'app_locked' }, 423); } });
     await v.type('471902'); await until(() => v.lock() && v.find('.app')?.inert && v.asked.includes('/sync'), 'locked again');
     await new Promise((r) => setTimeout(r, 30)); assert.equal(v.said(), '비밀번호를 다시 넣어 주세요', 'and says why, also after the 12 hours the server allows without a PIN');
     await v.type('471902'); await until(() => /9번 남음/.test(v.said())); assert.ok(v.lock());
-    await v.type('830164'); await until(() => !v.lock());
+    const before = went; await v.type('830164'); await until(() => !v.lock()); assert.ok(went > before, 'the files that waited go up');
+  });
+  test(at + ' the line gone or back while the lock stands is seen by the shelf under it', async () => {
+    const on = {}, navigator = { onLine: true }, band = node('offline'), v = await start(dir, { kv: { lockv: await digest('471902'), prefs: { lockAfter: '0' } }, server: () => json({ ok: true }), modules: { navigator, window: { addEventListener: (k, f) => { (on[k] ||= []).push(f); }, dispatchEvent: noop } } });
+    await v.type('471902'); await until(() => on.offline && v.find('.app')); v.put(band); on.pagehide[0](); await until(() => v.lock(), 'locked again');
+    for (const line of [false, true]) { navigator.onLine = line; for (const f of on[line ? 'online' : 'offline']) f(); assert.equal(band.hidden, line); }
   });
   test(at + ' the digest that took the PIN is left as it is when the server agrees; a device without one is given it', async () => {
     const lockv = await digest('471902'), server = () => json({ ok: true });
@@ -168,7 +173,7 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     class Reader { constructor(host) { this.host = host; readers.push(this); } start() { return new Promise((r) => { this.drawn = r; }); } focusPages() {} place() { return { page: 0, y: 0 }; } destroy() { this.gone = true; } }
     const v = await start(dir, { files: ['app-reading.js'], kv: { lockv: await digest('471902'), index: { folders: [], files: [{ id, name: '가.pdf' }] } },
       server: (p) => { in_ ||= p === '/login'; return p === '/unlock' ? json({ ok: true }) : in_ ? json(p === '/login' ? { token: 'u' } : {}) : json({ error: 'auth' }, 401); },
-      modules: { './app-reading.js': new Promise((r) => { reading = r; }), './reader.js': { Reader, migratePrefs: noop }, './pdfkit.js': { warm: noop, openBytes: async () => ({ numPages: 3, destroy: noop }) }, location: { hash: '#r=' + id, pathname: '/', search: '' },
+      modules: { './app-reading.js': new Promise((r) => { reading = r; }), './reader.js': { Reader, migratePrefs: noop }, './pdfkit.js': { warm: noop, openBytes: async () => ({ numPages: 3, destroy: noop }) }, location: { href: 'https://home.invalid/', hash: '#r=' + id, pathname: '/', search: '' },
         isDoc: () => false, passageDesk: noop, addTab: () => ({}), tabInfo: () => [], stepOver: noop, shownName: (f) => f.name, savePosition: noop, rested: () => false, letSleep: noop, upSay: noop, watchList: () => [], paperLinks: noop, labnext: noop, hasDrafts: () => false, nav: noop, toast: noop, history: { pushState: noop, replaceState: noop } } });
     v.db.files.set(id, new Blob(['x'])); reading(v.app);
     await v.type('471902'); await until(() => v.find('.login'), 'signed out'); await until(() => readers.length || v.find('.login'));

@@ -15,6 +15,7 @@ import { REST } from './app-places.js';
 import { getBytes } from './app-reading.js';
 import { saveFile } from './app-share.js';
 import { toast, confirmBox } from './app-ui.js';
+import { wipCarry } from './app-wip.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
 const DRAFT = 'hwp:draft:', PLACE = 'hwp:place:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
@@ -72,9 +73,10 @@ export class HwpView {
     const top = this.scroll.getBoundingClientRect().top + 1, all = this.paras(), i = all.findLastIndex((r) => r.top < top), r = all[i];
     store.put('kv', PLACE + this.file.id, r ? { i, part: (top - r.top) / (r.height || 1), at: Date.now() } : null).catch(() => {});
   }
-  // (not read for ten days: from its first page, as a paper — app-places.js — with the way back to where it was)
+  // (not read for ten days: from its first page, as a paper — app-places.js — with the way back to where it was; words not saved
+  // are gone on with where they were left: that notice stays)
   resume() {
-    this.rest = Date.now() - this.place.at >= REST;
+    this.rest = this.saved && Date.now() - this.place.at >= REST;
     if (this.rest) toast('첫 면부터 열었습니다', 8000, { label: '읽던 곳으로', fn: () => { if (!this.dead) this.toPlace(this.place); } }); else this.toPlace(this.place);
   }
   toPlace({ i, part }) { const r = this.paras()[i]; if (r) this.scroll.scrollTop += r.top + part * r.height - this.scroll.getBoundingClientRect().top - 1; }
@@ -962,11 +964,8 @@ export class HwpView {
     if (this.busy) return; this.flush(); if (noNet()) { await this.unsaved('인터넷에 연결되면 저장할 수 있습니다.'); return; }
     this.busy = true; const rev = this.rev; this.paint('저장하는 중…');
     try {
-      const old = fileById(this.file.id) || this.file, bytes = await this.bytes(), rec = await putHwp(bytes, old.name, old.folder ?? null, this.doc);
-      if (rec.id !== old.id) {
-        const r = await api.ops([...(old.stars ? [{ op: 'updateFile', id: rec.id, set: { stars: old.stars }, at: Date.now(), sent: Date.now() }] : []), { op: 'trashFile', id: old.id }]);
-        await takeIndex(r.index);
-      }
+      const old = fileById(this.file.id) || this.file, bytes = await this.bytes(), rec = await putHwp(bytes, old.name, old.folder ?? null, this.doc, null, old);
+      if (rec.id !== old.id) wipCarry(old.id, rec.id);
       await store.del('kv', DRAFT + old.id).catch(() => {});
       this.file = fileById(rec.id) || { ...old, id: rec.id }; if (!this.dead) { S.readerId = rec.id; history.replaceState({ r: rec.id }, '', '#r=' + rec.id); }
       if (this.rev === rev) this.saved = true; else { this.keeping = this.kept = -1; this.keep(); }   // (written while this was on its way: kept by the new file's id)
@@ -1008,28 +1007,40 @@ export function hwpWords(doc) {   // its words, in the shape of a paper's page t
   const words = doc.text().map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
   return { v: 1, pages: [words], labels: { offset: null, confident: false }, outline: [], chars: words.length };
 }
-// a 한글 file put on the shelf: its bytes, its words for 찾기, and its row (a name no reading of a paper's first page changes)
-export async function putHwp(bytes, name, folder, doc, onProgress) {
+// a 한글 file put on the shelf: its bytes, its words for 찾기, and its row (a name no reading of a paper's first page changes).
+// old: the file it was saved from, put in the trash in the same word to the library, its stars handed on
+export async function putHwp(bytes, name, folder, doc, onProgress, old) {
   const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), id = await pdfkit.sha256id(buf), blob = new Blob([buf], { type: 'application/octet-stream' });
   const t = hwpWords(doc);
   const [text] = await Promise.all([pdfkit.gzipJSON(t).then((z) => api.putMeta(id, 'text', z, 'application/gzip')).then(() => true, () => false), api.uploadFile(id, blob, onProgress)]);   // (no text: mendTexts, later)
   const add = (f) => ({ op: 'addFile', v: 2, file: { id, name, orig: name, folder: f, size: buf.byteLength, pages: 0, thumb: false, text } }), lock = { op: 'updateFile', v: 2, id, set: { name, nameLock: true, paper: null, paperLock: true } };
-  let r = await api.opsTogether([add(folder), lock]);
-  if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await api.opsTogether([add(null), lock]);
+  const from = old && old.id !== id ? [...(old.stars ? [{ op: 'updateFile', id, set: { stars: old.stars } }] : []), { op: 'trashFile', id: old.id }] : [], tell = (f) => api.opsTogether([add(f), lock, ...from]);
+  let r = await tell(folder);
+  if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await tell(null);
   if (!r.results[0].ok && r.results[0].error !== 'exists') throw new Error(r.results[0].error);
   await takeIndex(r.index);   // it is on the shelf: what this device has no room to keep is only fetched again
   await store.put('files', id, blob).then(() => S.cached.add(id), () => {}); if (text) await store.put('texts', id, t).catch(() => {});
   return { id };
 }
+// words not saved here when another device saved the file: each 저장 there put a new file in the place of the one before, which went
+// in the trash at that very moment (by an older app, a second or two later). They are opened in this one's place, still words of the
+// file they were written in (of): saved, they are a file beside this one, which stays on the shelf
+async function earlier(f) {
+  for (let o = f; o;) {
+    const { added } = o; o = S.index.files.find((x) => x.name === f.name && x.added < added && x.trashed >= added && x.trashed < added + 5000);
+    const kept = o && await store.get('kv', DRAFT + o.id).catch(() => null);
+    if (kept) return { ...kept, of: o };
+  }
+}
 export async function openHwpFile(host, f, at = {}) {
-  await late; const kept = await store.get('kv', DRAFT + f.id).catch(() => null);
+  await late; const kept = await store.get('kv', DRAFT + f.id).catch(() => null) || await earlier(f);
   let doc = null, draft = false, bytes; const all = async (b) => (bytes = new Uint8Array(await b.arrayBuffer()));
   if (kept && kept.bytes) { try { doc = await openHwp(await all(kept.bytes)); draft = true; } catch (e) { /* the file itself */ } }
   if (!doc) doc = await openHwp(await all(await getBytes(f, at.far)));
-  const v = new HwpView(host, f, doc, bytes, { draft, query: at.query }); v.place = await store.get('kv', PLACE + f.id).catch(() => null);
+  const own = draft && kept.of || f, v = new HwpView(host, own, doc, bytes, { draft, query: at.query }); v.place = await store.get('kv', PLACE + own.id).catch(() => null);
   if (draft) { v.setEditing(true); toast('저장하지 않은 내용을 이어서 엽니다', 9000, { label: '원래 파일 열기', fn: async () => {
     if (!await confirmBox('원래 파일 열기', '저장하지 않은 내용을 지우고 원래 파일을 엽니다. 되돌릴 수 없습니다.', '지우고 열기', true) || v.dead) return;
-    await store.del('kv', DRAFT + f.id); v.saved = true; at.again();
+    await store.del('kv', DRAFT + v.file.id); v.saved = true; at.again();
   } }); }
   return v;
 }

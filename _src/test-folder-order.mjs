@@ -6,7 +6,7 @@ import { loadPart, loadShelf, loadModule } from './lib-module-harness.mjs';
 
 for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
   const { pour } = await loadModule(new URL(room + 'arrange.js', import.meta.url));
-  const setup = async (server, slow = 0, Date = globalThis.Date) => {   // (slow: how many turns the store takes for each word)
+  const setup = async (server, slow = 0, Date = globalThis.Date, more = {}) => {   // (slow: how many turns the store takes for each word)
     const wait = async () => { for (let i = 0; i < slow; i++) await new Promise((r) => setImmediate(r)); };
     const kv = new Map(), sent = [], said = [], navigator = { onLine: false };
     const folders = () => [['a', '나'], ['b', '가'], ['c', '다'], ['d', '라', 'a']].map(([id, name, parent = null]) => ({ id, name, parent, trashed: null }));
@@ -14,7 +14,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const m = await loadShelf(new URL(room, import.meta.url), 'app-list.js', { navigator,
       api: { ops: async (ops) => { sent.push(copy(ops)); return server(ops, folders()); } },
       store: { get: async (s, k) => { await wait(); return copy(kv.get(k) ?? null); }, put: async (s, k, v) => { const c = copy(v); await wait(); kv.set(k, c); } }, Date,
-      render() {}, renderBg() {}, slide: (draw) => draw(), toast: (t, ms, act) => said.push([t, act]), pour }, { expose: ['orderFolders', 'reorder'] });
+      render() {}, renderBg() {}, slide: (draw) => draw(), toast: (t, ms, act) => said.push([t, act]), pour, ...more }, { expose: ['orderFolders', 'reorder'] });
     m.S.index = { folders: folders(), files: [] };
     const level = (id = null) => m.childFolders(id).map((f) => f.id).join('');
     const settle = async () => { await m.flushOps(); await new Promise((r) => setTimeout(r, 5)); };
@@ -133,5 +133,13 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const one = bulk.collect({}).items.map((i) => i.path); order = ['y', 'z', 'x'];
     const two = bulk.collect({}).items.map((i) => i.path);
     assert.deepEqual(two.map((p) => p.slice(-5)), ['y.pdf', 'z.pdf', 'x.pdf']); assert.deepEqual(one.slice().sort(), two.slice().sort());
+  });
+  test(room + ' a new folder whose first answer was lost and was said twice is made, once, and nothing is called a failure', async () => {
+    const s = await setup((ops, folders) => ({ index: { updated: Date.now(), files: [], folders: [...folders, ops[0].folder] }, results: [{ ok: false, error: 'bad_folder' }] })); s.navigator.onLine = true;
+    await s.doOps([{ op: 'addFolder', folder: { id: 'n', name: '새 폴더', parent: null } }], '만들었습니다'); assert.deepEqual(s.said.map((x) => x[0]), ['만들었습니다']);
+  });
+  test(room + ' changes the server did not take are sent again by themselves', async () => {
+    const waits = []; let down = true; const s = await setup((ops, folders) => { if (down) throw new Error('busy'); return knows(ops, folders); }, 0, globalThis.Date, { AGAIN: 30000, setTimeout: (fn, ms) => { waits.push([ms, fn]); return 1; }, clearTimeout() {} });
+    s.kv.set('pendingOps', [{ op: 'renameFolder', id: 'a', name: '다른 이름' }]); s.navigator.onLine = true; await s.flushOps(); assert.equal(waits.at(-1)[0], 30000); down = false; await waits.at(-1)[1](); assert.equal(s.sent.length, 2);
   });
 }
