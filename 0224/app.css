@@ -414,6 +414,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .mk.flash { animation: flash 1.2s ease; }
 @keyframes flash { 0%, 100% { filter: none; } 30% { filter: brightness(.7) saturate(1.6); } }
 .case-ref { position: absolute; height: 0; border-bottom: 1.5px dotted color-mix(in srgb, var(--n-acc) 60%, transparent); }
+.case-ref.on { border-bottom-style: solid; }   /* (pressed: the paper it names is looked up) */
 /* a word found on paper: apricot, as no letter there can take the accent and navy is the selection's; the present one ringed */
 .hit { position: absolute; background: var(--n-find); outline: 1px solid var(--n-find-e); border-radius: 2px; mix-blend-mode: multiply; }
 .hit.cur { outline: 2.5px solid var(--n-acc); }

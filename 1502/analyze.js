@@ -13,13 +13,13 @@
 //   textColumn(pages, stats?)    -> { W, H, odd: { l, r }, even: { l, r }, body, t?, b? } | null   the text column's edges (pages of size W×H),
 //                                   the body text's size and the text's top and bottom (t, b)
 //   textBounds(page, stats?)     -> { t, b } | null   one page's text, top to bottom (running head and foot left out)
-//   footnotes(page, stats, ctx?) -> { notes: [{ no, text, y0, y1 } | { no: null, cont: true, text, y0, y1 }],
+//   footnotes(page, stats, ctx?) -> { notes: [{ no, text, ks, y0, y1 } | { no: null, cont: true, text, y0, y1 }],
 //                                     refs:  [{ no, x, y /* top of the marker box */, w, h }] }
 //                                   ctx = { prevLastNo } (the previous page's last note number) helps accept a note
 //                                   continued from the previous page; without it, only an indented continuation counts.
 //                                   ctx.inWord (lineBreaks): a note's word broken at a line's end is put together again.
 //   footQuotes(page, stats)      -> [[x0, y0, x1, y1]] in parts of the page: passages quoted in small print at a column's foot, no notes
-//   noteRest(page, stats, run, c, ctx?) -> { text, end } | null   the rest of a note (run: footnotes' last note of a column) in
+//   noteRest(page, stats, run, c, ctx?) -> { text, ks, end } | null   the rest of a note (run: footnotes' last note of a column) in
 //                                   the page's column c; end: that breaks off too
 //   scanFootnotes(lines, inWord?) -> { notes, refs, rest }   the same of a scan's page (ocr.js's lines), in parts of the page; rest:
 //                                   { text, next } what stands over the first note, numbered next, of a note of the page before
@@ -437,6 +437,14 @@ function courtDateBreak(prev, line) {
   const found = date.exec(rest);
   return !!found && /^(?:(?:선고|자)\s*)?(?:\d{2}|\d{4})\s*(?:헌[가나다라마바사아자]|두|누|구합|구단|다|나|도|노|마|무|카합|가합|가단|수|수흐|재수|추|후|재두|재다|재도)\s*\d+/.test(rest.slice(found[0].length));
 }
+// (a date broken inside its year is no note: '(201' and '5. 2)', '대법원 2' and '018. 10. 30.', '20' and '24. 7., 53면', '(20' and
+// '24), 53면'; nor is a line of '2017), 200면' or '24. 7., 53면' itself)
+const YEAR = /^(?:19|20)\d\d$/, MONTH = '(?:0?[1-9]|1[0-2])';
+const yearBreak = (prev, line) => {
+  if (/^(?:19|20)\d\d\)/.test(line) || new RegExp(`^\\d{1,3}\\.\\s*${MONTH}\\.\\s*,`).test(line)) return true;
+  const y = /(?:^|\D)([12]\d{0,2})$/.exec(prev.trimEnd()), m = new RegExp(`^(\\d{1,3})(?:\\)|\\.\\s*${MONTH}\\s*(?:\\)|\\.\\s*(?:[,)]|\\d{1,2}\\s*[.)])))`).exec(line);
+  return !!y && !!m && YEAR.test(y[1] + m[1]);
+};
 // (a paragraph cited over the line's end: '…, 18. Aufl., 2011,' '§ 31 Rn. 25.'; '§ 2. …' may be a note of its own)
 const SECTION = /^§§?\s*\d+(?![\d.])/;
 function noteStarts(block, body, lines) {
@@ -453,6 +461,7 @@ function noteStarts(block, body, lines) {
     if (x != null && start?.kind === 'plain' && start.x > x + body * 0.6 &&
         courtDateBreak(block[i-1].text, L.text) &&
         (!referencedNote(L, lines, body) || markers.some(m => m?.no === start.no && Math.abs(m.x-x) <= body * 0.6))) return null;
+    if ((start?.kind === 'plain' || start?.kind === 'paren') && yearBreak(x == null ? '' : markerText(block[i-1].text), markerText(L.text))) return null;
     // An indented judgment paragraph can itself begin with [13] or (13).
     if (x != null && start && start.x > x + body * 0.6 &&
         (start.kind === 'bracket' || start.kind === 'paired') && !referencedNote(L, lines, body)) return null;
@@ -505,6 +514,8 @@ function quoteOver(block, above, body) {
   return even && inL > body * 0.8 && inR > body * 0.8 && Math.abs(inL - inR) < body * 0.9 ? n : 0;
 }
 
+// (ks: where a note's letters stand, its runs' places in page.items, as they are read)
+const runsOf = (lines) => lines.flatMap((L) => L.items.map((it) => it.k));
 export function footnotes(page, stats, ctx) {
   const empty = { notes: [], refs: [] };
   try {
@@ -558,7 +569,7 @@ export function footnotes(page, stats, ctx) {
         const indentOk = contX.length ? Math.abs(lead[0].x0 - median(contX)) < 1.5 && Math.abs(lead[0].x0 - startX) > 2 : false;
         const prevOk = ctx && num(ctx.prevLastNo) && starts[firstIdx].no === ctx.prevLastNo + 1;
         if (indentOk || prevOk) {
-          colNotes.push({ no: null, cont: true, text: joinLines(lead, null, ctx?.inWord), y0: lead[0].top, y1: lead[lead.length - 1].bot });
+          colNotes.push({ no: null, cont: true, text: joinLines(lead, null, ctx?.inWord), ks: runsOf(lead), y0: lead[0].top, y1: lead[lead.length - 1].bot });
         }
       }
       for (let k = 0; k < best.length; k++) {
@@ -567,7 +578,7 @@ export function footnotes(page, stats, ctx) {
         for (let j = a; j < b; j++) { if (starts[j] && starts[j].symbol) break; ls.push(block[j]); }
         let text = joinLines(ls, null, ctx?.inWord);
         if (starts[a].prefix) text = text.slice(starts[a].prefix);
-        colNotes.push({ no: starts[a].no, text: text.trim(), x0: ls[0].x0, x1: ls[0].x1, y0: ls[0].top, y1: ls[ls.length - 1].bot });
+        colNotes.push({ no: starts[a].no, text: text.trim(), ks: runsOf(ls), x0: ls[0].x0, x1: ls[0].x1, y0: ls[0].top, y1: ls[ls.length - 1].bot });
       }
       const last = colNotes[colNotes.length - 1];
       last.run = noteLook(lay, col, block, last.no, block.slice(best[best.length - 1]), contX);
@@ -653,7 +664,7 @@ function restLines(lay, col, run, ctx) {
   const lines = col.filter((L) => !L.head && !L.foot), above = lines[lines.indexOf(out[0]) - 1];
   if (above && out[0].base - above.base < (run.step || run.h * 1.4) * 1.15) return null;
   const last = out[out.length - 1];
-  return { text: joinLines(out, null, ctx?.inWord), end: first < 0 && last === block[block.length - 1] && full(last) };
+  return { text: joinLines(out, null, ctx?.inWord), ks: runsOf(out), end: first < 0 && last === block[block.length - 1] && full(last) };
 }
 
 // ---------------------------------------------------------------- printed page numbers
@@ -1349,7 +1360,8 @@ export function cleanCopy(str) {
    one left unread is told by the two beside it, and only where it can be no other. */
 const SCAN_NO = /^[「『(“"'‘]?\s*(\d{1,3}) ?[).\]] ?(?=\S)/;
 export function scanFootnotes(lines, inWord) {
-  const none = { notes: [], refs: [], rest: null }, all = (lines || []).map((l) => ({ x0: l[0], y0: l[1], x1: l[2], y1: l[3], t: l[4].map((w) => w[2]).join(' ').trim(), words: l[4], bad: l[4].some((w) => w.length > 3), up: (l[5] || []).find((m) => m[0] < l[0] + 0.03 && /^\d+\)?$/.test(m[4]))?.[4].replace(')', '') })).filter((l) => l.t);
+  let at = 0;   // (ks: a line's words, numbered through the page)
+  const none = { notes: [], refs: [], rest: null }, all = (lines || []).map((l) => ({ ks: l[4].map(() => at++), x0: l[0], y0: l[1], x1: l[2], y1: l[3], t: l[4].map((w) => w[2]).join(' ').trim(), words: l[4], bad: l[4].some((w) => w.length > 3), up: (l[5] || []).find((m) => m[0] < l[0] + 0.03 && /^\d+\)?$/.test(m[4]))?.[4].replace(')', '') })).filter((l) => l.t);
   if (all.length < 6) return none;
   const mid = (a) => a.slice().sort((p, q) => p - q)[a.length >> 1];
   // (two columns: the engine reads across them often enough, and its lines are then no lines)
@@ -1372,12 +1384,12 @@ export function scanFootnotes(lines, inWord) {
   if (!text.length || !(over > 1.4 * step || (own && own < 0.92 * step)) || (own ? own > step : h(foot) > 0.97 * h(text))) return none;
   // (what stands over the first number in the same print, after a space of its own, is the rest of a note of the page before)
   let top = from; while (own && top > 0 && rows[top].y1 - rows[top - 1].y1 < 1.15 * own) top--;
-  const rest = top < from && top > 0 && rows[top].y1 - rows[top - 1].y1 > 1.4 * step && rows.slice(top, from - 1).every((l) => l.x1 > right - 0.04) && !rows.slice(top, from).some((l) => l.bad) ? { text: scanText(rows.slice(top, from), inWord), next: run[0].no } : null;
+  const rest = top < from && top > 0 && rows[top].y1 - rows[top - 1].y1 > 1.4 * step && rows.slice(top, from - 1).every((l) => l.x1 > right - 0.04) && !rows.slice(top, from).some((l) => l.bad) ? { text: scanText(rows.slice(top, from), inWord), ks: rows.slice(top, from).flatMap((l) => l.ks), next: run[0].no } : null;
   // each note's lines; a short line is its last: what stands after one is the next note, its number unread (only when that is what is missing)
   const notes = [];
   run.forEach((s, k) => {
     const mine = rows.slice(s.i, run[k + 1]?.i ?? rows.length), lost = (run[k + 1]?.no ?? s.no + 1) - s.no - 1, cuts = mine.map((l, i) => i).filter((i) => i && mine[i - 1].x1 < right - 0.04);
-    const put = (no, ls) => notes.push(ls.some((l) => l.bad) ? { no } : { no, y0: ls[0].y0, y1: ls.at(-1).y1, x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)),
+    const put = (no, ls) => notes.push(ls.some((l) => l.bad) ? { no } : { no, ks: ls.flatMap((l) => l.ks), y0: ls[0].y0, y1: ls.at(-1).y1, x0: Math.min(...ls.map((l) => l.x0)), x1: Math.max(...ls.map((l) => l.x1)),
       text: scanText([{ t: ls[0].t.replace(SCAN_NO.test(ls[0].t) ? SCAN_NO : ls[0].up ? /^\S{1,3} / : '', '').trim() }, ...ls.slice(1)], inWord), ...(ls.at(-1) === rows.at(-1) && ls.at(-1).x1 > right - 0.02 ? { on: true } : {}) });
     if (!cuts.length && !lost) put(s.no, mine);
     else if (cuts.length === 1 && lost === 1) { put(s.no, mine.slice(0, cuts[0])); mine[cuts[0]] = { ...mine[cuts[0]], t: mine[cuts[0]].t.replace(/^[^가-힣A-Za-z「『]{1,5}/, '') }; put(s.no + 1, mine.slice(cuts[0])); }

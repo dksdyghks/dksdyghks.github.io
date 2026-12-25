@@ -1036,6 +1036,18 @@ test('two taps of a finger zoom without choosing the word under them, a double c
   }
 });
 
+test('a double click of the mouse on a cited title chooses the word and opens no paper; one click opens it',async()=>{
+  for(const clicks of [2,1]){
+    const {r,s,pointer,advance}=await fixture(),went=[];
+    delete r.tap;Object.assign(r,{drawSel:()=>true,selPop(){},markAt(){},footTap(){},caseAt:()=>({kind:'cited',cited:{title:'가상의 논문'}})});
+    r.o={onCited:c=>{went.push(c.title);}};
+    for(let i=0;i<clicks;i++){pointer('down',36,'mouse');pointer('up',36,'mouse');advance(60);}
+    if(clicks===2)s.emit('dblclick',{clientX:36,clientY:50});
+    advance(500);await new Promise(ok=>setImmediate(ok));
+    assert.deepEqual([went.length,!!r.sel],clicks===2?[0,true]:[1,false]);
+  }
+});
+
 test('a sole Pencil on the comparison paper interrupts a released pending finger before it can create a ghost selection',async()=>{
   for(const delay of [140,320]) for(const kind of ['released','both','captured','unknown','outside','earlier','unpaired']){
     const {r,document,s,span,pointer,captures,advance,saved,idle}=await fixture(),peer=target();

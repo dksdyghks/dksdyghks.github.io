@@ -3,9 +3,12 @@
 // it points to reached.
 import { ICON, clamp, readOrder } from './reader.js';
 import { pageItems } from './pdfkit.js';
+import { noteLinks } from './reader-cite.js';
 
 // how a whole note ends: a full stop, a page, a decision, 앞의 책, (2014)
 const ENDED = /(?:[.。]|\d\s*(?:[면쪽頁]|ff?)|이하|참조|참고|판결|결정|(?:앞의|위의|같은)\s*(?:책|글|논문)|\((?:19|20)\d{2})[)\]”’"']*$/;
+// the places of a text's letters, without its spaces, soft breaks and hyphens
+const solid = (s) => { const out = []; for (let i = 0; i < s.length; i++) if (!/[\s\u00ad\u200b\u2060-]/.test(s[i])) out.push(i); return out; };
 export class ReaderRefs {
   // Compare a saved passage in one tap without disturbing the primary paper.
   // Keep an explicit last mark index for multiple highlights on the same line
@@ -273,12 +276,13 @@ export class ReaderRefs {
   }
   localFoot(p,x,y,pad) {
     if (!this.A?.footnotes || !p.items) return;
-    const {notes,refs} = p.footData ||= this.ocr?.[p.n] ? this.scanFoot(p) : this.A.footnotes(p.items,this.stats || undefined,this.pages && { inWord: this.lineEnds().inWord });
+    const {notes,refs} = this.notesOf(p);
     const hits = refs.filter(r=>x>=r.x-pad && x<=r.x+r.w+pad && y>=r.y-pad && y<=r.y+r.h+pad);
     if (hits.length!==1 || refs.filter(r=>r.no===hits[0].no).length!==1) return;
     const found = notes.filter(n=>n.no===hits[0].no);
     if (found.length===1 && found[0].text && Number.isFinite(found[0].y0)) return found[0];
   }
+  notesOf(p) { return p.footData ||= this.ocr?.[p.n] ? this.scanFoot(p) : this.A.footnotes(p.items,this.stats || undefined,this.pages && { inWord: this.lineEnds().inWord }); }
   // the notes of a page of a scan, in the page's own measure
   scanFoot(p) {
     const {W,H} = p.items, {notes,refs,rest} = this.A.scanFootnotes(this.ocr[p.n],this.pages && this.lineEnds().inWord);
@@ -290,11 +294,12 @@ export class ReaderRefs {
   async wholeNote(p,n) {
     if (n.on && this.ocr?.[p.n+1] && !ENDED.test(n.text)) {   // (a scan: only what stands over the number that comes next)
       const {inWord} = this.lineEnds(), {rest} = this.A.scanFootnotes(this.ocr[p.n+1],inWord);
-      if (rest?.next === n.no+1) return n.text+(inWord(n.text,rest.text) ? '' : ' ')+rest.text;
+      if (rest?.next === n.no+1) { n.rests=[{page:p.n+1,...rest}]; return n.text+(inWord(n.text,rest.text) ? '' : ' ')+rest.text; }
     }
     if (n.whole || !n.run) return n.whole || n.text;
     const {inWord} = this.lineEnds?.() || {}, two = (q) => this.A.twoColumns(q,this.stats || undefined);
     let text = n.text, end = n.run.end, at = p, c = n.run.col, items = p.items;
+    const rests = n.rests = [];
     try {
       for (let k = 0; k < 3; k++) {
         if (c === 0 && two(items)) c = 1;
@@ -305,12 +310,75 @@ export class ReaderRefs {
         }
         const rest = this.A.noteRest(items,this.stats || undefined,{...n.run,end,ended:ENDED.test(text)},c,{inWord});
         if (!rest) break;
-        text += (inWord?.(text,rest.text) ? '' : ' ')+rest.text; end = rest.end;
+        text += (inWord?.(text,rest.text) ? '' : ' ')+rest.text; end = rest.end; rests.push({page:at.n,...rest});
         if (!end) break;
       }
       n.whole = text;
     } catch { /* the next page cannot be read: the note as far as this one has it */ }
     return n.whole || n.text;
+  }
+  // What the notes printed on page p name, as the box of a note links it (noteLinks): the titles of papers and the notes
+  // before. → [{ kind:'cited', cited | note, no, page, i, at }]: at, its letters' places in casesFor's text of the page, where
+  // the words of a text node begin at start.get(node). Only the notes' own letters are read, so nothing of the text is linked.
+  printedRefs(p,start) {
+    if (!this.A?.footnotes || !p.items) return [];
+    const spans = this.ocr?.[p.n] ? p.tl.querySelectorAll('span') : p.spans, out = [];
+    if (!spans) return out;
+    const all = [...(p.tails || []), ...this.notesOf(p).notes.filter(n=>n.no && n.ks).map(n=>({no:n.no,page:p.n,text:n.whole || n.text,parts:[{page:p.n,...n},...(n.rests || [])]}))];
+    for (const {no,page,text,parts} of all) {
+      const links = noteLinks(text,no).filter(this.opens,this);
+      if (!links.length) continue;
+      // (spaces and the hyphens of a line's end aside, the letters of the note are those laid on the page, one for one)
+      const at = [], whole = solid(text);
+      let from = 0;
+      for (const part of parts) {
+        const mine = solid(part.text);
+        if (part.page === p.n) {
+          const laid = part.ks.flatMap(k=>{ const t=spans[k]?.firstChild, a=start.get(t); return a == null ? [] : solid(t.data).map(j=>[a+j,t.data[j]]); });
+          const more = laid.length-mine.length;   // (the note's number before it)
+          if (more >= 0 && mine.every((j,k)=>part.text[j] === laid[k+more][1])) mine.forEach((_,k)=>{ at[from+k]=laid[k+more][0]; });
+        }
+        from += mine.length;
+      }
+      for (const {i,len,cited,note} of links) {
+        const here = whole.flatMap((j,k)=>j >= i && j < i+len && at[k] != null ? [at[k]] : []);
+        if (here.length) out.push({kind:'cited',...(cited ? {cited} : {note}),no,page,i:here[0],at:here});
+      }
+    }
+    return out;
+  }
+  // A note that goes on in the next column or page is put together a moment after page p is drawn, and so is one that comes
+  // from the page before; the lines of a title parted there are then one link
+  printedSoon(p) {
+    clearTimeout(p.printedT);
+    p.printedT = setTimeout(()=>{
+      if (this.dead || !p.tl) return;
+      if (this.drag || this.two || this.press || Date.now()-(this.lastScroll || 0) < 250) { this.printedSoon(p); return; }
+      this.printedOn(p).catch(()=>{ /* the next page cannot be read: the notes as far as this one has them */ });
+    },300);
+  }
+  async printedOn(p) {
+    const again = new Set();
+    for (const q of [this.pages[p.n-1],p]) {
+      if (!q) continue;
+      const at = q.items ? q : {n:q.n,items:(await pageItems(this.doc,q.n,q.pdfPage)).page};
+      if (this.dead) return;
+      for (const n of this.notesOf(at).notes) {
+        if (!n.no || !(n.run?.end || n.on)) continue;
+        const text = await this.wholeNote(at,n);
+        if (this.dead) return;
+        if (!n.rests?.length) continue;
+        n.whole = text;
+        const tail = {no:n.no,page:at.n,text,parts:[{page:at.n,...n},...n.rests]};
+        for (const m of new Set(tail.parts.map(x=>x.page))) {
+          const to = this.pages[m], had = m === at.n ? n.laid : to.tails?.find(x=>x.no === n.no && x.page === at.n)?.text;
+          if (had === text) continue;
+          if (m === at.n) n.laid = text; else to.tails = [...(to.tails || []).filter(x=>x.no !== n.no || x.page !== at.n),tail];
+          again.add(to);
+        }
+      }
+    }
+    for (const q of again) if (q.tl && q.casesSrc) this.casesFor(q,q.casesSrc,true);
   }
   async linkedFoot(p,x,y,live) {
     const pg = p.pdfPage;

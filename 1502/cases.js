@@ -1065,10 +1065,12 @@ export function linkCases(text, by = '', vers = null, caseDate = '', law = '', m
     ...(isCaseSource(by) ? addenda(t) : []),
   ];
   if (law) refs.push(...ownArticles(t, law, refs));
-  refs.push(...more);
-  refs.sort((a, b) => a.i - b.i);
+  // (a title is one link: the law or decision named in it is not)
+  const own = more.length ? refs.filter((r) => !more.some((m) => r.i < m.i + m.len && r.i + r.len > m.i)) : refs;
+  own.push(...more);
+  own.sort((a, b) => a.i - b.i);
   let out = '', last = 0;
-  for (const r of refs) {
+  for (const r of own) {
     if (r.i < last) continue;   // overlapping finds: the first wins
     // (an old constitution's article — 1972년 헌법 제40조, 유신헌법 제53조 — is no link: today's 헌법 is not it. Said so beside it)
     if (r.oldcon) { out += esc(text.slice(last, r.i)) + `<span class="case-oldc" title="${esc(r.oldcon)} · 현행 헌법 조문이 아닙니다">${esc(text.slice(r.i, r.i + r.len))}<small class="case-tag">옛 헌법</small></span>`; last = r.i + r.len; continue; }

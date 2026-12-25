@@ -118,6 +118,16 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const over = (e, x, y, cut = 0) => { const r = e.getBoundingClientRect(); return x >= r.left && x < r.left + r.width && y >= r.top && y < r.top + r.height - cut; };
+// letters given by their places in map ([text node, offset]) as ranges, one for each run of them in one node
+const runsOf = (at, map) => {
+  const out = [];
+  for (const i of at) {
+    const [n, j] = map[i], last = out[out.length - 1];
+    if (last && last.endContainer === n && j >= last.endOffset && !n.data.slice(last.endOffset, j).trim()) { last.setEnd(n, j + 1); continue; }
+    const r = document.createRange(); r.setStart(n, j); r.setEnd(n, j + 1); out.push(r);
+  }
+  return out;
+};
 const uid = () => 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
 const ICON = {
@@ -432,6 +442,7 @@ export class Reader {
     this.texts = index.pages || this.texts;
     if (this.texts !== had) {   // the pages before each page are known now: its citations are read again in their sections
       this.scopes = null;
+      for (const p of this.pages) p.footData = p.tails = null;
       for (const p of this.pages) if (p.casesSrc) this.casesFor(p, p.tl && p.casesSrc);   // (one let go: once its words are laid again)
     }
     if (index.labels && index.labels.confident) { this.labels = index.labels; this.updateInd(); }
@@ -448,6 +459,8 @@ export class Reader {
         if (this.dead) return;
       }
       this.stats = this.A.docStats(sample);
+      for (const p of this.pages) p.footData = null;   // (the notes of a page drawn before this: told by the paper's own sizes)
+      for (const p of this.pages) if (p.tl && p.casesSrc) this.casesFor(p, p.casesSrc);
       if (!this.labels.confident && !this.o.index) {   // no stored numbering (older upload): read it from the first pages
         const more = sample.slice();
         for (let i = more.length; i < Math.min(this.N, 14); i++) {
@@ -1622,7 +1635,7 @@ export class Reader {
   setOcr(pages, index) {
     if (this.dead) return;
     this.ocr = pages || null;
-    for (const p of this.pages) p.footData = null;
+    for (const p of this.pages) p.footData = p.tails = null;
     if (index) { this.texts = null; this.setIndex(index); }
     for (const p of this.pages) {
       if (!p.tl || !this.ocr || !this.ocr[p.n]) continue;
@@ -1655,16 +1668,17 @@ export class Reader {
   // what this page cites — 헌재 decisions (2004헌마554), courts' judgments (대법원 … 2000두7735 판결) and articles of laws
   // (헌법 제37조 제2항) — found in its text layer, the words as laid on the page, so each can be tapped where it is printed;
   // underlined like a footnote marker
-  casesFor(p, src) {
+  casesFor(p, src, again = false) {   // (again: once a note that goes on is whole)
     p.casesSrc = src; p.cases = [];
     let layer = p.el.querySelector('.pg-marks');
     layer?.querySelectorAll('.case-ref').forEach((x) => x.remove());
     if (!p.tl) return;
-    let flat = ''; const map = [];
+    let flat = ''; const map = [], start = new Map();
     const w = document.createTreeWalker(p.tl, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT);
     while (w.nextNode()) {
       const n = w.currentNode;
       if (n.nodeType === 1) { if (n.tagName === 'BR') { flat += '\n'; map.push(null); } continue; }   // a line ends: nothing runs over it
+      start.set(n, flat.length);
       for (let i = 0; i < n.data.length; i++) { flat += n.data[i]; map.push([n, i]); }
     }
     // (HWP's ｢ ｣ and 뺷 뺸 read as 「 」 and 『 』, one letter for one: each place found is still the letter laid on the page)
@@ -1673,12 +1687,21 @@ export class Reader {
       ...scanCases(flat).map((c) => ({ ...c, kind: 'case' })),
       ...scanCourtCases(flat).map((c) => ({ ...c, kind: 'court' })),
       ...scanArticles(flat, this.scopeAt(p.n)).map((c) => ({ ...c, kind: 'art' })),
+      ...this.printedRefs(p, start),
     ].sort((x, y) => x.i - y.i);
+    if (!again) this.printedSoon(p);
     let end = 0;
+    const taken = new Set(found.flatMap((c) => c.at || []));   // (the letters of a paper's title: an article or a decision named in it is the title's, as in the note's box)
+    const named = (c) => { for (let i = c.i; i < c.i + c.len; i++) if (taken.has(i)) return true; return false; };
     // (every place is measured first and the underlines are added after, all at once: adding one between two measurements
     // made the browser lay the page out again for each citation — most of a page's first paint on a phone)
     for (const c of found) {
-      if (c.i < end) continue;
+      if (c.at) {
+        const rects = this.rectsFor(null, p, runsOf(c.at, map).flatMap((r) => [...r.getClientRects()]));
+        if (rects.length) p.cases.push({ ...c, rects });
+        continue;
+      }
+      if (c.i < end || (taken.size && named(c))) continue;
       end = c.i + c.len;
       let a = c.i, b = c.i + c.len - 1;
       while (a <= b && !map[a]) a++;
@@ -1692,11 +1715,11 @@ export class Reader {
     if (!p.cases.length) return;
     layer ||= this.overlay(p,'pg-marks');
     const lines = document.createDocumentFragment();
-    for (const c of p.cases) for (const q of c.rects) {
+    for (const c of p.cases) c.lines = c.rects.map((q) => {
       const d = el('i', 'case-ref');
       d.style.left = (q[0] * 100) + '%'; d.style.top = ((q[1] + q[3]) * 100) + '%'; d.style.width = (q[2] * 100) + '%';
-      lines.appendChild(d);
-    }
+      lines.appendChild(d); return d;
+    });
     layer.appendChild(lines);
   }
   // what the pages before page n leave for its citations — the headings above it, the foreign laws named in its section — read
@@ -1708,8 +1731,8 @@ export class Reader {
     return s[n];
   }
   caseAt(p, x, y) {   // x, y as fractions of the page
-    const padX = 4 / p.cw, padY = 4 / p.ch;
-    return (p.cases || []).find((c) => c.rects.some((r) => x >= r[0] - padX && x <= r[0] + r[2] + padX && y >= r[1] - padY && y <= r[1] + r[3] + padY)) || null;
+    const on = (padX, padY) => (p.cases || []).find((c) => c.rects.some((r) => x >= r[0] - padX && x <= r[0] + r[2] + padX && y >= r[1] - padY && y <= r[1] + r[3] + padY));
+    return on(0, 0) || on(4 / p.cw, 4 / p.ch) || null;   // (the line pressed before the one it touches)
   }
   /* ---------------- marks ---------------- */
   // several papers open at once: one tab each; on a phone only a count that opens the list
@@ -2056,6 +2079,7 @@ export class Reader {
     s.addEventListener('contextmenu', (e) => { if (e.target.closest && e.target.closest('.textLayer, .sel-h')) e.preventDefault(); });
     s.addEventListener('dblclick', (e) => {   // the mouse: a double click chooses the word
       if (this.lastDown === 'touch') return;   // (a finger's two taps end in one too: they have zoomed, tap())
+      this.cancelFoot();   // (the paper or note a single press would open)
       const c = this.caretAt(e.clientX, e.clientY); if (!c) return;
       const w = this.wordAt(c); this.sel = { a: w.a, b: w.b };
       if (this.drawSel()) this.selPop(); else this.clearSel();

@@ -17,13 +17,27 @@ const HAN = '\\u3400-\\u9FFF\\uF900-\\uFAFF', NAME = `(?:[가-힣]{2,4}|[가-힣
 const NAMES = `${NAME}(?:\\s*[·ㆍ・,/]\\s*${NAME})*`, MORE = '(?:\\s*외\\s*(?:\\d*\\s*[인명])?)?(?:\\s+(?:저|편|역|교수|박사))?';
 const BY = new RegExp(`(?<![가-힣${HAN}])(${NAMES})${MORE}\\s*(?:\\([^()]{0,14}\\))?\\s*[,:]?\\s*$`);
 // (제30집 제1호 · 第30輯 · 30(1): the journal's issue after its name; not 법률 제1234호)
-const ISSUE = '(?:제|第)?\\s*\\d{1,4}\\s*(?:[-–]\\d+\\s*)?(?:권|집|호|卷|輯|號|\\(\\d)', VENUE = `(?!(?:법률|대통령령|[^,;]*(?:령|규칙|조례|고시|훈령|예규|의안|의안번호)) ?(?:제|第))[^,;“”"「」『』\\d]{2,40}?`;
+// (제4 0집: a figure broken at a line's end)
+const ISSUE = '(?:제|第)?\\s*\\d(?: ?\\d){0,3}\\s*(?:[-–]\\d+\\s*)?(?:권|집|호|卷|輯|號|\\(\\d)', VENUE = `(?!(?:법률|대통령령|[^,;]*(?:령|규칙|조례|고시|훈령|예규|의안|의안번호)) ?(?:제|第))[^,;“”"「」『』\\d]{2,40}?`;
 const IN_JOURNAL = new RegExp(`^\\s*[,.]?\\s*(?:[『「《〈<][^』」》〉>]{2,40}[』」》〉>]|${VENUE})\\s*,?\\s*${ISSUE}`), THESIS = /^\s*,?\s*[^,;]{0,30}학위\s*논문/;
 const PRINTED = /\d\s*(?:권|집|호|면|쪽|卷|輯|號|頁|面)|학위\s*논문|\bpp?\.\s*\d|(?:19|20)\d{2}/, PRESS = /신문|일보|뉴스|https?:|www\./;
-const BARE = new RegExp(`(?:^|[;.:]\\s+|[은는여로]\\s+)(${NAMES}${MORE}(?:\\([^()]{0,14}\\))?,\\s*)((?:(?!\\d\\s*[면쪽]|,\\s*(?:19|20)\\d{2})[^;“”"「」『』]){6,120}?),\\s*(?=(?:${VENUE}|[『「《〈<][^』」》〉>]{2,40}[』」》〉>])\\s*${ISSUE})`, 'g');
+// A quotation is a title when a journal's issue or a thesis stands after it, or an author and a comma before it; one whose
+// bracket runs on into the sentence (“…”(45면)고 한다), or holds a page and no year, is what someone said. Nor is a newspaper's
+// article a paper: its name before the title (가상일보, “…”), or the day it came out after it (2023. 5. 2.자)
+const RAN_ON = /^\s*\((?:[^()]|\([^()]*\))*\)(?:(?!에서|참[조고]|등(?![가-힣]))[가-힣]|\s+(?:이?라?고|이?라[는며]?)(?:\s|$))/, REPORTS = /^\s*[,(]?\s*(?:[『「《〈<]?[^,;()『「]{0,24}(?:판례집|공보)|(?:같은|동|위|이|그)\s*(?:조|항|법|령|규칙)\s)/, OF_DAY = /^\s*[,(]?\s*(?:19|20)\d{2}\.\s*\d{1,2}\.\s*\d{1,2}\s*(?:\.|일?자)/;
+const PAPERS = /(?:신문|일보|뉴스|방송|통신|타임[스즈])\s*,?\s*(?:(?:19|20)\d{2}\.[\d.\s]*자?)?\s*,?\s*$|\d\.?\s*자\s*,?\s*$/, WROTE = /[,:]\s*$|\((?:19|20)\d{2}[^()]{0,6}\)\s*$/;
+function isTitle(q, before, after) {
+  if (RAN_ON.test(after) || PAPERS.test(before)) return false;
+  const inside = after.replace(/^\s*\(/, '');
+  if ((IN_JOURNAL.test(inside) && !REPORTS.test(after)) || THESIS.test(inside)) return true;
+  const who = namesOf(before).at(-1) || '';
+  return !!who && WROTE.test(before) && !(/^[가-힣]{4}$/.test(who) && /[은는]$/.test(who)) && !/^(?:이른바|예컨대|다만|또한|특히|그러나)$|(?:부|처|청|위원회)$/.test(who)
+    && !OF_DAY.test(after) && !/^\s*,?\s*(?:즉|다만|그리고|또는|및)\s/.test(after) && !/다\.?$/.test(q) && !(/^\s*\(/.test(after) && !/^\s*\([^)]*(?:19|20)\d{2}/.test(after));
+}
+const BARE = new RegExp(`(?:^|[;.:]\\s+|[은는여로]\\s+)(${NAMES}${MORE}(?:\\([^()]{0,14}\\))?,\\s*)(?!\\s|[“「『][^”」』]*[”」』]\\s*,)((?:(?!\\d\\s*[면쪽]|,\\s*(?:19|20)\\d{2}|다\\)?\\.\\s)(?:[^;“”"「」『』]|“[^;“”]{1,40}”|「[^;「」]{1,40}」)){6,160}?),\\s*(?=(?:${VENUE}|[『「《〈<][^』」》〉>]{2,40}[』」》〉>])\\s*${ISSUE})`, 'g');
 const NOT_NOTE = '(?!\\s*(?:\\d|시간|일|회|차|년|개|명|주|면|쪽|장|편))';
 const BACK = new RegExp(`(?:(?:앞의|앞|위의|위|전게|상게|같은|前揭|上揭)\\s*(글|논문|책|저서|서|書|論文)(?![가-힣])\\s*(?:,?\\s*[(（]?\\s*(?:앞의\\s*|위\\s*)?(?:각주|주|註|脚註)\\s*(\\d{1,4})\\s*\\)?${NOT_NOTE}[)）]?)?)|(?<![가-힣\\d])(?:각주|주|註|脚註|supra note)\\s*(\\d{1,4})${NOT_NOTE}(?:\\)(?![가-힣]))?`, 'gi');
-const ownScript = (t) => new RegExp(`[가-힣${HAN}]`).test(t) && !/[\u3040-\u30FF]/.test(t) && t.replace(/[^\p{L}]/gu, '').length > 2;
+const ownScript = (t) => new RegExp(`[가-힣${HAN}]`).test(t) && !/[\u3041-\u3096\u30A1-\u30FA]/.test(t) && t.replace(/[^\p{L}]/gu, '').length > 2;
 // (대법원은 “…”: said by a court, no title. 판결의 각주 4, 304 U.S. 144, 각주 4: a note of the work cited, not of this paper)
 const SAID = /(?:헌재|헌법재판소|대법원|법원|재판부|판례|학설|통설|견해)(?:은|는|이|가)?\s*$/, OF_WORK = /(?:[면쪽]\s*,?\s*(?:의\s*)?|(?:판결|결정|논문|글|책)의\s*|[A-Za-z]{3}[^가-힣]*)$/;
 const namesOf = (t) => ((BY.exec(t) || [])[1] || '').split(/\s*[·ㆍ・,/]\s*/).filter(Boolean);
@@ -38,7 +52,7 @@ export function noteLinks(raw, no) {
   };
   for (const m of t.matchAll(/“((?:[^“”]|“[^“”]*”){4,200})”|"([^“”"]{4,200})"/g)) {
     const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length), next = after.split(/[;“"]/)[0].slice(0, 160);
-    if ((!before.trim() || /[,:;.)]\s*$/.test(before) || namesOf(before).length) && (/^\s*(?:[,.(『「<〈《]|$)/.test(after) || /[,.]\s*$/.test(m[1] || m[2])) && PRINTED.test(next) && !PRESS.test(next)) work(m.index + 1, m[1] || m[2], before, after);
+    if ((!before.trim() || /[,:;.)]\s*$/.test(before) || namesOf(before).length) && (/^\s*(?:[,.(『「<〈《]|$)/.test(after) || /[,.]\s*$/.test(m[1] || m[2])) && PRINTED.test(next) && !PRESS.test(next) && isTitle(m[1] || m[2], before, after)) work(m.index + 1, m[1] || m[2], before, after);
   }
   for (const m of t.matchAll(/「((?:[^「」]|「[^「」]*」){2,200})」|『([^『』]{2,200})』/g)) {
     const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length), paper = IN_JOURNAL.test(after) && !new RegExp(`^\\s*${ISSUE}`).test(after) || THESIS.test(after);
@@ -47,7 +61,11 @@ export function noteLinks(raw, no) {
     if (paper) work(m.index + 1, m[1] || m[2], before, after);
     else if (namesOf(before).length && /^\s*[,(]/.test(after)) work(m.index + 1, m[1] || m[2], before, after, true);
   }
-  for (const m of t.matchAll(BARE)) if (isSurnameStart(personName(namesOf(m[1])[0]) || '')) work(m.index + m[0].indexOf(m[1]) + m[1].length, m[2], m[1], t.slice(m.index + m[0].length));
+  BARE.lastIndex = 0;
+  for (let m; (m = BARE.exec(t));) {
+    if (isSurnameStart(personName(namesOf(m[1])[0]) || '')) work(m.index + m[0].indexOf(m[1]) + m[1].length, m[2], m[1], t.slice(m.index + m[0].length));
+    else BARE.lastIndex = m.index + 1;   // (a word and a comma: a name may stand after it)
+  }
   for (const m of t.matchAll(BACK)) {
     const n = +(m[2] || m[3] || 0), before = t.slice(0, m.index), here = before.slice(before.search(/[^;]*$/));
     // (45면 각주 12: a note of the work cited, not of this paper; so is any number this note has not come after)
@@ -74,6 +92,7 @@ function namesWork({ no, text }, { by, y, book }) {
 export class ReaderCite {
   // the box over the page for a cited 헌재 decision, court judgment or article; a case number in it opens that one, ‹ goes back
   refPop(c, x, y) {
+    if (c.kind === 'cited') { this.printedGo(c, x, y); return; }
     this.noteTrail = []; this.noteFrom = { x, y }; this.noteSide = null;
     // (an article the paper cites as it read before — 구 …법, "(… 개정되기 전의 것)" — keeps that: the box says the text is today's)
     this.noteShow(c.kind === 'art' ? { kind: 'art', ref: { law: c.law, art: c.art, sub: c.sub, para: c.para, item: c.item || 0, old: c.old || '', oldcon: c.oldcon || '', ctx: c.ctx || '' } } : { kind: c.kind, no: c.kind === 'court' ? c.ref || c.no : c.no });
@@ -137,7 +156,7 @@ export class ReaderCite {
       // Citations in a local footnote open in the same pane. Keep the
       // original text for copying, including its historic qualifiers.
       v.links=noteLinks(v.text,v.no);
-      body.innerHTML=linkCases(v.text,'paper',null,'','',v.links.filter(({cited:c})=>!c || (this.o.onCited && (!c.book || this.o.onShelf(c)))));
+      body.innerHTML=linkCases(v.text,'paper',null,'','',v.links.filter(this.opens,this));
       if (this.o.comparison || this.endCompare) {
         const close=el('button','note-return'); close.type='button';
         close.textContent='본문으로 돌아가기';close.dataset.act='x';n.append(close);
@@ -190,6 +209,25 @@ export class ReaderCite {
     };
     this.notePlace();
   }
+  // (a paper; a book only when it is on the shelf; an earlier note)
+  opens({cited:c}) { return !c || !!this.o.onCited && (!c.book || this.o.onShelf(c)); }
+  // the same pressed in the note as it is printed on the page (a second tap or click may still make it a zoom: waited for, as
+  // it is after a note's number)
+  async printedGo(c, x, y) {
+    this.hidePop();
+    const token = this.footRequest = {}, live = () => this.footRequest === token && !this.dead && !document.hidden && !this.sel;
+    const lit = (on) => { for (const l of c.lines || []) l.classList.toggle('on', on); };
+    lit(true);
+    try {
+      await new Promise((ok) => setTimeout(ok, 340));
+      if (!live()) return;
+      if (c.cited) { await this.o.onCited(c.cited, live); return; }
+      const to = await this.earlierNote(c, c.note, live);
+      if (!live()) return;
+      if (to) { this.noteTrail = []; this.noteFrom = { x, y }; this.noteSide = null; this.noteShow(to); } else this.noNote(c.note);
+    } finally { lit(false); }
+  }
+  noNote(note) { this.o.toast?.(note.no ? `각주 ${note.no}번을 확인하지 못했습니다` : '앞의 각주를 확인하지 못했습니다'); }
   // a paper the footnote cites, or the earlier note it points to
   async citedGo(v, link) {
     const { cited, note } = v.links[link.dataset.cited], live = () => this.noteView === v && !this.dead;
@@ -200,7 +238,7 @@ export class ReaderCite {
       const to = await this.earlierNote(v, note, live);
       if (!live()) return;
       link.ariaBusy = null;
-      if (to) this.noteForward(to, link); else this.o.toast?.(note.no ? `각주 ${note.no}번을 확인하지 못했습니다` : '앞의 각주를 확인하지 못했습니다');
+      if (to) this.noteForward(to, link); else this.noNote(note);
     } finally { link.ariaBusy = null; }
   }
   // the note meant, read page by page towards the front. The numbers fall on the way: once they pass the one asked, or rise

@@ -200,13 +200,25 @@ async function titled(title, { who = '', y = 0 } = {}) {
   }
   return out;
 }
+// … and where the words are spaced otherwise there (후대마도, 권 두언): asked again by the first letters of the title and of its
+// words, each with the author's name
+async function byName(title, who) {
+  const ko = title.match(/[가-힣]{3,}/g) || [], heads = new Set([title.replace(/[^가-힣]/g, '').slice(0, 3), ...ko.sort((a, b) => b.length - a.length).map((w) => w.slice(0, 3))].filter((w) => w.length === 3));
+  return (await Promise.all([...heads].slice(0, 4).map((w) => kciq.search(w + ' ' + who, { size: 12 })))).flatMap((r) => r.rows);
+}
 // the paper of the index a footnote cites ({ title, by: [names], y }): its title, whole or without its subtitle, and one of the
 // names — without a name, its year. Of several the one of its year, its title whole before one with a subtitle more; one of
 // another year only when it is alone, and with a subtitle more or less only when near. Else null
 export async function cited({ title, by = [], y = '' }) {
-  const names = by.map((n) => letters(asNames(n))), rows = await titled(title, { who: (by[0] && naming.personName(by[0])) || '', y: +y });
-  const own = [...new Map(rows.map((r) => [keyOf(r), r])).values()].filter((r) => (bears(r, title) || bears({ t: title }, r.t))
-    && (names.length ? (authorsOf(r) || r.a || []).some((a) => names.includes(letters(asNames(a)))) : y && r.y === y));
+  const names = by.map((n) => letters(asNames(n))), who = (by[0] && naming.personName(by[0])) || by[0] || '';
+  // (스가와라 타카요시, cited by the one name)
+  const his = (a) => names.includes(letters(asNames(a))) || a.split(/\s+/).some((n, i, l) => l.length > 1 && n.length > 2 && names.includes(letters(n)));
+  const ours = (rows) => [...new Map(rows.map((r) => [keyOf(r), r])).values()].filter((r) => (bears(r, title) || bears({ t: title }, r.t))
+    && (names.length ? (authorsOf(r) || r.a || []).some(his) : y && r.y === y));
+  let own = ours(await titled(title, { who, y: +y }));
+  if (!own.length && who) own = ours(await byName(title, who));
+  const met = (r) => (authorsOf(r) || r.a || []).filter(his).length;   // (one title by a writer, and again with the translator's name)
+  own.sort((a, b) => met(b) - met(a));
   const exact = own.filter((r) => bears(r, title) && bears({ t: title }, r.t)), same = (l) => l.filter((r) => r.y === y), only = (l) => (l.length === 1 ? l[0] : null);
   return same(exact)[0] || only(same(own)) || only(exact) || (!exact.length && (!y || Math.abs(own[0]?.y - y) < 3) ? only(own) : null);
 }
