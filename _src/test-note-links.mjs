@@ -19,6 +19,9 @@ const papers = [   // [note, its links: [title, authors, year]]
   ['헌법논총, 부호 없음', '홍길동, 입법부작위의 위헌심사, 헌법논총 제10집(1999), 33면.', [['입법부작위의 위헌심사', '홍길동', '1999']]],
   ['부호 없이 책 뒤에', '홍길동, 헌법학원론, 법문사, 2014, 45면. 김시험, 입법부작위의 위헌심사, 공법연구 제3집, 1999, 3면.', [['입법부작위의 위헌심사', '김시험', '1999']]],
   ['부호 없이 말 뒤에', '이에 관하여는 홍길동, 입법부작위의 위헌심사, 헌법논총 제10집(1999), 33면.', [['입법부작위의 위헌심사', '홍길동', '1999']]],
+  ['권-호만', '홍길동, 입법부작위의 위헌심사, 공법연구 28-2, 1999, 3면; 홍길동, 재산권의 심사, 판례집 9-2, 1997, 4면.', [['입법부작위의 위헌심사', '홍길동', '1999']]],
+  ['제목 뒤에 마침표', '홍길동, 입법부작위의 위헌심사. 헌법학연구, 20(3), 2014, 45-60면.', [['입법부작위의 위헌심사', '홍길동', '2014']]],
+  ['학술지 뒤에 쉼표', '홍길동, 입법부작위의 위헌심사, 『헌법학연구』, 제20권 제3호, 2014, 45면.', [['입법부작위의 위헌심사', '홍길동', '2014']]],
   ['연도를 이름 뒤에', '홍길동(2014), “집회의 자유와 사전신고”, 헌법학연구 20(3), 45-60면.', [['집회의 자유와 사전신고', '홍길동', '']]],
   ['부호 없는 제목, 부호 있는 학술지', '홍길동, 입법부작위의 위헌심사, 『공법연구』 제40집 제1호, 2011, 12면.', [['입법부작위의 위헌심사', '홍길동', '2011']]],
   ['한자', '洪吉童, “特別權力關係의 再檢討”, 公法硏究 第15輯, 1987, 30면.', [['特別權力關係의 再檢討', '洪吉童', '1987']]],
@@ -42,6 +45,7 @@ const none = [   // nothing to open: no link
   ['따온 말', '헌법재판소는 “기본권 제한의 한계를 벗어났다”고 하였다. 헌재 2009. 9. 24. 2008헌가25, 판례집 21-2상, 427면.'],
   ['판결이 한 말', '대법원은 “신의성실의 원칙에 반한다”(대법원 2010. 4. 22. 선고 2008다38288 판결)고 하였다. 헌재는 “한계를 벗어났다”(헌재 2009. 9. 24. 2008헌가25).'],
   ['학술지만', '「공법연구」 제40집 제1호, 2011, 12면.'],
+  ['기호와 숫자가 떨어져 나간 제목', '홍길동, “4 , 적 영향평가의 한계”, 가상법학 제4권, 2020, 3면.'],
   ['법률', '「개인정보 보호법」, 법률 제10465호, 2011. 3. 29. 제정.'],
   ['법률안', '「집회 및 시위에 관한 법률 일부개정법률안」, 의안번호 제2100123호.'],
   ['기관', '헌법재판소, 결정의 이유와 해설, 결정해설집 제5집, 2006, 45면.'],
@@ -68,9 +72,16 @@ const back = [   // [note 45, its links: [words, number, author]]
   ['위의 논문, 47면; 같은 글, 50면.', [['위의 논문', 0, '']]],
   ['홍길동, 앞의 글, 47면.', [['앞의 글', 0, '홍길동']]],
   ['홍길동, 전게서, 47면.', [['전게서', 0, '홍길동']]],
+  // a word before the name is none of the authors; a foreign name, as it is printed
+  ['이에 반대하는 견해로는, 홍길동, 앞의 글, 47면.', [['앞의 글', 0, '홍길동']]],
+  ['이와 같은 견해로, 홍길동, 앞의 글, 47면.', [['앞의 글', 0, '홍길동']]],
+  ['Jean Roe, 앞의 책, p. 47; Roe & Doe, 앞의 글, 3면.', [['앞의 책', 0, 'Jean·Roe'], ['앞의 글', 0, 'Roe·Doe']]],
+  // (the number after the page is a note of 홍길동's paper)
+  ['김시험, “재판의 전제성”, 7면[홍길동, 앞의 논문, 각주 9에서 재인용].', [['앞의 논문', 0, '홍길동']]],
 ];
 const noBack = [   // not a note of this paper before this one
   '홍길동, 『헌법학』, 2014, 45면 각주 12.', '주 52시간 근로제를 말한다.', '광주 31번지.', '주 3일 근무.', '아래 각주 77 참조.', '같은 법 제3조.', '앞의 글자를 가리킨다.', 'United States v. Carolene Products Co., 304 U.S. 144, 152, 각주 4.', '위 판결의 각주 4 참조.', '미주 31 참조.',
+  '홍길동, 재산권의 구조, 가상대학교 석사학위논문, 2010, 5면.', '이는 앞서 본 바와 같다.', '홍길동, 『헌법학』, 2014, 45면, 각주 12, 각주 13.', '홍길동, 『헌법학』, 2014, 36면 중 각주 30.',
 ];
 
 for (const dir of ROOMS) {
@@ -124,6 +135,21 @@ for (const dir of ROOMS) test(dir + ' 인용한 논문을 색인에서', async (
   assert.equal(await id('재판소원의 허용 여부', ['홍길동'], '2015'), 'ART009000005');
   rows.push({ ...row, id: 'ART009000006', t: '재판소원의 허용 여부', y: '2015', i: '2' });
   assert.equal(await id('재판소원의 허용 여부', ['홍길동'], '2015'), 'ART009000006');
+  // a slip in the title, cited or registered: a particle, a word, hanja; never another number or part, another's, a year far off, or one of two
+  const of = (n, t, more) => rows.push({ ...row, id: 'ART00900001' + n, t, a: ['이검토'], y: '2018', ...more });
+  of(0, '국가배상책임의 성립요건에 관한 비교법적 고찰(상)'); of(1, '국가배상책임의 성립요건에 관한 비교법적 고찰(하)'); of(2, '정보공개청구권의 헌법적 근거와 그 한계에 관한 소고'); of(3, '행정조사의 법적 통제와 절차적 권리의 보장 Ⅱ');
+  of(4, '지방자치단체의 조례제정권의 헌법적 근거와 그 실질적 한계에 대한 비교 연구'); of(5, '지방자치단체의 조례제정권의 헌법적 근거와 그 실질적 한계에 관한 비교 연구', { y: '2019' });
+  assert.equal(await id('국가배상책임의 성립요건에 대한 비교법적 고찰(상)', ['이검토'], '2018'), 'ART009000010');
+  assert.equal(await id('국가배상책임의 성립요건에 대한 비교법적 고찰(하)', ['이검토'], '2018'), 'ART009000011');
+  assert.equal(await id('국가배상책임의 성립요건에 대한 비교법적 고찰', ['이검토'], '2018'), null);
+  assert.equal(await id('情報公開請求權의 憲法的 根據와 그 限界에 대한 소고', ['李檢討'], '2019'), 'ART009000012');
+  assert.equal(await id('정보공개청구권의 헌법상 근거와 그 한계에 관한 소고', ['이검토'], ''), 'ART009000012');
+  // … nor another country's, or another law's
+  of(6, '미국의 자치경찰제도에 관한 헌법적 고찰과 그 시사점'); of(7, '민사소송법상 증거개시제도에 관한 비교법적 고찰과 그 시사점');
+  assert.equal(await id('민사소송법상 증거개시제도에 대한 비교법적 고찰과 시사점', ['이검토'], '2018'), 'ART009000017');
+  for (const t of ['영국의 자치경찰제도에 관한 헌법적 고찰과 그 시사점', '형사소송법상 증거개시제도에 관한 비교법적 고찰과 그 시사점']) assert.equal(await id(t, ['이검토'], '2018'), null, t);
+  for (const [t, by, y] of [['정보공개청구권의 헌법적 근거와 그 한계에 대한 소고', '박다른', '2018'], ['정보공개청구권의 헌법적 근거와 그 한계에 대한 소고', '이검토', '2012'], ['정보공개청구권의 행정법적 근거와 그 의의', '이검토', '2018'],
+    ['행정조사의 법적 통제와 절차적 권리의 보장 Ⅰ', '이검토', '2018'], ['지방자치단체의 조례제정권의 헌법적 근거와 그 실질적 한계의 비교 연구', '이검토', '2018']]) assert.equal(await id(t, [by], y), null, t);
 });
 
 // The note meant, on the pages before; the box goes on to it and says so when it is not there
@@ -176,14 +202,35 @@ for (const dir of ROOMS) test(dir + ' 앞의 책과 앞의 글은 그 사람의 
   const near = '홍길동, 위의 책, 60면.';
   assert.equal(await to(book, two, '홍길동, 앞의 책, 50면.', near), 1);
   assert.equal(await to(book, two, '자세히는 홍 길 동, 앞의 책, 50면 이하 참조.', near, near), 1);
-  assert.equal(await to(book, two, '홍길동, 앞의 책, 50면. 다만 헌재 2004. 10. 21. 2004헌마554는 다르다.', near), 3);
-  assert.equal(await to(book, two, '홍길동, 앞의 책, 50면; 김시험, 헌법, 가상사, 7면.', near), 3);
+  // (named again, it is his work, whatever else that note holds; with no name, that note)
+  for (const more of ['. 다만 헌재 2004. 10. 21. 2004헌마554는 다르다.', '; 김시험, 헌법, 가상사, 7면.']) for (const [then, want] of [[near, 1], ['위의 책, 60면.', 3]]) assert.equal(await to(book, two, '홍길동, 앞의 책, 50면' + more, then), want, then);
   assert.equal(await to(book, one, '김시험, 위의 책, 3면.', '김시험, 위의 책, 60면.'), 3);
   assert.equal(await to(book, two, '홍길동, 앞의 책, 50면.', '앞의 책(주 3), 60면.'), 3);   // a note asked by its number is that note
   // … 홍길동, 위의 글, right after another's: 홍길동's own last paper; the one before where there is none of his
   assert.equal(await to(one, two, '김시험, “재판의 전제성”, 공법연구 제4집, 2016, 3면.', '홍길동, 위의 글, 81면.'), 2);
   assert.equal(await to(one, '김시험, “재판의 전제성”, 공법연구 제4집, 2016, 3면.', '홍길동, 위의 글, 81면.', '위의 글, 83면.'), 1);
-  assert.equal(await to(book, two, '박다른, 위의 글, 81면.'), 2);
+  // … and no other's note, where he is named in none
+  assert.equal(await to(book, two, '박다른, 위의 글, 81면.'), 0);
+  // a foreign author, by the names of the note; a work whose signs are lost, or that names no journal: his last one, never a note that only points on
+  const roe = 'Roe, Jean, “The Limits of Delegation”, 100 Harv. L. Rev. 1 (1987), p. 3.';
+  assert.equal(await to(roe, one, 'Roe, 앞의 글, p. 5.', two, 'Jean Roe, 위의 글, p. 7.'), 1);
+  assert.equal(await to(roe, one, 'Roe & Doe, 앞의 글, p. 5.'), 0);
+  assert.equal(await to(roe, 'Jean Roe, 위의 글, 2017, p. 5.', 'Jean Roe, 위의 글, p. 7.', '이는 재량이다(Doe v. Poe, 2001). Jean Roe, 위의 글, p. 8.', 'Jean Roe, 위의 글, p. 9.'), 1);
+  // … a book is what 앞의 글 means only where no paper of his is cited
+  assert.equal(await to(one, '홍길동, 『헌법학원론』, 법문사, 2014, 45면.', '홍길동, 앞의 글, 50면.'), 1);
+  assert.equal(await to('김시험, “재판의 전제성”, 공법연구 제4집, 2016, 3면.', '홍길동, 『헌법학원론』, 법문사, 2014, 45면.', '홍길동, 앞의 글, 50면.'), 2);
+  assert.equal(await to('이에 관해서는Doe교수의 설명이 있다. Jean Doe, Of Laws, 2003, p. 5; 홍길동, ”위임의 한계“, 12면.', two, 'Doe, 앞의 책, p. 7.'), 1);
+  for (const lost of ['김시험, 재판의 전제성, 3면 이하.', '김시험 외, ”재판의 전제성,“ 가상법학 제4집, 2016, 3면.', '김시험, 『재판의 전제성』, 가상대학교 석사학위논문, 2016, 3면.']) assert.equal(await to(lost, two, '이검토, 앞의 글, 5면. 이와 달리 김시험은, 이를 부정한다.', '김시험, 앞의 글, 81면.'), 1, lost);
+});
+
+// The author named in the lines of a note that stand on the next page
+for (const dir of ROOMS) test(dir + ' 다음 면으로 넘어간 각주의 저자', async () => {
+  const { Reader } = await import(new URL(dir + '/reader.js', import.meta.url));
+  const notes = [[{ no: 1, text: '이에 관한 논의는 많다. 예컨대', run: { col: 0, end: 1 } }], [{ no: 2, text: '홍길동, 앞의 글, 3면.' }]];
+  const rd = Object.assign(Object.create(Reader.prototype), { A: { footnotes: (p) => p.data, twoColumns: () => false, noteRest: () => ({ text: '홍길동, “집회의 자유”, 공법연구 제1집 제1호, 2001, 1면.' }) }, lineEnds: () => ({}),
+    pages: notes.map((l, n) => ({ n, items: { W: 100, H: 200, data: { notes: l.map((x) => ({ ...x, x0: 10, x1: 90, y0: 100 })), refs: [] } } })) });
+  const to = await rd.earlierNote({ kind: 'footnote', no: 2, page: 1 }, { no: 0, by: ['홍길동'], who: ['홍길동'], y: '', book: false }, () => true);
+  assert.deepEqual([to?.no, to?.page, /집회의 자유/.test(to?.text)], [1, 0, true]);
 });
 
 // Pressed: the file on the shelf as a tab, else its record's sheet, else its title searched

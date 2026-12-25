@@ -3,7 +3,7 @@
 // it points to reached.
 import { ICON, clamp, readOrder } from './reader.js';
 import { pageItems } from './pdfkit.js';
-import { noteLinks } from './reader-cite.js';
+import { entryBy, noteLinks } from './reader-cite.js';
 
 // how a whole note ends: a full stop, a page, a decision, 앞의 책, (2014)
 const ENDED = /(?:[.。]|\d\s*(?:[면쪽頁]|ff?)|이하|참조|참고|판결|결정|(?:앞의|위의|같은)\s*(?:책|글|논문)|\((?:19|20)\d{2})[)\]”’"']*$/;
@@ -351,7 +351,32 @@ export class ReaderRefs {
         if (here.length) out.push({kind:'cited',...to,no,page,i:here[0],at:here});
       }
     }
-    return out;
+    return out.concat(this.listRefs(p));
+  }
+  // … and the titles in the list of works at the paper's end: its lines run on, parted where an entry begins (a scan's are not
+  // told apart)
+  listRefs(p) {
+    if (this.refsOf !== this.texts) { this.refsOf = this.texts; this.refsIn = this.A.refsAt(this.texts); }
+    const list = this.refsIn;
+    if (!list || p.n < list.page || p.n > list.to || this.ocr?.[p.n]) return [];
+    const {inWord} = this.lineEnds(), at = [];
+    let text = '', last = '', who = '', y = '', from = 0, inside = p.n > list.page;
+    const add = (s,k = NaN) => { text += s; for (let i = 0; i < s.length; i++) at.push(k+i); };
+    for (const line of p.flat.split('\n')) {
+      if (inside && this.A.endsRefs(line)) break;
+      // (after an entry's end, or a heading: 1. 국내문헌)
+      const entry = inside && /(?:^|[.)\]\d면쪽호]\s*|이하|^[^,]{2,14})$/.test(last) && entryBy(line), skip = entry ? entry.len : 0;
+      if (entry) { add(`${y && ` (${y})`}; `); who = entry.by || who; y = entry.y; add(who && `${who}, `); }
+      else if (inside && text && !inWord?.(text,line)) add(' ');
+      if (inside) add(line.slice(skip),from+skip);
+      else inside = this.A.isRefs(line);
+      from += line.length+1; last = line;
+    }
+    add(y && ` (${y})`);
+    return noteLinks(text,Infinity,2).filter(l=>l.cited && this.opens(l)).map(({i,len,cited})=>{
+      const here = at.slice(i,i+len).filter(k=>k >= 0 && /\S/.test(p.flat[k]));
+      return {kind:'cited',cited,no:0,page:p.n,i:here[0],at:here};
+    });
   }
   // A note that goes on in the next column or page is put together a moment after page p is drawn, and so is one that comes
   // from the page before; the lines of a title parted there are then one link

@@ -9,7 +9,7 @@ import { stopAsking } from './app-head.js';
 import { passageDesk } from './app-memo-store.js';
 import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel } from './app-shelf.js';
 import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './app-papers-find.js';
-import { paperLinks, readableMark, matchingFile, shelfTitles, kciSheet } from './app-paper-sheet.js';
+import { paperLinks, readableMark, matchingFile, shelfTitles, kciSheet, elsewhereRow } from './app-paper-sheet.js';
 import * as match from './kci-match.js';
 import { citedCase, lawRow, ruleRows } from './app-law-screens.js';
 import { appendShelfCites, courtSheet, lawGo, caseSheet, ruleSheet } from './app-bills.js';
@@ -359,7 +359,7 @@ function relatedSheet(text, again = false, passage = null) {
     const feed = pfind.feed(q, 'ARTICLE'), v = pfind.view(feed, 'rel', '', []);
     const shelf = shelfTitles();
     const rows = [];
-    results.innerHTML = '<h3 class="sec-h">관련 논문</h3><p role="status" class="pp-scope"></p><div class="list law-list"></div>';
+    results.innerHTML = '<h3 class="sec-h">관련 논문</h3><p role="status" class="pp-scope"></p><div class="list law-list"></div>' + elsewhereRow(q);
     const list = $('.list', results), status = $('[role=status]', results);
     let active = true;
     function paint() {

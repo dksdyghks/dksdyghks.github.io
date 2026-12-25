@@ -1784,9 +1784,13 @@ export class Reader {
     for (let i = s.length; i <= n; i++) s[i] = articleScope(this.texts[i - 1] || '', s[i - 1]);
     return s[n];
   }
-  caseAt(p, x, y) {   // x, y as fractions of the page
-    const on = (padX, padY) => (p.cases || []).find((c) => c.rects.some((r) => x >= r[0] - padX && x <= r[0] + r[2] + padX && y >= r[1] - padY && y <= r[1] + r[3] + padY));
-    return on(0, 0) || on(4 / p.cw, 4 / p.ch) || null;   // (the line pressed before the one it touches)
+  caseAt(p, x, y) {   // x, y as fractions of the page: the one whose line is nearest, no more than 4 px off
+    let at = null, near = 4;
+    for (const c of p.cases || []) for (const [left, top, w, h] of c.rects) {
+      const off = Math.max(0, (left - x) * p.cw, (x - left - w) * p.cw, (top - y) * p.ch, (y - top - h) * p.ch);
+      if (off < near) { at = c; near = off; }
+    }
+    return at;
   }
   /* ---------------- marks ---------------- */
   // several papers open at once: one tab each; on a phone only a count that opens the list

@@ -1,7 +1,7 @@
 {
  "files": {
   "adjud.js?v=4f53635d67": "4f53635d67",
-  "analyze.js?v=305a8ecca5": "305a8ecca5",
+  "analyze.js?v=52bc6779c6": "52bc6779c6",
   "annot.js?v=de3b0797e6": "de3b0797e6",
   "api.js?v=fc925995c4": "fc925995c4",
   "app-answer-clicks.js?v=1baf46412d": "1baf46412d",
@@ -36,7 +36,7 @@
   "app-papers-find.js?v=f6ad569cbb": "f6ad569cbb",
   "app-places.js?v=019b49e8d7": "019b49e8d7",
   "app-prefs.js?v=b02155278b": "b02155278b",
-  "app-reading.js?v=292714e6a6": "292714e6a6",
+  "app-reading.js?v=934d8f4bcb": "934d8f4bcb",
   "app-recent.js?v=42ac0cd1d7": "42ac0cd1d7",
   "app-recs.js?v=7bd1432797": "7bd1432797",
   "app-reset.js?v=bf792130a6": "bf792130a6",
@@ -52,8 +52,8 @@
   "app-ui.js?v=aa7d32f649": "aa7d32f649",
   "app-upload.js?v=045c449558": "045c449558",
   "app-wip.js?v=b3f749a82a": "b3f749a82a",
-  "app.css?v=f84cf8cfdb": "f84cf8cfdb",
-  "app.js?v=ef9d684610": "5511a62864",
+  "app.css?v=8b384bba9f": "8b384bba9f",
+  "app.js?v=dd07bbaae9": "5511a62864",
   "apple-touch-icon.png": "61e0516805",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -88,7 +88,7 @@
   "judg.js?v=c1396914e8": "c1396914e8",
   "judgment.js?v=adf462f0a2": "adf462f0a2",
   "kci-journals.json": "f413e38400",
-  "kci-match.js?v=2665720cd9": "2665720cd9",
+  "kci-match.js?v=2f75c1c564": "2f75c1c564",
   "kci.js?v=d575432ba0": "d575432ba0",
   "kciq.js?v=154267ce7b": "154267ce7b",
   "labnext.css?v=9b5abb6c09": "9b5abb6c09",
@@ -110,15 +110,15 @@
   "pfind.js?v=6ef75423ce": "6ef75423ce",
   "precq.js?v=728c965fc3": "728c965fc3",
   "quoted.js?v=bc811a4343": "bc811a4343",
-  "reader-cite.js?v=a012a60d18": "a012a60d18",
+  "reader-cite.js?v=5bfd39f8dd": "5bfd39f8dd",
   "reader-find.js?v=1cab9d234a": "1cab9d234a",
   "reader-loupe.js?v=c4ebb067ac": "c4ebb067ac",
   "reader-marks.js?v=7fdaa34829": "7fdaa34829",
   "reader-panel.js?v=8c58377ca5": "8c58377ca5",
-  "reader-refs.js?v=f6dfd5130f": "f6dfd5130f",
+  "reader-refs.js?v=b87edb69c5": "b87edb69c5",
   "reader-select.js?v=b93e7a37bf": "b93e7a37bf",
   "reader-slip.js?v=89eefef383": "89eefef383",
-  "reader.js?v=9ba6d29031": "9ba6d29031",
+  "reader.js?v=3c5dbacc34": "3c5dbacc34",
   "recommend-law.js?v=37dfacc035": "37dfacc035",
   "recommend.js?v=f76bbe51fd": "f76bbe51fd",
   "refexport.js?v=4daed07df4": "4daed07df4",
@@ -133,5 +133,5 @@
   "write.js?v=887a2fcd7a": "887a2fcd7a",
   "zipkit.js?v=ffe5c1bb72": "ffe5c1bb72"
  },
- "v": "ef9d684610"
+ "v": "dd07bbaae9"
 }

@@ -805,7 +805,7 @@ function labelsFrom(ps, read) {
 const ROMAN_UP = 'ⅠⅡⅢⅣⅤⅥⅦⅧⅨⅩⅪⅫ';
 function headingKind(t) {
   t = t.trim();
-  if (/^(국문\s*초록|초\s*록|요\s*약|Abstract|ABSTRACT|참고\s*문헌|References|REFERENCES|Bibliography|BIBLIOGRAPHY)$/.test(t.replace(/[<>【】\[\]〈〉《》]/g, '').trim())) return 'special';
+  if (isRefs(t) || /^(국문\s*초록|초\s*록|요\s*약|Abstract|ABSTRACT)$/.test(t.replace(/[<>【】\[\]〈〉《》]/g, '').trim())) return 'special';
   if (new RegExp('^[' + ROMAN_UP + ']+\\s*[.．]\\s*\\S').test(t)) return 'roman';
   if (/^[IVX]{1,6}\.\s+\S/.test(t)) return 'roman';
   if (/^제\s*\d+\s*장(\s|$)/.test(t)) return 'chapter';
@@ -842,9 +842,26 @@ function romanOf(t) {   // { v (0: a misreading of no known numeral), ocr, rest 
   if (pre in OCR_ROMAN && pre !== '' && !/^\d+$/.test(pre) && /^[가-힣「『"“(]/.test(rest)) return { v: OCR_ROMAN[pre], ocr: true, rest };
   return null;
 }
-const REFS = /^(?:참\s*고\s*문\s*헌|References|REFERENCES|Bibliography|BIBLIOGRAPHY)$/;
+const SIGNS = '[^\\p{L}\\p{N}]*';   // (what a journal sets around a heading)
+const REFS = new RegExp(`^${SIGNS}(?:참\\s*고\\s*문\\s*헌|인용\\s*문헌|References|REFERENCES|Bibliography|BIBLIOGRAPHY)${SIGNS}$`, 'u');
+export const isRefs = (t) => REFS.test(t || '');
+// what follows the list of works under it: an abstract, its keywords, the days the paper was sent in and read, a book's next chapter
+const AFTER_REFS = new RegExp(`^${SIGNS}(?:(?:(?:[국영]\\s*문|한글)\\s*)?(?:초\\s*록|요\\s*약|요약문)${SIGNS}$|(?:Abstract|Zusammenfassung|Résumé)\\s*(?:$|[^\\s\\w])|(?:논\\s*문\\s*)?(?:투\\s*고|접\\s*수|심\\s*사)\\s*일?\\s*자?\\s*(?:$|[:：\\d])|(?:주\\s*제|색\\s*인)\\s*어|Key\\s*-?words?(?![a-z])|제\\s*\\d+\\s*[장편](?:\\s|$))`, 'iu');
+export const endsRefs = (t) => AFTER_REFS.test(t || '') || APPENDIX.test(t || '');
 const APPENDIX = /^[\s<〈《【\[(]*(?:부\s*록|별\s*첨|별\s*표|Appendix|APPENDIX)(?:\s*\d{1,2})?(?:$|[\s>〉》】\])][^,]{0,40}$|[.:：][^,]{0,40}$)/;
-const isRefs = (t) => REFS.test(String(t || '').replace(/[<>【】\[\]〈〉《》]/g, '').trim());
+// where the works a paper lists at its end stand: the line, past the paper's middle, that holds their heading alone, to the
+// page with the line that ends them → { page, line, title, yf (how far down), to }, or null
+export function refsAt(pages) {
+  const lines = (n) => String(pages[n] || '').split('\n');
+  for (let page = Math.ceil((pages || []).length / 2); page < (pages || []).length; page++) {
+    const line = lines(page).findIndex(isRefs);
+    if (line < 0) continue;
+    let to = page;
+    while (to < pages.length - 1 && !lines(to).slice(to === page ? line + 1 : 0).some(endsRefs)) to++;
+    return { page, line, title: lines(page)[line].trim(), yf: line / lines(page).length, to };
+  }
+  return null;
+}
 const squash = (t) => String(t || '').replace(/[\s·ㆍ「」『』"“”'‘’]/g, '');
 // the printed 목차 box on the first pages: its chapters' words, in order (null without one)
 function contentsBox(pages) {
@@ -970,6 +987,7 @@ function mendTitles(list) {
       if (!own) t = t.replace(/([가-힣])\d{1,3}\)?$/, '$1');
     }
     t = t.replace(/([가-힣)])\s*[*†‡]+$/, '$1').trim();
+    if (headingKind(t) === 'special') t = t.replace(/[^\p{L}]/gu, '');   // (■ 참 고 문 헌 ■, 【국문초록】)
     if (isRefs(t)) refs = true;
     else if (refs && APPENDIX.test(t)) refs = false;   // (an appendix after the references: headings again — 부록's 1. 설문지 2020 stays; an abstract's lines are no headings)
     else if (refs && (x.level || 1) >= 1) {
@@ -981,9 +999,16 @@ function mendTitles(list) {
   }
   return out;
 }
+// the list of works at the end, put in its place where the headings lack it (set no larger than the text, it was not taken for one)
+function withRefs(list, pages) {
+  const at = list.length && !list.some((x) => isRefs(x.title)) && refsAt(pages);
+  if (!at) return list;
+  const before = (x) => x.page < at.page || (x.page === at.page && lineOf(pages, x.page, x.title) < at.line);
+  return [...list.filter(before), { title: at.title, level: 1, page: at.page, yf: at.yf }, ...list.filter((x) => !before(x))];
+}
 // opts.pages: the paper's page texts (index.pages), for the 목차 box and the chapters' lines; opts.ocr: it is a scan read by OCR
 export function tidyOutline(list, opts = {}) {
-  try { list = mendRomans(mendTitles((list || []).filter((x) => x && x.title)), opts.pages, !!opts.ocr); } catch (e) { /* as it was */ }
+  try { list = mendRomans(mendTitles(withRefs((list || []).filter((x) => x && x.title), opts.pages)), opts.pages, !!opts.ocr); } catch (e) { /* as it was */ }
   const xs = (list || []).filter((x) => x && x.title);
   // (a decision named by its date is one heading: the 10. of 1993. 12. 10. 선고 is no second number)
   const undated = (t) => String(t).replace(/(?:19|20)\d{2}\s*\.\s*\d{1,2}\s*\.(?:\s*\d{1,2}\s*\.)?/g, (m) => m.replace(/\S/g, '#'));

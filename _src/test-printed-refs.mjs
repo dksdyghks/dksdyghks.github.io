@@ -1,5 +1,5 @@
 // The papers and earlier notes that a note names, linked where the note is printed at the page's foot (reader-refs.js, printedRefs;
-// reader-cite.js, printedGo): the same links as in the note's box, one over all its lines, and nothing of the text above.
+// reader-cite.js, printedGo), and the titles in the list of works at its end: the same links as in the note's box, one over all its lines, and nothing of the text above.
 // Every name, title and journal is invented.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -111,9 +111,48 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     assert.deepEqual(refs.map((r) => r.at.map((i) => flatText[i]).join('')), ['가상공원이용관계의법적성격']);
   });
 
-  test(dir + ' the line pressed goes before the one it touches', () => {
+  // the list of works a paper prints at its end: pages of lines, as the open reader has them
+  const listed = (pages, more = {}) => {
+    const texts = pages.map((l) => l.join('\n')), rd = Object.assign(Object.create(Reader.prototype), { A, texts, lineEnds: () => ({ inWord: (l, r) => /[가-힣]$/.test(l) && /^[가-힣]/.test(r) && l.length > 30 }), notesOf: () => ({ notes: [] }), o: { onCited() {}, onShelf: () => false }, ...more });
+    return texts.map((flat, n) => rd.printedRefs({ n, flat, items: {}, spans: [], tl: { querySelectorAll: () => [] } }, new Map()).sort((a, b) => a.i - b.i).map((r) => [r.cited.title, r.cited.by.join('·'), r.cited.y, r.at.map((i) => flat[i]).join('')]));
+  };
+  const TEXT = ['홍길동은 “빈집 정비명령의 한계”를 논한다. 홍길동, “빈집 정비명령의 한계”, 가상법학 제3권 제1호, 2019.'];
+  const LIST = [[...TEXT, '참 고 문 헌', '1. 국내문헌', '강가정, 『가상헌법원론』, 가상출판사, 2014.', '김시험･박가상, “가상공원 이용관계의 법적 성격과 그 한계에 관한', '연구”, 『가상법학』 제3권 제1호, 2019.', '______, 빈집 정비명령의 한계와 그 통제, 모의공법연구 제4집,', '2020.', '서견본. 2014. “가상도 반환의 절차.” 『가상법학』 제1권 제2호.', '안모의. 2016. “가상도 반환의 효과.” 『가상법학』 제3권 제2호.', '홍길동, “선거제도와 대표성에 관한'],
+    ['가상법학 제7권 제1호', '고찰”, 가상법학 제2권 제1호, 2018.', '황예시, “가상국 헌법의 개관”, 모의공법연구 제9집, 2022.', '문초안 가상규제의 구조와 형식, “ – 허가의 요건을 중심으로 가상법학 제 권 제 호”, 12 3 , 2020.', '【국문초록】', ...TEXT], ['Abstract', ...TEXT]];
+  test(dir + ' the titles in the list of works at the end are links, each its own entry\'s; none before the list, and none after it', () => {
+    assert.deepEqual(listed([TEXT, TEXT, TEXT, ...LIST]).map((l) => l.map(([t, by, y, at]) => [flat(t), by, y, at === flat(t)])), [[], [], [],
+      [['가상공원이용관계의법적성격과그한계에관한연구', '김시험·박가상', '2019', true], ['빈집정비명령의한계와그통제', '김시험·박가상', '2020', true], ['가상도반환의절차', '서견본', '2014', true], ['가상도반환의효과', '안모의', '2016', true]],
+      [['가상국헌법의개관', '황예시', '2022', true]], []]);
+    // a paper with no such list, one that only names it early on, a page read by the engine, and before the texts are here: none
+    assert.deepEqual(listed([TEXT, ['참고문헌은 따로 밝힌다.', ...TEXT], TEXT]).flat(), []);
+    assert.deepEqual(listed([['참고문헌', ...TEXT], TEXT, TEXT, TEXT]).flat(), []);
+    assert.deepEqual(listed([TEXT, TEXT, TEXT, ...LIST], { ocr: { 3: [], 4: [] } }).flat(), []);
+    assert.deepEqual(listed(LIST, { texts: null }).flat(), []);
+    // up to an appendix; and parted after 이하, though the next line begins with another's name
+    assert.deepEqual(listed([TEXT, TEXT, ['◇◇ 참고문헌 ◇◇', '강가정, “빈집 정비명령의 한계”, 가상법학 제3권 제1호, 2019, 12면 이하', '황예시, “가상국 헌법의 개관”, 모의공법연구 제9집, 2022.', '[부록]', ...TEXT], TEXT]).flat().map((l) => l.slice(0, 2)), [['빈집 정비명령의 한계', '강가정'], ['가상국 헌법의 개관', '황예시']]);
+    // a book's: up to its next chapter
+    assert.deepEqual(listed([TEXT, TEXT, ['참고문헌', ...LIST[1].slice(2, 3)], ['제3장 가상의 장', ...TEXT]]).map((l) => l.length), [0, 0, 1, 0]);
+  });
+
+  test(dir + ' 목차 has the list of works, however a journal prints its heading, at the page where it stands', () => {
+    const heads = [{ title: 'Ⅰ. 서론', level: 1, page: 0 }, { title: 'Ⅱ. 결론', level: 1, page: 2 }, { title: 'Abstract', level: 1, page: 4 }];
+    for (const h of ['참고문헌', '참 고 문 헌', '[참고문헌]', '[참 고 문 헌]', '【참고문헌】', '<참고문헌>', '| 참고문헌 |', '▪참 고 문 헌▪', '■ 참고문헌 ■', '◇◇ 참고문헌 ◇◇', '❙참고문헌❙', '∎ 참고문헌', '인용문헌', 'References']) {
+      const pages = [['Ⅰ. 서론'], ['글'], ['Ⅱ. 결론'], [h, '홍길동, 『가상헌법원론』, 가상출판사, 2014.'], ['Abstract']].map((l) => l.join('\n')), out = A.tidyOutline(heads, { pages });
+      assert.deepEqual(out.map((x) => [x.title, x.page]), [['Ⅰ. 서론', 0], ['Ⅱ. 결론', 2], [h.replace(/[^가-힣a-z]/gi, ''), 3], ['Abstract', 4]]); assert.equal(out[2].yf, 0);
+      assert.deepEqual(A.tidyOutline(out, { pages }).map((x) => x.title), out.map((x) => x.title), 'once');
+    }
+    assert.deepEqual(A.tidyOutline([{ title: '【국문 초록】', level: 1, page: 0 }, ...heads.slice(0, 2), { title: '<Abstract>', level: 1, page: 4 }]).map((x) => x.title), ['국문초록', 'Ⅰ. 서론', 'Ⅱ. 결론', 'Abstract']);
+    const none = [['Ⅰ. 서론'], ['글'], ['Ⅱ. 결론'], ['이에 관한 참고문헌은 다음과 같다.'], ['Abstract']].map((l) => l.join('\n'));
+    assert.deepEqual(A.tidyOutline(heads, { pages: none }), heads);
+    assert.deepEqual(A.tidyOutline([], { pages: [...none.slice(0, 3), '참고문헌'] }), [], 'no 목차 of this one line');
+  });
+
+  test(dir + ' the line pressed goes before the one it touches, and between two the nearer', () => {
     const rd = Object.create(Reader.prototype), p = { cw: 400, ch: 600, cases: [{ no: 1, rects: [[.1, .800, .5, .012]] }, { no: 2, rects: [[.1, .814, .5, .012]] }] };
     assert.equal(rd.caseAt(p, .2, .815)?.no, 2); assert.equal(rd.caseAt(p, .2, .8115)?.no, 1); assert.equal(rd.caseAt(p, .2, .829)?.no, 2); assert.equal(rd.caseAt(p, .2, .7), null);
+    // (a printed list on a phone: lines 9 px high, 14 px apart)
+    const list = { cw: 340, ch: 480, cases: [0, 1, 2].map((no) => ({ no, rects: [[.1, (100 + no * 14) / 480, .8, 9 / 480]] })) };
+    assert.deepEqual([110, 111, 112, 113, 124, 126, 135, 136, 142].map((y) => rd.caseAt(list, .5, y / 480)?.no ?? null), [0, 0, 1, 1, 1, 2, 2, 2, null]);
   });
 
   test(dir + ' pressed on the page: the paper as from the box; the earlier note in the box, or that it is not there', async () => {

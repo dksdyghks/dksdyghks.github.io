@@ -14,11 +14,11 @@ import { artLabel, articleQuery, corners, courtCite, courtQuery, dateText, fileW
 // { title, by: [names], y, book } }, and an earlier note of this paper (앞의 글(주 31), 위의 글) → { i, len, attr, note: { no, by, y, book } }
 // (no: 0 where none is given: by's last book, or paper, of the year y before this note, or with no by the note just before). By their form alone: nothing is looked up.
 const HAN = '\\u3400-\\u9FFF\\uF900-\\uFAFF', NAME = `(?:[가-힣]{2,4}|[가-힣](?: [가-힣]){1,2}|[${HAN}]{2,4})`;
-const NAMES = `${NAME}(?:\\s*[·ㆍ・,/]\\s*${NAME})*`, MORE = '(?:\\s*외\\s*(?:\\d*\\s*[인명])?)?(?:\\s+(?:저|편|역|교수|박사))?';
+const AND = '\\s*[·ㆍ・･‧⋅∙․,/]\\s*', NAMES = `${NAME}(?:${AND}${NAME})*`, MORE = '(?:\\s*외\\s*(?:\\d*\\s*[인명])?)?(?:\\s+(?:저|편|역|교수|박사))?';
 const BY = new RegExp(`(?<![가-힣${HAN}])(${NAMES})${MORE}\\s*(?:\\([^()]{0,14}\\))?\\s*[,:]?\\s*$`);
-// (제30집 제1호 · 第30輯 · 30(1): the journal's issue after its name; not 법률 제1234호)
+// (제30집 제1호 · 第30輯 · 30(1) · 30-1, : the journal's issue after its name; not 법률 제1234호, 판례집 26-2,)
 // (제4 0집: a figure broken at a line's end)
-const ISSUE = '(?:제|第)?\\s*\\d(?: ?\\d){0,3}\\s*(?:[-–]\\d+\\s*)?(?:권|집|호|卷|輯|號|\\(\\d)', VENUE = `(?!(?:법률|대통령령|[^,;]*(?:령|규칙|조례|고시|훈령|예규|의안|의안번호)) ?(?:제|第))[^,;“”"「」『』\\d]{2,40}?`;
+const ISSUE = '(?:(?:제|第)?\\s*\\d(?: ?\\d){0,3}\\s*(?:[-–]\\d+\\s*)?(?:권|집|호|卷|輯|號|\\(\\d)|\\d{1,3}[-–]\\d{1,2}(?=\\s*,))', VENUE = `(?!(?:법률|대통령령|[^,;]*(?:령|규칙|조례|고시|훈령|예규|의안|의안번호)) ?(?:제|第)|[^,;]*(?:판례집|공보))[^,;“”"「」『』\\d]{2,40}?`;
 const IN_JOURNAL = new RegExp(`^\\s*[,.]?\\s*(?:[『「《〈<][^』」》〉>]{2,40}[』」》〉>]|${VENUE})\\s*,?\\s*${ISSUE}`), THESIS = /^\s*,?\s*[^,;]{0,30}학위\s*논문/;
 const PRINTED = /\d\s*(?:권|집|호|면|쪽|卷|輯|號|頁|面)|학위\s*논문|\bpp?\.\s*\d|(?:19|20)\d{2}/, PRESS = /신문|일보|뉴스|https?:|www\./;
 // A quotation is a title when a journal's issue or a thesis stands after it, or an author and a comma before it; one whose
@@ -34,13 +34,26 @@ function isTitle(q, before, after) {
   return !!who && WROTE.test(before) && !(/^[가-힣]{4}$/.test(who) && /[은는]$/.test(who)) && !/^(?:이른바|예컨대|다만|또한|특히|그러나)$|(?:부|처|청|위원회)$/.test(who)
     && !OF_DAY.test(after) && !/^\s*,?\s*(?:즉|다만|그리고|또는|및)\s/.test(after) && !/다\.?$/.test(q) && !(/^\s*\(/.test(after) && !/^\s*\([^)]*(?:19|20)\d{2}/.test(after));
 }
-const BARE = new RegExp(`(?:^|[;.:]\\s+|[은는여로]\\s+)(${NAMES}${MORE}(?:\\([^()]{0,14}\\))?,\\s*)(?!\\s|[“「『][^”」』]*[”」』]\\s*,)((?:(?!\\d\\s*[면쪽]|,\\s*(?:19|20)\\d{2}|다\\)?\\.\\s)(?:[^;“”"「」『』]|“[^;“”]{1,40}”|「[^;「」]{1,40}」)){6,160}?),\\s*(?=(?:${VENUE}|[『「《〈<][^』」》〉>]{2,40}[』」》〉>])\\s*${ISSUE})`, 'g');
+const BARE = new RegExp(`(?:^|[;.:]\\s+|[은는여로]\\s+)(${NAMES}${MORE}(?:\\([^()]{0,14}\\))?,\\s*)(?!\\s|[“「『][^”」』]*[”」』]\\s*,)((?:(?!\\d\\s*[면쪽]|,\\s*(?:19|20)\\d{2}|다\\)?\\.\\s)(?:[^;“”"「」『』]|“[^;“”]{1,40}”|「[^;「」]{1,40}」)){6,160}?)(?:,|(?<=[가-힣)-])\\.)\\s*(?=(?:${VENUE}|[『「《〈<][^』」》〉>]{2,40}[』」》〉>])\\s*,?\\s*${ISSUE})`, 'g');
 const NOT_NOTE = '(?!\\s*(?:\\d|시간|일|회|차|년|개|명|주|면|쪽|장|편))';
-const BACK = new RegExp(`(?:(?:앞의|앞|위의|위|전게|상게|같은|前揭|上揭)\\s*(글|논문|책|저서|서|書|論文)(?![가-힣])\\s*(?:,?\\s*[(（]?\\s*(?:앞의\\s*|위\\s*)?(?:각주|주|註|脚註)\\s*(\\d{1,4})\\s*\\)?${NOT_NOTE}[)）]?)?)|(?<![가-힣\\d])(?:각주|주|註|脚註|supra note)\\s*(\\d{1,4})${NOT_NOTE}(?:\\)(?![가-힣]))?`, 'gi');
+// (학위논문 and 앞서 are words of their own)
+const BACK = new RegExp(`(?:(?<![가-힣${HAN}])(?:(?:앞의|앞|위의|위|같은)(?!\\s*서)|전게|상게|前揭|上揭)\\s*(글|논문|책|저서|서|書|論文)(?![가-힣])\\s*(?:,?\\s*[(（]?\\s*(?:앞의\\s*|위\\s*)?(?:각주|주|註|脚註)\\s*(\\d{1,4})\\s*\\)?${NOT_NOTE}[)）]?)?)|(?<![가-힣\\d])(?:각주|주|註|脚註|supra note)\\s*(\\d{1,4})${NOT_NOTE}(?:\\)(?![가-힣]))?`, 'gi');
 const ownScript = (t) => new RegExp(`[가-힣${HAN}]`).test(t) && !/[\u3041-\u3096\u30A1-\u30FA]/.test(t) && t.replace(/[^\p{L}]/gu, '').length > 2;
 // (대법원은 “…”: said by a court, no title. 판결의 각주 4, 304 U.S. 144, 각주 4: a note of the work cited, not of this paper)
-const SAID = /(?:헌재|헌법재판소|대법원|법원|재판부|판례|학설|통설|견해)(?:은|는|이|가)?\s*$/, OF_WORK = /(?:[면쪽]\s*,?\s*(?:의\s*)?|(?:판결|결정|논문|글|책)의\s*|[A-Za-z]{3}[^가-힣]*)$/;
-const namesOf = (t) => ((BY.exec(t) || [])[1] || '').split(/\s*[·ㆍ・,/]\s*/).filter(Boolean);
+const SAID = /(?:헌재|헌법재판소|대법원|법원|재판부|판례|학설|통설|견해)(?:은|는|이|가)?\s*$/, OF_WORK = /(?:[면쪽]\s*,?\s*(?:의\s*|중\s*|각주\s*\d+\s*,\s*)?|\((?:각주|주)\s*\d+\s*\)\s*,\s*|(?:판결|결정|논문|글|책)의\s*|[A-Za-z]{3}[^가-힣]*)$/;
+// (제 권 제 호: a file whose signs and figures stand apart from the words)
+const JUMBLED = /^\s*(?:[–:,)⋅]|\d+ ,)|(?<![가-힣])제\s+(?:권|호|집)/;
+// (이에 관하여, 홍길동, “…”: a word before the names is none of them)
+const namesOf = (t) => ((BY.exec(t) || [])[1] || '').split(new RegExp(AND)).filter((n, i, l) => n && (i === l.length - 1 || !/^[가-힣]+$/.test(n) || isSurnameStart(n) && !/(?:는|으로|견해로|컨대)$/.test(n)));
+// the words of a foreign name before 앞의 글 (Baker, Donald I., · Hausmann & Queisner,)
+const foreign = (t) => (/[^가-힣\u3400-\u9FFF\uF900-\uFAFF\d;:()[\]“”"「」『』]*,\s*$/.exec(t)?.[0].replace(/^.*\p{L}{4}\.\s/u, '').match(/\p{Lu}[\p{L}'’-]+/gu) || []);
+// a line that begins an entry of a printed list of works → { by ('': the one above, ______ or ―), y (홍길동. 2014. “…”), len (how
+// long the two stand there) }, or null
+const ENTRY = new RegExp(`^\\s*(${NAMES})${MORE}\\s*(?:\\([^()\\d]{0,14}\\)\\s*)?(?:,|\\.?\\s*\\(?((?:19|20)\\d{2})[a-z]?\\)?\\s*[.,])`), SAME = /^\s*(?:[-_―—–─]+\s*,?|,)\s*(?=[“"「『가-힣])/;
+export function entryBy(line) {
+  const [same] = SAME.exec(line) || [], [own, by, y = ''] = !same && ENTRY.exec(line) || [];
+  return same ? { by: '', y: '', len: same.length } : own && isSurnameStart(personName(by.split(new RegExp(AND))[0]) || '') ? { by, y, len: own.length } : null;
+}
 // A web address, and what has an address of its own by its number (a bill, 304 U.S. 144, BVerfGE 40, 88) → [{ i, len, url | ask }].
 // A space may be a line's end inside an address: it goes on only where that is plain, and one that may be cut short is no link.
 const PIECE = "(?:(?!https?://|[,;:](?:www\\.|(?:19|20)\\d\\d[.-]\\d))[A-Za-z0-9._~:/?#@!$&'*+,;=%-])+";
@@ -104,7 +117,7 @@ export function noteLinks(raw, no, cut = 0) {   // (cut 1: its last word may go 
   const add = (i, len, more) => { if (!out.some((x) => i < x.i + x.len && i + len > x.i)) out.push({ i, len, attr: `data-cited="${out.length}"`, ...more }); };
   const work = (i, title, before, after, book = false) => {
     title = title.replace(/[\s,.]+$/, '');
-    if (SAID.test(before)) return;
+    if (SAID.test(before) || JUMBLED.test(title)) return;
     const part = before.slice(before.search(/[^;]*$/)), y = (/(?<!\d)(?:19|20)\d{2}(?!\d)/.exec(after.split(';')[0]) || [''])[0];
     if (ownScript(title)) add(i, title.length, { cited: { title: title.replace(/\s+/g, ' '), by: namesOf(part), y, book } });
   };
@@ -113,9 +126,9 @@ export function noteLinks(raw, no, cut = 0) {   // (cut 1: its last word may go 
     if ((!before.trim() || /[,:;.)]\s*$/.test(before) || namesOf(before).length) && (/^\s*(?:[,.(『「<〈《]|$)/.test(after) || /[,.]\s*$/.test(m[1] || m[2])) && PRINTED.test(next) && !PRESS.test(next) && isTitle(m[1] || m[2], before, after)) work(m.index + 1, m[1] || m[2], before, after);
   }
   for (const m of t.matchAll(/「((?:[^「」]|「[^「」]*」){2,200})」|『([^『』]{2,200})』/g)) {
-    const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length), paper = IN_JOURNAL.test(after) && !new RegExp(`^\\s*${ISSUE}`).test(after) || THESIS.test(after);
+    const before = t.slice(0, m.index), after = t.slice(m.index + m[0].length), paper = IN_JOURNAL.test(after) || THESIS.test(after);
     // (after a paper's title the same signs hold its journal)
-    if (out.some((x) => x.i < m.index && x.i + x.len > m.index - 6)) continue;
+    if (new RegExp(`^\\s*,?\\s*${ISSUE}`).test(after) || out.some((x) => x.i < m.index && x.i + x.len > m.index - 6)) continue;
     if (paper) work(m.index + 1, m[1] || m[2], before, after);
     else if (namesOf(before).length && /^\s*[,(]/.test(after)) work(m.index + 1, m[1] || m[2], before, after, true);
   }
@@ -125,35 +138,44 @@ export function noteLinks(raw, no, cut = 0) {   // (cut 1: its last word may go 
     else BARE.lastIndex = m.index + 1;   // (a word and a comma: a name may stand after it)
   }
   for (const m of t.matchAll(BACK)) {
-    const n = +(m[2] || m[3] || 0), before = t.slice(0, m.index), here = before.slice(before.search(/[^;]*$/));
-    // (45면 각주 12: a note of the work cited, not of this paper; so is any number this note has not come after)
-    if (n && (n >= no || (m[3] && !/^supra/i.test(m[0]) && OF_WORK.test(before)))) continue;
+    const before = t.slice(0, m.index), here = before.slice(before.search(/[^;]*$/));
+    // (45면 각주 12, 앞의 논문, 각주 3 재인용: a note of the work cited, not of this paper; so is any number this note has not come after)
+    const its = !/[(（]/.test(m[0]) && /^\s*(?:에서\s*)?재인용/.test(t.slice(m.index + m[0].length)), n = its ? 0 : +(m[2] || m[3] || 0);
+    if (m[3] && (its || !/^supra/i.test(m[0]) && OF_WORK.test(before)) || n >= no) continue;
     const near = /^(?:위|상게|같은|上揭)/.test(m[0]);
     if (!n && near && (/[^\s;]/.test(here) ? out.some((x) => x.i < m.index) : out.length)) continue;   // (the work meant stands in this note)
-    const who = namesOf(here), by = n || near ? [] : who;
+    const names = namesOf(here), who = names.length ? names : foreign(here), by = n || near ? [] : who;
     const y = (/^\s*[(（]\s*((?:19|20)\d{2})\s*[)）]/.exec(t.slice(m.index + m[0].length)) || /\(((?:19|20)\d{2})\)\s*,?\s*$/.exec(here) || [])[1] || '';
-    if (n || near || by.length) add(m.index, m[0].trimEnd().length, { note: { no: n, by, who, y, book: /[책서書]$/.test(m[1] || '') } });
+    if (n || near || by.length) add(m.index, (its ? m[0].slice(0, m[0].lastIndexOf(m[1]) + m[1].length) : m[0].trimEnd()).length, { note: { no: n, by, who, y, book: /[책서書]$/.test(m[1] || '') } });
   }
   if (cut < 2) for (const { i, len, ...to } of webLinks(t, cut)) add(i, len, to);
   return out;
 }
 
-// where a note that names no work itself points on to (자세히는 홍길동, 앞의 책, 20면 이하 참조). One with another work in it, or
-// with what may be one (a year, a title's signs, foreign words, a second part), is the note meant
-function pointsOn(text, [link, more]) {
-  if (!link?.note || more) return null;
-  const rest = corners(text.slice(0, link.i) + text.slice(link.i + link.len)).replace(`(${link.note.y || '-'})`, '');
-  return /[;“”"「」『』《》〈〉]|(?:19|20)\d{2}|[A-Za-z]{3}/.test(rest) ? null : link.note;
-}
 const says = (text, name) => text.replace(/\s/g, '').includes(name.replace(/\s/g, ''));
-// whether a note cites a work of these authors: a book for 앞의 책, a paper for 앞의 글, of that year where one is given
-function namesWork({ no, text }, { by, y, book }) {
-  const t = corners(text), plain = (n) => n.replace(/\s/g, ''), wanted = by.map(plain);
-  if (noteLinks(text, no).some(({ i, cited: c }) => c && (book ? c.book : !c.book || t[i - 1] === '「') && (!y || c.y === y) && wanted.every((n) => c.by.map(plain).includes(n)))) return true;
-  if (!book) return false;
-  // (a book named without its signs: 홍길동, 헌법학원론, 법문사, 2014)
-  const m = new RegExp(`(?<![가-힣${HAN}])${wanted.at(-1)}${MORE}\\s*(?:\\([^()]{0,14}\\))?\\s*,\\s*(?!${BACK.source})([^;“”"「『]*)$`).exec(t.split(';').find((x) => x.includes(wanted.at(-1))) || '');
-  return !!m && /(?:19|20)\d{2}/.test(m.at(-1)) && !new RegExp(ISSUE).test(m.at(-1)) && (!y || m.at(-1).includes(y));
+// whether a note cites a work of these authors: a book for 앞의 책, a paper for 앞의 글, of that year where one is given. A work
+// stands there too after their names in a form that is not read as a citation (a sign lost, no journal, a foreign name); any: of
+// the other kind too
+function namesWork({ no, text }, { by, y, book, any }) {
+  const t = corners(text), plain = (n) => n.replace(/\s/g, '');
+  const his = noteLinks(text, no).filter(({ cited: c }) => c && by.every((n) => c.by.map(plain).includes(plain(n))));
+  if (his.length && !any) return his.some(({ i, cited: c }) => (book ? c.book : !c.book || t[i - 1] === '「') && (!y || c.y === y));
+  const work = new RegExp(`(?<![A-Za-z]|[가-힣](?=[가-힣]))${[...plain(by.at(-1))].join('\\s*')}(?![A-Za-z])[^,(가-힣]{0,30}${MORE}\\s*(?:\\([^()]{0,14}\\)\\s*)?[,:](?![^\\d가-힣“"「『]{0,30}${BACK.source})(?<its>.*)$`, 's');
+  return t.split(';').some((c) => {
+    const { its } = work.exec(c)?.groups || {};
+    return its && /[\d“"「『]/.test(its) && its.replace(/[^\p{L}]/gu, '').length > 5 && !(book && new RegExp(ISSUE).test(its)) && c.includes(y) && by.every((n) => says(c, n));
+  });
+}
+// where a note asked for ({ who }) points on to: one that names them and no work of theirs, or no work at all (자세히는 홍길동, 앞의
+// 책, 20면 이하 참조). One with another work in it, or with what may be one (a year, a title's signs, foreign words, a second part),
+// is the note meant
+function pointsOn({ no, text }, links, ask) {
+  const his = ask.who.length && links.find((x) => x.note && ask.who.every((n) => x.note.who.includes(n)));
+  if (his && !namesWork({ no, text }, { ...ask, by: ask.who })) return his.note;
+  const [link, more] = links;
+  if (!link?.note || more) return null;
+  const rest = [`(${link.note.y || '-'})`, ...link.note.who].reduce((t, own) => t.replace(own, ''), corners(text.slice(0, link.i) + text.slice(link.i + link.len)));
+  return /[;“”"「」『』《》〈〉]|(?:19|20)\d{2}|[A-Za-z]{3}/.test(rest) ? null : link.note;
 }
 
 export class ReaderCite {
@@ -344,8 +366,9 @@ export class ReaderCite {
   async earlierNote(v, ask, live) {
     const first = await this.noteMeant(v, ask, live), who = [];
     if (ask.no) return first;
-    for (let to = first; to;) {
-      const links = noteLinks(to.text, to.no), on = pointsOn(to.text, links);
+    for (let to = first, on = ask; to;) {
+      const links = noteLinks(to.text, to.no);
+      on = pointsOn(to, links, on);
       if (!on) return (!links.some((x) => x.note) || links.some((x) => x.cited)) && who.every((n) => says(to.text, n)) ? to : first;
       who.push(...on.who);
       to = await this.noteMeant(to, on, live);
@@ -355,28 +378,33 @@ export class ReaderCite {
   // (홍길동, 위의 글, where the note right before is another author's: the last one that cites a paper of 홍길동, if there is one)
   async noteMeant(v, ask, live) {
     const { by, who } = ask, near = await this.noteBefore(v, ask, live);
-    return near && !ask.no && who.length > by.length && !who.some((n) => says(near.text, n)) && await this.noteBefore(v, { ...ask, by: who }, live) || near;
+    return near && !ask.no && who.length > by.length && !who.every((n) => says(near.text, n)) ? this.noteBefore(v, { ...ask, by: who }, live) : near;
   }
   // read page by page towards the front. The numbers fall on the way: once they pass the one asked, or rise again (another
-  // chapter), there is none
+  // chapter), there is none. Only where no paper of the author is cited at all is 앞의 글 the book of his, and the other way round
   async noteBefore(v, ask, live) {
     const { no, by } = ask;
     const meant = (n) => (no ? n.no === no : by.length ? namesWork(n, ask) : !/^\s*(?:위|같은|상게|上揭)/.test(n.text));
-    let last = v.no;
+    let last = v.no, other = null;
     for (let q = v.page; q >= 0; q--) {
       let p = this.pages[q];
       if (!p.items) { const r = await pageItems(this.doc, q, p.pdfPage); if (!live()) return null; p = { n: q, items: r.page }; }
       this.localFoot(p, -1e4, -1e4, 0);   // (reads the page's notes, touching none)
-      const all = (p.footData?.notes || []).filter((n) => n.no), notes = all.filter((n) => n.no < last), n = notes.findLast(meant);
+      const all = (p.footData?.notes || []).filter((n) => n.no), notes = [];
+      // (an author may be named in what goes on overleaf)
+      for (const n of all) if (n.no < last) notes.push(by.length && (n.run?.end || n.on) ? { ...n, text: await this.wholeNote(p, n), of: n } : n);
+      if (!live()) return null;
+      const met = notes.findLast(meant), his = met || !other && by.length && notes.findLast((n) => namesWork(n, { ...ask, any: true })), n = his?.of || his;
       if (n) {
         const { W, H } = p.items;
-        return { kind: 'footnote', no: n.no, text: await this.wholeNote(p, n), cut: n.cut, page: q, y: n.y0 / H, rect: [n.x0 / W, n.y0 / H, (n.x1 - n.x0) / W] };
+        other = { kind: 'footnote', no: n.no, text: await this.wholeNote(p, n), cut: n.cut, page: q, y: n.y0 / H, rect: [n.x0 / W, n.y0 / H, (n.x1 - n.x0) / W] };
+        if (met) return other;
       }
-      if (all.length && !notes.length && q < v.page) return null;
+      if (all.length && !notes.length && q < v.page) return other;
       if (notes.length) last = Math.min(...notes.map((x) => x.no));
-      if (no && last <= no) return null;
+      if (no && last <= no) return other;
     }
-    return null;
+    return other;
   }
   async caseFill(v, head, body) {
     const show = (d) => {

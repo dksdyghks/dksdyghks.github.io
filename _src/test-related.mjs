@@ -54,7 +54,7 @@ for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502',
    pfind:{partOf:{idx:x=>({...x,kci:x.id})},feed:()=>feed,view:()=>({srcs:[{state:'ok'}],keep:()=>true,lv:()=>0,cmp:()=>0,start(){}})},
    kciq:{words:q=>[q],bare:x=>x},papers:{norm:s=>s},
    nearby:()=>{},shelfTitles:()=>new Map(),matchingFile:()=>null,mark:'',readableMark:()=>env.mark,
-   box:{isConnected:true},results:{},rd:reader,S:{reader,readerId:'other'},esc:s=>s,ppScope:()=>'',
+   box:{isConnected:true},results:{},rd:reader,S:{reader,readerId:'other'},esc:s=>s,ppScope:()=>'',elsewhereRow:q=>`<a>${q}</a>`,
    $:key=>key==='form'?form:key==='.list'?list:{},el:()=>({dataset:{}})};
   let links;env.paperLinks=()=>new Promise(r=>links=r);
   const open=Function(...Object.keys(env),'again',code);
@@ -68,6 +68,7 @@ for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502',
     assert.doesNotMatch(list.children[0].innerHTML,/숨김|관심 없음|kci-x/);
    }
    assert.deepEqual([...hidden],[row.kci]);
+   assert.ok(env.results.innerHTML.endsWith(`<a>${q}</a>`),'the same words asked elsewhere, under the list');
   }
   check();await Promise.resolve();check();
   if(room==='1502'){   // (the publishers' catalogue comes last: the rows on screen take its mark, in the same buttons)
@@ -78,7 +79,7 @@ for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502',
   list.children=[];open(...Object.values(env),true);check();await Promise.resolve();check();
   list.children=[]; feed.pool.recs=[];
   open(...Object.values(env),false); form.onsubmit({preventDefault(){}});
-  assert.equal(list.children.length,0);
+  assert.equal(list.children.length,0);assert.match(env.results.innerHTML,/<a>/);
  });
 }
 

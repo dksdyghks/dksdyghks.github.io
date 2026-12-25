@@ -2125,6 +2125,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .rel-sheet .pp-row { width: 100%; text-align: left; }
 .rel-sheet .cs-wait { font-size: 13px; margin: 12px 0; }
 .rel-sheet .pp-scope { margin-bottom: 10px; } .rel-sheet .pp-scope:has(button) { height: auto; align-items: center; }
+.rel-sheet .pp-else { margin: 14px 0 0; }
 .rd-pop.slim .pop-row.acts { max-width: calc(100vw - 26px); overflow-x: auto; scrollbar-width: none; }
 .rd-pop.slim .acts > * { flex-shrink: 0; }
 /* A selection has six highlights and four underlines. Ten 44px targets
