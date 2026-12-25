@@ -108,7 +108,7 @@ test("a month's paper says whose 법학연구 it is", async () => {
   const months = [['법학논총', '법학연구소', '1738-6233'], ['법학연구', '법학연구원', '1226-8879'], ['법학연구', '법학연구소', ''], ['경희법학', '법학연구소', '1598-2335'], ['공법연구', '한국공법학회', '1225-4444']];
   const rows = months.map(([j, p, sn], i) => ({ id: 'ART90000000' + i, t: '권한의 배분*', a: ['洪 吉 童'], j, p, sn, y: '2026', m: '11', v: '3', i: '1' }));
   const { kciNew, kciRow } = await loadShelf(shelf, 'app-kci.js', { papers, naming, matchingFile: () => null, paperShortcut: () => '', fetch: async () => ({ ok: true, json: async () => rows }) });
-  const line = (html) => /<span>(.*?)<\/span>/.exec(html)[1].replace(/<[^>]+>/g, '|');
+  const line = (html) => /<span[^>]*>(.*?)<\/span>/.exec(html)[1].replace(/<[^>]+>/g, '|');
   assert.deepEqual((await kciNew()).map((x) => line(kciRow(x, {}))), ['법학논총 · 전남대학교 법학연구소', '법학연구 · 연세대학교 법학연구원', '법학연구', '경희법학', '공법연구'].map((j, i) => `|洪吉童|||${j} ${papers.issueText({ journal: months[i][0], v: '3', i: '1', y: '2026' })} · 2026. 11.`));
   assert.equal((await kciNew())[0].t, '권한의 배분');
   // (the other names several houses print, in their Chinese letters too; one of its own keeps its short line)
@@ -652,7 +652,7 @@ test("a journal's page has its years beside it, each the papers of that year alo
   for (const k of all.at) all.mark(k);
   assert.deepEqual(all.went.slice(2), ['가명정보의 처리', '가명정보의 결합']);
   // (under an issue's head its papers' pages, and nothing the head has said; missing issues spoken of only where some are)
-  assert.match(all.list.html, /<\/b><span><em class="pp-by">홍길동<\/em><i class="pp-cut"><\/i>12–34면<\/span>/); assert.doesNotMatch(cov.innerHTML, /빠진 호/); await page('', {}, 1); assert.match(cov.innerHTML, /빠진 호는 <a/);
+  assert.match(all.list.html, /<\/b><span[^>]*><em class="pp-by">홍길동<\/em><i class="pp-cut"><\/i>12–34면<\/span>/); assert.doesNotMatch(cov.innerHTML, /빠진 호/); await page('', {}, 1); assert.match(cov.innerHTML, /빠진 호는 <a/);
 });
 
 // the list's screen as shipped, over a stand-in page

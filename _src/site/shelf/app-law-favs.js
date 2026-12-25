@@ -60,15 +60,20 @@ function namesOf(r) {
   const m = !ofHj(r.no) && !r.nick && /^(.{2,}?)(?:\[([^\]]{5,})\]?|\((?![^)]*(?:죄명|피고인))([^()]*\s[^()]*\s[^()]*)\)?)$/.exec(String(r.name || '').trim());
   return m ? { name: m[2] || m[3], under: cut(m[1], 40) } : { name: r.nick || r.name || r.no, under: '' };
 }
+// a row of a first screen: its name, what it is (html), a line of it; its last part keeps clear of the buttons beside it (.lrow-end)
+function lineBtn(kind, go, name, meta, line) {
+  const end = ' class="lrow-end"';
+  return `<button type="button" class="lrow ${kind}" ${go}><b${meta || line ? '' : end}>${esc(name)}</b>${meta && `<span${line ? '' : end}>${meta}</span>`}${line ? `<span class="lr-o lrow-end">${esc(line)}</span>` : ''}</button>`;
+}
 function caseLine(r, own = false, more = '') {
   const hj = ofHj(r.no), { name, under } = namesOf(r), day = dot(laws.courtDate(r.date));
   const meta = hj ? [r.no, day].filter(Boolean).join(' · ') : [r.court, day && day + (laws.DECISION.test(r.no) ? '자' : ' 선고'), r.no, r.enbanc ? '전원합의체' : ''].filter(Boolean).join(' ') + (under ? ` · ${under}` : '');
   const go = hj ? `data-case-open="${esc(r.no)}" data-cname="${esc(r.name || name)}" data-cdate="${esc(day)}"` : `data-court-open="${esc(laws.courtRef({ court: String(r.court || '').replace(/\s+/g, ''), no: r.no, date: laws.courtDate(r.date) }))}"`;
-  return beside(`<button type="button" class="lrow pq-row" ${go}><b>${esc(name)}</b><span>${esc(meta)}${saidOf(r)}</span>${r.line ? `<span class="lr-o">${esc(r.line)}</span>` : ''}</button>`, caseFav(r), own, more);
+  return beside(lineBtn('pq-row', go, name, esc(meta) + saidOf(r), r.line), caseFav(r), own, more);
 }
 function artLine(r, own = false, more = '') {
   const label = r.label || nameOfArt(r);
-  return beside(`<button type="button" class="lrow def-row" data-lq="${esc(label)}"><b>${esc(label)}</b>${r.head ? `<span>${esc(r.head)}</span>` : ''}${r.line ? `<span class="lr-o">${esc(r.line)}</span>` : ''}</button>`, artFav(r), own, more);
+  return beside(lineBtn('def-row', `data-lq="${esc(label)}"`, label, esc(r.head || ''), r.line), artFav(r), own, more);
 }
 // the lists of them on 판례's and 법령's first screens: favSec(section.pp-favs, CASES | ARTICLES)
 const NOW = new Map();   // number → { res, now } as the indexes have it, '' for neither

@@ -2889,7 +2889,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .hw-acts { flex: none; display: flex; align-items: center; }
 .hw-top .hw-main { height: 40px; min-width: 64px; margin-left: 6px; padding: 0 14px; font-size: calc(14px * var(--fs, 1)); }
 .hw-top .hw-size { width: 40px; }
-body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes round in the document, not through the shelf under it; a note lies over both) */
+body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes round in the document, not through the shelf under it; a note lies over both) */
 .hw-scroll { --z: 1; --full: 1; flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; outline: 0; padding: 24px 0 calc(var(--safe-b) + 32px); -webkit-overflow-scrolling: touch; }
 .is-editing .hw-scroll { padding-bottom: 38vh; }
 /* the sheets lie behind; the text over them runs on, and leaves room where one page ends and the next begins */
@@ -3361,7 +3361,7 @@ body:has(> .hw-host) > .app > :not(.toast) { interactivity: inert; }   /* (Tab g
     .src-mode .hm .kci-item > :last-child { margin-right: -13px; }
     .src-mode .hm .kci-item:not(:has(> .pp-direct)) > .lrow.lrow { grid-area: 1 / 1 / 2 / -1; padding: 13px 0; }
     .src-mode .hm .kci-item:not(:has(> .pp-direct)) > :is(.pp-fav.pp-fav, .kci-x) { grid-row: 1; align-self: end; margin-top: 0; margin-bottom: calc(5px - var(--tap)); }
-    .hm .kci-item:not(:has(> .pp-direct)) > .lrow > :last-child { padding-right: 40px; } .hm .kci-item:not(:has(> .pp-direct)):has(> .kci-x) > .lrow > :last-child { padding-right: 88px; }
+    .hm .kci-item:not(:has(> .pp-direct)) > .lrow > .lrow-end { padding-right: 40px; } .hm .kci-item:not(:has(> .pp-direct)):has(> .kci-x) > .lrow > .lrow-end { padding-right: 88px; }   /* (a class: ':last-child' behind ':has' had the whole page worked out again at every page turned) */
   }
   @container home (min-width: 880px) {
     .s-home { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }

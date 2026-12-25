@@ -446,6 +446,7 @@ async function openFile(id, at = {}) {
   host.style.visibility = 'hidden';
   document.body.appendChild(host);
   document.body.classList.add('reading');
+  document.body.classList.toggle('hw-open', isDoc(f));
   if (isDoc(f)) { await openDoc(f, host, at, my); return; }
   let cover = null;   // the card shown meanwhile on a first open, or the thin line on the paper being read
   const coverT = setTimeout(() => {
@@ -560,7 +561,7 @@ async function openFile(id, at = {}) {
     if (old && S.reader === old.reader) {   // (a switch that failed: the paper on screen stays the one read)
       if (at.replace || old.id === id) history.replaceState(place(old.id), '', '#r=' + old.id); else stepBack(() => {});
     } else {
-      S.reader = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at);
+      S.reader = null; S.readerId = null; document.body.classList.remove('reading', 'hw-open'); unplace(at);
     }
     toast(e.engine ? 'PDF 보기를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.' : e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
       : (e.code === 'timeout' || api.serverDown()) && !S.cached.has(id) ? '서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
@@ -652,7 +653,7 @@ async function openDoc(f, host, at, my) {
     S.hwp = v; await v.render();
   } catch (e) {
     if (my !== openSeq) return;
-    host.remove(); S.hwp = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at);
+    host.remove(); S.hwp = null; S.readerId = null; document.body.classList.remove('reading', 'hw-open'); unplace(at);
     render(); toast(e.hwp ? e.message : e.code === 'offline' || !navigator.onLine ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
 }
@@ -665,7 +666,7 @@ function closeReader(silent, noRemember) {
   if (S.reader) { const pos = S.reader.place(); if (!S.reader.looking) savePosition(S.readerId, pos, S.reader.N, true, S.reader.movedAt); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
   S.reader = null; S.readerId = null; shared.memoSnapshotDirty=true; letSleep();
-  document.body.classList.remove('reading');
+  document.body.classList.remove('reading', 'hw-open');
   upSay();   // (the word on new papers that waited while this one was read)
   if (watchList().some((w) => Date.now() - (w.chk || 0) > WATCH_DAY)) watchSoon(10000);   // (what waited while the paper was read)
   if (silent) return;

@@ -151,7 +151,7 @@ function kciRow(x, shelf, opts = {}) {
   const ab = opts.snip && x.ab ? `<span class="pp-ab">${esc(x.ab.length > 118 ? x.ab.slice(0, 117) + '…' : x.ab)}</span>` : '';
   // (관심 없음: an eye shut — set aside, not deleted; ✕ means 닫기 everywhere else)
   const xBtn = opts.x ? `<button type="button" class="kci-x" data-kci-x="${esc(x.id)}" ${named('관심 없음 · 숨기기', x.t)} title="관심 없음 · 숨기기">${I.eyeOff}</button>` : '';
-  return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(rowKey)}"><b>${titleHtml(x.t, badges)}</b><span>${meta}</span>${ab}</button>${paperShortcut(x,mine)}${opts.fav || ''}${xBtn}</div>`;
+  return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(rowKey)}"><b>${titleHtml(x.t, badges)}</b><span class="lrow-end">${meta}</span>${ab}</button>${paperShortcut(x,mine)}${opts.fav || ''}${xBtn}</div>`;
 }
 // (a row's bookmark pressed)
 const kciFav = (e) => { const b = e.target.closest('[data-fav]'); if (b) favPress(b, favXk(kciRows.get(b.closest('.kci-item').querySelector('[data-kci]').dataset.kci))); };

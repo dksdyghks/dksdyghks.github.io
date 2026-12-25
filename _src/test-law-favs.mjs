@@ -90,7 +90,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.deepEqual(n('부당이득금반환(공개된 정보를 모아 제3자에게 제공한 사건)'), { name: '공개된 정보를 모아 제3자에게 제공한 사건', under: '부당이득금반환' });
     assert.equal(n('업무방해[가상 법리의 범위가 문제된').name, '가상 법리의 범위가 문제된');   // (kept cut short)
     for (const s of ['손해배상(기)', '업무방해(인정된 죄명: 업무방해 방조)', '도시관리계획(체육시설)폐지결정취소청구', '등록무효(특)']) assert.deepEqual(n(s), { name: s, under: '' });
-    assert.match(m.caseLine({ ...sup, name: '손해배상(기)[가상의 표현이 문제된 사건]' }), /<b>가상의 표현이 문제된 사건<\/b><span>대법원 2018\. 3\. 22\. 선고 2015다200000 · 손해배상\(기\)/);
+    assert.match(m.caseLine({ ...sup, name: '손해배상(기)[가상의 표현이 문제된 사건]' }), /<b>가상의 표현이 문제된 사건<\/b><span[^>]*>대법원 2018\. 3\. 22\. 선고 2015다200000 · 손해배상\(기\)/);
     for (const s of ['2018다200000 등', '2018다200000(병합)', '2018다200000(본소)', '2018다200000·200017', '2018다200000, 200017']) assert.equal(k(s), 'c:2018다200000', s);
   });
   test(`${dir} before a sign-out the choices, what is 관심 없음 and the bookmarks are sent, and what stays behind is counted`, async () => {
@@ -101,7 +101,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
 
   test(`${dir} a row always says what changed the case, and opens it`, async () => {
     const { m } = await setup();
-    assert.match(m.caseLine({ ...hj, now: '2022헌가1로 변경', line: '까닭' }), /data-case-open="2019헌바1".*pq-now">2022헌가1로 변경.*lr-o">까닭/);
+    assert.match(m.caseLine({ ...hj, now: '2022헌가1로 변경', line: '까닭' }), /data-case-open="2019헌바1".*pq-now">2022헌가1로 변경.*lr-o[^>]*>까닭/);
     assert.match(m.caseLine(sup), /data-court-open="대법원 2018-03-22 2015다200000".*대법원 2018\. 3\. 22\. 선고 2015다200000/);
     assert.match(m.caseLine({ ...hj, now: '2022헌가1로 변경' }, false, '<i class="kci-x"></i>'), /pq-now">2022헌가1로 변경.*data-fav="c:2019헌바1".*<i class="kci-x"><\/i><\/div>$/);   // (추천's own button after it)
     assert.equal(m.keyOf({ law: '집회 및 시위에 관한 법률', art: 11 }), 'l:' + laws.lawId('집회 및 시위에 관한 법률') + '|11|0'); assert.match(m.keyOf({ law: '집회 및 시위에 관한 법률', art: 11 }), /^[cl]:\S{2,200}$/); assert.equal(m.keyOf(hj), 'c:2019헌바1');
