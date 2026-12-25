@@ -189,7 +189,7 @@ function favPress(btn, x, own) {
   favShow();
   if (c) c.scrollTop += btn.getBoundingClientRect().top - y;   // (it stays under the finger while 즐겨찾기 above takes the paper in)
   if (r.on) r.saved.then(ok => { if (ok) toast('즐겨찾기에 넣었습니다'); });
-  else toast('즐겨찾기 해제', 5000, { label: '되돌리기', fn: () => { r.back(); favShow(); } });
+  else toast('즐겨찾기에서 뺐습니다', 5000, { label: '되돌리기', fn: () => { r.back(); favShow(); } });
 }
 // 논문's first screen: the papers bookmarked (and 판례's and 법령's, the cases and the articles: a KIND of each), the last one first — five, then 모두 보기 in place. Drawn with the screen from what
 // this device holds (what is under it never moves down when the server answers); drawn again only when that changes, and a
@@ -212,7 +212,7 @@ function favsHtml(list = favList(), sec = {}) {   // (FV.open[kind]: 즐겨찾�
   const rows = only ? list.filter(e => favReadable(e.x)) : list;
   const expanded = only ? sec._fullAll : FV.all[K.id];
   const show = expanded ? rows : rows.slice(0, FAV_SHOW);
-  const toggle = filter ? `<button type="button" class="ki-check" aria-pressed="${only ? 'true' : 'false'}">원문 있는 것만${only ? ' · '+rows.length.toLocaleString()+'편' : ''}</button>` : '';
+  const toggle = filter ? `<button type="button" class="pp-only${only ? ' on' : ''}" aria-pressed="${!!only}">원문 있는 것만${only ? ' · '+rows.length.toLocaleString()+'편' : ''}</button>` : '';
   const more = rows.length > show.length ? `<button type="button" class="more pp-favall">모두 보기 · ${rows.length.toLocaleString()}${K.unit}</button>` : '';
   const empty = publicLinks.jams ? '즐겨찾기에 확인된 원문이 없습니다.' : '학회와 KCI 원문 목록을 아직 확인하지 못했습니다.';
   const body = show.length ? show.map(e => K.row(e)).join('') : `<p class="none ki-empty" role="status">${empty}</p>`;
@@ -233,9 +233,9 @@ function favHomePaint(quiet) {
     y = under.getBoundingClientRect().top;
     if (y > c.getBoundingClientRect().top) return;
   }
-  const was = sec.contains(document.activeElement) && document.activeElement.matches('.ki-check');
+  const was = sec.contains(document.activeElement) && document.activeElement.matches('.pp-only');
   sec._h = h; sec.innerHTML = h; sec.hidden = !h; K.drawn?.(sec);
-  if (was) sec.querySelector('.ki-check')?.focus({preventScroll:true});
+  if (was) sec.querySelector('.pp-only')?.focus({preventScroll:true});
   // (measured after: a browser that keeps the place itself (scroll anchoring) has already moved it, and nothing is added)
   if (y !== null) { const d = under.getBoundingClientRect().top - y; if (d) c.scrollTop += d; }
 }
@@ -245,7 +245,7 @@ function favSec(sec, K = PAPERS) {
   sec.hidden = !sec._h; K.drawn?.(sec);
   sec.onclick = async (e) => {
     const t = e.target;
-    if (LOCAL_KCI && t.closest('.ki-check')) {
+    if (LOCAL_KCI && t.closest('.pp-only')) {
       sec._fullText = !sec._fullText;
       favHomePaint();
       return;
@@ -275,7 +275,7 @@ function favSec(sec, K = PAPERS) {
       const at = [...sec.querySelectorAll('.pp-favl > .kci-item')].indexOf(item), had = document.activeElement === fb;
       if (fold) sec._busy = (sec._busy || 0) + 1;   // (two taken away at once: the list waits for both folds)
       favShow();   // (any other button of the paper; this list waits for the fold)
-      toast('즐겨찾기 해제', 5000, { label: '되돌리기', fn: () => { r.back(); favShow(); } });
+      toast('즐겨찾기에서 뺐습니다', 5000, { label: '되돌리기', fn: () => { r.back(); favShow(); } });
       if (fold) {
         item.style.height = item.offsetHeight + 'px'; void item.offsetHeight;
         item.classList.add('gone'); item.style.height = '0px';

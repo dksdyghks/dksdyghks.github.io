@@ -8,7 +8,7 @@ const idx=json('law/index'), records=Object.keys(idx.months).flatMap(k=>json('la
 // The shelf's KCI parts as shipped (app-kci.js, app-papers-find.js, app-paper-sheet.js), pfind.js and kciq.js; what they ask
 // of the server, the device and the network is played by each test.
 const shelf=new URL('site/shelf',import.meta.url);
-const kciParts=await loadShelf(shelf,['app-kci.js','app-papers-find.js'],{pfind:{NAMES:{nanet:'국회도서관',idx:'모아 둔 논문'}}},{expose:['kciMonthRows','ppScope','paperId']});
+const kciParts=await loadShelf(shelf,['app-kci.js','app-papers-find.js'],{pfind:{NAMES:{nanet:'국회도서관',idx:'모아 둔 논문',kci:'KCI'}}},{expose:['kciMonthRows','ppScope','paperId']});
 const {kciMonthRows:rows,ppScope:scope}=kciParts;
 test('every dated article is counted once and introductory months contain more than one journal',async()=>{
   assert.equal(records.length,new Set(records.map(x=>x.id)).size);
@@ -27,8 +27,8 @@ test('month filters retain preference and hidden choices without double-counting
 });
 test('API zero, failure and partial local matches have distinct labels',async()=>{
   const v=state=>({state:k=>k==='kci'?{state,total:0}:k==='idx'?{state:'ok'}:null,srcs:[]});
-  assert.match(scope(v('err'),new Set(['idx'])),/모아 둔 논문.*KCI 응답 없음/);
-  assert.match(scope(v('ok'),new Set()),/직접 조회 0건/);
+  assert.match(scope(v('err'),new Set(['idx'])),/모아 둔 논문 · KCI 빠짐$/);
+  assert.match(scope(v('ok'),new Set()),/KCI 0건$/);
 });
 test('KCI XML preserves IDs, author and month and fails closed for invalid records',async()=>{
  const {kciParse:parse}=await import('./site/shelf/pfind.js');
@@ -334,21 +334,21 @@ test('a delayed KCI request is not a failed page, and its late answer remains us
   timers[0].fn();
   await first;
   assert.equal(s.err,null);
-  assert.equal(label(),'모아 둔 논문 · KCI 응답 지연');
+  assert.equal(label(),'모아 둔 논문 · KCI 늦어짐');
   await f.pull(s);
   assert.equal(requests.length,1);
   requests[0].resolve('<MetaData><outputData><result><total>1</total></result><record><journalInfo><journal-name>공법연구</journal-name></journalInfo><articleInfo article-id="ART001234567"><article-title lang="original">선거일 선거운동</article-title></articleInfo></record></outputData></MetaData>');
   await new Promise(setImmediate);
   assert.equal(f.pool.recs.length,1);
-  assert.equal(label(),'모아 둔 논문 · KCI 직접 조회');
+  assert.equal(label(),'모아 둔 논문 · KCI');
   const other=make('위헌법률심판 전제성');
   const second=other.f.pull(other.s);timers.at(-1).fn();await second;
   requests[1].reject(Object.assign(new Error('timeout'),{code:'timeout'}));
   await new Promise(setImmediate);
-  assert.equal(other.label(),'모아 둔 논문 · KCI 응답 없음');
+  assert.equal(other.label(),'모아 둔 논문 · KCI 빠짐');
   const retry=other.f.pull(other.s);
   assert.equal(requests.length,3);
   requests[2].resolve('<MetaData><outputData><result><total>0</total></result></outputData></MetaData>');
   await retry;
-  assert.equal(other.label(),'모아 둔 논문 · KCI 직접 조회 0건');
+  assert.equal(other.label(),'모아 둔 논문 · KCI 0건');
 });

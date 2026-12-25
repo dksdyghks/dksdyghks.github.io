@@ -211,12 +211,12 @@ export class ReaderMarks {
     if (key !== this.cjKey) {
       this.cancelColorDrag?.();   // the former button is about to be removed
       this.cjKey = key;
-      box.innerHTML = cols.map((c) => { const nm = `${HL_NAMES[HL.indexOf(c)]} 형광펜 ${by.get(c)}개`; return `<button type="button" class="cj-dot" data-c="${c}" style="--c:${c}" aria-label="${nm}: 위로 끌면 위, 아래로 끌면 다음" aria-keyshortcuts="ArrowUp ArrowDown" title="${nm} · 위로 끌면 위, 아래로 끌면 다음"><i></i></button>`; }).join('')
-        + (cols.length ? `<button type="button" class="cj-fold" aria-label="색 점 접기" title="색 점 접기">${ICON.down}</button>` : '');
+      box.innerHTML = cols.map((c) => { const nm = `${HL_NAMES[HL.indexOf(c)]} 형광펜 ${by.get(c)}개`; return `<button type="button" class="cj-dot" data-c="${c}" style="--c:${c}" aria-label="${nm}: 위로 끌면 이전, 아래로 끌면 다음" aria-keyshortcuts="ArrowUp ArrowDown" title="${nm} · 위로 끌면 이전, 아래로 끌면 다음"><i></i></button>`; }).join('')
+        + (cols.length ? `<button type="button" class="cj-fold" aria-label="접기" title="접기">${ICON.down}</button>` : '');
       // folded: one small button in the tools — the colours as up to three overlapping dots — that opens the row again
       const pal = this.$('.rd-tools [data-cjpal]');
       pal.querySelector('.pal').innerHTML = cols.slice(0, 3).map((c) => `<i style="--c:${c}"></i>`).join('');
-      pal.setAttribute('aria-label', `색 점 펼치기 (${cols.length}색)`); pal.title = `색 점 펼치기 (${cols.length}색)`;
+      pal.title = `색 ${cols.length}개 펼치기`; pal.setAttribute('aria-label', pal.title);
       box.hidden = !cols.length; this.$('.rd-tools').classList.toggle('cj-on', !!cols.length);
       this.cjFit(first || !this.undoStack?.length);   // (or its marks have come, read or from another device: nothing is being marked)
     }
@@ -226,7 +226,7 @@ export class ReaderMarks {
   // change, never while it is being marked. .tools-up (1000 px): the tools in the head, where nothing floats over the pages;
   // .wide: the pages have those 1000 px themselves, and the columns beside them; .named (1280): the head's buttons by name, while
   // the open papers' names keep 90 px each; .crowd: 읽기 | 나란히 one small button, for their sake, and
-  // .packed: 맨 위로 and − + in the page's window only (.snug: snugFit). With the tools the dots, as long as they fit there; then the tools' names are let
+  // .packed: − + in the page's window only (snugFit). With the tools the dots, as long as they fit there; then the tools' names are let
   // go, or (a phone) the dots take a row of their own above the tools; only past that do they scroll sideways
   cjFit(place) {
     const t = this.$('.rd-tools'), box = this.$('.rd-cj'); if (!t || !box) return;
@@ -239,7 +239,6 @@ export class ReaderMarks {
       root.remove('snug');
       if (this.namesCut()) root.remove('named');
       if (this.namesCut()) root.add('crowd');
-      if (this.namesCut()) root.add('packed');
     }
     t.classList.toggle('cj-tight', w >= 1000 && !root.contains('named'));
     this.snugFit();
@@ -257,10 +256,10 @@ export class ReaderMarks {
     return this.root.classList.contains('tools-up') && (!!strip && strip.scrollWidth > strip.clientWidth + 8 || [...this.root.querySelectorAll('.rd-tabs span')].some((s) => s.clientWidth < Math.min(s.scrollWidth, 90)));
   }
   // what comes into the head while one reads (읽던 쪽으로, a colour's dot) takes its room from the names: short of it, .snug has it
-  // small — ↩ 3쪽, the dots close together, ✕ on the open paper's tab only. If that is not enough the steps of cjFit follow, and
-  // stay until it is settled anew: the head changes once, not each time one jumps
+  // small — ↩ 3쪽, the dots close together, ✕ on the open paper's tab only. If that is not enough .crowd stays until the head is
+  // settled anew, and − + come back as soon as there is room
   snugFit() {
-    const r = this.root.classList; r.remove('snug');
+    const r = this.root.classList; r.remove('snug', 'packed');
     for (const c of ['snug', ...(r.contains('named') ? [] : ['crowd', 'packed'])]) if (this.namesCut()) r.add(c);
   }
   // what floats over the pages of a narrow reader stands in the head of a wide one, its search in the column beside them
@@ -384,7 +383,7 @@ export class ReaderMarks {
       if (b.classList.contains('no-dn') !== d) b.classList.toggle('no-dn', d);
     }
   }
-  remember(entries) {   // [id, the mark as it was (null: it did not exist)] for one change, or { memo: its id } for a memo kept
+  remember(entries) {   // [id, the mark as it was (null: it did not exist)] for one change, or { memo: its id } for a memo kept (back: deleted)
     if (!entries.memo && !entries.length) return;
     this.undoStack.push(entries);
     if (this.undoStack.length > 80) this.undoStack.shift();
@@ -392,9 +391,11 @@ export class ReaderMarks {
   }
   paintUndo() { const b = this.$('.rd-tools [data-undo]'); if (b && b.hidden !== !this.undoStack.length) { b.hidden = !this.undoStack.length; this.cjFit(); } }   // (its coming and going changes the room for the colour dots)
   undo() {
-    let e;   // (a memo deleted since is nothing to take back)
-    while ((e = this.undoStack.at(-1))?.memo && e.memo !== this.slip?.id && this.memos && !this.memos.some((m) => m.id === e.memo)) this.undoStack.pop();
-    if (e?.memo) this.slipDrop(e.memo);
+    if (this.coming) return;   // (a memo is on its way back)
+    let e;   // (a memo deleted since, or back since, is nothing to take back)
+    while ((e = this.undoStack.at(-1))?.memo && e.memo !== this.slip?.id && this.memos && !e.back !== this.memos.some((m) => m.id === e.memo)) this.undoStack.pop();
+    if (e?.back) this.coming = Promise.resolve(this.undoStack.pop().back()).then(() => this.loadMemos()).finally(() => { this.coming = null; });
+    else if (e?.memo) this.slipDrop(e.memo, true, true);
     else if (this.undoStack.pop()) this.unchange(e);
     this.paintUndo();
   }
@@ -423,7 +424,7 @@ export class ReaderMarks {
     const list = this.marks().filter((m) => scope === 'all' || m.p === page);
     if (!list.length) { this.o.toast && this.o.toast(scope === 'all' ? '지울 표시가 없습니다' : '이 쪽에는 표시가 없습니다'); return; }
     const all = scope === 'all', what = `표시(밑줄·형광펜) ${list.length}개를`;
-    if (!(await this.sure(all ? '표시 모두 지우기' : '이 쪽의 표시 지우기', all ? `이 문서의 ${what} 모두 지웁니다. PDF 원본은 그대로입니다.` : `이 쪽의 ${what} 지웁니다.`, all ? '모두 지우기' : '지우기'))) return;
+    if (!(await this.sure(all ? '표시 모두 지우기' : '이 쪽 표시 지우기', all ? `이 문서의 ${what} 모두 지웁니다. PDF 원본은 그대로입니다.` : `이 쪽의 ${what} 지웁니다.`, all ? '모두 지우기' : '지우기'))) return;
     const now = Date.now();
     const entry = list.map((m) => [m.id, { ...m }]);
     this.remember(entry);

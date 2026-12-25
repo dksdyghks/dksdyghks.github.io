@@ -137,14 +137,14 @@ async function lawsInto(at, q, { live, named, said = '' }) {
   const art = articleAsk(q);
   if (art) { at.className = 'of-card slot-art'; await theArticle(at, art, q, live); return { n: 1 }; }
   const own = named && named.name;
-  const [names, defs] = await Promise.all([laws.lawNames(q, 30, research.PREFER).catch(() => []), own ? [] : Promise.race([laws.defines(q).catch(() => []), wait(1200).then(() => [])])]);
+  let miss = null;   // (the index of names, or 법제처, not reached: said, never 'none')
+  const [names, defs] = await Promise.all([laws.lawNames(q, 30, research.PREFER).catch((e) => { miss = e; return []; }), own ? [] : Promise.race([laws.defines(q).catch(() => []), wait(1200).then(() => [])])]);
   if (own) { const i = names.findIndex((x) => laws.sameLaw(x.name, own)); names.unshift(...(i < 0 ? [{ name: own }] : names.splice(i, 1))); }   // (the law asked for heads the laws whose names hold its own)
   if (!own && !names.length && !defs.length) { const { on, arts } = await titled(q); defs.push(...arts); if (on) names.push(on); }
-  let miss = null;   // (법제처, asked for a name the index does not hold, not reached: said, never 'none')
   const found = names.length || defs.length ? [] : await officialLaws(q).catch((e) => { miss = e; return []; });
   const rows = found.length ? found : blend(defs.map(defRow), names.map(lawNameRow), 2), n = found.length || names.length + defs.length;
   at.innerHTML = (rows.length ? said : '') + rows.slice(0, FEW).join('');
-  return { n, label: names.length >= 30 ? '30개 넘게' : `${n}개`, note: miss && secTrouble('expc', miss) };
+  return { n, label: names.length >= 30 ? '30개 넘게' : `${n}개`, note: !n && miss && secTrouble('expc', miss) };
 }
 /* The sections stand in place from the start, one line each: the first in the wide column, the other two beside it (on a
    narrow screen all three in one). A section is drawn when it has answered and those above it in its column have too (or

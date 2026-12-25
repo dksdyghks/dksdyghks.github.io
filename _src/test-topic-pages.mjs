@@ -80,11 +80,13 @@ for(const dir of ['site/shelf','../1502']) {
     assert.deepEqual(h.ids(),[b.id,c.id]);
     assert.match(h.sec.innerHTML,/11월 · 2편/);
   });
-  test(dir+' 주제 설정 and 숨김 분석 stand beside the months, in what the list really draws',async()=>{
-    const node=()=>({append(...l){(this.in||=[]).push(...l)}});
-    const view=await loadPart(new URL(dir,import.meta.url),'kci-view.js',{get:async()=>null,put:async()=>{},matcher,chooseTopics(){},mount(){},window:{HTMLDialogElement:class{showModal(){}}},document:{createElement:node}});
+  test(dir+' 관심 분야 고치기 stands beside the months, in what the list really draws; what was set aside, and only then, at its window\'s foot',async()=>{
+    let aside={};const node=()=>({append(...l){(this.in||=[]).push(...l)}}),win=()=>{const b=node();return {b,querySelector:()=>b}};let box;
+    const view=await loadPart(new URL(dir,import.meta.url),'kci-view.js',{get:async(_,k)=>k==='kciHidden'?aside:null,put:async()=>{},matcher,chooseTopics:()=>(box=win()),mount(){},window:{HTMLDialogElement:class{showModal(){}}},document:{createElement:node}});
     const h=await open(dir,{'2026-11':papers(3)},{view});
-    assert.deepEqual(h.filter.tools.map(t=>[t.className,t.in.map(b=>b.textContent)]),[['ki-tools',['주제 설정','숨김 분석']]]);
+    assert.deepEqual(h.filter.tools.map(t=>[t.className,t.in.map(b=>b.textContent)]),[['ki-tools',['관심 분야 고치기']]]);
+    const foot=async()=>{await h.filter.tools[0].in[0].onclick();return box.b.in?.map(b=>b.textContent)};
+    assert.equal(await foot(),undefined);aside={'c:2019헌바1':{on:true,at:1},ART000000002:{on:false,at:2}};assert.equal(await foot(),undefined);aside.ART000000001={on:true,at:1};assert.deepEqual(await foot(),['숨김 분석 ›']);
   });
   test(dir+' fallback data can be paged before retrying the index',async()=>{
     const h=await open(dir,{}, {fallback:papers(25)});

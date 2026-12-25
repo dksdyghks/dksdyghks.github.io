@@ -53,7 +53,7 @@ function cardHtml(c, is) {
   const open = ui.open === c.id && ui.at === is, terms = termsOf(ui.query), lines = sourceLine(c, open, terms) + usedLines(c);
   const drag = !open && wide() && matchMedia('(pointer: fine)').matches;
   return `<article class="mm-c${open ? ' open' : ''}" data-id="${esc(c.id)}" data-is="${esc(is)}"${drag ? ' draggable="true"' : ''}>
-    <div class="mm-t" data-mm="card" role="button" tabindex="0" aria-expanded="${open}">${textHtml(c, open, terms)}</div>${c.conflict ? '<p class="mm-k mm-copy">충돌 사본</p>' : ''}
+    <div class="mm-t" data-mm="card" role="button" tabindex="0" aria-expanded="${open}">${textHtml(c, open, terms)}</div>${c.conflict ? '<p class="mm-k mm-copy">다른 기기에서 고친 사본</p>' : ''}
     ${open ? openHtml(c).replace('<!--source-->', () => lines) : lines}</article>`;
 }
 

@@ -25,7 +25,7 @@ async function setup(dir,room='1502') {
   }
   const tap=selector=>sec.onclick({target:{closest:s=>s===selector?{}:null}});
   const ids=()=>[...sec.innerHTML.matchAll(/data-fk="(x\d+)"/g)].map(m=>m[1]);
-  return {add,sec,FV,files,ids,toggle:()=>tap('.ki-check'),more:()=>tap('.pp-favall'),show:()=>tools.favSec(sec),...tools};
+  return {add,sec,FV,files,ids,toggle:()=>tap('.pp-only'),more:()=>tap('.pp-favall'),show:()=>tools.favSec(sec),...tools};
 }
 test('즐겨찾기 is drawn only while it is chosen, and its name is told how many there are',async()=>{
   const f=await setup('site/shelf'),told=[];f.sec._told=n=>told.push(n);f.add(1);f.add(2);f.FV.open.p=false;f.show();
@@ -72,5 +72,5 @@ test('a paper that has come to stand on the shelf leaves the list and its count;
 });
 test('shared template keeps the personal control out of 0608',async()=>{
   const f=await setup('site/shelf','0608');f.add(0);f.show();
-  assert.doesNotMatch(f.sec.innerHTML,/ki-check|원문 있는 것만/);
+  assert.doesNotMatch(f.sec.innerHTML,/pp-only|원문 있는 것만/);
 });

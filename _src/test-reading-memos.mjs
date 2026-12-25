@@ -57,12 +57,23 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
   test(dir+' copied research notes distinguish author commentary, source text and pagination',()=>{
     const rd=Object.assign(Object.create(proto),{o:{title:'Paper',sourceLine:()=> 'Author · Journal'},labels:{offset:100,confident:true}});
-    const m={category:'비판·반론',body:'My argument',quote:'Source passage',p:1,end:2};
-    assert.equal(rd.memoText(m),'내 메모: My argument\n원문: Source passage\n출처: Paper · Author · Journal · 102–103쪽');
+    const m={category:'비판·반론',topics:['비례원칙','선거'],body:'My argument',quote:'Source passage',p:1,end:2};
+    assert.equal(rd.memoText(m),'쟁점: 비례원칙, 선거\n내 말: My argument\n대목: Source passage\n출처: Paper · Author · Journal · 102–103쪽');
     rd.labels.confident=false;
     assert.match(rd.memoText(m),/PDF 2–3쪽/);
-    assert.doesNotMatch(rd.memoText({...m,quote:''}),/원문:/);
-    assert.doesNotMatch(rd.memoText({...m,body:''}),/내 메모:/);
+    assert.doesNotMatch(rd.memoText({...m,quote:''}),/대목:/);
+    assert.doesNotMatch(rd.memoText({...m,body:''}),/내 말:/);
+  });
+  test(dir+' the list of a paper’s memos: a passage whole, one way to copy them all, and of the sync only what is wrong',()=>{
+    const was=globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG={room:'1502'};
+    try{
+      const box={}, quote='긴 대목. '.repeat(200).trim(), m={id:'n',p:0,end:0,y:.2,created:1,body:'',topics:[],quote,conflict:true};
+      const drawn=info=>{Object.assign(Object.create(proto),{$:()=>box,o:{id:'abc',notebookInfo:()=>info},memos:[m],memoReady:true,labels:{offset:350,confident:true}}).renderMemos();return box.innerHTML;};
+      const html=drawn(''); assert.ok(html.includes('>'+quote+'<')); assert.match(html,/351쪽<\/button>/); assert.match(html,/다른 기기에서 고친 사본/);
+      assert.deepEqual([...html.matchAll(/data-memo="(\w+)"/g)].map(x=>x[1]),['new','go','edit','copy','delete','copyall']);
+      assert.match(html,/data-notebook-status><\/p>/); assert.match(drawn('동기화 꺼짐'),/data-notebook-status>동기화 꺼짐<\/p>/);
+      assert.match(read('app.css').toString(),/:is\(\.rm-head p,\.rm-local\):empty \{ display:none; \}/);
+    }finally{globalThis.SHELF_CONFIG=was;}
   });
   test(dir+' a memo being written stays on this device, with its sentence, until it is saved or thrown away',async()=>{
     const was=globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG={room:'1502'};

@@ -69,7 +69,7 @@ function onContentClick(e) {
   const il = t.closest('.case-ln');   // a citation inside an article's text: the decision, the judgment, or that article
   if (il) { if (il.dataset.case) caseSheet(il.dataset.case); else if (il.dataset.court) courtSheet(il.dataset.court); else if (il.dataset.art) lawGo(il.dataset.art, 'law', oldOf(il)); return; }
   const ty = t.closest('[data-tly]'); if (ty) { tlGo(ty); return; }
-  const cno = t.closest('[data-copy-no]'); if (cno) { copyText(cno.dataset.copyNo, cases.COPY_NO || '검색 창에 사건번호를 붙여 넣으세요'); return; }   // (and the link opens)
+  const cno = t.closest('[data-copy-no]'); if (cno) { copyText(cno.dataset.copyNo, cases.COPY_NO); return; }   // (and the link opens)
   const aq = t.closest('[data-aq]'); if (aq) { lawGo(aq.dataset.aq, 'all'); return; }
   const pq = t.closest('[data-pq]'); if (pq) { paperGo(pq.dataset.pq); return; }
   const pw = t.closest('[data-who]'); if (pw) { researcherSheet(pw.dataset.who, pw.dataset.aid); return; }

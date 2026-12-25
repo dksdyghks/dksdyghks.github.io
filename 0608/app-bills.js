@@ -123,13 +123,16 @@ function courtDayIn(texts) {   // the court and day most of the texts put just b
 const courtSaid = (q) => [q.court, q.date && laws.dateText(q.date.replace(/-/g, '')), q.no].filter(Boolean).join(' ');   // ('대법원 2022. 8. 25. 2020도6061': not known to be a 판결 or a 결정)
 const courtMissHtml = (ref, no, why, said) => `<div class="law-card court-miss"><div class="lc-h"><b>${esc(ref)}</b><span>법원 판결</span></div>
   <p class="law-note cm-day">${said ? esc(said) : '&nbsp;'}</p><p class="law-note">${why}</p>
-  <div class="lc-acts"><a class="btn ghost small" href="${laws.lawGoKr.precSearch(no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a><a class="btn ghost small" href="${GLAW}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">대법원 종합법률정보에서 검색</a></div></div>`;
+  <div class="lc-acts">${laws.ownWay(ref)}<a class="btn ghost small" href="${laws.lawGoKr.precSearch(no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a><a class="btn ghost small" href="${GLAW}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">대법원 종합법률정보에서 검색</a></div></div>`;
 function courtDayLine(box, q, results) {
   const line = $('.cm-day', box); if (!line) return;
   const fromQ = courtDayIn([String(q || '').replace(/\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+[\s\S]*$/, '')]);   // ('대법원 2011. 6. 30. 선고 2010두23859 판결' pasted)
   const fromP = results && results.length ? courtDayIn(results.flatMap((r) => r.snips.map((x) => x.a))) : null;
   const hit = fromQ || fromP;
-  if (hit) setText(line, fromQ ? hit[0] : `${hit[0]} · 내 책장 논문 ${results.length}편이 인용한 대로`);
+  if (!hit) return;
+  setText(line, fromQ ? hit[0] : `${hit[0]} · 내 책장 논문 ${results.length}편이 인용한 대로`);
+  const way = $('.lc-acts a', box), no = way?.dataset.copyNo;   // (asked by its number alone: its court is known now)
+  if (no) way.outerHTML = laws.ownWay(`${hit[0]} ${no}`) || way.outerHTML;
 }
 async function courtCard(box, q, live, mineP = null, asked = '') {
   const ref = laws.courtRef(q);
@@ -443,7 +446,7 @@ const chainBack = (fn) => () => { const st = history.state; if (!S.readerId && s
 const trailBack = (trail) => chainBack(() => returnFromCitation(trail, closeSheet));
 function sheetLinks(box, again, self, back, decision) {
   box.addEventListener('click', (e) => {
-    const cn = e.target.closest('[data-copy-no]'); if (cn) { copyText(cn.dataset.copyNo, cases.COPY_NO || '검색 창에 사건번호를 붙여 넣으세요'); return; }   // (and the link opens)
+    const cn = e.target.closest('[data-copy-no]'); if (cn) { copyText(cn.dataset.copyNo, cases.COPY_NO); return; }   // (and the link opens)
     const ln = e.target.closest('[data-case]'); if (ln) { if (ln.dataset.case !== self) (decision || caseSheet)(ln.dataset.case); return; }
     const lc = e.target.closest('[data-court]'); if (lc) { if (lc.dataset.court !== self) (again || courtSheet)(lc.dataset.court); return; }
     const la = e.target.closest('[data-art]'); if (la) { leaveSheet(); lawGo(la.dataset.art, 'law', oldOf(la)); return; }

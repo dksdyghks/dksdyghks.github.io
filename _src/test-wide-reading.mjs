@@ -82,11 +82,11 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const tab = []; r.o.onTab = (id) => { tab.push(id); busy = false; }; r.o.id = 'a'; busy = true; r.sel = {}; assert.deepEqual([esc(), tab], [['toc marks', true], ['a']]); assert.deepEqual([esc(), tab.length], [['toc marks', false], 1]);
   });
 
-  test(dir + ' wide reading: the number at 이 쪽 지우기 is of the page in view, as the pages move under the open list', async () => {
-    const r = await wide(1536), b = { disabled: false, em: {}, querySelector() { return this.em; } }; let page = 0; r.action('marks');
+  test(dir + ' wide reading: 이 쪽 표시 N개 지우기 counts the page in view, as the pages move under the open list', async () => {
+    const r = await wide(1536), b = { disabled: false }, said = () => { r.updateInd(); return [b.textContent, b.disabled]; }; let page = 0; r.action('marks');
     r.$('.rd-panel-in [data-er="page"]'); r.n['.rd-panel-in [data-er="page"]'] = b;
     Object.assign(r, { pages: [{}, {}], N: 2, scroller: { clientWidth: 1, clientHeight: 1 }, allMarks: [{ p: 0 }, { p: 0 }, { p: 1, del: true }], current: () => ({ page }), label: String, unit: () => '쪽' });
-    r.updateInd(); assert.deepEqual([b.em.textContent, b.disabled], [2, false]); page = 1; r.updateInd(); assert.deepEqual([b.em.textContent, b.disabled], [0, true]); page = 0; r.updateInd(); assert.deepEqual([b.em.textContent, b.disabled], [2, false]);
+    assert.deepEqual(said(), ['이 쪽 표시 2개 지우기', false]); page = 1; assert.deepEqual(said(), ['이 쪽 표시 지우기', true]); page = 0; assert.deepEqual(said(), ['이 쪽 표시 2개 지우기', false]);
   });
 
   test(dir + ' wide reading: a search being typed keeps the cursor as the reader is made wide, its column there first', async () => {
@@ -107,7 +107,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     r.scroller = { scrollTop: 900, scrollLeft: 0, clientHeight: 700, clientWidth: 1000 }; r.pages = [{}]; r.retTop = () => 0; r.pageName = () => '3쪽'; r.ret = { rp: 2 }; const go = {}; r.$('.rd-ret').querySelector = () => go;
     need = 1; r.retFit(); assert.deepEqual([now(), r.$('.rd-ret').hidden, go.innerHTML, go.title], ['snug', false, '<span>읽던 </span>3쪽<span>으로</span>', '읽던 3쪽으로']);
     need = 0; r.dropRet(); assert.equal(now(), '');
-    need = 3; r.cjFit(); assert.equal(now(), 'crowd packed snug'); need = 0; r.cjFit(); assert.equal(now(), 'crowd packed'); r.cjFit(true); assert.equal(now(), '');
+    need = 3; r.cjFit(); assert.equal(now(), 'crowd packed snug'); need = 0; r.cjFit(); assert.equal(now(), 'crowd', '− + are back with the room for them'); r.cjFit(true); assert.equal(now(), '');
     r.$('.rd-tabs').scrollWidth = 500; r.$('.rd-tabs').clientWidth = 400; assert.equal(r.namesCut(), true);   // (the strip runs over: names not cut, but out of sight)
   });
 

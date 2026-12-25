@@ -59,7 +59,8 @@ let liveSeq = 0;
 // (app-beside.js as on a screen with no room for a sheet beside its list, unless the test plays or loads it)
 const QUIET = { beside: () => null, canBeside: () => false, canPage: () => false, roomy: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop, lineAt: () => null, toLine: noop, toList: noop, textSize: () => 'm' };
 // (app-law-favs.js: rows and cards without their 즐겨찾기 button, likewise)
-Object.assign(QUIET, { caseRowFav: (row) => row, artRowFav: (row) => row, caseCardFav: (card) => card, artCardFav: () => '', caseSheetFav: noop, favSec: noop, dropRow: (x) => x.remove() });
+// (unbroken: app.js's own, so that a test sees what a row holds)
+Object.assign(QUIET, { unbroken: Function(`${/const unbroken = .*/.exec(readFileSync(new URL('site/shelf/app.js', import.meta.url), 'utf8'))[0]}; return unbroken`)(), caseRowFav: (row) => row, artRowFav: (row) => row, caseCardFav: (card) => card, artCardFav: () => '', caseSheetFav: noop, favSec: noop, dropRow: (x) => x.remove() });
 const texts = new Map();   // (each shipped file is read once)
 const DECL = /^(?:export\s+)?(?:async\s+)?(?:function\*?|const|let|var|class)\s+([\w$]+)(\s*[=(])?/, LIST = /^(?:let|const|var)\s/;
 const tmpRoot = mkdtempSync(path.join(tmpdir(), 'shelf-parts-'));
@@ -204,7 +205,7 @@ export function loadShelf(dir, parts, env = {}, opts = {}) {
 export function fakeBox() {
   const els = new Map();
   const make = (sel) => ({ sel, dataset: {}, style: {}, innerHTML: '', textContent: '', hidden: false, value: '', checked: false,
-    classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, addEventListener(t, f) { (this.on ||= {})[t] = f; }, removeEventListener: noop,
+    classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, contains: () => false, addEventListener(t, f) { (this.on ||= {})[t] = f; }, removeEventListener: noop,
     setAttribute: noop, removeAttribute: noop, querySelector: (s) => get(s), querySelectorAll: () => [], closest: () => null, append: noop, remove: noop, focus: noop, click: noop });
   const get = (sel) => { if (!els.has(sel)) els.set(sel, make(sel)); return els.get(sel); };
   const box = make('box');

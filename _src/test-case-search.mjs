@@ -277,6 +277,10 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       await lawNamesSec(box, '가상의 낱말', () => true); await wait(20); return none.textContent || (/<p class="none">([^<]*)/.exec(box.sec.innerHTML) || [])[1];
     };
     const [off, down, none] = [await run(false, async () => []), await run(true, async () => { throw new Error('502'); }), await run(true, async () => [])];
+    // (전체's line for 법령: the names could not be read, or were and none is like it)
+    const all = async (onLine, lawNames) => { const {lawsInto} = await screens({navigator: {onLine}, research: {PREFER: []}, laws: lawsOf({lawNames, defines: async () => []})}, {expose: ['lawsInto'], replace: {articleAsk: () => null, titled: async () => ({on: null, arts: []}), officialLaws: async () => []}}); return (await lawsInto({}, '가상의 낱말', {live: () => true})).note; };
+    const unread = async () => { throw Object.assign(new Error('offline'), {code: 'offline'}); };
+    assert.match(await all(false, unread), /연결되면 검색할 수 있습니다/); assert.ok(!(await all(true, async () => [])));
     assert.equal(none, '‘가상의 낱말’ — 이 낱말이 이름에 든 법령은 없습니다'); assert.equal(down, '지금은 법제처 자료에 닿지 않습니다'); assert.match(off, /검색할 수 있습니다/); assert.doesNotMatch(off, /없습니다/);
   });
   test(dir + ' similar decisions and judgments stand only where nothing holds every word', async () => {

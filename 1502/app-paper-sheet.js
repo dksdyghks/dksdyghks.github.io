@@ -3,13 +3,13 @@ import { journalPage } from './journal-pages.js';
 import * as early from './early-papers.js';
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, papers, naming, kci, kciq, pfind, $, unbidi, esc, safeHref, el, S, I, lockShown, liveFiles } from './app.js';
+import { cases, laws, papers, naming, kci, kciq, pfind, $, unbidi, unbroken, esc, safeHref, el, S, I, lockShown, liveFiles } from './app.js';
 import { closeRail } from './app-shell.js';
 import { setText, patchList, render } from './app-draw.js';
 import { stopAsking } from './app-head.js';
 import { showEvidence } from './app-memos.js';
 import { ppRows, openPaper, openJournal } from './app-papers-find.js';
-import { kciIssue, kciWhen, kciJn, kciPub, kciHouse, titleHtml } from './app-kci.js';
+import { kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine } from './app-kci.js';
 import { favKey, favXk, favXn, favOf, favBtn, favPress, favHomePaint } from './app-favs.js';
 import { courtSheet, caseSheet } from './app-bills.js';
 import { copyText } from './app-tables.js';
@@ -1275,8 +1275,8 @@ function campusList() {
 function campusHtml() {
   const list = campusList();
   if (!list.length) return '';
-  const row = (e) => `<div class="kci-item"><button type="button" class="lrow pp-row" data-campus="${esc(e.id)}"><b>${esc(e.x.t)}</b><span>${esc([(e.x.a || [])[0], kciJn(e.x), kciIssue(e.x), kciWhen(e.x)].filter(Boolean).join(' · '))}</span></button><button type="button" class="kci-x" data-campus-x="${esc(e.id)}" aria-label="목록에서 빼기" title="목록에서 빼기">${I.close}</button></div>`;
-  return `<div class="list-h"><h2 class="sec-h">학교에서 받을 논문 <span class="sec-n">${list.length.toLocaleString()}편</span></h2></div><p class="pp-campus-note">교내에서 DBpia나 KISS로 받아 책장에 넣으면 목록에서 빠집니다.</p><div class="list law-list kci-list">${list.map(row).join('')}</div>`;
+  const row = (e) => `<div class="kci-item"><button type="button" class="lrow pp-row" data-campus="${esc(e.id)}"><b>${titleHtml(e.x.t)}</b><span>${byLine(kciWho(e.x), [esc([kciJn(e.x) + kciHouse(e.x), kciIssue(e.x)].filter(Boolean).join(' ')), esc(kciWhen(e.x))])}</span></button><button type="button" class="kci-x" data-campus-x="${esc(e.id)}" aria-label="목록에서 빼기" title="목록에서 빼기">${I.close}</button></div>`;
+  return `<div class="list-h"><h2 class="sec-h">학교에서 받을 논문 <span class="sec-n">${list.length.toLocaleString()}편</span></h2></div><div class="list law-list kci-list">${list.map(row).join('')}</div>`;
 }
 function campusSec(sec) {
   const paint = () => { const h = campusHtml(); if (sec._h !== h) { sec._h = h; sec.innerHTML = h; } sec.hidden = !h; };
@@ -1402,7 +1402,7 @@ function kciSheet(x, back) {
       <button type="button" class="btn ghost small cs-select">받은 PDF 책장에 넣기</button><button type="button" class="btn ghost small cs-select-issue" hidden>권호 전체 넣기</button><span class="cs-put"><input type="file" accept="${fileKinds()}" hidden><input type="file" data-issue accept="application/pdf,.pdf" hidden></span></div>
       <p class="cs-probe cs-source-note" hidden></p>
       <div class="cs-get-at"><p class="cs-probe" role="status"></p></div></div>
-    ${x.ab ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${paperCaseText(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
+    ${/\p{L}/u.test(x.ab || '') ? `<div class="cs-sec cs-abs"><h4>초록</h4><p class="cs-ab">${paperCaseText(x.ab)}</p></div>` : '<div class="cs-sec cs-abs" hidden><h4>초록</h4><p class="cs-ab"></p></div>'}
     <div class="cs-sec cs-src"><h4>다른 원문 경로</h4><div class="cs-links">${sources.map(sourceLink).join('')}</div><p class="cs-search">다른 곳에서 ${searches.map(([t, u]) => `<span${t === '국회도서관' ? ' class="cs-search-nanet"' : ''}><a href="${safeHref(u)}" target="_blank" rel="noopener">${esc(t)}</a></span>`).join('')}</p></div>
     ${kwHtml(x.kw)}
   </div>${footHtml(favOf(fx) || fk, !!favOf(fx))}`, true);
@@ -1433,7 +1433,7 @@ function kciSheet(x, back) {
   // the whole record from KCI: the full abstract and the authors' affiliations replace the stored start
   supplementKci(x,kciWord(x)==='open').then((r) => {
     if (!r || !box.isConnected || (r.id && r.id !== x.id)) return;
-    if (r.ab && r.ab.length > (x.ab || '').length) { const a = $('.cs-abs', box), p = $('.cs-ab', box); a.hidden = false; p.innerHTML = paperCaseText(r.ab); x.ab = r.ab; }
+    if (/\p{L}/u.test(r.ab || '') && r.ab.length > (x.ab || '').length) { const a = $('.cs-abs', box), p = $('.cs-ab', box); a.hidden = false; p.innerHTML = paperCaseText(r.ab); x.ab = r.ab; }
     if (r.affs && r.affs.length && !tied) $('.cs-aff', box).textContent = r.affs.join(' · ');
     if (r.kw?.length && !x.kw?.length) {
       x.kw = r.kw;
@@ -1590,7 +1590,7 @@ function researcherSheet(name, id, back, ctx = {}) {
   const recRow = (r) => {
     const iss = kciIssue({ journal: r.journal, v: r.v, i: r.i }), when = kciWhen({ v: r.v, i: r.i, y: r.y, m: r.m });
     const meta = [r.journal ? r.journal + kciHouse(r) + (iss ? ' ' + iss : '') : r.publisher || '', when].filter(Boolean).join(' · ');
-    return `<button type="button" class="lrow pp-row" data-rw="${esc(r._k)}"><b>${esc(r.t)}${r.shelfId || (r.srcs && r.srcs.has && r.srcs.has('shelf')) ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${esc(meta)}</span></button>`;
+    return `<button type="button" class="lrow pp-row" data-rw="${esc(r._k)}"><b>${esc(unbroken(r.t))}${r.shelfId || (r.srcs && r.srcs.has && r.srcs.has('shelf')) ? ' <em class="pp-mine">내 책장</em>' : ''}</b><span>${esc(meta)}</span></button>`;
   };
   // Only this open profile shares catalogue evidence between its pages.
   const evidence = new Map();

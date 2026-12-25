@@ -200,14 +200,14 @@ function withNote(saved, id, item, expected) {
 }
 // An individual note changes atomically, never replacing another tab's notes.
 export async function changeReadingMemo(key, id, item, expected) {
-  if (typeof key !== 'string' || !key.startsWith('reading-memos:') || !id || (item && item.id !== id)) throw new Error('invalid memo');
+  if (typeof key !== 'string' || !key.startsWith('reading-memos:') || !id || item?.id !== id) throw new Error('invalid memo');
   return begin('kv', 'readwrite', (tx, resolve, reject) => {
     const data=tx.objectStore('kv'), read=data.get(key);
     let list,error;
     read.onsuccess=()=>{
       try{
         list=withNote(read.result,id,item,expected);
-        if(list.length) data.put(list,key); else data.delete(key);
+        data.put(list,key);
       }catch(e){error=e;tx.abort();}
     };
     tx.oncomplete=()=>resolve(list);

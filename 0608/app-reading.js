@@ -503,7 +503,7 @@ async function openFile(id, at = {}) {
       po: f.po, onPrinted: async (po) => {
         if (!await doOps([{ op: 'updateFile', id, set: { po } }])) return false;
         const kept = (fileById(id)?.po ?? null) === po;
-        toast(!kept ? '인쇄 쪽수를 저장하지 못했습니다' : po == null ? '인쇄 쪽수를 자동으로 바꿨습니다' : '인쇄 쪽수를 저장했습니다');
+        toast(!kept ? '쪽 번호를 저장하지 못했습니다' : po == null ? '논문에서 읽은 쪽 번호로 되돌렸습니다' : '쪽 번호를 저장했습니다');
         return kept;
       },
       at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, nth: at.nth, mark: at.mark, memoRect:at.memoRect, find: at.find, from: at.resume ? null : left }

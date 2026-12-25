@@ -71,7 +71,7 @@ svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width:
 /* what has no margin of its own (a line of a list, a fold, a bare word): the tint goes on past its words */
 :is(.kci-item, .pp-row, .law-list > .lrow, .cn-row, .lw-a, .pp-direct a, .pp-direct button, button.pp-direct, .pp-fc, .pp-fall, .pp-only, .law-idx button, .kci-filter select, .pp-fcs select, .src-mode .pp-sort button, .opt, .link, .lc-out, .mm-src, .mm-used, summary) { --bleed: 8px; }
 html { -webkit-tap-highlight-color: transparent; }
-:where(button:not(.more, .cn-row, .cn-more, .lw-a), a, summary, .case-ln, .pp-jn, .mm-t, .sub-chk) { border-radius: 6px; }   /* (what has a hairline above it keeps its square ends) */
+:where(button:not(.more, .cn-row, .cn-more, .lw-a, .of-all), a, summary, .case-ln, .pp-jn, .mm-t, .sub-chk) { border-radius: 6px; }   /* (what has a hairline above it keeps its square ends) */
 :where(button, a, summary, .case-ln, .pp-jn, .mm-c, .sub-chk, .kci-item, .row) { transition: box-shadow .16s ease-out; }
 :where(button, a, summary, select, label:has(> :is([type="radio"], [type="checkbox"], [type="file"])), [type="radio"], [type="checkbox"], .case-ln, .pp-jn, .mm-t, .sub-chk, .row:has(> .meta[role="button"])) { cursor: pointer; }   /* (weightless: a grip keeps its own hand) */
 @media (pointer: fine) {
@@ -400,7 +400,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-find-n { font-size: 13px; color: var(--faint); min-width: 54px; text-align: center; white-space: nowrap; }
 .rd-find-list { position: absolute; left: 10px; right: 10px; top: 100%; max-height: calc((100vh - var(--kb, 0px)) * .46); overflow: auto; background: var(--card); z-index: 7; }
 .rd-find-list button { display: flex; gap: 10px; width: 100%; padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--rule); font-size: 13.5px; line-height: 1.45; color: var(--ink-2); }
-.rd-find-list em { font-style: normal; font-weight: 700; color: var(--accent); white-space: nowrap; }
+.rd-find-list em { min-width: 3.2em; font-style: normal; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
 .rd-body { position: relative; flex: 1; min-height: 0; display: flex; }
 .rd-scroll { flex: 1; min-width: 0; padding-bottom: var(--kb, 0px); overflow: auto; -webkit-overflow-scrolling: touch; touch-action: pan-x pan-y; outline: 0; overscroll-behavior: contain; }
 .rd-pages { position: relative; margin: 0 auto; transform-origin: 0 0; display: flow-root; }   /* (flow-root: a page drawn up over the gap — 여백 맞춤 cutting its top — never pulls the column up with it) */
@@ -466,7 +466,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-panel { width: var(--panel); flex: none; display: flex; flex-direction: column; min-height: 0; padding-bottom: var(--kb, 0px); z-index: 4; }
 .seg { display: flex; gap: 4px; margin: 10px; padding: 4px; border-radius: 12px; background: var(--chip); }
 .seg button { flex: 1; height: 34px; border-radius: 9px; font-weight: 600; font-size: 14px; color: var(--muted); }
-.rd-panel-in { flex: 1; overflow: auto; padding: 0 8px 20px; }
+.rd-panel-in { flex: 1; overflow: auto; padding: 2px 8px 20px; }
 .toc { list-style: none; margin: 0; padding: 0; }
 .toc button, .mlist button { display: flex; align-items: baseline; gap: 10px; width: 100%; padding: 9px 10px; text-align: left; font-size: 14px; line-height: 1.45; }
 .toc span { flex: 1; }
@@ -474,13 +474,6 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .toc .lv1 button { font-weight: 700; }
 .toc .lv2 button { padding-left: 22px; }
 .toc .lv3 button { padding-left: 34px; color: var(--ink-2); }
-/* 지금 여기: the entry the reading is in, marked as the panel opens — a thin bar at its edge, the words a shade firmer */
-.toc button { position: relative; }
-.toc button[aria-current="true"] { color: var(--ink); }
-.toc button[aria-current="true"]::before { content: ""; position: absolute; left: 2px; top: 10px; bottom: 10px; width: 2px; border-radius: 1px; background: var(--accent); }
-.toc .lv2 button[aria-current="true"]::before { left: 12px; }
-.toc .lv3 button[aria-current="true"]::before { left: 24px; }
-.toc .lv2 button[aria-current="true"], .toc .lv3 button[aria-current="true"] { font-weight: 600; }
 .toc button[aria-current="true"] em { color: var(--muted); }
 .mlist { list-style: none; margin: 0; padding: 0; }
 .mlist button { align-items: flex-start; }
@@ -494,7 +487,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-tools > button { position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 0 11px; }
 .rd-tools > button svg { width: 17px; height: 17px; }
 .rd.tools-up .rd-tools > .rd-cj { order: -1; } .rd.tools-up .rd-tools > [data-undo] { order: -2; }   /* (what comes with the first mark comes at the far left: no tool moves under the hand) */
-.rd:not(.tools-up) .rd-tools > .rd-zoom, .rd.tools-up :is(.rd-tools > [data-a="panel"], .rd-ind), .rd:not(.packed) .jump-top, .rd.packed .rd-tools > :is([data-top], .rd-zoom), .rd.snug :is(.rd-ret :is(span, .rt-x), .rd-tabs button:not(.on) .x), .rd.crowd:not(.rd-paired) .rd-mode :is([data-mode], span) { display: none; }   /* (over the foot: the panel, the marks, 맨 위로, the page — the rest is in the panel and the page's sheet; each stands once) */
+.rd:not(.tools-up) .rd-tools > .rd-zoom, .rd.tools-up :is(.rd-tools > [data-a="panel"], .rd-ind), .rd.packed .rd-tools > .rd-zoom, .rd.snug :is(.rd-ret :is(span, .rt-x), .rd-tabs button:not(.on) .x), .rd.crowd:not(.rd-paired) .rd-mode :is([data-mode], span) { display: none; }   /* (over the foot: the panel, the marks, 맨 위로, the page — the rest is in the panel and the page's sheet; each stands once) */
 .rd.tools-up .rd-tools > button { min-width: 40px; height: auto; }   /* (as high as the head's own buttons) */
 .rd.tools-up .rd-tools > .rd-zoom { min-width: 32px; width: 32px; padding: 0; }
 .rd.snug .rd-cj .cj-dot { width: 26px; } .rd.snug .rd-walk .wcolors { gap: 0; } .rd.snug .rd-walk .wcolors button { width: 30px; } .rd.snug .rd-walk .wn { min-width: 58px; } @media (pointer: coarse) { .rd.snug .rd-cj .cj-dot, .rd.snug .rd-walk .wcolors button { width: 36px; } }
@@ -503,7 +496,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 @media (pointer: fine) { .rd.scrolling .rd-tools:hover, .rd.scrolling .rd-ind:hover { opacity: 1; } }
 .rd:not(.tools-up) .rd-tools > .rd-tpg { display: none; }   /* (the page number: in the head, and in the pill on phones) */
 .rd.tools-up .rd-tools > .rd-tpg { padding: 0 6px; font: 500 12.5px var(--n-mono); letter-spacing: -.02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--n-ink); }
-.rd-tpg b { display: inline-block; text-align: right; font-weight: inherit; }
+.rd-tpg b { display: inline-block; margin-right: -3px; text-align: right; font-weight: inherit; }
 /* a dot for each highlighter colour in the paper, beside 넘겨 보기 — pulled up or down (or tapped) to its nearest highlight.
    They sit beside the tools while they fit (else the tools' labels go; a phone: the dots take a row of their own above
    the tools); past that the strip scrolls sideways. The pill keeps clear of the page card at its right. */
@@ -578,9 +571,9 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .rd-jump { position: absolute; inset: 0; z-index: 14; background: var(--n-dim); display: grid; place-items: end center; padding-bottom: max(var(--safe-b) + 84px, var(--kb, 0px) + 12px); }
 .jump-card { width: min(420px, calc(100% - 24px)); max-height: calc(100dvh - var(--kb, 0px) - 24px); overflow: auto; background: var(--card); color: var(--ink); border-radius: 16px; padding: 14px 16px 16px; box-shadow: var(--n-e3); }
 .jump-card p { margin: 0 0 10px; font-size: 13px; color: var(--faint); }
-.jump-top { float: right; margin: -9px -10px 0; padding: 0 10px; height: 36px; color: var(--ink); font-size: 14px; font-weight: 600; }
 .jump-row { display: flex; align-items: center; gap: 8px; }
 .jump-row input { width: 110px; height: 42px; border-radius: 10px; border: 0; padding: 0 12px; background: var(--chip); font-size: 18px; font-weight: 700; outline: 0; }
+.rd-jump input[type=number] { appearance: textfield; } .rd-jump input::-webkit-inner-spin-button { display: none; }
 .jump-row input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .jump-row span { flex: 1; color: var(--muted); }
 .jump-row .go { height: 42px; padding: 0 18px; border-radius: 10px; font-weight: 700; }
@@ -968,10 +961,9 @@ a.lrow { color: inherit; text-decoration: none; }
 .vopt span { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .vopt b { font-weight: 600; font-size: 15px; color: var(--ink); }
 .vopt small { font-size: 12.5px; line-height: 1.45; }
-.mfoot > span { flex: 1; }
-.mfoot [data-er] { height: 44px; padding: 0 8px; font-size: 13.5px; font-weight: 500; color: var(--danger); }
-.mfoot em { font-style: normal; font-variant-numeric: tabular-nums; }
-.mfoot { display: flex; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
+.mfoot > span { margin-left: auto; white-space: nowrap; }
+.mfoot [data-er] { height: 44px; padding: 0 6px; font-size: 13.5px; font-weight: 500; color: var(--danger); }
+.mfoot { display: flex; flex-wrap: wrap; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
 @media print { .rd-end { display: none !important; } }
 /* ✕ = read; no need to come back: the row steps back */
 .row.file.dim .meta b { color: var(--muted); }
@@ -1040,7 +1032,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd-title.has-tabs { display: flex; justify-content: center; align-items: center; gap: 8px; overflow: hidden; }
 .rd-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 .rd-tabs::-webkit-scrollbar { display: none; }
-.rd-tabs button { display: inline-flex; align-items: center; gap: 4px; flex: 0 99 auto; min-width: 72px; max-width: 220px; height: 34px; padding: 0 4px 0 12px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
+.rd-tabs button { display: inline-flex; align-items: center; gap: 4px; flex: 0 99 auto; min-width: 104px; max-width: 220px; height: 34px; padding: 0 4px 0 12px; font-size: 13.5px; font-weight: 600; color: var(--muted); }
 .rd-tabs button span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rd-tabs button.on { color: var(--ink); }
 .rd-tabs .x { display: grid; place-items: center; flex: none; width: 24px; height: 24px; opacity: 0; color: var(--muted); }
@@ -1270,8 +1262,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .pp-lateb::after { content: ''; position: absolute; inset: -10px -12px; }
 .pp-res > .pp-split { margin: 0 4px 10px; font-size: 14px; }
 .law-list > .pp-fix:first-child { margin: 0; padding: 12px 18px; }   /* (전체's first rows) */
-.pp-note { margin: 0 4px 8px; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
-.pp-foot .pp-note { margin-top: 8px; }
+.pp-note { margin: 8px 4px; font-size: 12.5px; line-height: 1.55; color: var(--muted); }
 .pp-wholine { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0 4px 8px; font-size: 13px; color: var(--muted); }
 .pp-wholine b { color: var(--ink-2); font-weight: 600; }
 .pp-wholine .pp-who { margin-left: 4px; }
@@ -1342,8 +1333,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .paper-sheet .cs-links h4, .paper-sheet .cs-src > h4 { margin-bottom: 8px; }
 .paper-sheet .pp-kw { gap: 0 14px; margin: 0; }
 .paper-sheet .pp-kw + .pp-kw { margin-top: 4px; }
-.paper-sheet .pp-kw button { height: 32px; min-height: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; font-size: 14px; font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 28%, transparent); text-underline-offset: 4px; }
-@media (pointer: coarse) { .paper-sheet .pp-kw button { height: 40px; } }
+.paper-sheet .pp-kw button { height: auto; min-height: 32px; padding: 0; text-align: left; border-radius: 0; background: none; box-shadow: none; font-size: 14px; font-weight: 500; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 28%, transparent); text-underline-offset: 4px; }
+@media (pointer: coarse) { .paper-sheet .pp-kw button { min-height: 40px; } }
 
 /* ---------- 7차 c (디자이너) ---------- */
 /* a finger's target: at least 44 px for the bar, the sheets' buttons and the list's actions */
@@ -2270,11 +2261,12 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .rm-head { padding:4px 5px 8px; }
 .rm-head .btn { width:100%; justify-content:center; }
 .rm-head p,.rm-local { margin:8px 0 0; font-size:12px; line-height:1.55; color:var(--muted); }
+:is(.rm-head p,.rm-local):empty { display:none; }
 .rm-list { display:grid; gap:8px; padding:0 4px; }
 .rm-card { border:1px solid var(--rule); padding:11px 12px 5px; min-width:0; }
 .rm-loc { display:flex; align-items:center; width:100%; min-height:32px; color:var(--accent); font-size:12px; font-weight:650; text-align:left; }
 .rm-body { white-space:pre-wrap; font-size:15px; line-height:1.65; padding:5px 0 7px; }
-.rm-quote,.rm-excerpt blockquote { margin:0; border-left:2px solid var(--rule); padding:4px 0 4px 10px; white-space:pre-wrap; line-height:1.55; color:var(--muted); font-size:13px; max-height:130px; overflow:auto; }
+.rm-quote,.rm-excerpt blockquote { margin:0; border-left:2px solid var(--rule); padding:4px 0 4px 10px; white-space:pre-wrap; line-height:1.55; color:var(--muted); font-size:13px; }
 .rm-actions,.rm-foot,.rm-dfoot { display:flex; justify-content:flex-end; gap:8px; align-items:center; margin-top:5px; }
 .rm-actions button { min-height:38px; padding:0 10px; font-size:13px; color:var(--muted); }
 .rm-actions button:last-child { color:var(--danger); }
@@ -2283,7 +2275,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .rm-dialog { color:var(--ink); max-height:min(88dvh,720px,100dvh - var(--kt, 0px) - var(--kb, 0px) - 16px); overflow:auto; overscroll-behavior:contain; }
 .rm-dialog form { display:grid; }
 .rm-dhead { display:flex; align-items:baseline; justify-content:space-between; gap:8px; }
-.rm-dhead strong { font-size:19px; }
 .rm-dhead span,.rm-excerpt>span { font-size:13px; color:var(--muted); }
 .rm-excerpt { padding:10px; }
 .rm-dialog label { display:grid; gap:6px; font-size:13px; font-weight:650; }
@@ -2551,18 +2542,18 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .rd-top { gap: 4px; padding: calc(var(--safe-t) + 4px) 8px 4px; min-height: calc(var(--safe-t) + 48px); box-sizing: border-box; background: var(--n-strip); box-shadow: inset 0 -1px 0 var(--n-line); }
   .rd-back { height: 40px; font-size: 13.5px; font-weight: 500; color: var(--n-ink2); border-radius: var(--n-r2); }
   .rd-title, .rd-title.one, .rd-title.has-tabs { justify-content: flex-start; text-align: left; align-self: stretch; align-items: flex-end; margin-bottom: -4px; }
-  .rd-title.one { align-items: stretch; }
-  .rd-title.one b, .rd-title.has-tabs > b { align-items: center; height: 44px; max-width: 420px; padding: 0 4px 0 14px; border-radius: 10px 10px 0 0; font-size: 13px; font-weight: 600; color: var(--n-ink);
+  .rd-title.one b, .rd-title.has-tabs > b { align-items: center; height: 44px; max-width: 420px; padding: 0 4px 4px 14px; border-radius: 10px 10px 0 0; font-size: 13px; font-weight: 600; color: var(--n-ink);
     background: var(--n-bg); box-shadow: 0 0 0 1px var(--n-line); clip-path: inset(-12px -2px 0 -2px); }
-  .rd-title.one b, .rd-title.has-tabs > b { display: block; line-height: 44px; }   /* (a block, so a long title ends in … rather than being cut) */
-  .rd-title.one .rd-close1 { align-self: center; width: 32px; height: 32px; margin-left: -34px; position: relative; z-index: 1; color: var(--n-mute); }
+  .rd-title.one b, .rd-title.has-tabs > b { display: block; line-height: 40px; }   /* (a block, so a long title ends in … rather than being cut) */
+  .rd-title.one .rd-close1 { align-self: center; width: 32px; height: 32px; margin: 0 0 4px -34px; position: relative; z-index: 1; color: var(--n-mute); }
   .rd-title.one b { padding-right: 40px; }
   .rd-tabs { gap: 2px; padding: 0 2px; align-items: flex-end; align-self: flex-end; }
-  .rd-tabs button { height: 44px; max-width: 300px; padding: 0 2px 0 12px; border-radius: 10px 10px 0 0; font-size: 13px; font-weight: 400; color: var(--n-mute); }
+  .rd-tabs button { height: 44px; max-width: 300px; padding: 0 2px 4px 12px; border-radius: 10px 10px 0 0; font-size: 13px; font-weight: 400; color: var(--n-mute); }
+  @media (pointer: coarse) { .rd-tabs button, .rd-title.one b, .rd-title.has-tabs > b { padding-bottom: 8px; line-height: 36px; } }   /* (the names level with 책장) */
   .rd-tabs button.on { background: var(--n-bg); color: var(--n-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--n-line); clip-path: inset(-12px -2px 0 -2px); }
-  .rd.tools-up .rd-tabs button.on { flex-shrink: 1; max-width: 240px; }   /* the open paper keeps its name longest */
+  .rd-tabs button.on { flex-shrink: 1; min-width: 148px; }   /* the open paper keeps its name longest */
   .rd.crowd:not(.rd-paired) .rd-mode { margin: 0 0 4px; background: none; }
-  .rd.tools-up .rd-tabs button { min-width: 148px; } .rd.snug .rd-tabs button { min-width: 76px; } .rd.snug .rd-tabs button.on { max-width: 148px; } .rd.tools-up .rd-tabs button.on { position: sticky; left: 0; right: 0; z-index: 1; }
+  .rd.tools-up .rd-tabs button { min-width: 148px; } .rd.tools-up .rd-tabs button.on { max-width: 360px; } .rd.snug .rd-tabs button.on { max-width: 240px; } .rd.snug .rd-tabs button:not(.on) { min-width: 104px; } .rd:is(.packed, .named.snug) .rd-tabs button.on { max-width: 180px; } .rd:is(.packed, .named.snug) .rd-tabs button:not(.on) { min-width: 66px; } .rd.tools-up .rd-tabs button.on { position: sticky; left: 0; right: 0; z-index: 1; }
   .rd-tabs .x { width: 32px; height: 32px; border-radius: 8px; }
   .rd-tabs .x svg { width: 13px; height: 13px; }
   .rd-tabs button:not(.on) .x { opacity: .55; }
@@ -2599,8 +2590,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .toc button, .mlist button { border-radius: 8px; font-size: 13px; color: var(--n-ink2); min-height: 34px; }
   .toc .lv1 button { font-weight: 600; color: var(--n-ink); }
   .toc em, .mlist em { font: 400 12px var(--n-mono); color: var(--n-mute); }
-  .toc button[aria-current="true"] { background: var(--n-acc-w); color: var(--n-acc-ink); font-weight: 500; box-shadow: inset 2.5px 0 0 var(--n-acc); }
-  .toc button[aria-current="true"]::before { display: none; }
+  .toc button[aria-current="true"] { background: var(--n-acc-w); color: var(--n-acc-ink); font-weight: 600; }
   .mlist button { background: var(--n-sf0); box-shadow: var(--n-e1); margin: 0 2px 8px; width: calc(100% - 4px); padding: 10px 12px; }
   .empty { font-size: 13px; color: var(--n-mute); }
   @media (max-width: 1279px), (pointer: coarse) { .toc button, .mlist button { min-height: 40px; } }
@@ -2684,7 +2674,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .rd-tabcount, .rd-close1, [data-doc-x], .law-eg { position: relative; }
     [data-doc-x]::after, .rd-close1::after { content: ""; position: absolute; inset: -7px; }
     .rd-tabs .x { width: 40px; height: 40px; }
-    .rd-tabcount { z-index: 0; min-width: 40px; height: 40px; margin-bottom: 0; box-shadow: none; }
+    .rd-tabcount { z-index: 0; min-width: 40px; height: 40px; box-shadow: none; }
     .rd-tabcount::before { content: ""; position: absolute; inset: 7px; z-index: -1; border-radius: 8px; box-shadow: inset 0 0 0 1.5px var(--n-mute); }
     .rd-pop.slim .pop-row button, .rd-tools > button { min-width: 40px; justify-content: center; }
     .opt { min-height: 40px; }
@@ -2756,7 +2746,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .paper-sheet .cs-closed-h { margin: 0 0 10px; font-size: 14px; font-weight: 650; line-height: 1.55; color: var(--ink); letter-spacing: -.005em; }
 .paper-sheet .cs-closed .cs-open { margin: 0 0 6px; }
 .paper-sheet .cs-campus[aria-pressed="true"] { background: var(--n-acc-w); color: var(--n-acc-ink); box-shadow: none; }
-.pp-home > .pp-campus .pp-campus-note { margin: -4px 0 8px; font-size: 13px; line-height: 1.55; color: var(--muted); }
 .paper-sheet .cs-closed .btn.ghost { background: var(--card); box-shadow: inset 0 0 0 1px var(--rule); }
 /* (said once: the box already says there is no free full text) */
 .paper-sheet .cs-access:has(.cs-closed:not([hidden]) .cs-closed-h:not([hidden])) .cs-get-at .cs-probe { display: none; }
@@ -2779,12 +2768,12 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .rm-dialog form { gap:15px; grid-template-columns:minmax(0,1fr) auto; }
   .rm-dialog form > * { grid-column:1/-1; }
   .rm-dhead { align-items:center; }
-  .rm-dhead strong { font:650 20px var(--n-head); }
+  .rm-dhead strong { font:600 15px var(--f); }
   .rm-dialog label { min-width:0; font-size:13px; letter-spacing:0; color:var(--n-ink2); }
   .rm-dialog textarea, .rm-dialog input[name=topics] { border:1px solid var(--n-line); min-width:0; background:var(--n-sf1); border-radius:10px; box-shadow:none; padding:11px 13px; color:var(--n-ink); font:400 16px/1.55 var(--f); }
   .rm-dialog textarea { min-height:115px; height:clamp(120px,22dvh,200px); font:400 17px/1.75 var(--n-serif); }
   .rm-dialog :is(textarea,input[name=topics]):focus { outline:2px solid var(--n-acc); outline-offset:1px; box-shadow:none; }
-  .rm-excerpt blockquote { max-height:min(112px,14dvh); }
+  .rm-excerpt blockquote { max-height:min(112px,14dvh); overflow:auto; }
   .rm-dfoot button { min-width:84px; min-height:44px; }
   @media(min-width:1000px) {   /* (beside the passage it is written on, which stays in sight) */
     .rm-dialog { width:360px; margin:calc(var(--safe-t) + 58px) 14px auto auto; max-height:calc(100dvh - 72px - var(--kt, 0px) - var(--kb, 0px)); padding:18px; }
@@ -3051,14 +3040,16 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
 /* 읽기: the trace of a memo on its page (paper is light in both themes), 인쇄 쪽수 in the page sheet */
 .pg-memos { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
 .mm-line { position: absolute; height: 1px; background: var(--n-acc); }   /* (solid and thin: a citation is dotted, an underline mark thick) */
-.mm-dot { position: absolute; right: calc(var(--edge, 2.4%) - 11px); width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--n-gilt); }
+.mm-dot { position: absolute; right: max(var(--edge, 2.4%) - 17px, 1px); width: 10px; height: 10px; margin-top: -5px; border-radius: 50%; background: var(--n-gilt); }
+@media (max-width: 699px) { .mm-dot { right: max(var(--edge, 2.4%) - 11px, 1px); width: 7px; height: 7px; margin-top: -3.5px; } }   /* (12 px beside the column there) */
 @media print { .pg-memos { display: none; } }
 .rd-note article + article { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--rule); }
 .mm-acts { position: sticky; bottom: -16px; display: flex; justify-content: flex-end; gap: 4px; background: var(--card); }   /* (a long memo scrolls behind them; -16px: down over the window's own padding) */
 .mm-acts button { min-width: 44px; min-height: 40px; padding: 0 10px; font-size: 13px; color: var(--muted); }
-.jump-no { display: flex; align-items: center; gap: 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 13.5px; color: var(--ink-2); }
+.jump-no { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 13.5px; color: var(--ink-2); }
 .jump-no label { flex: 1; display: flex; align-items: center; gap: 8px; min-width: 0; }
-.jump-no em { margin-left: auto; font-style: normal; font-variant-numeric: tabular-nums; color: var(--faint); }
+.jump-no b { flex: 1 0 100%; font-weight: 400; }
+.jump-no em { font-style: normal; font-variant-numeric: tabular-nums; }
 .jump-no input { width: 84px; height: 40px; border: 0; border-radius: 10px; padding: 0 10px; background: var(--chip); font-size: 16px; font-weight: 600; outline: 0; }
 .jump-no input:focus { box-shadow: inset 0 0 0 2px var(--accent); }
 .jump-no button { height: 40px; padding: 0 14px; border-radius: 10px; background: var(--chip); color: var(--accent); font-weight: 650; }
@@ -3223,8 +3214,8 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
   .main .pp-n .pp-reset { position: relative; flex: none; min-height: 0; white-space: nowrap; font-size: 13px; font-weight: 500; color: var(--n-ink2); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; }
   .pp-n .pp-reset::before { content: ""; position: absolute; inset: -12px -10px; }
   .law-told .pp-scope { height: auto; min-width: 0; margin: 0; white-space: normal; font-size: 12.5px; line-height: 1.5; color: var(--n-mute); }
-  .law-told .pp-jcov { margin: 0; font-size: 12.5px; }
-  .pp-n i, .pp-lateb i { font-style: normal; } .pp-n .sec-n:empty, .pp-lateb i { display: none; }
+  .law-told .pp-jcov { margin: 0; font-size: 12.5px; } .pp-jcov > span { display: block; }
+  .pp-n i, .pp-lateb i { font-style: normal; } .pp-n .sec-n:empty, .pp-n .pp-miss, .pp-lateb i { display: none; }
   .pp-lateb { white-space: nowrap; }
   /* one more word for the answer at hand */
   .pp-word label { position: relative; display: flex; align-items: center; width: 168px; height: 32px; border-radius: 8px; background: var(--n-trk); color: var(--n-mute); cursor: text; }
@@ -3251,7 +3242,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
   .law-idx, .pp-fcs { flex: none; box-sizing: border-box; display: flex; gap: 0 16px; width: calc(100% + var(--side) * 2); margin: 0 calc(var(--side) * -1); padding: 0 var(--side); overflow-x: auto; scrollbar-width: none; }
   .law-idx::-webkit-scrollbar, .pp-fcs::-webkit-scrollbar { display: none; }
   .pp-nar, .pp-facet { flex: none; display: flex; gap: 0 16px; }
-  .pp-js { display: contents; }
+  .pp-js, .pp-fis:not(.pp-fcs) { display: contents; }
   .pp-nar select { -webkit-appearance: none; appearance: none; height: 44px; min-height: 0; padding: 0 17px 0 0; border: 0; border-radius: 0; background: var(--i-down) right 1px center / 12px no-repeat; box-shadow: none; font: 500 13.5px var(--f); color: var(--n-ink2); cursor: pointer; }
   .pp-nar select.on { color: var(--n-ink); font-weight: 600; }
   .slot-h > .cs-nar { order: 0; flex: 1 0 auto; justify-content: flex-end; gap: 0 14px; } .slot.is-empty > .slot-h > .cs-nar { color: var(--n-ink); } .slot.is-folded > .slot-h > .cs-nar { display: none; } .slot.is-wait > .law-list { opacity: .55; }
@@ -3283,9 +3274,9 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
   .src-mode .kci-item > .pp-fav { grid-area: 2 / 2; width: 44px; height: calc(36px + var(--tap) * 2); margin: calc(-2px - var(--tap)) -13px calc(var(--tap) * -1) 0; }
   .src-mode .kci-item > .kci-x { grid-area: 2 / 3; width: 44px; height: calc(36px + var(--tap) * 2); margin: calc(-2px - var(--tap)) -13px calc(var(--tap) * -1) 6px; }
   .src-mode .kci-item > .pp-fav + .kci-x { margin-left: 5px; }
-  /* (nothing to press or say of its original: the bookmark stands beside the words) */
+  /* (nothing to press or say of its original: the bookmark stands beside the words, in the corner it has in every row) */
   .src-mode .kci-item:where(:not(:has(> .pp-direct:not(:empty)))) > .pp-row { grid-area: 1 / 1; padding: 13px 8px 13px 0; }
-  .src-mode .kci-item:where(:not(:has(> .pp-direct:not(:empty)))) > :is(.pp-fav, .kci-x) { grid-row: 1; margin-top: calc(7px - var(--tap)); }
+  .src-mode .kci-item:where(:not(:has(> .pp-direct:not(:empty)))) > :is(.pp-fav, .kci-x) { grid-row: 1; align-self: end; margin-top: 0; margin-bottom: calc(5px - var(--tap)); }
   .src-mode .pp-row > b { display: block; font: 600 16px/1.5 var(--f); letter-spacing: -.018em; color: var(--n-ink); word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
   .pp-sub { font-style: normal; font-weight: 450; color: var(--n-ink2); }
   .src-mode .pp-row > span { margin-top: 3px; font-size: 13px; line-height: 1.6; color: var(--n-mute); }
@@ -3311,8 +3302,8 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
   .src-mode .law-list > .none { margin: 16px 0; }
   .src-mode .pp-foot { padding-top: 6px; }
   .paper-sheet h2 .pp-sub { font-weight: 500; }
-  .src-mode :is(.pp-res > .pp-split, .pp-res > .pp-note, .pp-foot .pp-note, .pp-wholine) { margin-left: 0; margin-right: 0; }
-  .src-mode .pp-bar ~ :is(.pp-split, .pp-note, .pp-wholine) { margin-top: 12px; }
+  .src-mode :is(.pp-res > .pp-split, .pp-note, .pp-wholine) { margin-left: 0; margin-right: 0; }
+  .src-mode .pp-bar ~ :is(.pp-split, .pp-wholine) { margin-top: 12px; }
 
   /* 판례 · 법령: each section under its own head, its rows on hairlines */
   .src-mode .law-res { max-width: none; }
@@ -3384,7 +3375,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
   .hm-quiet { margin: 6px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--n-mute); } .s-all > .hm-quiet { margin-top: 14px; }
   .hm-rec .lrow > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } .hm-rec .lrow > b > em { display: inline; }   /* (Safari cuts a line short before a box in it) */
   .hm .lr-o { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; line-height: 1.6; color: var(--n-mute); }
-  .hm .pp-favs > .ki-check { margin: 0 0 8px -7px; }
+  .hm .pp-favs > .pp-only { display: flex; margin: 0; }
   /* (the room held until a list is there for the first time: as tall as its rows are, and 더 보기) */
   .src-mode .hm .sk-list.sk-list { overflow: hidden; }
   .hm .sk-pp { height: 104px; } .hm-mine .sk-list { padding-bottom: 45px; } .hm-three .sk-pp { height: 78px; } .hm[data-of="papers"] .sk-pp { height: 108px; }
@@ -3423,8 +3414,8 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
     /* (papers: the orders, and only what can be read, at the end of the line that says how many) */
     .law-told:has(.pp-word) { display: grid; grid-template-columns: minmax(0, max-content) auto minmax(0, 1fr) 280px; align-items: center; gap: 0 12px; box-shadow: inset 0 -1px 0 var(--hair); }
     .law-told .pp-n:has(+ .pp-word) { display: flex; flex-wrap: nowrap; align-items: center; height: 40px; white-space: nowrap; } .pp-n:has(+ .pp-word) .sec-n { overflow: hidden; text-overflow: ellipsis; }
-    .pp-word + .pp-scope { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-    .pp-res > .pp-bar + .pp-note { padding-top: 12px; } .pp-word ~ :is(.pp-held, .pp-fcs) { grid-column: 1 / -1; } .pp-held { order: -1; padding: 2px 0 6px; }
+    .pp-word + .pp-scope { max-height: 36px; overflow: hidden; line-height: 18px; word-break: keep-all; text-wrap: balance; }
+    .pp-word ~ :is(.pp-held, .pp-fcs) { grid-column: 1 / -1; } .pp-held { order: -1; padding: 2px 0 6px; }
     .pp-res > .pp-bar { position: relative; z-index: 1; width: max-content; min-height: 40px; margin: -80px 0 40px auto; box-shadow: none; } .pp-res > .pp-bar.pp-bar.pp-bar button, .pp-word ~ .pp-fcs :is(select, button, form) { height: 40px; }
   }
   @container hd (max-width: 599px) {
@@ -3432,9 +3423,9 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
     .law-told:has(.pp-word) { grid-template: "held held held" "n word ." 40px "nar nar nar" / minmax(0, 1fr) 36px 150px; gap: 0 6px; }
     .pp-held:has(button), .pp-held [data-off^="j"] { display: flex; } .pp-held { grid-area: held; } .pp-n:has(+ .pp-word), .pp-word + .pp-scope { grid-area: n; } .pp-word { grid-area: word; } .pp-word ~ .pp-fcs { grid-area: nar; }
     /* (under the number, in its line: the similar ones, or what came late) */
-    .pp-n .sec-n > i { display: block; font-size: 12px; line-height: 1.4; } .pp-n .sec-n > i > i { display: none; }
+    .pp-n .sec-n > i.pp-miss, .pp-n .sec-n > i { display: block; font-size: 12px; line-height: 1.4; } .pp-n .sec-n > i > i { display: none; }
     .pp-word + .pp-scope { align-self: end; padding-bottom: 3px; font-size: 12px; line-height: 1.4; } .pp-n:has(~ .pp-scope > .pp-lateb) { padding-bottom: 17px; box-sizing: border-box; } .pp-n:has(~ .pp-scope > .pp-lateb) .sec-n > i { display: none; }
-    .pp-res > .pp-bar { flex-direction: column; align-items: flex-end; height: 80px; margin-bottom: 0; pointer-events: none; } .pp-res > .pp-bar + .pp-note { padding-top: 0; } .pp-res > .pp-bar button { pointer-events: auto; }
+    .pp-res > .pp-bar { flex-direction: column; align-items: flex-end; height: 80px; margin-bottom: 0; pointer-events: none; } .pp-res > .pp-bar button { pointer-events: auto; }
     .src-mode .pp-only i { display: none; }
     .law-told .pp-fcs:has(> .pp-nar) { width: calc(100% + var(--side) - 78px); margin-right: 0; padding-right: 0; gap: 0 14px; } .pp-nar { gap: 0 14px; }
     .pp-fc[data-jpick], .pp-scope .pp-src { display: none; } .pp-lateb i { display: inline; }
@@ -3471,7 +3462,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
     .law-told .pp-scope { display: block; }
     .law-told:has(.pp-word) { display: flex; flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 0; }
     .pp-word { order: 1; margin: 12px 0 0; } .pp-word label { width: auto; } .pp-held { order: 2; margin-top: 12px; } .pp-word ~ .pp-fcs { order: 3; }
-    .pp-fc.pp-fi { padding-left: 14px; font-size: 13px; } .pp-res .pp-lack { display: none; } .pp-own { height: 36px; } .pp-own input { width: 44px; }
+    .pp-fc.pp-fi { padding-left: 14px; font-size: 13px; } .pp-own { height: 36px; } .pp-own input { width: 44px; }
     .law-idx, .pp-fcs { flex-direction: column; align-items: flex-start; width: auto; margin: 0; overflow: visible; -webkit-mask: none; mask: none; }
     .law-idx { padding: 6px 0 0; } .pp-fcs { padding: 12px 0 0; }
     .pp-facet { flex-direction: column; align-items: flex-start; max-width: 100%; margin-top: 8px; padding-top: 8px; box-shadow: inset 0 1px 0 var(--hair); }
@@ -3484,7 +3475,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
     .has-text:has(> .bill-at > .bill-sec:not([hidden], .bill-none)) > .slot-art { grid-row: 5; }
     .bill-at { display: contents; } .bill-line { grid-area: 1 / 1; } .has-text > .x-cases { grid-area: 3 / 1; } .bill-sec { grid-area: 1 / 2 / span 4; margin-bottom: 14px; }
     .bill-sec.bill-none { grid-area: 2 / 1; margin: 8px 2px; } .bill-none .law-note { margin: 0; } .has-text > .law-told { grid-area: 4 / 1 / span 2; margin: 2px 2px 0; }
-    .src-mode :is(.x-go, .bill-line) { height: auto; margin: 0; padding: 12px 2px 13px; border-radius: 0; background: none; box-shadow: inset 0 -1px 0 var(--hair); white-space: normal; --bleed: 8px; }
+    .src-mode :is(.x-go, .bill-line) { height: auto; margin: 0; padding: 12px 0 13px; border-radius: 0; background: none; box-shadow: inset 0 -1px 0 var(--hair); white-space: normal; --bleed: 8px; }
     .x-go b, .bill-line { font-size: 14px; } .x-go b { font-weight: 600; } .bill-line small { grid-area: 2 / 1; font-size: 13px; }
     .bill-line { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; } .bill-line::after { grid-area: 1 / 2 / 3; align-self: center; }
     /* 전체: the kinds and the box, and under them the papers in the wide column, the other two beside them */
@@ -3525,7 +3516,7 @@ body.hw-open > .app > :not(.toast) { interactivity: inert; }   /* (Tab goes roun
     .beside .paper-sheet .cs-ab { max-height: none; overflow: visible; }
     .beside .paper-sheet > .row-btns { bottom: 0; margin: 0 -24px; padding: 14px 24px calc(var(--safe-b) + 16px); background: linear-gradient(var(--hair), var(--hair)) 24px 0 / calc(100% - 48px) 1px no-repeat var(--card); }
     .beside .paper-sheet .cs-orig .btn { height: 42px; white-space: nowrap; } .beside .paper-sheet .cs-orig .btn.primary { flex: 1 1 auto; }
-    .kci-item:has(> .is-on) { --bleed: 0px; margin: 0 -12px; padding: 0 12px; border-radius: 10px; background: var(--n-acc-r); }
+    .src-mode .kci-item:has(> .is-on) { box-shadow: inset 0 0 0 99rem var(--n-acc-r), -8px 0 var(--n-acc-r), 8px 0 var(--n-acc-r); }   /* (the box a pointed row has) */
     .kci-item:has(> .is-on) mark { background: color-mix(in srgb, var(--n-acc) 12%, var(--n-hit)); }   /* (a step deeper: the band is navy too) */
     .kci-item > .is-on:focus-visible { outline: none; }   /* (the band says it) */
     .main:has(> .beside) > .content .law-cols { box-sizing: border-box; padding-right: calc(var(--pane) + 28px); }

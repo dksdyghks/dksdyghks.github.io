@@ -861,7 +861,7 @@ export const citeHtml = (d) => esc(citeFull(d)) + (bookPending(d) ? ' <small cla
 const CCOURT = 'https://search.ccourt.go.kr/ths/pr/ths_pr0101_L1.do';
 const outLinks = (no) => `<p class="cs-out"><a class="btn ghost small" href="${lawGoKr.decision(no)}" target="_blank" rel="noopener">국가법령정보센터에서 보기</a>`
   + `<a class="btn ghost small" href="${CCOURT}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">헌법재판소 판례검색</a></p>`;
-export const COPY_NO = '판례검색 창에 사건번호를 붙여 넣으세요';
+export const COPY_NO = '검색 창에 사건번호를 붙여 넣으세요';
 // the same, in a line (the card a number asked in 판례 shows)
 export function missingLine(no) {
   const g = (missOf(no) || {}).group, c = missingCites(no);

@@ -85,6 +85,12 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     d.now.stuck = true; d.key('z', undefined, { ctrlKey: true }); await d.settle(); assert.deepEqual([d.log.at(-1), back, d.r.undoStack.length], [['drop', true, ''], [], 2]);   // (kept after all: still the last thing done)
     d.now.stuck = false; d.r.slipShut(); d.r.memos = [{ id: 'n1' }]; d.r.undo(); await d.settle(); assert.deepEqual([d.log.at(-1), back, d.r.undoStack.length], [['drop', true, 'n1'], [], 1]);
     d.r.remember({ memo: 'n2' }); d.r.memos = []; d.r.undo(); assert.deepEqual([back, d.r.undoStack.length], [[[['h1', null]]], 0]);   // (n2 was deleted elsewhere meanwhile)
+    // n4 deleted from the list: 되돌리기 brings n4 back, and does not take n3 away
+    const did = []; d.r.o.passages.drop = async (fresh, gone, id) => { did.push('drop ' + id); gone(() => did.push('back ' + id)); };
+    d.r.remember({ memo: 'n3' }); d.r.remember({ memo: 'n4' }); d.r.memos = [{ id: 'n3' }]; await d.r.slipDrop('n4', false); d.r.undo(); d.r.undo(); await d.settle(); assert.deepEqual(did, ['drop n4', 'back n4'], 'pressed twice at once, n3 stays');
+    d.r.memos.push({ id: 'n4' }); d.r.undo(); await d.settle(); assert.deepEqual([did[2], d.r.undoStack.length], ['drop n4', 1]);   // (and once more: n4, kept last, goes; n3 stays)
+    // brought back by the notice instead: 되돌리기 is for what was done before that (n3 taken away, once and for all)
+    d.r.memos = [{ id: 'n3' }]; await d.r.slipDrop('n4', false); d.r.memos.push({ id: 'n4' }); d.r.undo(); await d.settle(); assert.deepEqual([did.slice(3), d.r.undoStack.length], [['drop n4', 'drop n3'], 0]);
   });
   test(dir + ' 폰에서 논문을 두드리면 한 줄 알림도 비켜난다. 두 번 두드려 확대하는 것은 메모 위에서도 된다', async () => {
     const d = await open({ width: 384, text: 380 }); await d.press(); d.bare(); assert.equal(d.box.classList.contains('open'), false); d.r.pageUnder = () => null;

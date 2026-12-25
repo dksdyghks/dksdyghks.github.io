@@ -41,7 +41,7 @@ export const LIGHT_NOTE = '<p class="pal-n">주황은 표시 목록에 넣지 �
 export function isMark(m) { return !!m && !m.del && !(m.kind === 'hl' && String(m.color || '').toUpperCase() === LIGHT_HL); }
 // the reader's choices kept on this device, brought up to date once: 여백 맞춤 became the default (rdV 2) — an off kept from
 // when it was a choice to turn on is let go, so it reaches this device too; an off chosen after that stays. So with 종이색 (rdV 3)
-// and 대비 (rdV 4). (The column
+// and 글자 진하게 (rdV 4). (The column
 // edges kept under the old key, shelf:col2:*, are cleared then too.) Returns the prefs to keep, or null when nothing changed.
 export const PREFS_V = 4;
 export function migratePrefs(prefs) {
@@ -111,7 +111,7 @@ const FIT_PX = 19;         // 여백 맞춤 on a wide screen: the body text no l
                            // 23–30 px type on an iPad or a PC, a third of a page on the screen)
 // 종이색: the page's white multiplied by a warm off-white (black stays black: body text 19.4:1 on it, about 15:1 under the
 // dark mode's dimming); the same colour under every picture of a page (its small picture, the shelf's cover), the loupe
-// and the end cover. 대비: the page drawn over itself in Multiply at this strength — each tone v becomes v·(1 − k + k·v):
+// and the end cover. 글자 진하게: the page drawn over itself in Multiply at this strength — each tone v becomes v·(1 − k + k·v):
 // white and black stay, a grey #777 comes out #515151 (4.5 → 7.9:1 on white, 4.4 → 7.7:1 on the paper), a light grey line a little darker, a photo a little
 // deeper; nothing is sharpened, so letters keep their shapes
 export const PAPER = '#F9F6EE';
@@ -195,7 +195,7 @@ export class Reader {
     this.fitText = pref.fitText !== false;
     this.kept = { toc: pref.toc, side: pref.side, tocHalf: pref.tocHalf, sideHalf: pref.sideHalf };   // the columns beside the pages (reader-panel.js keep)
     this.paper = pref.paper !== false;        // 종이색 (on unless turned off)
-    this.contrast = pref.contrast !== false;   // 대비 (on unless turned off)
+    this.contrast = pref.contrast !== false;   // 글자 진하게 (on unless turned off)
     this.cjFold = pref.cjFold === true;       // the colour dots' own row on a phone, folded away (kept on this device)
     this.col = null;                         // that column's edges, once known (analyze.textColumn)
     this.pages = [];
@@ -227,7 +227,7 @@ export class Reader {
           <button data-a="panel" aria-label="목차·표시·메모·보기">${ICON.list}<span>목차<i>·표시·메모</i></span></button>
           <button data-walk aria-label="표시한 곳만 넘겨 보기" title="표시한 곳만 넘겨 보기" hidden>${ICON.walk}<span>넘겨 보기</span></button>
           <div class="rd-cj" role="group" aria-label="형광펜 색별로 건너가기" hidden></div>
-          <button type="button" class="cj-pal" data-cjpal aria-label="색 점 펼치기" title="색 점 펼치기"><i class="pal"></i></button>
+          <button type="button" class="cj-pal" data-cjpal aria-label="색 펼치기" title="색 펼치기"><i class="pal"></i></button>
           <button data-undo aria-label="되돌리기" title="되돌리기 (${/Mac|iP/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z'})" hidden>${ICON.undo}<span>되돌리기</span></button>
           <button data-top aria-label="맨 위로" title="맨 위로">${ICON.top}</button>
           <button class="rd-zoom" data-a="zout" aria-label="작게" title="작게">${ICON.minus}</button>
@@ -1312,14 +1312,14 @@ export class Reader {
         this.textLayerSoon(p, scale);
       });
   }
-  // 대비 and 종이색 on a drawn page (its canvas, or a detail of it): the page over itself in Multiply (the greys darker), then
+  // 글자 진하게 and 종이색 on a drawn page (its canvas, or a detail of it): the page over itself in Multiply (the greys darker), then
   // the paper's colour in Multiply (white becomes the paper, black stays black)
   inkKey() { return (this.contrast ? 'c' : '') + (this.paper ? 'p' : ''); }
   ink(ctx, w, h) {
     if (this.contrast) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.globalAlpha = CONTRAST_K; ctx.drawImage(ctx.canvas, 0, 0); ctx.restore(); }
     if (this.paper) { ctx.save(); ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = PAPER; ctx.fillRect(0, 0, w, h); ctx.restore(); }
   }
-  // 종이색 or 대비 turned on or off: kept on this device, and the pages drawn again where the reader is (the old drawing
+  // 종이색 or 글자 진하게 turned on or off: kept on this device, and the pages drawn again where the reader is (the old drawing
   // stays until each is redrawn; the small pictures take the paper's colour from the page under them at once)
   setPaper(on) { this.paper = !!on; this.root.classList.toggle('paper', this.paper); this.o.onPrefs && this.o.onPrefs({ paper: this.paper }); this.reInk(); }
   setContrast(on) { this.contrast = !!on; this.root.classList.toggle('contrast', this.contrast); this.o.onPrefs && this.o.onPrefs({ contrast: this.contrast }); this.reInk(); }

@@ -98,6 +98,16 @@ export const lawGoKr = {
   search: (q) => `https://www.law.go.kr/lsSc.do?query=${encodeURIComponent(String(q || '').trim())}`,
   precSearch: (no) => `https://www.law.go.kr/LSW/precSc.do?query=${encodeURIComponent(String(no || '').trim())}`,
 };
+// the owner's own judgment service, in a room whose setting names one ('' in any other): the judgment itself where the court is
+// known (a branch, 성남지원, is not: how the service writes it is not known), else its front page with the number copied on the way
+const COURTS = /^(?:대법원|특허법원|(?:서울(?:중앙|동부|서부|남부|북부|민사|형사)?|의정부|인천|춘천|수원|대전|청주|대구|부산|울산|창원|마산|광주|전주|제주)(?:고등|지방|행정|가정|회생)법원)$/;   // ('원심인 고등법원' in a paper names none)
+export function ownWay(ref) {
+  const own = globalThis.SHELF_CONFIG?.judgments;
+  const q = own && courtQuery(String(ref || '').replace(/(\d{2,4}\s*(?!년|월|일|선고|자\s*\d)[가-힣]{1,3}\s*\d{1,7})[\s\S]*$/, '$1'));   // (joined numbers: the first)
+  if (!q) return '';
+  const at = COURTS.test(q.court) && own.case.replace('{court}', encodeURIComponent(q.court)).replace('{no}', encodeURIComponent(q.no));
+  return `<a class="btn ghost small" href="${at || own.home}" target="_blank" rel="noopener noreferrer"${at ? '' : ` data-copy-no="${q.no}"`}>${own.name}에서 ${at ? '보기' : '검색'}</a>`;
+}
 
 /* ---------------- the texts ---------------- */
 const fail = (code) => Object.assign(new Error(code), { code });
@@ -337,7 +347,7 @@ export async function lawNames(typed, limit = 8, prefer = []) {
   const t = dirOf(typed);
   if (t.length < 2) return [];
   const idx = await lawIndex();
-  if (!idx) return [];
+  if (!idx) throw fail(noAnswer());   // (not read: never 'no such law')
   const mine = new Set(prefer.map((n) => (/^(대한민국)?헌법$/.test(dirOf(n)) ? '대한민국헌법' : dirOf(ABBR[dirOf(n)] || n))));
   const kindOf = (e) => { const fs = e[1] ? e[1].split(',') : ['법률']; return fs.includes('법률') || fs[0] === '헌법' ? '' : fs[0]; };
   const found = new Map();

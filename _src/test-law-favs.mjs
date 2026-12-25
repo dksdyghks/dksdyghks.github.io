@@ -51,7 +51,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.match(m.caseRowFav('<i>', hj), /aria-pressed="true"/);
     // (a screen reader hears whose button it is; in its own sheet the word is enough)
     assert.match(m.caseRowFav('<i>', hj), /aria-label="즐겨찾기: 가상 사건"/); assert.match(m.artRowFav('<i>', { law: '공직선거법', art: 250, sub: 2 }), /aria-label="즐겨찾기: 공직선거법 제250조의2"/);
-    await press(); assert.equal(m.FV.map['c:2019헌바1'].on, false); assert.equal(toasts.at(-1).m, '즐겨찾기 해제'); assert.ok(!m.isFav(hj));
+    await press(); assert.equal(m.FV.map['c:2019헌바1'].on, false); assert.equal(toasts.at(-1).m, '즐겨찾기에서 뺐습니다'); assert.ok(!m.isFav(hj));
     toasts.at(-1).act.fn(); assert.equal(m.FV.map['c:2019헌바1'].x.since, since);
   });
 
@@ -88,9 +88,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const { m } = await setup(), n = (name, o) => m.namesOf({ no: '2018다200000', name, ...o }), k = (no) => m.caseFav({ no, court: '대법원' })?.key;
     assert.deepEqual(n('손해배상(기)[가상의 표현으로 인한 책임이 문제된 사건]'), { name: '가상의 표현으로 인한 책임이 문제된 사건', under: '손해배상(기)' });
     assert.deepEqual(n('부당이득금반환(공개된 정보를 모아 제3자에게 제공한 사건)'), { name: '공개된 정보를 모아 제3자에게 제공한 사건', under: '부당이득금반환' });
-    assert.equal(n('업무방해[가상 법리의 범위가 문제된').name, '가상 법리의 범위가 문제된');   // (kept cut short)
+    // (what the court says kept cut short, or opening with an old law's name: the case's own name leads, those words under it)
+    for (const [s, name, words] of [['업무방해[가상 법리의 범위가 문제된', '업무방해', '가상 법리의 범위가 문제된'], ['과징금부과처분취소[구 「가상법」 제3조의 해석이 문제된 사건]', '과징금부과처분취소', '구 「가상법」 제3조의 해석이 문제된 사건']]) { assert.deepEqual(n(s), { name, under: '', words }); assert.match(m.caseLine({ ...sup, name: s }), new RegExp(`<b[^>]*>${name}</b>.*lr-o[^>]*>${words}<`)); }
     for (const s of ['손해배상(기)', '업무방해(인정된 죄명: 업무방해 방조)', '도시관리계획(체육시설)폐지결정취소청구', '등록무효(특)']) assert.deepEqual(n(s), { name: s, under: '' });
-    assert.match(m.caseLine({ ...sup, name: '손해배상(기)[가상의 표현이 문제된 사건]' }), /<b>가상의 표현이 문제된 사건<\/b><span[^>]*>대법원 2018\. 3\. 22\. 선고 2015다200000 · 손해배상\(기\)/);
+    assert.match(m.caseLine({ ...sup, name: '손해배상(기)[가상의 표현이 문제된 사건]' }), /<b>가상의 표현이 문제된 사건<\/b><span[^>]*>대법원 2018\.\s3\.\s22\. 선고 2015다200000 · 손해배상\(기\)/);
     for (const s of ['2018다200000 등', '2018다200000(병합)', '2018다200000(본소)', '2018다200000·200017', '2018다200000, 200017']) assert.equal(k(s), 'c:2018다200000', s);
   });
   test(`${dir} before a sign-out the choices, what is 관심 없음 and the bookmarks are sent, and what stays behind is counted`, async () => {
@@ -102,7 +103,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(`${dir} a row always says what changed the case, and opens it`, async () => {
     const { m } = await setup();
     assert.match(m.caseLine({ ...hj, now: '2022헌가1로 변경', line: '까닭' }), /data-case-open="2019헌바1".*pq-now">2022헌가1로 변경.*lr-o[^>]*>까닭/);
-    assert.match(m.caseLine(sup), /data-court-open="대법원 2018-03-22 2015다200000".*대법원 2018\. 3\. 22\. 선고 2015다200000/);
+    assert.match(m.caseLine(sup), /data-court-open="대법원 2018-03-22 2015다200000".*대법원 2018\.\s3\.\s22\. 선고 2015다200000/);
     assert.match(m.caseLine({ ...hj, now: '2022헌가1로 변경' }, false, '<i class="kci-x"></i>'), /pq-now">2022헌가1로 변경.*data-fav="c:2019헌바1".*<i class="kci-x"><\/i><\/div>$/);   // (추천's own button after it)
     assert.equal(m.keyOf({ law: '집회 및 시위에 관한 법률', art: 11 }), 'l:' + laws.lawId('집회 및 시위에 관한 법률') + '|11|0'); assert.match(m.keyOf({ law: '집회 및 시위에 관한 법률', art: 11 }), /^[cl]:\S{2,200}$/); assert.equal(m.keyOf(hj), 'c:2019헌바1');
     assert.match(m.artLine({ law: '헌법', art: 21, sub: 0, label: '헌법 제21조 제1항' }), /data-lq="헌법 제21조 제1항".*data-fav="l:헌법\|21\|0"/);

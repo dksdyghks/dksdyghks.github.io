@@ -78,14 +78,18 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' a subtitle after its title in a lighter hand, what is marked after both; nothing written by others is read as markup', async () => {
     const papers = await import(new URL('papers.js', at)), {titleHtml, byLine} = await loadShelf(at, 'app-kci.js', {esc, papers}, {expose: ['titleHtml', 'byLine']});
-    assert.equal(titleHtml('집회의 자유의 제한 - 옥외집회를 중심으로 -'), '집회의 자유의 제한<i class="pp-sub"> —\u00a0옥외집회를 중심으로</i>');
-    assert.equal(titleHtml('집회의 자유의 제한 ― 옥외집회를 중심으로 ―', ' <em>책장</em>'), '집회의 자유의 제한<i class="pp-sub"> —\u00a0옥외집회를 중심으로</i> <em>책장</em>');
+    assert.equal(titleHtml('집회의 자유의 제한 - 옥외집회를 중심으로 -'), '집회의 자유의 제한<i class="pp-sub">\u00a0— 옥외집회를 중심으로</i>');
+    assert.equal(titleHtml('집회의 자유의 제한 ― 옥외집회를 중심으로 ―', ' <em>책장</em>'), '집회의 자유의 제한<i class="pp-sub">\u00a0— 옥외집회를 중심으로</i> <em>책장</em>');
     assert.equal(titleHtml('한·미 비교 연구', '!'), '한·미 비교 연구!');
-    assert.equal(titleHtml('<b>제목</b> - <i>부제</i> -'), '&lt;b&gt;제목&lt;/b&gt;<i class="pp-sub"> —\u00a0&lt;i&gt;부제&lt;/i&gt;</i>');
-    assert.equal(titleHtml('가상의 연구 : 이론과 쟁점', '', (s) => `[${s}]`), '[가상의 연구]<i class="pp-sub"> :\u00a0[이론과 쟁점]</i>');   // (a sheet writes the numbers in it as links)
-    assert.equal(titleHtml('가상의 연구 : 부제'), '가상의 연구 : 부제');   // (two letters are no subtitle)
+    assert.equal(titleHtml('<b>제목</b> - <i>부제</i> -'), '&lt;b&gt;제목&lt;/b&gt;<i class="pp-sub">\u00a0— &lt;i&gt;부제&lt;/i&gt;</i>');
+    assert.equal(titleHtml('가상의 연구 : 이론과 쟁점', '', (s) => `[${s}]`), '[가상의 연구]<i class="pp-sub">\u00a0: [이론과 쟁점]</i>');   // (a sheet writes the numbers in it as links)
+    assert.equal(titleHtml('가상의 연구 : 부제'), '가상의 연구\u00a0: 부제');   // (two letters are no subtitle)
     assert.equal(byLine('가<나>', ['가상법학 제1호', '', '2026. 1.']), '<em class="pp-by">가&lt;나&gt;</em><i class="pp-cut"></i>가상법학 제1호 · 2026. 1.');
-    assert.equal(byLine('', ['가상법학']), '가상법학'); assert.equal(byLine('저자', []), '<em class="pp-by">저자</em>');
+    assert.equal(byLine('', ['가상법학']), '가상법학');
+    // (a date, a bracket and what is written on to it, the years a paper spans: never parted at the end of a line)
+    const unbroken = Function(`${/const unbroken = .*/.exec(readFileSync(new URL('app.js', at), 'utf8'))[0]}; return unbroken`)();
+    assert.equal(unbroken('헌법재판소 2023. 8. 31. 2019헌바1(병합) 결정: 1. 가상'), '헌법재판소 2023.\u00a08.\u00a031. 2019헌바1(병합) 결정: 1. 가상');
+    assert.equal(unbroken('「가상법」의 연구 — 1948. 7.–2025'), '「가상법」\u2060의 연구\u00a0— 1948.\u00a07.–2025'); assert.equal(unbroken('12–34면'), '12–\u206034면'); assert.equal(unbroken(null), ''); assert.equal(byLine('저자', []), '<em class="pp-by">저자</em>');
   });
   test(dir + ' 전체 shows of an abstract one line, and only where it says what the title does not', async () => {
     const papers = await import(new URL('papers.js', at)), pfind = await import(new URL('pfind.js', at));
@@ -95,7 +99,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const row = (q, brief, x = r) => /<span class="pp-ab">(.*?)<\/span>/.exec(ppRow(x, new Map(), () => null, 'ARTICLE', q, brief))?.[1] ?? '';
     assert.deepEqual(saidBelow(r, '집회의 자유 과잉금지'), ['과잉금지']); assert.deepEqual(saidBelow({t: r.t}, '과잉금지'), []);
     assert.equal(row('집회의 자유', true), ''); assert.match(row('집회의 자유 과잉금지', true), /^…[^<]{0,12}<mark>과잉금지<\/mark>원칙/);   // (the word early in the line, where one line still shows it)
-    assert.match(row('집회의 자유', false), /<mark>집회<\/mark>|<mark>집회의<\/mark>/); assert.equal(row('과잉금지', true, {...r, ab: ''}), '');
+    assert.match(row('집회의 자유', false), /<mark>집회<\/mark>|<mark>집회의<\/mark>/); assert.equal(row('과잉금지', true, {...r, ab: ''}), ''); assert.equal(row('집회', false, {...r, ab: ' . '}), '');   // (KCI's '.' for none)
     // (where the words stand together, else where the one said least stands; a keyword said nowhere else, by name)
     const long = {...r, t: '가상의 제목', ab: '가상법은 넓게 적용된다. ' + '그 밖의 여러 사정을 살핀다. '.repeat(12) + '가상법의 명확성은 다투어진다. ' + '맺는다. '.repeat(20) + '가상법은 고쳐야 한다. 비례성도 본다.', kw: ['가상법', '죄형 균형성', '형평<b>']};
     assert.match(row('가상법 명확성', false, long), /^….*<mark>가상법<\/mark>의 <mark>명확성<\/mark>은/); assert.match(row('가상법 비례성', false, long), /<mark>비례성<\/mark>도 본다\.$/);

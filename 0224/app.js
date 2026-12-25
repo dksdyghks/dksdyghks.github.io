@@ -142,6 +142,8 @@ function warmRest() {
 const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
 const unbidi = (s) => String(s ?? '').replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
+// what a line's end may not part, for the screen only: a date, a colon or dash from the word before it, ')' from its particle, a range of pages
+const unbroken = (s) => String(s ?? '').replace(/\d{4}\. \d{1,2}\.(?: \d{1,2}\.)?/g, (d) => d.replace(/ /g, '\u00a0')).replace(/ (?=[:—] )/g, '\u00a0').replace(/([)’”」』]|\d–)(?=[가-힣\d])/g, '$1\u2060');
 const esc = (s) => unbidi(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeHref = (u) => (/^https?:\/\//i.test(String(u || '')) ? esc(u) : '#');   // an address from outside: http(s) only, escaped
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -972,18 +974,18 @@ function renderOffline() {
 let notebookBus=null, notebookTimer, notebookBusy=false, notebookAgain=false, notebookState=null, notebookReady=false;
 const notebookAddr=()=>String(globalThis.SHELF_CONFIG?.api||'').replace(/\/+$/,'');
 const notebookAllowed=()=>!!ROOM&&!!notebookAddr()&&api.hasToken()&&!lockShown&&!!$('.app')&&api.base()===notebookAddr()&&navigator.onLine!==false;
-const notebookInfo=()=> notebookState?.enabled ? (shared.notebookStatus||'동기화 대기 중') : '이 브라우저에만 저장';
-// (said on the 메모 screen only when something is wrong; what is in both stores goes by one switch, and is told in one line)
+// (said on the 메모 screen and over a paper's memos only when something is wrong; what is in both stores goes by one switch)
+const notebookInfo=()=> notebookState?.enabled===false ? '동기화 꺼짐' : [evidenceTrouble,shared.notebookStatus].find(t=>t===FULL||t?.startsWith(NOT_YET)) || '';
 let evidenceTrouble='';
 const FULL='동기화 용량 초과 · 백업 필요', NOT_YET='동기화 미완료 · ';
 function notebookLabel(){
-  const line=$('.mm-state'), off=notebookState?.enabled===false, trouble=off?'동기화 꺼짐':[evidenceTrouble,shared.notebookStatus].find(t=>t===FULL||t?.startsWith(NOT_YET))||'';
+  const line=$('.mm-state'), off=notebookState?.enabled===false, trouble=notebookInfo();
   if(line){
     line.hidden=!trouble;
     $('span',line).textContent=trouble;
     Object.assign($('button',line),{textContent:off?'켜기':'지금 다시 시도',disabled:notebookBusy,hidden:off&&!notebookReady});
   }
-  for(const span of document.querySelectorAll('[data-notebook-status]'))span.textContent=notebookInfo();
+  for(const span of document.querySelectorAll('[data-notebook-status]'))span.textContent=trouble;
 }
 function reloadNotebook(){
   shared.memoSnapshotDirty=true;
@@ -1172,6 +1174,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, srcLast, noteSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, folderGone, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
+export { shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, srcLast, noteSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, mergeState, liveFiles, folderTrashed, folderGone, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

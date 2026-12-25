@@ -128,7 +128,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     let l = await lay({}, 2); assert.match(l.h, /aria-pressed="true">추천 판례<.*aria-pressed="false">즐겨찾기 <span class="sec-n">2건/); assert.equal(l.bare, false);
     l = await lay({}, 2, true); assert.match(l.h, /aria-pressed="false">추천 판례.*aria-pressed="true">즐겨찾기/); assert.ok(l.rec.hidden);
     l = await lay({}, 0, true); assert.equal(l.h, '<h2 class="sec-h">추천 판례</h2>'); assert.equal(l.FV.open.c, false); assert.equal(l.rec.hidden, false);
-    l = await lay({ any: false }, 0); assert.match(l.rec.innerHTML, /즐겨찾기하거나 ‘연구 중’으로 표시하면 추천합니다/); assert.equal(l.bare, true);
+    l = await lay({ any: false }, 0); assert.deepEqual([l.sec.hidden, l.rec.innerHTML, l.bare], [true, '', true]);   // (how to have some said: once, in 전체)
     l = await lay({ local: false, any: false }, 1); assert.match(l.h, /^<h2 class="sec-h">즐겨찾기 <span/); assert.doesNotMatch(l.h, /추천/); assert.equal(l.bare, false);
     l = await lay({ local: false, any: false }, 0); assert.ok(l.sec.hidden); assert.equal(l.bare, true);
   });

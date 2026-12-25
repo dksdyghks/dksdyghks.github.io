@@ -1,6 +1,7 @@
 
 /* On-device comparisons, confined to the KCI sheet. */
-.pp-favs .ki-check, .kci-new .ki-tools button { min-height:40px; font-size:13px; color:var(--accent); font-weight:600; padding:0 7px; }
+.kci-new .ki-tools button { min-height:40px; font-size:13px; color:var(--accent); font-weight:600; }
+.ki-body .ki-open { min-height:40px; font-size:13px; color:var(--muted); }
 .ki-body { margin-top:16px; font-variant-numeric:tabular-nums; }
 .ki-dates,.ki-total,.ki-tabs,.ki-group > summary { display:flex; gap:8px; align-items:center; }
 .ki-dates select { font:inherit; font-size:14px; min-height:40px; padding:0 6px; background:var(--card); color:var(--ink); border:1px solid var(--rule); border-radius:9px; flex:1; min-width:0; }
@@ -35,14 +36,12 @@
 .ki-terms { display:block; margin:6px 0 12px; box-sizing:border-box; width:100%; border:1px solid var(--rule); border-radius:9px; padding:10px; font-size:16px; background:var(--card); color:var(--ink); }
 .ki-choices { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,152px),1fr)); gap:0 8px; }
 .ki-choices label { display:flex; gap:7px; align-items:center; min-height:42px; font-size:14px; cursor:pointer; }
-.ki-choices input { width:17px; height:17px; accent-color:var(--accent); flex:none; }
+.ki-choices input { width:17px; height:17px; margin:0; accent-color:var(--accent); flex:none; }
 
 dialog.ki-sheet { margin:auto; border:0; max-height:88vh; max-height:88dvh; overscroll-behavior:contain; width:min(640px,calc(100% - 20px)); }
 dialog.ki-sheet::backdrop { background:var(--n-dim); }
-dialog.ki-sheet .sheet-x { font-size:22px; }
 .ki-body .ki-note { overflow-wrap:anywhere; }
-.ki-check[aria-pressed=true] { text-decoration:underline; text-underline-offset:4px; }
 @media (max-width:699px){
-  dialog.ki-sheet { padding:18px 16px; }
+  dialog.ki-sheet { width:100%; max-width:none; margin:auto 0 0; }
   .ki-tabs button {font-size:12px;}
 }

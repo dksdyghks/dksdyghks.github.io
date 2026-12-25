@@ -65,11 +65,11 @@ export function matcher(value) {
 }
 export function chooseTopics(value,{sheet,esc,apply}) {
   const {labels,terms}=preferences(value);
-  const box=sheet('<div class="cs-head"><h2>관심 주제</h2></div><div class="ki-body">'+
+  const box=sheet('<div class="cs-head"><h2>관심 분야</h2></div><div class="ki-body">'+
     '<label>추가 단어<input class="ki-terms" type="text" maxlength="180" placeholder="쉼표로 구분" value="'+esc(terms)+'"></label>'+
     '<div class="ki-choices">'+focusTopics.map(([k])=>'<label><input type="checkbox" value="'+k+'"'+(labels.includes(k)?' checked':'')+'>'+k+'</label>').join('')+'</div>'+
     '<p class="ki-note" role="status"></p></div>'+
-    '<div class="row-btns"><button type="button" class="btn ghost ki-reset">기본값</button><button type="button" class="btn primary ki-save">적용</button></div>');
+    '<div class="row-btns"><button type="button" class="btn ghost ki-reset">기본값</button><span class="sp"></span><button type="button" class="btn primary ki-save">적용</button></div>');
   box.classList.add('case-sheet','ki-sheet');
   const boxes=[...box.querySelectorAll('.ki-choices input')], words=box.querySelector('.ki-terms');
   box.querySelector('.ki-reset').onclick=()=>{
@@ -83,6 +83,7 @@ export function chooseTopics(value,{sheet,esc,apply}) {
     try { await apply(preferences({labels,terms:words.value}),box); }
     catch {status.textContent='저장하지 못했습니다. 기기 저장 공간을 확인하세요.';save.disabled=false;}
   };
+  return box;
 }
 
 // Both sources belong to the same room. The ordinary list suppresses hidden

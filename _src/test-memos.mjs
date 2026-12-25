@@ -198,7 +198,7 @@ for (const dir of DIRS) {
     };
     const flat = { ...S0, readingMemoRecords: async () => structuredClone(db.docs), evidenceRows: async () => structuredClone(db.rows), saveMemos };
     return Object.assign(me, await loadShelf(new URL(dir, import.meta.url), ['app-memo-store.js', 'memos.js'], { ...flat, store: flat, S: { state: { files: {} } }, ROOM: '1502', hasDrafts: () => false, fileById: () => null, liveFiles: () => [], notifyNotebook() {}, queueEvidence() {},
-      allMarks: async () => new Map(), printedOf: () => null, printedOffsets: async () => new Map(), citeFile: String, authorText: String, shownName: String, titleText: String, pinned: String, toast: (text, ms, undo) => said.push([text, undo?.fn]), setTimeout: (f, ms) => setTimeout(f, ms).unref(), addEventListener() {},
+      allMarks: async () => new Map(), printedOf: () => null, printedOffsets: async () => new Map(), citeFile: String, authorText: String, shownName: String, titleText: String, pinned: String, toast: (text, ms, undo) => said.push([text, undo?.fn]), hideToast() {}, setTimeout: (f, ms) => setTimeout(f, ms).unref(), addEventListener() {},
       localStorage: { getItem: (k) => late.get(k) ?? null, setItem: (k, v) => late.set(k, v), removeItem: (k) => late.delete(k) }, './drafts.js': { readAll: async () => [] }, './draftmodel.js': { notes: () => [] }, ...env }));
   };
   const texts = async (d) => (await d.readMemos(() => {})).cards.map((c) => [c.quote, c.body, ...c.issues].join('|')).sort();
@@ -300,6 +300,25 @@ for (const dir of DIRS) {
     const next = await desk(d.db.docs, d.db.rows, paper); next.late.set(LATE, d.late.get(LATE)); await next.lateWords(); assert.deepEqual(kept(next).map(([, n]) => n.body), ['찬 뒤에 쓴 말']);
     d.full = false; await d.keepWords(); await P.drop(true, () => assert.fail()); assert.equal(asked[0][0], '메모 삭제'); assert.equal(kept(d).length, 1);
     let shut = 0; yes = true; await P.drop(true, () => { shut = d.said.length; }); assert.equal(kept(d).length, 0); assert.equal(shut, d.said.length - 1, 'the slip is gone before it is said, so that it is said where the slip stood'); await d.said.at(-1)[1](); assert.deepEqual(body(), ['찬 뒤에 쓴 말']);
+  });
+  test(dir + ' 삭제한 메모는 그 뒤 잠시, 화면을 다시 읽어도 되돌릴 수 있다. 누르지 않으면 돌아오지 않고, 다른 기기가 삭제한 것은 그대로다', async () => {
+    const page = (tab, at) => ({ ...paper, confirmBox: async () => true, performance: { timeOrigin: at }, sessionStorage: { getItem: (k) => tab.get(k) ?? null, setItem: (k, v) => tab.set(k, v), removeItem: (k) => tab.delete(k) } });
+    const S0 = await import(new URL(dir + 'store.js', import.meta.url)), tab = new Map(), now = Date.now(), was = docs(note('a', '대목', '말', ['가']), note('b', '둘', '글')), rows = [twin('나', 'a', '“대목”\n\n말')];
+    const gone = async () => { const d = await desk(structuredClone(was), rows, page(tab, now)); await d.passageDesk('p1').drop(false, () => {}, 'a'); assert.deepEqual([await texts(d), d.said.at(-1)[0]], [['둘|글'], '메모를 삭제했습니다']); return d; };
+    let d = await gone(); assert.equal(S0.wipeLocal([() => ({ length: tab.size, key: (i) => [...tab.keys()][i], removeItem: (k) => tab.delete(k) })], /^(?:memo-draft|memo-late):/), 1, 'a sign-out takes it away');
+    d = await gone();
+    let next = await desk(d.db.docs, d.db.rows, page(tab, Date.now())); await next.lateWords(); assert.deepEqual([await texts(next), next.said.length], [['둘|글'], 1], 'offered, no more');
+    await next.said[0][1](); assert.deepEqual([await texts(next), tab.size], [['대목|말|가|나', '둘|글'], 0]);
+    // meanwhile another device had deleted both: the one asked for goes there again, the other goes here too
+    assert.deepEqual(S0.reconcileNotebook(next.db.docs, [], S0.notebookRevisions(was), () => 'x').documents.flatMap((x) => x.notes.map((n) => n.id)), ['a']);
+    d = await gone(); next = await desk(d.db.docs, d.db.rows, page(tab, Date.now() + 8000)); await next.lateWords(); assert.deepEqual([await texts(next), next.said.length, tab.size], [['둘|글'], 0, 0], 'read again later');
+    d = await gone(); next = await desk(d.db.docs, d.db.rows, page(new Map(), Date.now())); await next.lateWords(); assert.equal(next.said.length, 0, 'another window');
+    tab.clear(); await d.act(() => M.move(read(d.db)[0], '', '다'), '넣었습니다', async () => {}); assert.equal(tab.size, 0, 'an act that deletes nothing');
+    // the way back could not be stored: that is said, and it is offered again, here and after a reload
+    d = await gone(); d.full = true; await d.said.at(-1)[1](); assert.deepEqual([d.said.slice(-2).map(([s]) => s.slice(0, 12)), tab.size, await texts(d)], [['메모를 삭제했습니다', '메모를 저장하지 못했습'], 1, ['둘|글']]);
+    d.full = false; await d.said.at(-2)[1](); assert.deepEqual([await texts(d), tab.size], [['대목|말|가|나', '둘|글'], 0]);
+    // 삭제 on a card that is not there any more: said, and the list is read again
+    d = await gone(); let left = 0; await d.passageDesk('p1').drop(false, () => left++, 'a'); assert.deepEqual([d.said.at(-1)[0], left], ['이미 삭제된 메모입니다', 1]);
   });
   test(dir + ' 논문의 메모: 저장하지 못하면 담았다고 하지 않는다. 쟁점은 한 번 눌러 달고 다시 눌러 떼며, 쓰는 말은 그대로다', async () => {
     const d = await desk(docs(note('a', '다른 대목', '말', ['가', '나'])), [], paper), P = d.passageDesk('f');

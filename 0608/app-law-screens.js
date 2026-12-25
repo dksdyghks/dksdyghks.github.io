@@ -1,6 +1,6 @@
 // 책장 (app.js's part): 헌재 결정, and the 판례 and 법령 screens
 import * as api from './api.js';
-import { naming, cases, laws, papers, research, moleg, rules, precq, hjq, $, esc, el, unreached, offline, S, isSrc } from './app.js';
+import { naming, cases, laws, papers, research, moleg, rules, precq, hjq, $, unbroken, esc, el, unreached, offline, S, isSrc } from './app.js';
 import { watchOf, watchCounts, watchToggle, watchSeen, watchBtn } from './app-prefs.js';
 import { setText, setAttr, patchList, labnext } from './app-draw.js';
 import { showEvidence } from './app-memos.js';
@@ -714,7 +714,7 @@ const refOf = (r) => laws.courtRef({ court: r.court.replace(/\s+/g, ''), no: Str
 const lawRow = {
   // (a row the index calls 전원합의체 tells the judgment's sheet so too, where its text cannot tell: laws.markEnbanc; the word
   // in the row is set right by courtSnips once the judgment is read — a 소부's signature outweighs the index)
-  court: (r) => (r.enbanc && /^대법원$/.test(String(r.court || '').replace(/\s+/g, '')) && laws.markEnbanc(String(r.no).replace(/_.*$/, '')), caseRowFav(`<button type="button" class="lrow pq-row" data-court-open="${esc(refOf(r))}"><b>${esc(r.name || r.no)}</b><span>${esc([r.court, r.date ? r.date + (/^\d{2,4}(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/.test(r.no) ? '자' : ' 선고') : '', r.nos || r.no].filter(Boolean).join(' '))}<span class="pq-eb">${r.enbanc ? ' 전원합의체' : ''}</span>${r.now ? ` · <span class="pq-now">${esc(r.now)}</span>` : ''}${r.cat ?` · ${esc(r.cat)}` : ''}${r.oldName ? ` · <span class="cs-was">구 ${esc(r.oldName)}</span>` : ''}</span><span class="pq-snip" data-snip="${esc(refOf(r))}"${r.text === undefined ? '' : ` data-text="${esc(r.text)}"`} data-at="${r.at || ''}"${r.word ? ` data-word="${esc(r.word)}"` : ''}${r.syn ? ` data-syn="${esc(r.syn.join('|'))}"` : ''}></span></button>`, r)),
+  court: (r) => (r.enbanc && /^대법원$/.test(String(r.court || '').replace(/\s+/g, '')) && laws.markEnbanc(String(r.no).replace(/_.*$/, '')), caseRowFav(`<button type="button" class="lrow pq-row" data-court-open="${esc(refOf(r))}"><b>${esc(unbroken(r.name || r.no))}</b><span>${esc(unbroken([r.court, r.date ? r.date + (/^\d{2,4}(?:마|그|스|브|카|모|로|초|라|느|무|루|아|즈)/.test(r.no) ? '자' : ' 선고') : '', r.nos || r.no].filter(Boolean).join(' ')))}<span class="pq-eb">${r.enbanc ? ' 전원합의체' : ''}</span>${r.now ? ` · <span class="pq-now">${esc(r.now)}</span>` : ''}${r.cat ?` · ${esc(r.cat)}` : ''}${r.oldName ? ` · <span class="cs-was">구 ${esc(r.oldName)}</span>` : ''}</span><span class="pq-snip" data-snip="${esc(refOf(r))}"${r.text === undefined ? '' : ` data-text="${esc(r.text)}"`} data-at="${r.at || ''}"${r.word ? ` data-word="${esc(r.word)}"` : ''}${r.syn ? ` data-syn="${esc(r.syn.join('|'))}"` : ''}></span></button>`, r)),
   // (헌재's by the index: with the passage of the digest that answers, where the words stand — a dissent's said to be one)
   hj: (r) => caseRow(r.no, leadTitle(r), [caseNo(r), r.date, r.oldName && !r.was ? '구 ' + r.oldName : ''], r.result, '', r, r.says ? `${r.says.op ? `<i class="pq-at">${esc(r.says.op)}</i> ` : ''}${snipAt((r.says.title.length < 40 ? r.says.title + ' — ' : '') + r.says.text, r.says.forms)}` : ''),
   panel: (r) => caseRow(r.no, r.name, [caseNo(r), r.date, r.court], r.result, '', r),
@@ -806,7 +806,7 @@ function snipAt(text, ws) {   // (ws: words, or an article: artIn)
 function caseRow(no, name, meta, result, order, hint = {}, says = '') {
   if (!no) return '';
   const h = ['name', 'date', 'area', 'nick', 'seq', 'joined'].map((k) => (hint[k] ? ` data-c${k}="${esc(hint[k])}"` : '')).join('');
-  return caseRowFav(`<button type="button" class="lrow${says ? ' pq-row' : ''}" data-case-open="${esc(no)}"${h}><b>${esc(name || no)}</b><span>${meta.filter(Boolean).map(esc).join(' · ')}${result ? ` · <em${cases.struck(result) ? ' class="cn-res cn-hot"' : ''}>${esc(result)}</em>` : ''}</span>${says ? `<span class="pq-snip on">${says}</span>` : ''}${order ? `<span class="lr-o">${esc(cases.orderLine(order))}</span>` : ''}</button>`, { ...hint, name: hint.name || name, no });
+  return caseRowFav(`<button type="button" class="lrow${says ? ' pq-row' : ''}" data-case-open="${esc(no)}"${h}><b>${esc(unbroken(name || no))}</b><span>${esc(unbroken(meta.filter(Boolean).join(' · ')))}${result ? ` · <em${cases.struck(result) ? ' class="cn-res cn-hot"' : ''}>${esc(result)}</em>` : ''}</span>${says ? `<span class="pq-snip on">${says}</span>` : ''}${order ? `<span class="lr-o">${esc(cases.orderLine(order))}</span>` : ''}</button>`, { ...hint, name: hint.name || name, no });
 }
 // a row's outcome said as the decision's own 주문 has it
 function sayResult(row, said) {
@@ -837,7 +837,7 @@ function slotFold(sec, label, open) {
 }
 const slotBelow = (sec) => { for (let n = sec.nextElementSibling; n; n = n.nextElementSibling) if (!n.hidden && n.matches('section, .x-cases, .mine-sec')) return true; return false; };
 const MO_KINDS = ['expc', 'admrul', 'ordin'];   // (법제처's)
-const secTrouble = (kind, e) => (offline(e) ? unreached('검색할 수 있습니다', '검색해 보세요') : kind === 'court' ? '지금은 판결 색인에 닿지 않습니다' : MO_KINDS.includes(kind) ? '지금은 법제처 자료에 닿지 않습니다' : '지금은 헌법재판소 자료에 닿지 않습니다');
+const secTrouble = (kind, e) => (navigator.onLine === false || offline(e) ? unreached('검색할 수 있습니다', '검색해 보세요') : kind === 'court' ? '지금은 판결 색인에 닿지 않습니다' : MO_KINDS.includes(kind) ? '지금은 법제처 자료에 닿지 않습니다' : '지금은 헌법재판소 자료에 닿지 않습니다');
 // one section of answers, a page at a time; resolves to how many there are in all. A slot keeps its place whatever comes
 // (none: its head says so); another section (행정규칙 · 자치법규) is quiet, shown only once it has rows
 // what narrows a list of cases and puts the newest first, in its head: of 헌재's what its answer has of them (hjq.page: kinds, marks)

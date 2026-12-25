@@ -1,8 +1,9 @@
 /* 연구실 608호's settings, written by _src/sync-research.py from _src/rooms.json (change them there, not here).
    api: where its 책장 server lives (a Cloudflare Worker); room: its number; name: its name when not '연구실 <room>호';
    firstPin: its first visitor sets the PIN; kci: 1502호's own KCI view (its topics and filters);
-   research: its first screens are made for its owner's research (내 논문, the provisions and topics). */
-window.SHELF_CONFIG = {"api": "https://bookshelf.yhahn0128.workers.dev/r/0608", "room": "0608", "name": "연구실 608호", "firstPin": true};
+   research: its first screens are made for its owner's research (내 논문, the provisions and topics);
+   judgments: where the owner reads a judgment that is not published (its front page, and a judgment's address). */
+window.SHELF_CONFIG = {"api": "https://bookshelf.yhahn0128.workers.dev/r/0608", "room": "0608", "name": "연구실 608호", "firstPin": true, "judgments": {"name": "엘박스", "home": "https://lbox.kr/", "case": "https://lbox.kr/case/{court}/{no}"}};
 
 /* This page's own storage: the site is one origin, so this 연구실 keeps every key and database under 'r0608:' and
    sees no other's (연구실 1502호's sign-in, papers, settings stay its own, and so do these). */

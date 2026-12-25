@@ -54,7 +54,7 @@ export class ReaderSlip {
     const b = this.$('.rd-slip'); b.hidden = false;
     const R = this.root.getBoundingClientRect(), s = this.scroller, v = s.getBoundingClientRect();
     let end = 0;   // (where the text ends at the right, past a memo's dot)
-    for (let i = this.pageAtY(s.scrollTop); i <= this.pageAtY(s.scrollTop + s.clientHeight); i++) { const p = this.pages[i]; end = Math.max(end, p.el.getBoundingClientRect().right - p.cw * p.edge + 14); }
+    for (let i = this.pageAtY(s.scrollTop); i <= this.pageAtY(s.scrollTop + s.clientHeight); i++) { const p = this.pages[i]; end = Math.max(end, p.el.getBoundingClientRect().right - p.cw * p.edge + 20); }
     const right = v.left + s.clientWidth, side = !this.$('.rd-panel').hidden;
     const at = this.panelOver() ? 'foot' : side ? 'side' : right - end >= WIDTH + 20 ? 'margin' : 'under';
     b.className = 'rd-slip ' + at;
@@ -105,10 +105,11 @@ export class ReaderSlip {
   }
   slipWrite() { this.slip.writing = true; this.slipFit(); this.$('.rd-slip textarea').focus({ preventScroll: true }); this.slipClear(); }
   // the memo just kept (id: its slip gone since), or this one: taken away. Not stored, or no: all stays as it was
-  slipDrop(id = this.slip.id, fresh = true) {
+  slipDrop(id = this.slip.id, fresh = true, undoing = false) {
     const x = this.slip?.id === id ? this.slip : null;
-    return this.o.passages.drop(fresh, () => {
-      this.undoStack = this.undoStack.filter((e) => !id || e.memo !== id); this.paintUndo();
+    return this.o.passages.drop(fresh, (back) => {
+      if (back && !undoing) this.remember({ memo: id, back });   // (↩ next brings it back, as the notice does; the one after it is for its keeping)
+      else { this.undoStack = this.undoStack.filter((e) => !id || e.memo !== id); this.paintUndo(); }
       if (x && x === this.slip) this.slipShut();
     }, x ? '' : id).then(() => this.slipAgain());
   }

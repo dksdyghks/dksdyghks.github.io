@@ -8,7 +8,7 @@ import * as hjq from './hjq.js';
 import { COPY_NO, caseLawNote, caseView, cite, citeCopy, judgmentView, linkCases, missingCites, missingView, oldBand, scanCases, struck, wireCase } from './cases.js';
 import * as bills from './bills.js';
 import * as lawsMod from './laws.js';
-import { artLabel, articleQuery, corners, courtCite, courtQuery, dateText, lawGoKr, paras, pendingArt, pendingParas, scanCourtCases } from './laws.js';
+import { artLabel, articleQuery, corners, courtCite, courtQuery, dateText, lawGoKr, ownWay, paras, pendingArt, pendingParas, scanCourtCases } from './laws.js';
 
 // What a footnote points to besides cases and articles, for linkCases: the title of a paper it cites → { i, len, attr, cited:
 // { title, by: [names], y, book } }, and an earlier note of this paper (앞의 글(주 31), 위의 글) → { i, len, attr, note: { no, by, y, book } }
@@ -173,7 +173,7 @@ export class ReaderCite {
       b.dataset.act='source'; b.removeAttribute('aria-pressed'); b.textContent='원문 위치';
     }
     else if (v.kind === 'case') { head.textContent = '헌재 ' + v.no; v.copy = '헌재 ' + v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.caseFill(v, head, body); }
-    else if (v.kind === 'court') { head.textContent = v.no; v.copy = v.no; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.courtFill(v, head, body); }
+    else if (v.kind === 'court') { head.textContent = v.copy = v.no.replace(/\d{4}-\d\d-\d\d/, bills.dateText); body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.courtFill(v, head, body); }
     // (an old constitution's article is headed as the paper names it: 1972년 헌법 제40조)
     else { const w = v.ref.oldcon ? null : wholeOld(v.ref); const t = `${v.ref.oldcon ? v.ref.oldcon.replace(/\(.*$/, '') : w ? '구 ' + w.name : (v.ref.old ? '구 ' : '') + v.ref.law} ${artLabel(v.ref)}${v.ref.para ? ` 제${v.ref.para}항` : ''}${v.ref.item ? ` 제${v.ref.item}호` : ''}`; head.textContent = t; v.copy = t; body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; this.artFill(v, head, body); }
     const dock = n.querySelector('[data-act="dock"]');
@@ -314,7 +314,7 @@ export class ReaderCite {
   async courtFill(v, head, body) {
     const msg = (html) => { if (this.noteView === v) { body.innerHTML = html; this.notePlace(); } };
     // (a judgment the 법제처 mirror lacks is not at a /판례/ address either: the site's search, said to be one)
-    const out = `<a class="btn ghost small" href="${lawGoKr.precSearch((courtQuery(v.no) || { no: v.no }).no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a>`;
+    const out = `${ownWay(v.no)} <a class="btn ghost small" href="${lawGoKr.precSearch((courtQuery(v.no) || { no: v.no }).no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a>`;
     let d;
     try { d = await (this.o.courtCase ? this.o.courtCase(v.no) : Promise.reject(Object.assign(new Error('x'), { code: 'unavailable' }))); }
     catch (e) {
@@ -648,7 +648,7 @@ export class ReaderCite {
   }
   showPop(kind, rect, above) {
     const pop = this.$('.rd-pop');
-    pop.hidden = false; this.popKind = kind;
+    pop.hidden = false; this.popKind = kind; pop.style.left = '0px';   // (its width is read: where it stood last would squeeze it)
     const R = this.root.getBoundingClientRect();
     const W = this.root.clientWidth, w = pop.offsetWidth, h = pop.offsetHeight;
     let left = (rect.left + rect.right) / 2 - R.left - w / 2;

@@ -1,5 +1,5 @@
 // 책장 (app.js's part): 즐겨찾기 of cases and articles
-import { cases, laws, precq, hjq, $, esc } from './app.js';
+import { cases, laws, precq, hjq, $, unbroken, esc } from './app.js';
 import { FV, favAt, favBtn, favList, favPress, favSet } from './app-favs.js';
 import { lead } from './lead.js';
 /* Kept, sent and pressed as the papers' are (app-favs.js), each under its one key:
@@ -55,21 +55,24 @@ const headOf = async (x) => cut(laws.findArt(await laws.lawText(x.law), x.art, x
 const dot = (d) => (d ? laws.dateText(String(d).replace(/-/g, '')) : '');
 // how it was decided, and what changed it since
 const saidOf = ({ res, now }) => (res ? ` · <em${cases.struck(res) ? ' class="cn-res cn-hot"' : ''}>${esc(res)}</em>` : '') + (now ? ` · <span class="pq-now">${esc(now)}</span>` : '');
-// (of a judgment the words the court put after its 사건명 — 손해배상(기)[명예훼손으로 인한 …] — say what it is about: they lead, the charge or claim follows)
+// (of a judgment the words the court put after its 사건명 — 손해배상(기)[명예훼손으로 인한 …] — say what it is about: they lead, the charge or claim follows;
+// cut short, or begun with the name of an old law, they name nothing: then they follow, in a line of their own)
 function namesOf(r) {
   const m = !ofHj(r.no) && !r.nick && /^(.{2,}?)(?:\[([^\]]{5,})\]?|\((?![^)]*(?:죄명|피고인))([^()]*\s[^()]*\s[^()]*)\)?)$/.exec(String(r.name || '').trim());
-  return m ? { name: m[2] || m[3], under: cut(m[1], 40) } : { name: r.nick || r.name || r.no, under: '' };
+  if (!m) return { name: r.nick || r.name || r.no, under: '' };
+  const words = m[2] || m[3];
+  return /^구\s*「/.test(words) || !/[\])]\s*$/.test(r.name) ? { name: m[1], under: '', words } : { name: words, under: cut(m[1], 40) };
 }
 // a row of a first screen: its name, what it is (html), a line of it; its last part keeps clear of the buttons beside it (.lrow-end)
 function lineBtn(kind, go, name, meta, line) {
   const end = ' class="lrow-end"';
-  return `<button type="button" class="lrow ${kind}" ${go}><b${meta || line ? '' : end}>${esc(name)}</b>${meta && `<span${line ? '' : end}>${meta}</span>`}${line ? `<span class="lr-o lrow-end">${esc(line)}</span>` : ''}</button>`;
+  return `<button type="button" class="lrow ${kind}" ${go}><b${meta || line ? '' : end}>${esc(unbroken(name))}</b>${meta && `<span${line ? '' : end}>${meta}</span>`}${line ? `<span class="lr-o lrow-end">${esc(line)}</span>` : ''}</button>`;
 }
 function caseLine(r, own = false, more = '') {
-  const hj = ofHj(r.no), { name, under } = namesOf(r), day = dot(laws.courtDate(r.date));
+  const hj = ofHj(r.no), { name, under, words } = namesOf(r), day = dot(laws.courtDate(r.date));
   const meta = hj ? [r.no, day].filter(Boolean).join(' · ') : [r.court, day && day + (laws.DECISION.test(r.no) ? '자' : ' 선고'), r.no, r.enbanc ? '전원합의체' : ''].filter(Boolean).join(' ') + (under ? ` · ${under}` : '');
   const go = hj ? `data-case-open="${esc(r.no)}" data-cname="${esc(r.name || name)}" data-cdate="${esc(day)}"` : `data-court-open="${esc(laws.courtRef({ court: String(r.court || '').replace(/\s+/g, ''), no: r.no, date: laws.courtDate(r.date) }))}"`;
-  return beside(lineBtn('pq-row', go, name, esc(meta) + saidOf(r), r.line), caseFav(r), own, more);
+  return beside(lineBtn('pq-row', go, name, esc(unbroken(meta)) + saidOf(r), words || r.line), caseFav(r), own, more);
 }
 function artLine(r, own = false, more = '') {
   const label = r.label || nameOfArt(r);

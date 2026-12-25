@@ -5,7 +5,7 @@ import { S, ROOM, fileById, liveFiles, notifyNotebook, queueEvidence, reloadNote
 import { allMarks, printedOf, printedOffsets } from './app-marks.js';
 import { hasDrafts } from './app-draw.js';
 import { citeFile } from './app-paper-info.js';
-import { authorText, confirmBox, lit, menu, promptBox, shownName, titleText, toast } from './app-ui.js';
+import { authorText, confirmBox, hideToast, lit, menu, promptBox, shownName, titleText, toast } from './app-ui.js';
 import { pinned } from './app-memos.js';
 import { MOST, NONE, apply, boxed, follow, incoming, invert, isIt, issuesOf, keyOf, maxWords, move, readCards, remove, setPassage, setWords, sourced, usedIn, wordsOf } from './memos.js';
 
@@ -67,15 +67,29 @@ const withWords = (done) => done.map((d) => {
   const w = says.find(({ file = '', before: b }) => file === d.file && b.id === d.before.id && b.identity === d.before.identity && b.issue === d.before.issue);
   return w ? { ...d, before: { ...d.before, ...(d.file ? { body: w.after.body } : { memo: w.after.memo }) } } : d;
 });
+// what an act did, said for a moment with its way back. That of a deletion is there again, for as long, where the page is read
+// again within that moment (once its PIN is in: lateWords): nothing comes back unless it is pressed
+const GONE = 'shelf:memo-gone:' + ROOM, MOMENT = 7000;
+function sayDone(say, done, again, stored) {
+  const gone = done.every((d) => !d.after), keep = (v) => { try { if (v) sessionStorage.setItem(GONE, JSON.stringify(v)); else sessionStorage.removeItem(GONE); } catch (e) { /* this page only */ } };
+  const undo = async () => {
+    hideToast(); keepWords();
+    const back = await inTurn(() => commitAct(invert(done)));
+    if (back) { keep(); await again(back.done); } else { offer(); failed(); }   // (not stored: said, then offered again)
+  };
+  const offer = () => { keep(gone && { say, done, until: Date.now() + MOMENT }); toast(say, MOMENT, { label: '되돌리기', fn: undo }); };
+  stored?.(undo); offer();
+}
 // an act that says what it did and can be taken back alone. make(): its changes, asked once the words typed are saved;
-// again(done): the screen after it (which waits for the saves: it is not one of them); stored(): called before it is said. true: it is
+// again(done): the screen after it (which waits for the saves: it is not one of them); stored(undo): called before it is said, with its
+// way back. true: it is
 async function act(make, say, again, stored) {
   keepWords();
   const r = await inTurn(() => commitAct(make()));
   if (!r) return false;
-  const took = withWords(r.done), undo = async () => { keepWords(); const back = await inTurn(() => commitAct(invert(took))); if (back) await again(back.done); };
+  const took = withWords(r.done);
   if (r.missed) toast(MISSED, 5000);
-  else if (r.done.length) { stored?.(); toast(say, 7000, { label: '되돌리기', fn: undo }); }
+  else if (r.done.length) sayDone(say, took, again, stored);
   await again(r.done);
   return true;
 }
@@ -153,8 +167,9 @@ function noteLate() {
 }
 function leaveWords() { noteLate(); keepWords(); keepPassage(); }
 function lateWords() {
-  let list; try { list = late && JSON.parse(localStorage.getItem(LATE)); } catch (e) { /* none */ }
+  let list, gone; try { if (late) { list = JSON.parse(localStorage.getItem(LATE)); gone = JSON.parse(sessionStorage.getItem(GONE)); sessionStorage.removeItem(GONE); } } catch (e) { /* none */ }
   late = false;
+  if (performance.timeOrigin < gone?.until) sayDone(gone.say, gone.done, redraw);
   for (const { card, text, passage } of list || []) {
     const j = { card, text: text ?? wordsOf(card), was: wordsOf(card), passage, dirty: text !== null, timer: 0 };
     unsaved.add(j);
@@ -225,10 +240,12 @@ function passageDesk(file) {
       return j === mine ? shown(now) : null;
     },
     // the passage just kept (fresh), and nothing written on it: gone as it came. Else 삭제, asked and with its own way back. id: that
-    // memo, its slip gone since. stored(): it is gone, and is said next; until then the box is as it was
+    // memo, its slip gone since. stored(undo): it is gone, and is said next; until then the box is as it was
     async drop(fresh, stored, id) {
-      const c = id && (await all()).find((x) => x.note?.id === id), j = c ? boxOf(c) : mine; if (!j || id && !c) return;
-      const words = j.text.trim(), bare = fresh && !words, gone = () => { forget(j); stored(); };
+      const c = id && (await all()).find((x) => x.note?.id === id), j = c ? boxOf(c) : mine;
+      if (id && !c) { toast('이미 삭제된 메모입니다'); stored(); reloadNotebook(); return; }
+      if (!j) return;
+      const words = j.text.trim(), bare = fresh && !words, gone = (undo) => { forget(j); stored(undo); };
       if (!bare) { if (await askDrop((j.card.quote || words).replace(/\s+/g, ' ')) && (c || j === mine)) await act(() => remove(j.card), '메모를 삭제했습니다', redraw, gone); return; }
       keepWords(j);
       const r = await inTurn(() => commitAct(remove(j.card)));

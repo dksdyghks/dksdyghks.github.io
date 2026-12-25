@@ -1,7 +1,7 @@
 // 책장 (app.js's part): KCI law papers — the index, the new papers, the papers set aside
 import * as api from './api.js';
 import * as store from './store.js';
-import { papers, naming, kci, kciq, $, esc, I, LOCAL_KCI } from './app.js';
+import { papers, naming, kci, kciq, $, unbroken, esc, I, LOCAL_KCI } from './app.js';
 import { uiMerge } from './app-prefs.js';
 import { FV, favMerge, favPush, favPress, favXk, named } from './app-favs.js';
 import { kciPg, paperShortcut, matchingFile, shelfTitles } from './app-paper-sheet.js';
@@ -127,15 +127,16 @@ const kciRows = new Map();
 // (권, 집 or 호 as the journal numbers itself — 『공법연구』 제50집 제3호: papers.issueText — the same on the row, the sheet and the copy)
 const kciIssue = (x) => (typeof papers.issueText === 'function' ? papers.issueText({ journal: x.journal || x.j || '', v: x.v, i: x.i, y: x.y }) : x.v && x.i ? `제${x.v}권 제${x.i}호` : x.i ? `제${x.i}호` : x.v ? `제${x.v}권` : '');
 const kciWho = (x) => ((x.a || []).length > 3 ? x.a.slice(0, 3).join('·') + ' 외' : (x.a || []).join('·'));
-const kciWhen = (x) => (x.y ? `${x.y}.${x.m ? ` ${Number(x.m)}.` : ''}` : '');
+const kciWhen = (x) => (x.y ? unbroken(`${x.y}.${x.m ? ` ${Number(x.m)}.` : ''}`) : '');
 const kciJn = (x) => x.journal || x.j || '';
 const kciPub = (x) => x.publisher || x.p || '';
 // (whose 법학연구 or 법학논총 it is, after its name: ' · 전남대학교 법학연구소')
 const kciHouse = (x) => { const h = naming.houseOf(kciJn(x), kciPub(x)); return h && ' · ' + h; };
-// a title, its own subtitle after it in a lighter hand, and what is marked on it (html); say: how a part of it is written
-function titleHtml(t, marks = '', say = esc) {
+// a title, its own subtitle after it in a lighter hand, and what is marked on it (html); say: how a part of it is written (a
+// sheet's, where it can be selected and kept in a memo, without the marks of unbroken)
+function titleHtml(t, marks = '', say = (s) => esc(unbroken(s))) {
   const { main, sub, sign } = papers.titleParts(t);
-  return say(main) + (sub ? `<i class="pp-sub"> ${sign} ${say(sub)}</i>` : '') + marks;
+  return say(main) + (sub ? `<i class="pp-sub">\u00a0${sign} ${say(sub)}</i>` : '') + marks;
 }
 // who wrote it, then where and when (html)
 const byLine = (who, rest) => { const r = rest.filter(Boolean).join(' · '); return `${who ? `<em class="pp-by">${esc(who)}</em>` : ''}${who && r ? '<i class="pp-cut"></i>' : ''}${r}`; };
@@ -146,9 +147,9 @@ function kciRow(x, shelf, opts = {}) {
   const mine = opts.exactId ? shelf.articles?.get(x.id) : matchingFile(shelf,x);
   const j = kciJn(x), iss = kciIssue(x), when = kciWhen(x), who = kciWho(x), cites = x.c || 0;
   const jn = opts.jtap && j ? `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(j)}" data-jp="${esc(kciPub(x))}">${esc(j)}</i>` : esc(j);
-  const meta = byLine(who, opts.issue ? [kciPg(x)] : [j ? `${jn}${esc(kciHouse(x))}${iss ? ' ' + esc(iss) : ''}` : esc(iss), esc(when)]);
+  const meta = byLine(who, opts.issue ? [unbroken(kciPg(x))] : [j ? `${jn}${esc(kciHouse(x))}${iss ? ' ' + esc(iss) : ''}` : esc(iss), esc(when)]);
   const badges = `${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${cites ? ` <em class="pp-cited">피인용 ${cites}</em>` : ''}`;
-  const ab = opts.snip && x.ab ? `<span class="pp-ab">${esc(x.ab.length > 118 ? x.ab.slice(0, 117) + '…' : x.ab)}</span>` : '';
+  const ab = opts.snip && /\p{L}/u.test(x.ab || '') ? `<span class="pp-ab">${esc(x.ab.length > 118 ? x.ab.slice(0, 117) + '…' : x.ab)}</span>` : '';
   // (관심 없음: an eye shut — set aside, not deleted; ✕ means 닫기 everywhere else)
   const xBtn = opts.x ? `<button type="button" class="kci-x" data-kci-x="${esc(x.id)}" ${named('관심 없음 · 숨기기', x.t)} title="관심 없음 · 숨기기">${I.eyeOff}</button>` : '';
   return `<div class="kci-item${opts.x ? '' : ' no-x'}"><button type="button" class="lrow pp-row" data-kci="${esc(rowKey)}"><b>${titleHtml(x.t, badges)}</b><span class="lrow-end">${meta}</span>${ab}</button>${paperShortcut(x,mine)}${opts.fav || ''}${xBtn}</div>`;
@@ -243,10 +244,9 @@ async function kciNewSec(sec, live) {
       }
       html += recRow(x, shelf, {x:true,jtap:true});
     }
-    const through = /^\d{4}-\d\d-\d\d$/.test(idx?.through) ? ' · '+idx.through+' 수집 기준' : '';
+    const through = /^\d{4}-\d\d-\d\d$/.test(idx?.through) ? unbroken(idx.through.split('-').map(Number).join('. ')+'.')+'까지 모은 논문' : '지금까지 모은 논문';
     const status = failed ? (navigator.onLine?'발행월 목록을 불러오지 못했습니다.':'이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요.') :
-      noTopics ? '주제 설정을 불러오지 못해 법학 전 분야를 표시합니다.' :
-      idx?.cached ? '기기에 저장된 수집분'+through : '';
+      noTopics ? '관심 분야를 불러오지 못해 법학 전 분야를 표시합니다' : '';
     const lastKey = [...byMonth.keys()].at(-1);
     const noMatch = focused && lastKey && !byMonth.get(lastKey).length && loaded.get(lastKey)?.length;
     const note = noMatch && html && !failed ? ' · '+monthName(lastKey)+'에 표시할 관심 논문이 없습니다' : '';
@@ -256,7 +256,7 @@ async function kciNewSec(sec, live) {
     const moreLabel = failed || (!idx && !more) ? '목록 다시 불러오기' : older ? monthName(older)+' 더 보기' : '더 보기';
     sec.hidden = false;
     sec.innerHTML = '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select><select aria-label="학술지 범위">'+options2+'</select></div>'+
-      '<p class="kci-foot" role="status">'+esc((status || (idx?'수집된 논문만 표시'+through:'수집 목록에 연결하지 못했습니다'))+note)+'</p>'+
+      '<p class="kci-foot" role="status">'+esc((status || (idx?through:'KCI 논문 목록에 닿지 않습니다'))+note)+'</p>'+
       '<div class="list law-list kci-list">'+(html || '<p class="none">'+esc(empty)+'</p>')+
       (more||failed||!idx?'<button type="button" class="more kci-more">'+esc(moreLabel)+'</button>':'')+'</div>';
     const [month,field] = sec.querySelectorAll('select');

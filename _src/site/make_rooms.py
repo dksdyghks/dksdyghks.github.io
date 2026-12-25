@@ -69,15 +69,22 @@ def text_size(css):
     return SIZE.sub(put, css)
 
 
+# the rooms of the owner, who reads judgments at a service of their own ('judgments' in rooms.json): no other page may name it
+OWNER_ROOMS = ('1502', '0608', '0224')
+
+
 def room_config(r):
     """a room's config.js, from its entry in _src/rooms.json (and, with a storage prefix, the shim that keeps its storage apart)"""
-    keys = ('api', 'room', 'name', 'firstPin', 'kci', 'research')
+    keys = ('api', 'room', 'name', 'firstPin', 'kci', 'research', 'judgments')
+    if r.get('judgments') and r.get('dir') not in OWNER_ROOMS:
+        raise SystemExit(f"rooms.json: 'judgments' is for the owner's rooms only ({', '.join(OWNER_ROOMS)}), not {r.get('dir')}")
     cfg = {k: r[k] for k in keys if r.get(k) not in (None, False, '')}
     name = r.get('name') or f"연구실 {r['room']}호"
     return (f"/* {name}'s settings, written by _src/sync-research.py from _src/rooms.json (change them there, not here).\n"
             "   api: where its 책장 server lives (a Cloudflare Worker); room: its number; name: its name when not '연구실 <room>호';\n"
             "   firstPin: its first visitor sets the PIN; kci: 1502호's own KCI view (its topics and filters);\n"
-            "   research: its first screens are made for its owner's research (내 논문, the provisions and topics). */\n"
+            "   research: its first screens are made for its owner's research (내 논문, the provisions and topics);\n"
+            "   judgments: where the owner reads a judgment that is not published (its front page, and a judgment's address). */\n"
             f"window.SHELF_CONFIG = {json.dumps(cfg, ensure_ascii=False, separators=(', ', ': '))};\n"
             + (storage_shim(r['storage']) if r.get('storage') else ''))
 

@@ -22,7 +22,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     box.scrollWidth = 260;
     const rows = (width) => { at(width); return [tools.classList.contains('cj-row'), tools.classList.contains('cj-tight')]; };
     assert.deepEqual([1536, 820, 384].map(rows), [[false, true], [false, true], [true, false]]);
-    // (many papers open: where a name would keep less than 90 px the buttons' own names go, then 맨 위로 and 읽기 | 나란히 make
+    // (many papers open: where a name would keep less than 90 px the buttons' own names go, then − + and 읽기 | 나란히 make
     // room — never the tools to the foot, over the text; settled as the paper opens and when tabs or width change, not while a mark
     // is being made)
     box.scrollWidth = 200;
@@ -33,11 +33,15 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     rd.root.clientWidth = 820; assert.equal(head(true), '');
   });
 
-  test(dir + ' 맨 위로 stands among the tools at every width; only where the head has no room for it is it in the page\'s window', () => {
-    const rule = readFileSync(new URL('app.css', here), 'utf8').split('\n').find((l) => l.includes('.rd.packed .rd-tools > :is([data-top]'));
-    const hidden = rule.slice(0, rule.indexOf('{')).split(/,\s*(?=\.rd[.:])/);
-    assert.deepEqual(hidden.filter((q) => q.includes('data-top')), ['.rd.packed .rd-tools > :is([data-top], .rd-zoom)']);
-    assert.deepEqual(hidden.filter((q) => q.includes('jump-top')), ['.rd:not(.packed) .jump-top']);
+  test(dir + ' 맨 위로 stands among the tools at every width, however many papers are open: − + make room, never it', () => {
+    const rules = readFileSync(new URL('app.css', here), 'utf8').split('\n').filter((l) => /\{ display: none; \}/.test(l)).map((l) => l.slice(0, l.indexOf('{ display: none; }')));
+    assert.deepEqual(rules.filter((q) => q.includes('data-top')), []);
+    assert.ok(rules.some((q) => q.includes('.rd.packed .rd-tools > .rd-zoom')));
+  });
+
+  test(dir + ' the 목차 of a scan not read yet says so; of a paper without contents, that it has none', async () => {
+    const Reader = await readerWith(here, {}), said = (scan) => { const box = {}; Object.assign(Object.create(Reader.prototype), { $: () => null, o: { scan: () => scan } }).tocDraw(box); return box.innerHTML.replace(/<[^>]+>/g, ''); };
+    assert.deepEqual([said({ doing: '' }), said(null)], ['아직 글자를 읽지 않은 스캔본입니다.', '이 문서에는 목차가 없습니다.']);
   });
 
   test(dir + ' margins known only after the paper was laid out are fitted then, once; not in a paper left, fitted already or read whole', async () => {

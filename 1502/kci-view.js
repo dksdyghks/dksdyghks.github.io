@@ -1,6 +1,7 @@
 // 1502 only. Observe the paper list, not the PDF viewer. The comparison
 // never sends article identifiers, selections or topic choices to a server.
 import {get,put} from './store.js';
+import {I} from './app.js';
 import {matcher,chooseTopics,mount} from './kci-insights.js';
 
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -12,8 +13,8 @@ function sheet(host,html) {
   const dialog=document.createElement('dialog');
   dialog.className='sheet case-sheet ki-sheet';
   dialog.innerHTML=html;
-  const exit=button('×','ib sheet-x',()=>dialog.close());
-  exit.setAttribute('aria-label','닫기');
+  const exit=button('','ib sheet-x',()=>dialog.close());
+  exit.innerHTML=I.close;exit.setAttribute('aria-label','닫기');
   dialog.prepend(exit);
   dialog.setAttribute('aria-label',dialog.querySelector('h2').textContent);
   dialog.addEventListener('close',()=>dialog.remove(),{once:true});
@@ -44,20 +45,24 @@ async function readMonth(key,index){
   } finally {clearTimeout(timer);}
 }
 
+// the papers set aside (not the judgments, kept in the same place): what this device knows of them, and what it has not sent yet
+async function hiddenIds(){
+  const [flags,pending]=await Promise.all(['kciHidden','kciHiddenQ'].map(k=>get('kv',k)));
+  return new Set(Object.keys({...flags,...pending}).filter(id=>/^ART/.test(id)).filter(id=>{
+    const a=flags?.[id],b=pending?.[id];
+    return (b && (!a||b.at>=a.at)?b:a)?.on===true;
+  }));
+}
 async function compareHere(host){
-  const panel=sheet(host,'<h2>숨김 분석</h2><div class="ki-body"><p role="status">발행월을 확인하고 있습니다…</p></div>');
+  const panel=sheet(host,'<div class="cs-head"><h2>숨김 분석</h2></div><div class="ki-body"><p role="status">발행월을 확인하고 있습니다…</p></div>');
   const root=panel.querySelector('.ki-body');
   try{
-    const [index,flags,pending]=await Promise.all(['kci:months:2','kciHidden','kciHiddenQ'].map(k=>get('kv',k)));
+    const [index,ids]=await Promise.all([get('kv','kci:months:2'),hiddenIds()]);
     if(!panel.isConnected || !panel.open)return;
     if(!index?.months)throw Error('archive');
     const keys=Object.keys(index.months).filter(k=>index.months[k]>0);
     const today=new Date(Date.now()+9*3600000).toISOString().slice(0,7);
-    const hidden=id=>{
-      const a=flags?.[id],b=pending?.[id];
-      return (b && (!a||b.at>=a.at)?b:a)?.on===true;
-    };
-    await mount(root,{keys,today,hidden,esc,cached:!navigator.onLine,load:key=>readMonth(key,index)});
+    await mount(root,{keys,today,hidden:id=>ids.has(id),esc,cached:!navigator.onLine,load:key=>readMonth(key,index)});
   } catch {
     if(root.isConnected)root.textContent='기기에 저장된 목록을 확인할 수 없습니다. 연결 후 논문 검색을 다시 열어 주세요.';
   }
@@ -73,15 +78,18 @@ export async function topicSettings() {
       const head=section.querySelector(':scope > .kci-filter');
       if(!head || !window.HTMLDialogElement?.prototype.showModal)return;
       const tools=document.createElement('div');tools.className='ki-tools';head.append(tools);
-      tools.append(button('주제 설정','ki-edit',()=>chooseTopics(value,{
-        sheet:html=>sheet(section,html),esc,apply:async(next,panel)=>{
-          await put('kv',focusKey,next);
-          if(!section.isConnected)return;
-          value=next;settings.match=matcher(next);
-          if(panel.open)panel.close();
-          refresh();
-        }
-      })),button('숨김 분석','ki-open',()=>compareHere(section)));
+      tools.append(button('관심 분야 고치기','ki-edit',async()=>{
+        const box=chooseTopics(value,{
+          sheet:html=>sheet(section,html),esc,apply:async(next,panel)=>{
+            await put('kv',focusKey,next);
+            if(!section.isConnected)return;
+            value=next;settings.match=matcher(next);
+            if(panel.open)panel.close();
+            refresh();
+          }
+        }),n=(await hiddenIds().catch(()=>new Set())).size;
+        if(n)box.querySelector('.ki-body').append(button('숨김 분석 ›','ki-open',()=>compareHere(section)));
+      }));
     }
   };
   return settings;

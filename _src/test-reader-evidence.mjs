@@ -90,9 +90,9 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
 
   test(dir + ' a device whose sync was turned off says so on the 메모 screen, with the way to turn it on where the server is ready', async () => {
-    const src = await (await import('node:fs/promises')).readFile(url('app.js'), 'utf8'), at = src.indexOf('function notebookLabel'), span = {}, button = {}, line = {};
-    const told = (enabled, ready) => { Function('$', 'document', 'notebookState', 'notebookReady', 'notebookBusy', 'shared', 'evidenceTrouble', 'FULL', 'NOT_YET', 'notebookInfo', src.slice(at, src.indexOf('\n}\n', at) + 3) + 'notebookLabel()')(
-      (q) => (q === '.mm-state' ? line : q === 'span' ? span : button), { querySelectorAll: () => [] }, { enabled }, ready, false, {}, '', '가득', '아직', () => ''); return line.hidden ? '' : span.textContent + (button.hidden ? '' : ' ' + button.textContent); };
+    const src = await (await import('node:fs/promises')).readFile(url('app.js'), 'utf8'), at = src.indexOf('const notebookInfo='), end = src.indexOf('function notebookLabel'), span = {}, button = {}, line = {}, inPaper = {};
+    const told = (enabled, ready) => { Function('$', 'document', 'notebookState', 'notebookReady', 'notebookBusy', 'shared', src.slice(at, src.indexOf('\n}\n', end) + 3) + 'notebookLabel()')(
+      (q) => (q === '.mm-state' ? line : q === 'span' ? span : button), { querySelectorAll: () => [inPaper] }, { enabled }, ready, false, {}); assert.equal(inPaper.textContent, enabled ? '' : '동기화 꺼짐', 'over a paper’s memos the same'); return line.hidden ? '' : span.textContent + (button.hidden ? '' : ' ' + button.textContent); };
     assert.deepEqual([told(false, true), told(false, false), told(true, true)], ['동기화 꺼짐 켜기', '동기화 꺼짐', '']);
   });
 

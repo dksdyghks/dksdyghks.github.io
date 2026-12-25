@@ -94,11 +94,11 @@ function mineInto(home, kind, live) {
   const sec = $('.hm-mine', home), head = $('.hm-h', sec), rec = $('.hm-rec', sec), favs = $('.pp-favs', sec), K = KIND[kind], id = K.favs().id;
   const some = anySeed(kind);
   const lay = (n) => {
-    if (!n) FV.open[id] = false; else if (!LOCAL_KCI) FV.open[id] = true;   // (a room with no index: the bookmarks alone)
-    const names = [...(LOCAL_KCI ? [['rec', K.rec]] : []), ...(n ? [['fav', `즐겨찾기 <span class="sec-n">${n.toLocaleString()}${K.favs().unit}</span>`]] : [])], h = headHtml(names, FV.open[id] ? 'fav' : 'rec');
+    if (!n) FV.open[id] = false; else if (!some) FV.open[id] = true;   // (nothing to recommend by, or a room with no index: the bookmarks alone)
+    const names = [...(some ? [['rec', K.rec]] : []), ...(n ? [['fav', `즐겨찾기 <span class="sec-n">${n.toLocaleString()}${K.favs().unit}</span>`]] : [])], h = headHtml(names, FV.open[id] ? 'fav' : 'rec');
     if (head._h !== h) { const had = head.contains(document.activeElement); head._h = h; head.innerHTML = h; if (had) $('[aria-pressed="true"]', head)?.focus({ preventScroll: true }); }
     sec.hidden = !names.length; rec.hidden = !!FV.open[id];
-    home.classList.toggle('is-bare', !names.length || (LOCAL_KCI && !some && !n));
+    home.classList.toggle('is-bare', !names.length);
   };
   sec.dataset.of = kind;
   favs._told = lay;
@@ -107,8 +107,7 @@ function mineInto(home, kind, live) {
     const b = e.target.closest('[data-hm]'); if (!b || (b.dataset.hm === 'fav') === !!FV.open[id]) return;
     FV.open[id] = !FV.open[id]; favHomePaint();
   };
-  if (!LOCAL_KCI) return;
-  if (some) recInto(rec, kind, live); else rec.innerHTML = quiet(WAYS);
+  if (some) recInto(rec, kind, live);
 }
 
 /* ---------- 법령's own: each field's laws ---------- */
