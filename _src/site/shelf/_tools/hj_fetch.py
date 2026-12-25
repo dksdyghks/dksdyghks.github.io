@@ -5,12 +5,13 @@
                                            the next day, then hj_index.py <answers> <shelf/hjq>
   python3 hj_fetch.py --late <shelf/hjq>   every night, two calls: what was decided since the index was made, and what the court
                                            has put right or given a common name in it → late.json { base (the index it stands
-                                           beside: its v), rows: [lines as in rows.tsv] }. Left as it was when either call fails
+                                           beside: its v), rows: [lines as in rows.tsv] }, and first.json (hj_index.py). Left as they
+                                           were when either call fails
 
 The key: DATA_GO_KR_KEY in the environment, never printed.
 """
 import collections, json, os, sys, time, urllib.parse, urllib.request
-from hj_index import decided, items, line, load, nick_of, numbers, one, row
+from hj_index import cells, decided, first, items, line, load, nick_of, numbers, one, row
 
 API = 'https://apis.data.go.kr/9750000/PrecedentInfomationService/'
 FULL = ('getKorPrcdntList', {'numOfRows': '1000', 'jgdmtCort': '전원재판부'})
@@ -61,7 +62,6 @@ def whole(dst):
 
 def late(dst):
     meta = json.load(open(os.path.join(dst, 'v.json'), encoding='utf-8'))
-    cells = lambda l: (l.rstrip('\n').split('\t') + [''] * 12)[:12]
     rows = [cells(l) for l in open(os.path.join(dst, 'rows.tsv'), encoding='utf-8')]
     have = {c[0]: c for c in rows}
     for c in rows:
@@ -92,6 +92,7 @@ def late(dst):
     rows = [line(*c) for c in sorted(out.values(), key=lambda c: (c[1], c[0]), reverse=True)]
     with open(os.path.join(dst, 'late.json'), 'w', encoding='utf-8') as f:
         json.dump({'base': meta['v'], 'rows': rows}, f, ensure_ascii=False, separators=(',', ':'), indent=0)
+    first(dst, {**{c[0]: c for c in have.values()}, **out}.values())
     new = sum(c[0] not in have for c in out.values())
     print(new, 'decisions the index has not, and', len(rows) - new, 'put right')
 

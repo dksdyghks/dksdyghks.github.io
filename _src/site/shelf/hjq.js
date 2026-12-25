@@ -5,6 +5,7 @@
 // _tools/hj_fetch.py --late), and before that the court's own news (fresh.js: takeNews). Neither is waited for longer than its own ask.
 import { openIndex, words, piecesOf, heldBy, intersect, citeKey, todayOf } from './precq.js';
 import * as terms from './terms.js';
+import { OPEN } from './research.js';
 import { oldArticlesOf, wasArticles, wholeOf, stoodUntil, oldLabel, scanArticles, lawId } from './laws.js';
 
 const { version, beside, part, drop, listsOf, anew } = openIndex(new URL('./hjq/', import.meta.url), 'hq', async (v) => { v.late = await beside(v, 'late', (d) => d.base === v.v); });
@@ -142,7 +143,7 @@ const LINK = /^(?:간의|등의|및|또는|관한|대한|대하여|위한|여부
 async function passage(x, p) {
   const b = Math.floor(p / x.v.block), name = `t/${b}.json`, [title, topic, text, from = []] = (await part(x.v, name, (r) => r.json()))[p - b * x.v.block] || [], { ds, op } = x.holds[p];
   if (!from[0] || from[0][0] !== x.rows[ds[0]].no) { drop(x.v, name); throw moved(x); }
-  return { title, topic, text, op };
+  return { title, topic, text, op, joined: !!from[0][2] };
 }
 const unlessMoved = (e) => { if (e && e.code === 'moved') throw e; return null; };
 const asAt = (ask) => async (...a) => { try { return await ask(...a); } catch (e) { if (!e || e.code !== 'moved') throw e; anew(); cur = null; (await current()).half = true; return ask(...a); } };
@@ -237,5 +238,6 @@ export const among = async (a, old = false) => (await ofArticle(a, old)).p;
 export const decision = asAt(async (no) => {
   const x = await current(), d = x.at.get(no);
   if (d == null) return null;
-  return { ...x.rows[d], says: (await Promise.all((x.of.get(d) || []).filter((h) => x.holds[h].ds[0] === d).slice(0, 12).map((h) => passage(x, h).catch(unlessMoved)))).filter(Boolean) };
+  const r = x.rows[d], says = (await Promise.all((x.of.get(d) || []).filter((h) => x.holds[h].ds[0] === d).slice(0, 12).map((h) => passage(x, h).catch(unlessMoved)))).filter(Boolean);
+  return { ...r, says, ...(OPEN ? { joined: r.joined || !!r.also.length || says.some((p) => p.joined) } : {}) };   // (0128.kr/search never has the court's own heading: 등 as the digest writes it)
 });

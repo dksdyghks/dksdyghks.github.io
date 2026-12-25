@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'sha256-oJ9Ma/cKP/r3kfpmcLoVwfeHewEf8AntV/bFOTsL+7Y=' 'sha256-S+oyMNdW+W/+mXGenM+t2gtlQ54lQISoSzMp4O8gzt4='; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self' https://raw.githubusercontent.com https://api.github.com; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>0128 Search</title>
+<meta name="robots" content="noindex">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F5F5F6" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#121317" media="(prefers-color-scheme: dark)">
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
+<link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png">
+<link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png">
+<script type="importmap">{"imports":{"/1502/adjud.js":"/search/closed.js?v=8f54af6fd1","/1502/analyze.js":"/search/closed.js?v=8f54af6fd1","/1502/annot.js":"/search/closed.js?v=8f54af6fd1","/1502/api.js":"/1502/api.js?v=67b0867b84","/1502/app-answer-clicks.js":"/1502/app-answer-clicks.js?v=2143d2b139","/1502/app-beside.js":"/1502/app-beside.js?v=f6a24d9bae","/1502/app-bills.js":"/1502/app-bills.js?v=5733093efd","/1502/app-desk.js":"/search/closed.js?v=8f54af6fd1","/1502/app-draw.js":"/1502/app-draw.js?v=149232762b","/1502/app-favs.js":"/search/closed.js?v=8f54af6fd1","/1502/app-find-all.js":"/1502/app-find-all.js?v=234de6d78c","/1502/app-float.js":"/1502/app-float.js?v=11856af25c","/1502/app-folders.js":"/search/closed.js?v=8f54af6fd1","/1502/app-head.js":"/1502/app-head.js?v=a3b19c5101","/1502/app-hwp.js":"/search/closed.js?v=8f54af6fd1","/1502/app-judg.js":"/search/closed.js?v=8f54af6fd1","/1502/app-kci.js":"/1502/app-kci.js?v=fe2644e151","/1502/app-law-favs.js":"/search/closed.js?v=8f54af6fd1","/1502/app-law-history.js":"/1502/app-law-history.js?v=fb9a9592c3","/1502/app-law-screens.js":"/1502/app-law-screens.js?v=c1bcf8c9a5","/1502/app-list.js":"/search/closed.js?v=8f54af6fd1","/1502/app-marks.js":"/search/closed.js?v=8f54af6fd1","/1502/app-memo-files.js":"/search/closed.js?v=8f54af6fd1","/1502/app-memo-store.js":"/search/closed.js?v=8f54af6fd1","/1502/app-memo-view.js":"/search/closed.js?v=8f54af6fd1","/1502/app-memos.js":"/search/closed.js?v=8f54af6fd1","/1502/app-move.js":"/search/closed.js?v=8f54af6fd1","/1502/app-ocr.js":"/search/closed.js?v=8f54af6fd1","/1502/app-order.js":"/search/closed.js?v=8f54af6fd1","/1502/app-outline.js":"/1502/app-outline.js?v=d93cc90d19","/1502/app-paper-info.js":"/search/closed.js?v=8f54af6fd1","/1502/app-paper-sheet.js":"/1502/app-paper-sheet.js?v=5deccca849","/1502/app-papers-find.js":"/1502/app-papers-find.js?v=0ac410354c","/1502/app-places.js":"/search/closed.js?v=8f54af6fd1","/1502/app-prefs.js":"/search/closed.js?v=8f54af6fd1","/1502/app-reading.js":"/search/closed.js?v=8f54af6fd1","/1502/app-recent.js":"/1502/app-recent.js?v=ef3f92219d","/1502/app-recs.js":"/search/closed.js?v=8f54af6fd1","/1502/app-reset.js":"/search/closed.js?v=8f54af6fd1","/1502/app-search-home.js":"/1502/app-search-home.js?v=5904f68242","/1502/app-search.js":"/search/closed.js?v=8f54af6fd1","/1502/app-seeds.js":"/search/closed.js?v=8f54af6fd1","/1502/app-settings.js":"/search/closed.js?v=8f54af6fd1","/1502/app-share.js":"/search/closed.js?v=8f54af6fd1","/1502/app-shelf.js":"/search/closed.js?v=8f54af6fd1","/1502/app-shell.js":"/search/closed.js?v=8f54af6fd1","/1502/app-steps.js":"/1502/app-steps.js?v=5b075439b6","/1502/app-tables.js":"/1502/app-tables.js?v=a97875ced4","/1502/app-ui.js":"/1502/app-ui.js?v=027b31cdbc","/1502/app-upload.js":"/search/closed.js?v=8f54af6fd1","/1502/app-wip.js":"/search/closed.js?v=8f54af6fd1","/1502/app.js":"/1502/app.js?v=f6bccaca85","/1502/arrange.js":"/search/closed.js?v=8f54af6fd1","/1502/biblio.js":"/search/closed.js?v=8f54af6fd1","/1502/bills.js":"/1502/bills.js?v=bd747131b5","/1502/bulksave.js":"/search/closed.js?v=8f54af6fd1","/1502/cases.js":"/1502/cases.js?v=05f4c0ae6d","/1502/ccnews.js":"/1502/ccnews.js?v=b0d41e6613","/1502/cite.js":"/1502/cite.js?v=4a9593836c","/1502/citemap.js":"/1502/citemap.js?v=784c16cf18","/1502/court.js":"/1502/court.js?v=bc70f4ad88","/1502/docmodel.js":"/search/closed.js?v=8f54af6fd1","/1502/docxkit.js":"/search/closed.js?v=8f54af6fd1","/1502/draftmodel.js":"/search/closed.js?v=8f54af6fd1","/1502/drafts.js":"/search/closed.js?v=8f54af6fd1","/1502/early-papers.js":"/1502/early-papers.js?v=8b29eaed9d","/1502/evidence-backup.js":"/search/closed.js?v=8f54af6fd1","/1502/evidence.js":"/search/closed.js?v=8f54af6fd1","/1502/fresh.js":"/1502/fresh.js?v=1b31514dc1","/1502/hanja.js":"/1502/hanja.js?v=09f8712a8c","/1502/hjq.js":"/1502/hjq.js?v=d364a2ac71","/1502/hwpfile.js":"/search/closed.js?v=8f54af6fd1","/1502/hwpxkit.js":"/search/closed.js?v=8f54af6fd1","/1502/journal-pages.js":"/1502/journal-pages.js?v=ef5791eabf","/1502/judg-read.js":"/search/closed.js?v=8f54af6fd1","/1502/judg-store.js":"/search/closed.js?v=8f54af6fd1","/1502/judg.js":"/search/closed.js?v=8f54af6fd1","/1502/judgment.js":"/search/closed.js?v=8f54af6fd1","/1502/kci-insights.js":"/search/closed.js?v=8f54af6fd1","/1502/kci-match.js":"/search/closed.js?v=8f54af6fd1","/1502/kci-view.js":"/search/closed.js?v=8f54af6fd1","/1502/kci.js":"/1502/kci.js?v=d575432ba0","/1502/kciq.js":"/1502/kciq.js?v=4ad590b230","/1502/labnext.js":"/1502/labnext.js?v=8d88341e5f","/1502/later.js":"/1502/later.js?v=afa8c58f63","/1502/laws.js":"/1502/laws.js?v=07d2b507dc","/1502/lawtime.js":"/1502/lawtime.js?v=1f6c7551da","/1502/lead.js":"/1502/lead.js?v=1f9469959f","/1502/memos.js":"/search/closed.js?v=8f54af6fd1","/1502/moleg.js":"/1502/moleg.js?v=e4a47b5dd6","/1502/naming.js":"/1502/naming.js?v=584f308e07","/1502/nars.js":"/search/closed.js?v=8f54af6fd1","/1502/notebook-sync.js":"/1502/notebook-sync.js?v=2de51c112b","/1502/ocr.js":"/search/closed.js?v=8f54af6fd1","/1502/paperonly.js":"/1502/paperonly.js?v=646fc0218b","/1502/papers.js":"/1502/papers.js?v=c002855388","/1502/pdfkit.js":"/search/closed.js?v=8f54af6fd1","/1502/pfind.js":"/1502/pfind.js?v=9a4ce69890","/1502/precq.js":"/1502/precq.js?v=e3927342d9","/1502/quoted.js":"/search/closed.js?v=8f54af6fd1","/1502/reader-cite.js":"/search/closed.js?v=8f54af6fd1","/1502/reader-find.js":"/search/closed.js?v=8f54af6fd1","/1502/reader-loupe.js":"/search/closed.js?v=8f54af6fd1","/1502/reader-marks.js":"/search/closed.js?v=8f54af6fd1","/1502/reader-panel.js":"/search/closed.js?v=8f54af6fd1","/1502/reader-refs.js":"/search/closed.js?v=8f54af6fd1","/1502/reader-select.js":"/search/closed.js?v=8f54af6fd1","/1502/reader-slip.js":"/search/closed.js?v=8f54af6fd1","/1502/reader.js":"/search/closed.js?v=8f54af6fd1","/1502/recommend-law.js":"/1502/recommend-law.js?v=37dfacc035","/1502/recommend.js":"/1502/recommend.js?v=f76bbe51fd","/1502/refexport.js":"/search/closed.js?v=8f54af6fd1","/1502/refs.js":"/search/closed.js?v=8f54af6fd1","/1502/research.js":"/1502/research.js?v=e3266129a8","/1502/rules.js":"/1502/rules.js?v=f4624ac1c6","/1502/sidedraft.js":"/search/closed.js?v=8f54af6fd1","/1502/store.js":"/search/store.js?v=2b39c9e844","/1502/terms.js":"/1502/terms.js?v=22a09611e0","/1502/verify.js":"/search/closed.js?v=8f54af6fd1","/1502/write.js":"/search/closed.js?v=8f54af6fd1","/1502/zipkit.js":"/search/closed.js?v=8f54af6fd1"}}</script>
+<script>/* 0128.kr/search: its settings, its own storage, and one more try when it does not start. In the page itself (sync-research.py),
+   before any module: a file of its own that failed to come would leave the page on a room's storage. */
+window.SHELF_CONFIG = { open: !!(window.HTMLScriptElement && HTMLScriptElement.supports && HTMLScriptElement.supports('importmap')), name: '0128 Search' };   // (a browser too old for import maps would draw a room's frame: a card instead)
+(function () {
+  var P = 'search:';
+  try {
+    var S = Storage.prototype, get = S.getItem, set = S.setItem, rem = S.removeItem, key = S.key;
+    var len = Object.getOwnPropertyDescriptor(S, 'length').get;
+    var own = function (st) { var out = [], n = len.call(st), i, k; for (i = 0; i < n; i++) { k = key.call(st, i); if (k != null && k.indexOf(P) === 0) out.push(k); } return out; };
+    S.getItem = function (k) { return get.call(this, P + k); };
+    S.setItem = function (k, v) { return set.call(this, P + k, v); };
+    S.removeItem = function (k) { return rem.call(this, P + k); };
+    S.key = function (i) { var k = own(this)[i]; return k == null ? null : k.slice(P.length); };
+    S.clear = function () { var o = own(this), i; for (i = 0; i < o.length; i++) rem.call(this, o[i]); };
+    Object.defineProperty(S, 'length', { configurable: true, enumerable: true, get: function () { return own(this).length; } });
+    // the storage objects themselves: their keys as properties (Object.keys, for-in, storage.name, storage[name] = v,
+    // delete storage.name) are this room's only, without the prefix
+    var names = { getItem: 1, setItem: 1, removeItem: 1, key: 1, clear: 1, length: 1 };
+    var view = function (st) {
+      return new Proxy(st, {
+        get: function (t, k) {
+          if (typeof k !== 'string' || names[k] || k in S || k in Object.prototype) { var v = Reflect.get(t, k, t); return typeof v === 'function' ? v.bind(t) : v; }
+          var x = get.call(t, P + k); return x === null ? undefined : x;
+        },
+        set: function (t, k, v) { if (typeof k !== 'string' || names[k]) return Reflect.set(t, k, v, t); set.call(t, P + k, v); return true; },
+        has: function (t, k) { return typeof k === 'string' && !names[k] && get.call(t, P + k) !== null ? true : k in S; },
+        deleteProperty: function (t, k) { if (typeof k === 'string') rem.call(t, P + k); return true; },
+        ownKeys: function (t) { return own(t).map(function (k) { return k.slice(P.length); }); },
+        getOwnPropertyDescriptor: function (t, k) {
+          var x = typeof k === 'string' ? get.call(t, P + k) : null;
+          return x === null ? undefined : { value: x, writable: true, enumerable: true, configurable: true };
+        },
+        defineProperty: function (t, k, d) { if (typeof k === 'string' && 'value' in d) { set.call(t, P + k, d.value); return true; } return false; }
+      });
+    };
+    ['localStorage', 'sessionStorage'].forEach(function (n) {
+      var real; try { real = window[n]; } catch (e) { return; }   // (blocked storage: left as it is)
+      if (!real) return;
+      var v = view(real);
+      Object.defineProperty(window, n, { configurable: true, enumerable: true, get: function () { return v; } });
+    });
+  } catch (e) { /* no storage here */ }
+  try {
+    var F = IDBFactory.prototype, open = F.open, drop = F.deleteDatabase;
+    F.open = function (name, v) { return arguments.length > 1 ? open.call(this, P + name, v) : open.call(this, P + name); };
+    F.deleteDatabase = function (name) { return drop.call(this, P + name); };
+    if (F.databases) {
+      var dbs = F.databases;
+      F.databases = function () {
+        return dbs.call(this).then(function (l) {
+          return l.filter(function (d) { return d.name.indexOf(P) === 0; }).map(function (d) { return { name: d.name.slice(P.length), version: d.version }; });
+        });
+      };
+    }
+  } catch (e) { /* no IndexedDB here */ }
+})();
+/* and nothing in localStorage: what the search keeps there (the last tab) goes with the tab */
+Object.defineProperty(window, 'localStorage', { configurable: true, get: function () { return window.sessionStorage; } });
+/* Safari's colour for the top edge (app.css .top-tint) */
+(function () { var t = document.createElement('div'); t.className = 'top-tint'; t.setAttribute('aria-hidden', 'true'); document.documentElement.appendChild(t); })();
+/* GitHub Pages keeps an old page ten minutes: one that meets newer modules is fetched afresh and read once more, once.
+   Nothing of a room's is deleted */
+(function () {
+  var up = false, going = false, KEY = 'again';
+  var once = function (v) { try { if (v === undefined) return sessionStorage.getItem(KEY); if (v) sessionStorage.setItem(KEY, v); else sessionStorage.removeItem(KEY); } catch (e) { return '1'; } };
+  var fresh = window.__shelfFresh = function () {   // (app.js bootCard: its button)
+    if (going) return; going = true; once('1');
+    var on = function () { location.reload(); }, get = function (u) { return fetch(u, { cache: 'reload' }).then(function (r) { return r.blob(); }).catch(function () {}); };
+    // (WebKit keeps a part that failed past a reload, and refuses it again unasked: each is asked for once more, 4 s at most)
+    var parts = Object.values(JSON.parse(document.querySelector('script[type=importmap]').textContent).imports);
+    get(location.pathname).then(function () { setTimeout(on, 4000); return Promise.all(parts.filter(function (u, i) { return parts.indexOf(u) === i; }).map(get)); }).then(on);
+    setTimeout(on, 10000);
+  };
+  var again = function () { document.documentElement.hidden = true; fresh(); };   // (by itself, the first time: nothing half made is shown meanwhile)
+  var failed = function () {
+    if (up || going) return;
+    if (!once()) { again(); return; }
+    document.body.innerHTML = '<div class="gate"><div class="gate-card"><h1 class="brand-big">0128 Search</h1><p class="gate-s" role="status">지금은 열지 못했습니다</p><button type="button" class="btn primary gate-retry">다시 불러오기</button></div></div>';
+    document.querySelector('.gate-retry').onclick = fresh;
+  };
+  window.__shelfUp = function () { var late = document.querySelector('.gate'); if (document.querySelector('.app')) { up = true; once(''); if (late) late.remove(); } else failed(); };
+  addEventListener('error', function (e) {
+    var t = e.target || {};
+    if (e instanceof ErrorEvent || t.tagName === 'SCRIPT') failed(); else if (t.rel === 'stylesheet' && !up && !once()) again();
+  }, true);
+  addEventListener('load', function () { setTimeout(failed, 12000); });
+})();
+</script>
+<link rel="modulepreload" href="/1502/api.js?v=67b0867b84">
+<link rel="modulepreload" href="/1502/app-answer-clicks.js?v=2143d2b139">
+<link rel="modulepreload" href="/1502/app-beside.js?v=f6a24d9bae">
+<link rel="modulepreload" href="/1502/app-bills.js?v=5733093efd">
+<link rel="modulepreload" href="/1502/app-draw.js?v=149232762b">
+<link rel="modulepreload" href="/1502/app-find-all.js?v=234de6d78c">
+<link rel="modulepreload" href="/1502/app-float.js?v=11856af25c">
+<link rel="modulepreload" href="/1502/app-head.js?v=a3b19c5101">
+<link rel="modulepreload" href="/1502/app-kci.js?v=fe2644e151">
+<link rel="modulepreload" href="/1502/app-law-history.js?v=fb9a9592c3">
+<link rel="modulepreload" href="/1502/app-law-screens.js?v=c1bcf8c9a5">
+<link rel="modulepreload" href="/1502/app-outline.js?v=d93cc90d19">
+<link rel="modulepreload" href="/1502/app-paper-sheet.js?v=5deccca849">
+<link rel="modulepreload" href="/1502/app-papers-find.js?v=0ac410354c">
+<link rel="modulepreload" href="/1502/app-recent.js?v=ef3f92219d">
+<link rel="modulepreload" href="/1502/app-search-home.js?v=5904f68242">
+<link rel="modulepreload" href="/1502/app-steps.js?v=5b075439b6">
+<link rel="modulepreload" href="/1502/app-tables.js?v=a97875ced4">
+<link rel="modulepreload" href="/1502/app-ui.js?v=027b31cdbc">
+<link rel="modulepreload" href="/1502/app.js?v=f6bccaca85">
+<link rel="modulepreload" href="/1502/bills.js?v=bd747131b5">
+<link rel="modulepreload" href="/1502/cases.js?v=05f4c0ae6d">
+<link rel="modulepreload" href="/1502/ccnews.js?v=b0d41e6613">
+<link rel="modulepreload" href="/1502/cite.js?v=4a9593836c">
+<link rel="modulepreload" href="/1502/court.js?v=bc70f4ad88">
+<link rel="modulepreload" href="/1502/early-papers.js?v=8b29eaed9d">
+<link rel="modulepreload" href="/1502/fresh.js?v=1b31514dc1">
+<link rel="modulepreload" href="/1502/hanja.js?v=09f8712a8c">
+<link rel="modulepreload" href="/1502/hjq.js?v=d364a2ac71">
+<link rel="modulepreload" href="/1502/journal-pages.js?v=ef5791eabf">
+<link rel="modulepreload" href="/1502/kci.js?v=d575432ba0">
+<link rel="modulepreload" href="/1502/kciq.js?v=4ad590b230">
+<link rel="modulepreload" href="/1502/laws.js?v=07d2b507dc">
+<link rel="modulepreload" href="/1502/lead.js?v=1f9469959f">
+<link rel="modulepreload" href="/1502/moleg.js?v=e4a47b5dd6">
+<link rel="modulepreload" href="/1502/naming.js?v=584f308e07">
+<link rel="modulepreload" href="/1502/notebook-sync.js?v=2de51c112b">
+<link rel="modulepreload" href="/1502/paperonly.js?v=646fc0218b">
+<link rel="modulepreload" href="/1502/papers.js?v=c002855388">
+<link rel="modulepreload" href="/1502/pfind.js?v=9a4ce69890">
+<link rel="modulepreload" href="/1502/precq.js?v=e3927342d9">
+<link rel="modulepreload" href="/1502/recommend.js?v=f76bbe51fd">
+<link rel="modulepreload" href="/1502/research.js?v=e3266129a8">
+<link rel="modulepreload" href="/1502/rules.js?v=f4624ac1c6">
+<link rel="modulepreload" href="/search/store.js?v=2b39c9e844">
+<link rel="modulepreload" href="/1502/terms.js?v=22a09611e0">
+<link rel="modulepreload" href="/search/closed.js?v=8f54af6fd1">
+<link rel="modulepreload" href="/1502/store.js?v=83df8d58e6">
+<link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
+<link rel="stylesheet" href="/fonts/noto-serif-kr/noto-serif-kr.css">
+<link rel="stylesheet" href="/1502/app.css?v=e16d4cfb12">
+<link rel="stylesheet" href="/1502/labnext.css?v=20bcd2234d">
+<link rel="stylesheet" href="/1502/kci-view.css?v=75b8b8a3ef">
+<link rel="stylesheet" href="/search/page.css?v=85b3cbfcdf">
+<script type="module" src="/1502/app.js?v=f6bccaca85"></script>
+</head>
+<body></body>
+</html>

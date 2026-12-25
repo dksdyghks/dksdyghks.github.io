@@ -11,7 +11,7 @@ export const LAWS = {
   헌법: { gubun: '1147', full: '대한민국헌법', again: 365 * 864e5 },
   헌법재판소법: { gubun: '1148', full: '헌법재판소법', again: 30 * 864e5 },
 };
-const ALIAS = { 헌법: '헌법', 대한민국헌법: '헌법', 헌재법: '헌법재판소법', 헌법재판소법: '헌법재판소법' };
+const ALIAS = { __proto__: null, 헌법: '헌법', 대한민국헌법: '헌법', 헌재법: '헌법재판소법', 헌법재판소법: '헌법재판소법' };
 export const lawKey = (name) => ALIAS[String(name || '').replace(/\s+/g, '')] || null;
 
 /* ---------------- what a search asks for ---------------- */

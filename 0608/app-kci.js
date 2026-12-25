@@ -1,5 +1,6 @@
 // 책장 (app.js's part): KCI law papers — the index, the new papers, the papers set aside
 import * as api from './api.js';
+import { OPEN } from './research.js';
 import * as store from './store.js';
 import { papers, naming, kci, kciq, $, unbroken, esc, I, LOCAL_KCI } from './app.js';
 import { uiMerge } from './app-prefs.js';
@@ -8,7 +9,7 @@ import { kciPg, paperShortcut, matchingFile, shelfTitles } from './app-paper-she
 import { recRow } from './app-recs.js';
 import { toast } from './app-ui.js';
 /* KCI law papers. Month files are partial and dated by publication. */
-const kciUrl = (path) => new URL('../1502/kci/' + path, location.href);
+const kciUrl = (path) => new URL('../1502/kci/' + path, OPEN ? import.meta.url : location.href);
 let kciIdxP = null, kciNewP = null, kciIdxAt = 0;
 const kciAnew = () => { kciIdxP = kciNewP = null; };   // (새로고침)
 async function kciJson(path, check='') {
@@ -172,7 +173,7 @@ function kciMonthRows(list, preferred, hidden, match) {
   return ordered.sort((a,b)=>rank.get(a.id)-rank.get(b.id));
 }
 const KCI_FIRST = 10;
-let kciSeen = {preferred:true,filter:'',want:KCI_FIRST};   // (how the list was left)
+let kciSeen = {preferred:!OPEN,filter:'',want:KCI_FIRST};   // (how the list was left)
 async function kciNewSec(sec, live) {
   if (!sec) return;
   const synced=kciHiddenReady().catch(()=>{});
@@ -239,7 +240,7 @@ async function kciNewSec(sec, live) {
         const count=!focused && a.length<full.length ? '관심 '+a.length+'편 / 수집 '+full.length+'편' : a.length+'편';
         html += '<div class="kci-month">'+monthName(key)+' · '+count+'</div>'; last = key;
       }
-      html += recRow(x, shelf, {x:true,jtap:true});
+      html += recRow(x, shelf, {x:!OPEN,jtap:true});
     }
     const through = /^\d{4}-\d\d-\d\d$/.test(idx?.through) ? unbroken(idx.through.split('-').map(Number).join('. ')+'.')+'까지 모은 논문' : '지금까지 모은 논문';
     const status = failed ? (navigator.onLine?'발행월 목록을 불러오지 못했습니다.':'이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요.') :
@@ -252,14 +253,14 @@ async function kciNewSec(sec, live) {
       '이 기간에 표시할 수집 논문이 없습니다';
     const moreLabel = failed || (!idx && !more) ? '목록 다시 불러오기' : older ? monthName(older)+' 더 보기' : '더 보기';
     sec.hidden = false;
-    sec.innerHTML = '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select><select aria-label="학술지 범위">'+options2+'</select></div>'+
+    sec.innerHTML = '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select>'+(OPEN?'':'<select aria-label="학술지 범위">'+options2+'</select>')+'</div>'+
       '<p class="kci-foot" role="status">'+esc((status || (idx?through:'KCI 논문 목록에 닿지 않습니다'))+note)+'</p>'+
       '<div class="list law-list kci-list">'+(html || '<p class="none">'+esc(empty)+'</p>')+
       (more||failed||!idx?'<button type="button" class="more kci-more">'+esc(moreLabel)+'</button>':'')+'</div>';
     const [month,field] = sec.querySelectorAll('select');
     const restart = () => { want = KCI_FIRST; span = 1; return draw(); };
     month.onchange = () => { filter = month.value; return restart(); };
-    field.onchange = () => { preferred = field.value === 'fav'; return restart(); };
+    if (field) field.onchange = () => { preferred = field.value === 'fav'; return restart(); };
     focus?.attach(sec, () => { preferred = true; return restart(); });
     const mb = $('.kci-more',sec);
     if (mb) mb.onclick = () => {

@@ -13,6 +13,7 @@ import * as kciq from './kciq.js';
 import * as naming from './naming.js';
 import * as terms from './terms.js';
 import * as paperonly from './paperonly.js';
+import { OPEN } from './research.js';
 
 export const SRC_WAIT = 15000;                            // a source not answered by then is taken for one that failed (Feed.pull)
 // These are display deadlines. The server request can still deliver a page.
@@ -770,6 +771,8 @@ const ASK = {
     } catch (e) { if (e.code === 'no_key') api.markSource('kci', e); throw e; }
   }),
 };
+// (0128.kr/search has no server to ask: the index alone answers there, and no source is said to be missing)
+if (OPEN) ASK.nanet = ASK.kci = async () => ({ total: 0, rows: [] });
 // a paper (one source's row) that holds every word of a topic — in its title, keywords, abstract, authors or journal, or a
 // long word by its two halves in its title or keywords ('공법상 계약' in 「공법상계약의 해지」)
 function topicHolds(p, topic) {

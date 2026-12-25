@@ -1,5 +1,6 @@
 // 책장 (app.js's part): 헌재 결정, and the 판례 and 법령 screens
 import * as api from './api.js';
+import { OPEN } from './research.js';
 import { naming, cases, laws, papers, research, moleg, rules, precq, hjq, $, unbroken, esc, el, unreached, offline, S, isSrc } from './app.js';
 import { watchOf, watchCounts, watchToggle, watchSeen, watchBtn } from './app-prefs.js';
 import { setText, setAttr, patchList, labnext } from './app-draw.js';
@@ -241,7 +242,7 @@ function tellSecs(cols, box, live) {
       const y = box.getBoundingClientRect().top;
       told._html = html; told.innerHTML = html;
       const d = read ? box.getBoundingClientRect().top - y : 0;
-      if (d) $('.content').scrollTop += d;
+      if (d && !(OPEN && !$('.content').scrollTop)) $('.content').scrollTop += d;   // (0128.kr/search: nothing scrolled yet, its counts stay in sight)
     }
     read ||= !!box.getClientRects().length && !!box.querySelector('.lrow, .row, .law-card');   // (a frame still made aside is not read)
     told.onclick = (e) => {
@@ -404,6 +405,7 @@ async function caseAsks(q) {
     if (key !== '헌법') secs.splice(2, 0, ['expc', '법령해석례 <small>법제처</small>', (pg) => moleg.interps(name, pg)]);
     if (named) { way = lawWay(name, '법령 보기', key ? q : name); none = '이 법령을 다룬 판례를 찾지 못했습니다'; }
   }
+  if (OPEN) secs = secs.filter(([k]) => k === 'hj' || k === 'court');   // (the two indexes; the other lists are asked through a server)
   return { art, secs, head, way, none, unknown };   // (unknown: no law of the name asked)
 }
 // the one case a question names: { cno } (헌재's), { court } (a court's), or { shape } — shaped like a case number but none
@@ -455,7 +457,7 @@ async function casesView(box, q, live, commit = () => {}, early = null) {
   setTimeout(go, LEAD_WAIT);
   // 행정심판 재결례 (국민권익위 온라인행정심판): right after 법원 판결, from the server's index of the last three years (adjud.js) —
   // drawn by adjud.js inside a place of its own, shown when it has rows (or what it could not reach)
-  const courtSec = !art && $('[data-sec="court"]', box);
+  const courtSec = !art && !OPEN && $('[data-sec="court"]', box);
   if (courtSec) {
     courtSec.insertAdjacentHTML('afterend', lawSec('acrc', '행정심판 재결례 <small>국민권익위 온라인행정심판</small>').replace('<div class="list law-list"></div>', '<div class="aj-wrap" hidden><section data-sec="acrc-in"></section></div>'));
     st.left++;
@@ -511,9 +513,9 @@ async function lawsView(box, q, live, commit = () => {}, early = null) {
       clearTimeout(wait);
       if (!live()) return;
       const num = !!law && typeof art.art === 'number';
-      if (num) billLine($('.bill-at', box), law, art, live);
+      if (num && !OPEN) billLine($('.bill-at', box), law, art, live);
       casesLink($('.x-cases', box), q, art, live);
-      if (num && laws.lawKey(law.full) !== '헌법') {
+      if (num && !OPEN && laws.lawKey(law.full) !== '헌법') {
         box.insertAdjacentHTML('beforeend', `<section class="law-sec slot mo-sec is-wait" data-sec="artexpc"><h2 class="sec-h slot-h">이 조문 관련 법령해석례 <small>법제처</small> <span class="sec-n"></span><span class="slot-st">검색 중</span></h2><div class="list law-list"></div></section>`);
       }
       const tail = art.art === '전문' ? '전문' : `제${art.art}조${art.sub ? '의' + art.sub : ''}${art.para ? `제${art.para}항` : ''}`;
@@ -541,11 +543,11 @@ async function lawsView(box, q, live, commit = () => {}, early = null) {
       if (!law) { if ($('.whole-sec', box).dataset.err === 'repealed') casesLink($('.x-cases', box), q, null, live); else { box.classList.remove('has-text'); $('.law-told', box).remove(); lawNamesSec(box, q, live, true); } shown(); return; }
       const ren = named && named.was ? renamedNote(laws.oldLaw(q)) : '', h = ren && $('.whole-sec .lc-h', box);
       if (h) h.insertAdjacentHTML('afterend', ren);
-      billLine($('.bill-at', box), law, null, live);
+      if (!OPEN) billLine($('.bill-at', box), law, null, live);
       casesLink($('.x-cases', box), key ? q : law.full, null, live, law);
       shown();
       // 국회입법조사처's reports that name this law in their titles (the law itself, not its 시행령 or 규칙)
-      if (!/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
+      if (!OPEN && !/(?:시행령|시행규칙)$/.test(law.full)) import('./nars.js').then((m) => m.lawSection($('.nr-sec', box), law.full, { upload, toast, live, aliases: laws.lawAliases(law.full), mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) }), () => 0);
       if (key !== '헌법') ruleSecs(box, law.full.replace(/\s*(?:시행령|시행규칙)$/, ''), live);
     });
     return;
@@ -611,6 +613,7 @@ const defRow = (d) => { const lab = `${d.law} 제${d.art}조${d.sub ? '의' + d.
 const official = new Map();
 const lawLink = (name, url) => { const a = document.createElement('a'); a.href = url; a.textContent = name; a.target = '_blank'; a.rel = 'noopener noreferrer'; return a; };
 function officialLaws(q) {
+  if (OPEN) return Promise.resolve([]);
   if (!official.has(q)) {
     const p = api.lawSearch({ target: 'law', query: q, display: '20' }).then((d) => [...new Set(currentLawRows(d).map((x) => x.법령명한글))].map((name) => { const a = lawLink(name, laws.lawGoKr.law(name)); a.className = 'lrow'; return a.outerHTML; }));
     official.set(q, p); p.catch(() => official.delete(q));
@@ -634,7 +637,7 @@ async function lawNamesSec(box, q, live, close) {
   const defsHtml = defs && defs.length ? `<h2 class="sec-h">‘${esc(q)}’의 뜻을 정한 조문 <span class="sec-n">${defs.length}개</span></h2><div class="list law-list def-list">${defs.map(defRow).join('')}</div>` : '';
   sec.innerHTML = defsHtml + (names.length
     ? `<h2 class="sec-h">${close ? '비슷한 이름의 법령' : '법령'} <span class="sec-n">${names.length >= 30 ? '30개 넘게' : names.length + '개'}</span></h2><div class="list law-list">${names.map(lawNameRow).join('')}</div>`
-    : close ? '' : `<p class="none">${navigator.onLine === false ? unreached('검색할 수 있습니다', '검색해 보세요') : `‘${esc(q)}’ — 이 낱말이 이름에 든 법령은 없습니다`}</p>`)
+    : close ? '' : `<p class="none">${navigator.onLine === false ? unreached('검색할 수 있습니다', '검색해 보세요') : `‘${esc(q)}’ — 이 낱말이 이름에 든 법령${OPEN ? '을 찾지 못했습니다' : '은 없습니다'}`}</p>`)
     + `<p class="law-note x-also"><button type="button" class="law-eg" data-cq="${esc(q)}">판례에서 ‘${esc(q)}’ 검색</button></p>`;
   box.appendChild(sec);
   if ((close || !names.length) && q.trim().length >= 2 && q.length <= 200 && navigator.onLine !== false) {
@@ -691,6 +694,7 @@ function casesLink(at, q, art, live, law) {
 // the shelf's papers that cite what was looked up, right under it
 // (art: an article, found where the papers cite it however they write it — pageHits' articleFinder)
 function mineSec(box, keys, q, live, art = null, after = null) {
+  if (OPEN) return null;
   // (a place of its own from the start — its head says how far the reading has come — and its rows added under it; none found:
   // one line says so)
   const sec = el('section', 'mine-sec slot is-wait', '<h2 class="sec-h slot-h">내 책장에서 <span class="sec-n"></span><span class="slot-st">검색 중</span></h2><div class="list mine-list"></div>');
@@ -834,7 +838,7 @@ function slotState(sec, n, note = '', why = '') {
   if (sec.classList.contains('is-wait')) sec.classList.remove('is-wait');
   if (sec.classList.contains('is-empty') !== !n) sec.classList.toggle('is-empty', !n);
   const st = $('.slot-st', sec);
-  if (st) { setText(st, n ? '' : note || '이 말로는 없음'); setAttr(st, 'title', why || null); }
+  if (st) { setText(st, n ? '' : OPEN && (!note || note === '없음') ? '찾지 못했습니다' : note || '이 말로는 없음'); setAttr(st, 'title', why || null); }
 }
 // a late answer, with sections under it already drawn: the rows wait behind 보기 in the head (a tap opens them)
 function slotFold(sec, label, open) {
@@ -973,7 +977,7 @@ async function articleCard(box, a, live, old = null) {
   // (the 위헌·헌법불합치 band is drawn with the card when the list is at hand within a moment — not put in above the text later)
   const ucP = typeof laws.unconstList === 'function' ? Promise.resolve().then(() => laws.unconstList()).catch(() => null) : Promise.resolve(null);
   let law;
-  try { law = await laws.lawText(a.law); } catch (e) { if (live()) box.innerHTML = e && /nolaw|repealed/.test(e.code) ? lawLinkCard(a, e.code, e) : `<div class="law-card">${artCardFav(a)}<p class="none">${lawErr(e)}</p></div>`; return null; }
+  try { law = await laws.lawText(a.law); } catch (e) { if (live()) box.innerHTML = e && (OPEN || /nolaw|repealed/.test(e.code)) ? lawLinkCard(a, e.code, e) : `<div class="law-card">${artCardFav(a)}<p class="none">${lawErr(e)}</p></div>`; return null; }
   if (!live()) return null;
   const context = old ? cases.caseLawNote(old.by, old.caseDate) : '';
   const contextHtml = context ? `<p class="law-note faint">${esc(context)}</p>` : '';

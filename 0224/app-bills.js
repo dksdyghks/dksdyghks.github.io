@@ -13,6 +13,7 @@ import { hintOf, sayResult, lawErr, goneText } from './app-law-screens.js';
 import { linkByl, copyText } from './app-tables.js';
 import { compareFile, openFile } from './app-reading.js';
 import { printedPage } from './app-marks.js';
+import { OPEN } from './research.js';
 import { upload } from './app-upload.js';
 import { partsOf } from './app-outline.js';
 import { nav, noteScroll, toast, sheetRec, placeOf, leaveSheet, sheet, closeSheet, nameHtml, shownName } from './app-ui.js';
@@ -122,7 +123,7 @@ function courtDayIn(texts) {   // the court and day most of the texts put just b
 }
 const courtSaid = (q) => [q.court, q.date && laws.dateText(q.date.replace(/-/g, '')), q.no].filter(Boolean).join(' ');   // ('대법원 2022. 8. 25. 2020도6061': not known to be a 판결 or a 결정)
 const courtMissHtml = (ref, no, why, said) => `<div class="law-card court-miss"><div class="lc-h"><b>${esc(ref)}</b><span>법원 판결</span></div>
-  <p class="law-note cm-day">${said ? esc(said) : '&nbsp;'}</p><p class="law-note">${why}</p>
+  <p class="law-note cm-day">${said ? esc(said) : OPEN ? '' : '&nbsp;'}</p><p class="law-note">${why}</p>
   <div class="lc-acts">${laws.ownWay(ref)}<a class="btn ghost small" href="${laws.lawGoKr.precSearch(no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a><a class="btn ghost small" href="${GLAW}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">대법원 종합법률정보에서 검색</a>${laws.fileWay()}</div></div>`;
 function courtDayLine(box, q, results) {
   const line = $('.cm-day', box); if (!line) return;
@@ -155,7 +156,7 @@ async function courtCard(box, q, live, mineP = null, asked = '') {
 }
 function lawLinkCard(a, why, e) {
   const label = `${a.law} ${laws.artLabel(a)}${a.para ? ` 제${a.para}항` : ''}`;
-  const msg = why === 'nolaw' ? '현행 법령 가운데 이 이름의 법령이 없습니다. 폐지되었거나 이름이 바뀐 법률일 수 있습니다 — 정식 이름이나 약칭으로 검색해 보세요.'
+  const msg = OPEN && why === 'nolaw' ? lawErr({ code: why }) : why === 'nolaw' ? '현행 법령 가운데 이 이름의 법령이 없습니다. 폐지되었거나 이름이 바뀐 법률일 수 있습니다 — 정식 이름이나 약칭으로 검색해 보세요.'
     : why === 'repealed' ? `폐지된 법률입니다${goneText(e)}. 이 조문을 다룬 판례는 아래 ‘이 조문의 판례’에서 볼 수 있습니다.`
     : '지금은 이 조문을 불러오지 못했습니다.';
   return `<div class="law-card"><div class="lc-h"><b>${esc(label)}</b></div>
@@ -256,7 +257,7 @@ function citedPanel(sec,results,term) {
 // (the number as papers write it is found in its 등 form too — '2007헌마1001등' holds '2007헌마1001', and a longer number
 // never matches a shorter one: pageHits. onDone(results): what was found, once every paper is read — 평석 찾기 puts these first)
 function appendShelfCites(box, term, label, what = '이 결정을', onDone = null, at = null) {
-  if (!term || box.dataset.cited) return null;
+  if (OPEN || !term || box.dataset.cited) return null;
   box.dataset.cited = '1';
   const body = $('.cs-body', box); if (!body) return null;
   // (its place at the sheet's foot from the start — how far the reading has come, then how many papers, or one line saying
@@ -544,12 +545,12 @@ function caseSheet(no, trail = [], hint = {}, said = null) {
     // (a refusal may come before the index has been read: what the index has is waited for, not laid over this word afterwards)
     await Promise.race([known, new Promise((ok) => setTimeout(ok, 4000))]);
     if (!box.isConnected) return;
-    told = true; hint = { ...own, ...hint };
+    told = true; hint = OPEN ? { ...hint, ...own } : { ...own, ...hint };
     const was = cases.missOf(no) || {}, mc = cases.missingCites(no, hint, was);   // (what an earlier answer told of it, if any)
-    const failed = offline(e) ? unreached('결정 내용을 볼 수 있습니다', '열어 보세요') : '지금은 헌법재판소 판례정보에서 결정을 불러오지 못했습니다. 잠시 뒤 다시 열어 보세요.';
+    const failed = OPEN ? '결정문 전문은 국가법령정보센터에서 볼 수 있습니다' : offline(e) ? unreached('결정 내용을 볼 수 있습니다', '열어 보세요') : '지금은 헌법재판소 판례정보에서 결정을 불러오지 못했습니다. 잠시 뒤 다시 열어 보세요.';
     if (own) show({ ...own, court: '전원재판부', pending: true, failed });
     else { h.textContent = mc.short; body.innerHTML = cases.missingView(no, hint, was, { failed }); }
-    cp.hidden = !mc.dated; cp.onclick = () => copyText(mc.full);
+    cp.hidden = !mc.dated; cp.onclick = () => copyText(mc.full, OPEN && !mc.joined && !own?.says.length ? '병합 사건이면 ‘등’을 붙이세요' : '');   // (the index does not know it of one the digest does not quote)
     appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, null, here);   // (this device's papers answer without the court)
   });
   box.addEventListener('click', (e) => {

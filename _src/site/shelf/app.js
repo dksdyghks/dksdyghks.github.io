@@ -231,6 +231,7 @@ const ROOM = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.room) ||
 // (config.js may name it outright — room '0608' is 연구실 608호 — and say that its first visitor sets its PIN: firstPin)
 const CONFIG_NAME = String((globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.name) || '').slice(0, 30);
 const APP_NAME = CONFIG_NAME || (ROOM ? `연구실 ${ROOM}호` : '연구실');
+const OPEN = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.open);
 const FIRST_PIN = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.firstPin);
 // (kci: this room has 1502호's own KCI view — its topics, the full-text filter of 즐겨찾기, papers set aside still found by a
 // search)
@@ -349,6 +350,7 @@ async function boot() {
   S.prefs = (await store.get('kv', 'prefs').catch(() => null)) || {};
   S.sort = S.prefs.sort || S.sort;   // (as the shelf was last put in order here)
   sizeText();
+  if (OPEN) { await openSearch(); return; }
   await api.loadToken();
   if (!api.base()) { if (!ROOM) throw new Error('config.js did not come'); showSetup(); return; }
   if (!api.hasToken()) { if (FIRST_PIN) await firstGate(); else showLogin(); return; }
@@ -761,6 +763,19 @@ async function openLibrary(opened, up) {
   }, 20000);
   if (!here) openHash();
   tellSaved();
+}
+// 0128.kr/search (config.js open): the search alone, with no room behind it — its import map gives closed.js for the room's parts
+async function openSearch() {
+  await loadRest();
+  S.indexKnown = true; S.view = { kind: 'all', folder: null };
+  shared.lastDepth = history.state?.depth || 0;
+  window.addEventListener('popstate', onPop);
+  window.addEventListener('hashchange', () => { if (!history.state) location.reload(); });   // (another address of this page put in the bar)
+  renderShell();
+  if (/^#find&open=/.test(location.hash)) history.replaceState(history.state, '', location.hash.replace('&', '=&'));   // (a window over the first screen)
+  // (the first screen has its place in the history from the start, so that Back comes to it)
+  if (/^#(?:find|law|cases|papers)(?:=|$)/.test(location.hash)) openHash(); else { history.replaceState({ nav: navNow(), depth: shared.lastDepth }, ''); render(); }
+  booted();
 }
 // the screen the address names: a paper, a folder, a search …
 function openHash() {

@@ -1,18 +1,13 @@
 // 책장 (app.js's part): thumbnails, clicks in the list, ★ △ ✕ on the cover, the shelf's changes (ops)
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, cases, bulk, $, noNet, unreached, offline, S, noteGone, readerSync, liveFiles, fileById, folderById, folderTrashed, folderOrder, folderCells, childFolders, folderPath } from './app.js';
+import { shared, bulk, $, noNet, unreached, offline, S, noteGone, readerSync, liveFiles, fileById, folderById, folderTrashed, folderOrder, folderCells, childFolders, folderPath } from './app.js';
 import { markName, markFilter, mfHere, mfLabel, setMarkFilter } from './app-prefs.js';
 import { goTo } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
 import { renderUsage, SORTS, pickAll, pickedFiles, atticBack } from './app-shelf.js';
-import { ppRows, openJournal } from './app-papers-find.js';
-import { kciRows } from './app-kci.js';
-import { openCheckedPdf, kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
-import { tlGo, ruleRows, hintOf } from './app-law-screens.js';
-import { onRecent } from './app-recent.js';
-import { billRows, billSheet, courtSheet, courtPost, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
-import { copyText, fgWait } from './app-tables.js';
+import { answerClick } from './app-answer-clicks.js';
+import { fgWait } from './app-tables.js';
 import { uploadBox } from './app-upload.js';
 import { AGAIN } from './app-places.js';
 import { openFile } from './app-reading.js';
@@ -61,26 +56,7 @@ async function loadThumb(span) {
 function onContentClick(e) {
   if (pickClick(e)) return;   // (Ctrl or Shift held: picked, never opened)
   const t = e.target;
-  const findTitle=t.closest('[data-find-title]');
-  if (findTitle) {copyText(findTitle.dataset.findTitle,'학회 검색창에 붙여넣으세요');return;}
-  const co = t.closest('[data-case-open]'); if (co) { caseSheet(co.dataset.caseOpen, [], hintOf(co)); return; }
-  const cc = t.closest('[data-court-open]'); if (cc) { courtSheet(cc.dataset.courtOpen); return; }
-  const po = t.closest('[data-court-post]'); if (po) { courtPost(po.dataset.courtPost); return; }
-  const ru = t.closest('[data-rule]'); if (ru) { const r = ruleRows.get(ru.dataset.rule); if (r) ruleSheet(ru.dataset.rule.split(':')[0], r); return; }
-  const il = t.closest('.case-ln');   // a citation inside an article's text: the decision, the judgment, or that article
-  if (il) { if (il.dataset.case) caseSheet(il.dataset.case); else if (il.dataset.court) courtSheet(il.dataset.court); else if (il.dataset.art) lawGo(il.dataset.art, 'law', oldOf(il)); return; }
-  const ty = t.closest('[data-tly]'); if (ty) { tlGo(ty); return; }
-  const cno = t.closest('[data-copy-no]'); if (cno) { copyText(cno.dataset.copyNo, cases.COPY_NO); return; }   // (and the link opens)
-  const aq = t.closest('[data-aq]'); if (aq) { lawGo(aq.dataset.aq, 'all'); return; }
-  const pq = t.closest('[data-pq]'); if (pq) { paperGo(pq.dataset.pq); return; }
-  const pw = t.closest('[data-who]'); if (pw) { researcherSheet(pw.dataset.who, pw.dataset.aid); return; }
-  const pp = t.closest('[data-paper]'); if (pp) { const row = ppRows.get(pp.dataset.paper); if (row) paperSheet(row); return; }
-  if (onRecent(t)) return;
-  const lq = t.closest('[data-lq], [data-cq]'); if (lq) { if (lq.dataset.cq !== undefined) lawGo(lq.dataset.cq, 'cases'); else lawGo(lq.dataset.lq); return; }   // a law (법령) or its cases (판례)
-  const ho = t.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q); return; }
-  const bl = t.closest('[data-bill]'); if (bl) { const b = billRows.get(bl.dataset.bill); if (b) billSheet(b.x, b.law); return; }
-  const jn = t.closest('.pp-jn'); if (jn) { openJournal(jn.dataset.jn, jn.dataset.jp, jn.dataset.jy, jn.dataset.ji); return; }
-  const kc = t.closest('[data-kci]'); if (kc) { const x = kciRows.get(kc.dataset.kci); if (x) { openCheckedPdf(x,kc); kciSheet(x); } return; }
+  if (answerClick(e)) return;
   if (t.closest('[data-selall]')) { pickAll(); return; }
   const mfb = t.closest('[data-mf]'); if (mfb) { setMarkFilter(mfb.dataset.mf); return; }
   if (t.closest('[data-go-trash]')) { $('.trash-btn').click(); return; }

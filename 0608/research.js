@@ -27,3 +27,5 @@ export function mine() {
   if (!asked) asked = fetch(new URL('./research.json', import.meta.url)).then((r) => (r.ok ? r.json() : null)).then((d) => (d && Array.isArray(d.own) ? d : null)).catch(() => { asked = null; return null; });
   return asked;
 }
+
+export const OPEN = !!(globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.open);   // (0128.kr/search: the search alone, no room behind it)

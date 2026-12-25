@@ -1,7 +1,8 @@
 // 책장 (app.js's part): 논문 찾기 (국회도서관 국가학술정보), DOI, a journal's papers
 import * as api from './api.js';
+import { OPEN } from './research.js';
 import * as store from './store.js';
-import { shared, naming, papers, research, kci, kciq, pfind, $, I, unbroken, esc, el, unreached, S, LOCAL_KCI, liveFiles } from './app.js';
+import { shared, naming, cases, laws, papers, research, kci, kciq, pfind, $, I, unbroken, esc, el, unreached, S, LOCAL_KCI, liveFiles } from './app.js';
 import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciHouse, titleHtml, byLine, kciRow, kciFav } from './app-kci.js';
 import { favKey, favX, favOf, favBtn, favPress } from './app-favs.js';
 import { openCheckedPdf, paperLinks, openIds, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
@@ -94,7 +95,7 @@ async function exactDoi(c,doi,live) {
   try { row=await kciq.doiArticle(doi); }
   catch (e) { ambiguous=e.code==='ambiguous'; changed=e.changed; failed=!ambiguous && !changed; }
   if (!current()) return;
-  const msg=changed ? '색인이 갱신됐습니다. 연구실을 다시 열어 주세요.'
+  const msg=changed ? `색인이 갱신됐습니다. ${OPEN ? '새로고침해' : '연구실을 다시 열어'} 주세요.`
     : failed ? '논문 색인을 불러오지 못했습니다. 연결 상태를 확인해 주세요.'
     : ambiguous ? '같은 DOI가 여러 논문에 등록되어 있습니다. 제목으로 검색해 주세요.'
     : '공개 색인에 없는 DOI입니다. 발행처에서 확인하거나 제목으로 검색해 주세요.';
@@ -199,7 +200,7 @@ const ppChoose = (nk, name, list, now, on) => `<select data-nk="${nk}" aria-labe
 // over the list: its order, and only what can be read. Beside it (above it on a narrow screen), what narrows it: the kind,
 // the years, and the journals of the answer
 const ppBarHtml = (sort, cites, kind, none = false, n = narrowedTo()) => `<div class="pp-bar"${none && !n.open ? ' hidden' : ''}><div class="pp-sort" role="group" aria-label="순서"${none ? ' hidden' : ''}>${ppSortsHtml(sort, cites)}</div>${ppArt(kind) ? `<button type="button" data-nk="open" ${ppOn(!!n.open, 'pp-only')}><span>원문<i> 있는 것</i>만</span></button>` : ''}</div>`;
-const ppNarHtml = (kind, journals = '', n = narrowedTo()) => `<div class="pp-fcs"><div class="pp-nar" role="group" aria-label="좁히기">${ppChoose('kind', '자료 종류', papers.KINDS, kind, kind !== 'ARTICLE')}${ppChoose('years', '기간', [...PP_YEARS, ...(/-/.test(n.years) ? [[n.years, yearsText(n.years)]] : []), ['own', '직접 입력']], n.years || '', n.years)}</div>${journals}</div>`;
+const ppNarHtml = (kind, journals = '', n = narrowedTo()) => `<div class="pp-fcs"><div class="pp-nar" role="group" aria-label="좁히기">${OPEN ? '' : ppChoose('kind', '자료 종류', papers.KINDS, kind, kind !== 'ARTICLE')}${ppChoose('years', '기간', [...PP_YEARS, ...(/-/.test(n.years) ? [[n.years, yearsText(n.years)]] : []), ['own', '직접 입력']], n.years || '', n.years)}</div>${journals}</div>`;
 // beside the list: how many, and the way back when something here, the order or the journal is not as it was at the start
 // ('1편 · 비슷한 논문 29편': on a phone one over the other; out: with none of those, the sources a phone's line of them cannot name)
 const ppNumber = (text, out = '') => (text && out && !text.includes(' · ') ? `${text}<i class="pp-miss">${out} 빠짐</i>` : text.replace(/ · .*/, (more) => `<i><i> · </i>${more.slice(3)}</i>`));
@@ -350,6 +351,7 @@ function inSight(told) {
 // the journals (null: another question came meanwhile); named: the journal the question itself names. 논문 and 전체 ask here, so what one has fetched the other shows
 async function paperAsk(q, live, { kind = 'ARTICLE', sort = 'rel', journal = '', o = {}, raw = false, near, how = '' } = {}) {
   if (!worded(q)) return null;
+  if (OPEN && !raw) q = cases.caseQuery(q) || laws.courtQuery(q)?.no || q;   // (a citation written out: the papers on its number)
   // Start direct searches as soon as device preferences are ready.
   const directory = kciq.journals().catch(() => []);
   kciHiddenReady().catch(()=>{});
@@ -486,6 +488,7 @@ function syncPaperShelf(list, records) {
 // Identify the partial archive independently of the title API, even
 // when other sources filled the first screen before the latter answered.
 function ppScope(v, onScreen) {
+  if (OPEN) return '';
   const ok = b => v.state(b)?.state === 'ok';
   const a = ['nanet', 'idx'].filter(b => ok(b) && (!onScreen.size || onScreen.has(b))).map(b => pfind.NAMES[b]);
   const k = v.state('kci'), wait = v.srcs.some(s=>s.state==='busy'), out = ppOutAll(v);
@@ -520,7 +523,7 @@ function ppWhyNone(v) {
 // researcher's page, with where they are and how many papers KCI holds by them once KCI has said
 function ppWho(v) {
   const who = v.who;
-  if (!who) return '';
+  if (OPEN || !who) return '';
   const card = ppWhoInfo(v);
   return `<div class="pp-wholine"><button type="button" class="pp-who pp-card" data-who="${esc(who)}" data-aid="${esc(card.id)}"><b>${esc(who)}</b><span class="pp-cardm">${esc(card.meta)}</span><span class="pp-cardgo">연구자 ${card.pick ? '선택' : '정보'} ›</span></button></div>`;
 }
@@ -994,7 +997,7 @@ async function journalView(cols, c, live) {
       list.innerHTML = '';
       $('.pp-n > .sec-n', told).textContent = `${r.total.toLocaleString()}편`;
       const n = iss ? iss.issues.length : 0;
-      cov.innerHTML = n ? `모은 호 ${n}개${iss.from && iss.to ? ` · ${esc(unbroken(iss.from === iss.to ? iss.to : `${iss.from} – ${iss.to}`))}` : ''} <span>${iss.gaps ? '빠진 호는 ' : ''}${kciLink}</span>` : `책장의 KCI 색인에 있는 논문입니다 · 다른 호는 ${kciLink}`;
+      cov.innerHTML = n ? `모은 호 ${n}개${iss.from && iss.to ? ` · ${esc(unbroken(iss.from === iss.to ? iss.to : `${iss.from} – ${iss.to}`))}` : ''} <span>${iss.gaps ? '빠진 호는 ' : ''}${kciLink}</span>` : `${OPEN ? '' : '책장의 '}KCI 색인에 있는 논문입니다 · 다른 호는 ${kciLink}`;
     }
     const old = list.querySelector('.more'); if (old) old.remove();
     const shelf = shelfTitles();

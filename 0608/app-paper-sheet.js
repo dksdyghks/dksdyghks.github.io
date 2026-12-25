@@ -1,5 +1,6 @@
 // 책장 (app.js's part): one paper's sheet — its links, the ways to its full text, a researcher's papers
 import { journalPage } from './journal-pages.js';
+import { OPEN } from './research.js';
 import * as early from './early-papers.js';
 import * as api from './api.js';
 import * as store from './store.js';
@@ -981,7 +982,7 @@ function paperShortcut(x,mine) {
 const keyOf=x=>paperArt(x) || papers.norm(papers.mainTitle(x.t || ''));
 const rowPapers=new Map();   // the papers whose rows bear a link, by keyOf
 let gone=null;
-function goneTo(x) { if (!x?.t) return; gone={x,from:Date.now(),at:0}; seek(knownOf(x)); }
+function goneTo(x) { if (OPEN || !x?.t) return; gone={x,from:Date.now(),at:0}; seek(knownOf(x)); }
 const leftApp=()=>{ if (gone && !gone.at) gone.at=Date.now(); };
 function cameBack() {
   if (!gone?.at || document.hidden || lockShown) return;   // (locked: asked again once it is opened)

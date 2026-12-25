@@ -20,6 +20,8 @@ holdings (판례요지집), each passage with the decisions it is quoted from.
                           the articles' own headings) does, the passages whose text does
   shelf/hjq/a.json        { 'law|article': [passages filed under it] } ('헌법|21', '공직선거법|59', '형법|30의2'), and of a 항 of it
                           that they name ('헌법|37|2')
+  shelf/hjq/first.json    the newest twenty, for 0128.kr/search's first screens (hj_fetch.py --late: with those of the night)
+                          [ [number, day, result, name, the name it goes by, 1 when it joins others] … ]
 
   python3 hj_index.py <answers> <shelf/hjq>      (answers: the service's answers as hj_fetch.py keeps them)
 """
@@ -196,6 +198,15 @@ def nick_of(r, name):   # the name a leading decision goes by, when the list giv
 line = lambda *c: re.sub(r'\t+$', '', '\t'.join(str(x).replace('\t', ' ') for x in c))
 row = lambda d: line(d['no'], d['day'], d['res'], d['in'], d['num'], 1 if d['joined'] else '', d['cited'] or '', d['name'],
                      ' · '.join(d['nick']), ','.join(map(str, d['area'])), d['seq'], ','.join(d['also']))
+cells = lambda l: (l.rstrip('\n').split('\t') + [''] * 12)[:12]
+
+
+def first(dst, rows):   # (rows: cells of rows.tsv. Of one day: what strikes a law down first, a prosecutor's disposition last)
+    rank = lambda c: 2 if re.search('위헌|불합치', c[2]) else 0 if re.match('(기소유예|불기소)처분', c[7]) else 1
+    new = sorted(rows, key=lambda c: (c[1], rank(c), c[0]), reverse=True)[:20]
+    with open(os.path.join(dst, 'first.json'), 'w', encoding='utf-8') as f:
+        json.dump([[c[0], '%s. %d. %d.' % (c[1][:4], int(c[1][4:6]), int(c[1][6:])), ', '.join(c[2].split(',')), c[7], c[8], c[5]] for c in new],
+                  f, ensure_ascii=False, separators=(',', ':'), indent=0)
 
 
 def paras(s):   # the 항 named right after an article, before the day of its law: '제2항 [별표1] …(2012. 2. 29. 법률 …)' → 2
@@ -451,6 +462,7 @@ def build(src, dst):
         for f in os.listdir(os.path.join(dst, sub)):
             if int(f.split('.')[0]) >= n:
                 os.remove(os.path.join(dst, sub, f))
+    first(dst, [cells(row(d)) for d in rows])
     upto = max(d['day'] for d in rows)
     put('v.json', dump({'v': '%s.%s' % (upto, digest.hexdigest()[:8]), 'fmt': FMT, 'n': len(rows), 'holds': len(holds), 'shards': SHARDS, 'block': BLOCK,
                         'upto': upto, 'built': datetime.date.today().isoformat(), 'areas': areas, 'src': '헌법재판소 판례정보 (공공누리 제1유형)'}))

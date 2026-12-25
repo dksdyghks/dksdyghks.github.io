@@ -1,4 +1,5 @@
 // 책장 (app.js's part): the first screens of 자료 검색 — one frame for 논문 · 판례 · 법령, and 전체's
+import { OPEN } from './research.js';
 import { research, ccnews, $, esc, el, unreached, S, I, LOCAL_KCI } from './app.js';
 import { setAttr } from './app-draw.js';
 import { FV, PAPERS, favSec, favHomePaint, favPress, favXk, named } from './app-favs.js';
@@ -146,6 +147,7 @@ async function searchHome(c, kind, live) {
     const own = $('.hm-own', home);
     mineInto(home, kind, live);
     if (kind === 'papers') { campusSec($('.pp-campus', home)); return papersInto(own, live); }
+    if (OPEN && kind === 'cases') return newestInto(own, live);
     if (kind === 'cases') { ccnews.mount(own); return again && cnReady(own, 8000); }
     own.innerHTML = lawsHtml();
     return null;
@@ -156,7 +158,7 @@ async function allHome(c, live) {
   await Promise.race([Promise.all([recReady(), recordsReady()]), rest(200)]);
   if (!live()) return;
   const some = anySeed(), kinds = Object.keys(KIND).filter((k) => anySeed(k) && (away() || recSaving(k) ? recRows(k).length : !recNone(k)));
-  const html = `<div class="law-home s-all">${recentSec()}<div class="lw-watch">${watchRowHtml()}</div><div class="lw-fresh"></div>${kinds.length ? `<div class="hm-three">${kinds.map((k) => `<section class="hm" data-of="${k}"><div class="hm-h"><h2 class="sec-h">${KIND[k].rec}</h2><button type="button" class="slot-more" aria-label="${KIND[k].rec} 모두 보기">모두 보기</button></div><div class="hm-rec"></div></section>`).join('')}</div>` : LOCAL_KCI && (!some || away()) ? quiet(some ? why('') : WAYS) : ''}</div>`;
+  const html = `<div class="law-home s-all">${recentSec()}<div class="lw-watch">${watchRowHtml()}</div><div class="lw-fresh"></div>${OPEN ? `<section class="hm-own">${lawsHtml()}</section>` : ''}${kinds.length ? `<div class="hm-three">${kinds.map((k) => `<section class="hm" data-of="${k}"><div class="hm-h"><h2 class="sec-h">${KIND[k].rec}</h2><button type="button" class="slot-more" aria-label="${KIND[k].rec} 모두 보기">모두 보기</button></div><div class="hm-rec"></div></section>`).join('')}</div>` : LOCAL_KCI && (!some || away()) ? quiet(some ? why('') : WAYS) : ''}</div>`;
   let news = null;
   await put(c, html, live, (home) => {
     for (const sec of home.querySelectorAll('.hm')) {

@@ -650,6 +650,7 @@ test('헌재\'s nightly part: two calls bring what was decided since and what wa
   const now = [listed('2091헌마9', '20911001', '인용', '새 처분 취소'), ...LIST.slice(0, 4), listed('2087헌마6', '20870601', '인용', '다른 처분 취소')];
   night(now, lead); assert.deepEqual(late().rows.map((l) => l.split('\t').slice(0, 3)), [['2091헌마9', '20911001', '인용'], ['2089헌마3', '20890801', '기각,각하'], ['2087헌마6', '20870601', '인용']]);
   night([listed('2090헌마8', '20900801', '기각', '늦게 실린 결정')], lead); assert.deepEqual(late().rows.map((l) => l.split('\t')[0]), ['2091헌마9', '2090헌마8', '2089헌마3', '2087헌마6'], 'a part of the list: what the nights before brought stays, and one decided earlier comes in');
+  assert.deepEqual(JSON.parse(readFileSync(path.join(dir, 'first.json'), 'utf8')).slice(0, 2).map((r) => r[0]), ['2091헌마9', '2091헌바5'], 'the open search\'s first list: the newest, with the night\'s');
   const before = JSON.stringify(late()); for (const [a, b] of [[null, lead], [now, null]]) assert.throws(() => night(a, b)); assert.equal(JSON.stringify(late()), before);
   assert.throws(() => execFileSync('python3', ['-B', path.join(TOOLS, 'hj_fetch.py'), '--late', dir], {stdio: 'ignore', env: {PATH: process.env.PATH}}), 'no key'); assert.equal(JSON.stringify(late()), before);
 });
