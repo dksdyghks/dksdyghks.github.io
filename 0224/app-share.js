@@ -12,7 +12,8 @@ async function makePdf(f, withMarks) {
   if (withMarks) {
     const list = (await loadMarks(f.id)).filter((m) => !m.del);
     if (list.length) {
-      try { const { buildAnnotatedPdf } = await import('./annot.js'); out = await buildAnnotatedPdf(out, list); }
+      const { buildAnnotatedPdf } = await import('./annot.js');   // (not come: 'PDF를 만들지 못했습니다' — that is no locked file)
+      try { out = await buildAnnotatedPdf(out, list); }
       catch (e) {
         // a locked file cannot take annotations: draw its pages with the marks into a new PDF instead
         try { out = await pdfkit.flattenWithMarks(out, list); note = '잠긴 PDF라 쪽을 그림으로 바꿔 표시와 함께 만들었습니다'; }

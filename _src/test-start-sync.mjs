@@ -3,6 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { loadPart } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const at = (n) => new URL(dir + '/' + n, import.meta.url), [app, list] = ['app.js', 'app-list.js'].map((f) => readFileSync(at(f), 'utf8'));
@@ -14,7 +15,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       return { libTag: lib.tag, stateTag: 's1', ...(q.lib === lib.tag ? {} : { lib }), ...(q.state === 's1' ? {} : { state: { files: { a: { at: 1 } } } }) }; } };
     const nil = () => {}, env = { S, api, store: { get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); } }, navigator: { onLine: true }, document: {},
       applyPending: (q) => laid.push(q), noteGone: nil, noteLastN: nil, renderUsage: nil, readerSync: nil, render: nil, renderBg: nil, prefetch: nil, preparePending: nil, renderOffline: nil, liveFiles: () => [], needsOcr: nil, ocrSoon: nil,
-      stateDirty: new Set(), setTimeout: nil, uiPull: nil, toast: (m) => said.push(m), ...more };
+      stateDirty: new Set(), setTimeout: nil, UI: {}, uiPull: nil, toast: (m) => said.push(m), ...more };
     const run = Function(...Object.keys(env), 'let pulling = false, syncOn = true;' + part('const syncTags =', 'let pullT') + part('async function pull()', '// the paper being read went') + part('async function refresh(', 'const liveFiles =')
       + part('let taken = 0', 'let clockSkew', list) + ';return { refresh, pull, syncTags, takeIndex }')(...Object.values(env));
     return { ...run, asked, kv, S, said, laid };
@@ -71,8 +72,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.deepEqual([w.asked[1].lib, w.S.index], ['', server.lib]);
   });
   test(dir + ' a file put in the trash on another device is said once, a paper and a 한글 file alike; a 한글 file closed with words not saved, again', async () => {
-    const said = [], done = [], S = { index: { files: [{ id: 'a', trashed: 5 }, { id: 'b' }] }, readerId: 'a' }, fileById = (id) => S.index.files.find((f) => f.id === id);
-    const noteGone = Function('S', 'fileById', 'folderTrashed', 'toast', 'doOps', part('const isGone =', "// the open paper's") + ';return noteGone')(S, fileById, () => false, (t, ms, b) => said.push([t, b && b.label, b && b.fn]), (ops) => done.push(ops));
+    const said = [], done = [], S = { index: { files: [{ id: 'a', trashed: 5 }, { id: 'b' }] }, readerId: 'a', view: { kind: 'home', folder: null } }, fileById = (id) => S.index.files.find((f) => f.id === id), folderById = (id) => S.index.folders.find((f) => f.id === id);
+    const noteGone = Function('S', 'fileById', 'folderById', 'folderTrashed', 'folderGone', 'toast', 'doOps', part('const isGone =', "// the open paper's") + ';return noteGone')(S, fileById, folderById, () => false, (id) => !folderById(id) || !!folderById(id).trashed, (t, ms, b) => said.push([t, b && b.label, b && b.fn]), (ops) => done.push(ops));
     noteGone(); assert.equal(said.length, 0, 'nothing is open');
     S.hwp = { busy: true }; noteGone(); assert.equal(said.length, 0, 'the file before it goes to the trash by 저장 itself');
     S.hwp.busy = false; noteGone(); noteGone(); assert.deepEqual(said.map((x) => x.slice(0, 2)), [['다른 기기에서 휴지통으로 옮긴 파일입니다', '되살리기']]);
@@ -81,6 +82,26 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     S.hwp = null; S.reader = {}; S.readerId = 'a'; noteGone(); noteGone(); assert.equal(said.length, 3); assert.equal(said[2][0], said[0][0]);
     // (the shelf brought by a pull says it while a 한글 file is open too)
     let asked = 0; const server = { lib: shelf('1') }, v = setup(server, { noteGone: () => { asked++; } }); v.S.hwp = {}; v.S.readerId = 'a'; await v.pull(); assert.equal(asked, 1);
+    // (the folder on the screen, too: only when it came from the server, and not while a paper is read or something is searched)
+    said.length = done.length = 0; Object.assign(S, { reader: null, readerId: '', indexKnown: true, q: '' }); S.index.folders = [{ id: 'd', name: '선거', trashed: 5 }, { id: 'e' }]; const at = (folder, q = '') => { S.view.folder = folder; S.q = q; };
+    at('e'); noteGone(); at('d'); noteGone(true); at('d', '가상'); noteGone(); assert.equal(said.length, 0);
+    at('d'); noteGone(); at('purged'); noteGone(); assert.deepEqual(said.map((x) => x.slice(0, 2)), [['다른 기기에서 휴지통으로 옮긴 폴더입니다', '되살리기'], ['다른 기기에서 휴지통으로 옮긴 폴더입니다', undefined]]);
+    said[0][2](); assert.deepEqual(done, [[{ op: 'restoreFolder', id: 'd' }]]);
+  });
+  test(dir + ' a folder gone to the trash is not drawn as an empty one: the nearest folder still there is, and its place in the history is that one\'s', async () => {
+    const drawn = [], folders = { a: null, b: 'a', c: 'b' }, trashed = new Set(), S = { view: {}, index: { files: [] }, indexKnown: true }, node = { classList: { contains: () => false, toggle() {} }, querySelector: () => null, querySelectorAll: () => [] }, history = { state: null, replaceState(s) { this.state = s; } };
+    const path = (id) => (id in folders ? [...path(folders[id]), { id }] : []), noop = () => {};
+    const { render } = await loadPart(new URL(dir + '/', import.meta.url), 'app-draw.js', { S, history, $: () => node, matchMedia: () => ({ matches: false }), document: { addEventListener: noop, createElement: () => node, querySelectorAll: () => [] }, liveFiles: () => [], isSrc: () => false, noteSrc: noop, lawView: () => false, syncFind: noop, renderTree: noop, renderUsage: noop, renderHead: noop, renderTabsBtn: noop, lazyThumbs: noop,
+      navNow: () => ({ ...S.view }), folderPath: path, folderGone: (id) => !(id in folders) || path(id).some((f) => trashed.has(f.id)), renderFolder: (c, folder) => drawn.push(folder) }, { replace: { setAttr: noop, setText: noop } });
+    const go = (folder) => { S.view = { kind: 'home', folder }; history.state = { nav: { ...S.view }, depth: 2 }; render(); return [drawn.at(-1), S.view.folder, history.state.nav.folder, history.state.depth]; };
+    assert.deepEqual(go('c'), ['c', 'c', 'c', 2]); trashed.add('b'); assert.deepEqual(go('c'), ['a', 'a', 'a', 2]); trashed.add('a'); assert.deepEqual(go('c'), [null, null, null, 2]); assert.deepEqual(go('purged'), [null, null, null, 2]);
+    S.indexKnown = false; assert.equal(go('c')[0], 'c', 'the shelf not known yet');
+  });
+  test(dir + ' 즐겨찾기 and 연구 중 given on another device come while the app stays open: asked for once a minute, with the shelf', async (t) => {
+    let now = 1e12, n = 0; t.mock.method(Date, 'now', () => now); const UI = {}, v = setup({ lib: shelf('1') }, { UI, uiPull: () => { n++; UI.pulled = now; } });
+    const round = async (ms) => { now += ms; await v.pull(); return n; };
+    assert.deepEqual([await round(0), await round(8000), await round(50000), await round(8000), await round(8000)], [1, 1, 1, 2, 2]);
+    assert.match(readFileSync(at('app-prefs.js'), 'utf8'), /async function uiPull\(\) \{\n.*hasToken.*\n  UI\.pulled = Date\.now\(\);/);
   });
   test(dir + ' a room with no shelf yet opens empty', async () => {
     const v = setup({ lib: { tag: '' } });   // (the server has none: its answer names none)

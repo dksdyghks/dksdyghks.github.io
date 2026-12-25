@@ -45,9 +45,14 @@ export async function openBytes(bytes, password) {
   const data = bytes instanceof Uint8Array ? bytes.slice() : new Uint8Array(bytes.slice(0));
   return opened(pdfjs.getDocument({ ...OPTS(), data, password }));
 }
-export async function openUrl(url, headers) {
+// (a server that takes the question and then says nothing: given up once nothing has come for `quiet` ms)
+export async function openUrl(url, headers, quiet = 20000) {
   const pdfjs = await engine();
-  return opened(pdfjs.getDocument({ ...OPTS(), url, httpHeaders: headers, withCredentials: false, rangeChunkSize: 262144, disableAutoFetch: false }));
+  const task = pdfjs.getDocument({ ...OPTS(), url, httpHeaders: headers, withCredentials: false, rangeChunkSize: 262144, disableAutoFetch: false });
+  let t;
+  const late = new Promise((_, no) => { task.onProgress = () => { clearTimeout(t); t = setTimeout(() => no(Object.assign(new Error('timeout'), { code: 'timeout' })), quiet); }; });
+  task.onProgress();
+  return opened({ promise: Promise.race([task.promise, late]).finally(() => { clearTimeout(t); task.onProgress = null; }), destroy: () => task.destroy() });
 }
 
 // Column fitting, heading detection, search and selection can request the

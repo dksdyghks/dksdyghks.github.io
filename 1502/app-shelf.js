@@ -377,7 +377,7 @@ function subBits(f, where) {
   if (f.pending) put('sub-keep', '정리하는 중');
   // (a name or a line only one witness gave: a small word at the end, the date still in view — none for a confirmed paper)
   if (chk) out.push(`<span class="sub-chk" data-chk="${f.id}" role="button" tabindex="0" title="정보 확인">확인 필요</span>`);
-  if (own) out.push(au || f.stars === -3 ? `<span class="sub-jn own">${b.j}</span>` : `<span class="sub-jn">${out.length ? ' · ' : ''}${b.j}</span>`);
+  if (own) out.push(au || chk || f.stars === -3 ? `<span class="sub-jn own">${b.j}</span>` : `<span class="sub-jn">${out.length ? ' · ' : ''}${b.j}</span>`);
   return out.join('');
 }
 

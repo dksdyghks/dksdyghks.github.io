@@ -12,7 +12,7 @@ import { courtSheet, courtPost, ruleSheet, holdingSheet, caseSheet } from './app
 import { doOps } from './app-list.js';
 import { lastPointer } from './app-move.js';
 import { floatOn } from './app-outline.js';
-import { openFile, stopOpening, closeReader } from './app-reading.js';
+import { openFile, compareFile, stopOpening, closeReader } from './app-reading.js';
 import { locked, infoOf, pubText, suggestLess, askedInfo, fillPaperInfo, hasAuthor } from './app-paper-info.js';
 let menuPop = null;   // (a menu whose pages have places in the history, app-move.js: it goes back a page itself)
 const onMenuPop = (f) => { menuPop = f; };
@@ -55,6 +55,10 @@ function onPop(e) {
   if (lockShown && !popThen && !sheetBack) return;
   const asked = $('.ask');
   if (asked && !popThen && !menuPop && !sheetBack) { asked.close(); stay(); return; }   // (back on a question is its 취소: what is under it stays)
+  // (and on a window of the browser's own kind — 메모에 담기, a memo being written — its 취소, which asks before words are lost: an
+  // iPhone has no CloseWatcher, and the screens under it went back instead. A sheet opened in it goes first, as below)
+  const box = !popThen && !menuPop && !sheetBack && [...document.querySelectorAll('dialog[open]')].at(-1);
+  if (box && !box.querySelector('.sheet-wrap')) { if (box.dispatchEvent(new Event('cancel', { cancelable: true }))) box.close(); stay(); return; }
   const over = S.readerId && !popThen && [...document.querySelectorAll('.sheet-wrap')].find((w) => w._free);
   if (over) { (over._leave || closeSheet)(); stay(); return; }   // (… and before it a sheet over the paper)
   // (back takes the reader's note or panel away first: an iPhone has no CloseWatcher. A paper on its way is given up before them)
@@ -77,7 +81,7 @@ function onPop(e) {
   // whose paper is on screen already, or closed since, is passed over
   if (S.readerId && st && st.r) {
     if (st.r === S.readerId && stopOpening()) return;
-    if (st.r !== S.readerId && S.tabs.some((t) => t.id === st.r)) openFile(st.r, { tab: true, replace: true, find: st.find }); else if (back) history.back();
+    if (st.r !== S.readerId && S.tabs.some((t) => t.id === st.r)) openFile(st.r, { tab: true, replace: true, find: st.find }).then((rd) => { const p = st.pair && S.lastPair; if (p?.a?.id === st.r && rd && S.reader === rd) compareFile(p.b.id, p.b.page, p.b, p.a); }); else if (back) history.back();
     return;
   }
   // a paper's place reached by going back (from 다듬기, where its passage was sent): the paper again, at the page it was left
@@ -222,7 +226,7 @@ function noteScroll() {
 }
 
 /* ================= small UI parts ================= */
-let toastT = null, shown = null, waits = null;   // (waits: a 되돌리기 another notice came over — it is back for the time it had left)
+let toastT = null, shown = null, waits = null;   // (waits: a 되돌리기 another notice came over — it is back for the time it had left, while there is something to put back: action.still)
 // a copy that went through is also said on the button that made it, for a moment: its colour (app.css .is-copied), and — a
 // button of plain words only — '복사했습니다' in place of its name, then the name again
 let lastPress = null, lastPressAt = 0;
@@ -266,7 +270,7 @@ function toast(msg, ms = 2600, action) {
 }
 function hideToast() {
   const t = $('.toast'), w = waits; if (t) { t.classList.remove('in'); t.hidden = true; }
-  shown = waits = null; if (w) toast(w.msg, Math.max(w.ms, 3000), w.action);
+  shown = waits = null; if (w && w.action.still?.() !== false) toast(w.msg, Math.max(w.ms, 3000), w.action);
 }
 // clicked twice fast: a button of a toast, a menu or a window has gone at the first click, a folder or a paper has opened. The second
 // is not for what stands there now; and none closes a menu or a window by falling beside it: it is the first that has just opened it
@@ -698,4 +702,4 @@ const titleText = (f) => { const d = displayName(f); return (d ? d.title : bareT
 const authorText = (f) => { const d = displayName(f); return d ? d.au : ''; };   // the first words of its second
 function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = crypto.getRandomValues(new Uint8Array(n)); return [...b].map((x) => a[x % 36]).join(''); }
 
-export { pullDown, applyNav, isStep, asAsked, backCloses, keyboardRoom, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { sameNav, pullDown, applyNav, isStep, asAsked, backCloses, keyboardRoom, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

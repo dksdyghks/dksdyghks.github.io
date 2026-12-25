@@ -86,7 +86,7 @@ function billSheet(x, law) {
   </div><div class="row-btns"><a class="btn ghost" href="${bills.likms(x)}" target="_blank" rel="noopener">${x.review ? '검토보고서 · 원문' : '원문'} (의안정보시스템)</a><button type="button" class="btn ghost cs-copy">인용 복사</button><button type="button" class="btn ghost ev-add">근거 담기</button></div>`);
   box.classList.add('case-sheet');
   $('.cs-copy', box).onclick = () => copyText(bills.cite(x));
-  $('.ev-add',box).onclick=()=>showEvidence({kind:'의안',title:x.name,cite:bills.cite(x),url:bills.likms(x)});
+  $('.ev-add',box).onclick=()=>showEvidence({kind:'의안',title:x.name,cite:bills.cite(x),url:bills.likms(x)},box);
   const sum = $('.bill-sum', box), min = $('.bill-min', box);
   // the articles a bracket names ("(안 제24조제1항 및 제24조의2 신설)"), each one tap from its text in this law
   const linkArts = (t) => esc(t).replace(/\(\s*안\s*제[^()]*\)/g, (g) => g.replace(/제\s*(\d+)\s*조(?:\s*의\s*(\d+))?/g, (m, n, sub) => `<button type="button" class="case-ln" data-art="${esc(name)} 제${n}조${sub ? '의' + sub : ''}">${m}</button>`));
@@ -345,7 +345,7 @@ function courtSheet(no, trail = []) {
     cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d), d.date ? '' : '선고일 없음'); caseSheetFav(box, d);
     const add=$('.ev-add',box);
     add.hidden=false;
-    add.onclick=()=>showEvidence({kind:'판결',title:d.name||no,cite:laws.courtCite(d),url:laws.lawGoKr.case(bare)});
+    add.onclick=()=>showEvidence({kind:'판결',title:d.name||no,cite:laws.courtCite(d),url:laws.lawGoKr.case(bare)},box);
     appendShelfCites(box, bare, '내 책장에서 이 판결을 인용한 곳', '이 판결을');
     aboutSec(box, bare, null, here);
   }, (e) => orNews(lawErr(e)));
@@ -361,7 +361,7 @@ function newsJudgment(box, x) {
   const cp = $('.cs-copy', box), add = $('.ev-add', box);
   cp.hidden = add.hidden = false; caseSheetFav(box, { ...ccnews.cite(x), name: x.name });
   cp.onclick = () => copyText(cite);
-  add.onclick = () => showEvidence({ kind: x.kind, title: x.name || x.no, cite, url: ccnews.source(x) });
+  add.onclick = () => showEvidence({ kind: x.kind, title: x.name || x.no, cite, url: ccnews.source(x) }, box);
   const rest = () => ccnews.more(x).then((m) => {
     const at = $('.ct-more', body); if (!box.isConnected || !at) return;
     if (!m) { at.innerHTML = `<p class="cs-wait">법리와 ${x.kind}문은 ${ccnews.recent(x) ? '아직 ' : ''}게시되지 않았습니다</p>`; return; }
@@ -401,7 +401,7 @@ function courtPost(ref) {
     const cite = laws.courtCite(c); $('h2', box).textContent = cite;
     cp.hidden = add.hidden = false; caseSheetFav(box, { ...c, name: c.name || x.title });
     cp.onclick = () => copyText(cite);
-    add.onclick = () => showEvidence({ kind: c.kind, title: c.name || x.title, cite, url: ccnews.lowerPage(x) });
+    add.onclick = () => showEvidence({ kind: c.kind, title: c.name || x.title, cite, url: ccnews.lowerPage(x) }, box);
   }, (e) => {
     if (!box.isConnected) return;
     body.innerHTML = `<p class="cs-wait">${e && e.code === 'offline' ? '인터넷에 연결되면 볼 수 있습니다' : '지금은 불러오지 못했습니다 · <button type="button" class="law-eg">다시 불러오기</button>'}</p>`;
@@ -498,12 +498,12 @@ function caseSheet(no, trail = [], hint = {}) {
     h.textContent = cases.cite(d); body.innerHTML = cases.caseView(d); linkByl(body, '');
     const add=$('.ev-add',box);
     add.hidden=!!d.pending; caseSheetFav(box, { ...own, ...d });
-    add.onclick=()=>showEvidence({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)});
+    add.onclick=()=>showEvidence({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)},box);
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { h.textContent = cases.cite(d); cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
     if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/4 (인용 관계 지도: 헌재 결정)
     if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, d, here); }   // (after the preview: its body is replaced)
   };
-  hjq.decision(no).then((r) => { own = r; if (r && !told) show({ ...r, court: '전원재판부', pending: true }); }, () => {});
+  const known = hjq.decision(no).then((r) => { own = r; if (r && !told) show({ ...r, court: '전원재판부', pending: true }); }, () => {});
   cases.decision(no, show, hint).then((d) => {
     told = true;
     if (!box.isConnected) return;
@@ -514,10 +514,12 @@ function caseSheet(no, trail = [], hint = {}) {
     h.textContent = mc.short; body.innerHTML = cases.missingView(no, hint, undefined, { holdings: true });
     cp.hidden = !mc.dated; cp.onclick = () => copyText(mc.full);
     appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, null, here);   // (the shelf's papers name it all the same)
-  }, (e) => {
+  }, async (e) => {
     // the court's service did not answer: what the line opened knows (name, day, field) and the ways to read it elsewhere stay
+    // (a refusal may come before the index has been read: what the index has is waited for, not laid over this word afterwards)
+    await Promise.race([known, new Promise((ok) => setTimeout(ok, 4000))]);
     if (!box.isConnected) return;
-    told = !!own; hint = { ...own, ...hint };
+    told = true; hint = { ...own, ...hint };
     const was = cases.missOf(no) || {}, mc = cases.missingCites(no, hint, was);   // (what an earlier answer told of it, if any)
     const failed = offline(e) ? unreached('결정 내용을 볼 수 있습니다', '열어 보세요') : '지금은 헌법재판소 판례정보에서 결정을 불러오지 못했습니다. 잠시 뒤 다시 열어 보세요.';
     if (own) show({ ...own, court: '전원재판부', pending: true, failed });

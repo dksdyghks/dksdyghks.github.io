@@ -69,7 +69,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     navigator.onLine = false; assert.match(ppWhyNone(v(err, err)), /인터넷에 연결되면 검색할 수 있습니다/);   // (as the other kinds say it)
   });
   test(dir + ' every screen has its own address, told apart in the history', async () => {
-    const {S, navNow, navHash, sameNav} = await loadShelf(at, 'app-ui.js', {}, {expose: ['sameNav']});
+    const {S, navNow, navHash, sameNav} = await loadShelf(at, 'app-ui.js');
     const seen = [];
     for (const [kind, k, h] of [['all', 'aq', '#find'], ['papers', 'pq', '#papers'], ['cases', 'cq', '#cases'], ['law', 'lq', '#law']]) {
       S.view = {kind, folder: null}; S[k] = ''; assert.equal(navHash(navNow()), h);

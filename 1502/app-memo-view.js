@@ -256,7 +256,7 @@ async function moreMenu(b) {
   const k = await lit(b, menu(b.getBoundingClientRect(), [['copy', '목록 복사'], ['hwpx', '한글 파일로'], ['refs', '참고문헌'], ['backup', '백업'], ['import', '가져오기'], ...(notebookReady || notebookState?.enabled ? [['sync', notebookState?.enabled ? '동기화 끄기' : '동기화 켜기']] : [])]));
   if (k === 'copy') copyList();
   if (k === 'hwpx') hwpxList();
-  if (k === 'refs') { await keepWords(); labnext('refsDialog', data.cards.filter(sourced).flatMap((c) => (c.issues.length ? c.issues : [NONE]).map((issue) => ({ issue, cite: c.cite, kind: c.kind })))); }
+  if (k === 'refs') { await keepWords(); if (!await labnext('refsDialog', data.cards.filter(sourced).flatMap((c) => (c.issues.length ? c.issues : [NONE]).map((issue) => ({ issue, cite: c.cite, kind: c.kind }))))) toast('만들지 못했습니다. 다시 시도해 주세요.'); }
   if (k === 'backup') { await keepWords(); backupSheet(); }
   if (k === 'import') $('.mm-file', root).click();
   if (k === 'sync') toggleNotebook();

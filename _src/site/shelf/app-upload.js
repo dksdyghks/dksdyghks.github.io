@@ -318,7 +318,7 @@ async function whichPaper(u, doc) {
   return { first, c, rec };
 }
 async function sendThumb(id, doc) {   // → whether it has a picture
-  try { const b = await pdfkit.thumbnail(doc); if (!b) return false; await api.putMeta(id, 'thumb', b, 'image/jpeg'); await store.put('thumbs', id, b); return true; } catch (e) { return false; }
+  try { const b = await pdfkit.thumbnail(doc); if (!b) return false; await api.putMeta(id, 'thumb', b, 'image/jpeg'); await store.put('thumbs', id, b).catch(() => {}); return true; } catch (e) { return false; }
 }
 // its row, with what its record says of it, in one word to the library. (sure: the record's line, as the owner's: nothing read or
 // looked up later is laid over it, nothing offered.) → its line

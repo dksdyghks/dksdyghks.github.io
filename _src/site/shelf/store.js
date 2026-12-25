@@ -38,7 +38,7 @@ function tx(store, mode, fn) {
     let out;
     Promise.resolve(fn(s)).then((v) => { out = v; });
     t.oncomplete = () => resolve(out instanceof IDBRequest ? out.result : out);
-    t.onerror = () => reject(t.error);
+    t.onerror = (e) => reject(t.error || e.target.error);   // (the transaction names its error only once it is given up)
     t.onabort = () => reject(t.error || new Error('aborted'));
   });
 }
@@ -69,7 +69,7 @@ export function entries(store, prefix) {   // [key, value] pairs, read in one tr
     const s = t.objectStore(store);
     const only = prefix ? IDBKeyRange.bound(prefix, prefix + '\uffff') : undefined, k = s.getAllKeys(only), v = s.getAll(only);
     t.oncomplete = () => resolve(k.result.map((key, i) => [key, v.result[i]]));
-    t.onerror = () => reject(t.error);
+    t.onerror = (e) => reject(t.error || e.target.error);
   });
 }
 
@@ -116,7 +116,7 @@ export async function filesSize() {
     const c = t.objectStore('files').openCursor();
     c.onsuccess = () => { const cur = c.result; if (cur) { total += (cur.value && cur.value.size) || 0; cur.continue(); } };
     t.oncomplete = () => resolve(total);
-    t.onerror = () => reject(t.error);
+    t.onerror = (e) => reject(t.error || e.target.error);
   });
 }
 

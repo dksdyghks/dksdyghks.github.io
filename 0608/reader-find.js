@@ -122,7 +122,7 @@ export class ReaderFind {
     for (const p of this.pages) { if (p.tl) this.paintHits(p); else if (this.o.comparison && p.canvas) this.textLayerSoon(p, this.scale); }
     if (hits.length && !editing) {
       const start = preferPage != null ? Math.max(0, hits.findIndex((h) => h.page >= preferPage)) : Math.max(0, hits.findIndex((h) => h.page >= this.current().page));
-      this.gotoHit(hits[start + nth]?.page === preferPage ? start + nth : start, true);
+      this.gotoHit(hits[start + nth]?.page === preferPage ? start + nth : start, true, preferPage);
     }
   }
   // the paper's words, and how often each two stand side by side (for mendSplit; kept while the texts are the same)
@@ -163,9 +163,9 @@ export class ReaderFind {
     this.$('.rd-find-list').querySelectorAll('[data-hit]').forEach((x) => { if (Number(x.dataset.hit) === i) x.setAttribute('aria-current', 'true'); else x.removeAttribute('aria-current'); });
     this.findN();
   }
-  gotoHit(i, keepList) {
+  gotoHit(i, keepList, opened) {   // (opened: the page the paper was just opened at for this word. Its top was never read: no place to come back to)
     const h = this.hits[i]; if (!h) return;
-    this.leave();
+    if (opened == null || this.current().page !== opened) this.leave();
     this.cancelFoot();
     this.atHit(i, keepList);
     this.scrollToPage(h.page, 0, false);

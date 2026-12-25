@@ -73,6 +73,22 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     env.S.readerId = 'p1'; const free = ui.backCloses(noop); locked.set(true); back(); free(); unlock(); assert.equal(open.length, 0, 'let go of meanwhile');
   });
 
+  test(dir + ' 메모에 담기 and a memo being written go with the back where there is no CloseWatcher (an iPhone), and ask first; the screens under them stay', async () => {
+    for (const over of ['', 'p1']) {
+      const past = [{ nav: { kind: 'home' }, depth: 0 }, over ? { r: over, depth: 1 } : { nav: { kind: 'home', folder: 'f' }, depth: 1 }], windows = [], closed = []; let n = 1, ui;
+      const env = page(true, { window: {}, shared: { lastDepth: 1 }, VIEWS: [['home']], isSrc: () => false, fileById: () => null, closeRail: noop, render: noop, closeReader: () => { closed.push(1); env.S.readerId = ''; } });
+      const all = env.document.querySelectorAll; env.document.querySelectorAll = (q) => (q === 'dialog[open]' ? windows : all(q));
+      env.S.readerId = over; env.S.view = { kind: 'home', folder: 'f' }; env.location = { hash: over && '#r=' + over, href: '', pathname: '/', search: '' };
+      env.history = { get state() { return past[n]; }, pushState(st) { past.splice(++n, 9, st); }, replaceState(st) { past[n] = st; }, go(k) { n += k; ui.onPop({ state: past[n] }); }, back() { this.go(-1); } };
+      ui = await loadPart(here, 'app-ui.js', env);
+      let asked = 0, sheet = null; const box = (keeps) => ({ querySelector: () => sheet, dispatchEvent(e) { if (e.type === 'cancel' && e.cancelable) asked++; return !keeps; }, close() { windows.pop(); } });
+      windows.push(box(true)); env.history.back(); assert.deepEqual([asked, windows.length, n, env.S.view.folder, closed], [1, 1, 1, 'f', []], 'it asks for itself');
+      windows[0] = box(false); env.history.back(); assert.deepEqual([windows.length, n, env.S.view.folder, closed], [0, 1, 'f', []]);
+      if (over) { windows.push(box(true)); ui.sheet('<h2>관련 자료</h2>'); sheet = env.wraps[0]; env.history.back(); assert.deepEqual([env.wraps.length, windows.length, n], [0, 1, 1], 'a sheet opened in it goes first'); windows.pop(); }
+      env.history.back(); assert.equal(n, 0);
+    }
+  });
+
   test(dir + ' a paper that could not be opened leaves no empty place behind: the next Back leaves the folder it was tapped in', async () => {
     for (const doc of [false, true]) {
       const past = [{ nav: { kind: 'home', folder: null }, depth: 0 }, { nav: { kind: 'home', folder: 'f' }, depth: 1 }]; let n = 1, ui;
@@ -90,10 +106,10 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   });
 
   test(dir + ' a paper opened from another: back returns to that one, 책장 goes to the shelf, and a sheet over it goes first', async () => {
-    const past = [{ nav: { kind: 'home', folder: null }, depth: 0 }]; let n = 0, ui, slow = null; const hosts = [];
+    const past = [{ nav: { kind: 'home', folder: null }, depth: 0 }]; let n = 0, ui, slow = null; const hosts = [], beside = [];
     class Reader { constructor(host, o) { this.o = o; } async start() { if (slow) await slow; } focusPages() {} place() { return { page: 1, y: 0 }; } localPlace() { return { page: 1, y: 0 }; } setTabs() {} findState() { return this.found || null; } destroy() {} }
     const env = page(true, { window: {}, shared: { lastDepth: 0 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: id + '.pdf' }), folderTrashed: () => false, closeRail: noop, narrow: () => true, render: noop, Reader, setTimeout: () => 0, clearTimeout: noop, navigator: { onLine: false },
-      store: { get: async (t) => (t === 'files' ? new Blob(['x']) : null), put: async () => {} }, pdfkit: { openBytes: async () => ({ numPages: 9, destroy: noop }) }, savePosition: noop, noteGone: noop, hasDrafts: () => false, noteUp: noop, watchList: () => [], upSay: noop, infoOf: () => null, printedOf: () => null, unbidi: String, hasAuthor: () => false, naming: await import(new URL('naming.js', here)), api: { serverDown: () => false }, compareFile: noop, letSleep: noop });
+      store: { get: async (t) => (t === 'files' ? new Blob(['x']) : null), put: async () => {} }, pdfkit: { openBytes: async () => ({ numPages: 9, destroy: noop }) }, savePosition: noop, noteGone: noop, hasDrafts: () => false, noteUp: noop, watchList: () => [], upSay: noop, infoOf: () => null, printedOf: () => null, unbidi: String, hasAuthor: () => false, naming: await import(new URL('naming.js', here)), api: { serverDown: () => false }, compareFile: (...a) => beside.push(a), letSleep: noop });
     Object.assign(env.S, { tabs: [], cached: new Set(), prefs: {}, state: { files: {} }, view: { kind: 'home', folder: null } });
     env.document.body.classList = marks(); env.document.body.insertBefore = noop; const put = env.document.body.appendChild; env.document.body.appendChild = (w) => { if (!hosts.includes(w)) put(w); };
     const one = env.document.querySelector, many = env.document.querySelectorAll;
@@ -103,6 +119,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     env.history = { get state() { return past[n]; }, pushState(st) { past.splice(++n, 9, st); }, replaceState(st) { past[n] = st; }, go(k) { n += k; ui.onPop({ state: past[n] }); }, back() { this.go(-1); } };
     let list = null; const $was = env.$; env.$ = (q, root) => (q === '.content' && !root ? list : $was(q, root));
     ui = await loadPart(here, ['app-ui.js', 'app-reading.js', 'app-shelf.js'], env, { expose: ['closeAllTabs'], replace: { toast: noop } });
+    const until = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((ok) => globalThis.setTimeout(ok, 5)); };
     const still = async () => { for (let i = 0; i < 40; i++) await new Promise((ok) => setImmediate(ok)); }, back = async () => { env.history.back(); await still(); return env.S.readerId; }, open = async (id, at) => { await ui.openFile(id, at); assert.equal(env.S.readerId, id); };
     await open('a'); await open('b', { tab: true }); assert.equal(await back(), 'a'); assert.equal(await back(), null); assert.equal(n, 0);
     await open('a'); await open('b', { tab: true }); await open('c', { tab: true }); env.S.reader.o.onClose(); assert.deepEqual([env.S.readerId, n], [null, 0], '책장');
@@ -122,6 +139,14 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     await open('a'); env.S.reader.found = { q: '위임입법', i: 4 }; await open('b', { tab: true }); await back(); assert.deepEqual(env.S.reader.o.at.find, { q: '위임입법', i: 4 });
     await open('b', { tab: true }); await back(); assert.ok(!env.S.reader.o.at.find);
     assert.equal(await back(), null);
+    // (two papers side by side, and a work the left one cites opened: back, the two again, each where it was; a pair closed before stays closed)
+    const pair = env.S.lastPair = { a: { id: 'a', page: 4 }, b: { id: 'c', page: 7, y: 0.2, zoom: 1.5 } };
+    await open('a'); env.S.reader.peer = {}; await open('b', { tab: true }); await back(); await until(() => beside.length); assert.deepEqual(beside, [['c', 7, pair.b, pair.a]]);
+    await open('b', { tab: true }); await back(); assert.equal(beside.length, 1); assert.equal(await back(), null);
+    // (opened at a passage, a mark or a memo: the place kept for it goes with it; read to its end, or at its first page, it has none)
+    const kept = (s, at) => { env.S.state.files = { a: s }; return open('a', at).then(async () => { const { from } = env.S.reader.o.at; await back(); return from || null; }); };
+    assert.deepEqual(await kept({ page: 130, y: 0.4 }, { page: 101, query: '가상' }), { page: 130, y: 0.4 });
+    for (const [s, at] of [[{ page: 0, y: 0 }, { page: 9 }], [{ page: 8, done: true }, { page: 2 }], [{ page: 8, y: 0 }, { page: 2, resume: true }], [undefined, { page: 2 }]]) assert.equal(await kept(s, at), null);
     // (the same paper asked for twice in a row, at another line of it: one place; the line its list was at is kept with the list's place,
     // so that Back goes there after the page was read again too)
     list = Object.assign(element('content'), { scrollTop: 640, getAttribute: () => null, querySelector: () => null });

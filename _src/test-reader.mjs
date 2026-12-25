@@ -73,7 +73,7 @@ async function fixture(frameMs=16) {
   s.releasePointerCapture = id => captures.delete(id);
   const point = offset => ({node:span,offset});
   const r = Object.assign(Object.create(Reader.prototype), {
-    scroller:s, pagesEl:target(), N:1, pages:[{el:page,ch:100,n:0,top:0}], lastMark:'hl', lp:{el:target(),on:false},
+    root:{classList:{add(){},remove(){},contains:()=>false}}, scroller:s, pagesEl:target(), N:1, pages:[{el:page,ch:100,n:0,top:0}], lastMark:'hl', lp:{el:target(),on:false},
     caretAt:point, wordAt:c=>({a:c,b:point(c.offset+2)}), before:(a,b)=>a.offset<b.offset,
     rangeBetween:(a,b)=>({a,b}), hidePop(){}, selPop(){}, tap(){}, loupePaint(){},
     loupeAt(){ this.lp.on=true; },

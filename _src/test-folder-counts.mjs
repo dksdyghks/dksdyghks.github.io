@@ -105,9 +105,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
   test(dir + ' on a phone the journal has a line of its own, searched or not; after a date that stands alone it follows on', async () => {
     for (const q of ['', '가상']) {
-      const row = async (author) => (await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q }, esc: (x) => x, isDoc: () => false, paperBits: () => ({ j: '가상법학 제3권 제2호', d: '2022. 3.', p: '' }), offerOf: () => null, authorText: () => author, narrow: () => true }, { expose: ['subBits'] })).subBits({ id: 'a', name: 'a.pdf' }, '');
+      const row = async (author, offer = null) => (await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q }, esc: (x) => x, isDoc: () => false, paperBits: () => ({ j: '가상법학 제3권 제2호', d: '2022. 3.', p: '' }), offerOf: () => offer, authorText: () => author, narrow: () => true }, { expose: ['subBits'] })).subBits({ id: 'a', name: 'a.pdf' }, '');
       const named = await row('김가온'), alone = await row('');
       assert.equal(named.replace(/<[^>]*>/g, '|'), '|김가온|| · 2022. 3.||가상법학 제3권 제2호|'); assert.match(named, /class="[^"]*\bown\b/);
+      assert.equal((await row('', {})).replace(/<[^>]*>/g, '|'), '|2022. 3.||확인 필요||가상법학 제3권 제2호|', 'no dot at the head of the journal\'s own line');
       assert.equal(alone.replace(/<[^>]*>/g, ''), '2022. 3. · 가상법학 제3권 제2호'); assert.doesNotMatch(alone, /class="[^"]*\bown\b/);
     }
   });

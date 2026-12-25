@@ -43,23 +43,23 @@ function node(cls = '') {
 }
 // The app started on a device that is signed in and locks, with its real app.js and api.js: a page of a few elements, the
 // device's store in memory, a shelf of one drawing, and a server that answers as the test says (at first: not at all)
-async function start(dir, { kv = {}, localStorage = new Map(), server = () => new Promise(noop), online = true, modules, open = false, files = [] } = {}) {
+async function start(dir, { kv = {}, localStorage = new Map(), server = () => new Promise(noop), online = true, modules, open = false, files = [], config: room = { api: 'https://shelf.example', room: '1502' }, first = open ? '.app' : '.lock-wrap', refuse } = {}) {
   const db = { files: new Map(), kv: new Map(Object.entries({ token: 't', index: { folders: [], files: [] }, ...kv })) }, asked = [], page = [], drawn = [];
   const put = (x) => { x.remove = () => { if (page.includes(x)) page.splice(page.indexOf(x), 1); }; return x; };
   const find = (q) => q.startsWith('.lock-gate ') ? find('.lock-wrap')?.querySelector(q.slice(11)) : page.find((x) => x.matches(q)) || (/^\.(pad|gate-)/.test(q) && page.find((x) => x.matches('.login'))?.querySelector(q)) || null;
   const document = { createElement: () => node(), documentElement: node(), head: { appendChild: noop }, querySelector: find, querySelectorAll: () => [],
     body: { classList: node().classList, get children() { return page; }, appendChild: (x) => page.push(put(x)), set innerHTML(html) { page.splice(0, page.length, Object.assign(put(node('login')), { innerHTML: html })); } } };
   const store = { persist: noop, notebookKey: () => 'notebook', keys: async (s) => [...(db[s]?.keys() || [])], del: async (s, k) => { db[s]?.delete(k); },
-    get: async (s, k) => structuredClone(db[s]?.get(k)), put: async (s, k, v) => { (db[s] ||= new Map()).set(k, structuredClone(v)); } };
+    get: async (s, k) => structuredClone(db[s]?.get(k)), put: async (s, k, v) => { if (refuse) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); (db[s] ||= new Map()).set(k, structuredClone(v)); } };
   const parts = Object.fromEntries([...readFileSync(new URL('app.js', dir), 'utf8').matchAll(/import\('(\.\/[\w.-]+)'\)/g)].map((m) => [m[1], quiet()]));
   const env = { document, store, localStorage: { getItem: (k) => localStorage.get(k) ?? null, setItem: (k, v) => localStorage.set(k, v), removeItem: noop }, navigator: { onLine: online }, history: { replaceState: noop }, BroadcastChannel: class {}, setTimeout: (f, ms) => setTimeout(ms < 100 ? f : noop, Math.min(ms || 0, 20)),
     fetch: async (url, o) => { const path = new URL(url).pathname.replace('/api', ''); asked.push(path); return server(path, o.body && JSON.parse(o.body)); }, ...parts,
     './app-prefs.js': { UI: {}, uiLoad: noop, uiPull: noop, watchSoon: noop }, './app-places.js': { stateDirty: new Set(), restorePositions: noop, pushState: noop }, './app-ui.js': { navNow: () => ({}), navHash: () => '#', rid: () => 'r' },
     './app-shell.js': { renderShell() { page.filter((x) => !x.matches('.lock-wrap')).forEach((x) => x.remove()); page.unshift(put(node('app'))); } },
     './app-draw.js': { render() { if (find('.app')) drawn.push(1); }, renderBg: noop }, ...modules };
-  const config = globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG = { api: 'https://shelf.example', room: '1502' };
+  const config = globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG = room;
   let app; try { app = await loadPart(dir, ['app.js', 'api.js', ...files], env); } finally { globalThis.SHELF_CONFIG = config; }
-  await until(() => find(open ? '.app' : '.lock-wrap'), 'the first screen');
+  await until(() => find(first), 'the first screen');
   const lock = () => find('.lock-wrap');
   return { app, db, asked, drawn, find, lock, on: () => page.map((x) => [x.className, x.inert]), said: () => lock()?.querySelector('.gate-s').textContent,
     async type(pin) { const pad = (lock() || find('.login')).querySelector('.pad'); for (const d of pin) await pad.onclick({ target: { closest: () => ({ dataset: { d }, classList: { add() {}, remove() {} } }) } }); } };
@@ -74,6 +74,15 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     const v = await start(dir, { kv: { index, prefs: { lockAfter: 'off' } }, open: true, modules: { history, location } });
     await until(() => v.app.S.q, 'the search'); assert.deepEqual([v.app.S.view.folder, v.app.S.q], ['f', '선거']);
   });
+  test(at + ' the page read again with a sheet open: the sheet is there again in its own place, and one that cannot be made again leaves no empty step', async () => {
+    const nav = { kind: 'cases', cq: '비례' }, rec = { kind: 'case', no: '2090헌바1', scroll: 300 }, run = async (state, can) => {
+      const did = [], history = { state: { nav, depth: 3, ...state }, replaceState: (s) => did.push(['put', !!s.sheet]), go: (k) => did.push(['go', k]) };
+      await start(dir, { kv: { prefs: { lockAfter: 'off' } }, open: true, modules: { history, location: { hash: '#cases=비례', href: 'https://example.invalid/', origin: 'https://example.invalid', pathname: '/', search: '' },
+        './app-law-screens.js': { caseLike: () => false, unhash: (x) => x }, './app-ui.js': { navNow: () => nav, navHash: () => '#cases', rid: () => 'r', sameNav: (a, b) => a === b, reopenSheet: (r) => { did.push(['sheet', r.no]); return can; } } } });
+      await until(() => did.length, 'opened'); return did; };
+    assert.deepEqual(await run({ sheet: true, rec, chain: 1 }, true), [['sheet', '2090헌바1']]); assert.deepEqual(await run({ sheet: true, rec: null }), [['go', -1]]);
+    assert.deepEqual(await run({}), [['put', false]]);
+  });
   test(at + ' the shelf is drawn under the lock, out of reach, and the server is asked nothing before the PIN', async () => {
     const v = await start(dir, { kv: { lockv: await digest('471902') } });
     await until(() => v.drawn.length, 'drawn while the lock stands');
@@ -83,6 +92,29 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     await until(() => !v.lock(), 'open with the device\'s own digest: the server has not answered');
     assert.deepEqual(v.on(), [['app', false]]);
     await until(() => v.asked.length); assert.deepEqual(v.asked, ['/unlock'], 'the PIN goes first; the shelf is asked for after it');
+  });
+  const card = (v) => [v.find('.gate-s')?.textContent, /<button[^>]*gate-retry">([^<]*)</.exec(v.find('.login')?.innerHTML || '')?.[1]];
+  const lost = () => { const p = Promise.reject(new TypeError('Failed to fetch dynamically imported module')); p.catch(noop); return p; };
+  test(at + ' a part of the app that does not come, after the lock or the sign-in, or config.js: said, with the page read again as the way on', async () => {
+    const reloads = [], modules = { './app-move.js': lost(), window: { __shelfFresh: () => reloads.push(1), addEventListener: noop } }, failed = ['문제가 생겼습니다', '다시 불러오기'];
+    const v = await start(dir, { kv: { lockv: await digest('471902') }, modules }); await v.type('471902');
+    await until(() => card(v)[1], 'after the lock'); assert.deepEqual(card(v), failed);
+    const w = await start(dir, { kv: { token: null }, first: '.login', modules, server: () => json({ token: 'u' }) }); await w.type('471902');
+    await until(() => card(w)[1], 'after the sign-in'); assert.deepEqual(card(w), failed, 'not that the sign-in failed: it did not');
+    w.find('.gate-retry').onclick(); assert.equal(reloads.length, 1);
+    const c = await start(dir, { config: null, first: '.gate-retry' }); assert.deepEqual(card(c), failed);
+  });
+  test(at + ' the PIN is in and a part of the app hangs: after 12 s a way on, and the shelf still opens when the part comes', async () => {
+    let come; const waits = [], v = await start(dir, { kv: { lockv: await digest('471902') }, modules: { './app-move.js': new Promise((r) => { come = r; }), setTimeout: (f, ms) => (ms === 12000 ? waits.push(f) : setTimeout(ms < 100 ? f : noop, Math.min(ms || 0, 20))) } });
+    await new Promise((r) => setTimeout(r, 30)); assert.equal(waits.length, 0, 'not while the PIN is asked');
+    await v.type('471902'); await until(() => waits.length === 1 && !v.lock()); waits[0]();
+    assert.deepEqual(card(v), ['책장을 여는 데 시간이 오래 걸립니다. 새 버전을 다시 받아 열어 보세요.', '다시 불러오기']);
+    come(quiet()); await until(() => v.find('.app')); assert.deepEqual(v.on(), [['app', false]]);
+  });
+  test(at + ' this device keeps nothing (its storage is full): the sign-in says so, and can be tried again', async () => {
+    const v = await start(dir, { kv: { token: null }, first: '.login', refuse: true, server: () => json({ token: 'u' }) });
+    for (let n = 0; n < 2; n++) { await v.type('471902'); await until(() => /저장 공간을 확인/.test(v.find('.gate-s').textContent)); v.find('.gate-s').textContent = ''; }
+    assert.equal(v.asked.filter((p) => p === '/login').length, 2);
   });
   test(at + ' the first picture of the next start is the PIN screen\'s own, and a shelf\'s frame only where the lock is off', async () => {
     const first = [...readFileSync(new URL('index.html', dir), 'utf8').matchAll(/<script>([^]*?)<\/script>/g)].find((x) => /boot-first/.test(x[1]))[1];

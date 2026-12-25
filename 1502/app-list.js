@@ -49,7 +49,7 @@ async function loadThumb(span) {
     let url = thumbUrls.get(id);
     if (!url) {
       let b = await store.get('thumbs', id);
-      if (!b) { if (!navigator.onLine) return; await fgWait(); b = await api.getMeta(id, 'thumb'); await store.put('thumbs', id, b); }
+      if (!b) { if (!navigator.onLine) return; await fgWait(); b = await api.getMeta(id, 'thumb'); await store.put('thumbs', id, b).catch(() => {}); }   // (no room to keep it here: shown all the same)
       url = URL.createObjectURL(b); thumbUrls.set(id, url);
     }
     span.style.backgroundImage = `url("${url}")`; span.classList.add('has');
@@ -205,7 +205,7 @@ async function toTrash(files, folders, going = () => {}) {
   if (!r) return false;
   if ((r.results || []).some((x) => !x.ok)) return true;   // (doOps said what went wrong)
   const back = folders.map((id) => ({ op: 'restoreFolder', id })).concat(files.map((id) => ({ op: 'restoreFile', id })));   // (folders first: a file goes back into its folder)
-  toast(n > 1 ? `${n}개를 휴지통으로 옮겼습니다` : '휴지통으로 옮겼습니다', 8000, { label: '되돌리기', fn: () => doOps(back, '되돌렸습니다') });
+  toast(n > 1 ? `${n}개를 휴지통으로 옮겼습니다` : '휴지통으로 옮겼습니다', 8000, { label: '되돌리기', fn: () => doOps(back, '되돌렸습니다'), still: () => files.some((id) => fileById(id)?.trashed) || folders.some((id) => folderById(id)?.trashed) });
   return true;
 }
 

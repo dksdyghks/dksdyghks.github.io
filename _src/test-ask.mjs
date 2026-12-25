@@ -117,6 +117,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     m.toast('새 버전을 받았습니다', 9000, { label: '새로 열기', fn: noop }); m.hideToast(); assert.equal(says(), '글을 지웠습니다|되돌리기');
     parts[0].children[1].onclick(); assert.deepEqual([did, says()], [[1], '']);
     m.toast('가', 8000, back(2)); m.toast('나', 8000, back(3)); over(); assert.equal(says(), '');
+    let there = true; m.toast('휴지통으로 옮겼습니다', 8000, { ...back(4), still: () => there }); m.toast('저장했습니다'); over(); assert.match(says(), /되돌리기/); there = false; m.toast('되살렸습니다'); over(); assert.equal(says(), '', 'nothing is left to put back');
   });
   test(room + ' a paper taken off 학교에서 받을 논문 goes without a question, with 되돌리기', async () => {
     let kept = { ART1: { at: 2, x: { id: 'ART1', t: '하나' } }, ART2: { at: 1, x: { id: 'ART2', t: '둘' } } }, said; const was = copy(kept), sec = {};

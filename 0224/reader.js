@@ -386,6 +386,9 @@ export class Reader {
     if (!this.o.comparison) this.markCount();
     const to = this.o.at || {};
     if (to.find) this.findAgain(to.find);   // (before the place: its bar takes some of the height the place is measured by)
+    // (opened at a passage found on the shelf, a mark, a memo: the place it was being read at is the way back, and stays the
+    // paper's place until it is read on here — three pages turned, or ✕)
+    if (to.from) { this.scrollToPage(clamp(to.from.page, 0, this.N - 1), to.from.y || 0, false); this.leave(); if (this.ret) this.ret.look = true; }
     this.scrollToPage(clamp(to.page || 0, 0, this.N - 1), to.y || 0, false, to.memoRect);
     this.restoreColumn(to.page, to.x);
     this.lastW = this.scroller.clientWidth;
@@ -971,6 +974,7 @@ export class Reader {
   place() {
     const c = this.current(); return this.ret?.foot ? { page: this.ret.rp, y: this.ret.rf, o: c.o } : c;
   }
+  get looking() { for (let r = this.ret; r; r = r.before) if (r.look) return true; return false; }
   goBack() {
     if (!this.ret) return;
     clearTimeout(this.hitTimer); this.cancelFoot();
@@ -1944,8 +1948,10 @@ export class Reader {
         clearTimeout(this.selPopT);
         this.selPopT = setTimeout(() => { if (this.sel && !this.drag && (!this.popKind || this.popKind === 'sel') && this.drawSel()) this.selPop(); }, 280);
       }
+      // (the bar of a mark goes with it: left standing over another page, its 지우기 took away a mark out of sight)
+      if (this.popKind === 'mark') { const at = this.popSpot - s.scrollTop, box = s.getBoundingClientRect(); if (at < box.top + 40 || at > box.bottom - 40) this.hidePop(); }
       this.movedAt = Date.now();
-      clearTimeout(this.posT); this.posT = setTimeout(() => this.o.onPosition && this.o.onPosition(this.place()), 700);
+      clearTimeout(this.posT); this.posT = setTimeout(() => { if (!this.looking) this.o.onPosition?.(this.place()); }, 700);
       clearTimeout(this.cjT); this.cjT = setTimeout(() => this.cjSettle(), 140);   // (the ▲ ▼ beside each colour: once the pages rest)
     }, { passive: true });
     // A change of the screen's height alone (a phone's address bar or keyboard, a bar opening above the pages) moves nothing
@@ -2368,7 +2374,7 @@ export class Reader {
       if (!onText) return;
       const initial = {};
       this.drag = { mode: 'sel', start: this.caretAt(e.clientX, e.clientY, { capture: initial }), hit: initial.hit, cur: null, moved: false, started: e.timeStamp, pid: e.pointerId, x: e.clientX, y: e.clientY, pointerType: 'mouse' };
-      capture(); e.preventDefault(); if (this.peer) this.focusPages();   // (the keys go to the paper pressed)
+      capture(); e.preventDefault(); if (this.peer || this.root.classList.contains('legal-side')) this.focusPages();   // (the keys go to the paper pressed)
       return;
     }
     if (!onText) return;
@@ -2959,6 +2965,7 @@ export class Reader {
   }
 
   markPop(m, x, y, colours = false) {
+    if (!colours) this.popSpot = y + this.scroller.scrollTop;   // (where on the pages it was pressed)
     this.openMark = colours ? null : m;
     this.mainQuote = this.peer && !colours ? this.quoteAnchor(m) : null;
     this.markPair = this.peer && !colours ? (this.peer.pairKey ||= Symbol()) : null;

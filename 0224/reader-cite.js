@@ -200,7 +200,7 @@ export class ReaderCite {
         if (this.o.comparison || this.endCompare) return;
         const dock = this.root.classList.toggle('legal-side');
         b.setAttribute('aria-pressed',String(dock)); b.textContent=dock ? '띄우기' : '나란히';
-        this.notePlace(); return;
+        this.notePlace(); this.focusPages(); return;   // (beside it the paper is read on: the reading keys are the pages')
       }
       if (b.dataset.act === 'back') { this.noteBack(); return; }
       // (a decision's copy is its full form, read when tapped: its 판례집 book may have come since it was shown)

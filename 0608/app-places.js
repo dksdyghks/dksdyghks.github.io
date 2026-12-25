@@ -26,11 +26,13 @@ function keepPositions() {
 }
 // moved: when the pages last moved here (a place saved by closing or sleeping). Another device's place since then is the
 // newer reading: a paper left open does not put its old place over it
+// (at: never behind the place it follows — a device whose clock runs ahead would hold the place there for days)
+const wrote = {};   // (the last place this window wrote for each paper, by its at: no other device's)
 function savePosition(id, pos, pages, now, moved) {
   if (!id || !pos || !Number.isInteger(pos.page) || pos.page < 0) return;
   const cur = S.state.files[id];
-  if (moved && cur && cur.at > moved && (cur.page !== pos.page || cur.y !== pos.y)) return;
-  S.state.files[id] = { page: pos.page, y: pos.y, at: Date.now(), done: pages ? pos.page >= pages - 1 : false };
+  if (moved && cur && cur.at > moved && cur.at !== wrote[id] && (cur.page !== pos.page || cur.y !== pos.y)) return;
+  S.state.files[id] = { page: pos.page, y: pos.y, at: wrote[id] = Math.max(Date.now(), (cur?.at || 0) + 1), done: pages ? pos.page >= pages - 1 : false };
   if (Number.isInteger(pos.o)) S.state.files[id].o = pos.o;
   stateDirty.add(id); stateRevision++;
   keepPositions();
@@ -62,6 +64,7 @@ function saveBeforeSleep() {
   const rd = S.reader;
   if (!rd || rd.dead || !rd.N) return;
   clearTimeout(rd.posT);   // (saved here: a save still waiting would run on waking, with the time of waking)
+  if (rd.looking) return;
   const pos = rd.place(), old = S.state.files[S.readerId];
   if (old && old.page === pos.page && old.y === pos.y && old.o === pos.o) return;
   savePosition(S.readerId, pos, rd.N, true, rd.movedAt);

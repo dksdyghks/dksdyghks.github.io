@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the stable-drawing contract, render(), and the one door to labnext.js
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, write, $, S, I, ROOM, isSrc, noteSrc, lockShown, liveFiles, queueDrafts } from './app.js';
+import { cases, laws, write, $, S, I, ROOM, isSrc, noteSrc, lockShown, liveFiles, folderPath, folderGone, queueDrafts } from './app.js';
 import { showEvidence } from './app-memos.js';
 import { readMemos } from './app-memo-store.js';
 import { renderMemoView } from './app-memo-view.js';
@@ -12,7 +12,7 @@ import { lawView, lawDrawn, syncFind, renderLaw } from './app-law-screens.js';
 import { copyText, textOf } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
 import { openFile, openFrom } from './app-reading.js';
-import { backCloses, confirmBox, keyboardRoom, toast } from './app-ui.js';
+import { backCloses, confirmBox, keyboardRoom, navNow, toast } from './app-ui.js';
 /* ---------- the stable-drawing contract ----------
    1. Only what changed is drawn: every region goes through paint (the same HTML again changes nothing), every list through
       patchList (a row whose HTML is the same stays the very node it was: its cover is not decoded again, the focus in it
@@ -97,6 +97,12 @@ let pickFree = null;   // (picking: the phone's back ends it)
 function render() {
   if (!$('.app')) return;
   if (S.view.kind === 'recent') S.view = { kind: 'home', folder: null };
+  // (a folder that went to the trash — on another device, or before a step back to it: the nearest one still there is shown. An
+  // empty one in its place would take files that are then nowhere to be seen)
+  if (S.view.folder && S.indexKnown && folderGone(S.view.folder)) {
+    S.view = { ...S.view, folder: folderPath(S.view.folder).filter((f) => !folderGone(f.id)).at(-1)?.id || null }; S.select = null;
+    if (!S.readerId && history.state?.nav) history.replaceState({ ...history.state, nav: navNow() }, '');
+  }
   for (const b of document.querySelectorAll('.views [data-view]')) {
     const on = (b.dataset.view === S.view.kind || (b.dataset.view === 'find' && isSrc(S.view.kind))) && !(S.view.kind === 'home' && S.view.folder && !S.q);   // (a search goes over the whole shelf)
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);

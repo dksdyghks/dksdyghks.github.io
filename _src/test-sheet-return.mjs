@@ -7,7 +7,7 @@ import { loadPart } from './lib-module-harness.mjs';
 const noop = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // a sheet as a browser lays it out: as tall as what it shows, a fold's text put in just after it opens, never scrolled past
 // its end. The decision's text comes 30 ms after its sheet, its map (a fold of its own) later still
-async function room(dir, { reader = false, cases = {}, paper = '' } = {}) {   // (paper: the title of one written on every decision)
+async function room(dir, { reader = false, cases = {}, paper = '', hjq = { decision: async () => null }, offline = () => false } = {}) {   // (paper: the title of one written on every decision)
   let wrap = null, ui;
   const about = { isConnected: true, nodes: {}, at(q) { return this.nodes[q] ||= {}; }, addEventListener(t, f) { this[t] = f; } };
   const names = new Set(), cls = { add: (...c) => { for (const x of c) names.add(x); }, remove: noop, contains: () => false };
@@ -36,10 +36,10 @@ async function room(dir, { reader = false, cases = {}, paper = '' } = {}) {   //
   const parts = await loadPart(new URL(dir + '/', import.meta.url), ['app-ui.js', 'app-bills.js', 'app-paper-sheet.js'], { paintSteps: noop,
     S, $, document, history, el: (t, c, html) => (t === 'section' ? about : make(html)), setText: noop, shelfTitles: () => new Map(), pfind: { aboutCase: noop, caseResults: async () => ({ rows: [{ t: paper }], failed: 0 }) }, kciIssue: () => '', kciWhen: () => '', titleHtml: String,
     IntersectionObserver: class { constructor(f) { this.f = f; } observe(target) { this.f([{ isIntersecting: true, target }]); } unobserve() {} }, openPaper: (x, back) => { ui.sheet(x.t).heard.click = [(e) => { if (e.target.closest('.cs-back')) back(); }]; }, esc: String, I: { back: '', close: '' }, shared: {}, location: { pathname: '/', search: '', hash: '' }, requestAnimationFrame: noop, crypto,
-    cases: { scanCases: () => [], decision: (no) => later({ no }), caseView: view, wireCase: noop, cite: (d) => d.no, holding: (seq) => later({ seq }), holdingView: view, wireHolding: noop, caseQuery: () => null, judgmentView: view, caseLawNote: () => '', ...cases }, hjq: { decision: async () => null },
+    cases: { scanCases: () => [], decision: (no) => later({ no }), caseView: view, wireCase: noop, cite: (d) => d.no, holding: (seq) => later({ seq }), holdingView: view, wireHolding: noop, caseQuery: () => null, judgmentView: view, caseLawNote: () => '', ...cases }, hjq,
     laws: { courtCase: (no) => later({ no }), courtQuery: () => null, courtCite: (d) => d.no, lawGoKr: { decision: () => '', case: () => '' } },
     ccnews: { known: () => null, recent: () => false, find: async () => null },   // (none of these judgments is in the Supreme Court's news)
-    VIEWS: [], isSrc: (k) => /^(?:all|papers|cases|law)$/.test(k), lockShown: false, linkByl: noop, showEvidence: noop, copyText: noop, labnext: noop, hintOf: () => ({}), closeRail: noop, render: noop, closeReader: noop, fileById: () => null,
+    VIEWS: [], isSrc: (k) => /^(?:all|papers|cases|law)$/.test(k), lockShown: false, linkByl: noop, showEvidence: noop, copyText: noop, labnext: noop, hintOf: () => ({}), closeRail: noop, render: noop, closeReader: noop, fileById: () => null, offline,
   }, { replace: { appendShelfCites: noop, ...(paper ? { readableMark: () => '', paperLinks: async () => {} } : { aboutSec: noop }), noteScroll: noop, lawGo: () => history.pushState({ nav: { kind: 'law', lq: '형법 제270조' }, depth: 2 }) } });
   ui = parts;
   const box = () => wrap && wrap.box;
@@ -78,6 +78,14 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const r = await room(dir, { cases: { decision: async () => d, cite: (x) => x.no + (x.joined ? '등' : ''), wireCase: (b, x, o) => { asked.then(() => o.onBook(x)); } } });
     r.bills.caseSheet('2090헌바1'); await wait(20); const h = r.box().at('h2'); assert.equal(h.textContent, '2090헌바1');
     d.joined = true; told(); await wait(5); assert.equal(h.textContent, '2090헌바1등');
+  });
+  test(dir + ' the court does not answer, and says so before this device\'s index has been read: the sheet ends in that word, never in 불러오는 중', async () => {
+    for (const [ms, own] of [[40, { no: '2090헌바1', name: '가상법 위헌소원' }], [0, null]]) {
+      const drawn = [], no = '2090헌바1', view = (kind) => (d, hint, was, o) => { drawn.push([kind, d.failed || o?.failed || '', !!d.pending]); return {}; };
+      const r = await room(dir, { hjq: { decision: () => wait(ms).then(() => own) }, cases: { decision: async () => { throw new Error('503'); }, missOf: () => null, missingCites: () => ({ short: no, full: no, dated: !!own }), caseView: view('own'), missingView: view('none') } });
+      r.bills.caseSheet(no); await wait(90); const [kind, failed, pending] = drawn.at(-1);
+      assert.deepEqual([kind, !!failed, pending], [own ? 'own' : 'none', true, !!own]); assert.equal(r.box().at('.cs-copy').hidden, !own);
+    }
   });
   test(dir + ' forward to a decision gone back from, or closed: at the line read, its reasons open', async () => {
     const r = await room(dir), here = { top: 22000, open: ['reason'] };

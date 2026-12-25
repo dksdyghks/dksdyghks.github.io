@@ -414,7 +414,7 @@ async function openFile(id, at = {}) {
   if (old && old.id === id && at.page == null && !at.mark) return;   // (already the one on screen)
   if (old) {
     if (!at.noRemember) rememberTab();
-    savePosition(old.id, old.reader.place(), old.reader.N, true, old.reader.movedAt);
+    if (!old.reader.looking) savePosition(old.id, old.reader.place(), old.reader.N, true, old.reader.movedAt);
   }
   dropNext();
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; S.readerId = null; }
@@ -426,7 +426,7 @@ async function openFile(id, at = {}) {
   if (!old && !at.replace) noteScroll();   // (the screen it is opened from: Back goes to its line, the page read again meanwhile or not)
   const hs = history.state, again = hs?.r === id, own = at.replace || again || (hs && hs.sheet && !hs.rec), depth = (hs?.depth || 0) + (own ? 0 : 1);
   const over = hs?.r ? (hs.over || 0) + (own ? 0 : 1) : 0, place = (r) => ({ r, depth, ...(over ? { over } : {}) });   // (over: the papers under this one, toShelf)
-  if (old && !own && hs?.r) history.replaceState({ ...hs, find: old.reader.findState() }, '');   // (what was looked for in the paper read: there again when it comes back)
+  if (old && !own && hs?.r) history.replaceState({ ...hs, find: old.reader.findState(), pair: !!old.reader.peer }, '');   // (what was looked for in the paper read, and the one beside it: there again when it comes back)
   stepOver(own);
   if (own) history.replaceState(place(id), '', '#r=' + id); else history.pushState(place(id), '', '#r=' + id);
   shared.lastDepth = depth;
@@ -488,7 +488,7 @@ async function openFile(id, at = {}) {
         toast(!kept ? '인쇄 쪽수를 저장하지 못했습니다' : po == null ? '인쇄 쪽수를 자동으로 바꿨습니다' : '인쇄 쪽수를 저장했습니다');
         return kept;
       },
-      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, nth: at.nth, mark: at.mark, memoRect:at.memoRect, find: at.find } : (s && !s.done ? { page: s.page, y: s.y } : {}),
+      at: at.page != null ? { page: at.page, y: at.y || 0, x: at.x, query: at.query, nth: at.nth, mark: at.mark, memoRect:at.memoRect, find: at.find, from: !at.resume && s && !s.done && s.page > 0 ? { page: s.page, y: s.y } : null } : (s && !s.done ? { page: s.page, y: s.y } : {}),
       zoom: at.zoom,
       id, tabs: tabInfo(), scan: () => scanOf(id),
       onTab: (t) => switchTab(t),
@@ -552,7 +552,7 @@ async function openFile(id, at = {}) {
       S.reader = null; S.readerId = null; document.body.classList.remove('reading'); unplace(at);
     }
     toast(e.engine ? 'PDF 보기를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.' : e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
-      : api.serverDown() && !S.cached.has(id) ? '서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
+      : (e.code === 'timeout' || api.serverDown()) && !S.cached.has(id) ? '서버에 연결할 수 없어 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
   }
 }
 // (an open still on its way: given up. stopOpening: by Back, the paper read staying on screen)
@@ -651,7 +651,7 @@ function closeReader(silent, noRemember) {
   const id = S.readerId;
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; }
   if (S.reader && !noRemember) rememberTab();
-  if (S.reader) { const pos = S.reader.place(); savePosition(S.readerId, pos, S.reader.N, true, S.reader.movedAt); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
+  if (S.reader) { const pos = S.reader.place(); if (!S.reader.looking) savePosition(S.readerId, pos, S.reader.N, true, S.reader.movedAt); const d = S.reader.docRef; S.reader.destroy(); if (d) d.destroy(); }
   document.querySelectorAll('.reader-host').forEach((h) => { if (h._reader && h._reader !== S.reader) { try { h._reader.destroy(); } catch (e) { /* gone */ } if (h._reader.docRef) h._reader.docRef.destroy(); } h.remove(); });
   S.reader = null; S.readerId = null; shared.memoSnapshotDirty=true; letSleep();
   document.body.classList.remove('reading');

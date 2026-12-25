@@ -1416,7 +1416,7 @@ function kciSheet(x, back) {
   box.classList.add('case-sheet', 'paper-sheet');
   wirePaperCases(box,()=>kciSheet(x,back));
   $('.cs-copy', box).onclick = () => copyText(kciCite(x), lack);
-  $('.ev-add',box).onclick=()=>showEvidence({kind:'논문',title:x.t || x.title,cite:kciCite(x),url:paperArt(x)?kciRecordUrl(paperArt(x)):''});
+  $('.ev-add',box).onclick=()=>showEvidence({kind:'논문',title:x.t || x.title,cite:kciCite(x),url:paperArt(x)?kciRecordUrl(paperArt(x)):''},box);
   const fb = $('.pp-favb', box); if (fb) fb.onclick = () => favPress(fb, fx);
   $('.cs-select',box).onclick=async()=>{const f=await pickPdf($('.cs-put input',box)); if (f) box._put(f);};
   const updateSource=paperActions(box,x,mine);
@@ -1572,7 +1572,7 @@ function paperSheet(row, back, fx = favXn(row)) {
     if (e.target.closest('.cs-copy')) { const c = papers.citeOf(shown, so); copyText(c.text, c.lack); return; }
     if (e.target.closest('.ev-add')) {
       const doi=papers.elsewhere(shown).find(([,url])=>url?.startsWith('https://doi.org/'));
-      return showEvidence({kind:'논문',title:shown.title,cite:papers.cite(shown,so),url:doi?.[1] || so?.page});
+      return showEvidence({kind:'논문',title:shown.title,cite:papers.cite(shown,so),url:doi?.[1] || so?.page},box);
     }
     const o = e.target.closest('[data-open-file]'); if (o) { closeSheet(); openFile(o.dataset.openFile); }
   });

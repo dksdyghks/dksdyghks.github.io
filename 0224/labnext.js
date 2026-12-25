@@ -170,7 +170,7 @@ async function exportRefs(what, { R, recs, cases, name, say }) {
   } catch (err) { say('만들지 못했습니다. 다시 시도해 주세요.'); }
 }
 export async function refsDialog(env, rows) {
-  if ((env.live && !env.live()) || document.querySelector('.rx-dialog')) return;
+  if ((env.live && !env.live()) || document.querySelector('.rx-dialog')) return true;
   const R = await import('./refs.js'), dialog = document.createElement('dialog');
   dialog.className = 'rx-dialog';
   dialog.setAttribute('aria-label', '참고문헌 내보내기');
@@ -204,6 +204,7 @@ export async function refsDialog(env, rows) {
     if (what === 'close') return close();
     await exportRefs(what, { R, recs: picked(), cases, name: '참고문헌' + (issue ? '-' + issue.replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 40) : '') + '-' + env.store.localDay(), say: (x) => { status.textContent = x; } });
   };
+  return true;
 }
 
 /* ---------- 메모 → 한글: the cards in sight (app-memo-view.js hwpxList) as an .hwpx, each source a footnote, as the card has it (a page

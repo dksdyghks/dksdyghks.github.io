@@ -87,7 +87,9 @@ function favMains(x) {
 const favOf = (x) => favMains(x)[0] || '';
 async function favLoad() {
   FV.map = (await store.get('kv', 'paperFav').catch(() => null)) || {};
-  await Promise.all([kciq.journals().then((l) => { FV.journalOf = ppJournalOf(l); }).catch(() => {}), kciq.dropped().then((m) => { FV.twice = Object.assign(kci.twice, m); })]);
+  // (the journals come from the site's index: the shelf does not wait for them, and a bookmark learns its journal when they are in)
+  kciq.journals().then((l) => { FV.journalOf = ppJournalOf(l); favIndex(); favShow(true); }).catch(() => {});
+  FV.twice = Object.assign(kci.twice, await kciq.dropped());
   FV.q = (await store.get('kv', 'paperFavQ').catch(() => null)) || {};
   for (const [k, v] of Object.entries(FV.q)) if (!FV.map[k] || v.at >= FV.map[k].at) FV.map[k] = v;   // (a word not sent yet)
   for (const [k, v] of Object.entries(FV.map)) if (!v.on && v.at < Date.now() - FAV_GONE && !FV.q[k]) delete FV.map[k];   // (as the server forgets them)

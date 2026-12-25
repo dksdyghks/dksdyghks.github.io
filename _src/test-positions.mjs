@@ -59,3 +59,10 @@ test('a paper left open does not put its old place over what another device read
   assert.equal(t.S.state.files.paper.page,8);assert.equal(t.stateDirty.size,0);
   rd.movedAt=now;t.listeners.visibilitychange();assert.equal(t.S.state.files.paper.page,1);   // (read on here since)
 });
+test('a device whose clock runs ahead does not hold the place: what is read here after it is kept, sent and taken',async()=>{
+  const ahead=Date.now()+3*864e5, t=await session({saved:{files:{paper:{page:2,y:.3,at:ahead}}}});
+  t.save(7);t.save(8);const sent=t.pushState();await tick();
+  const p=t.writes[0].files.paper;assert.equal(p.page,8);assert.ok(p.at>ahead,'later than the place it follows');
+  t.writes[0].resolve({files:t.writes[0].files});await sent;assert.equal(t.S.state.files.paper.page,8);assert.equal(t.stateDirty.size,0);
+  t.savePosition('paper',{page:9,y:.1},50,true,Date.now());assert.equal(t.S.state.files.paper.page,9,'closed after a last move: the place here is this device\u2019s own, not another\u2019s newer one');
+});

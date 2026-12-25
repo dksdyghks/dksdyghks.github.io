@@ -28,7 +28,9 @@ function sendResearchDraft(passage,send,live) {
 
 // Source capture is lazy. Keep PDF parsing, the search list and startup free
 // from evidence reads. Only the requested citation and locator are retained.
-async function showEvidence(source) {
+async function showEvidence(source, box) {   // (box: the sheet or the article it is pressed in — the passage chosen there goes with it, as one chosen in a paper does)
+  const sel=box && getSelection(), said=sel?.rangeCount && box.contains(sel.getRangeAt(0).commonAncestorContainer) ? String(sel).trim() : '';
+  if (said) source={...source,memo:'“'+said+'”'};
   const live=()=>!lockShown && api.hasToken() && !!$('.app');
   if (!live()) return;
   // a passage's place is in its identity: [file, from page, to page, its first line's box, the memo it is]. One of the pages

@@ -45,10 +45,19 @@ try { if (localStorage.getItem('shelf.lock') !== 'off') document.documentElement
       var steps = [];
       if (window.caches) steps.push(caches.keys().then(function (ks) { return Promise.all(ks.filter(function (k) { return k.indexOf('shelf-app-') === 0; }).map(function (k) { return caches.delete(k); })); }));
       if (navigator.serviceWorker) steps.push(navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.filter(function (r) { return r.scope.indexOf(root) === 0; }).map(function (r) { return r.unregister(); })); }));
+      // (WebKit keeps a part that failed past a reload, and refuses it again unasked: each part not known to have come from the server
+      // is asked for once more, those that left no trace first; 4 s at most)
+      var came = {}, map = {}, part = /\.(js|css)\?/;
+      performance.getEntriesByType('resource').forEach(function (e) { if (e.name.indexOf(root) === 0 && part.test(e.name)) came[e.name] = e.transferSize > 0; });
+      try { map = JSON.parse(document.querySelector('script[type=importmap]').textContent).imports; } catch (e) {}
+      var ask = Object.keys(map).map(function (k) { return new URL(map[k], root).href; }).filter(function (u) { return !(u in came); });
+      ask = ask.concat(Object.keys(came).filter(function (u) { return !came[u]; }));
+      steps.push(Promise.race([new Promise(function (ok) { setTimeout(ok, 4000); }), Promise.all(ask.map(function (u) { return fetch(u, { cache: 'reload' }).then(function (r) { return r.blob(); }).catch(function () {}); }))]));
       return Promise.all(steps.map(function (p) { return p.catch(function () {}); }));
     }).then(done, done);
     setTimeout(done, 10000);
   }
+  window.__shelfFresh = fresh;   // (app.js bootFail: the same button)
   function stuck() {
     if (up || shown) return;
     var card = document.querySelector('.gate-card'), p = document.querySelector('.gate-s');

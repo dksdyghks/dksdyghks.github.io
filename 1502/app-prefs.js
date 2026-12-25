@@ -69,6 +69,7 @@ export async function uiPush(said) {
 }
 async function uiPull() {
   if (!navigator.onLine || !api.hasToken()) return;
+  UI.pulled = Date.now();
   try { const r = await api.getPrefs(); if (r && r.ui) uiMerge(r.ui); if (r && r.hidden) kciMerge(r.hidden); if (r && r.fav) favMerge(r.fav); } catch (e) { /* this device's word stands */ }
   if (Object.keys(UI.q).length) uiPush();
   if (Object.keys(FV.q).length) favPush();

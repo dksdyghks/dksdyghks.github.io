@@ -978,7 +978,7 @@ async function articleCard(box, a, live, old = null) {
   };
   $('.lc-copy', box).onclick=()=>copyText(`${articleCitation()}\n${pick ? ps[pick-1] : x.text}`);
   $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:name+' '+laws.artLabel(x),
-    cite:articleCitation(),url:laws.lawGoKr.article(law.full,x.art,x.sub)});
+    cite:articleCitation(),url:laws.lawGoKr.article(law.full,x.art,x.sub)},box);
   const hp = histSec($('.lc-hist-at', box), law, x, live);
   if (typeof labnext === 'function') labnext('lawCard', box, { law, x, old, live });   // LABNEXT-HOOK 1/4 (그때 조문 · 신구조문 대비)
   if (old?.old || context) oldHist(box, old?.old || '');
@@ -1021,7 +1021,7 @@ async function oldArticleCard(box, a, live, old, o) {
     <div class="lc-acts">${cmp}<span class="sp"></span>${ps.length ? '<button type="button" class="btn ghost small lc-copy">복사</button><button type="button" class="btn ghost ev-add">근거 담기</button>' : ''}</div>
   </div>`;
   const cp = $('.lc-copy', box);
-  if (cp) $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:label,cite:label+' ('+what+')',url:now?laws.lawGoKr.oldNew(now):''});
+  if (cp) $('.ev-add',box).onclick=()=>showEvidence({kind:'법령',title:label,cite:label+' ('+what+')',url:now?laws.lawGoKr.oldNew(now):''},box);
   if (cp) cp.onclick = () => copyText(`${label} (${what})\n${pick ? ps[pick - 1] : ps.join('\n')}`);
   const det = $('.lc-cur', box);
   if (det) det.addEventListener('toggle', async () => {
