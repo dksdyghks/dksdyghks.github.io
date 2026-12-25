@@ -356,11 +356,12 @@ async function paperAsk(q, live, { kind = 'ARTICLE', sort = 'rel', journal = '',
   const directory = kciq.journals().catch(() => []);
   kciHiddenReady().catch(()=>{});
   const wait = (ms) => Promise.race([directory, new Promise((ok) => setTimeout(() => ok([]), ms))]);
-  const asks = !journal && !raw && /[대회](?:학교)?(?=[\s,·)」』]|법학|$)/.test(q);   // (a university or a society among the words)
+  const asks = !journal && !raw && pfind.mayNameHouse(q);
   const [jl] = await Promise.all([journal ? directory : wait(asks || o.words ? 2500 : 120), KH.local]);
-  const named = asks ? await pfind.journalQuestion(q, jl) : null;
+  const said = asks ? await pfind.journalQuestion(q, jl) : null, named = said?.name ? said : null;
   if (!live()) return null;
-  if (named) { q = named.q; journal = named.name + (named.pub ? '\u0001' + named.pub : ''); }
+  if (said) q = said.q;
+  if (named) journal = named.name + (named.pub ? '\u0001' + named.pub : '');
   pfind.setPeople(ppPeople());   // (a name among the words is taken for a person's when the app knows it for one)
   const f = pfind.feed(q, kind, raw, near), v = pfind.view(f, sort, journal, jl, o);
   if (how) v.reset();   // asked or chosen now: drawn anew (going back shows it as it was left)
@@ -625,7 +626,7 @@ function ppPaint(cIn, cols, c, q, got, live) {
     : ppCommon(v) ? '너무 흔한 낱말입니다' : '검색 결과가 없습니다');
   // nothing found, and a word of the question could be a person's name not yet known for one: offered as that person's papers
   // on the rest ('김대인의 글에서 공법상 계약 찾기')
-  const unmet = () => (v.nk || v.j || !ppArt(kind)) && !shownN() && v.srcs.some((s) => s.state === 'ok');   // (an answer came, with none of what was chosen)
+  const unmet = () => (v.nk || (v.j && !named) || !ppArt(kind)) && !shownN() && v.srcs.some((s) => s.state === 'ok');   // (an answer came, with none of what was chosen)
   const hintHtml = () => { if (unmet()) return '<p class="pp-split"><button type="button" class="law-eg" data-nk="">조건 풀기</button></p>'; const h = !trouble?.lib && !delayed() && v.hint(); return h ? `<p class="pp-split"><button type="button" class="law-eg" data-split="${esc(h.who)}">${esc(h.who)}의 글에서 ${esc(h.topic)} 검색</button></p>` : ''; };
   const shownN = () => v.shown.filter((r) => !ppSearchHidden(r)).length;
   // (no count to give — a person's papers on a topic are picked from their list as it is read — is no '0 / 0')

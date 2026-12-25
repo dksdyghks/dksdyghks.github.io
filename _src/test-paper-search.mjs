@@ -21,7 +21,7 @@ async function searching({ rows = [], journals = [['공법연구', '한국공법
   const api = { kciSearch: async () => { await when.kci; return xml; }, sourceDown: () => false, markSource() {}, isOffline: () => false,
     nanet: async (op, p) => { await when.nanet; return { result: [{ totalCount: total, searchList: p.pageNo === '1' ? nanet : [] }] }; } };
   const lib = await loadPart(shelf, 'papers.js', { api, naming });
-  const pfind = await loadPart(shelf, 'pfind.js', { api, papers: lib, kciq, naming, terms, paperonly });
+  const pfind = await loadPart(shelf, 'pfind.js', { api, papers: lib, kciq: { ...kciq, search: async (...x) => { await when.idx; return kciq.search(...x); } }, naming, terms, paperonly });
   const start = (q, sort = 'rel') => { const f = pfind.feed(q, 'ARTICLE'), v = pfind.view(f, sort, '', []); v.start(); return { f, v }; };
   const ask = async (q, sort) => { const { f, v } = start(q, sort); await Promise.all(v.srcs.map((s) => s.p)); return { f, v }; };
   return { pfind, kciq, start, ask };
@@ -448,9 +448,9 @@ test('the words a question only asks with are not looked for', async () => {
   for (const r of (await of('조례로 벌칙을 정할 수 있는가', 2)).rows) assert.match(r.t, /조례.*벌칙/);
   for (const r of (await of('재판의 전제성이 인정되는지 여부', 5)).rows) assert.match(r.t, /전제성/);
   assert.equal((await of('“특허를 받을 수 있는 권리”에 관한 연구', 1)).rows[0].t, '“특허를 받을 수 있는 권리”에 관한 연구');
-  // a word of two letters is looked for alone where few papers say it (확약), not where a thousand do (과실)
-  const { v, rows } = await of('과실 확약', 20), rx = (w) => v.srcs.find((s) => s.id === 'idx:rx:' + w).total;
-  assert.deepEqual([rx('확약') > 20, rx('과실'), rows.length, rows.every((r) => /확약/.test([r.t, r.ab, ...(r.kw || [])].join()))], [true, 0, 20, true]);
+  // no paper has both: first those on what few papers say (확약), not on what a thousand do (과실)
+  const { rows } = await of('과실 확약', 20);
+  assert.deepEqual([rows.length, rows.every((r) => /확약/.test([r.t, r.ab, ...(r.kw || [])].join()))], [20, true]);
   const q = '사실의 불고지가 취소 사유에 해당하는지 여부', sc = pfind.scorer(q), p = (t, y) => sc({ t, y, a: [], kw: [], journal: '가상법학', ab: '' });
   assert.ok(p(q + ' - 가상의 판결을 소재로 -', '2005') > p('사실의 불고지와 취소 사유', '2026'));
 });
@@ -891,6 +891,11 @@ test('nothing under what was chosen — a kind, a journal — says so, and one p
     assert.deepEqual([/고른 조건에 맞는 논문/.test(html), /data-nk="">조건 풀기</.test(html), /검색 결과가 없습니다/.test(html)], [any, any, !any]);
     if (any) { ppPick({ closest: (at) => (at === '[data-nk]' ? { dataset: { nk: '' } } : null) }, box); assert.deepEqual([S.pk, S.pj, S.ks, went], ['ARTICLE', '', 'new', 1]); }
   }
+  // (a journal the question itself names was not chosen: there is nothing to let go)
+  const { box, $, get } = fakeBox(); v.j = '가상법학';
+  Object.assign(get('.pp-klist'), { insertAdjacentHTML() {}, getBoundingClientRect: () => ({ top: 0, bottom: 900 }) });
+  (await listScreen($, pfind, papers, { pq: '가명정보', ks: 'rel' })).ppPaint(box, box, box, '가명정보', { f, v, jl: [], named: { name: '가상법학' } }, () => true);
+  assert.match(get(':scope > .pp-res').innerHTML, /검색 결과가 없습니다/); assert.doesNotMatch(get(':scope > .pp-res').innerHTML, /조건 풀기/);
 });
 
 test('더 보기 pressed again and again, and papers that come late, go through to the end of what the screen says of them', async () => {
@@ -994,7 +999,78 @@ test('for one word, a paper many cite comes before a short uncited one of its ti
 test('similar papers: first those that hold the word a question is about, as a word, then the others; those on the issue by its other name before', async () => {
   const others = Array.from({ length: 700 }, (x, i) => row(100 + i, '계약의 해제 ' + (i + 1)));
   const similar = async (q, rows) => { const { v } = await (await searching({ rows: [...rows, ...others] })).ask(q); do await v.settle(4000); while (await v.probe()); return v.next(9).filter((r) => v.lv(r) === 1).map((r) => r.t); };
-  const l = await similar('집회 신고의무', [row(1, '집회의 자유와 장소의 선택'), row(2, '집시법상 집회의 개념'), row(3, '의사의 신고의무 제도'), row(4, '집합건물 관리단집회의 결의')]);
-  assert.deepEqual([l.slice(0, 2).sort(), l.length], [['집시법상 집회의 개념', '집회의 자유와 장소의 선택'], 4]);
+  const l = await similar('집회 신고의무', [row(1, '집회의 자유와 장소의 선택'), row(2, '집시법상 집회의 개념'), ...Array.from({ length: 200 }, (x, i) => row(1000 + i, '의사의 신고의무 ' + (i + 1))), row(4, '집합건물 관리단집회의 결의')]);
+  assert.deepEqual(l.slice(0, 2).sort(), ['집시법상 집회의 개념', '집회의 자유와 장소의 선택']);
   assert.deepEqual(await similar('드론비행법 명확성', [row(1, '드론비행법의 양형기준', { ym: '202609' }), row(2, '드론비행법의 쟁점 — 죄형법정주의를 중심으로', { ym: '202201' }), row(3, '드론비행법과 의회의 정치과정', { ym: '202608' })]).then((l) => [l[0], l.length]), ['드론비행법의 쟁점 — 죄형법정주의를 중심으로', 3]);
+});
+
+test('a question with something wrong, missing or said otherwise still leads to the paper meant, and says that it is not all there', async () => {
+  const journals = [['공법연구', '한국공법학회', 4], ['가람법학', '가람대학교 법학연구소', 607], ['저스티스', '한국법학원', 2]], meant = '무지개 관찰의 공법적 한계 -관측소의 운영을 중심으로-';
+  const others = Array.from({ length: 600 }, (x, i) => row(100 + i, '계약의 해제 ' + (i + 1), { j: 1, a: '성춘향' })), report = (n, ym) => row(n, '지난해 천문 관측 판례의 동향과 과제', { j: 1, ym, a: '심청' });
+  const rows = [row(1, meant, { ym: '200306', v: '31', i: '2', fp: '150', lp: '171' }), row(2, '저녁노을의 헌법적 보호', { ym: '200406' }), row(3, '구름과 재산권'), row(4, '무지개 관찰자의 진술과 증거', { j: 1, ym: '201506', a: '이몽룡' }),
+    row(5, '저녁노을 촬영의 자유', { j: 1, ym: '201606' }), row(6, '별빛 공해의 규제', { j: 2, ym: '201006', a: '임꺽정' }), row(7, '무지개 목격의 민사책임', { j: 1, a: '임꺽정' }), report(8, '201306'), report(9, '201506'), ...others];
+  const { ask, pfind } = await searching({ rows, journals }), told = async (v) => { do await v.settle(4000); while (await v.probe()); return v.next(1).map((r) => [r.t, r.y, v.lv(r)])[0]; };
+  for (const [q, title, similar, year] of [
+    ['12) 홍길동, “무지개 관찰의 공법적 한계,” 공법연구 제31권 제2호, 2003. 6, 150면.', meant, 0],            // the comma inside the marks
+    ['홍길동. 무지개 관찰의 공법적 한계 -관측소의 운영을 중심으로-. 공법연구. 2003;31(2):150-171.', meant, 0],
+    ['무지개 관찰의 공법적 한계 -관측소의 운영을 중심으로- 홍길동 공법연구 2003. 31(2)', meant, 0],
+    ['무지개 관찰의 한계와 자유 공법연구 2003', meant, 1],                                                     // a word of the title amiss
+    ['무지개 관찰의 문제 가람법학 2015', '무지개 관찰자의 진술과 증거', 1],
+    ['저녁노을 촬영 가람법학 2017', '저녁노을 촬영의 자유', 0],                                                // the year off by one (the line above tells that every year was asked)
+    ['지난해 천문 관측 판례의 동향과 과제 가람법학 2013', '지난해 천문 관측 판례의 동향과 과제', 0, '2013'],  // the year of many words and a journal
+    ['공법연구 무지개 별자리', meant, 1],
+    ['공법연구 무지개 목격', '무지개 목격의 민사책임', 1],                                                     // what it is on goes before where it was printed
+    ['한국법학원 저스티스 별빛', '별빛 공해의 규제', 1],
+    ['별빗 공해', '별빛 공해의 규제', 1],
+    ['저녁노을촬영자유', '저녁노을 촬영의 자유', 1],                                                            // words written as one, a particle left out
+    ['가람법학 무지개 관찰자 진술에 관한 문제 2015', '무지개 관찰자의 진술과 증거', 1],
+    ['무지개 관찰 한계', meant, 0],
+    ['홀랄랄없는말', undefined, undefined],                                                                    // (nothing is like it)
+  ]) {
+    const first = await told((await ask(q)).v);
+    assert.deepEqual([first?.[0], first?.[2]], [title, similar], q);
+    if (year) assert.equal(first[1], year, q);
+  }
+  // (the journal named with who prints it: that journal's papers alone; when none of them is on the topic, every journal's)
+  for (const [q, name, title, similar] of [['한국법학원 저스티스 별빛', '저스티스', '별빛 공해의 규제', 0], ['공법학회 공법연구 저녁노을 촬영', '', '저녁노을 촬영의 자유', 1]]) {
+    const named = await pfind.journalQuestion(q, journals), v = pfind.view(pfind.feed(named.q, 'ARTICLE'), 'rel', named.name, journals);
+    v.start();
+    const first = await told(v);
+    assert.deepEqual([named.name, first[0], first[2]], [name, title, similar], q);
+  }
+});
+
+test('nothing is widened before the index of this device has said what it holds', async () => {
+  let say;
+  const { start } = await searching({ rows: [row(1, '저녁노을의 보호'), row(2, '노을의 빛')], when: { idx: new Promise((ok) => { say = ok; }) } }), { v } = start('저녁노을');
+  await until(() => v.srcs.some((s) => s.base === 'nanet' && s.state === 'ok'));
+  assert.equal(v.relax(), false);
+  say();
+  await until(() => v.srcs.every((s) => s.state === 'ok'));
+  assert.deepEqual([v.relax(), v.count().exact, v.count().sim], [false, 1, 0]);
+});
+
+test('a topic asked in its own words: the nearest first whatever its first word, and only a paper that holds it all is counted as found', async () => {
+  const journals = [['공법연구', '한국공법학회', 60], ['바다공법연구', '한국바다학회', 2], ['가람법학', '가람대학교 법학연구소', 620]];
+  const many = (n, from, t, o) => Array.from({ length: n }, (x, i) => row(from + i, t + ' ' + (i + 1), o));
+  const rows = [row(1, '무지개다리의 연혁', { a: '별똥별' }), row(2, '달빛산책길의 관리책임', { j: 2 }), row(3, '달빛의 역사와 등산책길', { j: 1 }), row(4, '달빛산책길과 야간통행 — 구름행정법 제7조를 중심으로', { j: 2 }),
+    row(5, '달빛산책길의 폐쇄', { j: 2 }), row(6, '야간통행 제한의 한계', { j: 2 }), ...many(6, 10, '달빛산책길조성사업의 회계', { j: 2 }), ...many(55, 100, '공법의 기초', { a: '심청' }), ...many(610, 200, '계약의 해제', { j: 2, a: '성춘향' })];
+  const { ask, pfind } = await searching({ rows, journals }), told = async (v) => { do await v.settle(4000); while (await v.probe()); const { exact } = v.count(); return [exact, v.next(30).map((r) => r.t)]; };
+  const of = async (q) => told((await ask(q)).v);
+  // (달빛 … 산책길 is no 달빛산책길)
+  let [exact, l] = await of('공법연구 달빛산책길');
+  assert.equal(exact, 0, l.join(' / '));
+  assert.ok(l.slice(0, 4).every((t) => /달빛/.test(t)) && !l.some((t) => /공법의 기초/.test(t)), l.join(' / '));   // (on the topic, not that journal's papers on anything)
+  // (a long first word is one word: the paper on the two others comes with those on it)
+  [, l] = await of('달빛산책길조성사업 야간통행 제한');
+  assert.equal(l[0], '야간통행 제한의 한계', l.join(' / '));
+  // (a subject before a law and its article)
+  [, l] = await of('야간통행 구름행정법 7조');
+  assert.equal(l[0], '달빛산책길과 야간통행 — 구름행정법 제7조를 중심으로', l.join(' / '));
+  // (a word nobody writes: none, not one whose author and title have two pieces of it)
+  assert.deepEqual(await of('별똥다리길'), [0, []]);
+  // (a society and its journal, which has nothing on the topic)
+  const named = await pfind.journalQuestion('공법학회 공법연구 야간통행', journals), v = pfind.view(pfind.feed(named.q, 'ARTICLE'), 'rel', named.name, journals);
+  v.start();
+  assert.match((await told(v))[1][0], /야간통행/);
 });

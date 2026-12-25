@@ -160,7 +160,7 @@ test('a view tells what it asked instead, and keeps to what was typed when that 
   r = await find('선거관리위윈회', { library: [papersRow('선거관리위윈회')] });
   assert.deepEqual([r.v.fixed, r.rows], [null, ['선거관리위윈회']]);
   r = await find('을, "감사원의 직무감찰 범위", 헌법학연구 제28권 제4호, 학회, 2017, 130면');
-  assert.deepEqual([r.v.fixed.text, r.rows], ['논문 제목으로 검색했습니다', ['ART000000013']]);
+  assert.deepEqual([r.v.fixed.text, r.rows[0], r.v.count().exact], ['논문 제목으로 검색했습니다', 'ART000000013', 1]);
   r = await find('선거관리위원회');
   assert.equal(r.v.fixed, null);
 });
@@ -169,7 +169,7 @@ test('what was typed can be asked as it was typed', async () => {
   const f = pfind.feed('선거관리위윈회', 'ARTICLE', true), v = pfind.view(f, 'rel', '', []);
   assert.notEqual(f, r.f);
   v.start(); for (let i = 0; i < 200 && (i < 4 || v.srcs.some((s) => s.state === 'busy')); i++) await new Promise((ok) => setTimeout(ok, 5));
-  assert.deepEqual([v.fixed, f.q, v.next(50).length], [null, '선거관리위윈회', 0]);
+  assert.deepEqual([v.fixed, f.q, v.count().exact], [null, '선거관리위윈회', 0]);
   assert.equal(pfind.feed('선거관리위윈회', 'ARTICLE').fixed.to, '선거관리위원회');   // (what it was read as is still there to go back to)
 });
 test('a view is held to the years and the open texts in every source, its count and journals too', async () => {
