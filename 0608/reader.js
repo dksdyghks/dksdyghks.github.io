@@ -2177,9 +2177,9 @@ export class Reader {
       if (!active || !e.changedTouches?.length) return false;
       const changed = Array.from(e.changedTouches);
       if (active.touchId != null) return !changed.some(t => sameContact(active, t));
-      // Some tablets expose the pen only as a PointerEvent. The last
-      // finger lifting or being cancelled is not a release of that pen.
-      return active.pointerType === 'pen' && changed.every(t => t.touchType === 'direct') &&
+      // A pen may come as a PointerEvent only. The last finger lifting or
+      // being cancelled is not a release of that pen (touchType: Safari's only).
+      return active.pointerType === 'pen' && changed.every(t => t.touchType !== 'stylus') &&
         s.hasPointerCapture?.(active.pid) === true;
     };
     // Safari on the iPad now and then never tells the page a finger or the Pencil has lifted (no pointerup, no

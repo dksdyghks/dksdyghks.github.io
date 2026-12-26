@@ -36,9 +36,9 @@
   "app-paper-info.js?v=7d75c81063": "7d75c81063",
   "app-paper-sheet.js?v=877f7d6b63": "877f7d6b63",
   "app-papers-find.js?v=6e2eee942d": "6e2eee942d",
-  "app-places.js?v=3805bcae2f": "3805bcae2f",
+  "app-places.js?v=6e3e441c07": "6e3e441c07",
   "app-prefs.js?v=e904dcd365": "e904dcd365",
-  "app-reading.js?v=30bda4e173": "30bda4e173",
+  "app-reading.js?v=f42379e189": "f42379e189",
   "app-recent.js?v=01f79ffd4b": "01f79ffd4b",
   "app-recs.js?v=7bd1432797": "7bd1432797",
   "app-reset.js?v=c9c005fd6f": "c9c005fd6f",
@@ -55,7 +55,7 @@
   "app-upload.js?v=ab36379309": "ab36379309",
   "app-wip.js?v=b3f749a82a": "b3f749a82a",
   "app.css?v=c1c3aafe71": "c1c3aafe71",
-  "app.js?v=9021c07ec1": "9f4c4bcecd",
+  "app.js?v=9cfd02d5a6": "9f4c4bcecd",
   "apple-touch-icon.png": "3f9f32648f",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -121,7 +121,7 @@
   "reader-refs.js?v=b87edb69c5": "b87edb69c5",
   "reader-select.js?v=a33a85f38f": "a33a85f38f",
   "reader-slip.js?v=bbad6e8798": "bbad6e8798",
-  "reader.js?v=e336ab1a45": "e336ab1a45",
+  "reader.js?v=0100c56171": "0100c56171",
   "recommend-law.js?v=37dfacc035": "37dfacc035",
   "recommend.js?v=f76bbe51fd": "f76bbe51fd",
   "refexport.js?v=4daed07df4": "4daed07df4",
@@ -136,5 +136,5 @@
   "write.js?v=887a2fcd7a": "887a2fcd7a",
   "zipkit.js?v=c5847faeb2": "c5847faeb2"
  },
- "v": "9021c07ec1"
+ "v": "9cfd02d5a6"
 }

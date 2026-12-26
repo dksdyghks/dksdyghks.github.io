@@ -60,6 +60,35 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
 }
 
+test('pages turned on while the next paper is on its way are kept, in the place and in the tab; the next one stays the tab last used, a paper no hand moved keeps its place, and one read on on another device opens there though that is heard only now',async()=>{
+  const day=Date.now()-864e5, S={state:{files:{a:{page:2,y:.1,at:day},b:{page:6,y:.1,at:day}}},index:{files:[]},readerId:null,reader:null,tabs:[],cached:new Set(),prefs:{}}, noop=()=>{}; let ready;
+  class Reader { constructor(host,o){this.o=o;this.N=50;this.movedAt=0;this.at={page:o.at.page||0,y:0};} start(){return ready;} place(){return this.gone?{page:0,y:0}:this.at;} localPlace(){return this.place();} focusPages(){} findState(){return null;} destroy(){this.gone=true;} still(){} setTabs(){} scrollToPage(page,y){this.at={page,y};} }
+  Reader.prototype.leave=noop;
+  const { document } = browserDefaults(); document.body.appendChild=noop;
+  const { openFile, closeTab, mergeState, savePosition } = await loadShelf(new URL('site/shelf',import.meta.url),['app-reading.js','app-shelf.js','app-places.js'],{ S,Reader,document,shared:{},
+    fileById:id=>({id,name:id+'.pdf'}),isDoc:()=>false,noteScroll:noop,noteGone:noop,toast:noop,passageDesk:noop,shownName:f=>f.name,leaveBeside:noop,closeRail:noop,paintSteps:noop,hasDrafts:()=>false,
+    el:()=>({style:{},classList:{add(){},remove(){}},remove(){}}),history:{pushState:noop,replaceState:noop},navigator:{onLine:false},store:{get:async k=>k==='files'?new Blob(['x']):null,put:async()=>{}},
+    pdfkit:{openBytes:async()=>({numPages:50,destroy:noop})},api:{serverDown:()=>false},whenReaderIdle:(rd,fn)=>fn(),setTimeout:()=>0,clearTimeout:noop,window:{addEventListener:noop} },{ swapDeclared:true });
+  const a=await openFile('a',{tab:true}); a.at={page:3,y:.2}; a.movedAt=Date.now();
+  let drawn; ready=new Promise(ok=>{drawn=ok;}); const next=openFile('b',{tab:true,replace:true});
+  await new Promise(ok=>setTimeout(ok,20)); a.at={page:14,y:.6}; a.movedAt=Date.now();   // (still on the screen)
+  drawn(); const b=await next, tab=id=>S.tabs.find(t=>t.id===id);
+  assert.deepEqual([S.readerId,S.state.files.a.page,tab('a').page,tab('a').y],['b',14,14,.6]); assert.ok(tab('b').at>tab('a').at);
+  assert.equal((await openFile('a',{tab:true,replace:true})).o.at.page,14); assert.deepEqual(S.state.files.b,{page:6,y:.1,at:day}); assert.ok(b.gone);
+  // its tab or 이어 읽기 pressed, and read on on another device since: that place comes while the paper is on its way
+  let left=0; Reader.prototype.leave=()=>left++;
+  for(const [at,page,ms] of [[{tab:true},20,0],[{tab:true},21,20],[{page:6,y:.1,resume:true},22,0],[{page:6,y:.1,resume:true},23,20],[{},24,0]]){   // ({}: opened there at once, with no way back to offer)
+    if(S.readerId==='b')await openFile('a',{tab:true}); ready=new Promise(ok=>{drawn=ok;}); const again=openFile('b',{...at,replace:true}); if(ms)await new Promise(ok=>setTimeout(ok,ms));
+    mergeState({files:{b:{page,y:.3,at:Date.now()+page*1000,done:false}}}); drawn(); const rd=await again; assert.deepEqual([rd.at.page,S.state.files.b.page,left],[page,page,at.page==null&&!at.tab?0:1]); left=0;
+  }
+  // its tab closed while it is on its way: not put back among the tabs
+  await openFile('a',{tab:true}); ready=new Promise(ok=>{drawn=ok;}); const last=openFile('b',{tab:true,replace:true}); await new Promise(ok=>setTimeout(ok,20)); closeTab('b'); drawn(); await last;
+  assert.deepEqual([S.readerId,S.tabs.map(t=>t.id)],['b',['a']]);
+  // the two side by side changed about, the right one still rolling: its own last place is no other device's
+  await openFile('a',{tab:true}); S.reader.endCompare=()=>savePosition('b',{page:31,y:.2},50,true,Date.now()+99e3);
+  assert.equal((await openFile('b',{page:30,y:.2,resume:true,replace:true})).at.page,30); assert.deepEqual([S.state.files.b.page,left],[31,0]);
+});
+
 test('나란히 with two papers open puts the other beside at once; with three, or one beside already, the list opens',async()=>{
   const S={state:{files:{}},index:{files:[]},readerId:null,reader:null,tabs:[{id:'a'},{id:'b'}],cached:new Set(),prefs:{}}, did=[], noop=()=>{}; let tool;
   class Reader { constructor(host,o){tool=o;this.o=o;Reader.last=this;} async start(){ throw Error('enough'); } destroy(){} }

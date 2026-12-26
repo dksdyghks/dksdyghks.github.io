@@ -155,8 +155,9 @@ async function compareFile(id, start, restore, primaryAt) {
     if (!stood || (at.page === stood.page && Math.abs(at.y - stood.y) < .01)) return;
     stood = at;   // read on beside: its own place from now on, as if it had been read alone
     const tab = S.tabs.find((t) => t.id === id); if (tab) Object.assign(tab, {page:at.page,y:at.y});
-    rememberTab(); savePosition(id,at,ref.N);
+    rememberTab(); savePosition(id,at,ref.N,document.hidden);
   }
+  const away = () => { if (document.hidden) remember(); };   // (put away within the wait below, and perhaps never woken)
   function later() {
     if (ready && !gone) { clearTimeout(saveTimer); saveTimer = setTimeout(remember,600); }
   }
@@ -164,7 +165,7 @@ async function compareFile(id, start, restore, primaryAt) {
     if (gone) return;
     if (ready) {
       rd.scroller.removeEventListener('scroll',later); ref.scroller.removeEventListener('scroll',later);
-      window.removeEventListener('pagehide',remember);
+      window.removeEventListener('pagehide',remember); document.removeEventListener('visibilitychange',away);
       remember();
     }
     gone = true;
@@ -219,7 +220,7 @@ async function compareFile(id, start, restore, primaryAt) {
     ready = true;
     rd.scroller.addEventListener('scroll',later,{passive:true});
     ref.scroller.addEventListener('scroll',later,{passive:true});
-    window.addEventListener('pagehide',remember); remember();
+    window.addEventListener('pagehide',remember); document.addEventListener('visibilitychange',away); remember();
     for (const press of ['wheel','pointerdown','keydown']) panel.addEventListener(press,()=>{ stood ||= ref.place(); },{capture:true,passive:true});
     wait.remove();
     swapBtn.disabled = false;
@@ -427,8 +428,8 @@ async function openFile(id, at = {}) {
   if (old) keepRead(at.noRemember);
   dropNext();
   if (S.hwp) { S.hwp.destroy(); S.hwp = null; S.readerId = null; }
-  const used = S.tabs.find((t) => t.id === id)?.at, tab = isDoc(f) ? {} : addTab(id);
-  if (at.tab && tab.page != null && !rested(id)) at = { ...at, resume: true, ...(used < S.state.files[id]?.at ? {} : { page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom }) };   // (read on on another device since it was left here: there)
+  const used = S.tabs.find((t) => t.id === id)?.at, tab = isDoc(f) ? {} : addTab(id), was = S.state.files[id];
+  if (at.tab && tab.page != null && !rested(id)) at = { ...at, resume: true, ...(used < was?.at ? {} : { page: tab.page, y: tab.y, x: tab.x, zoom: tab.zoom }) };   // (read on on another device since it was left here: there)
   // (from a sheet that can be opened again from the history — a decision, a judgment: after it; another sheet: in its place)
   leaveBeside();
   // (the place is this paper's already — asked for twice in a row, or at another line of it: no second one)
@@ -535,10 +536,14 @@ async function openFile(id, at = {}) {
     rd.docRef = doc; rd._host = host; host._reader = rd;
     await rd.start();
     if (my !== openSeq) return;   // (another paper was asked for meanwhile: it takes over; this one is dropped with its host)
-    // drawn: shown in one frame, and what was on screen goes (two side by side: parted first, and this one stays the tab last used)
-    if (old?.reader.endCompare) { old.reader.endCompare(); addTab(id).at++; }
-    if (old) { try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy(); }
-    S.reader = rd; S.readerId = id; if (S.state.files[id] !== s && at.page == null) goOn(rd); shared.readerTabsSig = JSON.stringify(tabInfo());
+    // drawn: shown in one frame, and what was on screen goes — kept where it was read on to meanwhile (two side by side: parted
+    // first, which keeps it as well), and this one stays the tab last used
+    if (old) {
+      if (old.reader.endCompare) old.reader.endCompare(); else keepRead(at.noRemember);
+      tab.at = Date.now() + 1;
+      try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy();
+    }
+    S.reader = rd; S.readerId = id; if (at.page == null ? S.state.files[id] !== s : at.resume && S.state.files[id] !== was) goOn(rd); shared.readerTabsSig = JSON.stringify(tabInfo());
     if (hasDrafts()) labnext('reader', rd, { id, get title() { return citeStem(fileById(id) || f); } });   // LABNEXT-HOOK 4/4 (내 원고 창)
     host.classList.remove('rh-next'); host.style.visibility = ''; host._shown = true; host._reader = null;
     rd.focusPages();   // (only now: the reader's own focus at start fell on a hidden host)

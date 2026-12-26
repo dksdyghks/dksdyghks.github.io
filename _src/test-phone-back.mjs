@@ -110,7 +110,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       const past = [{ nav: { kind: 'home', folder: null }, depth: 0 }, { nav: { kind: 'home', folder: 'f' }, depth: 1 }]; let n = 1, ui;
       const env = page(true, { shared: { lastDepth: 1 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: doc ? 'a.hwp' : 'a.pdf' }), closeRail: noop, render: noop, narrow: () => true, addTab: () => ({}), unbidi: String, hasAuthor: () => false, navigator: { onLine: false }, setTimeout: () => 0, clearTimeout: noop,
         store: { get: async () => null }, api: { serverDown: () => false }, './app-hwp.js': { openHwpFile: async () => { throw new Error('gone'); } } });
-      env.document.body.classList = marks(); env.S.cached = new Set(); env.S.tabs = []; env.S.view = { kind: 'home', folder: 'f' }; env.el = (tag, cls) => ({ ...element(cls), remove: noop, appendChild: noop, replaceChildren: noop });
+      env.document.body.classList = marks(); env.S.cached = new Set(); env.S.tabs = []; env.S.state = { files: {} }; env.S.view = { kind: 'home', folder: 'f' }; env.el = (tag, cls) => ({ ...element(cls), remove: noop, appendChild: noop, replaceChildren: noop });
       env.location = { get hash() { return past[n].r ? '#r=' + past[n].r : ''; }, href: '', pathname: '/', search: '' };
       env.history = { get state() { return past[n]; }, pushState(st) { past.splice(++n, 9, st); }, replaceState(st) { past[n] = st; }, go(k) { n += k; ui.onPop({ state: past[n] }); }, back() { this.go(-1); } };
       const told = []; env.paintSteps = () => told.push(env.history.state.r || '');

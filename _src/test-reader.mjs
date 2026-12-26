@@ -280,6 +280,15 @@ test('Pencil ends with a palm still down and no last pointerup',async()=>{
   advance(100);idle();assert.deepEqual(saved,[39]);
 });
 
+test('a finger lifting beside a pen that comes as pointer events only does not end its stroke, whether or not the browser names the touch',async()=>{
+  for(const touchType of ['direct',undefined])for(const type of ['touchend','touchcancel']){
+    const {pointer,document,advance,idle,saved}=await fixture();
+    pointer('down',7);pointer('move',39);pointer('down',90,'touch',2);
+    document.emit(type,{touches:[],changedTouches:[{identifier:4,clientX:90,clientY:50,touchType}]});advance(400);
+    pointer('move',80);pointer('up',88);advance(500);idle();assert.deepEqual(saved,[88]);
+  }
+});
+
 test('single-page selections do not traverse the whole document',async()=>{
   const {r}=await fixture();
   const pages=Array.from({length:900},(_,n)=>({n,tl:{}}));
@@ -1114,9 +1123,9 @@ for (const width of [390, 1080]) test(`in a browser at ${width} px: a palm, a ca
   const p = await reading(t, width);
   // a pen that is known by its PointerEvents alone (events made up cannot own a capture: its three calls are played)
   await p.evaluate(() => {
-    const s = reader.scroller, held = window.held = new Set(), palm = (type) => document.dispatchEvent(Object.assign(new Event(type), { touches: [], changedTouches: [{ identifier: 18, touchType: 'direct' }] }));
+    const s = reader.scroller, held = window.held = new Set(), palm = (type, touchType) => document.dispatchEvent(Object.assign(new Event(type), { touches: [], changedTouches: [{ identifier: 18, touchType }] }));
     s.setPointerCapture = (id) => held.add(id); s.hasPointerCapture = (id) => held.has(id); s.releasePointerCapture = (id) => held.delete(id);
-    sample('pointerdown', 'pen', 2); sample('pointermove', 'pen', 8); sample('pointerdown', 'touch', 3); palm('touchcancel'); palm('touchend');
+    sample('pointerdown', 'pen', 2); sample('pointermove', 'pen', 8); sample('pointerdown', 'touch', 3); palm('touchcancel', 'direct'); palm('touchend', 'direct'); palm('touchend');   // (Chrome does not say what touched)
   });
   await p.waitForTimeout(350); await p.is("reader.drag?.pointerType === 'pen' && !reader.drag.lifted && changes.length === 0");   // (longer than the wait for a missing lift)
   await p.evaluate("sample('pointercancel', 'pen', 8); sample('pointerdown', 'pen', 16); sample('pointermove', 'pen', 21); sample('pointermove', 'pen', 27); held.delete(11); sample('pointerdown', 'touch', 4)");

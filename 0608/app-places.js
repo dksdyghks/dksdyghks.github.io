@@ -46,19 +46,23 @@ function savePosition(id, pos, pages, now, moved) {
 const REST = 10 * 864e5;
 const aged = (p) => !!p?.at && Date.now() - p.at >= REST, rested = (id) => aged(S.state.files[id]);
 // the places as the server has them. held: those known here when it was asked. The paper open here, read on on another device
-// since: the pages go there too ('읽던 N쪽으로' leads back) — a hand may have moved them only while the answer was on its way
+// since: the pages go there too ('읽던 N쪽으로' leads back) — a hand may have moved them only while the answer was on its way. Moved
+// to another page meanwhile (here), they stay: it is being read on here, and '읽던 N쪽으로' leads to the other place, if farther on
 function mergeState(st, held = S.state.files) {
   for (const [id, v] of Object.entries(st?.files || {})) {
-    const cur = S.state.files[id], on = id === S.readerId && v.at > (held[id]?.at || 0) && !wrote.has(v.at);
-    if (cur && v.at <= cur.at) { if (on && !aged(v)) savePosition(id, v, v.done ? v.page + 1 : 0, true); }
+    const cur = S.state.files[id], was = held[id]?.page || 0, on = id === S.readerId && v.at > (held[id]?.at || 0) && !wrote.has(v.at), rd = on && S.reader;
+    const here = () => { const p = !rd.looking && rd.movedAt > (cur?.at || 0) ? rd.place() : cur; return p?.page !== was && p; };   // (moved a moment ago: not saved yet)
+    if (cur && v.at <= cur.at) { if (on && !(rd && here()) && !aged(v)) savePosition(id, v, v.done ? v.page + 1 : 0, true); }
     else { S.state.files[id] = v; if (stateDirty.delete(id)) S.state.pending = [...stateDirty]; }
-    if (on && S.reader) goOn(S.reader, v);
+    if (rd) goOn(rd, v, here);
   }
 }
-const goOn = (rd, p = S.state.files[S.readerId]) => whenReaderIdle(rd, () => {   // (never from under words chosen, or being written here)
-  if (!p || rd.sel || document.activeElement?.matches('input,textarea,[contenteditable]')) return;
+const goOn = (rd, p = S.state.files[S.readerId], read) => whenReaderIdle(rd, () => {   // (to another device's place; never from under words chosen, or being written here)
+  if (!p || wrote.has(p.at) || rd.sel || document.activeElement?.matches('input,textarea,[contenteditable]')) return;
   if (rd.looking && !rd.rested) return;
-  if (aged(p) || rd.rested) { if (!p.done && p.page > 0) rd.wayBack(p); return; }   // (at its first page after a rest, it stays there: that place is the way back)
+  const here = read?.();   // (asked again now: a stroke may have carried the pages on)
+  if (here && rd.ret) return;   // (the reader's own way back stands)
+  if (aged(p) || rd.rested || here) { if (!p.done && p.page > (here?.page || 0)) rd.wayBack(p); return; }   // (at its first page after a rest, it stays there: that place is the way back)
   clearTimeout(rd.posT); rd.leave(); rd.scrollToPage(p.page, p.y, false); rd.still();
 });
 function pushState() {

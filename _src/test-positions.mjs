@@ -15,7 +15,7 @@ async function session(db={}, online=true, more={}){
     navigator,S,store:{async put(_,key,v){db.saved=structuredClone(v)}},
     api:{putState:files=>new Promise((resolve,reject)=>writes.push({files,resolve,reject}))},
     window:{addEventListener(e,fn){listeners[e]=fn},...more},...more,document:{hidden:false,addEventListener(e,fn){listeners[e]=fn}},
-    whenReaderIdle:(rd,fn)=>fn(),setTimeout(fn,ms){timers.push([ms,fn])},clearTimeout(){}
+    whenReaderIdle:(rd,fn)=>rd.drag?rd.lift=fn:fn(),setTimeout(fn,ms){timers.push([ms,fn])},clearTimeout(){}
   };
   const f=await loadShelf(new URL('site/shelf',import.meta.url),'app-places.js',env,{swapDeclared:true});
   f.restorePositions();
@@ -93,6 +93,24 @@ test('read on on another device while the paper stays open here: the pages go th
   const box=q=>q.split(',').includes('textarea');
   for(const [sel,writing] of [[{},null],[null,{matches:box}]]){const w=await session(),on=reading(w,1);on.sel=sel;w.document.activeElement=writing;w.mergeState({files:{paper:there}},{});assert.deepEqual([on.goes,w.S.state.files.paper.page],[[],8]);
     on.sel=null;w.document.activeElement={matches:()=>false};w.mergeState({files:{paper:{...there,page:9,at:now}}});assert.deepEqual(on.goes,['leave',9])}
+});
+test('read on here to another page while a slow answer was on its way: the pages stay, here and on the server, and the other device\u2019s place, if farther on, is the way back',async()=>{
+  const now=Date.now(),there={page:8,y:.3,at:now-1000,done:false},open=async()=>{const t=await session({saved:{files:{paper:{page:2,y:.35,at:now-60000}}}}),rd=reading(t,2);rd.back=[];rd.wayBack=p=>rd.back.push(p.page);
+    return [t,rd,(page,saved)=>{rd.at={page,y:.2,o:null};rd.movedAt=Date.now();if(saved)t.savePosition('paper',rd.at,50)}]};
+  for(const [page,back] of [[18,[]],[4,[8]]]){   // (gone by it already: nothing is offered)
+    const [t,rd,turn]=await open();t.save(2);const sent=t.pushState(),v={...there,at:t.S.state.files.paper.at+1};await new Promise(r=>setTimeout(r,5));turn(page,true);
+    t.writes[0].resolve({files:{paper:v}});await sent;assert.deepEqual([rd.goes,rd.back,t.S.state.files.paper.page],[[],back,page]);
+    t.pushState();await tick();assert.equal(t.writes[1].files.paper.page,page);
+  }
+  // turned a moment ago, not saved yet: the same; only a little down its page: to the other place
+  for(const page of [5,2]){const [t,rd,turn]=await open(),held={...t.S.state.files};turn(page);t.mergeState({files:{paper:there}},held);assert.deepEqual([rd.goes,rd.back],page===2?[['leave',8],[]]:[[],[8]])}
+  // another device whose clock runs ahead, or that turned its page last: from under the eyes all the same not
+  const [t,rd,turn]=await open(),held={...t.S.state.files};turn(18,true);t.mergeState({files:{paper:{...there,at:now+9000}}},held);assert.deepEqual(rd.goes,[]);t.mergeState({files:{paper:{...there,at:now+9000}}});assert.deepEqual(rd.goes,[],'told again');
+  t.save(19);assert.equal(t.S.state.files.paper.page,19);assert.ok(t.S.state.files.paper.at>now+9000);
+  // told while a pen is down: where its stroke has carried the pages counts, once it lifts
+  for(const page of [5,2]){const [t,rd,turn]=await open(),held={...t.S.state.files};rd.drag={};t.mergeState({files:{paper:there}},held);assert.deepEqual(rd.goes,[]);turn(page);rd.lift();assert.deepEqual([rd.goes,rd.back],page===2?[['leave',8],[]]:[[],[8]])}
+  // a way back of the reader's own (from a jump, a footnote looked at) stands, and with it the place read
+  {const [t,rd,turn]=await open(),held={...t.S.state.files};turn(4);rd.ret={foot:true};t.mergeState({files:{paper:there}},held);assert.deepEqual([rd.goes,rd.back],[[],[]])}
 });
 test('a paper at its first page after ten days of rest stays there, whatever place comes for it, and that place is the way back; its page moved by a hand holds against an old place',async()=>{
   const now=Date.now(), old={page:36,y:.4,at:now-11*864e5,done:false}, fresh={page:40,y:.1,at:now-1000,done:false}, open=async(rest,files)=>{const t=await session({saved:{files}}),rd=reading(t,0);rd.back=[];rd.wayBack=p=>rd.back.push(p.page);rd.looking=rd.rested=rest;return [t,rd]};

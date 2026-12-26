@@ -83,7 +83,7 @@ async function setup({remote,texts=null,column=col(11,400),openFile}={}){
   const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',citeOf:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):k==='texts'?texts:null},
     pdfkit:{openBytes:async()=>doc,openComing:async(...a)=>Object.assign(await remote(...a),{file:new Promise(()=>{})})},navigator:{onLine:true},api:{},A:{},toast:(x,ms,act)=>errors.push(act?[x,act]:x),
-    rememberTab(){},loadMarks:async id=>{asked.push(id)},rested:()=>false,savePosition:(id,at,n,now,moved)=>moved===0||kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
+    rememberTab(){},loadMarks:async id=>{asked.push(id)},rested:()=>false,savePosition:(id,at,n,now,moved)=>moved===0||kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired'),now])};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx,openFile?{wrap:{openFile:()=>openFile}}:{});
   window.settle();document.settle();
   return {main,doc,open,errors,document,window,S,kept,asked};
@@ -133,6 +133,16 @@ test('the paper beside shows the page it is scrolled to, and opens there again',
   assert.deepEqual(main.current(),first);
   main.endCompare();
   assert.equal(S.lastPair.b.page,5);
+});
+
+test('a paper read on beside is kept as the app is put away, within the moment after its last scroll, and sent at once',async()=>{
+  const {main,open,document,kept}=await setup();
+  await open('other');await tick();
+  const ref=main.peer,away=()=>{document.hidden=true;document.emit('visibilitychange');document.hidden=false};
+  away();assert.deepEqual(kept.filter(k=>k[0]==='other'),[]);   // (only looked at)
+  main.host.children.at(-1).emit('wheel');ref.scroller.scrollTop=ref.pages[5].top;ref.scroller.emit('scroll');away();
+  assert.deepEqual(kept.filter(k=>k[0]==='other').map(k=>[k[1],k[4]]),[[5,true]]);   // (waiting, it would hold back the other paper's place too)
+  main.endCompare();
 });
 
 test('맨 위로 of the paper beside takes that one alone to its top, and back to the line it left',async()=>{
