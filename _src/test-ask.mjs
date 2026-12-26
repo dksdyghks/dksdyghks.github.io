@@ -18,7 +18,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     let index = { rev: 1, updated: 1, folders: [{ id: 'd', name: '선거', parent: null }, { id: 'old', name: '지난 자료', parent: null, trashed: 5 }], files: [{ id: 'a', name: '가상 논문.pdf', folder: null }, { id: 'b', name: '둘.pdf', folder: 'd' }, { id: 'gone', name: '버린 논문.pdf', folder: null, trashed: 5 }] };
     const marks = [mark('m1'), mark('m2')], kept = new Map([['marks', new Map([['a', { marks }]])], ['kv', new Map()]]);
     const act = (ops) => { for (const o of ops) index = { ...index, rev: index.rev + 1, files: index.files.filter((f) => !(o.op === 'purgeFile' && f.id === o.id) && !(o.op === 'emptyTrash' && f.trashed)).map((f) => (o.op === 'trashFile' && f.id === o.id ? { ...f, trashed: 9 } : f)), folders: index.folders.filter((f) => !(o.op === 'purgeFolder' && f.id === o.id) && !(o.op === 'emptyTrash' && f.trashed)).map((f) => (o.op === 'trashFolder' && f.id === o.id ? { ...f, trashed: 9 } : f)) }; return { index, results: ops.map(() => ({ ok: true })) }; };
-    const m = await loadShelf(dir, ['app-list.js', 'app-answer-clicks.js'], { onRecent: () => false,
+    const m = await loadShelf(dir, ['app-list.js', 'app-answer-clicks.js'], {
       addEventListener: noop, navigator: { get onLine() { return net.on; } }, $: () => null, $$: () => [], pickClick: () => false, render: noop, renderBg: noop, renderUsage: noop, toast: noop, confirmBox: q.box, brief, shownName: (f) => f.name.replace('.pdf', ''),
       pushMarks: async () => {}, loadMarks: async (id) => copy(kept.get('marks').get(id).marks), saveMarks: async (id, ms) => { kept.get('marks').set(id, { marks: ms }); },
       api: { isOffline: () => false, ops: async (ops) => copy(act(ops)) }, store: { get: async (s, k) => kept.get(s)?.get(k), put: async (s, k, v) => { kept.get(s)?.set(k, v); } },
@@ -70,8 +70,8 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
   }
   async function recents(q) {
     let kept = [{ q: '비례원칙', k: 'law', at: 1 }, { q: '선거권', k: 'law', at: 2 }];
-    const m = await loadPart(dir, 'app-recent.js', { $: (s) => (s === '.names' ? { hidden: true } : null), S: { view: {} }, esc: (x) => x, I: {}, toast: noop, confirmBox: q.box, store: { get: async (s, k) => (k === 'srcRecent' ? copy(kept) : null), put: async (s, k, v) => { kept = v; } } }); await m.loadRecent();
-    const press = (rc) => m.onRecent({ closest: () => ({ dataset: rc }) });
+    const m = await loadPart(dir, 'app-recent.js', { $: (s) => (s === '.names' ? { hidden: true } : null), S: { view: {} }, esc: (x) => x, I: {}, toast: noop, confirmBox: q.box, store: { get: async (s, k) => (k === 'srcRecent' ? copy(kept) : null), put: async (s, k, v) => { kept = v; } } }, { expose: ['loadRecent', 'onRecent'] }); await m.loadRecent();
+    const press = (rc) => m.onRecent({ target: { closest: () => ({ dataset: rc }) } });
     return { go: (one) => press(one === null ? { rcClear: '' } : { rcDel: one }), here: () => kept.map((x) => x.q) };
   }
 
@@ -113,7 +113,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const q = asking(), w = await shelf(q); w.m.toTrash(['a'], []); await wait(); assert.ok(q.words[1].startsWith('표시 2개가 있는 ‘가상 논문’ 파일을 휴지통으로'), q.words[1]); q.answer(false);
     w.m.toTrash(['b'], []); await wait(); assert.ok(q.words[1].startsWith('‘둘’ 파일을'), q.words[1]); q.answer(false);
     const { mergeMarks } = await loadShelf(dir, ['app-marks.js'], { addEventListener: noop }), far = Date.now() + 9e6, first = [mark('m1', { t: far })];
-    let kept = first, back; const m = await loadShelf(dir, ['app-list.js'], { onRecent: () => false, addEventListener: noop, navigator: { onLine: true }, $: () => null, $$: () => [], render: noop, renderBg: noop, shownName: String, brief: String, confirmBox: async () => true, toast: (t, ms, act) => { back = act; }, mergeMarks, loadMarks: async () => copy(kept), saveMarks: async (id, ms) => { kept = mergeMarks(kept, ms); }, pushMarks: async () => {}, api: {}, store: { get: async () => null } });
+    let kept = first, back; const m = await loadShelf(dir, ['app-list.js'], { addEventListener: noop, navigator: { onLine: true }, $: () => null, $$: () => [], render: noop, renderBg: noop, shownName: String, brief: String, confirmBox: async () => true, toast: (t, ms, act) => { back = act; }, mergeMarks, loadMarks: async () => copy(kept), saveMarks: async (id, ms) => { kept = mergeMarks(kept, ms); }, pushMarks: async () => {}, api: {}, store: { get: async () => null } });
     await m.clearAllMarks({ id: 'a', name: 'a' }); await wait(); assert.deepEqual(kept.map((x) => !!x.del), [true]); await back.fn(); await wait(); assert.deepEqual(kept.map((x) => !!x.del), [false]);
   });
   test(room + ' 되돌리기 is not lost to another notice: it comes back for the time it had left, until another 되돌리기 takes its place', async () => {

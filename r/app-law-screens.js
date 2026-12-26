@@ -21,7 +21,6 @@ import { allView } from './app-find-all.js';
 import { allHome, ownFirst, searchHome } from './app-search-home.js';
 import { start as freshStart } from './fresh.js';
 import { srcHead, paintSteps } from './app-steps.js';
-import { loadRecent } from './app-recent.js';
 import { theBox, boxWait } from './app-head.js';
 import { fileOfCase, isOfCase } from './app-paper-info.js';
 import { hereLine, isStep, nav, navNow, sameNav, noteScroll, sheet, closeSheet, toast } from './app-ui.js';
@@ -174,8 +173,7 @@ async function renderLaw(cIn, force = false) {
   if (mode !== 'all') downNote(fr.cols, mode);   // (전체: each section says for itself what it could not reach)
   const show = () => { boxWait(false); setAttr(fr.cols, 'aria-busy', null); setAsked(fr.cols, q); if (nodes) swap(cIn, nodes); paintSteps(); };
   if (!worded(q)) {
-    // the first screen: drawn at once from what is at hand (전체: what was asked lately is on this device — a moment's wait at most)
-    if (mode === 'all') await Promise.race([loadRecent(), new Promise((ok) => setTimeout(ok, 320))]);
+    // the first screen: drawn at once from what is at hand
     laws.lawIndex();   // the names offered while typing, ready before the first letter
     freshStart();
     if (!live() || c._want !== key) return;

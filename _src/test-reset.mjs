@@ -28,7 +28,7 @@ function database() {
 }
 const memory = (o) => ({ o, getItem: (k) => (k in o ? o[k] : null), setItem: (k, v) => { o[k] = String(v); }, removeItem: (k) => { delete o[k]; }, key: (i) => Object.keys(o)[i] ?? null, get length() { return Object.keys(o).length; } });
 
-const LOOK = { 'shelf.mode': 'dark', 'shelf.railFold': '1', 'shelf.favs.open': '1', 'shelf.srcTab': 'cases', 'shelf.markFilter': 'star', 'shelf.paperView': 'list', 'shelf.citedYears': '3', 'shelf:cn-tab': 'main', 'shelf:ct-area': '민사', 'hwp:zoom': '1.4' };
+const LOOK = { 'shelf.mode': 'dark', 'shelf.railFold': '1', 'shelf.favs.open': '1', 'shelf.markFilter': 'star', 'shelf.paperView': 'list', 'shelf.citedYears': '3', 'shelf:cn-tab': 'main', 'shelf:ct-area': '민사', 'hwp:zoom': '1.4' };
 // what other rooms, the Log and the homepage keep in the same browser
 const OTHERS = { 'r0608:shelf.railFold': '1', 'r0608:hwp:zoom': '2', 'log:list': '[1]', 'log:draft:1': '쓰던 글', 'log:token': 't', lang: 'ko', 'shelf:api': '' };
 const ROW = ['쟁점', '판례', 'x'], ROWID = JSON.stringify(ROW);

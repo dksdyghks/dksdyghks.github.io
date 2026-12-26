@@ -3418,9 +3418,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .src-mode .s-all .kci-item.kci-item > .pp-direct { grid-area: 1 / 2; align-self: end; margin: 0 4px calc(5px - var(--tap)) 0; }
     .src-mode .s-all .kci-item.kci-item > .pp-fav.pp-fav { grid-area: 1 / 3; align-self: end; margin-top: 0; margin-bottom: calc(5px - var(--tap)); }
   }
-  /* … over them what was asked lately, in one line, and the articles watched (법령's too) with what is new on them */
-  .rc-sec:not(:empty) { display: flex; gap: 20px; margin-bottom: 8px; } .rc-sec > .lw-k { flex: none; line-height: 36px; }
-  .rc-sec > .lw-v { max-height: 36px; margin: 0 -7px; padding: 0 7px; overflow: hidden; } .rc-sec button { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* … over them the articles watched (법령's too) with what is new on them */
   .lw-watch > .hm-h { align-items: flex-start; } .lw-watch .sec-h.sec-h { line-height: 44px; } .lw-watch > .hm-h > .lw-v { flex: 1 1 0; } .lw-watch .lw-v button { min-height: 44px; }
   .lw-watch b { margin-left: 5px; font-size: 12.5px; font-weight: 600; color: var(--n-acc); } .lw-watch .sec-n { font: 500 13px/44px var(--f); color: var(--n-mute); }
   .s-all > .lw-watch:not(:empty) { margin-bottom: 18px; } .s-all > .lw-fresh:not(:empty) { margin: -18px 0 26px; }

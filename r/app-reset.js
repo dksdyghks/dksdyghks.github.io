@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 설정 › 초기화 — the look of the app put back to its start, and this device made fresh
 import * as api from './api.js';
 import * as store from './store.js';
-import { $, el, esc, S, ROOM, CONFIG, INBOX, noteSrc, sizeText, unreached, offline, fileById, notebookState, syncEvidenceNow, counted, sendWaiting, leaveDevice } from './app.js';
+import { $, el, esc, S, ROOM, CONFIG, INBOX, sizeText, unreached, offline, fileById, notebookState, syncEvidenceNow, counted, sendWaiting, leaveDevice } from './app.js';
 import { setMarkFilter } from './app-prefs.js';
 import { FV } from './app-favs.js';
 import { asIcons, setFolderView } from './app-folders.js';
@@ -12,7 +12,7 @@ import { afterSheet, confirmBox, hideToast, sheet, toast } from './app-ui.js';
 /* ================= 화면 설정 되돌리기 ================= */
 // what was chosen of how the app looks and is laid out, and nothing made: the pen in hand, the lock, 받아 두기 and the names stay
 const LOOK_PREFS = ['textSize', 'fitText', 'paper', 'contrast', 'cjFold', 'toc', 'side', 'tocHalf', 'sideHalf', 'card', 'cardHalf', 'sort'];   // (S.prefs)
-const LOOK_LOCAL = ['shelf.mode', 'shelf.railFold', 'shelf.favs.open', 'shelf.srcTab', 'shelf.markFilter', 'shelf.paperView', 'shelf.citedYears',
+const LOOK_LOCAL = ['shelf.mode', 'shelf.railFold', 'shelf.favs.open', 'shelf.markFilter', 'shelf.paperView', 'shelf.citedYears',
   'shelf:cn-side', 'shelf:cn-tab', 'shelf:ct-tab', 'shelf:ct-area', 'hwp:zoom', 'hwp:size'];
 const forget = (ks) => { for (const k of ks) try { localStorage.removeItem(k); } catch (e) { /* blocked storage keeps nothing */ } };
 
@@ -20,7 +20,6 @@ async function resetLook() {
   const list = !asIcons();   // (the one choice of the look that all devices share)
   if (!(await confirmBox('화면 설정 되돌리기', '글 크기, 화면 모드, 목록 모양과 정렬, 읽기 화면의 보기, 접고 펼친 칸을 처음 상태로 되돌립니다. 올린 파일, 표시, 메모는 그대로입니다.'
     + (list ? ' 폴더는 다른 기기에서도 아이콘으로 보입니다.' : ''), '되돌리기'))) return;
-  noteSrc('all');
   forget(LOOK_LOCAL);
   for (const k of LOOK_PREFS) delete S.prefs[k];
   store.put('kv', 'prefs', S.prefs).then(() => bus?.postMessage('look')).catch(() => {});

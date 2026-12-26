@@ -5,7 +5,6 @@ import { ppRows, openJournal } from './app-papers-find.js';
 import { kciRows } from './app-kci.js';
 import { openCheckedPdf, kciSheet, paperGo, paperSheet, researcherSheet } from './app-paper-sheet.js';
 import { tlGo, ruleRows, hintOf } from './app-law-screens.js';
-import { onRecent } from './app-recent.js';
 import { billRows, billSheet, openHere, courtSheet, courtPost, ruleSheet, lawGo, oldOf, holdingSheet, caseSheet } from './app-bills.js';
 import { copyText } from './app-tables.js';
 // → true: the click was one of these
@@ -26,7 +25,6 @@ export function answerClick(e) {
   const pq = t.closest('[data-pq]'); if (pq) { paperGo(pq.dataset.pq); return true; }
   const pw = t.closest('[data-who]'); if (pw) { researcherSheet(pw.dataset.who, pw.dataset.aid); return true; }
   const pp = t.closest('[data-paper]'); if (pp) { const row = ppRows.get(pp.dataset.paper); if (row) paperSheet(row); return true; }
-  if (onRecent(t)) return true;
   const lq = t.closest('[data-lq], [data-cq]'); if (lq) { if (lq.dataset.cq !== undefined) lawGo(lq.dataset.cq, 'cases'); else lawGo(lq.dataset.lq); return true; }   // a law (법령) or its cases (판례)
   const ho = t.closest('[data-holding]'); if (ho) { holdingSheet(ho.dataset.holding, ho.dataset.title, ho.dataset.q); return true; }
   const bl = t.closest('[data-bill]'); if (bl) { const b = billRows.get(bl.dataset.bill); if (b) billSheet(b.x, b.law); return true; }

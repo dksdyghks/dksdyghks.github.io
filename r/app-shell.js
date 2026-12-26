@@ -1,5 +1,5 @@
 // 책장 (app.js's part): the app's frame (renderShell) — the rail, the bars, the menus
-import { shared, bulk, $, esc, noNet, unreached, offline, S, I, APP_NAME, VIEWS, isSrc, srcLast, liveFiles, folderById, childFolders } from './app.js';
+import { shared, bulk, $, esc, noNet, unreached, offline, S, I, APP_NAME, VIEWS, liveFiles, folderById, childFolders } from './app.js';
 import { inSubtree } from './app-prefs.js';
 import { lastPointer } from './app-move.js';
 import { folderDrag, eatClick } from './app-folders.js';
@@ -27,13 +27,13 @@ function goTo(kind, folder = null) {
   S.view = { kind, folder }; S.q = ''; S.select = null;
   render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0);
 }
-// a menu pressed. The one that is on: up to its top (이전 comes back down), and at its top into its box — the shelf's by a mouse
+// a menu pressed. 검색 opens at 전체, from its other tabs too, as 책장 does from a folder. The one that is on: up to its top (이전 comes back down), and at its top into its box — the shelf's by a mouse
 // alone, a finger would raise the keyboard. 원고, where there is one: a pane beside what is shown, not a screen (app-draw.js hasDrafts, draftStands)
 function onMenu(e) {
   if (e.target.closest('[data-writing]')) { closeRail(); labnext('writing'); return; }
-  const kind = e.target.closest('[data-view]')?.dataset.view, src = kind === 'find', c = $('.content'); if (!kind) return;
+  const view = e.target.closest('[data-view]')?.dataset.view, src = view === 'find', kind = src ? 'all' : view, c = $('.content'); if (!view) return;
   closeRail(); draftAway();
-  if (S.q || S.view.folder || (src ? !isSrc(S.view.kind) : kind !== S.view.kind)) { goTo(src ? srcLast : kind); return; }
+  if (S.q || S.view.folder || kind !== S.view.kind) { goTo(kind); return; }
   if (toList()) return;
   if (c.scrollTop >= 4) { spotTo(c, 0); return; }
   if (!src) goTo(kind);

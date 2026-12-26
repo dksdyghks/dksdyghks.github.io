@@ -1,5 +1,5 @@
 // 책장 (app.js's part): the list under 검색's box — what was asked lately, and while one types the names of laws. One list for
-// 전체 · 논문 · 판례 · 법령, in .main under the head (app-shell.js); 전체's first screen has the last of the questions in a line
+// 전체 · 논문 · 판례 · 법령, in .main under the head (app-shell.js), and nowhere else: it comes when the box is pressed
 import * as store from './store.js';
 import { laws, research, $, esc, S, I } from './app.js';
 import { setAttr } from './app-draw.js';
@@ -19,7 +19,6 @@ async function loadRecent() {
 }
 function keep(list) {
   recent = once(list); store.put('kv', 'srcRecent', recent).catch(() => {});
-  const sec = $('.content .rc-sec'); if (sec) recentInto(sec);
   if (!$('.names').hidden) show(said);
 }
 // a question that was meant: Enter, a name or a question pressed, a result of it opened — never a rest while typing
@@ -52,17 +51,9 @@ function rowHtml(x, i) {
   return `<div class="nm-row"><button type="button" data-rc="${q}" role="option" id="nm-${i}" aria-selected="false" tabindex="-1">${x.said === undefined ? CLOCK : ''}<span>${lit(x.q, said)}</span>${x.said ? `<small>${esc(x.said)}</small>` : ''}</button>${x_}</div>`;
 }
 const lately = (n) => recent.slice(0, n).map(({ q }) => ({ q, lately: true }));
-// 전체's first screen: as many of them as go into one line whole (what the line cuts off is not there for the keys either)
-function recentInto(sec) {
-  sec.innerHTML = recent?.length ? `<span class="lw-k">최근 검색</span><div class="lw-v">${recent.slice(0, 8).map(({ q }) => `<button type="button" data-rc="${esc(q)}">${esc(q)}</button>`).join('')}</div>` : '';
-  const line = $('.lw-v', sec); if (!line) return;
-  const seen = new IntersectionObserver((all) => { for (const e of all) e.target.inert = e.intersectionRatio < .5; }, { root: line, threshold: .5 });
-  for (const b of line.children) seen.observe(b);
-}
-function onRecent(t) {
-  const b = t.closest('[data-rc], [data-rc-del], [data-rc-clear]'); if (!b) return false;
+function onRecent(e) {
+  const b = e.target.closest('[data-rc], [data-rc-del], [data-rc-clear]'); if (!b) return;
   if (b.dataset.rc === undefined) forget(b.dataset.rcDel ?? null); else askFor(b.dataset.rc);
-  return true;
 }
 
 /* ---------- the list under the box ---------- */
@@ -73,11 +64,12 @@ async function lawNames(v) {   // … that begin with, or hold, what is typed, f
   const names = await laws.lawNames(v, 7, research.PREFER).catch(() => []);
   return names.length === 1 && laws.sameLaw(names[0].name, v) ? [] : names.map((x) => ({ q: x.name, said: x.also || x.kind || '' }));
 }
-// nothing typed: in 논문 the owner's own name first, then the questions of before; letters: up to three of these that hold them
+// nothing typed: in 논문 the owner's own name first, then the questions of before (not the one the box says already); letters: up to
+// three of these that hold them
 function keptFor(v) {
-  const own = !v && S.view.kind === 'papers' ? research.ME : '', held = bare(v);
+  const own = !v && S.view.kind === 'papers' ? research.ME : '', held = bare(v || $('.bar .find input').value);
   if (v) return lately(20).filter(({ q }) => bare(q).includes(held) && bare(q) !== held).slice(0, 3);
-  return [...(own ? [{ q: own }] : []), ...lately(20).filter((x) => x.q !== own).slice(0, 8)];
+  return [...(own ? [{ q: own }] : []), ...lately(20).filter((x) => x.q !== own)].filter((x) => bare(x.q) !== held).slice(0, 8);
 }
 async function show(v) {
   const my = ++seq;
@@ -112,9 +104,9 @@ function key(e) {
 function namesOn() {
   const box = $('.names'), away = (e) => { if (isOpen() && !e.target.closest('.names, .bar .find')) hide(); };
   box.addEventListener('mousedown', (e) => e.preventDefault());   // (the box keeps the caret, and a phone its keyboard)
-  box.addEventListener('click', (e) => onRecent(e.target));
+  box.addEventListener('click', onRecent);
   $('.app').addEventListener('pointerdown', away, true); $('.content').addEventListener('wheel', away, { passive: true });
   window.visualViewport?.addEventListener('resize', fit);
 }
 const names = { show, hide, key };
-export { loadRecent, remember, recentInto, onRecent, namesOn, names };
+export { remember, namesOn, names };

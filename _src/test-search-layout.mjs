@@ -124,8 +124,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' every part the frame draws has its place in the style, and nothing of the old one is left', () => {
     const css = read('app.css'), js = ['app-papers-find.js', 'app-law-screens.js', 'app-find-all.js', 'app-draw.js', 'app-settings.js', 'app-ui.js', 'app-bills.js'].map(read).join('\n');
-    for (const c of ['law-cols', 'law-side', 'law-q', 'law-told', 'law-idx', 'pp-bar', 'pp-n', 'pp-sub', 'pp-by', 'pp-cut', 'pp-nar', 'pp-js', 'pp-only', 'of-one', 'of-all', 'to-file', 'to-page', 'at-home', 'src-sw', 'names', 'rc-sec', 'nm-h', 'nm-row', 'nm-x']) assert.match(css, new RegExp(`\\.${c}(?![\\w-])`), c);
-    for (const c of ['rc-item', 'rc-list', 'rc-clear', 'pp-self', 'pp-kh', 'pp-kinds', 'pp-opts', 'pp-fade', 'pp-day']) { assert.doesNotMatch(css, new RegExp(`\\.${c}(?![\\w-])`), c); assert.doesNotMatch(js, new RegExp(`\\b${c}\\b`), c); }
+    for (const c of ['law-cols', 'law-side', 'law-q', 'law-told', 'law-idx', 'pp-bar', 'pp-n', 'pp-sub', 'pp-by', 'pp-cut', 'pp-nar', 'pp-js', 'pp-only', 'of-one', 'of-all', 'to-file', 'to-page', 'at-home', 'src-sw', 'names', 'nm-h', 'nm-row', 'nm-x']) assert.match(css, new RegExp(`\\.${c}(?![\\w-])`), c);
+    for (const c of ['rc-sec', 'rc-item', 'rc-list', 'rc-clear', 'pp-self', 'pp-kh', 'pp-kinds', 'pp-opts', 'pp-fade', 'pp-day']) { assert.doesNotMatch(css, new RegExp(`\\.${c}(?![\\w-])`), c); assert.doesNotMatch(js, new RegExp(`\\b${c}\\b`), c); }
     assert.doesNotMatch(js, /:scope > \.(?:law|pp)-body/);   // (the answer is within .law-cols now)
   });
 }

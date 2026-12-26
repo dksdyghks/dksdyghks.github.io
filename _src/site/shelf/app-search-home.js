@@ -11,7 +11,6 @@ import { campusSec, paperLinks, shelfTitles } from './app-paper-sheet.js';
 import { freshInto, watchRowHtml } from './app-prefs.js';
 import { recCome, recEnd, recFresh, recHide, recMore, recNone, recOf, recReady, recSaving, recSkip, recRow, recRows, keepView, newestInto } from './app-recs.js';
 import { anySeed, recordsReady } from './app-seeds.js';
-import { recentInto } from './app-recent.js';
 import { cnReady } from './app-law-screens.js';
 import { srcGo } from './app-bills.js';
 import { toast } from './app-ui.js';
@@ -205,7 +204,7 @@ async function newInto(sec, live, on, calm, again) {
   while (at.offsetHeight > room && n > LEAST) { n--; draw(); }
   if (kept && at.offsetHeight > room) show(was);   // (no room for them: at the next visit)
 }
-// what was asked lately, on any of the screens; the articles watched and what is new on them; what is new of each kind and,
+// the articles watched and what is new on them; what is new of each kind and,
 // under it, the first 추천 of each
 async function allHome(c, live) {
   await Promise.race([Promise.all([recReady(), recordsReady(), newReady()]), rest(200)]);
@@ -213,12 +212,11 @@ async function allHome(c, live) {
   const kinds = Object.keys(KIND).filter((k) => anySeed(k) && (away() || recSaving(k) ? recRows(k).length : !recNone(k)));
   const none = away() && !OPEN && !Object.keys(NW || {}).length, part = (of) => partHtml(of, NEW[of].name);
   const news = none ? '' : part('newest') + (OPEN ? `<section class="hm lw-fresh">${grey(5)}</section>` : `<div class="hm-two">${part('hj')}${part('ct')}</div>`);
-  const html = `<div class="law-home s-all"><section class="rc-sec"></section><div class="lw-watch">${watchRowHtml()}</div>${OPEN ? '' : '<div class="lw-fresh"></div>'}${none ? quiet(unreached('최신 논문과 판례를 보여 드립니다')) : ''}<div class="hm-three">${news}${kinds.map((k) => partHtml(k, KIND[k].rec)).join('')}<section class="hm lw-laws">${lawsHtml()}</section></div></div>`;
+  const html = `<div class="law-home s-all"><div class="lw-watch">${watchRowHtml()}</div>${OPEN ? '' : '<div class="lw-fresh"></div>'}${none ? quiet(unreached('최신 논문과 판례를 보여 드립니다')) : ''}<div class="hm-three">${news}${kinds.map((k) => partHtml(k, KIND[k].rec)).join('')}<section class="hm lw-laws">${lawsHtml()}</section></div></div>`;
   let calm = true, first = null;
   for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { calm = false; }, { once: true, capture: true, passive: true });
   const made = await put(c, html, live, (home, again) => {
     if (!again) home.style.visibility = 'hidden';   // (until its rows are in: at a start there is no other screen over it)
-    recentInto($('.rc-sec', home));
     for (const sec of home.querySelectorAll('.hm[data-of]')) {
       const kind = sec.dataset.of; if (!KIND[kind]) continue;
       $('.slot-more', sec).onclick = () => { FV.open[KIND[kind].favs().id] = false; if (kind === 'papers') S.pk = 'ARTICLE'; srcGo(kind, ''); };

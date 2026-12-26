@@ -8,25 +8,22 @@ const noop = () => {}, copy = (x) => structuredClone(x), text = (html) => html.r
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), setAttr = (n, k, v) => (v == null ? n.removeAttribute(k) : n.setAttribute(k, v));
 for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   async function room({ kind = 'all', kv = {}, me = '', yes = true } = {}) {
-    const ears = {}, did = [], said = [], S = { view: { kind } }, on = {};
+    const ears = {}, did = [], said = [], S = { view: { kind } };
     const node = (o = {}) => { const heard = {}, attrs = {}; return { heard, attrs, hidden: true, innerHTML: '', style: { setProperty: noop }, classList: { toggle: noop }, dataset: {}, addEventListener: (t, f) => { heard[t] = f; }, setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; }, getBoundingClientRect: () => ({ top: 98 }), querySelector: () => null, ...o }; };
     const document = { activeElement: null, addEventListener: (t, f) => { ears[t] = f; }, querySelector: () => null, querySelectorAll: () => [] };
     const box = node({ value: '', parentElement: node(), focus() { document.activeElement = box; box.heard.focus?.({}); }, blur() { if (document.activeElement === box) { document.activeElement = null; box.heard.blur?.({}); } } });
-    const list = node({ querySelectorAll: () => [...list.innerHTML.matchAll(/role="option"/g)].map(() => node({ scrollIntoView: noop })) }), sec = node(), nodes = { '.names': list, '.bar .find input': box, '.content .rc-sec': sec };
-    // (전체's line of questions, as wide as three of them)
-    const line = { get children() { return [...sec.innerHTML.matchAll(/data-rc="([^"]*)"/g)].map((x, i) => on[x[1]] ||= { q: x[1], i }); } };
-    class IntersectionObserver { constructor(told) { this.told = told; } observe(b) { this.told([{ target: b, intersectionRatio: b.i < 3 ? 1 : b.i === 3 ? .4 : 0 }]); } }
+    const list = node({ querySelectorAll: () => [...list.innerHTML.matchAll(/role="option"/g)].map(() => node({ scrollIntoView: noop })) }), nodes = { '.names': list, '.bar .find input': box };
     const store = { get: async (_, k) => copy(kv[k]), put: async (_, k, v) => { kv[k] = copy(v); }, del: async (_, k) => { delete kv[k]; } }, naming = await import(new URL('naming.js', new URL(dir, import.meta.url)));
     const NAMES = ['공직선거법', '공직자윤리법', '공직자의 이해충돌 방지법'], laws = { sameLaw: (a, b) => a === b, lawNames: async (v) => NAMES.filter((n) => n.includes(v)).map((name) => ({ name })) };
-    const m = await loadPart(new URL(dir, import.meta.url), ['app-recent.js', 'app-head.js'], { store, laws, research: { ME: me, PREFER: [] }, S, I: { close: '' }, esc: String, document, setAttr, paint: noop, IntersectionObserver, $: (q, el) => (el === sec && q === '.lw-v' ? (sec.innerHTML ? line : null) : (nodes[q] ||= node())), ...naming, setTimeout, clearTimeout,
-      lawQ: () => S.lq || '', toast: (...x) => said.push(x), confirmBox: async (...x) => { said.push(x); return yes; } });
+    const m = await loadPart(new URL(dir, import.meta.url), ['app-recent.js', 'app-head.js'], { store, laws, research: { ME: me, PREFER: [] }, S, I: { close: '' }, esc: String, document, setAttr, paint: noop, $: (q) => (nodes[q] ||= node()), ...naming, setTimeout, clearTimeout,
+      lawQ: () => S.lq || '', toast: (...x) => said.push(x), confirmBox: async (...x) => { said.push(x); return yes; } }, { expose: ['loadRecent'] });
     m.headOn(); m.namesOn();
     // (as 검색's head has it — app-steps.js: asked, and kept because it was meant; a rest while typing only asks)
     const owner = () => ({ id: S.view.kind, hint: '', words: S.lq || '', wait: 20, names: m.names, typing: (v) => { S.lq = v; did.push('typing ' + v); }, ask: (v) => { S.lq = v; did.push('ask ' + v); m.remember(v); }, clear: noop, undo: () => S.lq || '' });
     m.boxFor(owner());
     const rows = () => (list.hidden ? null : [...list.innerHTML.matchAll(/<div class="nm-row">([^]*?)<\/div>/g)].map((x) => text(x[1])));
     const target = (d) => ({ closest: (q) => (Object.keys(d).some((k) => q.includes(`[data-${k.replace(/[A-Z]/g, (c) => '-' + c.toLowerCase())}]`)) ? { dataset: d } : null) });
-    return { ...m, S, kv, did, said, box, list, sec, line, rows, go: (k) => { S.view.kind = k; m.boxFor(owner()); }, key: (key) => { let stopped = false; box.heard.keydown({ key, currentTarget: box, preventDefault() { stopped = true; } }); return stopped; },
+    return { ...m, S, kv, did, said, box, list, rows, go: (k) => { S.view.kind = k; m.boxFor(owner()); }, key: (key) => { let stopped = false; box.heard.keydown({ key, currentTarget: box, preventDefault() { stopped = true; } }); return stopped; },
       type: async (v) => { document.activeElement = box; box.value = v; box.heard.input({}); await wait(120); }, tap: async () => { box.focus(); box.heard.click({}); await wait(5); }, press: async (d) => { list.heard.click({ target: target(d) }); await wait(5); },
       open: async (q = '.law-body') => { ears.click({ target: { closest: (s) => (s.includes(q) ? {} : null) } }); await wait(5); }, away: (inside) => nodes['.app'].heard.pointerdown({ target: { closest: () => (inside ? {} : null) } }), scroll: () => nodes['.content'].heard.wheel({ target: { closest: () => null } }) };
   }
@@ -34,7 +31,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
 
   test(dir + ' one list for the four kinds, opened by a press on the box, over an answer too; not by a caret the app sets itself', async () => {
     const r = await room({ kv: five() }); r.box.focus(); await wait(5); assert.equal(r.rows(), null);
-    for (const kind of ['all', 'papers', 'cases', 'law']) { r.go(kind); r.S.lq = r.box.value = '집회의 자유'; await r.tap(); assert.deepEqual(r.rows(), five().srcRecent.map((x) => x.q), kind); }
+    for (const kind of ['all', 'papers', 'cases', 'law']) { r.go(kind); r.S.lq = r.box.value = '집회의 자유'; await r.tap(); assert.deepEqual(r.rows(), ['선거구 획정', '처분성', '2013헌바322', '비례원칙'], kind + ': not the one the box says already'); }
     assert.match(text(r.list.innerHTML), /^최근 검색모두 지우기/); assert.equal(r.box.attrs['aria-expanded'], 'true');
     const none = await room(); await none.tap(); assert.equal(none.rows(), null, 'nothing asked yet: no empty list');
   });
@@ -83,11 +80,5 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   test(dir + ' in 논문 the owner’s own name comes first while nothing is typed, once, and cannot be forgotten', async () => {
     const r = await room({ kind: 'papers', me: '홍길동', kv: { srcRecent: [{ k: 'papers', q: '처분성' }, { k: 'papers', q: '홍길동' }] } }); await r.tap();
     assert.deepEqual(r.rows(), ['홍길동', '처분성']); assert.doesNotMatch(r.list.innerHTML, /data-rc-del="홍길동"/); r.go('law'); await r.tap(); assert.deepEqual(r.rows(), ['처분성', '홍길동']);
-  });
-  test(dir + ' 전체’s first screen has the last of them in one line; what the line cuts off is not there for a finger or the keys; nothing when none was asked', async () => {
-    const r = await room({ kv: { srcRecent: Array.from({ length: 9 }, (_, i) => ({ k: 'all', q: '물음 ' + i })) } }); await r.loadRecent(); r.recentInto(r.sec);
-    assert.deepEqual(r.line.children.map((b) => [b.q, b.inert]), [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ['물음 ' + i, i > 2])); assert.match(text(r.sec.innerHTML), /^최근 검색물음 0/); assert.doesNotMatch(r.sec.innerHTML, /data-rc-del|data-rc-clear/);
-    await r.remember('새 물음'); assert.equal(r.line.children[0].q, '새 물음', 'drawn again where it stands');
-    const none = await room(); await none.loadRecent(); none.recentInto(none.sec); assert.equal(none.sec.innerHTML, '');
   });
 }

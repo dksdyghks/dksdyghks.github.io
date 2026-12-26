@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the stable-drawing contract, render(), and the one door to labnext.js
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, write, $, S, I, ROOM, isSrc, noteSrc, lockShown, liveFiles, folderPath, folderGone, queueDrafts } from './app.js';
+import { cases, laws, write, $, S, I, ROOM, isSrc, lockShown, liveFiles, folderPath, folderGone, queueDrafts } from './app.js';
 import { showEvidence } from './app-memos.js';
 import { readMemos } from './app-memo-store.js';
 import { renderMemoView } from './app-memo-view.js';
@@ -111,7 +111,6 @@ function render() {
     setAttr(b, 'aria-current', on ? 'page' : null);   // (said to a screen reader too)
   }
   // the bar at a phone's foot: 책장 is on in its folders and its search too (they are the shelf's)
-  noteSrc(S.view.kind);
   for (const b of document.querySelectorAll('.tabbar [data-view]')) {
     const on = !(draftOver && narrow()) && (b.dataset.view === S.view.kind || (b.dataset.view === 'find' && isSrc(S.view.kind)));
     if (b.classList.contains('on') !== on) b.classList.toggle('on', on);

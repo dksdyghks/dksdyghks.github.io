@@ -209,7 +209,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     rail.railSync(); rail.railSync(); assert.equal(open.length, 1); back(); assert.equal(app.classList.contains('rail-open'), false); rail.railSync(); assert.equal(open.length, 0);
     app.classList.add('rail-open'); rail.railSync(); app.classList.remove('rail-open'); rail.railSync(); assert.equal(open.length, 0, 'closed by a tap beside it');
 
-    const S = { view: { kind: 'home' }, select: { files: new Set(['a']), folders: new Set() }, reader: null }, shell = { ...element(), classList: marks(), getAttribute: () => 'home' }, quiet = Object.fromEntries(['noteSrc', 'renderTree', 'renderUsage', 'renderHead', 'renderTabsBtn', 'syncFind', 'renderFolder', 'lazyThumbs'].map((k) => [k, noop]));
+    const S = { view: { kind: 'home' }, select: { files: new Set(['a']), folders: new Set() }, reader: null }, shell = { ...element(), classList: marks(), getAttribute: () => 'home' }, quiet = Object.fromEntries(['renderTree', 'renderUsage', 'renderHead', 'renderTabsBtn', 'syncFind', 'renderFolder', 'lazyThumbs'].map((k) => [k, noop]));
     const draw = await loadPart(here, 'app-draw.js', { ...env, ...quiet, backCloses, S, isSrc: () => false, lawView: () => false, liveFiles: () => [], document: { ...env.document, createElement: () => element(), querySelectorAll: () => [] },
       $: (q) => (q === '.app' ? shell : { ...element(), textContent: '' }) });
     draw.render(); draw.render(); assert.equal(open.length, 1); assert.equal(shell.classList.contains('picking'), true); back();

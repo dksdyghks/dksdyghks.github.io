@@ -245,13 +245,10 @@ const LOCAL_KCI = !!CONFIG.kci;
 // and the history kept on the server stay, so WRITE_ON brings it all back
 const WRITE_ON = false;
 // 자료 검색: 논문 · 판례 · 법령 under one menu, each screen as it was, and 전체 (app-find-all.js), which asks the three at once. A
-// switch over the search box (전체 | 논문 | 판례 | 법령) takes what is typed along. The menu opens the one last used (kept in
-// this browser; not 'shelf.src', from before there was 전체), 전체 the first time.
+// switch over the search box (전체 | 논문 | 판례 | 법령) takes what is typed along. The menu opens 전체.
 const VIEWS = [['home', 'home', '책장'], ['find', 'search', '검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
 const SRC = [['all', '전체'], ['papers', '논문'], ['cases', '판례'], ['law', '법령']];
 const isSrc = (k) => SRC.some(([x]) => x === k);
-let srcLast = (() => { try { const k = localStorage.getItem('shelf.srcTab'); return isSrc(k) ? k : 'all'; } catch (e) { return 'all'; } })();
-const noteSrc = (k) => { if (!isSrc(k) || k === srcLast) return; srcLast = k; try { localStorage.setItem('shelf.srcTab', k); } catch (e) { /* this visit only */ } };
 
 // Signing out wipes what this device keeps. What has not reached the server yet is sent first (marks, reading places, shelf
 // changes, and the 연구 메모 when their sync is on); whatever still could not go (no connection, a server not answering) is
@@ -1261,6 +1258,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { INBOX, CONFIG, NO, homeUrl, loadRest, readKept, waiting, showLock, goTo, gateCard, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, srcLast, noteSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
+export { INBOX, CONFIG, NO, homeUrl, loadRest, readKept, waiting, showLock, goTo, gateCard, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

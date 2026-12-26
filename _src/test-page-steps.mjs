@@ -62,12 +62,13 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
   });
   test(dir + ' the page as it is drawn: a menu pressed, then 이전 and 다음 in its head, go there, back and there again', async () => {
     const quiet = () => {}, nodes = {}, node = () => ({ classList: { add: quiet, remove: quiet, toggle: quiet, contains: () => false }, addEventListener: quiet, setAttribute: quiet, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => [], scrollTop: 0 });
-    const w = await walk(undefined, { $: (q) => (/^\.(ask|sheet-wrap|lock-wrap)/.test(q) ? null : nodes[q] ||= node()), noteScroll: quiet, headOn: quiet, namesOn: quiet, floatOn: quiet, renderUploads: quiet, takeDrops: quiet, folderDrag: quiet, paperDrag: quiet, fileKinds: () => '', finePointer: () => false, setAttr: quiet, bulk: { init: quiet }, draftAway: quiet, theBox: () => null, srcLast: 'cases', MutationObserver: class { observe() {} }, setTimeout: (f, ms) => { if (!ms) f(); } }, ['app-shell.js']);
+    const w = await walk(undefined, { $: (q) => (/^\.(ask|sheet-wrap|lock-wrap)/.test(q) ? null : nodes[q] ||= node()), noteScroll: quiet, headOn: quiet, namesOn: quiet, floatOn: quiet, renderUploads: quiet, takeDrops: quiet, folderDrag: quiet, paperDrag: quiet, fileKinds: () => '', finePointer: () => false, setAttr: quiet, bulk: { init: quiet }, draftAway: quiet, theBox: () => null, MutationObserver: class { observe() {} }, setTimeout: (f, ms) => { if (!ms) f(); } }, ['app-shell.js']);
     w.m.renderShell();
     const menu = (view) => { nodes['.views'].onclick({ target: { closest: (q) => (q === '[data-view]' ? { dataset: { view } } : null) } }); return [w.S.view.kind, ...w.now()]; };
     const press = (k) => { nodes['.hd-steps'].onclick({ target: { closest: () => w.on[k] } }); return [w.S.view.kind, ...w.now()]; };
-    assert.deepEqual([menu('memos'), menu('find')], [['memos', true, false], ['cases', true, false]]);
+    assert.deepEqual([menu('memos'), menu('find')], [['memos', true, false], ['all', true, false]]);
     assert.deepEqual([press('back'), press('back'), press('next')], [['memos', true, true], ['home', false, true], ['memos', true, true]]);
+    menu('find'); for (const kind of ['papers', 'cases', 'law']) { w.to(kind, { pq: '비례' }); assert.equal(menu('find')[0], 'all', '검색 pressed over ' + kind); assert.equal(press('back')[0].slice(0, kind.length), kind, 'and 이전 comes back to it'); }
   });
   test(dir + ' the page read again in the middle of it: 이전 goes on, what is ahead is not known; an address opened in this window takes the next place', async () => {
     const w = await walk([{ nav: { kind: 'home' }, depth: 0, key: 'a' }, { nav: { kind: 'home', folder: 'f' }, depth: 1, key: 'b' }, { nav: { kind: 'memos' }, depth: 2, key: 'c' }]); w.m.paintSteps(); assert.deepEqual(w.now(), [true, false]);
