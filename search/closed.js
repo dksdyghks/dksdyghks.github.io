@@ -50,13 +50,14 @@ import { srcHead, stepsHtml, onStep } from '/1502/app-steps.js';
 import { headOn } from '/1502/app-head.js';
 import { namesOn } from '/1502/app-recent.js';
 import { floatOn } from '/1502/app-outline.js';
+import { strut } from '/1502/app-draw.js';
 import { answerClick } from '/1502/app-answer-clicks.js';
 import { srcGo } from '/1502/app-bills.js';
 export const closeRail = no, renderHead = () => { if (isSrc(S.view.kind)) srcHead(); };
 export function renderShell() {   // (the frame stands in the page itself, index.html: the box is there before any module)
   $('.app').classList.remove('is-first');
   $('.hd-steps').innerHTML = stepsHtml();
-  headOn(); namesOn(); floatOn($('.app'), $('.content'));
+  headOn(); namesOn(); floatOn($('.app'), $('.content')); strut($('.content'));
   $('.hd-steps').onclick = onStep;
   $('.content').addEventListener('click', answerClick);
 }

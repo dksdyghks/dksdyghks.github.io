@@ -35,8 +35,8 @@ function begin(store, mode, use) {
 function tx(store, mode, fn) {
   return begin(store, mode, (t, resolve, reject) => {
     const s = t.objectStore(store);
-    let out;
-    Promise.resolve(fn(s)).then((v) => { out = v; });
+    let out = fn(s);
+    if (out instanceof Promise) out.then((v) => { out = v; }); else if (mode === 'readwrite') t.commit?.();   // (a page put aside as it is left hears of no answer: what it wrote last would lie undone and keep the next page out, in WebKit)
     t.oncomplete = () => resolve(out instanceof IDBRequest ? out.result : out);
     t.onerror = (e) => reject(t.error || e.target.error);   // (the transaction names its error only once it is given up)
     t.onabort = () => reject(t.error || new Error('aborted'));

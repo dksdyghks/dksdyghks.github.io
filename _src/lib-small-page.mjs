@@ -33,7 +33,7 @@ export function smallPage() {
   class Elem extends Node {
     constructor(tag) {
       super(1); this.tagName = tag.toUpperCase(); this.attrs = {}; this.style = { setProperty() {} }; this.ears = {}; const names = new Set();
-      this.classList = { add: (...k) => k.forEach((x) => names.add(x)), remove: (...k) => k.forEach((x) => names.delete(x)), contains: (k) => names.has(k), toggle: (k, on = !names.has(k)) => { if (on) names.add(k); else names.delete(k); return on; } };
+      this.classList = { [Symbol.iterator]: () => names.values(), replace: (a, b) => names.delete(a) && !!names.add(b), add: (...k) => k.forEach((x) => names.add(x)), remove: (...k) => k.forEach((x) => names.delete(x)), contains: (k) => names.has(k), toggle: (k, on = !names.has(k)) => { if (on) names.add(k); else names.delete(k); return on; } };
       Object.defineProperty(this, 'className', { get: () => [...names].join(' '), set: (v) => { names.clear(); String(v).split(/\s+/).filter(Boolean).forEach((k) => names.add(k)); } });
       const key = (k) => 'data-' + k; this.dataset = new Proxy(this.attrs, { get: (a, k) => a[key(k)], set: (a, k, v) => { a[key(k)] = String(v); return true; }, has: (a, k) => key(k) in a });
     }
@@ -47,6 +47,7 @@ export function smallPage() {
       for (const r of live) r.ends = r.ends.map(([x, o]) => (x === this && o > i ? [x, o + 1] : [x, o])); this.childNodes.splice(i, 0, n); n.parentNode = this; return n;
     }
     append(...all) { for (const n of all) this.insertBefore(n instanceof Node ? n : new Text(n), null); }
+    after(...all) { const at = this.nextSibling; for (const n of all) this.parentNode.insertBefore(n, at); }
     prepend(...all) { const at = this.firstChild; for (const n of all) this.insertBefore(n instanceof Node ? n : new Text(n), at); }
     replaceChildren(...all) { for (const n of [...this.childNodes]) n.remove(); this.append(...all); }
     get textContent() { return this.childNodes.map((n) => n.textContent).join(''); } set textContent(t) { this.replaceChildren(...(t ? [t] : [])); }
@@ -80,6 +81,7 @@ export function smallPage() {
     setStart(n, o) { const a = [n, o]; this.ends = [a, order(a, this.ends[1]) > 0 ? a : this.ends[1]]; } setEnd(n, o) { const z = [n, o]; this.ends = [order(this.ends[0], z) > 0 ? z : this.ends[0], z]; }
     comparePoint(n, o) { return order([n, o], this.ends[0]) < 0 ? -1 : order([n, o], this.ends[1]) > 0 ? 1 : 0; }
     compareBoundaryPoints(how, r) { return order(this.ends[how === 2 || how === 1 ? 1 : 0], r.ends[how === 2 || how === 3 ? 1 : 0]); }
+    insertNode(n) { let [at, o] = this.ends[0]; if (at.nodeType === 3) { const x = at, rest = new Text(x.data.slice(o)); at = x.parentNode; o = at.childNodes.indexOf(x) + 1; at.insertBefore(rest, at.childNodes[o] || null); x.data = x.data.slice(0, -rest.data.length || undefined); } at.insertBefore(n, at.childNodes[o] || null); }
     cloneContents() { let n = this.startContainer; while (n.nodeType === 3 || !n.contains(this.endContainer)) n = n.parentNode; return part(n, ...this.ends); }
     getClientRects() { return []; } getBoundingClientRect() { return { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 }; }
   }

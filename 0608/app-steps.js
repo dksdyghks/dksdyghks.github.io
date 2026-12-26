@@ -13,7 +13,7 @@ import { renderPapers, askPapers, paperRef, worded } from './app-papers-find.js'
 import { srcGo } from './app-bills.js';
 import { kciAnew } from './app-kci.js';
 import { linksAnew } from './app-paper-sheet.js';
-import { asAsked, closeSheet, isPassed, toast } from './app-ui.js';
+import { asAsked, closeSheet, isPassed, leaveScreen, toast } from './app-ui.js';
 import { beside } from './app-beside.js';
 const NEXT_ICO = '<svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>';
 const ANEW_ICO = '<svg viewBox="0 0 24 24"><path d="M19 12.2a7 7 0 1 1-2.1-5.2L19.4 9.4"/><path d="M19.6 4.6v4.9h-4.9"/></svg>';
@@ -80,5 +80,5 @@ async function othersNow() {
   if (S.view.kind === 'memos') $('.mm')?._reload();
   if (shelf === null || marks === null) toast(unreached('새로고침할 수 있습니다'));
 }
-const onStep = (e) => { const b = e.target.closest('[data-step]'); if (b) ({ back: () => history.back(), next: () => history.go(ahead() || 1), anew: askAnew })[b.dataset.step](b); };
+const onStep = (e) => { const b = e.target.closest('[data-step]'); if (b) ({ back: leaveScreen, next: () => history.go(ahead() || 1), anew: askAnew })[b.dataset.step](b); };
 export { srcHead, toList, paintSteps, stepsHtml, onStep };

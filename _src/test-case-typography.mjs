@@ -16,6 +16,11 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.ok(html.includes('data-case="2004헌마554">'+printed+'</span>'));
     assert.equal(caseQuery('헌재 ２００４헌마５５４ 결정， ７１면 참조。'),'2004헌마554');
   });
+  test(dir+' a line may end at each ㆍ of a list, Safari too; a law named with one is still asked for by its name',()=>{
+    const text='출생지ㆍ신분ㆍ직업은 「아동ㆍ청소년의 성보호에 관한 법률」 제2조에 따른다.', html=linkCases(text);
+    assert.equal(html.replace(/<[^>]+>/g,''),text); assert.equal(html.split('ㆍ<wbr>').length,4);
+    assert.match(html,/data-art="아동ㆍ청소년의 성보호에 관한 법률 제2조"/);
+  });
   test(dir+' mixed-width pages, longer numbers and spaced second dockets do not become other decisions',()=>{
     for (const tail of ['7１면','７１－７９쪽','7１, ８５면','２０0５． ２． ３．']) {
       assert.deepEqual(hits('2004헌마554, '+tail),[['2004헌마554','2004헌마554']]);

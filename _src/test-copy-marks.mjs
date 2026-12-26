@@ -60,8 +60,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       item('6)',268,464,8,10),item('는 제2조 1) 및 2)의 문제다.',280,470,14,160),item('5) 첫째 글.',50,600,10,160),item('6) 둘째 글.',50,615,10,160)];
     const spans=items.map(it=>{const sp={tagName:'SPAN'};sp.firstChild={nodeType:3,data:it.s,parentNode:sp};return sp;}), had=[globalThis.document,globalThis.NodeFilter];
     const p={n:0,items:{n:0,W:550,H:800,items},tl:{},spans}, line=spans.slice(14,19).map(x=>x.firstChild), range={commonAncestorContainer:p.tl,intersectsNode:n=>line.includes(n),startContainer:line[0],startOffset:0,endContainer:line[4],endOffset:line[4].data.length};
-    const rd=Object.assign(reader({offset:-1,confident:true}),{A,stats:A.docStats([p.items]),lineEnds:()=>({inWord:()=>false}),rangeParts:()=>[{p,sub:range,keep:null}],$:()=>pop,showPop(){},clearSel(){},hidePop(){},scroller:{getBoundingClientRect:()=>({top:0,bottom:400})},copy(t){this.output=t;}}), pop={classList:{add(){}}};
-    range.getBoundingClientRect=()=>({width:10,height:12,top:80,bottom:92});
+    const rd=Object.assign(reader({offset:-1,confident:true}),{A,stats:A.docStats([p.items]),lineEnds:()=>({inWord:()=>false}),rangeParts:()=>[{p,sub:range,keep:null}],$:()=>pop,showPop(){},clearSel(){},hidePop(){},tintNodes:[{getBoundingClientRect:()=>({width:10,height:12,top:80,bottom:92})}],scroller:{getBoundingClientRect:()=>({top:0,bottom:400})},copy(t){this.output=t;}}), pop={classList:{add(){}}};
     globalThis.NodeFilter={SHOW_TEXT:4,SHOW_ELEMENT:1};
     globalThis.document={createTreeWalker:()=>{let i=0;return {nextNode:()=>spans[i++]?.firstChild};}};
     try {
@@ -70,11 +69,21 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.match(rd.rangeCopy(range),/나왔다\. 5\) 여기에서/);
     } finally { [globalThis.document,globalThis.NodeFilter]=had; }
   });
+  test(dir+' the bar, and the word that a memo was kept, stand by the words chosen, on two pages too',async()=>{
+    // (the range between two pages takes in the whole of both)
+    const box=(top,bottom,left,right)=>({getBoundingClientRect:()=>({top,bottom,left,right})}), rd=reader({}); let at=null;
+    Object.assign(rd,{sel:{range:box(-1100,1170,0,820)},tintNodes:[box(54,78,299,405),box(758,782,91,300)],$:()=>({classList:{add(){}}}),scroller:box(52,1180,0,820),showPop:(kind,rect)=>{at=rect;}});
+    rd.selPop();assert.deepEqual(at,{left:91,right:405,top:54,bottom:782});
+    let low=null;Object.assign(rd,{pages:[{el:box(0,900,0,820),ch:900}],slipShut(){},hidePop(){},clearSel(){},slipDraw(){},remember(){},slipFit(){low=this.slip.low;},slipClear(){},o:{passages:{keep:async()=>({id:'m',words:'',most:9})}}});
+    rd.scroller.scrollTop=0;rd.$=()=>({value:'',setSelectionRange(){},focus(){},textContent:''});const had=globalThis.matchMedia;globalThis.matchMedia=()=>({matches:true});
+    try{await rd.keepMemo({quote:'의미가 있다. 학설은',p:0,y:.1});}finally{globalThis.matchMedia=had;}
+    assert.equal(low,782);
+  });
   test(dir+' related passages and quotes cite only pages containing selected text',()=>{
     const rd=reader({offset:-1,confident:true});
     const pop={classList:{add(){}}};
     Object.assign(rd,{
-      $:()=>pop,showPop(){},clearSel(){},hidePop(){},
+      $:()=>pop,showPop(){},clearSel(){},hidePop(){},tintNodes:[{getBoundingClientRect:()=>({width:10,height:12,top:80,bottom:92})}],
       scroller:{getBoundingClientRect:()=>({top:0,bottom:400})},
       rangeParts:range=>range.lines.map((sub,n)=>({p:{n},sub})),rangeText:sub=>sub
     });
@@ -85,7 +94,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     ]){
       rd.output=rd.related=null;
       for(const act of ['quote','related']){
-        rd.sel={range:{lines,getBoundingClientRect:()=>({width:10,height:12,top:80,bottom:92})}};
+        rd.sel={range:{lines}};
         rd.selPop();
         pop.onclick({target:{closest:()=>({dataset:{act}})}});
       }

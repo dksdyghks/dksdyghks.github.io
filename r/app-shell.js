@@ -4,7 +4,7 @@ import { inSubtree } from './app-prefs.js';
 import { lastPointer } from './app-move.js';
 import { folderDrag, eatClick } from './app-folders.js';
 import { shelfMenu, paperDrag } from './app-desk.js';
-import { paint, setText, setAttr, narrow, render, draftAway, labnext } from './app-draw.js';
+import { paint, setText, setAttr, narrow, render, strut, draftAway, labnext } from './app-draw.js';
 import { headOn, stopAsking, theBox } from './app-head.js';
 import { tabsPanel } from './app-shelf.js';
 import { endSearch } from './app-search.js';
@@ -81,7 +81,7 @@ function renderShell() {
     <input type="file" class="dir-in" webkitdirectory multiple hidden>
   </div>`);
   const app = $('.app');
-  floatOn(app, $('.content'));
+  floatOn(app, $('.content')); strut($('.content'));
   renderUploads();   // (signed in again in the middle of an upload: its rows, with 다시)
   $('.up-btn').onclick = () => uploadBox();
   $('.file-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); closeRail(); };

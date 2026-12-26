@@ -8,15 +8,14 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const pop={classList:{add(){}}};
     const rd=Object.assign(Object.create(Reader.prototype),{
       A,labels:{offset:99,confident:true},o:{title:'법학연구'},
-      $:()=>pop,showPop(){},clearSel(){},hidePop(){},
+      $:()=>pop,showPop(){},clearSel(){},hidePop(){},tintNodes:[{getBoundingClientRect:()=>({width:10,height:12,top:80,bottom:92})}],
       scroller:{getBoundingClientRect:()=>({top:0,bottom:400})},
       rangeParts:range=>range.map((sub,n)=>({p:{n},sub})),rangeText:sub=>sub,
       copy(s){this.output=s;}
     });
     rd.o.onRelated=p=>{rd.related=p;};
     rd.act=(lines,act)=>{
-      const range=Object.assign(lines,{getBoundingClientRect:()=>({width:10,height:12,top:80,bottom:92})});
-      rd.sel={range};rd.selPop();
+      rd.sel={range:lines};rd.selPop();
       pop.onclick({target:{closest:()=>({dataset:{act}})}});
     };
     return rd;

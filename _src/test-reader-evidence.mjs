@@ -57,7 +57,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
 
   test(dir + ' a file closed on a PC: the focus is on its row again; not on a touch screen, nor when something else has it', async () => {
     for (const [fine, elsewhere, want] of [[true, false, ['.content .row[data-file="h"] .meta']], [false, false, []], [true, true, []]]) {
-      const body = { classList: { remove() {} } }, got = [], S = { readerId: 'h', hwp: { destroy() {} } };
+      const body = { classList: { toggle() {} } }, got = [], S = { readerId: 'h', hwp: { destroy() {} } };
       const door = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js'], { S, document: { ...browserDefaults().document, body, activeElement: elsewhere ? {} : body, querySelectorAll: () => [] }, matchMedia: () => ({ matches: fine, addEventListener() {} }),
         $: (q) => ({ focus: () => got.push(q) }), shared: {}, upSay() {}, watchList: () => [], render() {} });
       door.closeReader(); assert.deepEqual([got, S.readerId, S.hwp], [want, null, null]);

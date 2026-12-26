@@ -237,13 +237,20 @@ export class ReaderPanel {
     foot.querySelector('[data-a="panel"]').setAttribute('aria-expanded', String(over));
     // (over the pages the phone's back closes the panel, not the paper)
     this.lay('panel', over, () => this.setPanel(false));
-    this.lay('find', this.$('.rd-find')?.hidden === false && this.panelOver(), () => this.action('closefind'));
+    this.findLay();
+  }
+  findLay() {   // (over the pages: its list goes first, then the search)
+    const on = this.$('.rd-find')?.hidden === false && this.panelOver(), list = this.$('.rd-find-list');
+    this.lay('find', on, () => this.action('closefind'));
+    this.lay('hits', on && !list.hidden, () => { list.hidden = true; this.findN(); });
   }
   // what lies over the pages goes with the back, one thing at a time, before the paper does: by a CloseWatcher, else by the shell (onPop)
   lay(what, on, shut) {
     const laid = this.laid ||= new Map(), was = laid.get(what); if (!on === !was) return;
     if (on) laid.set(what, { shut, free: this.o?.backCloses?.(shut) }); else { laid.delete(what); was.free?.(); }
   }
+  get endCompare() { return this.pairEnd; }   // two side by side (its end, while there is one): apart again before the paper is left
+  set endCompare(end) { this.pairEnd = end; this.lay('pair', end, end); }
   shutLast() { const last = [...this.laid?.values() || []].pop(); last?.shut(); return !!last; }
   async loadOutline() {
     try {
@@ -297,7 +304,7 @@ export class ReaderPanel {
       if (x.page == null) continue;
       const yf = x.yf != null ? x.yf : x.y && this.pages[x.page] ? x.y / this.pages[x.page].h : 0;
       const pos = x.page + clamp(yf, 0, 0.999);
-      if (pos <= n + f && pos >= best) { at = i; best = pos; }
+      if (pos <= n + f + 0.002 && pos >= best) { at = i; best = pos; }   // (a heading gone to stands on the line itself, less what the scroller rounds off)
     }
     return at;
   }

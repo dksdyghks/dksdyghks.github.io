@@ -34,3 +34,15 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) test(dir + ' 
   assert.equal(data.get(store.readingMemoKey('r', 'paper2'))[0].id, 'm1');
   const n = opened; allDead = true; await assert.rejects(store.get('kv', 'a'), /closing/); assert.equal(opened, n + 1);   // (once, not for ever)
 });
+
+// WebKit puts a page aside as it is left, and no answer reaches it any more: what it wrote last is on the device all the same,
+// and the next page is not kept waiting ("책장을 여는 데 시간이 오래 걸립니다") for a transaction that never ends
+for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) test(dir + ' what is written as the page is left lands, and holds up no one', async () => {
+  const data = new Map([['old', 1], ['gone', 1]]), src = readFileSync(new URL(dir + '/store.js', import.meta.url), 'utf8'); let held = 0;
+  globalThis.IDBRequest = class {};
+  const db = { transaction() { const does = []; held++; return { objectStore: () => ({ put: (v, k) => { does.push(() => data.set(k, v)); }, delete: (k) => { does.push(() => data.delete(k)); } }), commit() { does.forEach((f) => f()); held--; } }; } };
+  globalThis.indexedDB = { open: () => { const r = {}; setTimeout(() => { r.result = db; r.onsuccess(); }, 0); return r; } };
+  const store = await import('data:text/javascript;base64,' + Buffer.from(src.replace(/^import .*$/gm, '') + '\n//left' + dir).toString('base64'));
+  store.put('kv', 'place', 3); store.del('kv', 'old'); store.delAll('kv', ['gone']); await new Promise((ok) => { setTimeout(ok, 5); });
+  assert.deepEqual([...data], [['place', 3]]); assert.equal(held, 0);
+});

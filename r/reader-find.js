@@ -162,6 +162,7 @@ export class ReaderFind {
     n.disabled = k ? !this.panelOver() : !(scan && !scan.doing);
     if (k && this.panelOver()) { n.setAttribute('aria-label', `검색 결과 ${this.hitsMore ? k + '곳 넘게' : k + '곳'} ${list.hidden ? '보기' : '닫기'}`); n.setAttribute('aria-expanded', String(!list.hidden)); }
     else { n.removeAttribute('aria-label'); n.removeAttribute('aria-expanded'); }
+    this.findLay();
   }
   // pressed long on such a scan: nothing to choose, so its reading is offered
   askScan() {

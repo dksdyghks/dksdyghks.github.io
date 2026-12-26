@@ -740,12 +740,12 @@ export class ReaderCite {
       }
     };
   }
-  // the phone's back takes the note away before the paper, or goes back to the one it was opened from; one docked beside the pages stays
+  // the phone's back takes the note away before the paper, or goes back to the one it was opened from; one docked beside the pages stays (on a phone it is under them, on half the screen: it goes too)
   noteHeld(on) { this.lay('note', on, () => this.noteStep()); }
   noteStep() { this.noteHeld(false); if (this.noteTrail.length) this.noteBack(); else this.hideNote(true); }
   notePlace() {
     const n = this.$('.rd-note'), { x, y } = this.noteFrom || { x: 0, y: 0 };
-    this.noteHeld(!this.root.classList.contains('legal-side'));
+    this.noteHeld(!this.root.classList.contains('legal-side') || this.root.clientWidth < 760);
     n.hidden = false;
     const W = this.root.clientWidth, H = this.root.clientHeight, wide = n.classList.contains('case');
     const w = Math.min(wide ? 560 : 460, W - 24);

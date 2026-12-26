@@ -15,6 +15,16 @@ function browser(at) {
 }
 for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const at = new URL(dir + '/', import.meta.url);
+  test(dir + ' a list drawn anew under the line being read leaves it where it is, in a browser that lays it out in two steps (iPad, iPhone); one that grows shorter, also with nothing put in or taken out (the iPad turned, a chapter folded, smaller letters), still ends at its last line', async () => {
+    for (const once of [false, true]) {
+      let rows = 5000, strut = 0, top = 0, put = null, sized = null; const seen = new Set(), lay = () => { top = Math.min(top, Math.max(rows, strut) - 900); };
+      const c = {children: [{}, {}], style: {setProperty: (k, v) => { if (k === '--page') strut = parseFloat(v); }}, get scrollHeight() { lay(); return Math.max(rows, strut); }};
+      const {strut: hold} = await loadShelf(at, 'app-draw.js', {document: {createElement: () => ({}), addEventListener() {}, querySelector: () => null, querySelectorAll: () => []}, CSS: {supports: () => once}, requestAnimationFrame: (f) => f(),
+        MutationObserver: class { constructor(f) { put = f; } observe() {} }, ResizeObserver: class { constructor(f) { sized = f; } observe(x) { seen.add(x); } disconnect() { seen.clear(); } }});
+      const tall = (h) => { rows = h; lay(); if (seen.has(c.children[1])) sized(); lay(); }, draw = (h) => { rows = 0; if (!once) lay(); rows = h; c.children = [{}, {}]; put?.(); tall(h); };
+      hold(c); assert.equal(!!put, !once); draw(5000); top = 3300; draw(5600); assert.equal(top, 3300); draw(5000); assert.equal(top, 3300); draw(4800); assert.equal(top, 3300); tall(3000); assert.equal(top, 2100); draw(3400); assert.equal(top, 2100); draw(2000); assert.equal(top, 1100);
+    }
+  });
   test(dir + ' an order or a journal belongs to its question: no place of its own', async () => {
     const history = browser(), {S, nav} = await loadShelf(at, 'app-ui.js', {history});
     S.view = {kind: 'papers', folder: null}; S.pq = ''; nav(); S.pq = '손실보상'; nav();

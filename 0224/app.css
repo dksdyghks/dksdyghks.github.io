@@ -364,7 +364,6 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 
 /* ---------- reader ---------- */
 .reader-host { position: fixed; inset: 0; z-index: 20; }
-body.reading > .app > :not(.toast) { interactivity: inert; }   /* (Tab and a screen reader stay in the paper, off the shelf under it; a note lies over both) */
 /* a first open that takes a while: the card fades in (so an open that ends meanwhile never flashes it); a tab switch keeps
    the paper on screen with a thin moving line at its top */
 .reader-host.rh-wait { animation: rh-in .2s ease .15s both; }
@@ -458,7 +457,7 @@ body.reading > .app > :not(.toast) { interactivity: inert; }   /* (Tab and a scr
 /* side panel: contents and marks. Beside the pages (.wide) the contents have a column of their own at the left */
 .rd { --panel: clamp(300px, 100vw - 720px, 340px); --mid: 50%; }   /* (the pages keep 720; the middle: of what floats over them) */
 @media (min-width: 1500px) { .rd { --panel: 315px; } }
-.rd-toc { width: 236px; flex: none; overflow: auto; overscroll-behavior: contain; padding: 8px 6px 20px; box-shadow: 1px 0 0 var(--n-line); z-index: 4; }
+.rd-toc { width: 236px; flex: none; overflow: auto; overscroll-behavior: contain; padding: 8px 6px 20px; box-shadow: 1px 0 0 var(--n-line); z-index: 4; -webkit-user-select: none; user-select: none; }
 .rd-panel { width: var(--panel); flex: none; display: flex; flex-direction: column; min-height: 0; padding-bottom: var(--kb, 0px); z-index: 4; }
 .seg { display: flex; gap: 4px; margin: 10px; padding: 4px; border-radius: 12px; background: var(--chip); }
 .seg button { flex: 1; height: 34px; border-radius: 9px; font-weight: 600; font-size: calc(14px * var(--fs, 1)); color: var(--muted); }
@@ -692,7 +691,7 @@ body.reading > .app > :not(.toast) { interactivity: inert; }   /* (Tab and a scr
 .law-ex button { height: 36px; padding: 0 15px; border-radius: 18px; background: var(--card); box-shadow: var(--shadow); font-size: calc(14px * var(--fs, 1)); font-weight: 600; color: var(--ink-2); }
 .law-note { color: var(--muted); font-size: calc(13.5px * var(--fs, 1)); line-height: 1.65; margin: 14px 4px; max-width: 640px; }
 .law-note.faint { color: var(--faint); }
-.law-note a { color: var(--accent); font-weight: 600; }
+:is(.law-note, .legal-tool) a { color: var(--accent); font-weight: 600; }
 .law-card .law-note { margin: 4px 0 10px; }
 .law-sec, .bill-sec { margin-bottom: 6px; }
 .law-list .lrow { display: grid; gap: 3px; width: 100%; text-align: left; padding: 12px 18px; border-top: 1px solid var(--rule); }
@@ -1605,6 +1604,11 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .main > * { --hd-h: calc(var(--safe-t) + var(--hd)); }
 :is(.has-line, .boot-shell > .main) > * { --hd-h: calc(var(--safe-t) + var(--hd) + var(--hd-row)); }
 .main:not(.law-mode) > .content { padding-top: 8px; }
+@supports not (overflow-anchor: auto) {   /* (app-draw.js strut) */
+  .content { position: relative; }
+  .content::after { content: ""; position: absolute; top: 0; left: 0; width: 1px; height: var(--page); pointer-events: none; }
+  .content > * { --page: 0px; }   /* (a new height is told to nothing under it) */
+}
 .bar { --at: calc(24px - var(--step) / 2); position: relative; z-index: 7; flex: none; display: grid; align-items: center; box-sizing: border-box; height: var(--hd-h); padding: var(--safe-t) 0 0; background: var(--n-bg); }
 .bar::after { content: ""; position: absolute; inset: 100% 0 auto; height: 8px; pointer-events: none; background: linear-gradient(var(--n-bg), transparent); }
 .bar .find { grid-area: box; position: relative; display: flex; align-items: center; min-width: 0; height: var(--hd-box); padding: 0 4px 0 2px; border-radius: 20px; background: var(--n-sf0); box-shadow: var(--n-well); color: var(--n-mute); cursor: text; }
@@ -2057,6 +2061,7 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 .rd-ret { position: absolute; left: var(--mid); bottom: calc(var(--safe-b) + 66px); transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 2px; padding: 3px;
   border-radius: 12px; background: var(--n-dark); transition: opacity .3s ease; }
 .rd-ret[hidden] { display: none; }
+.rd:not(.tools-up):has(> .rd-jump) .rd-ret { visibility: hidden; }   /* (the page's window stands half over it) */
 .rd-ret .rt-go { height: 34px; padding: 0 12px; border-radius: 9px; color: var(--n-dark-acc); font-size: calc(13px * var(--fs, 1)); font-weight: 700; white-space: nowrap; }
 .rd-ret .rt-go::before { content: "↩"; margin-right: 6px; }
 .rd-ret .rt-x { display: grid; place-items: center; width: 32px; height: 34px; border-radius: 9px; color: var(--n-dark-ink); }
@@ -2167,7 +2172,6 @@ html:not(.touch) :is(.rd-paired,.rd-compare) .rd-tools > .rd-tpg::before { displ
 .cmp-marknav button[data-markstep="quote"]:disabled { opacity:.75; }
 .cmp-marknav svg { width:17px; height:17px; }
 .rd-paired .rd-walk,.rd-paired .rd-pop,.rd-paired .rd-note { max-width:calc(100% - 16px); }
-.rd-paired .rd-pop { overflow-x:auto; }
 @media(min-width:760px) and (max-width:1599px) {
   .rd-paired .rd-tools { max-width:calc(100% - 20px); }
   .rd-paired .rd-tools > button span { display:none; }
@@ -2205,7 +2209,6 @@ html:not(.touch) :is(.rd-paired,.rd-compare) .rd-tools > .rd-tpg::before { displ
 .op-pair { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr)); gap:12px; margin:10px 0; }
 .op-pair section { min-width:0; }
 .op-pair p { max-height:44vh; overflow:auto; white-space:pre-wrap; overflow-wrap:anywhere; margin:6px 0; }
-.op-pair select { max-width:100%; font:inherit; color:inherit; background:var(--n-desk); padding:5px; }
 @media(max-width:759px) {
   .rd.legal-side .rd-tools { bottom:51%; }
   .rd.legal-side .rd-ind { bottom:calc(51% + 64px); }
@@ -2219,7 +2222,7 @@ html:not(.touch) :is(.rd-paired,.rd-compare) .rd-tools > .rd-tpg::before { displ
 .cp-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
 .cp-pane { display:flex; flex-direction:column; min-width:0; }
 .cp-pane > b { flex:1; font-size:calc(14px * var(--fs, 1)); line-height:1.5; overflow-wrap:anywhere; font-weight:650; }
-.cp-pane select { width:100%; min-width:0; margin-bottom:10px; font:inherit; font-size:max(16px, calc(16px * var(--fs, 1))); min-height:44px; background:var(--card); color:var(--ink); border:1px solid var(--rule); border-radius:8px; }
+:is(.cp-pane, .op-pair) select { width:100%; min-width:0; margin-bottom:10px; font:inherit; font-size:max(16px, calc(16px * var(--fs, 1))); min-height:44px; background:var(--card); color:var(--ink); border:1px solid var(--rule); border-radius:8px; }
 .cp-pane select[hidden] { display:none; }
 .cp-nav { display:flex; justify-content:space-between; align-items:center; min-width:0; font-size:max(12px, calc(12px * var(--fs, 1))); color:var(--muted); font-variant-numeric:tabular-nums; }
 .cp-pane button { color:var(--accent); min-height:44px; }
@@ -2360,7 +2363,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   @media (max-width: 1279px), (pointer: coarse) { .btn { height: 40px; min-width: 40px; } .btn.small { height: 40px; } }
 
   /* ---------- the frame ---------- */
-  .app { grid-template-columns: var(--sw) minmax(0, 1fr); background: var(--n-bg); }
+  .app { grid-template-columns: var(--sw) minmax(0, 1fr); padding: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); background: var(--n-bg); }   /* (a phone on its side: beside its camera) */
   .app > .main { grid-column: 2; grid-row: 1; }
   .app.rail-mini { --sw: 61px; }
   .rail, .boot-rail { background: var(--n-side-a); color: var(--n-ink2); box-shadow: inset -1px 0 0 var(--n-line);
@@ -2393,6 +2396,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   /* folded to its icons: 61 px, every item a 40 px square, the names kept for a screen reader (each button's own words) */
   .rail-mini .rail { padding-left: 10px; padding-right: 10px; }
   .rail-mini .brand { flex-direction: column; padding: 0; gap: 4px; margin-bottom: 6px; }
+  @media (max-height: 400px) { .rail-mini .brand-mark { display: none; } }   /* (a phone on its side: 메뉴 펴기 clear of 파일 올리기) */
   .rail-mini .brand b, .rail-mini .tree-h, .rail-mini .tree, .rail-mini .usage i, .rail-mini .rail .nv-c { display: none; }
   .rail-mini :is(.views button, .settings-btn, .trash-btn, .up-btn) > span { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
   .rail-mini :is(.views button, .settings-btn, .trash-btn, .up-btn) { justify-content: center; padding: 0; width: 40px; height: 40px; }
@@ -2405,7 +2409,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   /* between a phone and a wide screen: the folded rail stays in the frame; opened, it lies over the page */
   @media (min-width: 700px) and (max-width: 1279px) {
     .app { grid-template-columns: 61px minmax(0, 1fr); }
-    .app.rail-open .rail { position: fixed; inset: 0 auto 0 0; width: 264px; z-index: 50; box-shadow: var(--n-e3); }
+    .app.rail-open .rail { position: fixed; inset: 0 auto 0 env(safe-area-inset-left, 0px); width: 264px; z-index: 50; box-shadow: var(--n-e3); }
     .offline { left: calc(50% + 30px); max-width: calc(100vw - 61px - 32px); }
   }
   @media (min-width: 1280px) {
@@ -2543,7 +2547,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   :where(:root:has(> body > .gate:not(.boot)), :root.boot-first:has(> body > .gate.boot), :root:has(> body > .lock-wrap)) > .top-tint { background-color: var(--n-sf0); }
 
   /* ---------- the reader's frame: a strip of tabs, the desk, the tools afloat, the panel ---------- */
-  .reader-host { background: var(--n-desk); }
+  .reader-host { background: var(--n-desk); border: solid var(--n-desk); border-width: 0 env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
   .rd-top { gap: 4px; padding: calc(var(--safe-t) + 4px) 8px 4px; min-height: calc(var(--safe-t) + 48px); box-sizing: border-box; background: var(--n-strip); box-shadow: inset 0 -1px 0 var(--n-line); }
   .rd-back { height: 40px; font-size: calc(13.5px * var(--fs, 1)); font-weight: 500; color: var(--n-ink2); border-radius: var(--n-r2); }
   .rd-title, .rd-title.one, .rd-title.has-tabs { justify-content: flex-start; text-align: left; align-self: stretch; align-items: flex-end; margin-bottom: -4px; }
@@ -2782,7 +2786,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .rm-dialog { width:360px; margin:calc(var(--safe-t) + 58px) 14px auto auto; max-height:calc(100dvh - 72px - var(--kt, 0px) - var(--kb, 0px)); padding:18px; }
     .rm-dialog::backdrop { background:transparent; }
   }
-  @media(max-width:699px), (min-width:1000px) and (pointer:coarse) {   /* (저장 in its head: the keyboard comes up over the foot) */
+  @media(max-width:699px), (max-height:500px), (min-width:1000px) and (pointer:coarse) {   /* (저장 in its head: the keyboard comes up over the foot) */
     .rm-dialog form { gap:8px; }
     .rm-dialog .rm-dhead { grid-area:1/1; justify-content:flex-start; }
     .rm-dialog .rm-dfoot { grid-area:1/2; }

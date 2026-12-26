@@ -477,11 +477,14 @@ export class ReaderSelect {
     if (x.node === y.node) return x.offset < y.offset;
     try { return !!(x.node.compareDocumentPosition(y.node) & Node.DOCUMENT_POSITION_FOLLOWING); } catch (e) { return false; }
   }
+  selBox() {   // where what is chosen stands, by its tint: the range of two pages takes in the whole of both
+    const bs = (this.tintNodes || []).map((x) => x.getBoundingClientRect()), end = (way, k) => Math[way](...bs.map((r) => r[k]));
+    return bs.length ? { left: end('min', 'left'), right: end('max', 'right'), top: end('min', 'top'), bottom: end('max', 'bottom') } : null;
+  }
   // the bar over what is chosen: 형광펜 and 밑줄 in their colours (the last used first in mind), and 복사
   selPop(colours = false) {
     const s = this.sel; if (!s || !s.range) return;
-    const rect = s.range.getBoundingClientRect();
-    if (!rect.width && !rect.height) return;
+    const rect = this.selBox(); if (!rect) return;
     const pop = this.$('.rd-pop');
     const sr = this.scroller.getBoundingClientRect();
     if (rect.bottom < sr.top + 40 || rect.top > sr.bottom - 40) { pop.hidden = true; this.popKind = 'sel'; return; }   // scrolled out of sight: back when it returns

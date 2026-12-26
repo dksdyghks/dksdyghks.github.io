@@ -11,7 +11,7 @@ export class ReaderSlip {
   async keepMemo(at) {
     if (!at) return;
     if (!at.quote.trim()) { this.editMemo(at); return; }   // (a mark on a scan: words are all there is to keep)
-    const { sel } = this, box = sel?.range?.getBoundingClientRect(), p = this.pages[at.p];
+    const { sel } = this, box = this.selBox(), p = this.pages[at.p];
     const last = !box && (this.memoLines(at)?.get(at.p)?.at(-1) || at.rect), low = box ? box.bottom : p.el.getBoundingClientRect().top + (last ? last[1] + last[3] : at.y) * p.ch;
     this.slipShut(); this.hidePop();
     const it = await this.o.passages.keep({ ...at, quote: at.quote.trim() });

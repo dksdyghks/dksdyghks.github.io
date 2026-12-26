@@ -52,6 +52,14 @@ function paint(c, html) {
   c.innerHTML = html; c._html = html; c._first = c.firstElementChild;
   return true;
 }
+/* WebKit lays what is put into a size container (.main) out in a second pass. Between the two the page is short, and its scroller is
+   moved up and left there (더 보기 pressed, a paper picked: at the top again). A strut as tall as the page holds it meanwhile
+   (.content::after), measured anew whenever a part of it takes another height; Chromium and Firefox need none */
+function strut(c) {
+  if (CSS.supports('overflow-anchor', 'auto')) return;
+  const tall = (h) => c.style.setProperty('--page', h + 'px'), sized = new ResizeObserver(() => { tall(0); tall(c.scrollHeight); });
+  new MutationObserver(() => { sized.disconnect(); for (const x of [c, ...c.children]) sized.observe(x); }).observe(c, { childList: true });
+}
 const setText = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
 const setAttr = (e, k, v) => { if (!e) return; if (v == null) { if (e.hasAttribute(k)) e.removeAttribute(k); } else if (e.getAttribute(k) !== v) e.setAttribute(k, v); };
 const tpl = document.createElement('template');
@@ -190,4 +198,4 @@ function placeWriting() {
 const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, saveFile, showEvidence, queueDrafts, cards: async () => (await readMemos(() => {})).cards, narrow, draftStands, confirm: confirmBox, backCloses, menu: () => $('.app').classList.toggle('rail-open'),
   openFile: (id, at) => openFile(id, at || {}), live: () => !lockShown && api.hasToken() && !!$('.app') }, ...a)).catch(() => {});
 
-export { renderBg, paint, setText, setAttr, patchList, narrow, render, draftAway, hasDrafts, noteDrafts, labnext };
+export { renderBg, paint, strut, setText, setAttr, patchList, narrow, render, draftAway, hasDrafts, noteDrafts, labnext };

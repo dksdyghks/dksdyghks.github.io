@@ -20,6 +20,7 @@ const closeMenus = () => document.querySelectorAll('.menu-wrap').forEach((m) => 
 let popThen = null;   // (a step back the app itself took: what it goes on with)
 const stepBack = (fn) => { popThen = fn; history.back(); };
 const stepping = () => !!popThen;
+const leaveScreen = () => { overs.length = 0; history.back(); };   // (이전 페이지: the screen goes, with what lies over it)
 // (from a paper, and those it was opened from; what lies over it goes first, or the step back would take that alone: onPop)
 const toShelf = () => {
   const rd = S.reader;
@@ -64,8 +65,11 @@ function onPop(e) {
   // iPhone has no CloseWatcher, and the screens under it went back instead. A sheet opened in it goes first, as below)
   const box = !popThen && !menuPop && !sheetBack && [...document.querySelectorAll('dialog[open]')].at(-1);
   if (box && !box.querySelector('.sheet-wrap')) { if (box.dispatchEvent(new Event('cancel', { cancelable: true }))) box.close(); stay(); return; }
+  // (no CloseWatcher: what backCloses was told of goes first, the last of what was opened at this place)
+  const at = shared.lastDepth, top = !popThen && !menuPop && !sheetBack && (history.state?.depth || 0) < at && !(S.readerId && document.querySelector('.reader-host.rh-next')) && overs.findLast((o) => o.at === at);
+  if (top) { overs.splice(overs.indexOf(top), 1); top.fn(); stay(); return; }
   const over = S.readerId && !popThen && [...document.querySelectorAll('.sheet-wrap')].find((w) => w._free);
-  if (over) { (over._leave || closeSheet)(); stay(); return; }   // (… and before it a sheet over the paper)
+  if (over) { over._back(); stay(); return; }   // (… and before it a sheet over the paper)
   // (back takes what lies over the pages away first: an iPhone has no CloseWatcher. A paper on its way is given up before it)
   const rd = S.readerId && !popThen && !document.querySelector('.reader-host.rh-next') && S.reader;
   if (rd?.shutLast?.()) { stay(); return; }
@@ -275,11 +279,14 @@ addEventListener('click', (e) => {
 }, true);
 
 /* The phone's back takes away what lies over the screen — the reader's panel, a menu, the left menu, picking — before it leaves
-   the screen (Android asks for the close; no place in the history is taken). What was opened over it since with a place of its
-   own there — a sheet, 옮길 곳 — goes first. fn does it; what is returned lets go of it. With a mouse Esc is each one's own. */
+   the screen (Android asks for the close; an iPhone and an iPad do not: onPop puts the step back again; no place in the history is
+   taken). What was opened over it since with a place of its own there — a sheet, 옮길 곳 — goes first. fn does it; what is returned
+   lets go of it. With a mouse Esc is each one's own. */
+const overs = [];
 function backCloses(fn) {
-  if (!window.CloseWatcher || !matchMedia('(pointer: coarse)').matches) return () => {};
+  if (!matchMedia('(pointer: coarse)').matches) return () => {};
   const depth = () => (history.state && history.state.depth) || 0, at = depth();
+  if (!window.CloseWatcher) { const one = { fn, at }; overs.push(one); return () => { const i = overs.indexOf(one); if (i >= 0) overs.splice(i, 1); }; }
   let w;
   const wait = () => { w = new window.CloseWatcher(); w.onclose = () => {
     if (lockShown) addEventListener('unlocked', wait, { once: true });   // (pressed on the lock: heard again once that is open)
@@ -398,7 +405,9 @@ function putSheet(html, side) {
   const w = el('div', 'sheet-wrap', `<div class="sheet" role="dialog" aria-modal="true" tabindex="-1"><button class="ib sheet-x" aria-label="닫기">${I.close}</button>${html}</div>`);
   w._page = page;
   if (side) besideIn(w); else (document.querySelector('dialog[open]') || document.body).appendChild(w);   // (asked in a memo's window it goes in there: nothing outside stands above a native window)
-  if (S.readerId) w._free = backCloses(() => closeSheet());   // (over a paper it has no place in the history)
+  // (over a paper it has no place in the history: one gone on to from another gives that back, as its ‹ does)
+  w._back = () => { const to = $('.cs-back', w); if (to) to.click(); else (w._leave || closeSheet)(); };
+  if (S.readerId) w._free = backCloses(w._back);
   const box = $('.sheet', w), h = $('h2, h3', box);
   if (h) { h.id = h.id || 'sh-' + rid(6); box.setAttribute('aria-labelledby', h.id); }
   requestAnimationFrame(() => w.classList.add('in'));
@@ -722,4 +731,4 @@ function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = cr
 
 // a sheet's word that what it is about is a file here
 const hereLine = (f) => (f ? `<p class="pp-here">내 책장에 있습니다 <button type="button" class="btn ghost small" data-open-file="${f.id}" aria-label="책장에서 열기">열기</button></p>` : '');
-export { hereLine, sameNav, sameChoice, narrowIn, pullDown, applyNav, isStep, isPassed, asAsked, backCloses, afterSheet, isNarrow, stepBack, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { hereLine, sameNav, sameChoice, narrowIn, pullDown, applyNav, isStep, isPassed, asAsked, backCloses, afterSheet, isNarrow, stepBack, leaveScreen, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

@@ -1097,7 +1097,7 @@ export function linkCases(text, by = '', vers = null, caseDate = '', law = '', m
     out += esc(text.slice(last, r.i)) + (split ? btn(s.slice(0, o)) + esc(s.slice(o, c + 1) + lead) + btn(s.slice(c + 1 + lead.length)) : btn(s));
     last = r.i + r.len;
   }
-  return out + esc(text.slice(last));
+  return (out + esc(text.slice(last))).replace(/ㆍ(?![^<>]*>)/g, 'ㆍ<wbr>');   // (in the words, not in a tag: Safari ends no line at a law's list dot, and cut the word that came to the edge)
 }
 // (a link in running text is a span, not a <button>: a button is one box that cannot break across lines, so on a phone a long
 // citation stood as a block of its own in the middle of the 주문. As a button, it is reached by Tab and opened by Enter or Space)

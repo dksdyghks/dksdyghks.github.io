@@ -14,7 +14,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const env = { S: { view: { kind: 'papers' } }, SRC: [], names: {}, narrow: () => false, setAttr() {}, lawQ: () => '', boxFor() {}, headFor: (h) => Object.assign(head, h), I: { back: '<svg></svg>' }, $: () => content, isSrc: (k) => SRC.includes(k), noNet: () => false, unreached: (can) => '인터넷에 연결되면 ' + can,
       cases: source('cases'), laws: source('laws'), ccnews: source('ccnews'), precq: source('precq'), hjq: source('hjq'), fresh: source('fresh'), pfind: source('pfind'), kciq: { anew: async () => { did.push('kciq'); } }, kciAnew: () => did.push('kci'), linksAnew: () => did.push('links'),
       renderLaw: (c, again) => { assert.equal(c, content); assert.equal(again, true); did.push('law'); }, renderPapers: (c) => { assert.equal(c, content); did.push('papers'); }, toast: (t) => did.push(t),
-      history: { back: () => did.push('‹'), go: (n) => did.push('› ' + n) }, addEventListener: () => {}, setTimeout, Date,
+      leaveScreen: () => did.push('‹'), history: { go: (n) => did.push('› ' + n) }, addEventListener: () => {}, setTimeout, Date,
       document: { querySelectorAll: (q) => (/data-src/.test(q) ? [] : [buttons[/data-step="(\w+)"/.exec(q)[1]]]) }, ...more };
     const part = await loadPart(here, 'app-steps.js', env); part.srcHead();
     return { ...part, env, did, head, buttons, content, press: (k) => part.onStep({ target: { closest: () => buttons[k] } }) };

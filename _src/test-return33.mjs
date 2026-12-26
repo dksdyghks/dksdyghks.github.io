@@ -24,6 +24,13 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       assert.deepEqual(peer.readingAt(),other);
     }
   });
+  test(dir+' a heading gone to is the one the page is said to be in, the scroller having rounded its place off',()=>{
+    const r=pane(false);globalThis.matchMedia??=()=>({matches:true});
+    r.outline=[{title:'Ⅱ',page:2,yf:.2},{title:'Ⅲ',page:5,yf:.4137}];
+    r.scroller.scrollTo=function({top}){this.scrollTop=Math.floor(top);};
+    r.scrollToPage(5,.4137,false);const {page,f}=r.readingAt();assert.equal(r.tocAt(page,f),1);
+    r.scroller.scrollTop-=20;assert.equal(r.tocAt(page,r.readingAt().f),0);
+  });
   test(dir+' late size updates preserve the current footnote line, even after a pan',()=>{
     const r=pane(true);
     r.jumpFoot({page:5,y:.5});

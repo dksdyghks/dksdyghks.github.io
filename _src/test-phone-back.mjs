@@ -12,7 +12,7 @@ const back = () => { const w = open.pop(); w.onclose(); };
 function marks(...names) { const s = new Set(names); return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), contains: (c) => s.has(c), toggle: (c, on = !s.has(c)) => (on ? s.add(c) : s.delete(c)) }; }
 function element(cls = '') {
   const parts = new Map(), on = {};
-  const e = { on, cls, dataset: {}, style: {}, hidden: false, isConnected: true, offsetWidth: 200, offsetHeight: 200, classList: marks(), addEventListener: (t, f) => { on[t] = f; }, setAttribute: noop, focus: noop, getBoundingClientRect: () => ({ top: 0, bottom: 0 }), contains: () => false,
+  const e = { on, cls, dataset: {}, style: {}, hidden: false, isConnected: true, offsetWidth: 200, offsetHeight: 200, classList: marks(), addEventListener: (t, f) => { on[t] = f; }, setAttribute: noop, removeAttribute: noop, focus: noop, getBoundingClientRect: () => ({ top: 0, bottom: 0 }), contains: () => false,
     querySelector: (q) => { if (!parts.has(q)) parts.set(q, { ...element(), closest: () => e, scrollIntoView: noop }); return parts.get(q); }, querySelectorAll: () => [],
     showModal() { e.open = true; }, close() { if (e.open) { e.open = false; e.onclose?.(); } } };   // (a native window: Esc, a phone's back and the lock close it)
   return e;
@@ -25,7 +25,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const document = { activeElement: null, addEventListener: noop, removeEventListener: noop, querySelector: (q) => wraps.find((w) => q.startsWith('.' + w.cls.split(' ')[0])) || null, querySelectorAll: (q) => wraps.filter((w) => q === '.' + w.cls.split(' ')[0]),
       body: { appendChild: (w) => { wraps.push(w); w.remove = () => { if (wraps.includes(w)) wraps.splice(wraps.indexOf(w), 1); }; } } };
     const env = { S, I: {}, document, wraps, stopAsking: noop, window: { CloseWatcher }, matchMedia: (q) => ({ matches: q === '(pointer: coarse)' ? coarse : true, addEventListener: noop }), innerWidth: 1000, innerHeight: 800, requestAnimationFrame: noop, setTimeout: noop, esc: String,
-      history: { state: { nav: {}, depth: 0 }, pushState(st) { this.state = st; } }, location: { href: '' }, shared: {}, paintSteps: noop, el: (tag, cls, html) => Object.assign(element(cls), { html }), $: (q, root) => (root ? root.querySelector(q) : q === '.ask' ? document.querySelector(q) : null), ...more };
+      history: { state: { nav: {}, depth: 0 }, pushState(st) { this.state = st; } }, location: { href: '' }, shared: {}, paintSteps: noop, el: (tag, cls, html) => Object.assign(element(cls), { html }), $: (q, root) => (root ? (q === '.cs-back' && !/cs-back/.test(root.html) ? null : root.querySelector(q)) : q === '.ask' ? document.querySelector(q) : null), ...more };
     return env;
   };
   const press = (w, k) => w.on.click({ target: { closest: (q) => (q === '[data-k]' ? { dataset: { k } } : null) } });
@@ -91,6 +91,20 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     }
   });
 
+  test(dir + ' with no CloseWatcher (an iPhone, an iPad) too: a menu, the left menu and picking go before the screen under them, one at a time; 이전 페이지 leaves the screen at once', async () => {
+    const past = [{ nav: { kind: 'home' }, depth: 0 }, { nav: { kind: 'home', folder: 'f' }, depth: 1 }], ended = []; let n = 1, ui;
+    const env = page(true, { window: {}, shared: { lastDepth: 1 }, VIEWS: [['home']], isSrc: () => false, closeRail: noop, render: noop }); env.S.view = { kind: 'home', folder: 'f' }; env.location = { hash: '', href: '', pathname: '/', search: '' };
+    env.history = { get state() { return past[n]; }, pushState(st) { past.splice(++n, 9, st); }, replaceState(st) { past[n] = st; }, go(k) { n += k; ui.onPop({ state: past[n] }); }, back() { this.go(-1); } };
+    ui = await loadPart(here, 'app-ui.js', env); const lay = (what) => ui.backCloses(() => ended.push(what)), at = { right: 100, bottom: 10, top: 0, left: 0 };
+    lay('picking'); let said = ui.menu(at, [['upload', '파일 올리기']]);
+    env.history.back(); assert.equal(await said, null); assert.deepEqual([ended, n, env.S.view.folder], [[], 1, 'f'], 'the menu alone');
+    env.history.pushState({ nav: { kind: 'home', folder: 'g' }, depth: 2 }); env.shared.lastDepth = 2; env.S.view = { kind: 'home', folder: 'g' };
+    env.history.back(); assert.deepEqual([ended, n, env.S.view.folder], [[], 1, 'f'], 'a screen gone on to since is left first');
+    env.history.back(); assert.deepEqual([ended, n], [['picking'], 1]); lay('ended by its own button')();
+    env.history.back(); assert.deepEqual([ended, n, env.S.view.folder], [['picking'], 0, null]);
+    env.history.go(1); lay('picking'); ui.leaveScreen(); assert.deepEqual([ended.length, n], [1, 0]);
+  });
+
   test(dir + ' a paper that could not be opened leaves no empty place behind: the next Back leaves the folder it was tapped in', async () => {
     for (const doc of [false, true]) {
       const past = [{ nav: { kind: 'home', folder: null }, depth: 0 }, { nav: { kind: 'home', folder: 'f' }, depth: 1 }]; let n = 1, ui;
@@ -115,16 +129,16 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       store: { get: async (t) => (t === 'files' ? new Blob(['x']) : null), put: async () => {} }, pdfkit: { openBytes: async () => ({ numPages: 9, destroy: noop }) }, rested: () => false, savePosition: (id, at) => saved.push([id, at.y]), noteGone: noop, hasDrafts: () => false, noteUp: noop, watchList: () => [], upSay: noop, infoOf: () => null, printedOf: () => null, unbidi: String, hasAuthor: () => false, naming: await import(new URL('naming.js', here)), api: { serverDown: () => false }, compareFile: (...a) => beside.push(a), passageDesk: noop, letSleep: noop });
     Object.assign(env.S, { tabs: [], cached: new Set(), prefs: {}, state: { files: {} }, view: { kind: 'home', folder: null } });
     env.document.body.classList = marks(); env.document.body.insertBefore = noop; const put = env.document.body.appendChild; env.document.body.appendChild = (w) => { if (!hosts.includes(w)) put(w); };
-    const one = env.document.querySelector, many = env.document.querySelectorAll;
-    env.document.querySelector = (q) => (q === '.reader-host.rh-next' ? hosts.find((h) => h.classList.contains('rh-next')) || null : one(q)); env.document.querySelectorAll = (q) => (q.startsWith('.reader-host') ? hosts.filter((h) => !q.includes('rh-next') || h.classList.contains('rh-next')) : many(q));
-    env.el = (tag, cls) => { const e = element(cls); if (/reader-host/.test(cls)) { e.classList = marks(...cls.split(' ')); hosts.push(e); e.remove = () => { const i = hosts.indexOf(e); if (i >= 0) hosts.splice(i, 1); }; } return e; };
+    const one = env.document.querySelector, many = env.document.querySelectorAll, shelf = element();
+    env.document.querySelector = (q) => (q === '.reader-host.rh-next' ? hosts.find((h) => h.classList.contains('rh-next')) || null : one(q)); env.document.querySelectorAll = (q) => (q === '.app > :not(.toast)' ? [shelf] : q.startsWith('.reader-host') ? hosts.filter((h) => !q.includes('rh-next') || h.classList.contains('rh-next')) : many(q));
+    env.el = (tag, cls, html) => { const e = Object.assign(element(cls), { html }); if (/reader-host/.test(cls)) { e.classList = marks(...cls.split(' ')); hosts.push(e); e.remove = () => { const i = hosts.indexOf(e); if (i >= 0) hosts.splice(i, 1); }; } return e; };
     env.location = { get hash() { return past[n].r ? '#r=' + past[n].r : ''; }, href: '', pathname: '/', search: '' };
     env.history = { get state() { return past[n]; }, pushState(st) { past.splice(++n, 9, st); }, replaceState(st) { past[n] = st; }, go(k) { n += k; ui.onPop({ state: past[n] }); }, back() { this.go(-1); } };
     let list = null; const $was = env.$; env.$ = (q, root) => (q === '.content' && !root ? list : $was(q, root));
     ui = await loadPart(here, ['app-ui.js', 'app-reading.js', 'app-shelf.js'], env, { expose: ['closeAllTabs'], replace: { toast: noop } });
     const until = async (f) => { for (let i = 0; i < 100 && !f(); i++) await new Promise((ok) => globalThis.setTimeout(ok, 5)); };
     const still = async () => { for (let i = 0; i < 40; i++) await new Promise((ok) => setImmediate(ok)); }, back = async () => { env.history.back(); await still(); return env.S.readerId; }, open = async (id, at) => { await ui.openFile(id, at); assert.equal(env.S.readerId, id); };
-    await open('a'); await open('b', { tab: true }); assert.equal(await back(), 'a'); assert.equal(await back(), null); assert.equal(n, 0);
+    await open('a'); await open('b', { tab: true }); assert.equal(shelf.inert, true, 'Tab and a screen reader stay in the paper'); assert.equal(await back(), 'a'); assert.equal(await back(), null); assert.equal(n, 0); assert.equal(shelf.inert, false);
     await open('a'); await open('b', { tab: true }); await open('c', { tab: true }); env.S.reader.o.onClose(); assert.deepEqual([env.S.readerId, n], [null, 0], '책장');
     await open('a'); await open('b', { tab: true }); ui.switchTab('a'); await still(); await back(); assert.deepEqual([env.S.readerId, n], [null, 0], 'no empty step where the same paper is read again');
     await open('a'); await open('b', { tab: true }); ui.closeTab('a'); assert.equal(await back(), null, 'a tab closed since stays closed'); assert.equal(n, 0);
@@ -137,6 +151,9 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     }
     // (a sheet asked for over the paper: an iPhone has no CloseWatcher, so the step back in the history takes it away)
     ui.sheet('<h2>관련 자료</h2>'); assert.equal(env.wraps.length, 1); assert.equal(await back(), 'a'); assert.deepEqual([env.wraps.length, n], [0, 1]);
+    // (one gone on to from another gives that back, as its ‹ does)
+    ui.sheet('<h2>관련 자료</h2>'); ui.sheet('<button class="cs-back"></button><h2>집회의 자유</h2>'); env.wraps[0].querySelector('.cs-back').click = () => ui.sheet('<h2>관련 자료</h2>');
+    await back(); assert.match(env.wraps[0].html, /관련 자료/); await back(); assert.deepEqual([env.wraps.length, env.S.readerId, n], [0, 'a', 1]);
     let asked = 0; ui.sheet('<h2>메모</h2>'); env.wraps[0]._leave = () => { asked++; }; await back(); assert.deepEqual([asked, env.wraps.length, n], [1, 1, 1], 'one that asks first, asks'); ui.closeSheet();
     // (a note, or the panel, over the paper goes before it; 책장 leaves at one press whatever lies over the paper, and a paper on its way is given up before the note)
     const over = (...on) => { const rd = env.S.reader; rd.shutLast = () => !!on.pop(); return on; };
@@ -244,7 +261,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     }
   });
 
-  test(dir + ' a footnote goes with the back: first to the note it was opened from, then away, the paper staying; docked beside the pages it asks for nothing', async () => {
+  test(dir + ' a footnote goes with the back: first to the note it was opened from, then away, the paper staying; docked beside the pages it asks for nothing, docked under them on a phone it goes too', async () => {
     open = [];
     const env = page(), { backCloses } = await loadPart(here, 'app-ui.js', env), Reader = await readerWith(here, env), rd = Object.create(Reader.prototype), root = { ...element(), classList: marks(), clientWidth: 384, clientHeight: 800 }, shown = [];
     Object.assign(rd, { root, o: { backCloses }, $: (q) => root.querySelector(q), noteTrail: [], noteShow(v) { this.noteView = v; shown.push(v.no); this.notePlace(); } });
@@ -253,16 +270,26 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     back(); assert.deepEqual([shown, note.hidden, open.length], [[7, 3, 7], false, 1]);
     back(); assert.deepEqual([rd.noteView, note.hidden, open.length], [null, true, 0]);
     rd.noteShow({ kind: 'footnote', no: 7 }); rd.hideNote(true); assert.equal(open.length, 0, 'closed by its ✕');
-    rd.noteShow({ kind: 'art' }); root.classList.add('legal-side'); rd.notePlace(); assert.equal(open.length, 0);
+    rd.noteShow({ kind: 'art' }); root.classList.add('legal-side'); rd.notePlace(); assert.equal(open.length, 1, 'on a phone it stands under them, on half the screen');
+    root.clientWidth = 820; rd.notePlace(); assert.equal(open.length, 0);
+  });
+
+  test(dir + ' two papers side by side are apart again before the back leaves the paper; a note opened over them goes first', async () => {
+    for (const watched of [true, false]) {
+      open = []; const env = page(), { backCloses } = await loadPart(here, 'app-ui.js', env), Reader = await readerWith(here, env), rd = Object.create(Reader.prototype), root = { ...element(), classList: marks(), clientWidth: 820, clientHeight: 1100 }, step = () => (watched ? back() : rd.shutLast()); let ended = 0;
+      Object.assign(rd, { root, o: watched ? { backCloses } : {}, $: (q) => root.querySelector(q), noteTrail: [] }); root.querySelector('.rd-note').replaceChildren = noop;
+      const end = () => { rd.endCompare = null; ended++; }; rd.endCompare = end; rd.noteView = { kind: 'art' }; rd.notePlace();
+      step(); assert.deepEqual([rd.noteView, ended, rd.endCompare], [null, 0, end]); step(); assert.deepEqual([ended, rd.endCompare, open.length, rd.laid.size], [1, null, 0, 0]); assert.equal(rd.shutLast(), false, 'nothing more: the paper');
+    }
   });
 
   test(dir + ' whatever lies over a paper goes with the back, the last thing first, and the paper last of all; without a CloseWatcher too', async () => {
     for (const watched of [true, false]) {
       open = []; const env = page(), { backCloses } = await loadPart(here, 'app-ui.js', env), Reader = await readerWith(here, env), rd = Object.create(Reader.prototype), root = { ...element(), classList: marks(), clientWidth: 384, clientHeight: 800 };
       Object.assign(rd, { root, o: watched ? { backCloses } : {}, $: (q) => root.querySelector(q), noteTrail: [], allMarks: [{ id: 'm', p: 0, kind: 'hl', color: '#FFE461', rects: [[0, 0, 1, 1]] }], pages: [], walkList: [], tab: 'toc', cjFit: noop, cjPaint: noop, showTab: noop, walkGo: noop, walkBuild: noop, walkNear: () => 0, leave: noop, resetFind: noop, clearSel() { this.sel = null; } });
-      const find = root.querySelector('.rd-find'), panel = root.querySelector('.rd-panel'), pop = root.querySelector('.rd-pop'), step = () => (watched ? back() : rd.shutLast()); panel.parentElement = element(); pop.style.setProperty = noop; find.hidden = panel.hidden = true;
-      rd.walkStart(); find.hidden = false; rd.scrimFit(); rd.sel = {}; rd.showPop('sel', { left: 0, top: 0, width: 9, height: 9 }); assert.equal(rd.laid.size, 3);
-      step(); assert.deepEqual([rd.sel, pop.hidden, find.hidden, rd.walking], [null, true, false, true]);
+      const find = root.querySelector('.rd-find'), panel = root.querySelector('.rd-panel'), pop = root.querySelector('.rd-pop'), list = root.querySelector('.rd-find-list'), step = () => (watched ? back() : rd.shutLast()); panel.parentElement = element(); pop.style.setProperty = noop; find.hidden = panel.hidden = true;
+      rd.walkStart(); find.hidden = false; rd.scrimFit(); rd.sel = {}; rd.showPop('sel', { left: 0, top: 0, width: 9, height: 9 }); assert.equal(rd.laid.size, 4);
+      step(); assert.deepEqual([rd.sel, pop.hidden, list.hidden, rd.walking], [null, true, false, true]); step(); assert.deepEqual([list.hidden, find.hidden], [true, false], 'the list of what was found, then the search');
       step(); assert.deepEqual([find.hidden, rd.walking], [true, true]); step(); assert.deepEqual([rd.walking, rd.laid.size, open.length], [false, 0, 0]);
       assert.equal(rd.shutLast(), false, 'nothing more: the paper');
     }
