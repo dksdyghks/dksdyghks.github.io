@@ -296,7 +296,8 @@ button { font: inherit; color: inherit; }
 .course-list li::before { content: ""; flex: none; align-self: center; width: 5px; height: 5px; margin: 0 12px 0 1px; border-radius: 50%; background: var(--gold); }
 .c-lg { display: inline-flex; gap: 4px; margin-left: 8px; }
 .c-kr, .c-en { font: 400 var(--t-1)/20px var(--fd); letter-spacing: .02em; color: var(--mute); }
-/* (two columns, read down, where the card holds them) */
+/* (as many beside each other as the card holds. Korean: up to three, read across, 12.19, the owner. English: two, read down) */
+[lang=ko] .course-list { grid-template-columns: repeat(auto-fit, minmax(max(118px, 28%), 1fr)); column-gap: 8px; }
 @container crs (min-width: 460px) { [lang=en] .course-list { grid: repeat(3, auto) / auto-flow max-content; column-gap: 32px; } }
 @media (min-width: 1200px) {
   .edu-thesis, .courses { display: grid; grid-template-columns: 11rem minmax(0, 1fr); column-gap: 24px; align-items: baseline; }
@@ -305,9 +306,7 @@ button { font: inherit; color: inherit; }
   .courses { align-items: center; }
   .c-label { display: block; margin: 0; text-align: center; }
   .c-body { padding-left: 0; }
-  /* (Korean: read across, 01 02 03 / 04 05: 12.19, the owner) */
   [lang=ko] .courses { grid-template-columns: 8.5rem minmax(0, 1fr); }
-  [lang=ko] .course-list { grid-template-columns: repeat(3, minmax(max-content, 1fr)); gap: 8px clamp(16px, 7cqi, 32px); }
 }
 
 /* ---------- the foot: a shelf ---------- */

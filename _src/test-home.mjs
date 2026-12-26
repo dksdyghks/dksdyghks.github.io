@@ -152,3 +152,10 @@ test('a keyboard sees where it is on a title with a subtitle, and nothing moves 
   const [ring,under]=await row.evaluate(li=>{const a=li.querySelector('.ttl a'),c=getComputedStyle(a);return [a.getBoundingClientRect().bottom+parseFloat(c.outlineOffset),li.querySelector('.by').getBoundingClientRect().top]});
   assert.ok(ring<=under,'the ring runs through the journal’s line');await page.close();
 });
+test('the courses in Korean stand beside each other where the card has room',{skip},async()=>{
+  for(const [width,most] of [[440,3],[820,2],[1180,2],[1536,2]]){
+    const {page}=await open('ko',width,900);
+    const rows=await page.evaluate(()=>new Set([...document.querySelectorAll('[lang=ko] .course-list li')].filter(x=>x.offsetParent).map(x=>Math.round(x.getBoundingClientRect().top))).size);
+    assert.ok(rows>0&&rows<=most,`${rows} rows at ${width}`);await page.close();
+  }
+});

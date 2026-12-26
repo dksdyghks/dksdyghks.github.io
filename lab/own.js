@@ -14,7 +14,7 @@ const date =(ms)=> new Date(ms).toLocaleDateString('ko-KR',{month: 'long',day: '
 let api,leave,key = '',lab = null,main,last = '';
 export async function open(address,away){
 [api,leave]=[address,away];
-const links =['own.css?v=104023d549','/fonts/pretendard/pretendardvariable-dynamic-subset.css'].map((href)=> new Promise((done,fail)=>{
+const links =['own.css?v=527a18125b','/fonts/pretendard/pretendardvariable-dynamic-subset.css'].map((href)=> new Promise((done,fail)=>{
 const l = Object.assign(document.createElement('link'),{rel: 'stylesheet',href,onload: done,onerror: fail});document.head.append(l);
 }));
 links[1].catch(()=>{});
@@ -42,19 +42,23 @@ let e = null;try{await go();}catch(x){e = x;}
 const seen = await load().then(()=> true,()=> false);
 if(e && e.word !== 'auth')toast(e.word === 'lost' && seen ? '연결이 끊겨 목록을 다시 불러왔습니다' : say(e));
 }
-const kept =({used,cap})=> `<i class="bar"><i style="width:${Math.min(100,used / cap * 100)}%"></i></i>${size(used)} / ${size(cap)}`;
-const state =(x)=>[!x.until && kept(x),x.state === 'closed' ? '닫힘' : x.until &&(x.until > Date.now()? `초대 중 · ${date(x.until)}까지` : '초대 기간 지남'),x.own && '내 연구실'].filter(Boolean).join(' · ');
+const SEP = '<i>\u00a0· </i>';
+const state =(x)=>[!x.until && `${size(x.used)} / ${size(x.cap)}`,x.state === 'closed' ? '<em>닫힘</em>' : x.until &&(x.until > Date.now()? `<em>초대 중</em>${SEP}${date(x.until)}까지` : '<em>초대 기간 지남</em>')].filter(Boolean).join(SEP);
 const address =(x)=>(/^\d/.test(x.id)? `/${x.id}/` : `/r/?${x.no}`);
 const more =(x)=> `<button type="button" class="more" data-id="${x.id}" aria-haspopup="menu" aria-label="${num(x.no)}호 메뉴">${DOTS}</button>`;
+const plate =(x)=> `<b>${num(x.no)}</b><span class="vh">호</span>${x.cap ? `<span class="rule">${x.used && !x.until ? `<i style="width:${Math.max(1,Math.min(100,x.used / x.cap * 100))}%"></i>` : ''}</span>` : ''}`;
+let were ={};
 function row(x){
-const name = `<b>${num(x.no)}</b>호`;
-return `<li${x.state === 'closed' ? ' class="shut"' : ''}>${x.state === 'open' ? `<a href="${address(x)}">${name}</a>` : `<span class="no">${name}</span>`}<p>${state(x)}</p>${x.id === '1502' ? '' : more(x)}</li>`;
+const cls = x.until ? 'wait' : x.state === 'closed' ? `shut${were[x.id]=== 'open' ? ' off' : ''}` : were[x.id]=== 'open' ? '' : 'on';
+return `<li class="${cls}">${x.state === 'open' ? `<a class="plate" href="${address(x)}" aria-label="${num(x.no)}호">${plate(x)}</a>` : `<span class="plate">${plate(x)}</span>`}<p>${state(x)}</p>${x.id === '1502' ? '' : more(x)}</li>`;
 }
+const rows =(c)=> `--s:${c < 3 ? 1 : 2};--t:${c > 8 ? 3 : 2};--m:${Math.min(3,c)};--w:${c < 5 ? c : c < 7 ? 3 : c < 9 ? 4 : 5}`;
 function draw(){
-const at = document.activeElement && document.activeElement.dataset.id;
-main.innerHTML = `<h1>연구실</h1><p class="all">전체 ${size(lab.all.used)} / ${size(lab.all.cap)}</p>
-    <ol>${row({id: '1502',no: '1502',state: 'open',own: true,...lab.main})}${lab.rooms.map(row).join('')}<li class="new"><button type="button">새 연구실 만들기</button></li></ol>
-    ${lab.left.length ? `<section><h2>비운 연구실</h2><ul>${lab.left.map((x)=> `<li><span class="no">${num(x.no)}호</span><p>${size(x.used)}\u00a0· ${Math.ceil((x.until - Date.now())/ DAY)}일\u00a0뒤\u00a0삭제${x.back ? '' : '\u00a0· 되돌릴\u00a0수\u00a0없음'}</p>${more(x)}</li>`).join('')}</ul></section>` : ''}`;
+const at = document.activeElement && document.activeElement.dataset.id,rooms =[{id: '1502',no: '1502',state: 'open',...lab.main},...lab.rooms];
+main.innerHTML = `<header><h1>연구실</h1><p>전체 ${size(lab.all.used)} / ${size(lab.all.cap)}</p></header>
+    <ol style="${rows(rooms.length + 1)}">${rooms.map(row).join('')}<li class="new"><button type="button"><span>새 연구실 만들기</span></button></li></ol>
+    ${lab.left.length ? `<section><h2>비운 연구실</h2><ul>${lab.left.map((x)=> `<li class="shut"><span class="plate">${plate(x)}</span><p>${size(x.used)}\u00a0· ${Math.ceil((x.until - Date.now())/ DAY)}일\u00a0뒤\u00a0삭제${x.back ? '' : '\u00a0· 되돌릴\u00a0수\u00a0없음'}</p>${more(x)}</li>`).join('')}</ul></section>` : ''}`;
+were = Object.fromEntries(rooms.map((x)=>[x.id,x.state]));
 if(at)focusRoom(at);
 }
 const focusRoom =(id)=>{const b = $(`.ours [data-id="${id}"]`)|| $('.ours .new button');if(b)b.focus({preventScroll: true});};
@@ -157,15 +161,14 @@ let opened = false;
 wirePin(d,$('.card',d),async(pin)=>{({key}= await ask('POST','open',{pin},await token));await load();opened = true;d.close();});
 d.addEventListener('close',()=>{if(opened || $('dialog.gate'))return;try{sessionStorage.removeItem('lab:tools');}catch(e){}key = '';main.remove();leave();});
 }
-const door =(label,field)=> `<div class="door"><canvas width="192" height="192" aria-hidden="true"></canvas><label class="field"><span>${label}</span>${field}</label></div><p class="say" role="status"></p>`;
-const linkStep =(kind)=> `<div class="step"><h2>&nbsp;</h2><p class="why">${LINKS[kind][1]}</p>${door('링크','<input readonly>')}<div class="btns"><button type="button" class="btn cancel">닫기</button><button type="button" class="btn send" hidden>보내기</button><button type="button" class="btn copy">복사</button><a class="btn go" target="_blank" rel="noopener" hidden>열기</a></div></div>`;
+const linkStep =(kind)=> `<div class="step${kind === 'invite' ? ' wait' : ''}"><h2>&nbsp;</h2><div class="plate" aria-hidden="true"><b></b><span class="rule"></span></div><p class="why">${LINKS[kind][1]}</p><label class="field"><span>링크</span><input readonly></label><p class="say" role="status"></p><div class="btns"><button type="button" class="btn cancel">닫기</button><button type="button" class="btn send" hidden>보내기</button><button type="button" class="btn copy">복사</button><a class="btn go" target="_blank" rel="noopener" hidden>열기</a></div></div>`;
 const LINKS ={
 invite:['초대 링크','이 링크로 처음 들어온 사람이 비밀번호를 정합니다. 7일\u00a0안에 한\u00a0번만 쓸 수 있습니다.'],
 link:['기기 추가 링크','24시간 안에 한\u00a0번만 쓸 수 있습니다. 비밀번호는 그대로\u00a0묻습니다.'],
 };
 function showLink(d,kind,{no,link: url},own){
 const box = $('.step:last-child',d),line = $('.say',box),field = $('input',box),name = `${num(no)}호 ${LINKS[kind][0]}`;
-steps(d,-1);plate($('canvas',box),no,'tile');
+steps(d,-1);$('.plate b',box).textContent = num(no);
 $('h2',box).textContent = name;field.value = url || '';
 line.classList.remove('err');line.textContent = url ? '' : '만드는 중…';
 const copy = $('.copy',box),send = $('.send',box),go = $('.go',box),first = own ? go : copy;
@@ -190,18 +193,19 @@ const line = $('.say',d);line.textContent = say(e);line.classList.add('err');loa
 function form(x){
 const title = x ? num(x.no)+ '호 호수·사용자 바꾸기' : '새 연구실 만들기',empties = x && !x.until,at = Date.now();
 const why = !x ? '' : `<p class="why">${empties ? `${num(x.no)}호를 비우고 새로 초대합니다. 지금 사용자는 바로 나가게 되므로 논문, 표시, 메모를 받아 두었는지 먼저 확인해 주세요. 비운 자료는 30일 뒤 삭제하며, 새 사용자가 비밀번호를 정하기 전까지 되돌릴 수 있습니다.` : '아직 아무도 들어오지 않은 연구실입니다. 앞에 만든 초대 링크는 쓸 수 없게 됩니다.'}</p>`;
-const d = dialog('win',`<form class="step on" novalidate><h2>${title}</h2>${why}${door('호수',`<input name="no" inputmode="numeric" maxlength="4" autocomplete="off" value="${x ? num(x.no): ''}">`)}
+const d = dialog('win',`<form class="step wait on" novalidate><h2>${title}</h2><label class="plate"><span>호수</span><b aria-hidden="true"></b><input name="no" inputmode="numeric" maxlength="4" autocomplete="off" value="${x ? num(x.no): ''}"><span class="rule"></span></label><p class="say" role="status"></p>${why}
     <label class="tick"><input type="checkbox" name="own"><span>내가 쓰는 연구실<small>넣어 둔 판결문도 함께 봅니다</small></span></label>
     <div class="btns"><button type="button" class="btn cancel">취소</button><button class="btn ${empties ? 'red' : 'main'}">${empties ? '비우고 바꾸기' : x ? '바꾸기' : '만들기'}</button></div></form>
     ${x ? pinStep(title): ''}${linkStep('invite')}`,title);
-const f = $('form',d),line = $('.say',f),ok = $('.btns .btn:last-child',f),door0 = $('canvas',f);
+const f = $('form',d),line = $('.say',f),ok = $('.btns .btn:last-child',f);
 let want = null,unsure = false;
-const refuse =(words)=>{steps(d,0);line.textContent = words;line.classList.add('err');f.no.focus();};
-const paint =()=> plate(door0,f.no.value,'tile');
+const refuse =(words)=>{steps(d,0);line.textContent = words;line.classList.add('err');f.no.focus();f.no.select();};
+const paint =()=>{$('.plate b',f).textContent = f.no.value;};
 f.no.oninput =()=>{f.no.value = f.no.value.replace(/\D/g,'');line.textContent = '';line.classList.remove('err');paint();};
 f.no.onfocus = f.no.onclick =()=> f.no.select();
+f.no.onpointerdown =()=> f.no.setSelectionRange(0,0);
 paint();
-if(x)$('.cancel',f).focus();else f.no.focus();
+if(x)$('.cancel',f).focus({preventScroll: true});else f.no.focus();
 d.addEventListener('close',()=>{if(unsure)load().catch(()=>{});});
 const made = async()=>{
 await load();
@@ -228,7 +232,7 @@ want ={no,own: f.own.checked};
 if(f.no.value.length < 3 || no === '0000')return refuse(WORDS.bad_no);
 if(!unsure &&(no === '1502' || lab.rooms.some((y)=> y.no === no && y.id !== id)))return refuse(WORDS.taken);
 if(!unsure && held && held !== id)return refuse(WORDS.held);
-if(x){$('.pin h2',d).textContent =[num(x.no)+ '호',no !== x.no && num(no)+ '호'].filter(Boolean).join(' → ')+(want.own ? ' · 내 연구실' : ' · 새 사용자');steps(d,1);$('.pin',d).focus();return;}
+if(x){$('.pin h2',d).textContent =[num(x.no)+ '호',no !== x.no && num(no)+ '호'].filter(Boolean).join(' → ')+(want.own ? '' : ' · 새 사용자');steps(d,1);$('.pin',d).focus();return;}
 ok.disabled = true;line.textContent = '만드는 중…';
 await run().catch((err)=> refuse(say(err)));
 ok.disabled = false;
@@ -257,18 +261,17 @@ dots.data[4 * i + 3]= 255;
 c.putImageData(dots,0,0);
 }
 const square =(inset,r,dy = 0)=>{const p = new Path2D();p.roundRect(inset,inset + dy,W - 2 * inset,W - 2 * inset,r);return p;};
-async function plate(canvas,no,style){
-const s = STYLES[style],digits =[...String(no ? num(no): '')];
+async function icon(side,no,style){
+const canvas = Object.assign(document.createElement('canvas'),{width: side,height: side}),s = STYLES[style],digits =[...String(num(no))];
 await document.fonts.load(s.face,'0');
 const c = canvas.getContext('2d');
-ink(c,canvas.width);c.save();c.scale(canvas.width / W,canvas.width / W);
+ink(c,side);c.scale(side / W,side / W);
 if(s.round){c.globalCompositeOperation = 'destination-in';c.fill(square(0,114));c.globalCompositeOperation = 'source-atop';}
 if(s.round)for(const[y,colour]of[[-8,'rgba(0,0,0,.4)'],[3,'rgba(255,255,255,.09)']]){
 const rim = new Path2D();rim.rect(-W,-W,3 * W,3 * W);rim.addPath(square(0,114,y));
 c.fillStyle = colour;c.fill(rim,'evenodd');
 }
 if(s.frame){c.strokeStyle = 'rgba(201,166,107,.55)';c.lineWidth = 3;c.stroke(square(27.5,s.frame - 1.5));}
-if(digits.length){
 const k = Math.min(1,3 / digits.length),fs = Math.round(s.fs * k),pd = Math.round(s.pd * Math.max(k,.85));
 c.font = s.face.replace('1px',fs + 'px');c.fillStyle = '#F3ECDF';
 const step = c.measureText('0').width + s.ls * fs,left =(W - digits.length * step - 1.12 * pd)/ 2;
@@ -278,17 +281,12 @@ const gold = c.createRadialGradient(x + .34 * pd,y + .3 * pd,0,x + .34 * pd,y + 
 gold.addColorStop(0,'#EBD3A3');gold.addColorStop(.55,'#C2A067');gold.addColorStop(1,'#8E6E3C');
 c.fillStyle = s.flat ? '#CDA96B' : gold;
 c.beginPath();c.arc(x + pd / 2,y + pd / 2,pd / 2,0,2 * Math.PI);c.fill();
-}
-c.restore();
-return canvas;
+return canvas.toDataURL('image/png').split(',')[1];
 }
 export async function plates(no){
 try{
 const all ={};
-for(const[name,[side,style]]of Object.entries(PLATES)){
-const canvas = await plate(Object.assign(document.createElement('canvas'),{width: side,height: side}),no,style);
-all[name]= canvas.toDataURL('image/png').split(',')[1];
-}
+for(const[name,[side,style]]of Object.entries(PLATES))all[name]= await icon(side,no,style);
 return JSON.stringify(all).length < 590e3 ? all : undefined;
 }catch(e){return undefined;}
 }

@@ -27,7 +27,8 @@ test('lab/ is what its source and rooms.json make (else: python3 -B _src/site/ma
 // (a room put on a home screen has its own folder, worker and manifest: this page has none that could reach them)
 test('the page is drawn from itself alone, installs nothing, and stays out of the search engines', () => {
   const html = read('lab/index.html');
-  assert.doesNotMatch(html, /1502|0?608|0?224/);   // (which rooms there are is not in it)
+  assert.doesNotMatch(html, /1502|0?608|0?224/);   // (which rooms there are is not in it, nor in what it asks for: 1502 alone, whose PIN opens it)
+  assert.deepEqual([...new Set((read('lab/own.js') + read('_src/site/lab/own.js')).match(/(?<![\d.#])\d{3,4}(?=호)/g))].filter((no) => no !== '608'), ['1502']);
   assert.match(html, /<meta name="robots" content="noindex">/);
   assert.doesNotMatch(html, /rel="(?:stylesheet|manifest)"|\bsrc=|url\((?!["']?data:)|<!--/);
   assert.doesNotMatch(read('sitemap.xml'), /\/lab\//);
@@ -133,7 +134,7 @@ web('the owner enters with 1502\'s PIN and sees how full each room is; 1502 has 
   const p = await visit(t, w); await p.waitForSelector('dialog.gate'); assert.equal(await p.locator('li:visible').count(), 0);
   await p.type('111111'); await p.waitForSelector('.say.err'); assert.match(await p.textContent('.say'), /^비밀번호가 다릅니다 · \d번 남음$/);
   await p.enter();
-  assert.deepEqual(await p.$$eval('.ours ol li:not(.new)', (all) => all.map((l) => [l.textContent, !!l.querySelector('.more')])), [['1502호2GB / 5GB · 내 연구실', false], ['608호0MB / 5GB · 내 연구실', true], ['224호0MB / 5GB · 내 연구실', true], ['305호1.5GB / 5GB', true]]);
+  assert.deepEqual(await p.$$eval('.ours ol li:not(.new)', (all) => all.map((l) => [l.textContent.replace(/\s/g, ' '), !!l.querySelector('.more')])), [['1502호2GB / 5GB', false], ['608호0MB / 5GB', true], ['224호0MB / 5GB', true], ['305호1.5GB / 5GB', true]]);
   assert.deepEqual(await p.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)), []);
   // the key lives in the page alone, and ends
   await w.bucket.delete((await w.bucket.list({ prefix: 'auth/lab/' })).objects.map((o) => o.key));
@@ -158,7 +159,7 @@ web('224호 becomes the owner\'s 412호: asked first, with the PIN, never at the
   for (const [no, says] of [['60', '숫자 3~4자리로 적어 주세요'], ['305', '이미 있는 호수입니다'], ['1502', '이미 있는 호수입니다']]) { await p.fill('[name=no]', no); await ok.click(); assert.equal(await p.textContent('form .say'), says); }
   await p.getByText('내가 쓰는 연구실').click(); const size = () => p.locator('dialog').boundingBox(), first = await size();
   await p.click('[name=no]'); await p.type('412'); await ok.click(); await pad.waitFor();   // (typed over the old number, wherever the field was touched)
-  assert.equal(await p.textContent('.pin h2'), '224호 → 412호 · 내 연구실');
+  assert.equal(await p.textContent('.pin h2'), '224호 → 412호');
   await p.type('000000'); await p.waitForSelector('.pin .say.err'); assert.deepEqual(await w.numbers(), ['0608', '0224', '0305']);
   await p.type(PIN); assert.match(await p.link(), /^https:\/\/0128\.kr\/r\/\?0412#i=[\w-]+$/); assert.deepEqual(await p.$$eval('.step.on .main', (all) => all.map((b) => b.textContent)), ['열기']); assert.deepEqual(await size(), first);
   const now = await w.own('GET', ''), row = now.rooms.find((x) => x.no === '0412'); assert.deepEqual([row.own, row.state, now.left[0].no], [true, 'invited', '0224']);
@@ -188,9 +189,90 @@ web('a new link says that the one before is dead, and the way in stands ready fr
   await p.keyboard.press('Escape'); await w.ask('POST', `/r/${next.id}/api/setup`, { pin: '482957', device: '기기', code: next.link.split('#i=')[1] });
   await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForFunction(() => document.querySelector('.ours section').textContent.includes('없음'));
   assert.equal(await gone(), '0MB · 30일 뒤 삭제 · 되돌릴 수 없음'); assert.deepEqual(await p.menu(224), ['지금 삭제']);
-  // a new room: the window keeps its size from the number to the link
-  await p.keyboard.press('Escape'); await p.getByRole('button', { name: '새 연구실 만들기' }).click(); const size = () => p.locator('dialog').boundingBox(), first = await size();
-  await p.fill('[name=no]', '711'); await p.keyboard.press('Enter'); await p.link(); assert.deepEqual(await size(), first);
+  // a new room: the window keeps its size from the number to the link, and the plate the number was written on its place
+  await p.keyboard.press('Escape'); await p.getByRole('button', { name: '새 연구실 만들기' }).click();
+  const size = () => p.locator('dialog').boundingBox(), plate = () => p.locator('.step.on .plate').boundingBox(), first = [await size(), await plate()];
+  // (a number that was refused gives place to the next one: typed at once, or after a press on the field)
+  const figures = () => p.locator('.step.on .plate b').innerText(), no = p.locator('[name=no]'), refused = () => p.waitForSelector('form .say.err');
+  await p.type('60'); await p.keyboard.press('Enter'); await refused(); await p.type('71'); assert.equal(await figures(), '71');
+  await p.locator('.win .btn.main').first().click(); await refused(); await no.click();
+  await p.type('711'); assert.equal(await figures(), '711');
+  await p.keyboard.press('Enter'); await p.link(); assert.deepEqual([await size(), await plate()], first); assert.equal(await figures(), '711');
+});
+
+/* ---------- the plates: as many made-up rooms as asked for, in every state ---------- */
+const MB = 1024 ** 2, DAY = 864e5;
+async function wall(t, n) {
+  const p = await visit(t, await lab(t)), put = (count) => {
+    const more = [[311, { own: true, used: 1.9 * GB }], [705, { state: 'invited', until: Date.now() + 5.2 * DAY }], [412, { state: 'closed', used: 38 * MB }], [1204, { used: 4.9 * GB, own: true }], [926], [133], [517, { state: 'invited', until: Date.now() + DAY, own: true }], [820, { state: 'invited', until: Date.now() - DAY }], [219], [1010], [833]];
+    const rooms = more.slice(0, count - 1).map(([no, x]) => ({ id: 'r' + no, no: String(no).padStart(4, '0'), state: 'open', own: false, used: 0, cap: 5 * GB, until: 0, ...x }));
+    p.list = { max: 12, main: { used: 312 * MB, cap: 5 * GB }, all: { used: 2.6 * GB, cap: 9 * GB }, held: {}, rooms, left: [{ id: 'x519', no: '0519', used: 126 * MB, until: Date.now() + 29.4 * DAY, back: false }] };
+  };
+  put(n); await p.route('**/api/lab/rooms', (r) => r.fulfill({ json: p.list, headers: { 'access-control-allow-origin': '*' } }));
+  p.again = async () => { await p.evaluate(() => { document.querySelector('.ours h1').id = 'old'; document.dispatchEvent(new Event('visibilitychange')); }); await p.waitForSelector('#old', { state: 'detached' }); };   // (the list asked for anew)
+  p.show = (count) => { put(count); return p.again(); };
+  await p.enter(); await p.waitForFunction(() => !document.querySelector('dialog')); return p;
+}
+
+web('one room, four or twelve, from a phone to a full screen: nothing is cut or lies on another, every press is 44 px, up to four stand on the first screen, and up to three with the emptied one', async (t) => {
+  const p = await wall(t, 1);
+  for (const n of [1, 3, 4, 12]) {
+    await p.show(n);
+    for (const [width, height] of [[384, 832], [402, 874], [820, 1180], [1020, 730], [1180, 820], [1536, 730], [844, 390]]) {
+      await p.setViewportSize({ width, height });
+      const [faults, foot, whole] = await p.evaluate(() => {
+        const box = (e) => e.getBoundingClientRect(), name = (e) => e.getAttribute('aria-label') || e.textContent, press = [...document.querySelectorAll('.ours :is(a, button)')], out = [];
+        if (document.documentElement.scrollWidth > innerWidth) out.push('wider than the screen');
+        for (const e of press) { const b = box(e); if (b.width < 44 || b.height < 44) out.push('small: ' + name(e)); }
+        press.forEach((a, i) => press.slice(i + 1).forEach((b) => { const [x, y] = [box(a), box(b)]; if (x.right > y.left + .5 && y.right > x.left + .5 && x.bottom > y.top + .5 && y.bottom > x.top + .5) out.push(name(a) + ' on ' + name(b)); }));
+        for (const e of document.querySelectorAll('.ours p, .ours .plate, .ours .new button')) if (e.scrollWidth > e.clientWidth + 1) out.push('cut: ' + name(e));
+        for (const b of document.querySelectorAll('.ours .plate b')) { const range = document.createRange(); range.selectNodeContents(b); if (box(range).right > box(b.closest('.plate')).right - 8) out.push('out of its plate: ' + b.textContent); }
+        for (const e of document.querySelectorAll('.ours ol p')) { const range = document.createRange(); range.selectNodeContents(e.lastChild); if (/^내\s/.test(range) && range.getClientRects().length > 1) out.push('broken: ' + e.textContent); }
+        return [out, box(document.querySelector('.new button')).bottom + scrollY, document.documentElement.scrollHeight];
+      });
+      assert.deepEqual(faults, [], `${n} at ${width}`);
+      if (n <= 4 && height > 480) assert.ok(foot <= height, `${n} at ${width}: 새 연구실 만들기 ends at ${foot}`);
+      if (n <= 3 && height > 480) assert.ok(whole <= height, `${n} at ${width}: the page is ${whole} tall`);
+    }
+  }
+  assert.equal(await p.getByRole('link', { name: '311호', exact: true }).count(), 1);
+});
+
+web('on a phone and an iPad the windows leave their buttons above the keys, the plate in them stands still, and held sideways they open at their top', async (t) => {
+  const p = await wall(t, 4), still = () => p.$$eval('dialog .plate b', (all) => all.map((b) => getComputedStyle(b).animationName)), foot = async () => { const b = await p.locator('.step.on .btns').boundingBox(); return b.y + b.height; };
+  for (const [width, height] of [[384, 832], [402, 874]]) {
+    await p.setViewportSize({ width, height });
+    await p.getByRole('button', { name: '새 연구실 만들기' }).click(); assert.ok(await foot() <= 430, `만들기 ends at ${await foot()}`); await p.keyboard.press('Escape');
+    await p.menu(311, '바꾸기'); assert.ok(await foot() <= 430, `바꾸기 ends at ${await foot()}`); assert.deepEqual(await still(), ['none', 'none']); await p.keyboard.press('Escape');
+  }
+  // an iPad held upright: some 700 px stand above its keys
+  const glass = await p.context().newCDPSession(p); await p.setViewportSize({ width: 820, height: 1106 }); await glass.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await p.menu(311, '바꾸기'); assert.ok(await foot() <= 700, `바꾸기 ends at ${await foot()}`); await p.keyboard.press('Escape');
+  await p.setViewportSize({ width: 844, height: 390 }); await p.menu(311, '바꾸기'); assert.equal(await p.$eval('.win', (d) => d.scrollTop), 0);
+});
+
+web('every word on the page can be read (4.5:1), and a room\'s state is told by its word and by its lamp: alight, or an empty ring', async (t) => {
+  const p = await wall(t, 12); await p.evaluate(() => Promise.all(document.getAnimations().map((a) => a.finished)));
+  const { words, states } = await p.evaluate(() => {
+    const colours = (s) => (s.match(/rgba?\([^)]*\)/g) || []).map((c) => c.match(/[\d.]+/g).map(Number)).filter((c) => c.length < 4 || c[3] === 1), words = [];
+    const ground = (e) => { for (; e; e = e.parentElement) { const s = getComputedStyle(e), all = [...colours(s.backgroundColor), ...colours(s.backgroundImage)]; if (all.length) return all; } };
+    const walk = document.createTreeWalker(document.querySelector('.ours'), NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) { const e = walk.currentNode.parentElement, s = getComputedStyle(e); if (walk.currentNode.data.trim() && !e.closest('.vh')) words.push([walk.currentNode.data, colours(parseFloat(s.webkitTextStrokeWidth) ? s.webkitTextStrokeColor : s.color)[0], ground(e)]); }
+    const lamp = (li) => getComputedStyle(li.querySelector('b'), '::after').backgroundImage !== 'none';
+    return { words, states: Object.fromEntries([...document.querySelectorAll('.ours ol li:not(.new)')].map((li) => [li.querySelector('b').textContent, [lamp(li), li.querySelector('p').textContent.replace(/\s/g, ' ')]])) };
+  });
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + .05) / (y + .05); };
+  for (const [word, colour, grounds] of words) for (const g of grounds) assert.ok(ratio(colour.slice(0, 3), g.slice(0, 3)) >= 4.5, `${word}: ${colour} on ${g}`);
+  const until = new Date(Date.now() + 5.2 * DAY).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', timeZone: await p.evaluate(() => Intl.DateTimeFormat().resolvedOptions().timeZone) });
+  assert.deepEqual([1502, 311, 705, 412, 820].map((no) => states[no]), [[true, '312MB / 5GB'], [true, '1.9GB / 5GB'], [false, `초대 중 · ${until}까지`], [false, '38MB / 5GB · 닫힘'], [false, '초대 기간 지남']]);
+});
+
+web('the lamps go on as the owner comes in, and afterwards only that of a room which has opened; none of it where motion is not wanted', async (t) => {
+  const p = await wall(t, 4), moving = () => p.evaluate(() => [...document.querySelectorAll('.ours li b')].map((b) => [b.textContent, getComputedStyle(b)]).filter(([, s]) => s.animationName !== 'none').map(([no, s]) => [no, parseFloat(s.animationDelay) + parseFloat(s.animationDuration)]));
+  const first = await moving(); assert.deepEqual(first.map(([no]) => no), ['1502', '311']); for (const [no, ends] of first) assert.ok(ends <= .4, `${no} is alight after ${ends}`);
+  await p.again(); assert.deepEqual(await moving(), []);
+  p.list.rooms.find((x) => x.no === '0412').state = 'open'; await p.again(); assert.deepEqual((await moving()).map(([no]) => no), ['412']);
+  await p.emulateMedia({ reducedMotion: 'reduce' }); p.list.rooms.find((x) => x.no === '0412').state = 'closed'; await p.again(); assert.deepEqual(await moving(), []);
 });
 
 web('a room\'s picture drawn here is the one its number had', async (t) => {
