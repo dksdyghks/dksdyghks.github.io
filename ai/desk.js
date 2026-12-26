@@ -1,4 +1,5 @@
-import {changes,splitReply,warnings} from './compare.js?v=1';
+import {splitReply} from './compare.js?v=2';
+import {size,maximum,sections,review,combine,comparePart} from './manuscript.js?v=2';
 const $=id=>document.getElementById(id);
 const e=(tag,text,cls)=>{const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;};
 const click=(id,fn)=>$(id).addEventListener('click',fn);
@@ -6,7 +7,7 @@ const field=$('source');
 const ticket=/^#pc=(\d{4,5})\.([a-zA-Z0-9_-]{43})$/.exec(location.hash);
 if(location.hash) history.replaceState(null,'',location.pathname);
 const base=ticket&&+ticket[1]>=1024&&+ticket[1]<=65535?'http://127.0.0.1:'+ticket[1]:'';
-let session='', mode='edit', job=null, controller=null, tab='final';
+let legacy=false,session='', mode='edit', job=null, controller=null, tab='final';
 const editing=()=>mode==='edit';
 const other=x=>x==='Claude'?'GPT':'Claude';
 const order=(j,i)=>i%2===0?j.first:other(j.first);
@@ -50,14 +51,17 @@ async function pair(){
  try{
   const data=await send('/connect',{},ticket[2],AbortSignal.timeout(60000));
   if(!/^[a-zA-Z0-9_-]{43}$/.test(data.session))throw new Error('연결 응답을 확인할 수 없습니다.');
-  session=data.session;connection();
+  session=data.session;legacy=data.version!==2;connection();options();count();
  }catch(err){connection('다시 연결');showLink(err instanceof TypeError||err.name==='TimeoutError'?'PC 프로그램이 켜져 있는지, 브라우저에서 이 PC와의 연결을 허용했는지 확인하세요.':err.message);}
  finally{$('begin').disabled=false;ticket[2]='';}
 }
 function options(){
  const first=$('first').value, total=+$('total').value;
- $('models').replaceChildren(e('i',null,'dot '+(first==='GPT'?'g':'c')),first,e('span','→'),e('i',null,'dot '+(first==='GPT'?'c':'g')),other(first));
- $('calls').textContent='총 '+total+'회';
+ const label=who=>$(who.toLowerCase()).selectedOptions[0].textContent;
+ $('retention').hidden=$('claude').value!=='claude-fable-5-2';
+ $('upgrade').hidden=!legacy;
+ plan();
+ $('models').replaceChildren(e('i',null,'dot '+(first==='GPT'?'g':'c')),label(first),e('span','→'),e('i',null,'dot '+(first==='GPT'?'c':'g')),label(other(first)));
  return {first,total,gpt:$('gpt').value,claude:$('claude').value};
 }
 function choose(m){
@@ -66,42 +70,82 @@ function choose(m){
  $('heading').textContent=editing()?'문체 다듬기':'자유 토론';
  document.title=$('heading').textContent+' · 0128';
  $('lead').textContent=editing()?'GPT와 Claude가 원고를 번갈아 읽고 수정안을 함께 다듬습니다.':'두 모델이 상대방의 논거를 검토하고 남은 쟁점을 정리합니다.';
- field.placeholder=editing()?'다듬을 문단을 붙여 넣으세요.':'두 모델이 논의할 주제를 입력하세요.';
+ field.placeholder=editing()?'다듬을 원고를 붙여 넣으세요.':'두 모델이 논의할 주제를 입력하세요.';
  $('note').placeholder=editing()?'예) 원문의 문단 구성을 유지하고 번역투만 고쳐 주세요.':'예) 반론을 먼저 다루고 필요한 자료를 끝에 정리해 주세요.';
  $('action').textContent=editing()?'다듬기 시작':'토론 시작';
  $('guidance').textContent=editing()?'공법학 논문 문체 적용':'입론 · 반론 · 재반론 · 정리';
+ plan();
+}
+function plan(){
+ const length=size(field.value),total=+$('total').value;
+ const parts=length<=maximum?Math.max(1,sections(field.value,legacy?4000:8000).length):0;
+ const calls=parts*total;
+ $('calls').textContent=calls?'총 '+calls+'회':'';
+ $('count').textContent=length.toLocaleString('ko-KR')+' / 100,000';
+ $('plan').hidden=parts<=1;
+ $('plan').textContent=parts+'개 구간으로 나눠 각 '+total+'회씩 '+(editing()?'교정한 뒤 하나로 합칩니다.':'별도로 토론합니다.')+
+  (calls>40?(legacy?' 기존 프로그램은 40회까지만 가능합니다.':' 40회마다 PC에서 추가 허용이 필요합니다.'):'');
 }
 function count(){
- const n=field.value.length;
- $('count').textContent=n.toLocaleString('ko-KR')+' / 4,000';
- $('inputError').textContent='';
- $('example').hidden=n>0;
+ plan();
+ $('inputError').textContent=size(field.value)>maximum?'원문은 최대 100,000자까지 입력할 수 있습니다.':'';
+ $('example').hidden=!!field.value;
 }
 function extra(open){$('note').hidden=!open;$('add').textContent=open?'− 요청 사항':$('note').value.trim()?'＋ 요청 사항 있음':'＋ 요청 사항';$('add').setAttribute('aria-expanded',String(open));}
 function warn(s){$('notice').textContent=s;}
+function refreshDraft(){
+ const list=job.review;
+ job.draft=combine(list);
+ const checks=list.flatMap((p,i)=>{
+  const flags=p.keep?['원문 선택']:p.flags;
+  return flags.length?[(list.length>1?(i+1)+'구간　':'')+flags.join(' · ')]:[];
+ });
+ $('checks').textContent=checks.length?'저자 확인\n'+checks.join('\n'):'';
+}
+function showComparison(a,p,i){
+ const header=e('div',null,'choice bar'),body=e('div');
+ header.append(e('span',job.parts.length>1?(i+1)+'구간':'교정안'),e('span',null,'spacer'));
+ const button=e('button',null,'quiet');
+ function reflect(){
+  button.textContent=p.keep?'수정안 다시 사용':'원문 유지';
+  button.setAttribute('aria-pressed',String(p.keep));
+  body.classList.toggle('kept',p.keep);
+ }
+ if(p.valid&&p.source!==p.draft){
+  reflect();
+  button.addEventListener('click',()=>{p.keep=!p.keep;reflect();refreshDraft();});
+  header.append(button);
+ }else header.append(e('small',p.valid?'변경 없음':'수정문을 구분할 수 없어 원문 유지'));
+ const edits=comparePart(p.source,p.draft);
+ for(const [title,omit] of [['원문','ins'],['수정안','del']]){
+  const block=e('div');
+  for(const [t,s] of edits)if(t!==omit)block.append(e(t,s));
+  body.append(e('h3',title,'compare-title'),block);
+ }
+ a.append(header,body);
+}
 function view(name){
  tab=name;
  for(const k of ['original','diff','final'])$(k).setAttribute('aria-pressed',String(name===k));
  const a=$('reading');
  if(name==='diff'){
-  const edits=changes(job.source,job.draft);
-  const parts = [];
-  for (const [title,omit] of [['원문','ins'],['수정문','del']]) {
-   const block=e('div');
-   block.append(...edits.filter(([t])=>t!==omit).map(([t,s])=>e(t,s)));
-   parts.push(e('h3',title,'compare-title'),block);
-  }
-  a.replaceChildren(...parts);
+  a.replaceChildren();
+  job.review.forEach((p,i)=>showComparison(a,p,i));
  }else a.textContent=name==='final'?job.draft:job.source;
  $('copy').textContent=name==='original'?'원문 복사':'수정문 복사';
 }
 function present(){
- const j=job,edit=j.mode==='edit',n=j.replies.length,finished=n===j.total;
- const label=i=> edit?i===0?'초안':i===j.total-1?'최종 교정':i%2?'비평':'재수정':i===0?'입론':i===j.total-1?'정리':i===1?'반론':'재반론';
+ const j=job,edit=j.mode==='edit',n=j.replies.length,all=j.total*j.parts.length,finished=n===all;
+ const label=i=>edit?i===0?'초안':i===j.total-1?'최종 교정':i%2?'비평':'재수정':i===0?'입론':i===j.total-1?'정리':i===1?'반론':'재반론';
  const title=edit?'문체 다듬기':'자유 토론';
+ const section=i=>j.parts.length===1?'':(Math.floor(i/j.total)+1)+'/'+j.parts.length+'구간 · ';
  $('workTitle').textContent=j.sample?'결과 예시 · '+title:title;
- $('progress').textContent=j.sample?'직접 작성한 예시입니다. API를 사용하지 않았습니다.':finished?'총 '+n+'회 발언을 마쳤습니다.':(n+1)+' / '+j.total+'　'+order(j,n)+' · '+label(n)+(controller?' 작성 중…':' 대기 중');
- $('track').replaceChildren(...Array.from({length:j.total},(_,i)=>e('i',null,i<n||controller&&i===n?(order(j,i)==='GPT'?'g':'c')+(i===n?' wait':''):'')));
+ $('progress').textContent=j.sample?'직접 작성한 예시입니다. API를 사용하지 않았습니다.':finished?'총 '+n+'회 발언을 마쳤습니다.':section(n)+(n+1)+' / '+all+'　'+order(j,n)+' · '+label(n%j.total)+(controller?' 작성 중…':' 대기 중');
+ const start=finished?all-j.total:n-n%j.total;
+ $('track').replaceChildren(...Array.from({length:j.total},(_,k)=>{
+  const i=start+k;
+  return e('i',null,i<n||controller&&i===n?(order(j,i)==='GPT'?'g':'c')+(i===n?' wait':''):'');
+ }));
  const usage=j.replies.reduce((a,r)=>[a[0]+r.input,a[1]+r.output],[0,0]);
  $('usage').textContent=n&&!j.sample?'입력 '+usage[0].toLocaleString()+' · 출력 '+usage[1].toLocaleString()+' 토큰':'';
  $('operate').hidden=j.sample;$('back').disabled=$('fresh').disabled=!!controller;
@@ -110,31 +154,32 @@ function present(){
  $('config').disabled=!!controller;
  $('download').disabled=!n;
  const log=$('turns');
- const opened=[...log.querySelectorAll('details')].map(d=>d.open);
- log.replaceChildren();
- const a=e('article');a.append(e('h3',edit?'원문':'논제'),e('p',j.source));if(j.note)a.append(e('p','요청 사항　'+j.note));log.append(a);
- $('record').textContent=edit?'교정 과정':'토론 내용';
- let draft='';
- j.replies.forEach((r,i)=>{
+ if(j.displayed===undefined){
+  j.displayed=0;
+  const a=e('article');a.append(e('h3',edit?'원문':'논제'),e('p',j.source));
+  if(j.note)a.append(e('p','요청 사항　'+j.note));
+  log.replaceChildren(a);
+  $('record').textContent=edit?'교정 과정':'토론 내용';
+  $('result').hidden=true;
+ }
+ while(j.displayed<n){
+  const i=j.displayed++,r=j.replies[i],stage=label(i%j.total);
   const block=e('article'),h=e('h3');
-  h.append(e('i',null,'dot '+(r.who==='GPT'?'g':'c')),r.who,e('small',label(i)),e('span',null,'spacer'),e('small',r.model));
+  h.append(e('i',null,'dot '+(r.who==='GPT'?'g':'c')),r.who,e('small',section(i)+stage),e('span',null,'spacer'),e('small',r.model));
   const parsed=edit?splitReply(r.text):{note:r.text,draft:''};
   block.append(h,e('p',parsed.note));
   if(parsed.draft){
-   const d=e('details');d.append(e('summary',label(i)+' 전문'),e('p',parsed.draft));block.append(d);
+   const d=e('details');d.append(e('summary',stage+' 전문'),e('p',parsed.draft));block.append(d);
   }
-  if(i===j.total-1)draft=parsed.draft;
   log.append(block);
- });
- log.querySelectorAll('details').forEach((d,i)=>d.open=!!opened[i]);
- $('result').hidden=!draft;
- if(draft){
-  j.draft=draft;
-  const fields=warnings(j.source,draft);
-  $('checks').textContent=fields.length?'저자 확인이 필요한 차이　'+fields.join(' · '):'';
+ }
+ if(finished&&edit&&!j.review){
+  j.review=review(j.parts,j.replies,j.total);
+  refreshDraft();
+  $('result').hidden=false;
   view('final');
- }else if(finished&&edit)warn('최종 수정문의 범위를 구분하지 못했습니다. 마지막 발언의 전문을 확인하세요.');
- if(finished)$('discussion').open=!draft;
+  $('discussion').open=false;
+ }
 }
 async function proceed(){
  if(controller||!job||job.sample)return;
@@ -143,11 +188,16 @@ async function proceed(){
  const active=controller=new AbortController();
  warn('');present();
  try{
-  while(j.replies.length<j.total){
-   const data=await send('/turn',{mode:j.mode,first:j.first,total:j.total,source:j.source,note:j.note,prior:j.replies.map(r=>r.text),gpt:$('gpt').value,claude:$('claude').value},session,active.signal);
+  while(j.replies.length<j.parts.length*j.total){
+   const i=Math.floor(j.replies.length/j.total);
+   const {source,before,after}=j.parts[i];
+   const prior=j.replies.slice(i*j.total).map(r=>r.text);
+   const data=await send('/turn',{mode:j.mode,first:j.first,total:j.total,source,note:j.note,prior,
+    ...(!legacy&&j.parts.length>1?{before,after}:{}),gpt:$('gpt').value,claude:$('claude').value},session,active.signal);
    if(active.signal.aborted)throw active.signal.reason;
    if(!data.text||data.who!==order(j,j.replies.length))throw new Error('발언 순서를 확인할 수 없어 멈췄습니다.');
-   j.replies.push(data);present();
+   j.replies.push(data);
+   if(j.replies.length<j.parts.length*j.total)present();
   }
  }catch(err){
   warn(active.signal.aborted?'중단했습니다. 이미 보낸 요청에는 비용이 들 수 있습니다.':err instanceof TypeError?'PC 연결이 끊겼습니다. 연결 프로그램과 브라우저의 로컬 네트워크 권한을 확인하세요.':err.message);
@@ -155,12 +205,17 @@ async function proceed(){
 }
 function start(sample){
  if(controller)return;
- const source=sample?(editing()?ex:issue):field.value.trim();
- if(!source){$('inputError').textContent=editing()?'다듬을 원문을 입력하세요.':'토론할 주제를 입력하세요.';field.focus();return;}
+ const source=sample?(editing()?ex:issue):field.value;
+ if(size(source)>maximum){count();return;}
+ if(!source.trim()){$('inputError').textContent=editing()?'다듬을 원문을 입력하세요.':'토론할 주제를 입력하세요.';field.focus();return;}
  if(!sample&&!session){showLink('아직 연결되지 않았습니다. 원고를 복사한 뒤 PC 프로그램에서 새 탭을 열어 주세요.');return;}
  if(!sample&&/sk-[a-zA-Z0-9_-]{16,}/.test(source+$('note').value)){$('inputError').textContent='API 키로 보이는 부분을 지운 뒤 다시 시도하세요.';return;}
  const setup=options();
- job={...setup,mode,source,note:sample?'':$('note').value.trim(),sample,replies:[]};
+ const parts=sections(source,legacy?4000:8000);
+ if(!sample&&legacy&&(setup.gpt==='gpt-6.3-astra'||setup.claude==='claude-fable-5-2'||parts.length*setup.total>40)){
+  showLink('이 작업은 PC 프로그램 v2가 필요합니다. 원고를 복사한 뒤 기존 프로그램을 닫고 새 버전으로 열어 주세요.');return;
+ }
+ job={...setup,mode,source,parts,note:sample?'':$('note').value.trim(),sample,replies:[]};
  if(sample){
   job.total=4;job.first='GPT';
   job.replies=(editing()?mock:debateExample).map((text,i)=>({who:order(job,i),model:'예시',text,input:0,output:0}));
@@ -196,14 +251,21 @@ click('copy',async()=>{
  }catch{warn('클립보드에 접근할 수 없습니다. 본문을 선택해 직접 복사하세요.');}
 });
 click('download',()=>{
- const lines=[$('workTitle').textContent,job.source,job.note, ...job.replies.map((r,i)=>(i+1)+'. '+r.who+' · '+r.model+'\n'+r.text.replace('<<<수정문>>>','[수정문]'))];
+ const lines=[$('workTitle').textContent,job.source,job.note,
+  job.draft&&'[선택한 수정문]\n'+job.draft,job.draft&&$('checks').textContent,
+  ...job.replies.map((r,i)=>(job.parts.length>1?'['+(Math.floor(i/job.total)+1)+'구간] ':'')+(i+1)+'. '+r.who+' · '+r.model+'\n'+r.text.replace('<<<수정문>>>','[수정문]'))];
  const a=e('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.filter(Boolean).join('\n\n')],{type:'text/plain;charset=utf-8'}));
  a.download='0128-'+(job.sample?'예시-':'')+(editing()?'교정':'토론')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 });
 field.oninput=count;
 for(const el of [field,$('note')])el.addEventListener('paste',event=>{
- const text=event.clipboardData?.getData('text/plain')??'';
- if(el.value.length+text.length-(el.selectionEnd-el.selectionStart)>el.maxLength){event.preventDefault();$('inputError').textContent='붙여넣을 글이 너무 깁니다. '+el.maxLength.toLocaleString()+'자 이내로 나눠 주세요.';}
+ const text=(event.clipboardData?.getData('text/plain')??'').replace(/\r\n?/g,'\n');
+ const proposed=el.value.slice(0,el.selectionStart)+text+el.value.slice(el.selectionEnd);
+ const isSource=el===field;
+ if(isSource?size(proposed)>maximum:proposed.length>el.maxLength){
+  event.preventDefault();
+  $('inputError').textContent=isSource?'원문은 최대 100,000자까지 입력할 수 있습니다.':'요청 사항은 700자 이내로 입력하세요. 긴 원고는 위쪽 원문 칸에 넣어 주세요.';
+ }
 });
 window.addEventListener('beforeunload',event=>{if(controller){event.preventDefault();event.returnValue=true;}});
 if(window.top!==window){document.body.replaceChildren('별도 탭에서 열어 주세요.');}

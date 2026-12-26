@@ -40,9 +40,15 @@ func TestBridge(t *testing.T) {
 	id := strings.Split(init, "59791.")[1]
 	web(t, b, "https://outside.invalid", id, "/connect", "", 403)
 	web(t, b, origin, "incorrect", "/connect", "", 401)
-	var result map[string]string
+	var result struct {
+		Session string
+		Version int
+	}
 	json.Unmarshal([]byte(web(t, b, origin, id, "/connect", "", 200)), &result)
-	tok := result["session"]
+	tok := result.Session
+	if result.Version != 2 {
+		t.Fatal("wrong version")
+	}
 	if tok == "" || tok == id {
 		t.Fatal("not paired")
 	}
@@ -66,7 +72,7 @@ func TestBridge(t *testing.T) {
 	for _, mode := range []string{"edit", "debate"} {
 		for _, first := range []string{"GPT", "Claude"} {
 			for _, total := range []int{4, 6} {
-				step := turn{mode, first, "gpt-6.1-terra", "claude-sonnet-5-6", "테스트 원문", "요청 사항", nil, total}
+				step := turn{Mode: mode, First: first, GPT: "gpt-6.3-astra", Claude: "claude-fable-5-2", Source: "테스트 원문", Note: "요청 사항", Total: total, Before: "앞 문장", After: "뒤 문장"}
 				for i := 0; i < total; i++ {
 					expected := first
 					if i%2 == 1 {
@@ -82,19 +88,19 @@ func TestBridge(t *testing.T) {
 						json.NewDecoder(r.Body).Decode(&p)
 						var user, content string
 						if expected == "GPT" {
-							if r.URL.String() != openURL || r.Header.Get("Authorization") != "Bearer "+k.GPT || r.Header.Get("x-api-key") != "" || p["store"] != false {
+							if p["model"] != step.GPT || p["reasoning"].(map[string]any)["effort"] != "high" || r.URL.String() != openURL || r.Header.Get("Authorization") != "Bearer "+k.GPT || r.Header.Get("x-api-key") != "" || p["store"] != false {
 								t.Fatal("openai")
 							}
 							user = p["input"].(string)
 							content = `{"status":"completed","output":[{"type":"reasoning"},{"type":"message","content":[{"type":"output_text","text":"` + answer + `"}]}],"usage":{"input_tokens":45,"output_tokens":10}}`
 						} else {
-							if r.URL.String() != claudeURL || r.Header.Get("x-api-key") != k.Claude || r.Header.Get("authorization") != "" {
+							if p["model"] != step.Claude || p["reasoning"] != nil || r.URL.String() != claudeURL || r.Header.Get("x-api-key") != k.Claude || r.Header.Get("authorization") != "" {
 								t.Fatal("claude")
 							}
 							user = p["messages"].([]any)[0].(map[string]any)["content"].(string)
 							content = `{"stop_reason":"end_turn","content":[{"type":"text","text":"` + answer + `"}],"usage":{"input_tokens":45,"output_tokens":10}}`
 						}
-						if !strings.Contains(user, step.Source) || !strings.Contains(user, step.Note) {
+						if !strings.Contains(user, step.Before) || !strings.Contains(user, step.After) || !strings.Contains(user, step.Source) || !strings.Contains(user, step.Note) {
 							t.Fatal("missing source")
 						}
 						for _, old := range step.Prior {
@@ -118,6 +124,10 @@ func TestBridge(t *testing.T) {
 		}
 	}
 	web(t, b, origin, tok, "/turn", "{}", 429)
+	if !b.extend() || b.extend() || b.used != 0 {
+		t.Fatal("bad extension")
+	}
+	web(t, b, origin, tok, "/turn", "{}", 400)
 	b.forget()
 	web(t, b, origin, tok, "/status", "", 401)
 }
@@ -128,5 +138,26 @@ func TestSanitize(t *testing.T) {
 	_, err := b.generate(context.Background(), keys{"a", "b"}, turn{First: "GPT"})
 	if err == nil || strings.Contains(err.Error(), "private data") {
 		t.Fatal("provider error disclosure")
+	}
+}
+
+func TestLongSource(t *testing.T) {
+	step := turn{Mode: "edit", First: "GPT", GPT: "gpt-6.3-astra", Claude: "claude-fable-5-2", Total: 4, Source: strings.Repeat("가📖", 4000)}
+	if !step.valid() {
+		t.Fatal("8000 characters should pass")
+	}
+	step.Source += "가"
+	if step.valid() {
+		t.Fatal("oversize source")
+	}
+	step.Source = "가"
+	step.Before = strings.Repeat("나", 501)
+	if step.valid() {
+		t.Fatal("oversize context")
+	}
+	step.Before = ""
+	step.GPT = "unknown"
+	if step.valid() {
+		t.Fatal("model allowlist")
 	}
 }

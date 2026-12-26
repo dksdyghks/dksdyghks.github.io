@@ -9,8 +9,8 @@
 <title>문체 다듬기 · 0128</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="./desk.css?v=1">
-<script type="module" src="./desk.js?v=1"></script>
+<link rel="stylesheet" href="./desk.css?v=2">
+<script type="module" src="./desk.js?v=2"></script>
 </head>
 <body>
 <header><div class="nav">
@@ -32,15 +32,17 @@
    <div class="switch" role="group" aria-label="작업 선택"><button id="edit" aria-pressed="true">원고 교정</button><button id="debate" aria-pressed="false">자유 토론</button></div>
    <span class="spacer"></span><button id="example" class="text">예시 넣기</button>
   </div>
-  <textarea id="source" rows="7" maxlength="4000" placeholder="다듬을 문단을 붙여 넣으세요." aria-label="원문 또는 논제" spellcheck="false" autocomplete="off"></textarea>
-  <div class="extra"><button id="add" class="text" aria-expanded="false" aria-controls="note">＋ 요청 사항</button><span class="spacer"></span><span id="count">0 / 4,000</span></div>
+  <textarea id="source" rows="7" aria-describedby="count plan" placeholder="다듬을 원고를 붙여 넣으세요." aria-label="원문 또는 논제" spellcheck="false" autocomplete="off"></textarea>
+  <div class="extra"><button id="add" class="text" aria-expanded="false" aria-controls="note">＋ 요청 사항</button><span class="spacer"></span><span id="count">0 / 100,000</span></div>
   <textarea rows="2" id="note" autocomplete="off" spellcheck="false" aria-label="요청 사항" placeholder="예) 문단 순서를 유지하고, 마지막 문장의 판단 근거를 분명하게 해주세요." maxlength="700" hidden></textarea>
+  <p id="plan" class="small" hidden></p>
   <div class="controls">
    <button class="models" id="models" title="모델과 순서 선택"><i class="dot g"></i>GPT<span class="order">→</span><i class="dot c"></i>Claude</button>
    <span class="calls" id="calls">총 4회</span><span class="spacer"></span>
    <button class="primary" id="begin"><span id="action">다듬기 시작</span><span aria-hidden="true">↗</span></button>
   </div>
  </div>
+ <div id="upgrade" class="small" hidden>새 기본 모델은 PC 프로그램 v2에서 작동합니다. <a href="./0128-Debate.zip?v=2" download>새 버전 받기 ↓</a></div>
  <div role="alert" id="inputError"></div>
  <div class="meta"><span id="guidance">공법학 논문 문체 적용</span><span class="spacer"></span><button class="text" id="preview">결과 예시 보기 →</button></div>
 </section>
@@ -61,7 +63,7 @@
  </section>
  <details id="discussion" open><summary id="record">토론 과정</summary><div id="turns"></div></details>
 </section>
-<footer>원문과 요청, 앞선 답변은 두 회사의 API로 전송됩니다. <br class="phone">이 페이지에는 기록을 저장하지 않습니다.</footer>
+<footer>원문과 요청, 앞선 답변은 두 회사의 API로 전송됩니다. <br class="phone">이 페이지에는 기록을 저장하지 않습니다.<br><span id="retention">Claude Fable 5.2를 사용하면 Anthropic이 데이터를 30일간 보관합니다.</span></footer>
 <noscript>이 페이지를 사용하려면 자바스크립트를 켜세요.</noscript>
 </main>
 <dialog id="link"><div class="bar"><h2>PC 연결</h2><span class="spacer"></span><button class="icon close" aria-label="닫기">×</button></div>
@@ -72,16 +74,16 @@
   <li>프로그램에서 <b>토론실 열기</b>를 누르고 새 탭에서 시작하세요. 브라우저가 묻는 경우 이 PC와의 연결을 허용하세요.</li>
  </ol>
  <p class="small">프로그램을 닫으면 연결이 끊깁니다. 저장을 선택한 경우에만 Windows 자격 증명 관리자에 키가 남습니다.</p>
- <a class="primary wide" href="./0128-Debate.zip" download>Windows용 연결 프로그램 받기 ↓</a>
+ <a class="primary wide" href="./0128-Debate.zip?v=2" download>Windows용 연결 프로그램 v2 받기 ↓</a>
  <details class="small"><summary>Windows 10·11 x64 · 서명 및 파일 확인</summary>코드 서명이 없는 프로그램입니다. <a href="https://github.com/dksdyghks/dksdyghks.github.io/tree/main/_src/debate" target="_blank" rel="noreferrer">소스 보기</a>
- <p>ZIP 파일 SHA-256<br>fc576aa008444fcd2fa2d1ab772428844f21435548cb6f4fa4d2918866edb8ef</p></details>
+ <p>ZIP 파일 SHA-256<br>6af9723e3bf944b6e027649ca240a07890d567c12068ad737cbfefaf60c9ac08</p></details>
 </dialog>
 <dialog id="settings"><div class="bar"><h2>토론 설정</h2><span class="spacer"></span><button class="icon close" aria-label="닫기">×</button></div>
- <label>OpenAI<select id="gpt"><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-5.4">GPT-5.4</option><option value="gpt-5.4-mini">GPT-5.4 mini</option></select></label>
- <label>Anthropic<select id="claude"><option value="claude-sonnet-5-6">Claude Sonnet 5.6</option><option value="claude-haiku-5-5">Claude Haiku 5.5</option><option value="claude-opus-5-6">Claude Opus 5.6</option><option value="claude-sonnet-4-6">Claude Sonnet 4.6</option></select></label>
+ <label>OpenAI<select id="gpt" autocomplete="off"><option value="gpt-6.3-astra">GPT-6.3 Astra</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-5.4">GPT-5.4</option><option value="gpt-5.4-mini">GPT-5.4 mini</option></select></label>
+ <label>Anthropic<select id="claude" autocomplete="off"><option value="claude-fable-5-2">Claude Fable 5.2</option><option value="claude-sonnet-5-6">Claude Sonnet 5.6</option><option value="claude-haiku-5-5">Claude Haiku 5.5</option><option value="claude-opus-5-6">Claude Opus 5.6</option><option value="claude-sonnet-4-6">Claude Sonnet 4.6</option></select></label>
  <label>첫 발언<select id="first"><option>GPT</option><option>Claude</option></select></label>
- <label>발언 횟수<select id="total"><option value="4">각 2회 · 총 4회</option><option value="6">각 3회 · 총 6회</option></select></label>
- <p class="small">발언마다 해당 회사의 API 크레딧을 사용합니다. 실패한 요청을 자동으로 다시 보내지 않습니다.</p>
+ <label>구간별 발언<select id="total"><option value="4">각 2회 · 총 4회</option><option value="6">각 3회 · 총 6회</option></select></label>
+ <p class="small">기본 모델은 두 회사 모두 입력 100만 토큰당 $8, 출력 100만 토큰당 $40입니다. 추론 토큰도 과금됩니다. 모델을 자동으로 바꾸거나 실패한 요청을 자동으로 다시 보내지 않습니다.</p>
  <button class="primary wide close">완료</button>
 </dialog>
 <dialog id="confirm"><h2>작성 중인 내용을 지울까요?</h2><p>원문과 토론 기록이 이 탭에서 사라집니다.</p><div class="bar"><button class="quiet close">취소</button><span class="spacer"></span><button class="primary" id="yes">지우기</button></div></dialog>

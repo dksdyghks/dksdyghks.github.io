@@ -109,3 +109,21 @@ dialog .small{overflow-wrap:anywhere}
 @media(max-height:790px) and (min-width:631px){
  .intro{padding:32px 0 24px}.mark{margin-bottom:14px}.intro p{margin-top:8px}footer{margin-top:18px}
 }
+#plan,#upgrade{font-size:14px;color:var(--muted);line-height:1.55;word-break:keep-all;padding:0 1px 13px}
+#upgrade{padding:12px 6px 0;color:var(--green)}
+#operate,.controls{flex-wrap:wrap}
+#operate{row-gap:4px}
+#reading .choice{margin-top:24px;border-top:1px solid var(--line);padding:12px 0 0;white-space:normal;color:var(--green);font-size:15px;font-weight:620}
+#reading .choice button{border:1px solid var(--line);padding:0 13px}
+#reading .choice button[aria-pressed=true]{background:var(--wash);color:var(--green)}
+#reading .choice small{color:var(--muted);font-weight:500}
+#reading .kept ins,#reading .kept del{background:var(--wash);color:var(--muted)}
+#turns article h3{flex-wrap:wrap}
+#retention{display:inline-block;margin-top:2px}
+@media(max-width:630px){
+ .models{font-size:13px;gap:4px;margin-left:-5px;padding:0 5px}
+ .calls{font-size:12px;padding-left:7px}
+ .controls{row-gap:8px}
+ .controls .spacer{display:none}
+ #plan{font-size:13px}#reading .choice{font-size:14px}
+}
