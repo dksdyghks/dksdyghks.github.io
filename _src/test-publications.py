@@ -115,7 +115,8 @@ def check_page(path, data):
             check(datetime.strptime(stamp, fmt).date() == when, label + "date")
             check(re.findall(r"\d+", text(row.find('.//span[@class="vp"]'))) == [r[k] for k in ("VL", "IS", "SP", "EP") if k in r],
                   label + "volume, issue or pages")
-            authors = text(row.find('.//span[@class="ab"]//span[@class="vh"]')).rstrip(",")
+            authors, _, part = text(row.find('.//span[@class="ab"]//span[@class="vh"]')).rstrip(",").partition("; ")
+            check(part in ("", "안요환" if row is ko else "Yohan Ahn"), label + "whose part it is")
             if row is ko:
                 check(authors.split("·") == r["AU"], label + "author order")
             else:

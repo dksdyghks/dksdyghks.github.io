@@ -148,7 +148,7 @@ PAPERS = [
     ((2026, 4, 30), '근우주 영역의 규범적 공백에 관한 일고찰', '- 근우주식별구역의 제언 -',
      'A Study on the Normative Gap in Near Space: Proposal for a ‘Near Space Identification Zone’',
      '항공우주정책·법학회지', '제41권 제1호', 'The Korean Journal of Air & Space Law and Policy', 'Vol. 41, No. 1', '129-149',
-     '조정흠·이의섭·박세혁·최지웅·안요환', 'JeongHeum Jo, EuiSub Lee, SeHyeok Park, JiUng Choi & Yohan Ahn', None),
+     '조정흠·안요환·이의섭·박세혁·최지웅', 'JeongHeum Jo, Yohan Ahn, EuiSub Lee, SeHyeok Park & JiUng Choi', None),
     ((2026, 5, 31), '선거관리 주체의 독립성과 권한 통제에 관한 비교연구:', '미국 및 캐나다 법제 사례를 중심으로',
      'Comparative Study on Independence and Authority Control of Election Management Bodies',
      SE[0], '통권 제24호', SE[1], 'No. 24', '65-85', None, None, None),
@@ -806,7 +806,9 @@ def view(lang):
         # The owner's part alone: every author is on the article's own page behind the link, and a screen reader still hears them
         part = ({'sole': '단독저자', 'first': '주저자', 'corr': '교신저자'} if ko else
                 {'sole': 'Sole author', 'first': 'First author', 'corr': 'Corresponding author'})[role]
-        by = f'{jv}<span class="ab"><span class="au"><span class="vh">{e(full)}, </span>{part}</span>{extra}</span>'
+        me = '안요환' if ko else 'Yohan Ahn'   # (the corresponding author's name again where another stands last, or the part would be heard as theirs)
+        said = f'{full}; {me}' if role == 'corr' and not full.endswith(me) else full
+        by = f'{jv}<span class="ab"><span class="au"><span class="vh">{e(said)}, </span>{part}</span>{extra}</span>'
         when = ym(*date)
         ref = ''
         if slug:
