@@ -15,7 +15,7 @@ import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
 import { memoHead } from './app-memo-view.js';
 import { isScan, scanLine } from './app-ocr.js';
-import { caseOf } from './judgment.js';
+import { caseOf, CC, dotted } from './judgment.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
 import { pullDown, isDoc, backCloses, toShelf, toast, MI, placeMenu, size, date, keepLeft, pageOf, nameHtml, shownName, titleText, authorText } from './app-ui.js';
 function renderTabsBtn() {
@@ -34,7 +34,12 @@ function pruneTabs() {
   if (S.tabs.length !== before) saveTabs();
 }
 function saveTabs() { store.put('kv', 'tabs', S.tabs).catch(() => {}); }
-function tabInfo() { return S.tabs.map((t) => ({ id: t.id, title: shownName(fileById(t.id) || { name: '' }) })); }
+// a file on a line that is cut short: a judgment begins with its number there (under a name of the owner's own, that name stands)
+function lineName(f, own = shownName) {
+  const is = caseOf({ name: f.name });
+  return is ? `${is.no} ${is.court === CC ? '헌재' : is.court} ${dotted(is.day)}` : own(f);
+}
+function tabInfo() { return S.tabs.map((t) => ({ id: t.id, title: lineName(fileById(t.id) || { name: '' }) })); }
 function rememberTab() {
   if (!S.reader || !S.readerId) return;
   const t = S.tabs.find((x) => x.id === S.readerId); if (!t) return;
@@ -210,7 +215,7 @@ function readingOn() {
 }
 function readingLine() {
   const on = readingOn(); if (!on) return '';
-  const name = esc(titleText(on.f)), off = S.select ? ' disabled' : '', pair = on.pair && esc(`나란히: ${on.pair.map((x) => titleText(fileById(x.id))).join(' · ')}`);
+  const name = esc(lineName(on.f, titleText)), off = S.select ? ' disabled' : '', pair = on.pair && esc(`나란히: ${on.pair.map((x) => lineName(fileById(x.id), titleText)).join(' · ')}`);
   return `<button type="button" class="hd-read${S.cached.has(on.f.id) ? '' : ' far'}" data-t="readon" title="${name}"${off}><small>이어 읽기</small><b>${name}</b><em>${esc(pageLabel(on.f.id, on.at.page || 0))}</em></button>`
     + (on.pair ? `<button type="button" class="hd-pair" data-t="readpair" aria-label="${pair}" title="${pair}"${off}>${I.pair}<span>나란히</span></button>` : '');
 }
@@ -424,4 +429,4 @@ async function atticBack(id) {
   } finally { atticBusy.delete(id); }
 }
 
-export { renderTabsBtn, CAP, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, readOn, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };
+export { renderTabsBtn, CAP, lineName, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, readOn, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };

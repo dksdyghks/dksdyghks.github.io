@@ -225,7 +225,7 @@ export class ReaderMarks {
   // where the columns and the tools stand (app.css) — place: settled anew, as the paper opens and when its width or the tabs
   // change, never while it is being marked. .tools-up (1000 px): the tools in the head, where nothing floats over the pages;
   // .wide: the pages have those 1000 px themselves, and the columns beside them; .named (1280): the head's buttons by name, while
-  // the open papers' names keep 90 px each; .crowd: 읽기 | 나란히 one small button, for their sake, and
+  // the open papers' names keep 102 px each (a case number whole); .crowd: 읽기 | 나란히 one small button, for their sake, and
   // .packed: − + in the page's window only (snugFit). With the tools the dots, as long as they fit there; then the tools' names are let
   // go, or (a phone) the dots take a row of their own above the tools; only past that do they scroll sideways
   cjFit(place) {
@@ -244,7 +244,6 @@ export class ReaderMarks {
     this.snugFit();
     // (a pill: kept clear of the page card at the right, on both sides so it stays centred)
     const ind = this.$('.rd-ind'); this.root.style.setProperty('--cj-room', 2 * ((ind && ind.offsetWidth) || 0) + 2 * 24 + 'px');
-    const pg = this.$('.rd-tools .rd-tpg'); this.cjTpg = pg ? pg.textContent.length : 0;
     if (box.hidden || !box.clientWidth) { box.classList.remove('more'); return; }
     if (box.scrollWidth > box.clientWidth + 1) {
       // (a phone: their own row — or, folded away there, the one small button that opens it; beside the tools the fold is not used)
@@ -253,7 +252,7 @@ export class ReaderMarks {
   }
   namesCut() {
     const strip = this.$('.rd-tabs');
-    return this.root.classList.contains('tools-up') && (!!strip && strip.scrollWidth > strip.clientWidth + 8 || [...this.root.querySelectorAll('.rd-tabs span')].some((s) => s.clientWidth < Math.min(s.scrollWidth, 90)));
+    return this.root.classList.contains('tools-up') && (!!strip && strip.scrollWidth > strip.clientWidth + 8 || [...this.root.querySelectorAll('.rd-tabs span')].some((s) => s.clientWidth < Math.min(s.scrollWidth, 102)));
   }
   // what comes into the head while one reads (읽던 쪽으로, a colour's dot) takes its room from the names: short of it, .snug has it
   // small — ↩ 3쪽, the dots close together, ✕ on the open paper's tab only. If that is not enough .crowd stays until the head is
@@ -371,7 +370,6 @@ export class ReaderMarks {
     this.slipAway();
     const a = this.cjAnchor;
     if (a && a.going) { a.going = false; if (Math.abs(this.scroller.scrollTop - a.rest) > 6) this.cjAnchor = null; }   // (taken elsewhere on the way)
-    { const pg = this.$('.rd-tools .rd-tpg'); if (pg && pg.textContent.length !== this.cjTpg) this.cjFit(); }   // (a longer page number: room again)
     this.cjPaint();
   }
   cjPaint() {

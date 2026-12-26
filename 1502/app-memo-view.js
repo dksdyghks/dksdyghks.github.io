@@ -7,8 +7,7 @@ import { boxFor, headFor, stopAsking } from './app-head.js';
 import { fetchAllMarks } from './app-marks.js';
 import { uiGet, uiSet, uiWhen } from './app-prefs.js';
 import { copyText } from './app-tables.js';
-import { citeOf as paperCite } from './app-paper-info.js';
-import { cited } from './judgment.js';
+import { citeOf as paperCite, citeReady } from './app-paper-info.js';
 import { openFile } from './app-reading.js';
 import { backupSheet, importFile } from './app-memo-files.js';
 import { act, about, askDrop, askIssue, closeWords, forgetWords, keepPassage, keepWords, lateWords, memosSeen, nameNow, openCard, openWords, readMemos, sameWords, spanOf, tidy, whenSaved, wordsNow, writePassage, writeWords } from './app-memo-store.js';
@@ -17,7 +16,7 @@ import { backCloses, lit, menu, noteScroll, promptBox, toast } from './app-ui.js
 import { NONE, MOST, besideOf, byIssue, bySource, inIssue, inOrder, isIt, issuesOf, keyOf, marked, matches, maxPassage, maxWords, move, newMemo, ordered, orderSet, passageOf, readCards, remove, rename, sourced, tagOf, termsOf, usesOf, wordsOf } from './memos.js';
 
 const ui = { by: 'issue', only: '', unused: false, query: '', open: '', at: '', mending: false, limit: 40, fresh: null };
-let data = null, plan = [], root = null, marksOpen = new Set();
+let data = null, plan = [], root = null, marksOpen = new Set(), refs = null;
 const WAYS = [['issue', '쟁점별'], ['source', '자료별'], ['recent', '최근']];
 const icon = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`, DOWN = icon('M6 9l6 6 6-6');
 const wide = () => $('.main').classList.contains('mm-wide'), orders = () => uiGet('memoOrder', {});
@@ -25,14 +24,15 @@ const wide = () => $('.main').classList.contains('mm-wide'), orders = () => uiGe
 /* ---------- one card */
 const cardOf = (id) => (ui.fresh?.id === id ? ui.fresh : data?.cards.find((c) => c.id === id));
 const CASE = { 헌재결정: ['case-open', /\d{2,4}헌[가-힣]{1,2}\d+/], 판결: ['court-open', /\d{2,4}[가-힣]{1,3}\d+/] };
-// its source, in one line (the whole citation once the card is open): a paper at its line, a decision in its own sheet,
+const citeOf = (c) => (c.kind !== '법령' && refs?.noteOf(c)) || c.cite;   // (an article keeps the day its text is of, which a footnote leaves out)
+// its source, in one line (the footnote of it once the card is open): a paper at its line, a decision in its own sheet,
 // anything else at the site it is from
 function sourceLine(c, open, terms) {
   const from = ui.by === 'source', issues = c.issues.join(' · ');
   if (!sourced(c)) return from && issues ? `<p class="mm-src"><span>${esc(issues)}</span></p>` : '';
-  const lone = c.kind === 'PDF' && c.where.startsWith('PDF'), gone = c.kind === 'PDF' && !c.there;
-  const name = from ? esc(issues || NONE) : open ? marked(c.cite, terms, esc) : !c.quote && !c.body ? esc(c.kind) : marked(c.short || c.cite, terms, esc);
-  const at = gone ? '책장에 없는 논문' : c.kind === 'PDF' && (!open || from || lone) ? c.where : '';
+  const gone = c.kind === 'PDF' && !c.there;
+  const name = from ? esc(issues || NONE) : open ? marked(citeOf(c), terms, esc) : !c.quote && !c.body ? esc(c.kind) : marked(c.short || c.cite, terms, esc);
+  const at = gone ? '책장에 없는 논문' : c.kind === 'PDF' && (!open || from || !citeOf(c).includes(c.where)) ? c.where : '';
   const [sheet, re] = CASE[c.kind] || [], no = re?.exec(c.cite)?.[0], line = (sign) => `<span>${name}</span><em>${esc(at)}${sign}</em>`;
   if (gone || !(no || c.kind === 'PDF' || c.url)) return `<p class="mm-src">${line('')}</p>`;
   if (!no && c.kind !== 'PDF') return `<a class="mm-src" href="${esc(c.url)}" target="_blank" rel="noopener noreferrer">${line(' ↗')}</a>`;
@@ -42,7 +42,7 @@ const usedLines = (c) => usesOf(c, data.uses).map((u) => `<button type="button" 
 function textHtml(c, open, terms) {
   if (open && ui.mending) return `<p class="mm-k">대목</p>`;
   const words = !open && [c.body, c.apart].filter(Boolean).join('\n\n');
-  return (c.quote ? `<p class="mm-q">“${marked(passageOf(c), terms, esc)}”</p>` : !c.body && sourced(c) ? `<p class="mm-q">${marked(c.cite, terms, esc)}</p>` : '')
+  return (c.quote ? `<p class="mm-q">“${marked(passageOf(c), terms, esc)}”</p>` : !c.body && sourced(c) ? `<p class="mm-q">${marked(citeOf(c), terms, esc)}</p>` : '')
     + (words ? `<p class="mm-w">${marked(words, terms, esc)}</p>` : open && !c.quote && (c.body || !sourced(c)) ? '<p class="mm-k">내 말</p>' : '');
 }
 function openHtml(c, up, down) {
@@ -253,8 +253,6 @@ async function renameIssue(x) {
 }
 
 /* ---------- copying */
-// (a judgment by itself, with no page: its print's are none of its own)
-const citeOf = (c) => c.cite + (c.where?.startsWith('PDF') && !cited(c.cite) ? ' (' + c.where + ')' : '');
 const asText = (c) => [c.quote && '“' + passageOf(c) + '”', c.body, c.apart, sourced(c) && citeOf(c)].filter(Boolean).join('\n');
 // 표시 N곳 of a paper, as the screen has them after its memos: what stands in one of these is not written twice
 function markCards({ file, cards, marks = [] }) {
@@ -403,6 +401,7 @@ function renderMemoView(c) {
   root._reload = load;
   if (!heard) { heard = true; uiWhen('memoOrder', () => { if (data && root?.isConnected) drawSoon(); }); }   // (put in another order on another device)
   c.replaceChildren(root); c._html = null; c._first = undefined; setAttr(c, 'aria-busy', null);
+  if (!refs) citeReady().then((m) => { refs = m; drawSoon(); });   // (there before a press, so that the copy is still the tap's own)
   data ||= memosSeen();
   wire(c); paint(); load(); notebookLabel();
   checkNotebook(); queueNotebook(1); queueEvidence(300);   // (this device's memos at once, another's as soon as the round brings them)

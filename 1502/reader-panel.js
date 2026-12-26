@@ -40,6 +40,7 @@ export class ReaderPanel {
     const w = Math.max(last.length, this.label(0) === '표지' ? 4 : 0);
     const html = `<b style="min-width:${w}ch">${esc(this.label(c))}</b> / ${esc(last)}${this.unit()}`;
     if (tp && this.tpgHtml !== html) { this.tpgHtml = html; tp.innerHTML = html; }
+    if (tp && this.tpgLast !== last) { this.tpgLast = last; this.cjFit(true); }   // (as the paper's own numbers come: room again)
   }
   jump() {   // a small sheet: type a page, or slide (in a wide reader under the number itself, with how the pages are shown)
     const off = this.labelOff() || 0;
@@ -148,6 +149,7 @@ export class ReaderPanel {
     if (a === 'toc' || a === 'marks' || a === 'memos') { this.colToggle(a); return; }
     if (a === 'share') { this.o.onShare && this.o.onShare(b); return; }
     if (a === 'jump') { this.jump(); return; }
+    if (a === 'top') { this.clearSel(); this.leave(); this.scrollToPage(0, 0, false); return; }
     if (a === 'zin') this.zoomBy(1.2);
     if (a === 'zout') this.zoomBy(1 / 1.2);
   }

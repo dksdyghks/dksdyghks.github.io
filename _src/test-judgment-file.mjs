@@ -151,10 +151,25 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.doesNotMatch(other.html, /내 책장/); assert.match(other.html, /원문에서 확인해 주세요/);
   });
 
-  test(dir + ' a judgment cited in a paper: its note does not doubt the number of one kept here', async () => {
+  test(dir + ' a judgment cited in a paper: its note does not doubt the number of one kept here, nor asks for its file', async () => {
     const { ReaderCite } = await readerCite(), body = {}, v = { kind: 'court', no: '대법원 2031. 6. 26. 선고 2030두101 판결' };
     const says = async (file) => { await ReaderCite.prototype.courtFill.call({ noteView: v, notePlace: noop, offerNear: noop, o: { courtCase: async () => null, onCaseFile: () => file } }, v, {}, body); return body.innerHTML; };
-    assert.match(await says(noop), /법제처가 공개한 판결 가운데 이 사건이 없습니다\./);
-    assert.match(await says(null), /원문에서 확인해 주세요/);
+    laws.takeOwn({ rows: async () => [], open: () => true });
+    const kept = await says(noop), none = await says(null); laws.takeOwn({ rows: async () => [], open: () => false });
+    assert.match(kept, /법제처가 공개한 판결 가운데 이 사건이 없습니다\./); assert.doesNotMatch(kept, /data-judg-in/); assert.match(kept, /국가법령정보센터에서 검색/);
+    assert.match(none, /원문에서 확인해 주세요/); assert.match(none, /data-judg-in>판결문 파일 넣기</);
+  });
+
+  test(dir + ' on a line that is cut short it begins with its number: a tab, the bar of a phone, 이어 읽기; a paper and a name of the owner\'s own as they are', async () => {
+    const all = [{ id: 'c', name: '헌재 2099. 8. 23. 2098헌가27.pdf' }, ...files], read = {}, of = (n) => n.replace(/\.pdf$/, ''), title = '서울행정법원 2032. 2. 6. 선고 2031구합123 판결';
+    const S = { index: { files: all }, tabs: all.map(({ id }) => ({ id })), state: { files: read }, cached: new Set() };
+    const m = await shelf(['app-shelf.js'], { S, I: {}, esc: String, liveFiles: () => all, fileById: (id) => all.find((f) => f.id === id), pageLabel: () => '3쪽', shownName: (f) => of(f.name).replace('_', ', '), titleText: (f) => of(f.name).split('_').at(-1) }, { expose: ['readingLine'] });
+    assert.deepEqual(m.tabInfo().map((t) => t.title), ['2098헌가27 헌재 2099. 8. 23.', '내가 붙인 이름', '2031구합123 서울행정법원 2032. 2. 6.', '김가온, 가상허가의 취소']);
+    const { Reader } = await import(new URL('reader.js', at)), box = { classList: { add: noop, remove: noop } };
+    const bar = (width, tabs) => { Reader.prototype.renderTabs.call({ $: () => box, root: { clientWidth: width, classList: { contains: () => false } }, tabs, o: { id: 'k', title, onTabList: noop } }); return /<b>(.*?)<\/b>/.exec(box.innerHTML)[1]; }, short = '2031구합123 서울행정법원 2032. 2. 6.';
+    assert.deepEqual([bar(384, m.tabInfo()), bar(384, m.tabInfo().slice(2, 3)), bar(1180, m.tabInfo().slice(2, 3)), bar(384, [])], [short, short, short, title]);
+    const on = (id) => { for (const k in read) delete read[k]; read[id] = { page: 2, at: 1 }; return /<b>(.*?)<\/b>/.exec(m.readingLine())[1]; };
+    assert.deepEqual(['c', 'j', 'k', 'p'].map(on), ['2098헌가27 헌재 2099. 8. 23.', '내가 붙인 이름', short, '가상허가의 취소']);
+    S.lastPair = { a: { id: 'k' }, b: { id: 'p' } }; assert.match(m.readingLine(), /title="나란히: 2031구합123 서울행정법원 2032\. 2\. 6\. · 가상허가의 취소"/);
   });
 }

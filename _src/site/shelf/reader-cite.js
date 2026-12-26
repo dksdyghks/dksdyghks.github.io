@@ -435,7 +435,7 @@ export class ReaderCite {
   async courtFill(v, head, body) {
     const msg = (html) => { if (this.noteView === v) { body.innerHTML = html; this.notePlace(); } };
     // (a judgment the 법제처 mirror lacks is not at a /판례/ address either: the site's search, said to be one)
-    const out = `${ownWay(v.no)} <a class="btn ghost small" href="${lawGoKr.precSearch((courtQuery(v.no) || { no: v.no }).no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a> ${fileWay()}`;
+    const out = `${ownWay(v.no)} <a class="btn ghost small" href="${lawGoKr.precSearch((courtQuery(v.no) || { no: v.no }).no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a> ${this.o.onCaseFile?.(v) ? '' : fileWay()}`;
     body._again = () => this.courtFill(v, head, body);   // (its file put in: app-judg.js)
     let d;
     try { d = await (this.o.courtCase ? this.o.courtCase(v.no) : Promise.reject(Object.assign(new Error('x'), { code: 'unavailable' }))); }

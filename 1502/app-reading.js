@@ -10,7 +10,7 @@ import { stopAsking } from './app-head.js';
 import { sendResearchDraft } from './app-memos.js';
 // LOG1502-END
 import { passageDesk } from './app-memo-store.js';
-import { tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel } from './app-shelf.js';
+import { lineName, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel } from './app-shelf.js';
 import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './app-papers-find.js';
 import { paperLinks, readableMark, matchingFile, shelfTitles, kciSheet, elsewhereRow } from './app-paper-sheet.js';
 import * as match from './kci-match.js';
@@ -58,7 +58,7 @@ async function docOf(id, far) {
 let openSeq = 0;
 // The card: the way back to the shelf (Escape too), the paper's name, and how much of it has come (far: 0 to 1)
 function waiting(f) {
-  const c = el('div', 'rd', `<header class="rd-top"><button type="button" class="ib rd-back" aria-label="책장으로">${I.back}<span>책장</span></button><div class="rd-title one"><b>${esc(shownName(f))}</b></div></header>
+  const c = el('div', 'rd', `<header class="rd-top"><button type="button" class="ib rd-back" aria-label="책장으로">${I.back}<span>책장</span></button><div class="rd-title one"><b>${esc(lineName(f))}</b></div></header>
     <div class="loading"><div class="spin"></div><p>여는 중…</p><div class="lbar"><i></i></div></div>`);
   c.tabIndex = -1;   // (a press on the card keeps the keys here)
   $('.rd-back', c).onclick = toShelf;
@@ -117,7 +117,7 @@ async function compareFile(id, start, restore, primaryAt) {
   if (!rd || rd.dead || !f || id === S.readerId) return;
   closeSheet(); rd.endCompare?.(); rd.hideNote(true); rd.setPanel(false);
   const panel = el('aside','rd rd-compare',`<header class="rd-top cmp-head">
-    <b title="${esc(shownName(f))}">${esc(shownName(f))}</b>
+    <b title="${esc(shownName(f))}">${esc(lineName(f))}</b>
     <button type="button" class="cmp-swap" disabled>${I.swap}<span>자리 바꾸기</span></button>
     <button class="ib" aria-label="옆 논문 닫기" title="닫기">${I.close}</button>
     </header><div class="rd-body"><div class="rd-scroll" tabindex="0" aria-label="옆 논문 본문"><div class="rd-pages"></div></div>

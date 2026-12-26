@@ -172,6 +172,7 @@ const FIND_BAR = `<div class="rd-find" hidden>
 const BESIDE_BAR = `<div class="rd-tools" role="toolbar" aria-label="옆 논문 도구" hidden>
   <div class="cmp-marknav" role="group" aria-label="표시" hidden><button type="button" data-markstep="prev" aria-label="이전 표시" title="이전 표시">${ICON.prev}</button>
     <button type="button" data-markstep="quote" disabled></button><button type="button" data-markstep="next" aria-label="다음 표시" title="다음 표시">${ICON.next}</button></div>
+  <button type="button" data-a="top" aria-label="맨 위로" title="맨 위로">${ICON.top}</button>
   <button type="button" class="rd-zoom" data-a="zout" aria-label="작게" title="작게">${ICON.minus}</button>
   <button type="button" class="rd-tpg" title="쪽 이동"></button>
   <button type="button" class="rd-zoom" data-a="zin" aria-label="크게" title="크게">${ICON.plus}</button>
@@ -239,7 +240,7 @@ export class Reader {
           <div class="rd-cj" role="group" aria-label="형광펜 색별로 건너가기" hidden></div>
           <button type="button" class="cj-pal" data-cjpal aria-label="색 펼치기" title="색 펼치기"><i class="pal"></i></button>
           <button data-undo aria-label="되돌리기" title="되돌리기 (${/Mac|iP/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z'})" hidden>${ICON.undo}<span>되돌리기</span></button>
-          <button data-top aria-label="맨 위로" title="맨 위로">${ICON.top}</button>
+          <button data-a="top" aria-label="맨 위로" title="맨 위로">${ICON.top}</button>
           <button class="rd-zoom" data-a="zout" aria-label="작게" title="작게">${ICON.minus}</button>
           <button type="button" class="rd-tpg" title="쪽 이동 · 보기"></button>
           <button class="rd-zoom" data-a="zin" aria-label="크게" title="크게">${ICON.plus}</button>
@@ -321,7 +322,6 @@ export class Reader {
       const cj = e.target.closest('.cj-dot'); if (cj) { if (!e.detail) this.cjGo(cj.dataset.c, 1); return; }   // (Enter / Space: the next; a finger or the mouse is read by cjWire)
       if (e.target.closest('[data-walk]')) { this.walkStart(); return; }
       if (e.target.closest('[data-undo]')) { this.undo(); return; }
-      if (e.target.closest('[data-top]')) { this.clearSel(); this.leave(); this.scrollToPage(0, 0, false); if (e.detail) this.focusPages(); }
       if (e.target.closest('.rd-tpg')) this.jump();   // (the page number: in the pill on phones, in the head of a wide reader)
     };
     this.cjWire();
@@ -1807,23 +1807,24 @@ export class Reader {
     if (!box) return;
     this.cancelTabDrag?.();   // a rebuilt strip must not retain an old hold
     this.tabsNarrow = this.root.clientWidth < 600;
+    const title = esc(tabs.find((t) => t.id === this.o.id)?.title || this.o.title || '');
     // a phone: the paper's name and the count of open papers, which opens their list — where each is closed (the small ×
     // beside the name is gone: '‹ 책장' is the way out, and a finger meant for the title no longer closes the paper)
     if (this.tabsNarrow && this.o.onTabList) {
       // (side by side in a narrow pane: 읽기 stays within reach, and the ▯▯ beside it opens the same list as the count)
       const pairedN = tabs.length > 1 && this.root.classList.contains('rd-paired') && this.root.clientWidth >= 360 && !matchMedia('(max-width: 699px)').matches;
-      box.innerHTML = `<b>${esc(this.o.title || '')}</b>` + (pairedN
+      box.innerHTML = `<b>${title}</b>` + (pairedN
         ? `<div class="rd-mode" role="group" aria-label="보는 방식"><button type="button" data-mode="read" aria-pressed="false">읽기</button><button type="button" class="rd-tabmore" aria-pressed="true" aria-label="나란히" title="나란히">${ICON.side}</button></div>`
         : tabs.length > 1 ? `<button type="button" class="rd-tabcount" aria-label="열린 문서 ${tabs.length}개 · 목록에서 닫기">${tabs.length}</button>` : '');
       box.classList.remove('one'); box.classList.add('has-tabs'); return;
     }
     if (tabs.length < 2) {   // one paper: its name, and the same × as a tab has (closes it and goes back to the shelf)
-      box.innerHTML = `<b>${esc(this.o.title || '')}</b><button type="button" class="rd-close1" data-doc-x="${this.o.id}" aria-label="이 문서 닫기" title="닫기">${ICON.close}</button>`;
+      box.innerHTML = `<b>${title}</b><button type="button" class="rd-close1" data-doc-x="${this.o.id}" aria-label="이 문서 닫기" title="닫기">${ICON.close}</button>`;
       box.classList.remove('has-tabs'); box.classList.add('one'); return;
     }
     box.classList.remove('one'); box.classList.add('has-tabs');
     if (this.tabsNarrow) {
-      box.innerHTML = `<b>${esc(this.o.title || '')}</b><button type="button" class="rd-tabcount" aria-label="열린 문서 ${tabs.length}개">${tabs.length}</button>`;
+      box.innerHTML = `<b>${title}</b><button type="button" class="rd-tabcount" aria-label="열린 문서 ${tabs.length}개">${tabs.length}</button>`;
       return;
     }
     // (12.13) after the tabs, a small ▯▯: the same list of open papers as a phone's count, with 비교 beside each (side by side) — an

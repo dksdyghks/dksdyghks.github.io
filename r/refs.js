@@ -322,9 +322,11 @@ export function footnotes(cites, opt = {}) {
 // An article that is not the one in force goes on saying so: without that it would read as today's
 export function footnote(cite, kind, pin = '') {   // (a judgment by no page of its file: a print's are none of its own)
   const rec = parse(cite, kind), when = /전부개정 전|폐지된|시행 예정/.test(rec.appNote) ? ` (${rec.appNote})` : '';
-  const text = full(rec, { pin: rec.pin || (/^c?case$/.test(rec.type) ? '' : pin) }) + when;
+  const text = full(rec, { pin: rec.pin || (/^c?case$/.test(rec.type) || rec.raw.endsWith(', ' + pin) ? '' : pin) }) + when;
   return /[.?!。…][”"’']*$/.test(text) ? text : text + '.';
 }
+// a card of 메모 as the footnote of its source: shown on it, copied and in the 한글 file alike (an article with its day, app-memo-view.js)
+export const noteOf = (c) => footnote(c.cite || c.title, c.kind, c.kind === 'PDF' ? c.where : '');
 
 /* ---------------- 참고문헌 ---------------- */
 // The list a paper ends with: each source once; books, then papers (theses among them), then the rest of the literature;

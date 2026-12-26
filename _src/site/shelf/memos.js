@@ -133,8 +133,8 @@ export function bySource(cards) {
   for (const g of groups.values()) if (g.key) g.cards.sort((a, b) => a.page - b.page || a.y - b.y || b.at - a.at);
   return [...groups.values()].sort((a, b) => !a.key - !b.key || a.name.localeCompare(b.name, 'ko', { numeric: true }));
 }
-export const termsOf = (query) => String(query || '').trim().split(/\s+/).map(keyOf).filter(Boolean);
-export const matches = (c, terms) => !terms.length || terms.every((t) => (c.hay ??= keyOf([c.quote, c.body, c.apart, c.title, c.cite, ...c.issues].join(' '))).includes(t));
+export const termsOf = (query) => String(query || '').trim().split(/\s+/).map((t) => keyOf(t).replace(/[.,]+$/, '')).filter(Boolean);   // (a source copied from a card finds that memo)
+export const matches = (c, terms) => !terms.length || terms.every((t) => (c.hay ??= keyOf([c.quote, c.body, c.apart, c.title, c.cite, c.where, ...c.issues].join(' '))).includes(t));
 // the words searched for, shown where they stand: a blank between their letters does not count
 export function marked(text, terms, esc) {
   if (!terms.length) return esc(text);

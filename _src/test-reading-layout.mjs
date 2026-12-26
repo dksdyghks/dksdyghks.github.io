@@ -22,20 +22,30 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     box.scrollWidth = 260;
     const rows = (width) => { at(width); return [tools.classList.contains('cj-row'), tools.classList.contains('cj-tight')]; };
     assert.deepEqual([1536, 820, 384].map(rows), [[false, true], [false, true], [true, false]]);
-    // (many papers open: where a name would keep less than 90 px the buttons' own names go, then − + and 읽기 | 나란히 make
+    // (many papers open: where a name would keep less than 102 px, a case number's room, the buttons' own names go, then − + and 읽기 | 나란히 make
     // room — never the tools to the foot, over the text; settled as the paper opens and when tabs or width change, not while a mark
     // is being made)
     box.scrollWidth = 200;
-    let names = [[90, 240], [30, 30]]; rd.root.querySelectorAll = () => names.map(([clientWidth, scrollWidth]) => ({ clientWidth, scrollWidth }));
+    let names = [[102, 240], [30, 30]]; rd.root.querySelectorAll = () => names.map(([clientWidth, scrollWidth]) => ({ clientWidth, scrollWidth }));
     const head = (place) => { rd.cjFit(place); return ['tools-up', 'wide', 'named', 'crowd', 'packed'].filter((c) => rd.root.classList.contains(c)).join(' '); };
     rd.root.clientWidth = 1280; assert.equal(head(true), 'tools-up wide named');
-    names = [[89, 240]]; assert.deepEqual([head(false), head(true), head(false)], ['tools-up wide named', 'tools-up wide crowd packed', 'tools-up wide crowd packed']);
+    names = [[101, 240]]; assert.deepEqual([head(false), head(true), head(false)], ['tools-up wide named', 'tools-up wide crowd packed', 'tools-up wide crowd packed']);
     rd.root.clientWidth = 820; assert.equal(head(true), '');
+  });
+
+  test(dir + ' the page number takes its room from the head as it is drawn, not at the first scroll: no open paper\'s tab is left under another', async () => {
+    const Reader = await readerWith(here, {}), rd = Object.create(Reader.prototype), number = { innerHTML: '' }, box = node(), tools = node(); let labels = 0;
+    // (five names of 160 px: with the buttons named they stand in 780 px beside the number, and in more once those are signs)
+    const strip = { scrollWidth: 820, get clientWidth() { return (rd.root.classList.contains('named') ? 860 : 960) - 10 * number.innerHTML.replace(/<[^>]+>/g, '').length; } };
+    Object.assign(rd, { root: node({ clientWidth: 1536 }), cjMore: noop, headFit: noop, markFoot: noop, o: {}, pages: [{}], N: 8, scroller: {}, current: () => ({ page: 0 }), labelOff: () => labels, $: (q) => ({ '.rd-tools': tools, '.rd-cj': box, '.rd-ind': node(), '.rd-tabs': strip, '.rd-tpg': number, '.rd-tools .rd-tpg': number })[q] || null });
+    const covered = () => strip.scrollWidth > strip.clientWidth;
+    rd.cjFit(true); assert.ok(rd.root.classList.contains('named'));
+    labels = 100; rd.updateInd(); assert.match(number.innerHTML, /101.*108쪽/); assert.ok(!covered()); assert.ok(!rd.root.classList.contains('named'));
   });
 
   test(dir + ' 맨 위로 stands among the tools at every width, however many papers are open: − + make room, never it', () => {
     const rules = readFileSync(new URL('app.css', here), 'utf8').split('\n').filter((l) => /\{ display: none; \}/.test(l)).map((l) => l.slice(0, l.indexOf('{ display: none; }')));
-    assert.deepEqual(rules.filter((q) => q.includes('data-top')), []);
+    assert.deepEqual(rules.filter((q) => q.includes('data-a="top"')), []);
     assert.ok(rules.some((q) => q.includes('.rd.packed .rd-tools > .rd-zoom')));
   });
 

@@ -1047,7 +1047,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .rd-title.has-tabs { display: flex; justify-content: center; align-items: center; gap: 8px; overflow: hidden; }
 .rd-tabs { display: flex; gap: 4px; min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px; }
 .rd-tabs::-webkit-scrollbar { display: none; }
-.rd-tabs button { display: inline-flex; align-items: center; gap: 4px; flex: 0 99 auto; min-width: 104px; max-width: 220px; height: 34px; padding: 0 4px 0 12px; font-size: calc(13.5px * var(--fs, 1)); font-weight: 600; color: var(--muted); }
+.rd-tabs button { display: inline-flex; align-items: center; gap: 4px; flex: 0 9999 auto; min-width: 160px; max-width: 220px; height: 34px; padding: 0 4px 0 12px; font-size: calc(13.5px * var(--fs, 1)); font-weight: 600; color: var(--muted); }
 .rd-tabs button span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .rd-tabs button.on { color: var(--ink); }
 .rd-tabs .x { display: grid; place-items: center; flex: none; width: 24px; height: 24px; opacity: 0; color: var(--muted); }
@@ -1952,19 +1952,14 @@ details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
 .wr-from-go::before { content: "‹"; font-size: max(16px, calc(16px * var(--fs, 1))); line-height: 1; margin-top: -1px; }
 /* the actions: rewrites, then the checks, then — set apart — 옮기기 (영어 초록으로) */
 .wr-acts { align-items: center; }
-.wr-acts .wr-move { display: inline-flex; align-items: center; gap: 8px; margin-left: 6px; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 700; color: var(--faint); letter-spacing: .02em; white-space: nowrap; }
-.wr-acts .wr-move::before { content: ""; width: 1px; height: 22px; background: var(--rule); margin-right: 4px; }
-.wr-acts:not(:has(.wr-move)) [data-act="english"] { margin-left: 13px; position: relative; }
-.wr-acts:not(:has(.wr-move)) [data-act="english"]::before { content: ""; position: absolute; left: -11px; top: 9px; bottom: 9px; width: 1px; background: var(--rule); }
+.wr-acts [data-act="english"] { margin-left: 13px; position: relative; }
+.wr-acts [data-act="english"]::before { content: ""; position: absolute; left: -11px; top: 9px; bottom: 9px; width: 1px; background: var(--rule); }
 .wr-acts [data-act="cite"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, var(--rule)); }
 .wr-res .wr-card:first-child { margin-top: 14px; }
 .wr-res { scroll-margin-top: 16px; }
 @media (max-width: 699px) {
-  .wr-acts .wr-move { grid-column: 1 / -1; margin: 6px 2px 0; }
-  .wr-acts .wr-move::before { display: none; }
-  .wr-acts:not(:has(.wr-move)) [data-act="english"] { grid-column: 1 / -1; margin: 10px 0 0; }
-  .wr-acts:not(:has(.wr-move)) [data-act="english"]::before { left: 0; right: 0; top: -6px; bottom: auto; width: auto; height: 1px; }
-  .wr-acts [data-act="english"] { grid-column: 1 / -1; }
+  .wr-acts [data-act="english"] { grid-column: 1 / -1; margin: 10px 0 0; }
+  .wr-acts [data-act="english"]::before { left: 0; right: 0; top: -6px; bottom: auto; width: auto; height: 1px; }
 }
 /* 헌법재판소 or 법원 when it cannot be shown: the same room as while it loads (its tabs stay — a tap asks again — and its card keeps
    its padding), so the screen under it does not move up when the quiet line replaces '불러오는 중…' */
@@ -2152,7 +2147,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .rd-paired .rd-scroll,.rd-compare .rd-scroll { overflow-anchor:none; }
 .rd-compare .rd-scroll { padding-bottom:max(var(--kb, 0px), var(--safe-b)); }
 .rd-compare .cmp-head { padding-left:16px; }
-.cmp-head b { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:calc(15px * var(--fs, 1)); }
+.cmp-head b { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-size:calc(13px * var(--fs, 1)); font-weight:600; }
 .cmp-swap { display:inline-flex; align-items:center; gap:6px; flex:none; height:40px; padding:0 10px; border-radius:var(--n-r2); color:var(--n-ink2); font-size:calc(13px * var(--fs, 1)); font-weight:500; white-space:nowrap; }
 .cmp-swap svg { width:17px; height:17px; }
 .cmp-swap:disabled { opacity:.4; }
@@ -2161,11 +2156,11 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .rd-paired:not(.tools-up) .rd-ind,.rd-compare .rd-tools[hidden],.cmp-marknav[hidden] { display:none; }
 :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > .rd-tpg { display:inline-flex; font-size:calc(13px * var(--fs, 1)); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
 html:not(.touch) :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > .rd-zoom { display:inline-flex; width:36px; padding:0; }
-.touch .rd-paired:not(.tools-up) .rd-tools > .rd-tpg,html:not(.touch) .rd-paired:not(.tools-up) .rd-tools > [data-a="zout"] { margin-left:7px; }
-.touch .rd-paired:not(.tools-up) .rd-tools > .rd-tpg::before,html:not(.touch) .rd-paired:not(.tools-up) .rd-tools > [data-a="zout"]::before { content:""; position:absolute; left:-4px; top:11px; bottom:11px; width:1px; background:var(--n-dark-line); }
+.touch :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > .rd-tpg,html:not(.touch) :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > [data-a="zout"] { margin-left:7px; }
+.touch :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > .rd-tpg::before,html:not(.touch) :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > [data-a="zout"]::before { content:""; position:absolute; left:-4px; top:11px; bottom:11px; width:1px; background:var(--n-dark-line); }
 .cmp-marknav { display:flex; gap:2px; }
 .cmp-marknav::after { content:""; align-self:center; width:1px; height:18px; margin:0 3px; background:var(--n-dark-line); }
-.rd-compare .rd-tools > .rd-tpg::before,html:not(.touch) .rd-paired .rd-tools > .rd-tpg::before { display:none; }
+html:not(.touch) :is(.rd-paired,.rd-compare) .rd-tools > .rd-tpg::before { display:none; }
 .rd-paired:not(.tools-up) .rd-tabs button.on { max-width:100%; }   /* (its … and ✕ in sight) */
 .cmp-marknav button { position:relative; display:grid; place-items:center; height:36px; min-width:40px; padding:0 8px; border-radius:10px; font-size:calc(13px * var(--fs, 1)); font-weight:600; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .cmp-marknav button:disabled { opacity:.45; }
@@ -2552,7 +2547,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .rd-top { gap: 4px; padding: calc(var(--safe-t) + 4px) 8px 4px; min-height: calc(var(--safe-t) + 48px); box-sizing: border-box; background: var(--n-strip); box-shadow: inset 0 -1px 0 var(--n-line); }
   .rd-back { height: 40px; font-size: calc(13.5px * var(--fs, 1)); font-weight: 500; color: var(--n-ink2); border-radius: var(--n-r2); }
   .rd-title, .rd-title.one, .rd-title.has-tabs { justify-content: flex-start; text-align: left; align-self: stretch; align-items: flex-end; margin-bottom: -4px; }
-  .rd-title.one b, .rd-title.has-tabs > b { align-items: center; height: 44px; max-width: 420px; padding: 0 4px 4px 14px; border-radius: 10px 10px 0 0; font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--n-ink);
+  .rd-title.one b, .rd-title.has-tabs > b { align-items: center; height: 44px; max-width: 420px; padding: 0 12px 4px 14px; border-radius: 10px 10px 0 0; font-size: calc(13px * var(--fs, 1)); font-weight: 600; color: var(--n-ink);
     background: var(--n-bg); box-shadow: 0 0 0 1px var(--n-line); clip-path: inset(-12px -2px 0 -2px); }
   .rd-title.one b, .rd-title.has-tabs > b { display: block; line-height: 40px; }   /* (a block, so a long title ends in … rather than being cut) */
   .rd-title.one .rd-close1 { align-self: center; width: 32px; height: 32px; margin: 0 0 4px -34px; position: relative; z-index: 1; color: var(--n-mute); }
@@ -2561,9 +2556,9 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .rd-tabs button { height: 44px; max-width: 300px; padding: 0 2px 4px 12px; border-radius: 10px 10px 0 0; font-size: calc(13px * var(--fs, 1)); font-weight: 400; color: var(--n-mute); }
   @media (pointer: coarse) { .rd-tabs button, .rd-title.one b, .rd-title.has-tabs > b { padding-bottom: 8px; line-height: 36px; } }   /* (the names level with 책장) */
   .rd-tabs button.on { background: var(--n-bg); color: var(--n-ink); font-weight: 600; box-shadow: 0 0 0 1px var(--n-line); clip-path: inset(-12px -2px 0 -2px); }
-  .rd-tabs button.on { flex-shrink: 1; min-width: 148px; }   /* the open paper keeps its name longest */
+  .rd-tabs button.on { flex-shrink: 1; min-width: 168px; }   /* the open paper keeps its name longest, the others 102 px of theirs: a judgment's number whole */
   .rd.crowd:not(.rd-paired) .rd-mode { margin: 0 0 4px; background: none; }
-  .rd.tools-up .rd-tabs button { min-width: 148px; } .rd.tools-up .rd-tabs button.on { max-width: 360px; } .rd.snug .rd-tabs button.on { max-width: 240px; } .rd.snug .rd-tabs button:not(.on) { min-width: 104px; } .rd:is(.packed, .named.snug) .rd-tabs button.on { max-width: 180px; } .rd:is(.packed, .named.snug) .rd-tabs button:not(.on) { min-width: 66px; } .rd.tools-up .rd-tabs button.on { position: sticky; left: 0; right: 0; z-index: 1; }
+  .rd.tools-up .rd-tabs button.on { max-width: 360px; } .rd.snug .rd-tabs button.on { max-width: 240px; } .rd.snug .rd-tabs button:not(.on) { min-width: 116px; } .rd:is(.packed, .named.snug) .rd-tabs button.on { max-width: 180px; } .rd:is(.packed, .named.snug) .rd-tabs button:not(.on) { min-width: 66px; } .rd.tools-up .rd-tabs button.on { position: sticky; left: 0; right: 0; z-index: 1; }
   .rd-tabs .x { width: 32px; height: 32px; border-radius: 8px; }
   .rd-tabs .x svg { width: 13px; height: 13px; }
   .rd-tabs button:not(.on) .x { opacity: .55; }

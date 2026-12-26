@@ -31,7 +31,7 @@ function target(){
   return {
     clientWidth:590,clientHeight:720,scrollTop:0,scrollLeft:0,scrollWidth:590,scrollHeight:9000,
     style:{setProperty(){}},dataset:{},children:[],
-    setAttribute(){},removeAttribute(){},focus(){},select(){},contains(){return false},insertAdjacentHTML(){},remove(){this.removed=true},appendChild(b){this.children.push(b)},
+    setAttribute(){},removeAttribute(){},focus(){},select(){},contains(){return false},insertAdjacentHTML(at,html){this.inserted=(this.inserted||'')+html},remove(){this.removed=true},appendChild(b){this.children.push(b)},
     append(b){this.appendChild(b)},insertBefore(b){this.children.unshift(b)},
     getBoundingClientRect(){return {left:0,top:0,width:this.clientWidth,height:this.clientHeight}},
     scrollTo({top}){this.scrollTop=top},
@@ -133,6 +133,16 @@ test('the paper beside shows the page it is scrolled to, and opens there again',
   assert.deepEqual(main.current(),first);
   main.endCompare();
   assert.equal(S.lastPair.b.page,5);
+});
+
+test('맨 위로 of the paper beside takes that one alone to its top, and back to the line it left',async()=>{
+  const {main,open}=await setup();
+  await open('other',4,.5);await tick();
+  const ref=main.peer,first=main.scroller.scrollTop,left=ref.scroller.scrollTop;
+  assert.match(ref.root.querySelector('.rd-body').inserted,/data-a="top" aria-label="맨 위로"/);
+  press(ref,'top');
+  assert.deepEqual([ref.scroller.scrollTop<left,ref.current().page,main.scroller.scrollTop],[true,0,first]);
+  ref.goBack();assert.equal(ref.scroller.scrollTop,left);
 });
 
 test('the paper beside shows its printed pages and goes to one typed, or else to the PDF\'s own',async()=>{
