@@ -1,5 +1,7 @@
 # 대리 기간 별첨 · 2026년 12월 21일 19시 44분 KST
 
+> **2026년 12월 21일의 기록입니다.** 지금의 구조, 명령, 배포 방법은 [README](../README.md)가 기준입니다.
+
 [직전 별첨](HANDOVER-20261221-issues.md) 4b025bfb는 [Pages 50777690588](https://github.com/dksdyghks/dksdyghks.github.io/actions/runs/50777690588) 1회 성공. [이 변경의 커밋](https://github.com/dksdyghks/dksdyghks.github.io/commits/main/_src/kci-harvest/HANDOVER-20261221-autoname.md) 및 배포 결과와 92db6d55의 Pages 50725902409 성공은 수요일 별첨에 번호로 남긴다.
 
 ## 파일명 자동 완성

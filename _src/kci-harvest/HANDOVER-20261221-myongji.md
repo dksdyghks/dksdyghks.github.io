@@ -1,5 +1,7 @@
 # 대리 기간 기록 별첨 · 2026년 12월 21일 16시 KST
 
+> **2026년 12월 21일의 기록입니다.** 지금의 구조, 명령, 배포 방법은 [README](../README.md)가 기준입니다.
+
 [13시](HANDOVER-20261221-batch.md)와 [14시](HANDOVER-20261221-history.md) 기록을 이어 쓴다. 수요일 인계에는 92db6d55의 [Pages 50725902409](https://github.com/dksdyghks/dksdyghks.github.io/actions/runs/50725902409)와 a0bf814e의 [50741577849](https://github.com/dksdyghks/dksdyghks.github.io/actions/runs/50741577849)가 각각 한 번 성공한 결과와 [이 별첨을 추가한 커밋](https://github.com/dksdyghks/dksdyghks.github.io/commits/main/_src/kci-harvest/HANDOVER-20261221-myongji.md)의 배포 결과를 함께 옮긴다.
 
 ## 용량과 수집

@@ -1,5 +1,7 @@
 # 대리 기간 기록 별첨 · 2026년 12월 21일 13시 KST
 
+> **2026년 12월 21일의 기록입니다.** 지금의 구조, 명령, 배포 방법은 [README](../README.md)가 기준입니다.
+
 [직전 인계](KCI-SHELF-20261221-1214.md) 이후의 변경이다. 12월 21일 소유자 지시에 따라 실서비스 점검 후 반드시 로그아웃한다. 이 별첨과 수정·시험은 하나의 커밋이다. [이 파일의 최초 커밋](https://github.com/dksdyghks/dksdyghks.github.io/commits/main/_src/kci-harvest/HANDOVER-20261221-batch.md)과 Pages 성공 여부는 수요일 별첨에 번호로 기록한다.
 
 ## 용량 기준과 운영 변경

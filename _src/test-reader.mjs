@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readerWith, READER_PARTS } from './lib-module-harness.mjs';
+import { roomPage, skip } from './lib-room-page.mjs';
 
 // The Reader runs as shipped from _src/site/shelf (reader.js, loaded whole); the rooms are checked to ship the same class.
 const shelf = new URL('site/shelf', import.meta.url);
@@ -1071,4 +1072,65 @@ test('a sole Pencil on the comparison paper interrupts a released pending finger
       pointer('up',43,'touch');idle();assert.deepEqual(saved,[]);
     }
   }
+});
+
+/* ---------- the same reader in a real browser: PDF.js, its text layer and the layout are the engine's own (the pointers are made up) ---------- */
+async function reading(t, width) {
+  const p = await roomPage(t, { width });
+  await p.evaluate(async () => {
+    const { PDFDocument } = await import('./vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'), pdf = await PDFDocument.create();
+    for (let i = 0; i < 2; i++) { const pg = pdf.addPage([600, 800]); pg.drawText('Constitutional law and judicial review', { x: 70, y: 610, size: 22 }); pg.drawText('A second line for comparison', { x: 70, y: 550, size: 22 }); }
+    const { openBytes } = await import('./pdfkit.js'), { Reader } = await import('./reader.js'), doc = await openBytes(await pdf.save());
+    window.changes = [];
+    window.reader = new Reader(document.body, { doc, title: 'QA', id: 'fixture', prefs: { fitText: false }, onMarks: (list) => changes.push(list) });
+    await reader.start();
+    window.sample = (type, device, offset) => {   // (a pointer at the nth letter of the first line)
+      const span = reader.pages[0].el.querySelector('.textLayer span'), range = document.createRange(), down = type === 'pointerdown' || type === 'pointermove';
+      range.setStart(span.firstChild, offset); range.setEnd(span.firstChild, offset + 1); const r = range.getBoundingClientRect();
+      span.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerType: device, pointerId: device === 'pen' ? 11 : 7, isPrimary: true, buttons: down ? 1 : 0, pressure: down ? .5 : 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 }));
+    };
+  });
+  // (the first page's words laid at the size it has now: only then do they stay under the finger)
+  const line = p.locator('.pg').first().locator('.textLayer span').first(), ready = () => p.waitForFunction(() => { const g = reader.pages[0]; return !reader.fitPending && !!g.tl && g.tlScale === reader.scale * (g.k || 1); });
+  await ready(); assert.match(await line.textContent(), /Constitutional/);
+  return Object.assign(p, { line, ready, lens: () => p.locator('.rd-loupe.on').count(), held: () => p.waitForFunction(() => reader.drag?.mode === 'touchsel' && reader.lp?.shown), is: async (what) => assert.ok(await p.evaluate(what), what) });
+}
+const still = "!reader.drag && !reader.lp.on && reader.asRaf == null", settled = '!reader.drag && !reader.fitPending && reader.lastW === reader.scroller.clientWidth';
+
+for (const width of [390, 1080]) test(`in a browser at ${width} px: the lens comes back after its canvas is lost, a turn of the screen waits for the finger, the pen marks what it passes, and closing leaves nothing`, { skip }, async (t) => {
+  const p = await reading(t, width);
+  await p.evaluate("sample('pointerdown', 'touch', 5)"); await p.held(); assert.equal(await p.lens(), 1);
+  await p.evaluate("reader.lp.cv.dispatchEvent(new Event('contextlost'))"); assert.equal(await p.lens(), 0); await p.is("reader.drag.mode === 'touchsel' && !!reader.sel");
+  await p.evaluate("sample('pointermove', 'touch', 17)"); await p.waitForSelector('.rd-loupe.on');
+  await p.setViewportSize({ width: 820, height: width }); await p.waitForFunction('reader.fitPending');
+  await p.evaluate("sample('pointercancel', 'touch', 17)"); await p.waitForFunction(settled); assert.equal(await p.lens(), 0); await p.is('changes.length === 0 && reader.asRaf == null'); await p.ready();
+  await p.evaluate("sample('pointerdown', 'pen', 0); sample('pointermove', 'pen', 9); sample('pointermove', 'pen', 13); sample('pointerup', 'pen', 18)");
+  const marks = await p.evaluate('changes'); assert.deepEqual([marks.length, marks[0].length, marks[0][0].kind, marks[0][0].p], [1, 1, 'hl', 0]); assert.match(marks[0][0].text, /law/);
+  await p.is(still); await p.waitForSelector('.mk.hl');
+  await p.evaluate('(async () => { reader.destroy(); await reader.doc.destroy(); })()'); await p.is("reader.lp.cv.width === 0 && reader.lp.cv.height === 0 && !document.querySelector('.rd-loupe')"); assert.deepEqual(p.wrong, []);
+});
+
+for (const width of [390, 1080]) test(`in a browser at ${width} px: a palm, a capture lost without a word, a scroll at the edge, the app put away and a turn of the screen neither lose a stroke nor strand the lens`, { skip }, async (t) => {
+  const p = await reading(t, width);
+  // a pen that is known by its PointerEvents alone (events made up cannot own a capture: its three calls are played)
+  await p.evaluate(() => {
+    const s = reader.scroller, held = window.held = new Set(), palm = (type) => document.dispatchEvent(Object.assign(new Event(type), { touches: [], changedTouches: [{ identifier: 18, touchType: 'direct' }] }));
+    s.setPointerCapture = (id) => held.add(id); s.hasPointerCapture = (id) => held.has(id); s.releasePointerCapture = (id) => held.delete(id);
+    sample('pointerdown', 'pen', 2); sample('pointermove', 'pen', 8); sample('pointerdown', 'touch', 3); palm('touchcancel'); palm('touchend');
+  });
+  await p.waitForTimeout(350); await p.is("reader.drag?.pointerType === 'pen' && !reader.drag.lifted && changes.length === 0");   // (longer than the wait for a missing lift)
+  await p.evaluate("sample('pointercancel', 'pen', 8); sample('pointerdown', 'pen', 16); sample('pointermove', 'pen', 21); sample('pointermove', 'pen', 27); held.delete(11); sample('pointerdown', 'touch', 4)");
+  await p.is("reader.press?.pointerType === 'touch' && !reader.drag && changes.length === 1"); await p.held();
+  await p.evaluate(() => { const r = reader.scroller.getBoundingClientRect(); window.from = reader.scroller.scrollTop; reader.scroller.dispatchEvent(new PointerEvent('pointermove', { pointerId: 7, pointerType: 'touch', buttons: 1, clientX: r.left + r.width / 2, clientY: r.bottom - 3 })); });
+  await p.waitForFunction('reader.scroller.scrollTop > from && reader.asRaf != null');
+  await p.evaluate(() => {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true }); document.dispatchEvent(new Event('visibilitychange'));
+    delete document.hidden; document.dispatchEvent(new Event('visibilitychange')); window.from = reader.scroller.scrollTop;
+  });
+  await p.waitForTimeout(90); await p.is('reader.scroller.scrollTop === from && ' + still);
+  await p.evaluate("sample('pointerdown', 'touch', 4)"); await p.held(); await p.evaluate('held.clear()');
+  await p.setViewportSize({ width: 820, height: width }); await p.waitForFunction(settled); await p.is(still + ' && changes.length === 1');
+  await p.ready(); await p.line.scrollIntoViewIfNeeded(); await p.ready();
+  await p.evaluate("sample('pointerdown', 'pen', 28); sample('pointermove', 'pen', 32); sample('pointerup', 'pen', 37)");
+  await p.is(still + " && changes.length === 2 && changes.at(-1).at(-1).text.includes('revie')"); assert.deepEqual(p.wrong, []);
 });

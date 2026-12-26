@@ -1,89 +1,86 @@
-# 0128.kr 원본과 도구
+# 0128.kr: 지금의 지도
 
-이 폴더는 사이트에 게시되지 않습니다. GitHub Pages(Jekyll)는 이름이 `_`로 시작하는 폴더를 건너뜁니다.
-저장소가 공개라 GitHub에서는 누구나 볼 수 있으므로 비밀번호(PIN)는 어디에도 넣지 않았습니다.
-송공·요AI의 문은 솔트를 친 반복 해시만 가지고 있고, 테스트는 PIN을 환경변수로 받습니다.
+2026-12-26에 저장소를 보고 새로 썼습니다. 무엇이 어디에 있고, 무엇을 고치고, 어떻게 내보내는지는 **이 문서 하나가 기준**입니다.
+`HANDOVER.md`와 `kci-harvest/*.md`는 쓴 날의 기록입니다. 이 문서와 다르면 이 문서를 따르고, 바뀐 것은 여기를 고칩니다.
 
-## 구성
+- `main`이 곧 실서비스입니다. 푸시하면 GitHub Pages가 1~2분 뒤 0128.kr에 올립니다. `_src/`처럼 `_`로 시작하는 폴더는 사이트에 올라가지 않습니다.
+- 저장소는 공개입니다. 비밀번호, 열쇠, 책장에 든 자료는 파일, 시험, 기록, 커밋 글 어디에도 적지 않습니다.
 
-`site/`: 홈페이지와 두 앱의 원본
+## 무엇이 어디에 있나
 
-| 파일 | 하는 일 |
-|---|---|
-| `build.py` | 홈페이지 내용(학력·소속·논문·과제·발표·강의·수상)과 페이지 생성. 실행하면 저장소 루트의 `index.html`, `404.html`, `psat/`, `yoai/`, `fonts/`를 만들고, claude.ai 미리보기용 `index.html`을 원본 폴더에 만듭니다. |
-| `style.css`, `script.js` | 홈페이지 모양과 동작 |
-| `doors.css`, `doors.js` | 숨은 문: 태극기를 세 번 누르면 송공, 이름을 세 번 누르면 연구실 책장 (요AI는 2026년 11월에 닫음) |
-| `taegukgi.py` | 태극기 SVG |
-| `topicmap.py` | 연구 주제 지도(주제 사이의 연결망). 지금 페이지에서는 쓰지 않음 |
-| `photo-src.jpg`, `make_photo.py` | 프로필 사진과 화면 크기별 WebP 및 공유 카드 생성 도구(ImageMagick) |
-| `serif_subset.py` | 송공 지문 글꼴(Noto Serif KR)을 송공에 나오는 글자와 KS X 1001 한글로 잘라 `fonts/noto-serif-kr/`에 만듦 |
-| `home_fonts.py` | 홈페이지 서명·명조 글꼴을 페이지에 쓰인 글자만 남겨 `fonts/home/`에 만듦 |
-| `psat/` | 송공. `index.html`의 `__V__`는 빌드 때 버전으로 바뀜 |
-| `shelf/` | 연구실 책장 앱(아래 따로 설명) |
-| `shelf-server/` | 연구실 책장 서버(Cloudflare Worker)와 배포·시험 |
-| `shelf-icon/` | (옛 연구실 책장 아이콘. 지금은 `tools/logo/`가 그림) |
+| 주소 | 하는 일 | 고치는 곳 | 만들어지는 곳과 만드는 명령 |
+|---|---|---|---|
+| `/`, `/ko/` | 홈페이지 | 글은 `index.html`과 `ko/index.html`을 직접(두 언어의 글이 두 파일에 다 들어 있음). 모양과 동작은 `_src/site/style.css`, `script.js`, `doors.js` | 두 페이지 안의 사본: `python3 -B _src/site/make_home.py` |
+| `/log/` | 로그 | `_src/site/log/` | `log/`: `python3 -B _src/site/make_log.py` |
+| `/lab/` | 연구실 관리(소유자만) | `_src/site/lab/`, `_src/rooms.json` | `lab/`: `python3 -B _src/site/make_lab.py` |
+| `/1502/`, `/0608/`, `/0224/`, `/r/` | 연구실 앱. `/r/?0305`는 나중에 만든 모든 연구실이 함께 쓰는 하나의 앱 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 네 폴더: `python3 -B _src/sync-research.py --write` |
+| `/search/` | 로그인 없는 자료 검색 | `_src/site/search/` (나머지는 1502호의 파일을 그대로 부름) | `search/`: 위와 같은 명령 |
+| 서버 | 로그인, 동기화, PDF 보관, 로그, 바깥 자료 중계(Cloudflare Worker와 R2 `bookshelf`) | `_src/site/shelf-server/worker.js` | `deploy.py`가 바로 올림 |
+| `/psat/` | 송공 | `_src/site/psat/` | `psat/`: 만드는 명령 없음. 고친 파일을 복사하고, `index.html`의 `?v=__V__`에는 전부 같은 새 값을 손으로 넣음(파일이 하나라도 바뀌면 이 값도 바꿈: 기기에 남은 사본의 판 번호) |
 
-`tools/`: 검증과 테스트
+- 손으로 고치는 것: `404.html`(`0128.kr/305`를 `/r/?305`로 보냄), `robots.txt`, `sitemap.xml`, `contact.vcf`, `cv-ko.pdf`, `cv-en.pdf`, 그리고 `publications.bib`·`.ris`·`.csl.json`(논문을 더하면 셋 다. `test-publications.py`가 홈페이지와 맞추어 봄).
+- 옛 주소를 위해 남긴 것: `shelf/`(→ `/1502/`), `yoai/sw.js`(닫은 앱의 사본을 기기에서 지움).
+- 홈페이지의 숨은 문(세 번 누름): 메뉴의 `0128.`은 송공, 맨 아래 큰 `0128.`의 `01`은 로그 관리, `28`은 연구실 관리. 비밀번호는 각 앱과 서버가 묻고 홈페이지에는 아무것도 두지 않습니다.
+- 글꼴은 쓰인 글자만 남긴 것입니다(`fonts/home/`, `_src/site/log/`, `_src/site/lab/`). 새 글자를 쓰면 `home_fonts.py`의 `_cut`으로 다시 자릅니다. 홈페이지의 빠진 한글은 `test-home-fonts.mjs`가 잡습니다. 자르기 전 글꼴은 저장소에 없습니다.
 
-| 폴더 | 내용 |
-|---|---|
-| `psat/` | 문항 검증. `bankcheck.js`(정답·해설 일관성), `verify-new.py`·`verify-bank.py`(계산·논리 문항 전수 재풀이), `textverify.js`·`dataverify.js`(화면에 보이는 문장만 읽고 독립 재풀이), `particles.js`(조사), `lint.js`(띄어쓰기·중복), `levels.js`·`test-gen.js`(생성기가 난이도마다 정상 출제하는지) |
-| `sg/` | 화면 테스트(Playwright). `flow.js`(풀이 흐름), `set-test.js`·`set40.js`(실전 세트), `doors-test.js`(숨은 문), `bankall.js`·`chartclip.js`·`tablewide.js`(모든 문항 렌더링, 그래프 잘림, 표 넘침), `pwa-test.js`(오프라인과 새 버전 교체), `hero.js`·`edu.js`·`home.js`·`stmt-widths.js`·`nf.js`(홈페이지), `yoai-test*.js`(요AI, 가짜 API) |
-| `cat/` | 고양이 그림(`cat.js`)과 송공 링크 미리보기 카드(`og-cat.js`). 홈페이지 탭 아이콘은 이제 `logo/`가 그림 |
-| `logo/` | 창 마크: 홈페이지(17:00 해 지는 바다와 고양이, 탭의 낮·자리 비움·밤·밤 자리 비움 네 가지)·연구실(21:00 불 켜진 한 칸)·로그(01:28 달 아래 고양이)의 모든 아이콘. `python3 tools/logo/make.py --out DIR`로 사이트와 같은 경로에 그려 비교한 뒤 옮김(연구실 아이콘은 1502/·0608/에도 같은 파일) |
-| `lh/` | GitHub Pages처럼 gzip으로 보내는 정적 서버(`gzserve.js`)와 Lighthouse |
+## 연구실 앱
 
-## 다시 작업할 때
+- 빌드 도구가 없는 ES 모듈입니다. `app.js`에는 잠금 화면과 로그인만 있고 화면들은 `app-*.js`에 있습니다. 읽기는 `reader*.js`, 기기 저장은 `store.js`, 서버 호출은 `api.js`, 논문 검색은 `pfind.js`와 `kciq.js`, 판례는 `cases.js`·`precq.js`·`hjq.js`, 법령은 `laws.js`입니다.
+- 새 모듈은 `sync-research.py`의 `SEARCH`나 `ROOM_ONLY` 한쪽에 적습니다(빠지면 명령이 멈춤). 눌러야 비로소 쓰는 것이면 `app.js`의 `LATER`에도 적습니다.
+- `sync-research.py`는 모듈, 스타일, `config.js`, `sw.js`, 출시 목록 `release.json`, 그리고 `index.html`의 주소와 스크립트를 씁니다. `index.html`의 제목과 첫 화면, `manifest.webmanifest`, 아이콘은 방 폴더의 것이 원본입니다(`/r/`은 전부 만들어짐).
+- 파일 주소는 내용의 해시(`?v=`)라서 바뀐 파일만 다시 받습니다. `room-drift.py`는 방의 파일이 원본에서 벗어났는지, `check-release.mjs`는 해시가 맞는지 봅니다.
+- `vendor/`(pdf.js, pdf-lib, tesseract)는 받은 그대로 둡니다. `1502/`, `0608/`, `0224/`에 같은 것이 있고, `/r/`은 `1502/`의 것을 씁니다.
 
-Claude Code 클라우드 세션의 경로를 기준으로 합니다.
+## 자료 색인과 만드는 작업
 
-```bash
-git clone https://github.com/dksdyghks/dksdyghks.github.io /home/user/dksdyghks.github.io
-cp -r /home/user/dksdyghks.github.io/_src/site /home/user/yohan-ahn
-cp -r /home/user/dksdyghks.github.io/fonts /home/user/yohan-ahn/fonts
-pip install fonttools brotli
-python3 /home/user/yohan-ahn/build.py
+`1502/`에 있는 다음 자료는 모든 연구실과 `/search/`가 함께 읽습니다. GitHub Actions가 만들어 `main`에 커밋합니다. 도구는 `_src/site/shelf/_tools/`에 있습니다.
+
+| 폴더, 파일 | 내용 | 만드는 작업(`.github/workflows/`) |
+|---|---|---|
+| `kci/`, `kciq/` | 법학 논문 목록과 그 검색 색인 | `kci-back`(매일 20:41), `kci-sweep`(화~일 07:10, 모을 날짜가 남아 있는 동안), `shelf-indexes`(월 03:23) |
+| `prec/`, `precq/` | 법원 판결(번호, 본문의 낱말) | `kci-back`이 새 판결을 더하고, `shelf-indexes`가 다시 만듦(`precq/`는 네 주마다) |
+| `hjq/` | 헌법재판소 결정 | `kci-back`이 새 결정을 더함. 전체는 `hj_fetch.py`, `hj_index.py`를 손으로 |
+| `lead/` | 추천 판례·법령 | 위 두 작업의 끝에 `kci-harvest/lead-index.sh` |
+| `lawidx.json`, `rulesidx.json` | 법령, 행정규칙·자치법규의 위치 | `shelf-indexes` |
+| `lawhist/` | 조문 연혁 | 없음. `law_hist.py`를 손으로 |
+
+- `kci-journals`는 학술지 목록만 다시 받는 작업이고 손으로만 돌립니다. 시각은 모두 한국 시각입니다.
+- 작업은 `kci-harvest/check-index.sh`가 아래의 배포 점검까지 모두 통과시킨 뒤에만 `publish-index.sh`로 올립니다. 그래서 시험을 깨뜨린 채 두면 그날 밤 자료도 올라가지 않습니다.
+- `kci-harvest/`에는 이 셸 파일들과 손으로 돌리는 수집 도구, 그리고 날짜를 적은 작업 기록이 함께 있습니다.
+
+## 점검과 시험
+
+```
+sh _src/predeploy.sh                         # 전부. 끝에 '모두 통과'가 나와야 함
+node --test _src/test-lab.mjs                # 하나만
+python3 -B _src/test-publications.py         # 도구와 인용 파일의 시험은 파이썬
 ```
 
-글꼴 원본(TTF)은 다시 자를 일이 생길 때 Google Fonts에서 받아 `/home/user/yohan-ahn/fonts-src/`에 둡니다(저장소에는 넣지 않음).
-글자가 그대로면 빌드는 자른 글꼴을 다시 만들지 않습니다.
+- 배포 점검이 보는 것: 원본과 사본이 같은지, 방별 차이, 출시 목록, 공백과 병합 흔적, `_src/`의 `test-*.mjs`와 `test-*.py`, 서버의 `test*.mjs`와 `test-deploy.py`.
+- 비교할 커밋(기본 `origin/main`)이 없으면 비교하지 못했다고 말하고 실패로 끝납니다.
+- 브라우저 시험은 Playwright의 Chromium이 있으면 함께 돌고 없으면 건너뜁니다. `test-publications.py`는 lxml이 없으면 건너뜁니다. 화면을 고쳤다면 건너뛰지 않은 결과를 봅니다.
+- `_src/lib-*.mjs`, `plain-css.mjs`, `qa-long-reader.js`, `fixtures/`는 시험이 함께 쓰는 것입니다.
+- 시험에는 지어낸 이름과 가짜 비밀번호만 씁니다. 실서비스의 자료로 시험하지 않습니다.
 
-## 테스트
+## 내보내기
 
-```bash
-mkdir -p /tmp/yohan-work && cp -r /home/user/dksdyghks.github.io/_src/tools/* /tmp/yohan-work/
-export SONGGONG_PIN=송공비밀번호 YOAI_PIN=요AI비밀번호
-python3 /tmp/yohan-work/sg/mkpdf.py /tmp/yohan-work/sg/small.pdf 6 Short
-python3 /tmp/yohan-work/sg/mkpdf.py /tmp/yohan-work/sg/big.pdf 120 Long
-sh /tmp/yohan-work/sg/serve.sh
-(cd /home/user/dksdyghks.github.io && python3 -m http.server 8766 --bind 127.0.0.1 &)
-(cd /tmp/yohan-work/lh && npm install && node gzserve.js /home/user/dksdyghks.github.io 8770 &)
-```
+1. 원본을 고치고 위 표의 명령으로 사본을 만듭니다.
+2. `git fetch origin` 뒤 `sh _src/predeploy.sh`. 하나라도 실패하면 내보내지 않습니다.
+3. 서버도 고쳤다면 **서버를 먼저** 올립니다: `python3 -B _src/site/shelf-server/deploy.py` (`--check`는 연결만 확인. 끝에 `worker: True []`). 새 서버는 아직 열려 있는 옛 화면의 요청도 그대로 받아야 합니다.
+4. 커밋한 뒤 `git fetch origin && git rebase origin/main && git push origin HEAD:main`. 색인 작업이 수시로 `main`에 커밋하므로 rebase가 필요하고, 강제 푸시는 하지 않습니다. 그사이 앱이나 색인이 바뀌었으면 2번을 다시 합니다.
+5. 실서비스에서 봅니다. 연구실에 들어갔다면 로그아웃합니다.
 
-문항을 고치거나 더하면 `tools/psat/`의 검증을 모두 통과시킨 뒤 배포합니다. 예를 들어 `node /tmp/yohan-work/psat/bankcheck.js`, `python3 /tmp/yohan-work/psat/verify-new.py`가 있습니다.
-화면 테스트는 `node /tmp/yohan-work/sg/flow.js mobile`처럼 실행합니다.
+기기에는 옛 앱이 한동안 남습니다. 저장하는 자료의 모양을 바꿀 때는 옛 앱이 읽을 수 있어야 합니다.
 
-## 연구실 두 곳의 공통 코드 수정
+## 하지 말 것
 
-공통 메모 화면은 `site/shelf/app-memos.js`에서 수정합니다. 저장소, 근거함, 앱 스타일, 오프라인 캐시도 `site/shelf/`가 기준입니다. 아래 명령은 저장소 최상위 폴더에서 실행합니다.
+- `1502/`, `0608/`, `0224/`, `r/`, `search/`, `lab/`, `log/`의 만들어진 파일과 색인을 손으로 고치지 않습니다. 다음에 만들 때 사라지거나 점검에서 걸립니다.
+- `_src/site/build.py`로 홈페이지를 다시 만들어 덮지 않습니다. 홈페이지를 처음부터 만들던 도구인데, 그 뒤의 수정이 절반 넘게 두 페이지에만 들어가 있어 다시 만들면 옛 모습으로 돌아갑니다. `make_home.py`가 이 파일의 `mini_js`를 빌려 쓰므로 지우지는 않습니다.
+- `deploy.py --first`와 `--log-pass`는 처음 세울 때와 로그 비밀번호를 바꿀 때만 씁니다. 비밀번호는 그 명령의 환경 변수로만 넘깁니다.
+- 바깥 사이트의 접근 제한을 피하지 않고, 소유자의 이름과 메일을 바깥 요청에 넣지 않습니다.
 
-책장 앱의 입구 `app.js`에는 잠금 화면·로그인·동기화·공통 도구만 있고, 나머지는 구역별 모듈 `app-*.js`(책장 목록, 찾기, 판례·법령 화면, 읽기, 설정 등)에 있습니다. 이 모듈들은 비밀번호 첫 자리를 누를 때 `loadRest()`가 함께 받으므로 잠금 화면이 받는 파일은 늘지 않습니다. 모듈을 새로 나누면 `loadRest()`의 목록에 넣고, 입구가 부르는 함수는 그 목록 아래에서 받아 둡니다. 여러 모듈이 함께 바꾸는 값은 `app.js`의 `shared` 하나에 둡니다. 생성기는 `app.js`와 `app-*.js`에 같은 방별 규칙(608호의 1502 전용 구간 제거)을 적용하고, import map 에 `./app.js` 도 입구와 같은 주소로 넣어 모듈이 하나로만 실행되게 합니다.
+## 낡았지만 남겨 둔 것
 
-1. `python3 _src/sync-research.py`로 원본과 배포본 간 차이를 먼저 확인합니다. 이미 차이가 있으면 두 연구실에 따로 반영된 변경을 먼저 검토합니다.
-2. 원본을 수정한 뒤 `python3 _src/sync-research.py --write`로 두 연구실에 반영합니다. 이 명령은 모듈과 스타일 전부, config.js, sw.js, 그리고 출시 목록 `release.json`(파일마다 내용의 SHA-256 앞 10자리)과 index.html 의 주소(내용 해시, 입구 app.js 와 `data-v` 는 출시 번호)·import map 을 다시 씁니다. 오프라인 캐시(sw.js)는 이 목록대로만 설치하므로 손으로 적는 모듈 목록은 없습니다. 전체 사이트를 다시 생성할 때 쓰는 명령과 범위가 다릅니다.
-3. `git diff --check`와 `python3 _src/qa-research.py`로 검사합니다. 배포 직전 기준 커밋이 바뀌었다면 새 변경과 통합하고 검사를 다시 실행합니다. 두 연구실과 로그의 저장 데이터는 테스트에 사용하지 않습니다.
-
-## 연구실 책장 (`shelf/`, 0128.kr/1502/ 및 0128.kr/0608/)
-
-논문·책 PDF를 올려 두고 어느 기기에서나 읽고 밑줄·형광펜을 긋는 개인 책장입니다.
-
-- **들어가기**: 홈페이지 이름을 세 번 누르면 바로 앱으로 갑니다. 이 PIN은 실제 파일을 지키므로 공개 페이지에는 해시조차 두지 않고, 앱의 비밀번호 화면에서 받은 PIN을 서버만 확인합니다(8번 틀리면 한 시간 잠김). 기기마다 처음 한 번만 묻습니다.
-- **서버**: `site/shelf-server/worker.js`. Cloudflare Worker `bookshelf`와 R2 버킷 `bookshelf`(아시아·태평양)로 돌아가고, 주소는 https://bookshelf.yhahn0128.workers.dev 입니다. PIN은 서버 비밀값으로 페퍼를 친 해시(`PIN_HASH`)만 두며, 8번 틀리면 한 시간 잠깁니다. 원본 PDF는 올린 그대로 두고, 밑줄은 따로 저장했다가 내려받기·인쇄할 때 PDF 표준 주석으로 넣습니다(잠긴 PDF는 쪽을 그림으로 바꿔 밑줄과 함께 만듦).
-- **동기화**: 기기는 화면에 앱이 떠 있는 동안 몇 초마다 `GET /api/sync`로 가진 판(etag)을 보내고, 바뀐 것(책장·읽던 곳·열린 문서의 밑줄)만 받습니다. 밑줄은 한 줄 한 줄 시각으로 합치므로 기기를 오가도 사라지지 않고, 인터넷 없이 한 표시(★△✕ 포함)는 기기에 두었다가 연결되면 보냅니다.
-- **공유로 넣기**: 설정에서 만드는 '공유 키'는 `POST /api/inbox`(본문이 PDF 그대로, `?name=`은 선택)만 쓸 수 있는 키입니다(설정의 이 항목은 아이패드·아이폰에서만 보입니다). 아이패드·아이폰 단축어가 이 키로 PDF를 넣으면 책장 맨 위에 '정리하는 중'으로 들어가고, 앱을 연 기기가 표지 그림·본문 색인·'저자_제목' 이름 정리(`shelf/naming.js`)를 마칩니다. 60MB까지.
-- **휴지통**: 7일 보관 뒤 다음 변경 때 지워집니다.
-- **처음 배포** (Cloudflare 대시보드에서 R2를 켠 뒤): `SHELF_PIN=비밀번호 python3 site/shelf-server/deploy.py --first`. Cloudflare API 토큰은 세션 환경의 비밀 설정(api.cloudflare.com)이 요청에 붙여 주므로 파일에 없습니다.
-- **코드만 다시 배포**: `python3 site/shelf-server/deploy.py` (저장된 비밀값은 그대로 둠)
-- **서버 시험**: `cd site/shelf-server && node test.mjs` (가짜 R2와 임시 PIN 123456. 진짜 PIN은 쓰지 않음)
-- **외부 코드**: `shelf/vendor/`의 pdf.js 4.10.38과 pdf-lib 1.17.1은 npm 패키지의 배포본 그대로입니다. 사이트에만 두고 `_src`에는 넣지 않습니다(`npm pack pdfjs-dist@4.10.38 pdf-lib@1.17.1`로 다시 받을 수 있음).
-- **아이콘**: `python3 tools/logo/make.py --out DIR` (Playwright). `DIR/_src/site/shelf/`의 아이콘을 `site/shelf/`와 1502/·0608/에 같은 파일로 둠
+- `build.py`만 부르는 것: `site/topicmap.py`, `taegukgi.py`, `serif_subset.py`, `doors.css`, `catpeek.svg`, `catwalk.svg`, `make_hero.py`와 `hero*`. `site/shelf-icon/`은 아무도 부르지 않습니다.
+- `tools/sg/`, `tools/yd/`, `tools/cat/`, `tools/lh/`, `tools/judgment/`: 2026년 11월의 시험과 그림. 점검이 돌리지 않으며 지금 화면과 맞는지 확인하지 않았습니다.
+- `tools/logo/`(아이콘을 그리는 도구)와 `tools/psat/`(송공 문항 검증)도 손으로 돌릴 때만 씁니다. `qr/`은 명함용 그림입니다.

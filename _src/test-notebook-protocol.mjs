@@ -3,6 +3,7 @@
 // a temporary R2 store. The browser suite exercises real IndexedDB separately.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { roomPage, skip } from './lib-room-page.mjs';
 import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
@@ -165,4 +166,17 @@ test('invalid responses, changed consent and stale snapshots cannot overwrite lo
     });
     assert.deepEqual((await request()).documents,[]);
   }
+});
+
+test('the store itself, in a browser: a notebook changed meanwhile is not written over, and a record that is spoilt is not read as none',{skip},async t=>{
+  const page=await roomPage(t), got=await page.evaluate(async()=>{
+    const db=await import('./store.js'), room='1502', key=db.notebookKey(room), [a,b]=['a','b'].map(c=>c.repeat(24)), record=id=>db.readingMemoKey(room,id);
+    const meta={enabled:true,epoch:'check',tag:'old',generation:3,base:[]}, next={...meta,tag:'new',generation:4}, all=()=>db.readingMemoRecords(room,{strict:true});
+    await db.put('kv',key,meta); await db.put('kv',record(a),[{rev:'1'}]); await db.put('kv',record(b),[{rev:'2'}]);
+    const wrote=await db.commitNotebook(room,meta,next,{before:[a,b].map(fileId=>({fileId,notes:[{rev:'1'}]})),after:[]});   // (b is another since it was read)
+    const stale=await db.commitNotebook(room,{...meta,generation:2},next), kept=[(await db.get('kv',key)).tag,(await all()).map(d=>d.notes[0].rev)];
+    await db.put('kv',record(b),{broken:true});
+    return [wrote,stale,...kept,await all().then(()=>'read',()=>'refused')];
+  });
+  assert.deepEqual([got,page.wrong],[[false,false,'old',['1','2'],'refused'],[]]);
 });

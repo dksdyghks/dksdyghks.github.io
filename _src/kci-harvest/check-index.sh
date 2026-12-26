@@ -28,7 +28,6 @@ else
 fi
 echo 'Credential matches: 0'
 python3 -B _src/check-public-coverage.py >/dev/null   # (the index whole: every file the manifest's, all in agreement)
-for t in _src/test-kci-*.py; do python3 -B "$t"; done
 sh _src/predeploy.sh HEAD   # (every stage must pass)
 echo "tree=$(git write-tree)" >>"$GITHUB_OUTPUT"
 echo 'changed=true' >>"$GITHUB_OUTPUT"

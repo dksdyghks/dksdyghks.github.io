@@ -4,7 +4,12 @@ import {after,test} from 'node:test';
 import {existsSync,readFileSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import path from 'node:path';
+import {execFileSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 const pages={en:readFileSync(new URL('../index.html',import.meta.url),'utf8'),ko:readFileSync(new URL('../ko/index.html',import.meta.url),'utf8')};
+test('the two pages hold style.css, script.js and doors.js as they stand (else: python3 -B _src/site/make_home.py)',()=>{
+  execFileSync('python3',['-B',fileURLToPath(new URL('./site/make_home.py',import.meta.url)),'--check']);
+});
 for(const [lang,html] of Object.entries(pages)){
   const part=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>0&&j>i,a);return html.slice(i,j)};
   test(lang+' keeps its share card and printable layout, and every inline script parses',()=>{
@@ -92,7 +97,7 @@ async function open(lang,width,height=820,reducedMotion='reduce'){
   const finger=width<1000,page=await browser.newPage({viewport:{width,height},hasTouch:finger,isMobile:finger,reducedMotion}),wrong=[];
   page.on('pageerror',e=>wrong.push(String(e)));
   await page.route('**/*',r=>{const u=new URL(r.request().url()),f=new URL('..'+u.pathname.replace(/\/$/,'/index.html'),import.meta.url);
-    return u.hostname==='home.invalid'&&existsSync(f)?r.fulfill({body:readFileSync(f),contentType:TYPES[f.pathname.split('.').pop()]}):r.abort()});
+    return /^(home\.invalid|0128\.kr)$/.test(u.hostname)&&existsSync(f)?r.fulfill({body:readFileSync(f),contentType:TYPES[f.pathname.split('.').pop()]}):r.abort()});
   await page.goto('https://home.invalid/'+(lang==='ko'?'ko/':''));
   await page.evaluate(()=>document.fonts.ready.then(()=>new Promise(ok=>setTimeout(ok,300))));
   return {page,wrong};
@@ -158,4 +163,39 @@ test('the courses in Korean stand beside each other where the card has room',{sk
     const rows=await page.evaluate(()=>new Set([...document.querySelectorAll('[lang=ko] .course-list li')].filter(x=>x.offsetParent).map(x=>Math.round(x.getBoundingClientRect().top))).size);
     assert.ok(rows>0&&rows<=most,`${rows} rows at ${width}`);await page.close();
   }
+});
+test('an address shows the same language and part opened afresh, followed within the page, reloaded, and gone back to',{skip},async()=>{
+  const {page,wrong}=await open('en',1180),HOME='https://0128.kr';
+  const titles={en:/<title>([^<]*)/.exec(pages.en)[1],ko:/<title>([^<]*)/.exec(pages.ko)[1]};
+  const here=()=>page.evaluate(()=>new Promise(ok=>setTimeout(()=>{
+    const v=[...document.querySelectorAll('.view')].filter(x=>x.offsetHeight),t=location.hash&&document.getElementById(location.hash.slice(1)),y=t?t.getBoundingClientRect().top:0;
+    ok({shown:v.map(x=>x.id.slice(5)).join(),lang:document.documentElement.lang,title:document.title,canonical:document.querySelector('[rel=canonical]').href,seen:y>-innerHeight/2&&y<innerHeight});
+  },250)));
+  const is=lang=>({shown:lang,lang,title:titles[lang],canonical:HOME+(lang==='ko'?'/ko/':'/'),seen:true});
+  const path=u=>u.split(/[?#]/)[0]==='/ko/'?'ko':'en';
+  for(const [address,lang] of [['/','en'],['/ko/','ko'],['/#papers','ko'],['/ko/#papers','ko'],['/#en-papers','en'],['/ko/#en-papers','en'],['/#paper-near-space','ko'],['/ko/#en-paper-near-space','en'],
+    ['/?lang=ko','ko'],['/ko/?lang=en','en'],['/?lang=ko#en-papers','en'],['/ko/?lang=en#papers','ko'],['/ko/#no-such-part','ko'],['/#en-no-such-part','en']]){
+    await page.goto('about:blank');await page.goto(HOME+address);assert.deepEqual(await here(),is(lang),address);
+    const [plain,part]=address.split('#');if(!part)continue;
+    await page.goto('about:blank');await page.goto(HOME+plain);const first=await here();
+    await page.evaluate(h=>{location.hash=h},part);assert.deepEqual(await here(),is(lang),address+' within the page');
+    await page.goBack();assert.deepEqual(await here(),first,plain+' gone back to');assert.equal(first.shown,(/lang=(..)/.exec(plain)||[])[1]||path(plain));
+    await page.goForward();assert.deepEqual(await here(),is(lang),address+' gone forward to');
+    await page.reload();assert.deepEqual(await here(),is(lang),address+' reloaded');
+  }
+  // the switch, and the button that leads to the top: the address keeps to the language shown
+  await page.goto('about:blank');await page.goto(HOME+'/');await page.evaluate(()=>{location.hash='en-papers'});await here();
+  await page.locator('.view:visible .lang-btn').click();assert.equal((await here()).shown,'ko');await page.reload();assert.equal((await here()).shown,'ko');
+  await page.goBack();assert.deepEqual([(await here()).shown,new URL(page.url()).pathname],['en','/']);
+  await page.goto('about:blank');await page.goto(HOME+'/ko/#en-papers');await here();await page.locator('.view:visible .top-foot').click();await page.waitForFunction(()=>scrollY===0);
+  assert.deepEqual([page.url(),(await here()).shown],[HOME+'/','en']);await page.reload();assert.equal((await here()).shown,'en');
+  assert.deepEqual(wrong,[]);await page.close();
+});
+test('a font that comes late sets the page at the part of its address, unless the reader has read on, also after a step back or forward',{skip},async()=>{
+  const {page}=await open('en',820),HOME='https://0128.kr',y=()=>page.evaluate(()=>new Promise(ok=>setTimeout(()=>ok(Math.round(scrollY)),250)));
+  const font=()=>page.evaluate(()=>{document.fonts.dispatchEvent(new Event('loadingdone'))}),on=async()=>{await page.mouse.wheel(0,900);return y()};
+  await page.goto(HOME+'/');await page.mouse.move(400,400);await on();
+  await page.evaluate(()=>{location.hash='papers'});const part=await y();await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));await font();assert.equal(await y(),part);
+  for(const step of ['read on','goBack','goForward']){if(step!=='read on')await page[step]();const read=await on();await font();assert.equal(await y(),read,step)}
+  await page.close();
 });

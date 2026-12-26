@@ -1,4 +1,4 @@
-"""Offline check of public home pages and RIS/BibTeX exports (Python 3 + lxml).
+"""Offline check of public home pages and RIS/BibTeX exports (Python 3 + lxml; without lxml it is skipped).
 
 Optional --metadata DIR checks saved public landing pages named <RIS-ID>.html.
 An absent page, missing metadata or differing title needs review, never a
@@ -12,7 +12,11 @@ from datetime import date, datetime
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from lxml import html
+try:
+    from lxml import html
+except ImportError:
+    print("skipped: no lxml here")
+    raise SystemExit
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -81,9 +85,15 @@ def destination(r):
     return field, query[field][0]
 
 
+def shortened(shown, title):
+    """The page may leave letters out of a title, never add or change any."""
+    rest = iter(re.sub(r"\s", "", title))
+    return all(c in rest for c in re.sub(r"\s", "", shown))
+
+
 def check_page(path, data):
     doc = html.fromstring(path.read_text(encoding="utf-8"))
-    views = [doc.get_element_by_id(k).xpath(".//li") for k in ("papers", "en-papers")]
+    views = [doc.get_element_by_id(k).xpath('.//li[@class="pub"]') for k in ("view-ko", "view-en")]
     check(all(len(rows) == len(data) for rows in views), str(path) + " article count")
     previous = date.max
     titles = []
@@ -92,9 +102,10 @@ def check_page(path, data):
         when = date.fromisoformat(r["DA"].replace("/", "-"))
         check(when <= previous, label + "out of order")
         previous = when
-        check(text(ko.find(".//h3")) == r["TI"], label + "title")
+        check(shortened(text(ko.find(".//h3")), r["TI"]), label + "title")
         check(ko.xpath(".//h3/a/@href") == [r["UR"]], label + "destination")
         check(text(ko.find('.//span[@class="jr"]')) == r["JO"], label + "journal")
+        check(en.get("id") == "en-" + ko.get("id"), label + "not the same paper in English")
         title = text(en.find(".//h3"))
         check(title and title not in titles, label + "English title")
         titles.append(title)
@@ -102,11 +113,9 @@ def check_page(path, data):
             stamp = text(row.find('.//span[@class="when"]'))
             fmt = "%Y. %m. %d." if row is ko else "%b %d, %Y"
             check(datetime.strptime(stamp, fmt).date() == when, label + "date")
-            journal = text(row.find('.//span[@class="jr"]'))
-            details = text(row.find('.//span[@class="jv"]'))[len(journal):]
-            check(re.findall(r"\d+", details) == [r[k] for k in ("VL", "IS", "SP", "EP") if k in r],
+            check(re.findall(r"\d+", text(row.find('.//span[@class="vp"]'))) == [r[k] for k in ("VL", "IS", "SP", "EP") if k in r],
                   label + "volume, issue or pages")
-            authors = row.find('.//span[@class="au"]').get("title")
+            authors = text(row.find('.//span[@class="ab"]//span[@class="vh"]')).rstrip(",")
             if row is ko:
                 check(authors.split("·") == r["AU"], label + "author order")
             else:

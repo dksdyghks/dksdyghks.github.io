@@ -87,11 +87,12 @@ const PIN = '739164', API = JSON.parse(read('_src/rooms.json')).rooms[0].api, HO
 const TYPES = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html; charset=utf-8', '.png': 'image/png', '.woff2': 'font/woff2' };
 let browser; after(() => browser?.close());
 
-// a server with a bucket of its own; ask: what a page or a person asks it; cut: what of it is lost on the way
+// a server with a bucket of its own; ask: what a page or a person asks it; cut: what of it is lost on the way (half: a 200 that breaks off);
+// hold: what an answer waits for on its way back
 async function lab(t) {
   const dir = mkdtempSync(join(tmpdir(), 'lab-')), sha = (s) => createHash('sha256').update(s).digest('hex'), bucket = new MockR2(dir), late = [];
   t.after(() => rmSync(dir, { recursive: true, force: true }));
-  const env = { BUCKET: bucket, ALLOWED_ORIGINS: HOME, PEPPER: 'p', PIN_HASH: sha('p:' + PIN) }, w = { bucket, asked: [], cut: () => '' };
+  const env = { BUCKET: bucket, ALLOWED_ORIGINS: HOME, PEPPER: 'p', PIN_HASH: sha('p:' + PIN) }, w = { bucket, asked: [], cut: () => '', hold: () => {} };
   w.send = async (req) => { const res = await worker.fetch(req, env, { waitUntil: (p) => late.push(p) }), body = Buffer.from(await res.arrayBuffer()); await Promise.allSettled(late.splice(0)); return { status: res.status, headers: Object.fromEntries(res.headers), body }; };
   w.ask = async (method, path, body, key = '') => JSON.parse((await w.send(new Request(API + path, { method, headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key }, body: body && JSON.stringify(body) }))).body);
   w.own = async (method, path, body) => w.ask(method, '/api/lab/rooms' + path, body, (w.key ||= (await w.ask('POST', '/api/lab/open', { pin: PIN })).key));
@@ -113,7 +114,8 @@ async function visit(t, w, owner = true) {
     const cut = w.cut(q.method(), u.pathname);
     if (u.origin !== API || cut === 'before') return r.abort();
     const res = await w.send(new Request(q.url(), { method: q.method(), headers: await q.allHeaders(), body: q.postDataBuffer() || undefined }));
-    return cut ? r.abort() : r.fulfill(res);
+    await w.hold(q);
+    return cut === 'half' ? r.fulfill({ ...res, body: res.body.subarray(0, res.body.length >> 1) }) : cut ? r.abort() : r.fulfill(res);
   });
   await p.goto(HOME + '/lab/');
   p.type = async (digits) => { for (const d of digits) await p.keyboard.press(d); };
@@ -299,6 +301,67 @@ web('새 연구실 만들기: when the answer is lost the list tells; a room tha
     await p.keyboard.press('Enter'); assert.match(await p.link(), new RegExp(`\\?0${no}#i=`));
   }
   assert.deepEqual(await w.numbers(), ['0608', '0224', '0305', '0711', '0831']);
+});
+
+const back = (p) => Promise.all([p.waitForRequest(/\/api\/lab\/rooms$/), p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); })]);   // (the owner comes back to the tab)
+// the list asked for by coming back, its answer held; → let it come, and wait till the page has it
+const late = async (w, p) => {
+  let go, q; const wait = new Promise((ok) => { go = ok; }), held = new Promise((ok) => { w.hold = (x) => { if (q || x.method() !== 'GET' || !x.url().endsWith('/api/lab/rooms')) return; q = x; ok(); return wait; }; });
+  await back(p); await held;
+  return async () => { go(); await (await q.response()).finished(); await p.evaluate(() => new Promise((ok) => setTimeout(ok, 50))); };
+};
+const shown = (p, no) => p.evaluate((n) => [...document.querySelectorAll('.ours ol li')].map((l) => l.textContent.replace(/\s/g, ' ')).find((s) => s.startsWith(n + '호')) || '', no);
+
+web('a list asked for before 연구실 닫기 and come after it does not show the room open again; the later of two lists stands, whichever comes last', async (t) => {
+  const w = await lab(t); await w.room('0305'); const p = await visit(t, w); await p.enter(); let old = await late(w, p);
+  await p.menu(305, '닫기'); await p.waitForTimeout(1050); await p.getByRole('button', { name: '닫기' }).click(); await p.waitForSelector('.shut');
+  await old(); assert.equal(await shown(p, 305), '305호0MB / 5GB · 닫힘'); assert.deepEqual(await p.menu(305), ['다시 열기', '호수·사용자 바꾸기']); await p.keyboard.press('Escape');
+  // opened again on another device between the two; then a later list that is lost does not hold back the one before it
+  const other = async (act) => w.own('POST', `/${(await w.own('GET', '')).rooms.find((x) => x.no === '0305').id}/${act}`);
+  old = await late(w, p); await other('open'); await back(p); await p.waitForSelector('.shut', { state: 'detached' });
+  await old(); assert.equal(await shown(p, 305), '305호0MB / 5GB');
+  await other('close'); old = await late(w, p); w.cut = () => 'before'; await Promise.all([p.waitForEvent('requestfailed'), back(p)]); w.cut = () => '';
+  await old(); assert.equal(await shown(p, 305), '305호0MB / 5GB · 닫힘');
+});
+
+web('an act the server refused has changed nothing: the list on its way is drawn all the same', async (t) => {
+  const w = await lab(t); await w.room('0305'); await w.own('POST', '', { no: '0831' }); const p = await visit(t, w); await p.enter();
+  await w.own('POST', `/${(await w.own('GET', '')).rooms.find((x) => x.no === '0305').id}/close`);   // (on another device)
+  let old = await late(w, p); await p.menu(831, '삭제'); await p.type('111111'); await p.waitForSelector('.pin .say.err');
+  await old(); await p.keyboard.press('Escape'); assert.equal(await shown(p, 305), '305호0MB / 5GB · 닫힘');
+  await w.room('0711'); old = await late(w, p); await p.getByRole('button', { name: '새 연구실 만들기' }).click(); await p.fill('[name=no]', '711'); await p.keyboard.press('Enter'); await p.waitForSelector('form .say.err');
+  await old(); await p.keyboard.press('Escape'); assert.equal(await shown(p, 711), '711호0MB / 5GB');
+});
+
+web('a new room, or another user\'s, whose list was lost: asked for again as the window closes, and said when it is lost again', async (t) => {
+  const w = await lab(t); await w.room('0305'); const p = await visit(t, w); await p.enter();
+  // lists: how many are lost once the act is done
+  const lose = (act, lists) => { let done = false; w.cut = (m, path) => (m === 'POST' && path.endsWith(act) ? (done = true, '') : done && m === 'GET' && lists-- > 0 ? 'before' : ''); };
+  const change = async (no) => { await p.fill('[name=no]', no); await Promise.all([p.waitForEvent('requestfailed'), (async () => { await p.keyboard.press('Enter'); if (await p.locator('.pin .pad').isVisible()) await p.type(PIN); })()]); await p.link(); await p.keyboard.press('Escape'); };
+  lose('/user', 1); await p.menu(305, '바꾸기'); await p.waitForTimeout(1050); await change('412');
+  await p.waitForFunction(() => document.querySelector('.ours ol').textContent.includes('412')); assert.match(await shown(p, 412), /초대 중/); assert.deepEqual([await shown(p, 305), await p.locator('.toast').count()], ['', 0]);
+  lose('/rooms', 2); await p.getByRole('button', { name: '새 연구실 만들기' }).click(); await change('711');
+  await p.waitForSelector('.toast'); assert.match(await p.textContent('.toast'), /^서버에 닿지 않습니다/); assert.equal(await shown(p, 711), '');
+  await back(p); await p.waitForFunction(() => document.querySelector('.ours').textContent.includes('711'));
+});
+
+web('an answer that breaks off is no answer: the last list stays and its menus work; each act says it was not reached, or the list tells what was done', async (t) => {
+  const w = await lab(t); await w.room('0305'); await w.own('POST', '', { no: '0831' }); const p = await visit(t, w), wrong = []; p.on('pageerror', (e) => wrong.push(String(e)));
+  const half = (method, path) => { let one = true; w.cut = (m, at) => (one && m === method && path.test(at) ? (one = false, 'half') : ''); };
+  await p.waitForSelector('dialog.gate'); half('POST', /open$/); await p.type(PIN); await p.waitForSelector('.gate .say.err'); assert.match(await p.textContent('.gate .say'), /^서버에 닿지 않습니다/);
+  await p.enter(); half('GET', /rooms$/); await Promise.all([p.waitForResponse(/\/api\/lab\/rooms$/).then((r) => r.finished()), back(p)]);
+  assert.deepEqual(await p.menu(305), ['기기 추가 링크', '호수·사용자 바꾸기', '연구실 닫기']);
+  // a link that did not come is not waited for
+  half('POST', /link$/); await p.getByRole('menuitem', { name: '기기 추가 링크' }).click(); await p.waitForSelector('.step.on .say.err'); assert.match(await p.textContent('.step.on .say'), /^서버에 닿지 않습니다/); await p.keyboard.press('Escape');
+  // closed, and only the word of it lost; opened again, and the list lost: never silent
+  half('POST', /close$/); await p.menu(305, '닫기'); await p.waitForTimeout(1050); await p.getByRole('button', { name: '닫기' }).click();
+  await p.waitForSelector('.shut'); assert.equal(await p.textContent('.toast'), '연결이 끊겨 목록을 다시 불러왔습니다');
+  half('GET', /rooms$/); await p.menu(305, '다시 열기'); await p.waitForFunction(() => /^서버에 닿지 않습니다/.test((document.querySelector('.toast') || {}).textContent)); await back(p); await p.waitForSelector('.shut', { state: 'detached' });
+  // a new room, another number, 삭제: done, and the list says so
+  half('POST', /rooms$/); await p.getByRole('button', { name: '새 연구실 만들기' }).click(); await p.fill('[name=no]', '711'); await p.keyboard.press('Enter'); assert.match(await p.link(), /\?0711#i=/); await p.keyboard.press('Escape');
+  half('POST', /user$/); await p.menu(711, '바꾸기'); await p.fill('[name=no]', '712'); await p.keyboard.press('Enter'); await p.type(PIN); assert.match(await p.link(), /\?0712#i=/); await p.keyboard.press('Escape');
+  half('DELETE', /./); await p.menu(831, '삭제'); await p.type(PIN); await p.waitForFunction(() => !document.querySelector('dialog') && !document.querySelector('.ours').textContent.includes('831'));
+  assert.deepEqual([await w.numbers(), wrong], [['0608', '0224', '0305', '0712'], []]);
 });
 
 web('닫기, 다시 열기 and 삭제: a closed room says so, and an invitation nobody took goes with the PIN', async (t) => {

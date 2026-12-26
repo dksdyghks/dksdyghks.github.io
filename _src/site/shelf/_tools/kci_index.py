@@ -298,7 +298,7 @@ def bulk_papers(src, gathered):
             printed[citation_key(r)].append(r)
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if re.fullmatch(r'\d{4}\.json', name):
-            for r in json.load(open(os.path.join(d, name), encoding='utf-8')):
+            for r in json.loads(Path(d, name).read_text(encoding='utf-8')):
                 r = annual_record(r)
                 if r.get('t') and r.get('j'):
                     exact = [x for x in have[key(r)] if compatible(x, r)]
@@ -418,13 +418,13 @@ def jlist_papers(src, papers):
     names = {}   # sere → (journal, publisher) as the gathering names it, else KCI's registry, else the app's journal list
     reg = os.path.join(src, 'journals.json')
     if os.path.exists(reg):
-        for k, v in json.load(open(reg, encoding='utf-8')).get('sere', {}).items():
+        for k, v in json.loads(Path(reg).read_text(encoding='utf-8')).get('sere', {}).items():
             if v.get('j'):
                 names[k] = (v['j'], v.get('p', ''))
     current_titles = {}
     app = os.path.join(os.path.dirname(os.path.abspath(src)), 'kci-journals.json')
     if os.path.exists(app):
-        for v in json.load(open(app, encoding='utf-8')):
+        for v in json.loads(Path(app).read_text(encoding='utf-8')):
             names.setdefault(v['s'], (v['k'], v.get('p', '')))
             current_titles[v['s']] = (v['k'], v.get('p', ''))
     for sid, (j, pub, _) in VENUES.items():
@@ -455,7 +455,7 @@ def jlist_papers(src, papers):
     d = os.path.join(src, 'bulk')
     for name in sorted(os.listdir(d)) if os.path.isdir(d) else []:
         if re.fullmatch(r'\d{4}\.json', name):
-            for r in json.load(open(os.path.join(d, name), encoding='utf-8')):
+            for r in json.loads(Path(d, name).read_text(encoding='utf-8')):
                 yearly[(tkey(r.get('t')), tkey(r.get('j')))].append(annual_record(r))
     out, accepted = [], set(papers)
     for sere, d in sorted(lists.items()):

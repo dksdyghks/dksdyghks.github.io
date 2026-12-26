@@ -44,7 +44,7 @@ border-radius: 28px; background: rgba(19, 18, 16, .2); filter: blur(14px); point
 {
   const leave = () => { document.documentElement.hidden = true; location.replace('/ko/'); };
   let mark = null; try { mark = sessionStorage.getItem('lab:tools'); } catch (e) { /* no storage here */ }
-  if (mark) import('./own.js?v=e631187f68').then((m) => m.open('https://bookshelf.yhahn0128.workers.dev', leave)).catch(leave); else leave();
+  if (mark) import('./own.js?v=e39e865afa').then((m) => m.open('https://bookshelf.yhahn0128.workers.dev', leave)).catch(leave); else leave();
 }
 </script>
 </body>

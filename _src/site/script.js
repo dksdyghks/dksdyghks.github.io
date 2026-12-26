@@ -14,18 +14,15 @@
   var raf = window.requestAnimationFrame ? function (f) { return window.requestAnimationFrame(f); } : function (f) { return setTimeout(f, 16); };
 
   // ---------- language ----------
-  // ?lang= in the link, then the address (/ko/), then a section link (#en-…; an old Korean section link, #papers, opens
-  // in Korean); else English: 0128.kr is the English homepage, the Korean page is 0128.kr/ko/
-  var KO_PATH = /^\/ko\/?$/.test(location.pathname);
-  function initialLang() {
-    try {
-      var q = new URLSearchParams(location.search).get('lang');
-      if (q === 'ko' || q === 'en') return q;
-    } catch (e) { /* ignore */ }
-    if (KO_PATH) return 'ko';
-    if (/^#en-/.test(location.hash)) return 'en';
-    if (location.hash && location.hash.length > 1 && document.getElementById(location.hash.slice(1))) return 'ko';
-    return 'en';
+  // the part named in the address (#papers, #en-paper-…) is shown in the language it is in; else ?lang= decides, else the
+  // path: 0128.kr is the English homepage, the Korean page is 0128.kr/ko/
+  function named() { try { return document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { return null; } }
+  function addressLang() {
+    var part = named(), q = null;
+    if (views.ko.contains(part)) return 'ko';
+    if (views.en.contains(part)) return 'en';
+    try { q = new URLSearchParams(location.search).get('lang'); } catch (e) { /* ignore */ }
+    return q === 'ko' || q === 'en' ? q : /^\/ko\/?$/.test(location.pathname) ? 'ko' : 'en';
   }
   // a section's id in the other language (papers ↔ en-papers)
   function twinId(id, lang) { var base = String(id).replace(/^(en-)+/, ''); return lang === 'en' ? 'en-' + base : base; }
@@ -43,15 +40,17 @@
     if (views[lang].getAttribute('data-title')) document.title = views[lang].getAttribute('data-title');
     if (save) {
       try { localStorage.setItem('lang', lang); } catch (e) { /* ignore */ }
-      if (onSite && window.history && history.replaceState) {
-        try {
-          var url = new URL(location.href);
-          url.searchParams.delete('lang'); url.pathname = lang === 'ko' ? '/ko/' : '/';
-          url.hash = hash ? '#' + hash : '';
-          history.replaceState(null, '', url.toString());
-        } catch (e) { /* ignore */ }
-      }
+      setAddress(lang, hash);
     }
+  }
+  function setAddress(lang, hash) {
+    if (!onSite || !window.history || !history.replaceState) return;
+    try {
+      var url = new URL(location.href);
+      url.searchParams.delete('lang'); url.pathname = lang === 'ko' ? '/ko/' : '/';
+      url.hash = hash ? '#' + hash : '';
+      history.replaceState(null, '', url.toString());
+    } catch (e) { /* ignore */ }
   }
   // Switching language keeps the reader on the same entry: both views share one structure, so the n-th block in one
   // view is the same entry in the other.
@@ -111,7 +110,7 @@
   function later() { if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 3000 }); else setTimeout(warm, 1200); }
   if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
   (function () {
-    var want = initialLang();
+    var want = addressLang();
     if (views[want].hidden) setLang(want, false);
     else root.lang = want;
   })();
@@ -386,21 +385,18 @@
   // a link to a section or to one paper (#papers, #en-paper-…): the page is set there again once the fonts are in and
   // the sheets are laid, unless the reader has already moved it
   var moved = false;
-  ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (t) { window.addEventListener(t, function () { moved = true; }, { passive: true, once: true }); });
+  ['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (t) { window.addEventListener(t, function () { moved = true; }, { passive: true }); });
   function toHash() {
-    if (moved || !location.hash || location.hash.length < 2) return;
-    var t = null; try { t = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { /* ignore */ }
+    var t = moved ? null : named();
     if (!t || !seen(t) && !t.classList.contains('anchor')) return;
     var prev = root.style.scrollBehavior; root.style.scrollBehavior = 'auto';
     t.scrollIntoView(); root.style.scrollBehavior = prev;
   }
   function settle() { layout(true); toHash(); resync(); }
-  // (a link followed within the page to a part of the other language's view: that language is shown first)
-  window.addEventListener('hashchange', function () {
-    var t = null; try { t = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { /* ignore */ }
-    if (!t) return;
-    var lang = views.ko.contains(t) ? 'ko' : views.en.contains(t) ? 'en' : '';
-    if (lang && views[lang].hidden) { setLang(lang, false); layout(true); moved = false; toHash(); resync(); }
+  // (a link followed within the page, or a step back: the language of that address is shown first, as when it is opened afresh)
+  window.addEventListener('popstate', function () {
+    var lang = addressLang();
+    if (views[lang].hidden) { setLang(lang, false); layout(true); moved = false; toHash(); resync(); }
   });
   if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
     document.fonts.ready.then(settle);
@@ -415,7 +411,7 @@
       try { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
       // (12.19) and the page is at its top for good: the address drops the section it held (a reload stays at the top),
       // and the keyboard starts again from the name
-      if (location.hash && window.history && history.replaceState) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ }
+      if (location.hash) setAddress(root.lang, '');
       var h = view().querySelector('h1.name');
       if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
     });

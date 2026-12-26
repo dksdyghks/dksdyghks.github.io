@@ -905,16 +905,13 @@ function all(sel, box) { return Array.prototype.slice.call((box || document).que
 function view() { return views.ko.hidden ? views.en : views.ko; }
 function seen(el) { return !!(el && el.getClientRects().length); }
 var raf = window.requestAnimationFrame ? function (f) { return window.requestAnimationFrame(f); } : function (f) { return setTimeout(f, 16); };
-var KO_PATH = /^\/ko\/?$/.test(location.pathname);
-function initialLang() {
-try {
-var q = new URLSearchParams(location.search).get('lang');
-if (q === 'ko' || q === 'en') return q;
-} catch (e) {   }
-if (KO_PATH) return 'ko';
-if (/^#en-/.test(location.hash)) return 'en';
-if (location.hash && location.hash.length > 1 && document.getElementById(location.hash.slice(1))) return 'ko';
-return 'en';
+function named() { try { return document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) { return null; } }
+function addressLang() {
+var part = named(), q = null;
+if (views.ko.contains(part)) return 'ko';
+if (views.en.contains(part)) return 'en';
+try { q = new URLSearchParams(location.search).get('lang'); } catch (e) {   }
+return q === 'ko' || q === 'en' ? q : /^\/ko\/?$/.test(location.pathname) ? 'ko' : 'en';
 }
 function twinId(id, lang) { var base = String(id).replace(/^(en-)+/, ''); return lang === 'en' ? 'en-' + base : base; }
 function setLang(lang, save, hash) {
@@ -930,15 +927,17 @@ root.lang = lang;
 if (views[lang].getAttribute('data-title')) document.title = views[lang].getAttribute('data-title');
 if (save) {
 try { localStorage.setItem('lang', lang); } catch (e) {   }
-if (onSite && window.history && history.replaceState) {
+setAddress(lang, hash);
+}
+}
+function setAddress(lang, hash) {
+if (!onSite || !window.history || !history.replaceState) return;
 try {
 var url = new URL(location.href);
 url.searchParams.delete('lang'); url.pathname = lang === 'ko' ? '/ko/' : '/';
 url.hash = hash ? '#' + hash : '';
 history.replaceState(null, '', url.toString());
 } catch (e) {   }
-}
-}
 }
 var BLOCKS = '.hero, .card, .card li';
 function anchorOf(v) {
@@ -990,7 +989,7 @@ Object.keys(want).forEach(function (k) { document.fonts.load(k, want[k]).catch(f
 function later() { if (window.requestIdleCallback) requestIdleCallback(warm, { timeout: 3000 }); else setTimeout(warm, 1200); }
 if (document.readyState === 'complete') later(); else window.addEventListener('load', later);
 (function () {
-var want = initialLang();
+var want = addressLang();
 if (views[want].hidden) setLang(want, false);
 else root.lang = want;
 })();
@@ -1219,20 +1218,17 @@ lastW = w; lastH = h; layout(false); resync();
 });
 window.addEventListener('orientationchange', function () { setTimeout(function () { lastW = window.innerWidth; lastH = window.innerHeight; layout(true); resync(); }, 250); });
 var moved = false;
-['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (t) { window.addEventListener(t, function () { moved = true; }, { passive: true, once: true }); });
+['wheel', 'touchstart', 'keydown', 'mousedown'].forEach(function (t) { window.addEventListener(t, function () { moved = true; }, { passive: true }); });
 function toHash() {
-if (moved || !location.hash || location.hash.length < 2) return;
-var t = null; try { t = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) {   }
+var t = moved ? null : named();
 if (!t || !seen(t) && !t.classList.contains('anchor')) return;
 var prev = root.style.scrollBehavior; root.style.scrollBehavior = 'auto';
 t.scrollIntoView(); root.style.scrollBehavior = prev;
 }
 function settle() { layout(true); toHash(); resync(); }
-window.addEventListener('hashchange', function () {
-var t = null; try { t = document.getElementById(decodeURIComponent(location.hash.slice(1))); } catch (e) {   }
-if (!t) return;
-var lang = views.ko.contains(t) ? 'ko' : views.en.contains(t) ? 'en' : '';
-if (lang && views[lang].hidden) { setLang(lang, false); layout(true); moved = false; toHash(); resync(); }
+window.addEventListener('popstate', function () {
+var lang = addressLang();
+if (views[lang].hidden) { setLang(lang, false); layout(true); moved = false; toHash(); resync(); }
 });
 if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
 document.fonts.ready.then(settle);
@@ -1243,7 +1239,7 @@ window.addEventListener('pageshow', function (e) { if (e.persisted) { layout(tru
 all('.top-foot').forEach(function (b) {
 b.addEventListener('click', function () {
 try { window.scrollTo({ top: 0, behavior: calm() ? 'auto' : 'smooth' }); } catch (e) { window.scrollTo(0, 0); }
-if (location.hash && window.history && history.replaceState) try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {   }
+if (location.hash) setAddress(root.lang, '');
 var h = view().querySelector('h1.name');
 if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) {   } }
 });

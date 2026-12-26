@@ -1,6 +1,8 @@
 // Real room modules, with deferred PDF.js responses and a local clock.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { roomPage, skip } from './lib-room-page.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const { Reader } = await import('./' + dir + '/reader.js');
@@ -164,3 +166,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(r.previewScale({width:600,height:800}),520/600);
   });
 }
+
+for (const width of [390, 1080]) test(`a paper of 360 pages in a browser at ${width} px: far jumps, search, zoom and a second paper beside it keep few pages, and closing lets all of it go`, { skip }, async (t) => {
+  const p = await roomPage(t, { width }), rounds = await p.evaluate(`(${readFileSync(new URL('qa-long-reader.js', import.meta.url), 'utf8')})({ rounds: 2, jumps: 8 })`);
+  assert.deepEqual([rounds.map((r) => r.afterClose), p.wrong], [[0, 0], []]);
+});

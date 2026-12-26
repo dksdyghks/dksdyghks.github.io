@@ -1,5 +1,7 @@
 # 대리 기간 별첨 · 2026년 12월 21일 19시 KST
 
+> **2026년 12월 21일의 기록입니다.** 지금의 구조, 명령, 배포 방법은 [README](../README.md)가 기준입니다.
+
 [18시 작업](HANDOVER-20261221-keywords.md) aa975930은 [Pages 50767910792](https://github.com/dksdyghks/dksdyghks.github.io/actions/runs/50767910792) 1회 성공. [이 별첨과 함께 묶인 변경](https://github.com/dksdyghks/dksdyghks.github.io/commits/main/_src/kci-harvest/HANDOVER-20261221-issues.md)의 커밋과 배포 결과는 수요일에 기록한다. 92db6d55 [50725902409](https://github.com/dksdyghks/dksdyghks.github.io/actions/runs/50725902409)도 성공했다.
 
 ## 권호와 편수

@@ -39,17 +39,23 @@ async function ask(method, path, body, as = key) {
       headers: { ...(as && { authorization: 'Bearer ' + as }), ...(body && { 'content-type': 'application/json' }) }, body: body && JSON.stringify(body) });
     d = await res.json();
   } catch (e) { d = { error: 'lost' }; }
-  if (res && res.ok) return d;
   if (d.error !== 'full' && res && res.status >= 500) d.error = 'lost';
-  if (d.error === 'auth' && key) { document.querySelectorAll('dialog').forEach((x) => x.close()); lock('오래 열어 두어 다시 잠갔습니다'); }
+  if (method !== 'GET' && (!d.error || d.error === 'lost')) drawn = asked;   // (a list asked for before it may tell of before the act; a refused act changed nothing)
+  if (res && res.ok && !d.error) return d;   // (an answer that broke off is lost too)
+  if (d.error === 'auth' && as && as === key) { document.querySelectorAll('dialog').forEach((x) => x.close()); lock('오래 열어 두어 다시 잠갔습니다'); }
   throw Object.assign(new Error(d.error), d, { word: d.error });
 }
-async function load() { lab = await ask('GET', 'rooms'); draw(); }
+let asked = 0, drawn = 0;   // (the lists, counted as they are asked for: one that comes after a later one is not drawn)
+async function load() {
+  const n = ++asked, d = await ask('GET', 'rooms');
+  if (n > drawn) { draw(d); lab = d; drawn = n; }   // (what cannot be drawn is no list)
+  return d;
+}
 // an act of one press: done or not, the list is asked again and has the last word
 async function act(go) {
   let e = null; try { await go(); } catch (x) { e = x; }
-  const seen = await load().then(() => true, () => false);
-  if (e && e.word !== 'auth') toast(e.word === 'lost' && seen ? '연결이 끊겨 목록을 다시 불러왔습니다' : say(e));
+  const unseen = await load().then(() => null, (x) => x), wrong = e || unseen;
+  if (wrong && wrong.word !== 'auth') toast(wrong.word === 'lost' && !unseen ? '연결이 끊겨 목록을 다시 불러왔습니다' : say(wrong));
 }
 
 /* ---------- the list ---------- */
@@ -65,11 +71,11 @@ function row(x) {
 }
 // how many plates in a row: on a phone, an iPad held upright, half a screen, a full one
 const rows = (c) => `--s:${c < 3 ? 1 : 2};--t:${c > 8 ? 3 : 2};--m:${Math.min(3, c)};--w:${c < 5 ? c : c < 7 ? 3 : c < 9 ? 4 : 5}`;
-function draw() {
-  const at = document.activeElement && document.activeElement.dataset.id, rooms = [{ id: '1502', no: '1502', state: 'open', ...lab.main }, ...lab.rooms];
-  main.innerHTML = `<header><h1>연구실</h1><p>전체 ${size(lab.all.used)} / ${size(lab.all.cap)}</p></header>
+function draw(list) {
+  const at = document.activeElement && document.activeElement.dataset.id, rooms = [{ id: '1502', no: '1502', state: 'open', ...list.main }, ...list.rooms];
+  main.innerHTML = `<header><h1>연구실</h1><p>전체 ${size(list.all.used)} / ${size(list.all.cap)}</p></header>
     <ol style="${rows(rooms.length + 1)}">${rooms.map(row).join('')}<li class="new"><button type="button"><span>새 연구실 만들기</span></button></li></ol>
-    ${lab.left.length ? `<section><h2>비운 연구실</h2><ul>${lab.left.map((x) => `<li class="shut"><span class="plate">${plate(x)}</span><p>${size(x.used)}\u00a0· ${Math.ceil((x.until - Date.now()) / DAY)}일\u00a0뒤\u00a0삭제${x.back ? '' : '\u00a0· 되돌릴\u00a0수\u00a0없음'}</p>${more(x)}</li>`).join('')}</ul></section>` : ''}`;
+    ${list.left.length ? `<section><h2>비운 연구실</h2><ul>${list.left.map((x) => `<li class="shut"><span class="plate">${plate(x)}</span><p>${size(x.used)}\u00a0· ${Math.ceil((x.until - Date.now()) / DAY)}일\u00a0뒤\u00a0삭제${x.back ? '' : '\u00a0· 되돌릴\u00a0수\u00a0없음'}</p>${more(x)}</li>`).join('')}</ul></section>` : ''}`;
   were = Object.fromEntries(rooms.map((x) => [x.id, x.state]));
   if (at) focusRoom(at);
 }
@@ -94,9 +100,9 @@ function askDrop(x) {
   wirePin(d, $('.pin', d), async (pin) => {
     try { await ask('DELETE', 'rooms/' + x.id, { pin }); } catch (e) {
       if (e.word === 'pin' || e.word === 'locked') throw e;
-      await load(); if ([...lab.rooms, ...lab.left].some((y) => y.id === x.id)) throw e;   // (the list has the last word)
+      const { rooms, left } = await load(); if ([...rooms, ...left].some((y) => y.id === x.id)) throw e;   // (the list has the last word)
     }
-    load().catch(() => {}); d.close();
+    d.close(); act(() => {});   // (done: now the list)
   });
 }
 
@@ -231,12 +237,11 @@ function form(x) {
   f.no.onpointerdown = () => f.no.setSelectionRange(0, 0);   // (a press that begins on selected words lets go of them after the click)
   paint();
   if (x) $('.cancel', f).focus({ preventScroll: true }); else f.no.focus();
-  d.addEventListener('close', () => { if (unsure) load().catch(() => {}); });
+  d.addEventListener('close', () => { if (unsure) act(() => {}); });
   // The word to the server. An answer that did not come says nothing: the list tells whether it was done, now or at the next press,
   // and then a new invitation stands for the one that was lost
   const made = async () => {
-    await load();
-    const y = lab.rooms.find((r) => r.no === want.no && r.own === want.own && r.until && (!empties || r.id !== x.id));
+    const y = (await load()).rooms.find((r) => r.no === want.no && r.own === want.own && r.until && (!empties || r.id !== x.id));
     return y && ask('POST', `rooms/${y.id}/invite`);
   };
   const send = async (pin) => {
@@ -249,7 +254,8 @@ function form(x) {
   };
   const run = async (pin) => {
     const r = await send(pin);
-    last = r.id; showLink(d, 'invite', r, want.own); load().catch(() => {});
+    last = r.id; showLink(d, 'invite', r, want.own);
+    unsure = true; load().then(() => { unsure = false; }).catch(() => {});   // (the list not come yet: asked for again as the window closes)
   };
   f.onsubmit = async (e) => {
     e.preventDefault();

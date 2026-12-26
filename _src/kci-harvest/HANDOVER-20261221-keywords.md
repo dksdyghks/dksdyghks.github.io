@@ -1,5 +1,7 @@
 # 대리 기간 기록 별첨 · 2026년 12월 21일 18시 KST
 
+> **2026년 12월 21일의 기록입니다.** 지금의 구조, 명령, 배포 방법은 [README](../README.md)가 기준입니다.
+
 [직전 배포](HANDOVER-20261221-myongji.md) f14758a5의 [Pages 50748320888](https://github.com/dksdyghks/dksdyghks.github.io/actions/runs/50748320888)는 한 번 성공했다. 92db6d55의 50725902409, a0bf814e의 50741577849도 성공했다. [인수인계](https://github.com/dksdyghks/dksdyghks.github.io/blob/0cb7e2a49c76eb5ad40d02704506be7abd0eed77/_src/kci-harvest/HANDOVER-20261221-transfer.md)와 [대조표](https://github.com/dksdyghks/dksdyghks.github.io/blob/0cb7e2a49c76eb5ad40d02704506be7abd0eed77/_src/kci-harvest/HANDOVER-20261221-catalog.md)는 당시의 시험 기록이다. 이번에는 0cb7e2a4의 생성기·보충 서지·시험을 검토한 뒤 2026년 주제어 복원과 검증을 추가했다. [이 별첨의 최초 커밋](https://github.com/dksdyghks/dksdyghks.github.io/commits/main/_src/kci-harvest/HANDOVER-20261221-keywords.md)과 실제 정기 색인 결과는 23일에 함께 기록한다.
 
 ## 색인과 저장소

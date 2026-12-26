@@ -1,5 +1,28 @@
 [
   {
+    "id": "pub202612p231",
+    "type": "article-journal",
+    "title": "선거관리위원회법의 위헌적 요소",
+    "author": [
+      {
+        "literal": "안요환"
+      }
+    ],
+    "container-title": "법제",
+    "issued": {
+      "date-parts": [
+        [
+          2026,
+          12,
+          15
+        ]
+      ]
+    },
+    "page": "231-261",
+    "URL": "https://www.kci.go.kr/kciportal/landing/article.kci?arti_id=ART003416346",
+    "issue": "715"
+  },
+  {
     "id": "pub202605p65",
     "type": "article-journal",
     "title": "선거관리 주체의 독립성과 권한 통제에 관한 비교연구: 미국 및 캐나다 법제 사례를 중심으로",
