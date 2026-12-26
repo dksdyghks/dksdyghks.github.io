@@ -134,3 +134,11 @@ dialog .small{overflow-wrap:anywhere}
 #turns .source-fold summary{line-height:1.5;padding:4px 0}
 .meta{flex-wrap:wrap;column-gap:16px;row-gap:0}
 @media(max-width:540px){.meta #guidance{width:100%}.meta .spacer{display:none}.meta{justify-content:space-between}}
+
+#upgrade:not([hidden]){color:var(--muted);line-height:1.65;margin-top:8px;padding:12px 15px;border-radius:10px;background:var(--wash)}
+#upgrade a,#recovery a{white-space:nowrap;font-weight:650}
+#recovery{flex-wrap:wrap;margin:10px 0 18px}
+#fallback{margin:16px 0;padding:10px 18px 14px;border-radius:16px;border:1px solid var(--line);background:var(--card)}
+#fallbackInfo{line-height:1.65}
+#partial{max-height:46vh;overflow:auto;margin-top:4px}
+@media(max-width:420px){#opusOnce{font-size:13px;padding:0 12px}#connect{font-size:12px;padding:0 2px}}

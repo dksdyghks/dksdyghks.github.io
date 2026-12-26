@@ -9,8 +9,8 @@
 <title>문체 다듬기 · 0128</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="./desk.css?v=3">
-<script type="module" src="./desk.js?v=3"></script>
+<link rel="stylesheet" href="./desk.css?v=4">
+<script type="module" src="./desk.js?v=4"></script>
 </head>
 <body>
 <header><div class="nav">
@@ -42,7 +42,7 @@
    <button class="primary" id="begin"><span id="action">다듬기 시작</span><span aria-hidden="true">↗</span></button>
   </div>
  </div>
- <div id="upgrade" class="small" hidden>10회 교정과 Claude 중단 사유 확인에는 PC 프로그램 v3가 필요합니다. <a href="./0128-Debate.zip?v=3" download>새 버전 받기 ↓</a></div>
+ <div id="upgrade" class="small" hidden><span id="upgradeNote"></span> <a href="./0128-Debate-v4.zip" download>v4 받기 ↓</a></div>
  <div role="alert" id="inputError"></div>
  <div class="meta"><span id="guidance">공법학 논문 문체 적용</span><span class="spacer"></span><button class="text" id="restore">기록 불러오기</button><input id="recordFile" type="file" accept=".txt,.json" hidden><button class="text" id="preview">결과 예시 보기 →</button></div>
 </section>
@@ -57,6 +57,15 @@
   <button id="stop" class="outline">중단</button><button id="retry" class="primary" hidden>이어서 진행</button>
  </div>
  <div id="notice" role="alert"></div>
+ <div class="bar" id="recovery" hidden>
+   <button id="opusOnce" class="outline" hidden>이번 발언만 Opus 5.6으로 재시도</button>
+   <a id="getLatest" href="./0128-Debate-v4.zip" download hidden>PC 프로그램 v4 받기 ↓</a>
+ </div>
+ <details id="fallback" hidden><summary>현재까지의 교정본 보기</summary>
+  <p class="small" id="fallbackInfo"></p>
+  <button id="copyPartial" class="quiet">중간본 복사</button>
+  <div class="bodytext" id="partial"></div>
+ </details>
  <section id="result" hidden>
   <div class="bar"><div class="switch" role="group" aria-label="교정 결과 보기"><button id="final" aria-pressed="true">수정문</button><button id="diff" aria-pressed="false">바뀐 부분</button><button id="original" aria-pressed="false">원문</button></div>
   <span class="spacer"></span><button id="copy" class="quiet">수정문 복사</button></div>
@@ -70,14 +79,14 @@
 <dialog id="link"><div class="bar"><h2>PC 연결</h2><span class="spacer"></span><button class="icon close" aria-label="닫기">×</button></div>
  <p id="connectInfo"></p>
  <ol>
-  <li>Windows PC에서 압축을 풀고 <strong>0128-Debate.exe</strong>를 실행하세요.</li>
+  <li>Windows PC에서 압축을 풀고 <strong>0128-Debate-v4.exe</strong>를 실행하세요.</li>
   <li><a href="https://platform.openai.com/api-keys" target="_blank" rel="noreferrer">OpenAI</a>와 <a href="https://platform.claude.com/settings/keys" target="_blank" rel="noreferrer">Claude</a> API 키를 PC 프로그램에만 입력하세요.</li>
   <li>프로그램에서 <b>토론실 열기</b>를 누르고 새 탭에서 시작하세요. 브라우저가 묻는 경우 이 PC와의 연결을 허용하세요.</li>
  </ol>
- <p class="small">프로그램을 닫으면 연결이 끊깁니다. 저장을 선택한 경우에만 Windows 자격 증명 관리자에 키가 남습니다.</p>
- <a class="primary wide" href="./0128-Debate.zip?v=3" download>Windows용 연결 프로그램 v3 받기 ↓</a>
+ <p class="small">다른 버전이 켜져 있으면 먼저 기록을 저장하고 종료하세요. 프로그램을 닫으면 연결이 끊깁니다. 저장을 선택한 경우에만 Windows 자격 증명 관리자에 키가 남습니다.</p>
+ <a class="primary wide" href="./0128-Debate-v4.zip" download>Windows용 연결 프로그램 v4 받기 ↓</a>
  <details class="small"><summary>Windows 10·11 x64 · 서명 및 파일 확인</summary>코드 서명이 없는 프로그램입니다. <a href="https://github.com/dksdyghks/dksdyghks.github.io/tree/main/_src/debate" target="_blank" rel="noreferrer">소스 보기</a>
- <p>ZIP 파일 SHA-256<br>a3172b1f098bb3c5dd6df868ac9e48758a164dec2feab25e11616c29bbe3fd51</p></details>
+ <p>ZIP 파일 SHA-256<br>2cbd09c1cd00b6854b3be91f1e02fd7edb5324f0af1b6acf4d53ca978429fc31</p></details>
 </dialog>
 <dialog id="settings"><div class="bar"><h2>토론 설정</h2><span class="spacer"></span><button class="icon close" aria-label="닫기">×</button></div>
  <label>OpenAI<select id="gpt" autocomplete="off"><option value="gpt-6.3-astra">GPT-6.3 Astra</option><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option><option value="gpt-6.2-sol">GPT-6.2 Sol</option><option value="gpt-5.4">GPT-5.4</option><option value="gpt-5.4-mini">GPT-5.4 mini</option></select></label>

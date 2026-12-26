@@ -1,3 +1,4 @@
+import {collect} from './transport.js?v=4';
 import {saveProgress,restoreProgress} from './resume.js?v=3';
 import {splitReply} from './compare.js?v=2';
 import {size,maximum,sections,review,combine,comparePart} from './manuscript.js?v=2';
@@ -8,7 +9,7 @@ const field=$('source');
 const ticket=/^#pc=(\d{4,5})\.([a-zA-Z0-9_-]{43})$/.exec(location.hash);
 if(location.hash) history.replaceState(null,'',location.pathname);
 const base=ticket&&+ticket[1]>=1024&&+ticket[1]<=65535?'http://127.0.0.1:'+ticket[1]:'';
-let version=3,legacy=false,session='', mode='edit', job=null, controller=null, tab='final';
+let version=4,legacy=false,session='', mode='edit', job=null, controller=null, tab='final';
 const editing=()=>mode==='edit';
 const other=x=>x==='Claude'?'GPT':'Claude';
 const order=(j,i)=>i%2===0?j.first:other(j.first);
@@ -30,7 +31,7 @@ const debateExample=[
  '통제가 개별 판단에 미치는 실질적인 영향을 살펴야 한다는 점에는 의견이 같습니다. 다만 불이익이 명시되지 않은 경우에 그 영향을 어떻게 확인할지는 여전히 쟁점입니다.'
 ];
 function connection(status='PC 연결'){
- $('state').textContent=session?'PC 연결됨':status;
+ $('state').textContent=session?'PC 연결됨 · v'+version:status;
  $('connect').classList.toggle('linked',!!session);
 }
 function showLink(s){
@@ -43,7 +44,13 @@ async function send(path, payload, key, signal){
  if(!res.ok){
   if(res.status===401){session='';connection('다시 연결');}
   const error=new Error(data.error||'PC 연결을 확인해 주세요.');
+  error.status=res.status;
+  error.reason=data.reason;
   error.raiseLimit=data.raiseLimit===true;
+  if(version<3&&/^Claude 답변이 끝나지 않았습니다/.test(error.message)){
+   error.reason='old-claude';
+   error.message='PC 프로그램 v'+version+'에서 Claude가 답변을 마치지 못했습니다. 이 버전은 중단 사유를 알려주지 않습니다. 기록을 저장한 뒤 v4에서 불러오세요.';
+  }
   throw error;
  }
  return data;
@@ -62,7 +69,8 @@ function options(){
  const first=$('first').value, total=+$('total').value;
  const label=who=>$(who.toLowerCase()).selectedOptions[0].textContent;
  $('retention').hidden=$('claude').value!=='claude-fable-5-2';
- $('upgrade').hidden=version>=3;
+ $('upgrade').hidden=version>=4;
+ $('upgradeNote').textContent=version<3?'현재 PC 프로그램은 v'+version+'입니다. Claude 응답 중단을 진단할 수 없고 10회 교정도 지원하지 않습니다. 시작 전에 v4로 교체하세요.':'PC 프로그램 v3로 연결됐습니다. 일시적인 연결 오류 후 결과를 다시 받으려면 v4를 사용하세요.';
  rounds();
  plan();
  $('models').replaceChildren(e('i',null,'dot '+(first==='GPT'?'g':'c')),label(first),e('span','→'),e('i',null,'dot '+(first==='GPT'?'c':'g')),label(other(first)));
@@ -151,6 +159,27 @@ function view(name){
  $('copy').textContent=name==='original'?'원문 복사':'수정문 복사';
 }
 const stages=['독립 초안 A','독립 초안 B','B안 법적 의미 검토','A안 논증 검토','두 안 통합','반론·논리 점검','논증 보완','문체 검토','인용·각주 대조와 재교정','최종 교정'];
+function showInterim(j){
+ const parent=$('fallback');
+ parent.hidden=true; parent.open=false;$('partial').textContent='';
+ if(j.mode!=='edit'||!j.replies.length||j.sample||controller||j.replies.length>=j.parts.length*j.total)return;
+ const original=[],pending=[];
+ let drafts=0;
+ const text=j.parts.map((p,i)=>{
+  const turns=j.replies.slice(i*j.total,(i+1)*j.total);
+  let draft='';
+  for(let k=turns.length-1;k>=0;k--){
+   draft=splitReply(turns[k].text).draft;
+   if(draft){if(k!==j.total-1)pending.push(i+1);drafts++;break;}
+  }
+  if(!draft)original.push(i+1);
+  return p.prefix+(draft||p.source)+p.suffix;
+ }).join('');
+ if(!drafts)return;
+ $('fallbackInfo').textContent=['완료된 답변에서 가져온 중간본입니다.',pending.length?'검토 중인 구간 '+pending.join(', '):'',original.length?'원문을 유지한 구간 '+original.join(', '):''].filter(Boolean).join(' · ');
+ $('partial').textContent=text;$('copyPartial').textContent='중간본 복사';
+ parent.hidden=false;
+}
 function present(){
  const j=job,edit=j.mode==='edit',n=j.replies.length,all=j.total*j.parts.length,finished=n===all;
  const label=i=>edit&&j.total===10?stages[i]:edit?j.total===6&&i===1?'논증 검토':j.total===6&&i===3?'문체·누락 검토':i===0?'초안':i===j.total-1?'최종 교정':i%2?'비평':'재수정':i===0?'입론':i===j.total-1?'정리':i===1?'반론':'재반론';
@@ -168,7 +197,16 @@ function present(){
  $('operate').hidden=j.sample;$('back').disabled=$('fresh').disabled=!!controller;
  $('stop').hidden=!controller;$('retry').hidden=!!controller||finished;
  $('first').disabled=$('total').disabled=!j.sample;
- $('config').disabled=!!controller;
+ $('config').disabled=!!controller||!!j.pending;
+ $('retry').textContent=j.pending?'결과 다시 확인':j.raiseFor&&j.raiseFor===$('claude').value?'한도 늘려 이어서 진행':'이어서 진행';
+ const paused=!controller&&!finished&&!j.sample;
+ const allowOpus=paused&&!!session&&!legacy&&!j.pending&&order(j,n)==='Claude'&&
+  $('claude').value==='claude-fable-5-2'&&j.canUseOpus;
+ const upgrade=paused&&version<4;
+ $('recovery').hidden=!(allowOpus||upgrade);
+ $('getLatest').hidden=!upgrade;
+ $('opusOnce').hidden=!allowOpus;
+ showInterim(j);
  $('download').textContent='기록 저장';
  const log=$('turns');
  if(j.displayed===undefined){
@@ -206,24 +244,31 @@ function present(){
 // Poll only this PC. A progress check never initiates a provider request.
 async function requestTurn(payload,who,signal){
  const clock=$('elapsed'),start=Date.now();
- let received=-1,pending=false,done=false,lastCheck=0;
+ let received=-1,pending=false,done=false,lastCheck=0,recovering=false;
  const tick=()=>{
   const elapsed=Math.floor((Date.now()-start)/1000);
-  if(version>=3&&who==='Claude'&&!pending&&elapsed-lastCheck>=4){
+  if(version===3&&who==='Claude'&&!pending&&elapsed-lastCheck>=4){
    pending=true;lastCheck=elapsed;
    send('/status',{},session,AbortSignal.timeout(3500)).then(d=>{
     if(!done&&d.busy&&Number.isInteger(d.received))received=d.received;
    }).catch(()=>{}).finally(()=>{pending=false;});
   }
-  const phase=received<0?'응답 대기 중':received===0?'응답 시작 · 본문 대기 중':'본문 '+received.toLocaleString('ko-KR')+'자 수신 중';
+  const phase=recovering?'PC에서 결과 다시 확인 중 · API 재요청 없음':received<0?'응답 대기 중':received===0?'응답 시작 · 본문 대기 중':'본문 '+received.toLocaleString('ko-KR')+'자 수신 중';
   clock.textContent=Math.floor(elapsed/60)+'분 '+(elapsed%60)+'초 · '+phase;
  };
  clock.hidden=false;tick();
  const timer=setInterval(tick,1000);
- try{return await send('/turn',payload,session,signal);}
+ try{
+  if(version>=4){
+   const key=session;
+   return await collect(job,payload,(path,body,timeout)=>send(path,body,key,timeout),signal,
+    (n,retry)=>{received=Number.isInteger(n)?n:-1;recovering=retry;tick();});
+  }
+  return await send('/turn',payload,session,signal);
+ }
  finally{done=true;clearInterval(timer);clock.hidden=true;clock.textContent='';}
 }
-async function proceed(){
+async function proceed(opusOnce=false){
  if(controller||!job||job.sample)return;
  if(!session){showLink();return;}
  const j=job;
@@ -235,18 +280,24 @@ async function proceed(){
    const {source,before,after}=j.parts[i];
    const prior=j.replies.slice(i*j.total).map(r=>r.text);
    const who=order(j,j.replies.length);
-   const raise=version>=3&&who==='Claude'&&j.raiseFor===$('claude').value;
+   const claude=opusOnce===true&&who==='Claude'?'claude-opus-5-6':$('claude').value;
+   opusOnce=false;
+   if(!j.pending)j.requestModel=claude;
+   const raise=version>=3&&who==='Claude'&&j.raiseFor===claude;
    const data=await requestTurn({mode:j.mode,first:j.first,total:j.total,source,note:j.note,prior,
     ...(!legacy&&j.parts.length>1?{before,after}:{}),...(raise?{raiseLimit:true}:{}),
-    gpt:$('gpt').value,claude:$('claude').value},who,active.signal);
+    gpt:$('gpt').value,claude},who,active.signal);
    if(active.signal.aborted)throw active.signal.reason;
    if(!data.text||data.who!==order(j,j.replies.length))throw new Error('발언 순서를 확인할 수 없어 멈췄습니다.');
-   j.raiseFor='';connection();j.replies.push(data);
+   j.raiseFor='';j.canUseOpus=false;connection();j.replies.push(data);
    if(j.replies.length<j.parts.length*j.total)present();
   }
  }catch(err){
-  if(err.raiseLimit===true&&order(j,j.replies.length)==='Claude')j.raiseFor=$('claude').value;
-  if(err.raiseLimit===false&&j.raiseFor===$('claude').value)j.raiseFor='';
+  j.canUseOpus=!active.signal.aborted&&j.requestModel==='claude-fable-5-2'&&(
+   ['old-claude','max_tokens','stream','upstream','server_timeout','http_500','http_503','http_529'].includes(err.reason)||
+   version===3&&/max_tokens|도중에 끊겼습니다|서버가 혼잡/.test(err.message));
+  if(err.raiseLimit===true&&order(j,j.replies.length)==='Claude')j.raiseFor=j.requestModel;
+  if(err.raiseLimit===false&&j.raiseFor===j.requestModel)j.raiseFor='';
   if(err instanceof TypeError&&!active.signal.aborted)checkLink();
   warn(active.signal.aborted?'중단했습니다. 이미 보낸 요청에는 비용이 들 수 있습니다.':err instanceof TypeError?'PC가 응답하지 않습니다. 먼저 기록을 저장하세요. 새로 연결한 탭에서 ‘기록 불러오기’로 이어갈 수 있습니다.':err.message);
  }finally{controller=null;present();}
@@ -260,9 +311,9 @@ function start(sample){
  if(!sample&&/sk-[a-zA-Z0-9_-]{16,}/.test(source+$('note').value)){$('inputError').textContent='API 키로 보이는 부분을 지운 뒤 다시 시도하세요.';return;}
  const setup=options();
  const parts=sections(source,legacy?4000:8000);
- if(!sample&&setup.total===10&&(version<3||!editing())){showLink('10회 원고 교정에는 PC 프로그램 v3가 필요합니다.');return;}
+ if(!sample&&setup.total===10&&(version<3||!editing())){showLink('10회 원고 교정에는 PC 프로그램 v4를 사용해 주세요.');return;}
  if(!sample&&legacy&&(setup.gpt==='gpt-6.3-astra'||setup.claude==='claude-fable-5-2'||parts.length*setup.total>40)){
-  showLink('이 작업은 PC 프로그램 v3가 필요합니다. 원고를 복사한 뒤 기존 프로그램을 닫고 새 버전으로 열어 주세요.');return;
+  showLink('이 작업은 PC 프로그램 v4를 사용해 주세요. 원고를 복사한 뒤 기존 프로그램을 닫고 새 버전으로 열어 주세요.');return;
  }
  job={...setup,mode,source,parts,note:sample?'':$('note').value.trim(),sample,replies:[]};
  if(sample){
@@ -278,6 +329,7 @@ function back(clear=false){
  if(clear){field.value=$('note').value='';extra(false);count();}
  job=null;$('first').disabled=$('total').disabled=false;
  $('turns').replaceChildren();$('reading').replaceChildren();$('checks').textContent='';
+ $('partial').textContent='';$('fallback').hidden=true;$('config').disabled=false;
  $('start').hidden=false;$('work').hidden=true;window.scrollTo(0,0);field.focus();
 }
 click('add',()=>{extra($('note').hidden);if(!$('note').hidden)$('note').focus();});
@@ -303,7 +355,12 @@ click('connect',()=>checkLink(true));click('config',()=>$('settings').showModal(
 for(const x of document.querySelectorAll('.close'))x.onclick=()=>x.closest('dialog').close();
 $('settings').onclose=options;
 click('begin',()=>start(false));click('preview',()=>start(true));
-click('stop',()=>controller?.abort());click('retry',proceed);
+click('stop',()=>controller?.abort());click('retry',()=>proceed());
+click('opusOnce',()=>{if(job?.canUseOpus&&!job.pending&&!controller)return proceed(true);});
+click('copyPartial',async()=>{
+ try{await navigator.clipboard.writeText($('partial').textContent);$('copyPartial').textContent='복사 완료';}
+ catch{warn('중간본을 선택해 직접 복사하세요.');}
+});
 click('back',()=>{if(job.sample||!job.replies.length||confirm('토론 기록을 닫고 입력 화면으로 돌아갈까요? 원문은 유지됩니다.'))back();});
 click('fresh',()=>$('confirm').showModal());click('yes',()=>{$('confirm').close();back(true);});
 for(const k of ['original','diff','final'])click(k,()=>view(k));
@@ -317,7 +374,7 @@ click('copy',async()=>{
 });
 click('restore',()=>{
  if(!session){showLink('PC 프로그램에서 토론실을 연 뒤 기록을 불러오세요.');return;}
- if(version<3){showLink('기록을 복구하려면 PC 프로그램 v3를 사용하세요.');return;}
+ if(version<3){showLink('기록을 복구하려면 PC 프로그램 v4를 사용하세요.');return;}
  $('recordFile').click();
 });
 $('recordFile').addEventListener('change',async()=>{

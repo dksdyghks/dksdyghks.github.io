@@ -25,6 +25,14 @@ type modelResponse struct {
 
 // Only send known reasons to the browser. Provider errors and unpublished input
 // can contain private material. Never promote a partial reply to a completed draft.
+func safeReason(s string) string {
+	switch s {
+	case "max_tokens", "refusal", "model_context_window_exceeded", "pause_turn", "server_timeout", "tool_use":
+		return s
+	}
+	return "unknown"
+}
+
 func claudeStop(reason string, limit int, raised bool) error {
 	switch reason {
 	case "end_turn", "stop_sequence":
@@ -60,8 +68,13 @@ func readClaude(r io.Reader, progress func(int)) (modelResponse, error) {
 	var data, text strings.Builder
 	started, open, visible := false, false, false
 	index, count := 0, 0
-	for scanner.Scan() {
-		line := scanner.Text()
+	for {
+		line := ""
+		if scanner.Scan() {
+			line = scanner.Text()
+		} else if scanner.Err() != nil || data.Len() == 0 {
+			break
+		}
 		if strings.HasPrefix(line, "data:") {
 			if data.Len()+len(line) > 3<<20 {
 				return out, brokenStream
@@ -138,6 +151,9 @@ func readClaude(r io.Reader, progress func(int)) (modelResponse, error) {
 				out.Usage.Output = e.Usage.Output
 			}
 		case "message_stop":
+			if out.Stop != "" && out.Stop != "end_turn" && out.Stop != "stop_sequence" {
+				return out, nil
+			}
 			if !started || open {
 				return out, brokenStream
 			}
@@ -151,6 +167,11 @@ func readClaude(r io.Reader, progress func(int)) (modelResponse, error) {
 			}
 			return out, brokenStream
 		}
+	}
+	// An explicit rejection or token cap must not be misreported as a
+	// transport failure, even when the connection ends before message_stop.
+	if out.Stop != "" && out.Stop != "end_turn" && out.Stop != "stop_sequence" {
+		return out, nil
 	}
 	return out, brokenStream
 }

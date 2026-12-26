@@ -40,7 +40,7 @@ globalThis.fetch=async (url,o)=>{
 await import('../ai/desk.js');
 const next=()=>new Promise(r=>setImmediate(r));
 await next();
-assert.equal(location.hash,'');assert.equal($('state').textContent,'PC 연결됨');
+assert.equal(location.hash,'');assert.equal($('state').textContent,'PC 연결됨 · v3');
 $('source').value='단락 1';$('begin').click();await next();
 assert.equal(req.length,4);assert.deepEqual(req.map(r=>r.prior.length),[0,1,2,3]);assert.equal($('reading').textContent,'최종안 3');
 $('diff').click();assert.equal($('reading').children.length,2);
@@ -146,3 +146,45 @@ for(const [content,total] of [[old,4],[json,10]]){
  assert.equal(req.at(-1).prior.length,total-1);
 }
 console.log('Old TXT and new JSON recovered without automatic calls or replay of completed turns.');
+
+// Reproduce a v2 error verbatim and a v4 interruption with a partial manuscript.
+for(const version of [2,4]){
+ const history=[];
+ location.hash='#pc=50001.'+'d'.repeat(43);
+ $('source').value='원문';
+ $('first').value='GPT';$('total').value='10';$('claude').value='claude-fable-5-2';
+ let current,failed=false;
+ globalThis.fetch=async(url,o)=>{
+  const path=new URL(url).pathname,body=JSON.parse(o.body);
+  if(path==='/connect')return Response.json({version,session:'a'.repeat(43)});
+  if(path==='/turn'||path==='/start'){
+   current=path==='/start'?body.turn:body;
+   history.push(current);
+   if(path==='/start')return Response.json({pending:true},{status:202});
+  }
+  const i=current.prior.length;
+  if(i===1&&!failed){
+   failed=true;
+   return Response.json(version===2?{error:'Claude 답변이 끝나지 않았습니다. 이 발언을 다시 시도하거나 설정에서 모델을 바꿔 보세요.'}:{reason:'max_tokens',raiseLimit:true,error:'max_tokens'},{status:502});
+  }
+  const who=i%2?'Claude':'GPT';
+  return Response.json({who,model:i%2?current.claude:current.gpt,text:'검토\n<<<수정문>>>\n교정'+i,input:2,output:1});
+ };
+ await import('../ai/desk.js?test='+version);
+ await next();
+ assert.equal($('state').textContent,'PC 연결됨 · v'+version);
+ assert.equal($('upgrade').hidden,version===4);
+ $('begin').click();await next();
+ assert.equal(history.length,2);
+ assert.equal($('partial').textContent,'교정0');
+ assert.equal($('fallback').hidden,false);
+ assert.equal($('opusOnce').hidden,false);
+ if(version===2)assert.match($('notice').textContent,/프로그램 v2/);
+ await $('opusOnce').click();
+ assert.equal(history[2].claude,'claude-opus-5-6');
+ assert.equal(history[4].claude,'claude-fable-5-2');
+ assert.equal(history.length,version===2?5:11);
+ assert.equal($('fallback').hidden,true);
+ assert.equal($('reading').textContent,version===2?'교정3':'교정9');
+}
+console.log('v2 and v4 UI, last completed draft and one-turn Opus recovery verified.');

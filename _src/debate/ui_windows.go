@@ -211,7 +211,7 @@ func run(b *bridge) {
 		return
 	}
 	create := user.NewProc("CreateWindowExW")
-	title := w("0128.kr     문체 다듬기  ·  토론실  v3")
+	title := w("0128.kr     문체 다듬기  ·  토론실  v4")
 	width, _, _ := user.NewProc("GetSystemMetrics").Call(0)
 	height, _, _ := user.NewProc("GetSystemMetrics").Call(1)
 	h, _, _ := create.Call(0, ptr(wc.className), ptr(title), 0x00ca0000, (width-504)/2, (height-400)/2, 504, 400, 0, 0, instance, 0)

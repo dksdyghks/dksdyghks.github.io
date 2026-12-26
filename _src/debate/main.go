@@ -35,6 +35,8 @@ type bridge struct {
 	received      int
 	used          int
 	client        *http.Client
+	pending       *pendingTurn
+	seen          map[string]bool
 }
 
 func randomID() string {
@@ -45,11 +47,12 @@ func randomID() string {
 func (b *bridge) issue(k keys) string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.clearTurns()
 	b.launch = randomID()
 	b.token = ""
 	b.pair = k
 	b.used = 0
-	return origin + "/ai/?v=3#pc=" + strings.Split(b.address, ":")[1] + "." + b.launch
+	return origin + "/ai/?v=4#pc=" + strings.Split(b.address, ":")[1] + "." + b.launch
 }
 
 // Only the native window may authorize another batch on the same connection.
@@ -65,6 +68,7 @@ func (b *bridge) extend() bool {
 func (b *bridge) forget() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.clearTurns()
 	b.pair = keys{}
 	b.token = ""
 	b.launch = ""
@@ -152,7 +156,7 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	h.Set("Access-Control-Allow-Origin", origin)
 	h.Set("Vary", "Origin")
-	if r.URL.Path != "/connect" && r.URL.Path != "/turn" && r.URL.Path != "/status" {
+	if r.URL.Path != "/connect" && r.URL.Path != "/turn" && r.URL.Path != "/status" && r.URL.Path != "/start" && r.URL.Path != "/result" && r.URL.Path != "/cancel" {
 		fail(w, 404, "지원하지 않는 요청입니다.")
 		return
 	}
@@ -173,12 +177,22 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b.launch = ""
 		s := b.token
 		b.mu.Unlock()
-		write(w, 200, obj{"session": s, "version": 3})
+		write(w, 200, obj{"session": s, "version": 4})
 		return
 	}
 	if !auth(r.Header.Get("Authorization"), b.token) || r.URL.Path == "/connect" {
 		b.mu.Unlock()
 		fail(w, 401, "이 탭의 연결이 해제됐습니다. 작업 중이면 먼저 기록을 저장하세요. PC에서 연 새 탭의 ‘기록 불러오기’로 이어갈 수 있습니다.")
+		return
+	}
+	if r.URL.Path == "/start" {
+		b.mu.Unlock()
+		b.startTurn(w, r)
+		return
+	}
+	if r.URL.Path == "/result" || r.URL.Path == "/cancel" {
+		b.mu.Unlock()
+		b.poll(w, r)
 		return
 	}
 	if r.URL.Path == "/status" {
@@ -195,7 +209,7 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if b.used >= batchSize {
 		b.mu.Unlock()
-		fail(w, 429, "40회 호출했습니다. PC 프로그램에서 ‘40회 더 허용’을 누른 뒤 여기서 ‘이어서 진행’을 누르세요.")
+		fail(w, 429, batchMessage)
 		return
 	}
 	b.busy = true
@@ -300,11 +314,11 @@ func (b *bridge) generate(ctx context.Context, k keys, t turn) (obj, error) {
 		// Allow for adaptive thinking as well as the visible reply. An additional
 		// increase is only requested by a user retry after max_tokens.
 		limit = 16384
-		if t.fullDraft() {
+		if model == "claude-fable-5-2" {
 			limit = 24576
-			if utf8.RuneCountInString(t.Source) > 4000 {
-				limit = 32768
-			}
+		}
+		if t.fullDraft() {
+			limit = 32768
 		}
 		if t.RaiseLimit {
 			limit *= 2
@@ -323,7 +337,7 @@ func (b *bridge) generate(ctx context.Context, k keys, t turn) (obj, error) {
 	}
 	res, err := b.client.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("%s 연결이 끊겼습니다. 이미 보낸 요청에는 비용이 들 수 있습니다.", who)
+		return obj{"reason": "upstream"}, fmt.Errorf("%s API에서 응답을 받지 못했습니다. 이 발언은 이미 청구됐을 수 있어 자동으로 다시 요청하지 않았습니다.", who)
 	}
 	defer res.Body.Close()
 	if res.StatusCode != 200 {
@@ -338,20 +352,20 @@ func (b *bridge) generate(ctx context.Context, k keys, t turn) (obj, error) {
 		case 413:
 			reason = "원고를 나누어 입력하세요."
 		}
-		return nil, fmt.Errorf("%s 요청 오류 (%d). %s", who, res.StatusCode, reason)
+		return obj{"reason": fmt.Sprintf("http_%d", res.StatusCode)}, fmt.Errorf("%s 요청 오류 (%d). %s", who, res.StatusCode, reason)
 	}
 	var v modelResponse
 	if who == "Claude" && strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/event-stream") {
 		v, err = readClaude(res.Body, func(n int) { b.mu.Lock(); b.received = n; b.mu.Unlock() })
 		if err != nil {
-			return nil, err
+			return obj{"reason": "stream"}, err
 		}
 	} else if json.NewDecoder(io.LimitReader(res.Body, 3<<20)).Decode(&v) != nil {
 		return nil, fmt.Errorf("%s 응답을 읽지 못했습니다.", who)
 	}
 	if who == "Claude" {
 		if err := claudeStop(v.Stop, limit, t.RaiseLimit); err != nil {
-			return obj{"raiseLimit": v.Stop == "max_tokens" && !t.RaiseLimit}, err
+			return obj{"raiseLimit": v.Stop == "max_tokens" && !t.RaiseLimit, "reason": safeReason(v.Stop)}, err
 		}
 	} else if v.Status != "completed" {
 		return nil, fmt.Errorf("GPT가 답변을 마치지 못했습니다. 완료된 발언은 유지됩니다.")

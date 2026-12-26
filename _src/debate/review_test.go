@@ -105,7 +105,7 @@ func TestStops(t *testing.T) {
 			calls++
 			var p map[string]any
 			json.NewDecoder(r.Body).Decode(&p)
-			if p["max_tokens"] != float64(24576*calls) {
+			if p["max_tokens"] != float64(32768*calls) {
 				t.Fatal("wrong budget", p["max_tokens"])
 			}
 			raw := mockClaude("partial manuscript", reason)
