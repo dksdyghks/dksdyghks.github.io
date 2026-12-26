@@ -368,7 +368,7 @@ async function meet() {
   showSetup();
   try {
     const d = await api.roomOf(NO);
-    if (!d) gateCard('없는 연구실입니다.', '연구실 목록', () => location.assign('/lab/'));
+    if (!d) gateCard('없는 연구실입니다.', '홈으로', () => location.assign('/ko/'));
     else if (d.at) goTo(d.at);
     else { try { CONFIG.met(d.id); } catch (e) { gateCard('저장 공간을 확인하고 다시 해 주세요'); return; } goTo(); }
   } catch (e) { gateCard(navigator.onLine ? '서버에 닿지 않습니다. 잠시 뒤 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다', '다시 불러오기', () => goTo()); }
@@ -390,7 +390,7 @@ async function fated(what, until) {
 }
 async function boot() {
   document.documentElement.classList.toggle('touch', matchMedia('(pointer: coarse)').matches);
-  if (CONFIG.server && !ROOM) { if (NO) await meet(); return; }   // (no number: config.js is on its way to /lab/)
+  if (CONFIG.server && !ROOM) { if (NO) await meet(); return; }   // (no number: config.js is on its way to the homepage)
   api.setSignedOutHandler(() => showLogin('다른 곳에서 이 기기를 로그아웃했습니다. 비밀번호를 다시 넣어 주세요.'));
   // (the server answers again: what waited for it goes now — the library's changes, the marks, the reading places — not only
   // at the next switch back to the app)

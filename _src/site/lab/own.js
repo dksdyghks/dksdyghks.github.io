@@ -1,4 +1,4 @@
-// The owner's side of 연구실 (0128.kr/lab/), asked for only when the page is opened as the owner's: 1502's PIN, then the storage of
+// 연구실 (0128.kr/lab/), asked for only when the page is opened as the owner's: 1502's PIN, then the storage of
 // every room, its acts in one menu, and 새 연구실 만들기. What is shown is always the server's own list: asked again after each act, and
 // when an answer did not come it tells whether the act was done. The key lives in this page alone, half an hour.
 const PIN = '비밀번호 6자리를 넣어 주세요', WAIT = 1000, DAY = 864e5;   // (WAIT: a button that empties or closes does not answer at once)
@@ -15,16 +15,16 @@ const num = (no) => Number(no);   // 0608 is 608호
 const size = (b) => (!b ? '0MB' : b < 1024 ** 2 ? Math.max(1, Math.round(b / 1024)) + 'KB' : b < 1024 ** 3 ? (b / 1024 ** 2).toFixed(b < 10 * 1024 ** 2 ? 1 : 0) + 'MB' : (b / 1024 ** 3).toFixed(1).replace('.0', '') + 'GB');
 const date = (ms) => new Date(ms).toLocaleDateString('ko-KR', { month: 'long', day: 'numeric' });
 
-let api, plain, tellPage, key = '', lab = null, main, last = '';   // (last: the room whose menu was opened last: the keys go back to it)
+let api, leave, key = '', lab = null, main, last = '';   // (last: the room whose menu was opened last: the keys go back to it)
 
-export async function open(address, back, again) {
-  [api, plain, tellPage] = [address, back, again];
+export async function open(address, away) {
+  [api, leave] = [address, away];
   const links = ['own.css?v=__CSS__', '/fonts/pretendard/pretendardvariable-dynamic-subset.css'].map((href) => new Promise((done, fail) => {
     const l = Object.assign(document.createElement('link'), { rel: 'stylesheet', href, onload: done, onerror: fail }); document.head.append(l);
   }));
   links[1].catch(() => {});   // (the letters may come later, or be the device's own)
   await links[0];
-  main = Object.assign(document.createElement('main'), { className: 'ours' }); $('main').after(main);
+  main = Object.assign(document.createElement('main'), { className: 'ours' }); $('.top').after(main);
   main.onclick = pressed;
   lock();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && key) load().catch(() => {}); });   // (someone may have come in meanwhile)
@@ -45,11 +45,10 @@ async function ask(method, path, body, as = key) {
   throw Object.assign(new Error(d.error), d, { word: d.error });
 }
 async function load() { lab = await ask('GET', 'rooms'); draw(); }
-const after = () => { tellPage('reload'); return load(); };
 // an act of one press: done or not, the list is asked again and has the last word
 async function act(go) {
   let e = null; try { await go(); } catch (x) { e = x; }
-  const seen = await after().then(() => true, () => false);
+  const seen = await load().then(() => true, () => false);
   if (e && e.word !== 'auth') toast(e.word === 'lost' && seen ? '연결이 끊겨 목록을 다시 불러왔습니다' : say(e));
 }
 
@@ -90,9 +89,9 @@ function askDrop(x) {
   wirePin(d, $('.pin', d), async (pin) => {
     try { await ask('DELETE', 'rooms/' + x.id, { pin }); } catch (e) {
       if (e.word === 'pin' || e.word === 'locked') throw e;
-      await after(); if ([...lab.rooms, ...lab.left].some((y) => y.id === x.id)) throw e;   // (the list has the last word)
+      await load(); if ([...lab.rooms, ...lab.left].some((y) => y.id === x.id)) throw e;   // (the list has the last word)
     }
-    after().catch(() => {}); d.close();
+    load().catch(() => {}); d.close();
   });
 }
 
@@ -176,7 +175,7 @@ function lock(words = PIN) {
   const d = dialog('gate', `<div class="card"><img src="/1502/icon-192.png" alt=""><h2>연구실 1502호</h2><p class="say" role="status">${words}</p>${PAD}</div>${LAW}`, '연구실 1502호 잠금'), token = signedIn();
   let opened = false;
   wirePin(d, $('.card', d), async (pin) => { ({ key } = await ask('POST', 'open', { pin }, await token)); await load(); opened = true; d.close(); });
-  d.addEventListener('close', () => { if (opened || $('dialog.gate')) return; try { sessionStorage.removeItem('lab:tools'); } catch (e) { /* none */ } key = ''; main.remove(); plain(); });   // (취소: the page as anyone sees it)
+  d.addEventListener('close', () => { if (opened || $('dialog.gate')) return; try { sessionStorage.removeItem('lab:tools'); } catch (e) { /* none */ } key = ''; main.remove(); leave(); });
 }
 
 /* ---------- 새 연구실 만들기, 호수·사용자 바꾸기, and the links: one window that keeps its size through its steps ---------- */
@@ -206,9 +205,9 @@ async function link(x, path) {
   const kind = path.split('/').at(-1), own = kind === 'invite' && x.own, d = dialog('win', linkStep(kind), num(x.no) + '호 ' + LINKS[kind][0]);
   if (x.until) $('.why', d).append(' 앞에 만든 링크는 이제 쓸 수 없습니다.');
   showLink(d, kind, x, own);
-  try { showLink(d, kind, { no: x.no, ...(await ask('POST', path)) }, own); after().catch(() => {}); } catch (e) {
+  try { showLink(d, kind, { no: x.no, ...(await ask('POST', path)) }, own); load().catch(() => {}); } catch (e) {
     if (e.word === 'no_pin') { d.close(); return link(x, path.replace('/link', '/invite')); }   // (nobody has set its PIN: an invitation, then)
-    const line = $('.say', d); line.textContent = say(e); line.classList.add('err'); after().catch(() => {});
+    const line = $('.say', d); line.textContent = say(e); line.classList.add('err'); load().catch(() => {});
   }
 }
 // x: the room that is changed; none: a new one. until: nobody has ever entered it, so nothing is emptied
@@ -227,7 +226,7 @@ function form(x) {
   f.no.onfocus = f.no.onclick = () => f.no.select();   // (a new number takes the place of the old one)
   paint();
   if (x) $('.cancel', f).focus(); else f.no.focus();
-  d.addEventListener('close', () => { if (unsure) after().catch(() => {}); });
+  d.addEventListener('close', () => { if (unsure) load().catch(() => {}); });
   // The word to the server. An answer that did not come says nothing: the list tells whether it was done, now or at the next press,
   // and then a new invitation stands for the one that was lost
   const made = async () => {
@@ -245,7 +244,7 @@ function form(x) {
   };
   const run = async (pin) => {
     const r = await send(pin);
-    last = r.id; showLink(d, 'invite', r, want.own); after().catch(() => {});
+    last = r.id; showLink(d, 'invite', r, want.own); load().catch(() => {});
   };
   f.onsubmit = async (e) => {
     e.preventDefault();

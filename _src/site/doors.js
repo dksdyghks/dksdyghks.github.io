@@ -1,5 +1,5 @@
 /* Three taps on the 0128. mark in the menu retain the existing shortcut. (12.24, the owner) the large 0128. at the foot
-   holds four doors, three presses each: 0 the Log's own tools, 12 the page of all 연구실 as its owner's, 8 the search,
+   holds four doors, three presses each: 0 the Log's own tools, 12 the page where the owner makes and changes 연구실, 8 the search,
    the dot 더에이아이. */
 (function () {
   'use strict';

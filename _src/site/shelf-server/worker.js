@@ -82,7 +82,7 @@
 //   /api/judg               판결문 of our own: the list, texts, PDFs; the owner's rooms only (judgRoute)
 //   /api/space              the bytes used, and this 연구실's share
 //   /api/link               기기 추가 링크, for one more device of this 연구실
-//   /api/lab                the numbers of the 연구실, and /no/<number>, its id; for the owner's key, making and changing them (labRoute)
+//   /api/lab/no/<number>    the id of the 연구실 with that number; which rooms there are is told to the owner's key alone (labRoute)
 //                           (these three: 공공데이터포털 with env.DATA_GO_KR_KEY, answers trimmed to what the app shows)
 // The cron (scheduled, hourly): the daily self-check (/api/diag/last: 14 days, sources failing two days in a row), the
 // 위헌 법령 list, 대법원's newest judgments (courtWarm), 행정심판 재결례 a few asks a run, and the attic's sweep (papers deleted 60 days ago let go: atticSweep).
@@ -2380,7 +2380,6 @@ const linkSpend = (env, link) => putJ(env, LINK, {}, { onlyIf: onlyOver(link.eta
    opens no library, not even 1502's, and no route tells what a room holds, only how many bytes. */
 async function labRoute(req, env, ctx, p, m) {
   const [name, id, act] = p.slice(2), n = p.length - 2;
-  if (m === 'GET' && !n) return json({ rooms: (await labOf(env)).rooms.filter((x) => x.state === 'open').map((x) => ({ no: x.no, at: roomAt(x.id, x.no) })).sort((a, b) => (a.no < b.no ? -1 : 1)) }, 200, { 'cache-control': 'public, max-age=300' });
   if (m === 'GET' && name === 'no' && n === 2) return await labNo(env, roomNo(id));
   if (m === 'POST' && name === 'open' && n === 1) return await labOpen(req, env, ctx);
   const t = keyOf(req), key = t && (await getJ(env, LAB_KEY + (await sha256hex(t))));

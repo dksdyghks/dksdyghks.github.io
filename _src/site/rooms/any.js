@@ -4,7 +4,7 @@
    _src/site/rooms/any.js: change it there. */
 (function () {
   var asked = /^\?(\d{3,4})(?=[=&]|$)/.exec(location.search), no = asked ? ('0' + asked[1]).slice(-4) : '', id = '';
-  if (!no || no === '1502') { location.replace(no ? '/1502/' : '/lab/'); no = ''; }   // (1502 has its folder)
+  if (!no || no === '1502') { location.replace(no ? '/1502/' : '/ko/'); no = ''; }   // (1502 has its folder)
   else if (location.search !== '?' + no) history.replaceState(history.state, '', '?' + no + location.hash);
   try { id = localStorage.getItem('room:' + no) || ''; } catch (e) { /* blocked storage */ }
   if (!/^[a-z]{8}$/.test(id)) id = '';

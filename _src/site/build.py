@@ -643,11 +643,10 @@ def view(lang):
     # (12.18, the owner) and on a phone, at the top of the Korean page, a 로그 button beside English (the menu is hidden there)
     # (12.19 night, the owner: "the top menu needs no LOG") as in English: the Log is reached from the cover and the foot
     # (12.19, the owner) back in the Korean menu, as "LOG" at the other links' size; under the photo, the name alone on both pages
-    # (12.24, the owner) 연구실, the page of all rooms (0128.kr/lab/), at the left of LOG
-    AWAY = '<a class="nav-ext" href="/lab/">연구실</a><a class="nav-ext" href="/log/" lang="en">LOG</a>' if ko else ''
+    LOG_TAB = '<a class="nav-ext" href="/log/" lang="en">LOG</a>' if ko else ''
     w(f'<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#{sid("top")}" aria-label="0128">0128<i>.</i></a>'
       f'<nav class="links" aria-label="{L["contents"]}"><span class="ind" aria-hidden="true"></span>' +
-      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + AWAY + f'</nav><div class="nav-r">{switch}</div></div></header>')
+      ''.join(f'<a href="#{sid(k)}">{e(t)}</a>' for k, t in nav) + LOG_TAB + f'</nav><div class="nav-r">{switch}</div></div></header>')
     w(profile(lang, sid))
     w(f'<main class="main" id="{sid("main")}">')
 
@@ -1240,7 +1239,7 @@ for app, out in (('psat', 'psat'), ('shelf', '1502')):
     print('copied', app, len(files), 'files, version', ver)
 
 import make_log; make_log.build(Path('/home/user/dksdyghks.github.io'))   # 로그 (0128.kr/log/)
-import make_lab; make_lab.build(Path('/home/user/dksdyghks.github.io'))   # 연구실, all rooms (0128.kr/lab/)
+import make_lab; make_lab.build(Path('/home/user/dksdyghks.github.io'))   # 연구실, its owner's page (0128.kr/lab/)
 
 # 연구실 1502호 moved from 0128.kr/shelf/ to 0128.kr/1502/ (2026-12). The old address keeps a page that goes on to the new one
 # (with whatever followed it: ?…#…) and a service worker that, on a device where the app was opened before, unregisters the

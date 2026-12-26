@@ -82,7 +82,7 @@ test('without a list, 0608 and 0224 are as they were and there is no other room'
   for (const no of ['0305', '1502', 'abcdefgh']) assert.deepEqual([(await w.get('/r/' + no + '/api/room')).status, (await w.get('/r/' + no + '/api/lib', 'x'.repeat(43))).data.error], [404, 'unknown'], no);
   for (const no of ['608', '0608%2F']) assert.equal((await w.get('/r/' + no + '/api/room')).status, 404, no);
   for (const no of ['0305', '1502']) assert.equal((await w.get('/api/lab/no/' + no)).status, 404, no);
-  assert.deepEqual((await w.get('/api/lab')).data, { rooms: [{ no: '0224', at: '/0224/' }, { no: '0608', at: '/0608/' }] });
+  for (const path of ['', '/', '/no', '/rooms']) assert.ok([401, 404].includes((await w.get('/api/lab' + path)).status), path);   // (which rooms there are: told to nobody)
 });
 
 test('a PIN is set only with the invitation that stands, once', async (t) => {
@@ -165,8 +165,6 @@ test('the owner sees numbers, states and bytes: no name, device or content', asy
   assert.deepEqual(Object.keys(row).sort(), ['at', 'cap', 'id', 'no', 'own', 'state', 'used']);
   assert.deepEqual([row.state, row.used, row.cap, d.main.cap, d.all.used, d.all.cap, d.max], ['open', 3 * GB, 5 * GB, 5 * GB, 3 * GB, 9 * GB, 12]);
   assert.ok(!/가상|기기/.test(JSON.stringify(d)));
-  await w.make('0306');
-  assert.deepEqual((await w.get('/api/lab')).data.rooms.map((x) => x.at), ['/0224/', '/r/?0305', '/0608/']);   // (one only invited is not in the open list)
 });
 
 const word = (r) => [r.status, r.data.error];
@@ -306,7 +304,6 @@ test('0608 given to someone else: the old address is never told that a PIN is to
   for (const [m, path, body] of [['GET', 'room'], ['GET', 'lib'], ['POST', 'login', { pin: ROOM_PIN }], ['POST', 'setup', { pin: NEW_PIN, code: codeOf(d) }]]) assert.equal((await w.raw(m, '/r/0608/api/' + path, body, key)).data.error, 'given', path);
   assert.deepEqual((await w.get('/api/lab/no/0608')).data, { id: d.id });
   await w.enter(d.id, codeOf(d));
-  assert.equal((await w.get('/api/lab')).data.rooms.find((x) => x.no === '0608').at, '/r/?0608');
   const e = (await w.user('0224', { no: '0412' })).data;   // (never entered, but its id is an address: a new one all the same)
   assert.match(e.id, /^[a-z]{8}$/); assert.equal((await w.get('/r/0224/api/room')).data.error, 'given');
   assert.equal((await w.lab('/0224/back')).status, 200);
@@ -429,7 +426,6 @@ test('닫기 and 다시 열기: a word of its own, the sign-in and the invitatio
   assert.deepEqual((await w.get('/api/lab/no/0305')).data, { id: room.id });   // (closed is said by the room itself, not to whoever asks the numbers)
   for (const act of ['invite', 'link']) assert.deepEqual(word(await w.lab('/' + room.id + '/' + act)), [409, 'closed'], act);
   assert.deepEqual((await w.rows()).rooms.find((x) => x.id === room.id).state, 'closed');
-  assert.ok(!(await w.get('/api/lab')).data.rooms.some((x) => x.no === '0305'));
   w.late = 100 * DAY; await w.cron(); w.key = null;   // (however long)
   // given up while closed, and brought back: closed still
   await w.user(room.id); assert.equal((await w.lab('/' + room.id + '/back')).status, 200);

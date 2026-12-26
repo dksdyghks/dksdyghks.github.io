@@ -142,7 +142,7 @@
     ind.style.opacity = 1; ind.style.width = a.offsetWidth + 'px'; ind.style.transform = 'translateX(' + a.offsetLeft + 'px)';
     // (12.19, the owner) in a row that scrolls (a phone), the section's link comes to the row's middle when the section
     // changes (as scrollIntoView's inline: "center", without moving the page itself); with the last section's the row goes to
-    // its end, so that the words after it (연구실, LOG) stand whole
+    // its end, so that LOG after it stands whole
     if (links.scrollWidth > links.clientWidth + 1 && links._on !== a) {
       links._on = a;
       var n = a.nextElementSibling, x = n && n.classList.contains('nav-ext') ? links.scrollWidth : a.offsetLeft + a.offsetWidth / 2 - links.clientWidth / 2;

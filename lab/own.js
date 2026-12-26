@@ -11,15 +11,15 @@ const $ =(s,from = document)=> from.querySelector(s);
 const num =(no)=> Number(no);
 const size =(b)=>(!b ? '0MB' : b < 1024 ** 2 ? Math.max(1,Math.round(b / 1024))+ 'KB' : b < 1024 ** 3 ?(b / 1024 ** 2).toFixed(b < 10 * 1024 ** 2 ? 1 : 0)+ 'MB' :(b / 1024 ** 3).toFixed(1).replace('.0','')+ 'GB');
 const date =(ms)=> new Date(ms).toLocaleDateString('ko-KR',{month: 'long',day: 'numeric'});
-let api,plain,tellPage,key = '',lab = null,main,last = '';
-export async function open(address,back,again){
-[api,plain,tellPage]=[address,back,again];
-const links =['own.css?v=c13954ba6e','/fonts/pretendard/pretendardvariable-dynamic-subset.css'].map((href)=> new Promise((done,fail)=>{
+let api,leave,key = '',lab = null,main,last = '';
+export async function open(address,away){
+[api,leave]=[address,away];
+const links =['own.css?v=104023d549','/fonts/pretendard/pretendardvariable-dynamic-subset.css'].map((href)=> new Promise((done,fail)=>{
 const l = Object.assign(document.createElement('link'),{rel: 'stylesheet',href,onload: done,onerror: fail});document.head.append(l);
 }));
 links[1].catch(()=>{});
 await links[0];
-main = Object.assign(document.createElement('main'),{className: 'ours'});$('main').after(main);
+main = Object.assign(document.createElement('main'),{className: 'ours'});$('.top').after(main);
 main.onclick = pressed;
 lock();
 document.addEventListener('visibilitychange',()=>{if(!document.hidden && key)load().catch(()=>{});});
@@ -37,10 +37,9 @@ if(d.error === 'auth' && key){document.querySelectorAll('dialog').forEach((x)=> 
 throw Object.assign(new Error(d.error),d,{word: d.error});
 }
 async function load(){lab = await ask('GET','rooms');draw();}
-const after =()=>{tellPage('reload');return load();};
 async function act(go){
 let e = null;try{await go();}catch(x){e = x;}
-const seen = await after().then(()=> true,()=> false);
+const seen = await load().then(()=> true,()=> false);
 if(e && e.word !== 'auth')toast(e.word === 'lost' && seen ? '연결이 끊겨 목록을 다시 불러왔습니다' : say(e));
 }
 const kept =({used,cap})=> `<i class="bar"><i style="width:${Math.min(100,used / cap * 100)}%"></i></i>${size(used)} / ${size(cap)}`;
@@ -79,9 +78,9 @@ const d = dialog('win',pinStep(title,words),title);
 wirePin(d,$('.pin',d),async(pin)=>{
 try{await ask('DELETE','rooms/' + x.id,{pin});}catch(e){
 if(e.word === 'pin' || e.word === 'locked')throw e;
-await after();if([...lab.rooms,...lab.left].some((y)=> y.id === x.id))throw e;
+await load();if([...lab.rooms,...lab.left].some((y)=> y.id === x.id))throw e;
 }
-after().catch(()=>{});d.close();
+load().catch(()=>{});d.close();
 });
 }
 function dialog(cls,html,label){
@@ -156,7 +155,7 @@ key = '';
 const d = dialog('gate',`<div class="card"><img src="/1502/icon-192.png" alt=""><h2>연구실 1502호</h2><p class="say" role="status">${words}</p>${PAD}</div>${LAW}`,'연구실 1502호 잠금'),token = signedIn();
 let opened = false;
 wirePin(d,$('.card',d),async(pin)=>{({key}= await ask('POST','open',{pin},await token));await load();opened = true;d.close();});
-d.addEventListener('close',()=>{if(opened || $('dialog.gate'))return;try{sessionStorage.removeItem('lab:tools');}catch(e){}key = '';main.remove();plain();});
+d.addEventListener('close',()=>{if(opened || $('dialog.gate'))return;try{sessionStorage.removeItem('lab:tools');}catch(e){}key = '';main.remove();leave();});
 }
 const door =(label,field)=> `<div class="door"><canvas width="192" height="192" aria-hidden="true"></canvas><label class="field"><span>${label}</span>${field}</label></div><p class="say" role="status"></p>`;
 const linkStep =(kind)=> `<div class="step"><h2>&nbsp;</h2><p class="why">${LINKS[kind][1]}</p>${door('링크','<input readonly>')}<div class="btns"><button type="button" class="btn cancel">닫기</button><button type="button" class="btn send" hidden>보내기</button><button type="button" class="btn copy">복사</button><a class="btn go" target="_blank" rel="noopener" hidden>열기</a></div></div>`;
@@ -183,9 +182,9 @@ async function link(x,path){
 const kind = path.split('/').at(-1),own = kind === 'invite' && x.own,d = dialog('win',linkStep(kind),num(x.no)+ '호 ' + LINKS[kind][0]);
 if(x.until)$('.why',d).append(' 앞에 만든 링크는 이제 쓸 수 없습니다.');
 showLink(d,kind,x,own);
-try{showLink(d,kind,{no: x.no,...(await ask('POST',path))},own);after().catch(()=>{});}catch(e){
+try{showLink(d,kind,{no: x.no,...(await ask('POST',path))},own);load().catch(()=>{});}catch(e){
 if(e.word === 'no_pin'){d.close();return link(x,path.replace('/link','/invite'));}
-const line = $('.say',d);line.textContent = say(e);line.classList.add('err');after().catch(()=>{});
+const line = $('.say',d);line.textContent = say(e);line.classList.add('err');load().catch(()=>{});
 }
 }
 function form(x){
@@ -203,7 +202,7 @@ f.no.oninput =()=>{f.no.value = f.no.value.replace(/\D/g,'');line.textContent = 
 f.no.onfocus = f.no.onclick =()=> f.no.select();
 paint();
 if(x)$('.cancel',f).focus();else f.no.focus();
-d.addEventListener('close',()=>{if(unsure)after().catch(()=>{});});
+d.addEventListener('close',()=>{if(unsure)load().catch(()=>{});});
 const made = async()=>{
 await load();
 const y = lab.rooms.find((r)=> r.no === want.no && r.own === want.own && r.until &&(!empties || r.id !== x.id));
@@ -219,7 +218,7 @@ const y = await made();if(y)return y;throw e;
 };
 const run = async(pin)=>{
 const r = await send(pin);
-last = r.id;showLink(d,'invite',r,want.own);after().catch(()=>{});
+last = r.id;showLink(d,'invite',r,want.own);load().catch(()=>{});
 };
 f.onsubmit = async(e)=>{
 e.preventDefault();

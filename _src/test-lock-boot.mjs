@@ -300,7 +300,7 @@ for (const at of ['site/shelf/', '../0608/', '../r/']) {
     const v = await door('#i=abc', words({ id: 'hqzkwmpt', pin: false }), { config: stranger, first: '.login' }); await until(() => v.went.length, 'met');
     assert.deepEqual([v.asked, v.notes, v.location.hash], [['/lab/no/0305'], [['met', 'hqzkwmpt']], '#i=abc'], 'the code goes on with it');
     const f = await door('', words({ id: '0608', at: '/0608/', pin: true }), { config: { ...stranger, no: '0608' }, first: '.login' }); await until(() => f.went.length); assert.deepEqual([f.went, f.notes], [['/0608/'], []]);
-    const none = await door('', words({ error: 'unknown' }, 404), { config: stranger, first: '.login' }); await until(() => /없는 연구실입니다\./.test(none.text()), 'said'); none.find('.gate-retry').onclick(); assert.deepEqual(none.went, ['/lab/']);
+    const none = await door('', words({ error: 'unknown' }, 404), { config: stranger, first: '.login' }); await until(() => /없는 연구실입니다\./.test(none.text()), 'said'); none.find('.gate-retry').onclick(); assert.deepEqual(none.went, ['/ko/']);
     for (const server of [words({ error: 'internal' }, 500), () => Promise.reject(new TypeError('no line')), words({ error: 'not_found' }, 404)]) { const x = await door('', server, { config: stranger, first: '.login' }); await until(() => /다시 불러오기/.test(x.find('.login').innerHTML), 'a way on'); assert.doesNotMatch(x.text(), /없는/); }
   });
 }

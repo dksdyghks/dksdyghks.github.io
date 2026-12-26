@@ -80,7 +80,7 @@ test('/r/ the number in the address is the room: three digits or four, whatever 
     assert.deepEqual([c.no, c.name, c.api, c.room, went], [no, name, '', '', []], address);
     assert.equal(ctx.location.search + ctx.location.hash, '?' + no + '#i=abc', address);
   }
-  for (const address of ['/r/', '/r/?', '/r/?12', '/r/?12345', '/r/?shared=1', '/r/?fbclid=0305']) assert.deepEqual(page(ANY, { address }).went, ['/lab/'], address);
+  for (const address of ['/r/', '/r/?', '/r/?12', '/r/?12345', '/r/?shared=1', '/r/?fbclid=0305']) assert.deepEqual(page(ANY, { address }).went, ['/ko/'], address);
   const main = page(ANY, { address: '/r/?1502' }); assert.deepEqual([main.went, main.ctx.SHELF_CONFIG.no], [['/1502/'], '']);   // (it has a folder of its own, and is no room of the list)
 });
 test('/r/ a room met on this device: its own address of the server, its own storage, and its name and icon in the head before the first drawing', () => {

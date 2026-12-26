@@ -1,5 +1,5 @@
-// 연구실 (0128.kr/lab/): the page of all rooms is made from _src/rooms.json, the Korean menu leads to it, and its owner makes, changes
-// and closes rooms there. The owner's side is tried in a browser (where Playwright is installed) on the real server over a made-up
+// 연구실 (0128.kr/lab/): its owner makes, changes and closes rooms there, by the door 12 at the homepage's foot; nothing leads to it, and
+// anyone else who comes is taken to the homepage. It is tried in a browser (where Playwright is installed) on the real server over a made-up
 // bucket, all of it inside this process: no request leaves the machine.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,30 +24,24 @@ test('lab/ is what its source and rooms.json make (else: python3 -B _src/site/ma
   } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
-test('the page has one line for each room of rooms.json, in its order, and each leads to a room that is there', () => {
-  const { rooms } = JSON.parse(read('_src/rooms.json')), html = read('lab/index.html');
-  const lines = links(html.slice(html.indexOf('<ol>'), html.indexOf('</ol>')));
-  assert.deepEqual(lines, rooms.map((r) => ['/' + r.dir + '/', Number(r.room) + '호']));
-  for (const [href] of lines) assert.ok(existsSync(at(href + 'index.html')), href);
-});
-
 // (a room put on a home screen has its own folder, worker and manifest: this page has none that could reach them)
 test('the page is drawn from itself alone, installs nothing, and stays out of the search engines', () => {
   const html = read('lab/index.html');
+  assert.doesNotMatch(html, /1502|0?608|0?224/);   // (which rooms there are is not in it)
   assert.match(html, /<meta name="robots" content="noindex">/);
   assert.doesNotMatch(html, /rel="(?:stylesheet|manifest)"|\bsrc=|url\((?!["']?data:)|<!--/);
   assert.doesNotMatch(read('sitemap.xml'), /\/lab\//);
 });
 
-for (const page of ['index.html', 'ko/index.html']) test(page + ': 연구실 stands at the left of LOG in the Korean menu only', () => {
+for (const page of ['index.html', 'ko/index.html']) test(page + ': LOG alone leads away, in the Korean menu only; nothing leads to /lab/', () => {
   const [ko, en] = [/<nav class="links" aria-label="목차">.*?<\/nav>/s, /<nav class="links" aria-label="Contents">.*?<\/nav>/s].map((re) => links(re.exec(read(page))[0]));
-  assert.deepEqual(ko.slice(-2), [['/lab/', '연구실'], ['/log/', 'LOG']]);
+  assert.deepEqual(ko.filter(([href]) => !href.startsWith('#')), [['/log/', 'LOG']]); assert.ok(!links(read(page)).some(([href]) => href.startsWith('/lab')));
   assert.ok(en.every(([href]) => href.startsWith('#')));
 });
 
 // A phone's menu row, by its measures at 384px (left, width): where it comes to rest as each section is read
-const ROW = [['학력', 0, 48], ['경력', 50, 48], ['연구논문', 100, 72], ['연구과제', 174, 72], ['발표·토론', 248, 74], ['수상', 324, 48], ['연구실', 375, 60, 1], ['LOG', 437, 53, 1]];
-for (const file of ['_src/site/script.js', 'index.html', 'ko/index.html']) test(file + ': with the last section 연구실 and LOG stand whole on a phone; every other section keeps the middle', () => {
+const ROW = [['학력', 0, 48], ['경력', 50, 48], ['연구논문', 100, 72], ['연구과제', 174, 72], ['발표·토론', 248, 74], ['수상', 324, 48], ['LOG', 375, 53, 1]];
+for (const file of ['_src/site/script.js', 'index.html', 'ko/index.html']) test(file + ': with the last section LOG stands whole on a phone; every other section keeps the middle', () => {
   const src = read(file), mark = /function mark\(v\) \{[\s\S]*?\n *ends\(links\);\n *\}/.exec(src)[0];
   const rest = (row, on) => {
     const as = row.map(([, offsetLeft, offsetWidth, away]) => ({ offsetLeft, offsetWidth, classList: { contains: (c) => c === 'nav-ext' && !!away } }));
@@ -57,15 +51,15 @@ for (const file of ['_src/site/script.js', 'index.html', 'ko/index.html']) test(
     Function('seen', 'ends', 'matchMedia', mark + '\nreturn mark;')(() => true, () => {}, () => ({ matches: false }))({ querySelector: () => links });
     return [links.scrollLeft, links.scrollWidth - links.clientWidth];
   };
-  assert.deepEqual(rest(ROW, '수상'), [246, 246]);
+  assert.deepEqual(rest(ROW, '수상'), [184, 184]);
   for (const [word, x] of [['학력', 0], ['연구논문', 14.5], ['연구과제', 88.5], ['발표·토론', 163.5]]) assert.equal(rest(ROW, word)[0], x);
-  assert.deepEqual(rest(ROW.slice(0, 6), '연구논문')[0], 14.5);   // (a menu without the two, as the English one)
+  assert.deepEqual(rest(ROW.slice(0, 6), '연구논문')[0], 14.5);   // (a menu without it, as the English one)
 });
 
 const lum = (c) => c.map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
 const contrast = (...hex) => { const [a, b] = hex.map((h) => lum([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)))).sort((p, q) => q - p); return (a + 0.05) / (b + 0.05); };
 
-test('연구실 and LOG are legible on the menu bar once it has shrunk (its grey: about #E7E7E6), in all three places', () => {
+test('LOG is legible on the menu bar once it has shrunk (its grey: about #E7E7E6), in all three places', () => {
   for (const file of ['_src/site/style.css', 'index.html', 'ko/index.html']) {
     const gold = /\.links a\.nav-ext, \.stk \.nav:not\(\.sm\) \.links a\.nav-ext \{ color: (#[0-9A-F]{6}); \}/.exec(read(file))[1];
     assert.ok(contrast(gold, '#E7E7E6') >= 4.5, file);
@@ -79,7 +73,7 @@ test('lab/: the way back can be called by what is seen, the ring is seen, and a 
   assert.match(css, /html \{[^}]*scroll-padding-top: calc\(92px/);
 });
 
-test('the owner\'s side has the pad and the colours of the 연구실', () => {
+test('it has the pad and the colours of the 연구실', () => {
   const pad = (f) => /function wirePad\([\s\S]*?\n\}\n/.exec(read(f))[0], colours = (f) => Object.fromEntries([...read(f).matchAll(/(--n-[\w-]+): ?([^;]+);/g)].map((m) => [m[1], m[2].replace(/\s/g, '')]).reverse());   // (the first said: :root's)
   assert.equal(pad('_src/site/lab/own.js'), pad('_src/site/shelf/app.js'));
   const app = colours('_src/site/shelf/app.css'); app['--n-acc'] ||= app['--n-pri'];
@@ -105,7 +99,7 @@ async function lab(t) {
   w.numbers = async () => (await w.own('GET', '')).rooms.map((x) => x.no);
   return w;
 }
-async function visit(t, w, owner, server = true) {
+async function visit(t, w, owner = true) {
   browser ||= await chromium.launch({ args: ['--host-resolver-rules=MAP * ~NOTFOUND', '--no-proxy-server'] });
   const c = await browser.newContext({ viewport: { width: 390, height: 840 }, locale: 'ko-KR', serviceWorkers: 'block' }), p = await c.newPage(); t.after(() => c.close());
   p.setDefaultTimeout(8000);
@@ -116,13 +110,11 @@ async function visit(t, w, owner, server = true) {
     w.asked.push(`${q.method()} ${u.pathname}`);
     if (u.origin === HOME) return r.fulfill(existsSync(f) ? { body: readFileSync(f), contentType: TYPES[extname(f)] } : { status: 404, body: '' });
     const cut = w.cut(q.method(), u.pathname);
-    if (u.origin !== API || !server || cut === 'before') return r.abort();
+    if (u.origin !== API || cut === 'before') return r.abort();
     const res = await w.send(new Request(q.url(), { method: q.method(), headers: await q.allHeaders(), body: q.postDataBuffer() || undefined }));
-    return cut ? r.abort() : r.fulfill(w.says && u.pathname === '/api/lab' ? { ...res, body: w.says } : res);
+    return cut ? r.abort() : r.fulfill(res);
   });
   await p.goto(HOME + '/lab/');
-  p.lines = () => p.$$eval('main:last-of-type li b', (all) => all.map((b) => b.textContent));
-  p.links = () => p.$$eval('ol a', (all) => all.map((a) => a.getAttribute('href')));
   p.type = async (digits) => { for (const d of digits) await p.keyboard.press(d); };
   p.enter = async () => { await p.waitForSelector('dialog.gate'); await p.type(PIN); await p.waitForSelector('.ours li'); };
   p.menu = async (no, word) => { await p.getByRole('button', { name: no + '호 메뉴', exact: true }).click(); if (word) await p.getByRole('menuitem', { name: word }).click(); return p.$$eval('[role=menuitem]', (all) => all.map((b) => b.textContent)); };
@@ -131,28 +123,14 @@ async function visit(t, w, owner, server = true) {
 }
 const web = (name, go) => test(name, { skip: !chromium && 'no browser here' }, go);
 
-web('a visitor sees the rooms as they are now: a new number in the place of the one given up, a new room below, a closed one gone', async (t) => {
-  const w = await lab(t), was = await w.own('POST', '/0224/user', { pin: PIN, no: '412', empty: true });
-  await w.ask('POST', `/r/${was.id}/api/setup`, { pin: '482957', device: '기기', code: was.link.split('#i=')[1] });
-  await w.room('0305'); const shut = await w.room('0711'); await w.own('POST', `/${shut.id}/close`);
-  const p = await visit(t, w);
-  await p.waitForFunction(() => document.querySelectorAll('li').length === 4);
-  assert.deepEqual([await p.lines(), await p.links()], [['1502', '608', '412', '305'], ['/1502/', '/0608/', '/r/?0412', '/r/?0305']]);
-  assert.deepEqual([...new Set(w.asked)].sort(), ['GET /api/lab', 'GET /lab/']);
-  await p.goto('about:blank'); w.cut = () => 'before'; await p.goto(HOME + '/lab/', { waitUntil: 'commit' });   // (next time: at once, whether or not the server answers)
-  await p.waitForSelector('ol'); assert.deepEqual(await p.lines(), ['1502', '608', '412', '305']);
-  await w.own('POST', '/0608/close'); w.cut = () => ''; await p.reload(); await p.waitForFunction(() => document.querySelectorAll('li').length === 3); assert.deepEqual(await p.lines(), ['1502', '412', '305']);
-});
-web('a visitor keeps the page\'s own lines when the server does not answer, or not as expected', async (t) => {
-  for (const says of ['', 'x', '{}', '{"rooms":["0608","0305"]}', '{"rooms":[{"no":"0305","at":"https://example.org/"}]}', null]) {
-    const w = await lab(t); w.says = says; const p = await visit(t, w, false, says !== null);
-    await p.waitForTimeout(150); assert.deepEqual(await p.lines(), ['1502', '608', '224'], String(says));
-  }
+web('anyone else is taken to the homepage; the server is not asked, and the way back does not lead here again', async (t) => {
+  const w = await lab(t), p = await visit(t, w, false); await p.waitForURL(HOME + '/ko/');
+  assert.deepEqual([await p.evaluate(() => history.length), w.asked.filter((x) => /lab/.test(x))], [2, ['GET /lab/']]);   // (about:blank, then the homepage)
 });
 
 web('the owner enters with 1502\'s PIN and sees how full each room is; 1502 has no menu; nothing of 1502 is made on the device', async (t) => {
   const w = await lab(t), { id } = await w.room('0305'); await w.space({ 1502: 2 * GB, [id]: 1.5 * GB });
-  const p = await visit(t, w, true); await p.waitForSelector('dialog.gate'); assert.equal(await p.locator('li:visible').count(), 0);
+  const p = await visit(t, w); await p.waitForSelector('dialog.gate'); assert.equal(await p.locator('li:visible').count(), 0);
   await p.type('111111'); await p.waitForSelector('.say.err'); assert.match(await p.textContent('.say'), /^비밀번호가 다릅니다 · \d번 남음$/);
   await p.enter();
   assert.deepEqual(await p.$$eval('.ours ol li:not(.new)', (all) => all.map((l) => [l.textContent, !!l.querySelector('.more')])), [['1502호2GB / 5GB · 내 연구실', false], ['608호0MB / 5GB · 내 연구실', true], ['224호0MB / 5GB · 내 연구실', true], ['305호1.5GB / 5GB', true]]);
@@ -160,8 +138,7 @@ web('the owner enters with 1502\'s PIN and sees how full each room is; 1502 has 
   // the key lives in the page alone, and ends
   await w.bucket.delete((await w.bucket.list({ prefix: 'auth/lab/' })).objects.map((o) => o.key));
   await p.menu(305, '기기 추가 링크'); await p.waitForSelector('dialog.gate'); assert.equal(await p.textContent('.gate .say'), '오래 열어 두어 다시 잠갔습니다');
-  await p.keyboard.press('Escape'); await p.waitForSelector('dialog.gate', { state: 'detached' }); assert.equal(await p.evaluate(() => sessionStorage.getItem('lab:tools')), null);
-  assert.deepEqual(await p.lines(), ['1502', '608', '224', '305']);
+  await p.keyboard.press('Escape'); await p.waitForURL(HOME + '/ko/');   // (취소: to the homepage, and the tab is anyone's again)
 });
 
 web('a device signed in to 1502 says so with the PIN, so that a stranger\'s wrong tries do not hold it up; its store stays as it was', async (t) => {
@@ -173,7 +150,7 @@ web('a device signed in to 1502 says so with the PIN, so that a stranger\'s wron
 });
 
 web('224호 becomes the owner\'s 412호: asked first, with the PIN, never at the first touch; its icons are of its number; and it can be taken back', async (t) => {
-  const w = await lab(t); await w.room('0305'); const p = await visit(t, w, true); await p.enter();
+  const w = await lab(t); await w.room('0305'); const p = await visit(t, w); await p.enter();
   assert.deepEqual(await p.menu(224), ['기기 추가 링크', '호수·사용자 바꾸기', '연구실 닫기']);
   await p.getByRole('menuitem', { name: '바꾸기' }).click(); const ok = p.getByRole('button', { name: '비우고 바꾸기' }), pad = p.locator('.pin .pad');
   await ok.click(); assert.ok(!(await pad.isVisible()));   // (within its first second)
@@ -193,7 +170,7 @@ web('224호 becomes the owner\'s 412호: asked first, with the PIN, never at the
 });
 
 web('바꾸기 on a page grown old: a room someone has entered meanwhile is not emptied with "nobody has"; said, and asked anew', async (t) => {
-  const w = await lab(t), { id, link } = await w.own('POST', '', { no: '0305' }), p = await visit(t, w, true); await p.enter();
+  const w = await lab(t), { id, link } = await w.own('POST', '', { no: '0305' }), p = await visit(t, w); await p.enter();
   await p.menu(305, '바꾸기'); assert.match(await p.textContent('form .why'), /아무도 들어오지 않은/);
   await w.ask('POST', `/r/${id}/api/setup`, { pin: '482957', device: '기기', code: link.split('#i=')[1] });
   await p.click('[name=no]'); await p.type('412'); await p.keyboard.press('Enter'); assert.equal(await p.textContent('.pin h2'), '305호 → 412호 · 새 사용자'); await p.type(PIN);
@@ -204,7 +181,7 @@ web('바꾸기 on a page grown old: a room someone has entered meanwhile is not 
 
 web('a new link says that the one before is dead, and the way in stands ready from the start; a room given up says when there is no way back', async (t) => {
   const w = await lab(t); await w.own('POST', '', { no: '0305', own: true }); const next = await w.own('POST', '/0224/user', { pin: PIN, no: '0412', empty: true });
-  const p = await visit(t, w, true); await p.enter(); const gone = () => p.textContent('.ours section li p').then((s) => s.replace(/\s/g, ' '));
+  const p = await visit(t, w); await p.enter(); const gone = () => p.textContent('.ours section li p').then((s) => s.replace(/\s/g, ' '));
   assert.equal(await gone(), '0MB · 30일 뒤 삭제');
   await p.menu(305, '새 초대 링크'); const go = await p.locator('.step.on .go').isVisible(); await p.link();
   assert.match(await p.textContent('.why'), /앞에 만든 링크는 이제 쓸 수 없습니다\.$/); assert.deepEqual([go, await p.$$eval('.step.on .main', (all) => all.map((b) => b.textContent))], [true, ['열기']]);
@@ -217,7 +194,7 @@ web('a new link says that the one before is dead, and the way in stands ready fr
 });
 
 web('a room\'s picture drawn here is the one its number had', async (t) => {
-  const p = await visit(t, await lab(t), true); await p.waitForSelector('dialog.gate');
+  const p = await visit(t, await lab(t)); await p.waitForSelector('dialog.gate');
   const far = await p.evaluate(async () => {
     const { plates } = await import(performance.getEntriesByType('resource').map((x) => x.name).find((n) => n.includes('own.js'))), all = await plates('0608'), out = {};
     const dots = async (src) => { const i = new Image(); i.src = src; await i.decode(); const c = document.createElement('canvas'); c.width = i.width; c.height = i.height; const x = c.getContext('2d'); x.drawImage(i, 0, 0); return x.getImageData(0, 0, c.width, c.height).data; };
@@ -228,7 +205,7 @@ web('a room\'s picture drawn here is the one its number had', async (t) => {
 });
 
 web('새 연구실 만들기: when the answer is lost the list tells; a room that was made gets a link, one that was not is made at the next press', async (t) => {
-  const w = await lab(t), p = await visit(t, w, true); await p.enter();
+  const w = await lab(t), p = await visit(t, w); await p.enter();
   const make = async (no) => { await p.getByRole('button', { name: '새 연구실 만들기' }).click(); await p.fill('[name=no]', no); await p.keyboard.press('Enter'); };
   const lose = (how, more = 0) => { let post = 1, list = more; w.cut = (m, path) => (path !== '/api/lab/rooms' ? '' : m === 'POST' ? (post-- > 0 ? how : '') : post < 1 && list-- > 0 ? 'before' : ''); };
   lose('after'); await make('305'); const link = await p.link(); assert.match(link, /\?0305#i=/); assert.ok(!(await p.locator('.step.on .go').isVisible()));
@@ -243,7 +220,7 @@ web('새 연구실 만들기: when the answer is lost the list tells; a room tha
 });
 
 web('닫기, 다시 열기 and 삭제: a closed room says so, and an invitation nobody took goes with the PIN', async (t) => {
-  const w = await lab(t); await w.room('0305'); await w.own('POST', '', { no: '0831' }); const p = await visit(t, w, true); await p.enter();
+  const w = await lab(t); await w.room('0305'); await w.own('POST', '', { no: '0831' }); const p = await visit(t, w); await p.enter();
   await p.menu(305, '닫기'); await p.waitForTimeout(1050); await p.getByRole('button', { name: '닫기' }).click();
   await p.waitForSelector('.shut'); assert.match(await p.textContent('.shut'), /^305호.*닫힘$/); assert.deepEqual(await p.menu(305), ['다시 열기', '호수·사용자 바꾸기']);
   await p.getByRole('menuitem', { name: '다시 열기' }).click(); await p.waitForSelector('.shut', { state: 'detached' });

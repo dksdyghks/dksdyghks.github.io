@@ -1173,10 +1173,6 @@ button { font: inherit; color: inherit; }
   .wm i, .stk .nav:not(.sm) .wm i { color: var(--gold); margin-left: .02em; }
   /* the Korean menu's way to the Log: "LOG", its capitals at the height of the Hangul links beside it */
   [lang=ko] .links a.nav-ext { font-family: "Yohan Text KO", var(--fd); font-size: 14px; letter-spacing: .03em; text-transform: none; }
-  /* (12.24, the owner) 연구실 before LOG, spaced as the Hangul beside it. With one word more a small iPad's links stand a
-     little closer, so that all of them still show; a phone's row is as it was, with one word more at its end */
-  [lang=ko] .links a.nav-ext:not([lang]) { letter-spacing: -.005em; }
-  @media (min-width: 721px) and (max-width: 800px) { [lang=ko] .links a { padding: 0 11px; } [lang=ko] .ind { background-size: calc(100% - 22px) 1px !important; border-radius: 0; } }
 }
 
 /* (12.19, the owner: "한글 PC 강의과목명 개선") a wide card, Korean: the post over its tally in the label's column, a
