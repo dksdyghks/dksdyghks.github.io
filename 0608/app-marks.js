@@ -31,9 +31,12 @@ async function takeMarks(id, remote, tag) {
   return rec;
 }
 /* ---------- marks: this device first, then the server ---------- */
+// (two devices behind one whose clock runs ahead both give t + 1: then the deletion stands, else the later colour — worker.js newer,
+// so that every device and the server come to the same one, in whatever order they hear of the two)
+const newer = (a, b) => (a.t - b.t || !!a.del - !!b.del || (a.color > b.color) - (a.color < b.color)) > 0;
 function mergeMarks(a, b) {
   const m = new Map(); for (const x of a) m.set(x.id, x);
-  for (const x of b) { const o = m.get(x.id); if (!o || x.t >= o.t) m.set(x.id, x); }
+  for (const x of b) { const o = m.get(x.id); if (!o || !newer(o, x)) m.set(x.id, x); }
   return [...m.values()];
 }
 const SLOW = Symbol('slow');
@@ -71,15 +74,20 @@ function pushMarks(id) {
   const upload = (async () => {
     const rec = await store.get('marks', id);
     if (!rec?.pending || !navigator.onLine) return;
-    let res;
-    // The server accepts at most 20,000 entries in a single write.
-    for (let i = 0; i < Math.max(1,rec.marks.length); i += 20000) {
-      res = await api.putMarks(id, rec.marks.slice(i, i + 20000));
+    // The server takes 20,000 marks and 4 MiB in a single write (a letter: 3 bytes at most; a mark counted as 200 at least).
+    const parts = [[]];
+    let size = 0, res;
+    for (const m of rec.marks) {
+      const n = Math.max(200, JSON.stringify(m).length * 3);
+      if ((size += n) > 4e6) { parts.push([]); size = n; }
+      parts.at(-1).push(m);
+    }
+    for (const part of parts) {
+      res = await api.putMarks(id, part);
       if (!Array.isArray(res?.marks)) throw new Error('Invalid marks response');
     }
     const ack = new Map(res.marks.map(m => [m.id,m.t]));
-    const cutoff = Date.now() - 120 * 86400e3;
-    if (rec.marks.some(m => !(m.del && m.t <= cutoff) && !(ack.get(m.id) >= m.t))) {
+    if (rec.marks.some(m => !(ack.get(m.id) >= m.t))) {
       retry();
       return;
     }
@@ -88,8 +96,7 @@ function pushMarks(id) {
       const changed = (now.revision || 0) !== (rec.revision || 0);
       // A concurrent pull can bring in another device's marks without
       // incrementing this device's edit counter. Keep those too.
-      const local = now.marks.filter(m => !m.del || m.t > cutoff);
-      return { ...now, marks:mergeMarks(res.marks, local),
+      return { ...now, marks:mergeMarks(res.marks, now.marks),
         pending:changed, tag:res.tag || '' };
     });
     marksCache = null;
@@ -252,9 +259,8 @@ async function marksFile() {
   // (the data inside is every mark, the light orange highlighter too — no 표시, so not in the list: a device that has only
   // those still gets its file, with the data to bring them back)
   const full = {};
-  for (const [id, r] of await store.entries('marks')) if (r && r.marks && r.marks.length) full[id] = r.marks;
-  const kept = Object.values(full).some((l) => l.some((m) => !m.del));
-  if (!files.length && !kept) return null;
+  for (const [id, r] of await store.entries('marks')) { const live = (r?.marks || []).filter((m) => !m.del); if (live.length) full[id] = live; }
+  if (!files.length && !Object.keys(full).length) return null;
   const day = new Date().toLocaleDateString('sv-SE');
   const n = files.reduce((s, f) => s + all.get(f.id).length, 0);
   const sizes = new Map(files.map(f => [f.id, f.pages]));

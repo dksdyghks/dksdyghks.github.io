@@ -630,6 +630,29 @@ test('an upload in parts: no more than was said, counted from its begin until it
   assert.equal((await w.get('/r/' + a.id + '/api/files/' + id, key)).data, pdf);
 });
 
+test('a word to give up one upload, however late, leaves the one begun after it alone', async (t) => {
+  const w = world(t), { id: room, key } = await w.room('0305'), pdf = '%PDF-1.7\n' + 'x'.repeat(3000), id = sha(pdf).slice(0, 24), u = '/r/' + room + '/api/files/' + id + '/mpu';
+  const begin = async () => (await w.post(u, { size: pdf.length }, key)).data.uploadId, used = () => w.used('/r/' + room, key), drop = (up) => w.raw('DELETE', u + '/' + up, undefined, key);
+  const send = async (up) => { const part = (await w.raw('PUT', u + '/' + up + '/1', pdf, key)).data; return (await w.post(u + '/' + up + '/complete', { parts: [part] }, key)).data; };
+  const base = await used(), first = await begin();
+  // the server has just read which one is given up, and the same PDF is begun again
+  const get = w.bucket.get.bind(w.bucket), at = Promise.withResolvers(), go = Promise.withResolvers();
+  w.bucket.get = async (k, ...x) => { const o = await get(k, ...x); if (k.includes('/up~')) { w.bucket.get = get; at.resolve(); await go.promise; } return o; };
+  const late = drop(first); await at.promise;
+  const next = await begin(); go.resolve(); await late;
+  assert.equal(w.bucket.mpu.size, 1); assert.equal(await used(), base + pdf.length);   // (the new one, and its size counted once)
+  assert.equal((await drop(first)).data.error, 'bad_upload');
+  assert.equal((await send(next)).size, pdf.length);
+  assert.equal(await used(), base + pdf.length);
+  // begun on two devices at once, and given up: nothing stays counted
+  const two = await Promise.all([begin(), begin()]); for (const up of two) await drop(up);
+  assert.equal(await used(), base + pdf.length); assert.equal(w.bucket.mpu.size, 0);
+  // begun before this server came, its size counted under a name without a word of its own: goes on to its end
+  const old = await begin(), dir = 'lab/space/' + room + '/up~' + id + '/', [note] = await w.keys(dir);
+  await w.put(dir + pdf.length, old); await w.bucket.delete(note);
+  assert.equal((await send(old)).size, pdf.length); assert.deepEqual(await w.keys(dir), []);
+});
+
 test('each part no larger than what is left of the size said', async (t) => {
   const w = world(t), a = await w.room('0305'), MB = 1024 ** 2, u = '/r/' + a.id + '/api/files/' + file(1).id + '/mpu';
   const { uploadId } = (await w.post(u, { size: 50 * MB + 3 }, a.key)).data, part = async (n, len) => (await w.raw('PUT', u + '/' + uploadId + '/' + n, 'x'.repeat(len), a.key)).data;

@@ -746,10 +746,10 @@ const xmlText = (s) => String(s || '').replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\r/g, '').trim();
 // A paper's openly-posted PDF, found through open-access indexes and fetched here so the app can put it straight on the
 // shelf. Only openly-licensed copies are taken: the candidate URLs come from the indexes (OpenAlex, and Unpaywall/CORE when
-// their keys are set), never from the caller; KCI's own host is never fetched (it serves downloads only to a browser
+// their keys are set), never from the caller; KCI and JAMS are never fetched (they serve downloads only to a browser
 // session, which we do not imitate); and the bytes must really be a PDF. Where nothing open exists — most KCI law journals
 // live only on paid platforms — it answers { found: false } and the app shows the page links instead.
-const PDF_SKIP = /(?:^|\.)kci\.go\.kr$|dbpia\.co\.kr$|kyobobook|kstudy\.com$|earticle\.net$|riss\.kr$|s-space\.snu\.ac\.kr$/i;
+const PDF_SKIP = /(?:^|\.)(?:kci\.go|jams\.or)\.kr$|dbpia\.co\.kr$|kyobobook|kstudy\.com$|earticle\.net$|riss\.kr$|s-space\.snu\.ac\.kr$/i;
 async function openPdfUrls(body, env) {
   const doi = String(body.doi || '').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').trim();
   const title = String(body.title || '').slice(0, 300);
@@ -2913,7 +2913,7 @@ async function atticMarksBack(env, id, kept) {
     const cur = await o.json().catch(() => ({ rev: 0, marks: [] }));
     const byId = new Map((cur.marks || []).map((x) => [x.id, x]));
     let n = 0;
-    for (const x of (old && old.marks) || []) { const y = byId.get(x.id); if (!y || x.t > y.t) { byId.set(x.id, x); n++; } }
+    for (const x of (old && old.marks) || []) { const y = byId.get(x.id); if (!y || newer(x, y)) { byId.set(x.id, x); n++; } }
     return n ? { ...cur, rev: (cur.rev || 0) + 1, updated: Date.now(), marks: [...byId.values()].sort(markOrder) } : null;
   }).catch((e) => { if (e.status !== 409) throw e; });   // (written over each time: left as they are)
 }
@@ -3076,7 +3076,8 @@ async function givePdf(req, env, key, headOnly, cache) {
                                         not in its share (else emptying the trash would free nothing for sixty days). 1502's is
                                         all that is not a room's
      lab/space/<id>/<what>/<bytes>      what was let in since: one small object each, written down before it is counted, as the
-                                        sign-in tries are, so of any number at once the last written sees them all */
+                                        sign-in tries are, so of any number at once the last written sees them all (an upload
+                                        in parts: one more word at its end, multipart) */
 const SPACE = 'lab/space.json', SINCE = 'lab/space/', SPACE_PAGES = 8, META_MORE = 200 * 1024 ** 2;
 const wholeCap = (env) => { const c = Number(env.CAP_BYTES); return c > 0 ? c : 9 * 1024 ** 3; };
 const capBytes = (env) => Math.min(ROOM_CAP, wholeCap(env));
@@ -3165,8 +3166,8 @@ async function keepPdf(req, env, key) {
 }
 
 /* An upload in parts: one at a time for a paper. Its whole size is counted from its begin until it ends (what is sent of it lies in
-   no list of objects), as up~<paper>/<size> with R2's own id of it inside. Begun again, on a bad line, it takes the place of the one
-   before, whose parts go; so do those of one a day old (spaceMeasure) */
+   no list of objects), as up~<paper>/<size>/<a word of its own> with R2's own id of it inside: a late word to give one up finds no
+   other's. Begun again, on a bad line, it takes the place of the one before, whose parts go; so do those of one a day old (spaceMeasure) */
 const PART_MAX = 50 * 1024 ** 2;   // (the app sends parts of 50 MB)
 async function multipart(req, env, ctx, id, rest) {
   const key = 'files/' + id + '.pdf', m = req.method, main = env.MAIN || env, what = 'up~' + id;
@@ -3176,14 +3177,15 @@ async function multipart(req, env, ctx, id, rest) {
     if (!(size > 0)) return err('size_required', 411);
     const up = await env.BUCKET.createMultipartUpload(key, { httpMetadata: { contentType: 'application/pdf' } });
     for (const k of begun) await uploadStop(env, id, k);
-    await deleteMany(main, begun.filter((k) => k !== spaceKey(env, what, size)));
-    const full = await spaceTake(env, what, size, up.uploadId);   // (R2's id made first: one key is written once a second at most)
+    await deleteMany(main, begun);
+    const full = await spaceTake(env, what, size + '/' + crypto.randomUUID(), up.uploadId);
     if (full) await behind(ctx, up.abort());
     return full || json({ uploadId: up.uploadId });
   }
-  const o = begun.length ? await main.BUCKET.get(begun[0]) : null, r2 = o ? await o.text() : '';
-  if (!r2 || ![r2, encodeURIComponent(r2)].includes(rest[0])) return err('bad_upload', 400);
-  const size = Number(begun[0].split('/').pop()), up = env.BUCKET.resumeMultipartUpload(key, r2);
+  const notes = await Promise.all(begun.map(async (k) => [k, await main.BUCKET.get(k).then((o) => (o ? o.text() : ''))]));
+  const [mine, r2] = notes.find(([, t]) => t && [t, encodeURIComponent(t)].includes(rest[0])) || [];
+  if (!mine) return err('bad_upload', 400);
+  const size = Number(mine.split('/')[4]), up = env.BUCKET.resumeMultipartUpload(key, r2);
   if (rest.length === 2 && m === 'PUT') {
     const n = Number(rest[1]), len = Number(req.headers.get('content-length') || 0);
     if (!Number.isInteger(n) || n < 1 || n > Math.ceil(size / PART_MAX)) return err('bad_part', 400);
@@ -3195,10 +3197,10 @@ async function multipart(req, env, ctx, id, rest) {
   if (rest.length === 2 && rest[1] === 'complete' && m === 'POST') {
     const body = await readJSON(req);
     const whole = await up.complete((body.parts || []).map((x) => ({ partNumber: Number(x.partNumber), etag: String(x.etag) })));
-    await behind(ctx, main.BUCKET.put(spaceKey(env, key, whole.size), '').then(() => main.BUCKET.delete(begun[0])));   // (the PDF is there: a note that fails is nobody's)
+    await behind(ctx, main.BUCKET.put(spaceKey(env, key, whole.size), '').then(() => main.BUCKET.delete(mine)));   // (the PDF is there: a note that fails is nobody's)
     return json({ ok: true, size: whole.size });
   }
-  if (rest.length === 1 && m === 'DELETE') { await uploadStop(env, id, begun[0]); await main.BUCKET.delete(begun[0]); return json({ ok: true }); }
+  if (rest.length === 1 && m === 'DELETE') { await uploadStop(env, id, mine); await main.BUCKET.delete(mine); return json({ ok: true }); }
   return err('not_found', 404);
 }
 // (one that has ended already is no matter: the PDF stays)
@@ -3551,6 +3553,8 @@ function cleanMark(x) {
   return { id: x.id, p: x.p, kind: x.kind, color: x.color.toUpperCase(), rects, text: String(x.text || '').slice(0, 6000), t: x.t };
 }
 
+// which of two versions of a mark stands, by the same rule as the app's own (app-marks.js newer: at one and the same time the deletion)
+const newer = (a, b) => (a.t - b.t || !!a.del - !!b.del || (a.color > b.color) - (a.color < b.color)) > 0;
 const markOrder = (a, b) => (a.p - b.p) || ((a.rects?.[0]?.[1] ?? 0) - (b.rects?.[0]?.[1] ?? 0));   // as they stand in the paper
 
 async function getMarks(env, id) {
@@ -3634,9 +3638,9 @@ async function restoreMarks(req, env, id) {
   const old = await b.json();
   return await marksChange(env, id, async (cur, keep) => {
     if (liveCount(cur.marks)) await keep();
-    const now = Date.now();
-    const back = new Map((old.marks || []).filter((x) => !x.del).map((x) => [x.id, { ...x, t: now }]));
-    return [...(cur.marks || []).filter((x) => !back.has(x.id)).map((x) => (x.del ? x : { id: x.id, del: true, t: now })), ...back.values()];
+    const now = Date.now(), had = new Map((cur.marks || []).map((x) => [x.id, x.t])), after = (x) => Math.max(now, (had.get(x.id) || 0) + 1);   // (a clock may run ahead)
+    const back = new Map((old.marks || []).filter((x) => !x.del).map((x) => [x.id, { ...x, t: after(x) }]));
+    return [...(cur.marks || []).filter((x) => !back.has(x.id)).map((x) => (x.del ? x : { id: x.id, del: true, t: after(x) })), ...back.values()];
   });
 }
 
@@ -3655,8 +3659,8 @@ async function putMarks(req, env, id) {
   const incoming = (Array.isArray(body.marks) ? body.marks : []).slice(0, 20000).map(cleanMark).filter(Boolean);
   return await marksChange(env, id, async (cur, keep, today) => {
     const byId = new Map(cur.marks.map((x) => [x.id, x]));
-    for (const x of incoming) { const old = byId.get(x.id); if (!old || x.t >= old.t) byId.set(x.id, x); }
-    const marks = [...byId.values()].filter((x) => !x.del || x.t > Date.now() - 120 * 86400e3);   // forget deletions after four months
+    for (const x of incoming) { const old = byId.get(x.id); if (!old || !newer(old, x)) byId.set(x.id, x); }
+    const marks = [...byId.values()];   // (a deletion is never forgotten: a device that was away would bring the mark back)
     // the day's first change, and one that takes the last mark away: keep how it was
     if (liveCount(cur.marks) && (cur.snap !== today || !liveCount(marks))) await keep();
     return marks;
@@ -4201,7 +4205,8 @@ function favX(k, x) {
 // One document of a room (the research notebook, the evidence box, a draft): read whole, and replaced only over the version read
 // (its tag: a stale device fetches and merges first). doc: its key, meta ({ format, version, room }) and name (in the error
 // codes); show(what is kept, or null) → what a reader is given, or null for 404; check(body) → the code of what is wrong with
-// it; keep(body) → what is kept; label(body) → its customMetadata. have: the tag a reader already holds
+// it; keep(body) → what is kept; label(body) → its customMetadata. have: the tag a reader already holds. since: when it was made,
+// the same through every change of it: another one tells a device that the document it knew was lost, and nothing in it deleted
 const DOC_MAX = 10 * 1024 * 1024;
 const roomMeta = (env, format) => ({ format, version: 1, room: env.ROOM || '1502' });
 async function taggedDoc(req, env, doc, have) {
@@ -4209,16 +4214,16 @@ async function taggedDoc(req, env, doc, have) {
   if (req.method === 'GET') {
     if (have) { const head = await env.BUCKET.head(key); if (head && head.etag === have) return json({ ...meta, tag: have, unchanged: true }); }
     const o = await env.BUCKET.get(key), shown = doc.show(o && await o.json());
-    return shown ? json({ ...meta, tag: o ? o.etag : '', ...shown }) : err('not_found', 404);
+    return shown ? json({ ...meta, tag: o ? o.etag : '', since: o?.customMetadata?.since, ...shown }) : err('not_found', 404);
   }
   const o = await env.BUCKET.head(key), body = await readJSON(req, DOC_MAX);
   if (body?.tag !== (o ? o.etag : '')) return stale();
   const wrong = body.room !== meta.room || body.format !== meta.format || body.version !== 1 ? 'bad_' + name : doc.check(body);
   if (wrong) return err(wrong, 400);
-  const data = JSON.stringify(doc.keep(body));
+  const data = JSON.stringify(doc.keep(body)), since = o ? o.customMetadata?.since : String(Date.now());
   if (enc8.encode(data).length > DOC_MAX) return err('too_large', 413);
-  const saved = await env.BUCKET.put(key, data, { httpMetadata: JSON_META, ...(doc.label ? { customMetadata: doc.label(body) } : {}), onlyIf: onlyOver(o && o.etag) });
-  return saved ? json({ ...meta, tag: saved.etag }) : stale();
+  const saved = await env.BUCKET.put(key, data, { httpMetadata: JSON_META, customMetadata: { ...doc.label?.(body), ...(since && { since }) }, onlyIf: onlyOver(o && o.etag) });
+  return saved ? json({ ...meta, tag: saved.etag, since }) : stale();
 }
 
 // 연구 메모 (the research notebook)

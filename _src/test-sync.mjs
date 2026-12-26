@@ -122,6 +122,35 @@ test('server batch cap does not silently drop the last mark',async()=>{
   await v.saveMarks('book',Array.from({length:20001},(_,i)=>mark(String(i))));
   await v.pushMarks('book');assert.deepEqual(sent,[20000,1]);assert.equal(v.rec().marks.length,20001);assert.equal(v.rec().pending,false);
 });
+test('the marks of a long paper go up in parts the server takes: 4 MiB in a request, whatever the letters',async()=>{
+  for(const text of ['가','a','\u0001']){
+    const v=await setup(),cache=[];let parts=0;
+    v.api.putMarks=async(_,marks)=>{if(Buffer.byteLength(JSON.stringify({marks}))>4*1024*1024)throw Error('too_large');parts++;cache.push(...marks);return {marks:cache};};
+    await v.saveMarks('book',Array.from({length:1400},(_,i)=>({...mark(String(i)),text:text.repeat(1200)})));
+    await v.pushMarks('book');assert.deepEqual([cache.length,v.rec().pending],[1400,false]);
+    // a paper as papers are, and one whose last mark is gone: one request
+    parts=0;await v.saveMarks('other',Array.from({length:600},(_,i)=>({...mark(String(i)),text:text.repeat(60)})));await v.pushMarks('other');assert.equal(parts,1);
+    await v.saveMarks('none',[]);await v.pushMarks('none');assert.equal(parts,2);
+  }
+});
+test('two versions of one mark with one time: every device shows the same one, the deletion if one is; also when the server answers with the other',async()=>{
+  const at=Date.now()+60e3, blue={...mark('a',at),color:'#ABD3FF'}, pink={...mark('a',at),color:'#FFB3CC'}, gone={id:'a',del:true,t:at};
+  const meet=async(mine,theirs)=>{
+    const v=await setup();v.api.putMarks=async()=>({marks:[theirs],tag:'s'});
+    await v.saveMarks('book',[mine]);await v.pushMarks('book');assert.equal(v.rec().pending,false);
+    const w=await setup();w.S.reader={allMarks:[mine],setRemoteMarks(list){this.allMarks=list;}};
+    await w.saveMarks('book',[mine]);await w.takeMarks('book',[theirs],'s');
+    assert.deepEqual(v.rec().marks,w.rec().marks);assert.deepEqual(w.S.reader.allMarks,w.rec().marks);return v.rec().marks[0];
+  };
+  assert.deepEqual([await meet(blue,gone),await meet(gone,blue)],[gone,gone]);
+  assert.deepEqual(await meet(blue,pink),await meet(pink,blue));
+});
+test('a deletion made long ago waits like any change until the server has it, and is not forgotten here',async()=>{
+  const v=await setup(),gone={id:'a',del:true,t:Date.now()-365*86400e3};
+  v.api.putMarks=async()=>({marks:[]});await v.saveMarks('book',[gone]);await v.pushMarks('book');assert.ok(v.rec().pending);
+  v.api.putMarks=async(_,marks)=>({marks});await v.pushMarks('book');assert.equal(v.rec().pending,false);
+  await v.takeMarks('book',[mark('a')],'old');assert.deepEqual(v.rec().marks,[gone]);
+});
 test("a new device takes every paper's marks forty in an answer; an older server, or one left out, is asked one by one",async()=>{
   const ids=Array.from({length:45},(_,i)=>'p'+i);
   for(const old of [false,true]){

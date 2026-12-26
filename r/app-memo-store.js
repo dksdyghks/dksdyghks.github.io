@@ -245,7 +245,7 @@ function passageDesk(file) {
     // the passage just kept (fresh), and nothing written on it: gone as it came. Else 삭제, asked and with its own way back. id: that
     // memo, its slip gone since. stored(undo): it is gone, and is said next; until then the box is as it was
     async drop(fresh, stored, id) {
-      const c = id && (await all()).find((x) => x.note?.id === id), j = c ? boxOf(c) : mine;
+      const c = id && (await all()).find((x) => x.file === file && x.note?.id === id), j = c ? boxOf(c) : mine;
       if (id && !c) { toast('이미 삭제된 메모입니다'); stored(); reloadNotebook(); return; }
       if (!j) return;
       const words = j.text.trim(), bare = fresh && !words, gone = (undo) => { forget(j); stored(undo); };

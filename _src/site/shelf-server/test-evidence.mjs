@@ -60,7 +60,12 @@ test('the evidence box of each room: a session, the version read, and checked ro
   assert.deepEqual([second.room,second.rows],['0608',[]]);
   assert.equal((await call(other,room.data.token,{...second,rows:[{...row,memo:''}]})).status,200);
   assert.deepEqual((await call(url,token)).data.rows,[row]);
-  assert.equal((await call(url,token,{...empty,tag:back.data.tag})).status,200);
+  const none=await call(url,token,{...empty,tag:back.data.tag});
+  assert.equal(none.status,200);
   assert.deepEqual((await call(url,token)).data.rows,[]);
+  // when it was made: the same through every change, all of it deleted too, and another once it is lost and made anew
+  assert.ok(created.data.since); assert.deepEqual([empty.since,none.data.since,(await call(url,token)).data.since],[undefined,created.data.since,created.data.since]);
+  await env.BUCKET.delete('evidence/v1.json'); await new Promise(r=>setTimeout(r,2));
+  assert.equal((await call(url,token)).data.since,undefined); assert.notEqual((await call(url,token,packet)).data.since,created.data.since);
   assert.equal((await call(other,room.data.token)).data.rows[0].memo,'');
 });

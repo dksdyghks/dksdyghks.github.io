@@ -73,7 +73,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
         const [,offset]=cases.find(c=>c[0]===id);
         if(offset===undefined) throw Error('offline');
         return {pages:Array(id==='stale'?99:100),labels:{offset,confident:id!=='uncertain'}};
-      },async entries(){return Object.entries(marks).map(([id,marks])=>[id,{marks}]);}},
+      },async entries(){return [...Object.entries(marks).map(([id,l])=>[id,{marks:[...l,{id:'gone',del:true,t:1}]}]),['bare',{marks:[{id:'gone',del:true,t:1}]}]];}},   // (deletions stay on the device)
       allMarks:async()=>new Map(Object.entries(marks)),paperLine:()=>'',stem:x=>x,shownName:f=>f.name,
       esc:x=>x.replaceAll('<','&lt;').replaceAll('>','&gt;'),saveFile(file){download=file;}};
     const {exportAllMarks}=await loadShelf(new URL(dir,import.meta.url),'app-marks.js',env,{swapDeclared:true});

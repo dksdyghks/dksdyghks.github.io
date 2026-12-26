@@ -404,6 +404,12 @@ for (const dir of DIRS) {
     // 삭제 on a card that is not there any more: said, and the list is read again
     d = await gone(); let left = 0; await d.passageDesk('p1').drop(false, () => left++, 'a'); assert.deepEqual([d.said.at(-1)[0], left], ['이미 삭제된 메모입니다', 1]);
   });
+  test(dir + ' 논문의 메모: 다른 논문에 이름이 같은 메모가 있어도 이 논문의 메모만 삭제하고 되돌린다', async () => {
+    const d = await desk([{ fileId: 'f', notes: [note('a', '비례 원칙', '이 논문')] }, { fileId: 'p1', notes: [note('a', '비례 원칙', '다른 논문', [], { updated: 20 })] }], [], { ...paper, confirmBox: async () => true });
+    await d.passageDesk('f').drop(false, () => {}, 'a'); assert.deepEqual(kept(d).map(([f, n]) => [f, n.body]), [['p1', '다른 논문']]);
+    await d.said.at(-1)[1](); assert.equal(kept(d).length, 2);
+    d.db.docs = d.db.docs.filter((x) => x.fileId === 'p1'); await d.passageDesk('f').drop(false, () => {}, 'a'); assert.deepEqual([d.said.at(-1)[0], kept(d).length], ['이미 삭제된 메모입니다', 1]);
+  });
   test(dir + ' 논문의 메모: 저장하지 못하면 담았다고 하지 않는다. 쟁점은 한 번 눌러 달고 다시 눌러 떼며, 쓰는 말은 그대로다', async () => {
     const d = await desk(docs(note('a', '다른 대목', '말', ['가', '나'])), [], paper), P = d.passageDesk('f');
     d.full = true; assert.equal(await P.keep(PLACE), null); assert.match(d.said.at(-1)[0], /저장하지 못했습니다/); assert.equal(kept(d).length, 1);

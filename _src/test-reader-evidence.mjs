@@ -225,7 +225,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       querySelector: (q) => (q === 'form' ? form : q === '.ev-status' ? status : q === '[type=submit]' ? { focus() {} } : fields[/^\[name=(\w+)\]$/.exec(q)?.[1]] || null) });
         globalThis.document = { addEventListener() {}, querySelector: () => null, body: { append() {} }, createElement: () => win };
     try {
-      await ev.openEvidence({ room: 'r', live: () => true, toast() {}, source: { kind: '판결', cite: '시험 1' }, store: { evidenceRows: async () => [], changeEvidence: async (r, x) => { kept.push(x); return x; } } });
+      await ev.openEvidence({ room: 'r', live: () => true, toast() {}, source: { kind: '판결', cite: '시험 1' }, store: { evidenceRows: async () => [], saveEvidence: async (r, [x]) => { kept.push(x); return [x]; } } });
       const save = async (text) => { fields.memo.value = text; form.onsubmit({ preventDefault() {} }); await new Promise(setImmediate); };
       await save('가'.repeat(EVIDENCE_TEXT + 1)); assert.deepEqual([kept.length, status.textContent, win.open], [0, '글이 너무 깁니다', true]);
       await save('가'.repeat(EVIDENCE_TEXT)); assert.deepEqual([kept[0].memo.length, win.open], [EVIDENCE_TEXT, false]);
@@ -237,7 +237,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const win = Object.assign(new EventTarget(), { setAttribute() {}, removeAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; }, remove() {},
       querySelector: (q) => (q === 'form' ? form : q === '[name=issue]' ? issue : { value: '', focus() {} }) });
     globalThis.document = { querySelector: () => null, body: { append() {} }, createElement: () => win };
-    const fresh = await import(url('evidence.js') + '?fresh'), store = { evidenceRows: async () => [{ issue: '가상 쟁점', at: 1 }, { issue: '쟁점 없음', at: 2 }], changeEvidence: async (r, x) => { kept.push(x.issue); return x; } };
+    const fresh = await import(url('evidence.js') + '?fresh'), store = { evidenceRows: async () => [{ issue: '가상 쟁점', at: 1 }, { issue: '쟁점 없음', at: 2 }], saveEvidence: async (r, [x]) => { kept.push(x.issue); return [x]; } };
     const round = async (text) => {
       await fresh.openEvidence({ room: 'r', live: () => true, toast: (t) => said.push(t), source: { kind: '판결', cite: '시험 1' }, store });
       const offered = /name="issue"[^>]* value="([^"]*)"/.exec(win.innerHTML)[1], list = [...win.innerHTML.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1]);

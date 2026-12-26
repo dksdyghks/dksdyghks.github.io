@@ -88,21 +88,22 @@ export async function syncEvidence({room, store, request, active, onMerge=()=>{}
   if (!active()) return 'stopped';
   const remote=read.rows;
   if (!Array.isArray(remote)) throw new Error('evidence-response');
+  // (agreed on with a document that is not there any more, or was made anew since: let go, and the rows here go up again)
+  const base={...(read.tag && read.since===state.since && state.base)};
   // (a row sent before whose answer never came is known to both when the server has it: no edit of another device)
-  const base={...state.base};
   for (const r of remote) if (state.sent?.[rowId(r)]===r.rev) base[rowId(r)]=r.rev;
   const merged=mergeEvidence(before,remote,base,state.said), was=new Map(before.map(r=>[rowId(r),r])), changes=[];
   for (const r of merged.rows) { const l=was.get(rowId(r)); was.delete(rowId(r)); if (l?.rev!==r.rev) changes.push([l || {...r,rev:''},r]); }
   for (const l of was.values()) changes.push([l,null]);
   // in one save, and only over this device's rows as they were read (an edit meanwhile: the next round);
   // with it what both sides have now, and what is about to be sent
-  if (await store.replaceEvidence(room,changes,[[evidenceSyncKey(room),{tag:read.tag,base:revsOf(remote),sent:merged.base,said:saidOf([...remote,...merged.rows])}]])) return 'retry';
+  if (await store.replaceEvidence(room,changes,[[evidenceSyncKey(room),{tag:read.tag,since:read.since,base:revsOf(remote),sent:merged.base,said:saidOf([...remote,...merged.rows])}]])) return 'retry';
   if (changes.length) onMerge();
   if (!merged.upload) return 'complete';
   if (!active()) return 'stopped';
   const sent=await request('',{format:'0128-evidence',version:1,room,tag:read.tag,rows:merged.rows.map(wire)});
   if (sent.room!==room || typeof sent.tag!=='string' || !sent.tag) throw new Error('evidence-response');
-  await store.put('kv',evidenceSyncKey(room),{tag:sent.tag,base:merged.base,said:saidOf(merged.rows)});
+  await store.put('kv',evidenceSyncKey(room),{tag:sent.tag,since:sent.since,base:merged.base,said:saidOf(merged.rows)});
   return 'complete';
 }
 
@@ -145,17 +146,21 @@ function openWindow() {
 export async function openEvidence({room,store,toast,live,source,confirm}) {
   if (!live() || document.querySelector('.ev-dialog')) return;
   const {dialog,close}=openWindow(), $=sel=>dialog.querySelector(sel);
-  let dirty=false, busy=false;
+  let dirty=false, busy=false, kept=null;
   // (busy while it is asked: nothing else here starts under the question)
   const drop=async()=>{ busy=true; try { return await confirm('변경 버리기','저장하지 않은 내용을 버립니다. 되돌릴 수 없습니다.','버리기',true); } finally { busy=false; } };
   const leave=async()=>{ if (!busy && (!dirty || await drop())) close(); };
   leavesOutside(dialog,leave);
   dialog.onkeydown=e=>{ e.stopPropagation(); if (e.key==='Enter' && (e.ctrlKey || e.metaKey) && !e.isComposing) { e.preventDefault(); $('form')?.requestSubmit(); } };
   const warn=text=>{ const out=$('.ev-status'); if (out) { out.textContent=text; out.classList.add('ev-warn'); } };
+  const typed=()=>JSON.stringify([$('[name=issue]').value,$('[name=memo]').value]);
   async function save() {
-    const next={...entry(source,$('[name=issue]').value),memo:[passageOf(source),$('[name=memo]').value.trim()].filter(Boolean).join('\n\n')};
+    const sent=typed(), next={...entry(source,$('[name=issue]').value),memo:[passageOf(source),$('[name=memo]').value.trim()].filter(Boolean).join('\n\n')};
     if (next.memo.length>EVIDENCE_TEXT) throw new Error('글이 너무 깁니다');
-    lastIssue=(await store.changeEvidence(room,next)).issue;
+    const same=kept?.issue===next.issue;
+    [kept]=await store.saveEvidence(room,[{...next,rev:same ? kept.rev : ''}],kept && !same ? [kept] : []);
+    lastIssue=kept.issue;
+    if (typed()!==sent) { warn(''); return; }   // (typed on meanwhile: the window stays, and what is there goes over the row just kept)
     close();
     toast(lastIssue===NONE?'메모에 담았습니다':'메모 ‘'+lastIssue+'’에 담았습니다',4000);
   }

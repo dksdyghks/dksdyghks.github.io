@@ -51,8 +51,8 @@ async function played(url, init) {
       { title: '선거관리위원회의 독립성 연구', yearPublished: 2024, authors: [{ name: '안요환' }], downloadUrl: 'https://repo.example.org/core.pdf' },
     ] }), { headers: { 'content-type': 'application/json' } });
   }
-  if (url.hostname === 'wrong.example.org') return new Response(PDF, { headers: { 'content-type': 'application/pdf', 'content-length': String(PDF.length) } });
-  if (url.hostname === 'api.openalex.org') return new Response(JSON.stringify({ open_access: { is_oa: true }, best_oa_location: { pdf_url: 'https://repo.example.org/paper.pdf' }, locations: [] }), { headers: { 'content-type': 'application/json' } });
+  if (/^(?:wrong\.example\.org|society\.jams\.or\.kr)$/.test(url.hostname)) return new Response(PDF, { headers: { 'content-type': 'application/pdf', 'content-length': String(PDF.length) } });
+  if (url.hostname === 'api.openalex.org') return new Response(JSON.stringify({ open_access: { is_oa: true }, best_oa_location: { pdf_url: /jams/.test(url.pathname) ? 'https://society.jams.or.kr/paper.pdf' : 'https://repo.example.org/paper.pdf' }, locations: [] }), { headers: { 'content-type': 'application/json' } });
   if (url.hostname === 'repo.example.org') {
     if (where === 'html') return new Response('<html>login</html>', { headers: { 'content-type': 'text/html' } });
     if (where === 'tiny') return new Response(PDF.subarray(0, 900), { status: 206, headers: { 'content-type': 'application/pdf', 'content-range': 'bytes 0-899/900' } });
@@ -92,6 +92,10 @@ ok(d.found === false, 'probe: a PDF too small to be the paper (a notice) is not 
 where = 'pdf'; asked.length = 0;
 d = await (await ask({ doi: '10.1234/x', title: 't', probe: true })).json();
 ok(d.found === true && asked.length === 0, 'probe asked again: kept at the edge, nothing fetched (' + asked.join(',') + ')');
+// a paper that opens at JAMS is for the reader's own browser: the server asks there no more than at KCI
+asked.length = 0;
+d = await (await ask({ doi: '10.1234/jams', probe: true })).json();
+ok(d.found === false && !asked.some((h) => /jams/.test(h)), 'JAMS is never asked by the server (' + asked.join(',') + ')');
 // CORE by title: only the same paper
 asked.length = 0;
 d = await (await ask({ title: '선거관리위원회의 독립성 연구', year: 2024, authors: ['안요환'], probe: true })).json();

@@ -103,7 +103,7 @@ async function server(t) {
     return response.json();
   }
   token=(await call('login','POST',{pin,device:'test'})).token;
-  return (path='',body)=>call('memos'+path,body?'PUT':'GET',body);
+  return Object.assign((path='',body)=>call('memos'+path,body?'PUT':'GET',body),{lose:()=>env.BUCKET.delete('notebook/v1.json')});
 }
 
 for (const lost of [false,true]) for (const next of [[],docs(second)]) {
@@ -147,6 +147,18 @@ test('a failed upload is retried and a later stale write preserves both devices'
   await b.run(request);
   assert.deepEqual(a.data,b.data);
   assert.deepEqual(a.data[0].notes.map(n=>n.body).sort(),['다른 수정','수정본']);
+});
+
+for (const late of [0,1]) test('a server that has lost the notebook has deleted nothing: the memos go up again and no last word is lost, '+(late?'the device behind first':'the device ahead first'),async t=>{
+  const request=await server(t), a=memoryDevice(), b=memoryDevice(), order=late?[b,a]:[a,b], round=async()=>{ for (const d of [...order,...order]) assert.equal((await d.run(request)).status,'complete'); };
+  await round(); await request.lose(); await round();
+  for (const d of [a,b]) assert.deepEqual(d.data,docs(first));
+  // (b has not heard of a's last words when the server loses them: what b had stays beside them as a copy)
+  a.data=docs(second,note('마지막 말','r3','m')); await a.run(request); await request.lose(); await round();
+  for (const d of [a,b]) assert.deepEqual(d.data[0].notes.map(n=>n.body).sort(),['마지막 말','수정본','초안']);
+  assert.deepEqual(a.data,b.data);
+  // (all deleted by hand is another thing: that goes everywhere)
+  a.data=[]; await a.run(request); await b.run(request); assert.deepEqual(b.data,[]);
 });
 
 test('invalid responses, changed consent and stale snapshots cannot overwrite local data',async t=>{

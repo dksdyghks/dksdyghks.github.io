@@ -27,7 +27,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) test(dir + ' 
   for (const [name, use] of Object.entries({
     updateMarks: () => store.updateMarks('paper', () => ({ marks: [{ id: 'k' }] })), changeReadingMemo: () => store.changeReadingMemo(store.readingMemoKey('r', 'paper'), 'm1', note, null),
     readingMemoRecords: () => store.readingMemoRecords('r'), saveMemos: () => store.saveMemos('r', [['paper2', null, note]], [[{ ...row, identity: 'y', rev: '' }, { ...row, identity: 'y', rev: 'v1' }]]), updateFavorites: () => store.updateFavorites({ a: { at: 1, on: true } }, { local: true }),
-    commitNotebook: () => store.commitNotebook('r', { epoch: 'e', tag: 't', generation: 1 }, { enabled: true }), changeEvidence: () => store.changeEvidence('r', row),
+    commitNotebook: () => store.commitNotebook('r', { epoch: 'e', tag: 't', generation: 1 }, { enabled: true }), saveEvidence: () => store.saveEvidence('r', [row]),
     filesSize: () => store.filesSize(),
   })) { const n = opened; dead = true; await assert.doesNotReject(use, name); assert.equal(opened, n + 1, name); }
   assert.deepEqual([data.get('paper').marks[0].id, data.get(store.readingMemoKey('r', 'paper'))[0].body, data.get('paperFavQ').a.on], ['k', '메모', true]);

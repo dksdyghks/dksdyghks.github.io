@@ -74,7 +74,7 @@ for (const room of ['site/shelf','../1502','../0608']) {
     const kept=[], keep=async(source,words,key)=>{ const els=new Map(), node=()=>({value:'',classList:{add:noop},addEventListener:noop,focus:noop}), at=q=>{ if(!els.has(q)) els.set(q,node()); return els.get(q); };
       const dialog={...node(),setAttribute:noop,removeAttribute:noop,showModal(){this.open=true;},close(){this.open=false;},dispatchEvent:noop,querySelector:at};
       const {openEvidence}=await loadPart(new URL(room+'/',import.meta.url),'evidence.js',{document:{createElement:()=>dialog,querySelector:()=>null,body:{append:noop}},NONE:'쟁점 없음',matchMedia:()=>({matches:true})});
-      await openEvidence({room:'1502',live:()=>true,toast:noop,confirm:noop,source:{kind:'헌재결정',cite:'헌재 2099. 1. 1. 2099헌가1',...source},store:{evidenceRows:async()=>[],changeEvidence:async(_,row)=>{ kept.push(row.memo); return row; }}});
+      await openEvidence({room:'1502',live:()=>true,toast:noop,confirm:noop,source:{kind:'헌재결정',cite:'헌재 2099. 1. 1. 2099헌가1',...source},store:{evidenceRows:async()=>[],saveEvidence:async(_,[row])=>{ kept.push(row.memo); return [row]; }}});
       const html=dialog.innerHTML, sent=[]; at('[name=memo]').value=words; at('form').requestSubmit=()=>sent.push(at('form').onsubmit({preventDefault:noop}));
       dialog.onkeydown({key:'Enter',[key]:true,preventDefault:noop,stopPropagation:noop}); await Promise.all(sent); return [html,/<textarea name="memo"[^>]*>([^<]*)</.exec(html)[1]]; };
     let [html,mine]=await keep({quote:'가상의 대목'},'내 생각','ctrlKey'); assert.equal(mine,''); assert.match(html,/<span>대목<\/span><blockquote>가상의 대목<\/blockquote>/);
@@ -121,6 +121,17 @@ for (const room of ['site/shelf','../1502','../0608']) {
       await openEvidence({room:'9999',store:{evidenceRows:async()=>[]},toast:noop,live:()=>true,source:{kind:'판결',cite:'시험 법원 2090가1',issue},confirm:noop}); return on;
     };
     assert.deepEqual([await at(true,''),await at(false,''),await at(true,'가상 쟁점')],['[name=issue]','[type=submit]','[type=submit]']);
+  });
+  test(room+' 메모에 담기: what is typed on while it is being kept stays in the window, and goes over the same row, under the issue it has then',async()=>{
+    const nodes={}, said=[], rows=[], dialog={isConnected:true,append:noop,showModal(){this.open=true;},close(){this.open=false;},dispatchEvent:noop,addEventListener:noop,setAttribute:noop,removeAttribute:noop,querySelector:s=>nodes[s]??={focus:noop,value:'',classList:{add:noop}}};
+    const {openEvidence}=await loadPart(new URL(room+'/',import.meta.url),'evidence.js',{NONE:'쟁점 없음',EVIDENCE_TEXT,document:{querySelector:()=>null,createElement:()=>dialog,body:{append:noop}},matchMedia:()=>({matches:true})});
+    const saveEvidence=async(_,[row],gone)=>{ const at=r=>rows.findIndex(x=>x.issue===r.issue); for(const r of [...gone,row]) assert.equal(rows[at(r)]?.rev||'',r.rev);
+      for(const r of gone) rows.splice(at(r),1); const saved={...row,rev:'v'+(rows.n=(rows.n||0)+1)}; rows.splice(at(row)<0?rows.length:at(row),1,saved); return [saved]; };
+    await openEvidence({room:'9999',store:{evidenceRows:async()=>[],saveEvidence},toast:m=>said.push(m),live:()=>true,source:{kind:'판결',cite:'시험 법원 2090가1'},confirm:noop});
+    const press=()=>nodes.form.onsubmit({preventDefault:noop}), kept=()=>rows.map(r=>[r.issue,r.memo]), words=dialog.querySelector('[name=memo]'), issue=dialog.querySelector('[name=issue]');
+    words.value='첫 문장'; let sent=press(); words.value='첫 문장과 보충'; await sent; assert.deepEqual([dialog.open,said,kept()],[true,[],[['쟁점 없음','첫 문장']]]);
+    sent=press(); issue.value='비례 원칙'; await sent; assert.deepEqual([dialog.open,kept()],[true,[['쟁점 없음','첫 문장과 보충']]]);
+    await press(); assert.deepEqual([dialog.open,said,kept()],[false,['메모 ‘비례 원칙’에 담았습니다'],[['비례 원칙','첫 문장과 보충']]]);
   });
   test(room+' encrypted backup is randomized, authenticated, room-bound and schema checked',async()=>{
     const password='fixture-only';

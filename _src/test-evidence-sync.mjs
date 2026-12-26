@@ -40,20 +40,20 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const db = database(), store = await import('data:text/javascript;base64,' + Buffer.from(storeJs + '\n//' + ++n).toString('base64'));
     globalThis.indexedDB = db;
     await store.get('kv', 'open');
-    return { db, store, rows: () => store.evidenceRows(room), drop: (r) => store.changeEvidence(room, r, true), save: (r) => store.changeEvidence(room, r), all: (put, gone) => store.saveEvidence(room, put, gone),
+    return { db, store, rows: () => store.evidenceRows(room), drop: (r) => store.saveEvidence(room, [], [r]), save: async (r) => (await store.saveEvidence(room, [r]))[0], all: (put, gone) => store.saveEvidence(room, put, gone),
       sync: (o = {}) => ev.syncEvidence({ room, store, active: () => true, request: (path, body) => server.request(path, body, o) }) };
   }
   function server() {
     let doc = { tag: '', rows: [] }, n = 0;
-    const s = { puts: 0, sent: [],
+    const s = { puts: 0, sent: [], lose: () => { doc = { tag: '', rows: [] }; },
       async request(path, body, o) {
         if (o.before) await o.before(body);
-        if (!body) return structuredClone({ format: '0128-evidence', version: 1, room, tag: doc.tag, rows: doc.rows });
+        if (!body) return structuredClone({ format: '0128-evidence', version: 1, room, tag: doc.tag, since: doc.since, rows: doc.rows });
         if (body.tag !== doc.tag) throw Object.assign(new Error('stale'), { status: 409 });
         s.puts++; s.sent.push(body.rows);
-        doc = { tag: 't' + ++n, rows: structuredClone(body.rows) };
+        doc = { tag: 't' + ++n, since: doc.since || 's' + n, rows: structuredClone(body.rows) };
         if (o.lost) throw new Error('no answer');
-        return { format: '0128-evidence', version: 1, room, tag: doc.tag };
+        return { format: '0128-evidence', version: 1, room, tag: doc.tag, since: doc.since };
       } };
     return s;
   }
@@ -78,6 +78,21 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     await b.drop(y);
     await settle(b, a);                              // (and stays so)
     assert.deepEqual(await a.rows(), []);
+  });
+
+  test(dir + ' a server that has lost the rows has deleted none: they go up again, whichever device is first, and no last word is lost', async () => {
+    for (const late of [0, 1]) {
+      const srv = server(), a = await device(srv), b = await device(srv), order = late ? [b, a] : [a, b];
+      const x = await a.save(row('쟁점', '2016두1', '처음')); await a.save(row('쟁점', '2017두2', '그대로'));
+      await settle(a, b); srv.lose();
+      await settle(...order); for (const d of order) assert.deepEqual(await words(d), ['쟁점|2016두1|처음', '쟁점|2017두2|그대로']);
+      // (b has not heard of a's last words when the server loses them: what b had stays beside them as a copy)
+      await a.save({ ...x, memo: '이어 쓴 말' }); await a.save(row('쟁점', '2018두3', '마지막 말')); await a.sync(); srv.lose();
+      await settle(...order); for (const d of order) assert.deepEqual((await words(d)).map((w) => w.replace(/ 사본 1/, '')).sort(), ['쟁점|2016두1|이어 쓴 말', '쟁점|2016두1|처음', '쟁점|2017두2|그대로', '쟁점|2018두3|마지막 말']);
+      // (all deleted by hand is another thing: that goes everywhere)
+      for (const r of await b.rows()) await b.drop(r);
+      await settle(b, a); assert.deepEqual(await a.rows(), []);
+    }
   });
 
   test(dir + ' a row changed on two devices: both texts stay on both, and no round adds another', async () => {

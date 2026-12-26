@@ -562,9 +562,9 @@ export class ReaderPanel {
   }
   async editMemo(anchor) {
     if (!anchor || this.memoDialog || !this.memoKey()) return;
-    const place = anchor.id || anchor.p + ':' + anchor.quote, left = this.memoLeft()[place];
+    let place = anchor.id || anchor.p + ':' + anchor.quote; const left = this.memoLeft()[place];
     if (left) anchor = left.at;   // (the place, or the version of the memo, its words were written on)
-    const old = anchor.id ? anchor : null;
+    let old = anchor.id ? anchor : null;
     this.clearSel(); this.hidePop(); this.slipShut();
     const d = this.memoDialog = el('dialog','rm-dialog');
     const name = old ? '메모 고치기' : '새 메모'; d.setAttribute('aria-label',name);
@@ -577,7 +577,7 @@ export class ReaderPanel {
     this.root.appendChild(d);
     const form=d.querySelector('form'), body=form.elements.body, topics=form.elements.topics, error=d.querySelector('.rm-error'), save=form.querySelector('[type="submit"]');
     let asCopy=false;
-    const was=[old?.body || '',(old?.topics || []).join(', ')], changed=()=>body.value!==was[0] || topics.value!==was[1];
+    let was=[old?.body || '',(old?.topics || []).join(', ')]; const changed=()=>body.value!==was[0] || topics.value!==was[1];
     [body.value,topics.value]=left ? [left.body,left.topics] : was;
     form.oninput=()=>this.memoLeft(place,changed() && {at:anchor,body:body.value,topics:topics.value});
     const end = () => { d.close(); d.remove(); if (this.memoDialog === d) this.memoDialog = null; };
@@ -595,16 +595,21 @@ export class ReaderPanel {
       e.preventDefault();
       if(save.disabled || !(body.value.trim() || anchor.quote)) return;
       error.hidden=true; save.disabled=true;
-      const now=Date.now(), id=asCopy?uid():(old?.id || uid());
+      const now=Date.now(), id=asCopy?uid():(old?.id || uid()), sent=[body.value,topics.value];
       // Version 1 backups and notebook sync require a category. Retain legacy values on edit.
       const item={...anchor,id,category:old?.category ?? memoStore.MEMO_CATEGORIES[0],body:body.value.trim(),topics:memoStore.memoTopics(topics.value),fileTitle:String(old?.fileTitle||this.o.title||'').slice(0,500),created:old?.created || now,updated:Math.max(now,old?.updated||0),rev:uid()};
       try {
         if(asCopy){item.originId=old.originId||old.id;item.conflict=true;item.created=now;}
         this.memos=await memoStore.changeReadingMemo(this.memoKey(),id,item,asCopy?null:(old?.rev || null));
         this.memoLeft(place);
+        [old,anchor,place,was,asCopy]=[item,item,id,sent,false];
+        form.oninput();   // (what was typed on meanwhile is kept, over the version just saved)
         this.o.onNotebookChange?.();
         this.memoReady=true;
-        if(!this.dead){end();this.refreshMemos();this.o.toast?.('저장했습니다');}
+        if(this.dead)return;
+        if(changed()){save.disabled=false;save.textContent='저장';d.setAttribute('aria-label',d.querySelector('strong').textContent='메모 고치기');}
+        else{end();this.o.toast?.('저장했습니다');}
+        this.refreshMemos();
       } catch(e) {
         if(e?.message==='memo-conflict'){this.memoReady=false;this.loadMemos();if(old){asCopy=true;save.textContent='사본으로 저장';}}
         error.textContent=e?.message==='memo-conflict'?'원래 메모가 바뀌었거나 삭제되었습니다. 쓰던 내용은 사본으로 저장할 수 있습니다.':'저장하지 못했습니다. 쓰던 내용은 그대로입니다. 다시 해 주세요.';

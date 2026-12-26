@@ -11,11 +11,11 @@ async function memoDesk(dir) {
   const kept=new Map(), saved=[], said=[], notes=[], asks={answer:true,n:0}, lock={on:false};
   const localStorage={getItem:k=>kept.get(k)??null,setItem:(k,v)=>kept.set(k,String(v)),removeItem:k=>kept.delete(k)};
   const dialog=()=>{
-    const on={}, save={disabled:false,textContent:'저장'}, cancel={}, error={hidden:true};
+    const on={}, save={disabled:false,textContent:'저장'}, cancel={}, error={hidden:true}, strong={};
     const form={elements:{body:{value:'',focus(){}},topics:{value:''}},querySelector:()=>save,requestSubmit:b=>{assert.equal(b,save);return form.sent=form.onsubmit({preventDefault(){}});}};
     return {form,cancel,open:false,isConnected:false,setAttribute(){},addEventListener:(t,f)=>(on[t]||=[]).push(f),remove(){this.isConnected=false;},
       showModal(){assert.ok(this.isConnected&&!this.open&&!lock.on);this.open=true;},close(){if(this.open)setTimeout(()=>on.close.forEach(f=>f()));this.open=false;},   // (the browser sends the event later)
-      esc(){let held=0;on.cancel.forEach(f=>f({preventDefault(){held++;}}));return held;},querySelector:q=>({form,'.rm-error':error,'[data-cancel]':cancel})[q],
+      esc(){let held=0;on.cancel.forEach(f=>f({preventDefault(){held++;}}));return held;},querySelector:q=>({form,strong,'.rm-error':error,'[data-cancel]':cancel})[q],
       type(body,topics=''){form.elements.body.value=body;form.elements.topics.value=topics;form.oninput();}};
   };
   const memoStore={readingMemoKey:(room,id)=>'reading-memos:'+JSON.stringify([room,id]),MEMO_CATEGORIES:['메모'],memoTopics:t=>t.split(',').map(x=>x.trim()).filter(Boolean),
@@ -118,6 +118,31 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       D.lock.on=false; rd=D.open(); await rd.editMemo(at); rd.memoDialog.type('남은 말');
       D.lock.on=true; rd=D.open(); await rd.memoBack(); d=rd.memoDialog;
       assert.deepEqual([d.open,d.isConnected,d.form.elements.body.value],[false,true,'남은 말']);   // (the lock shows it as it goes: test-lock-windows)
+    }finally{globalThis.SHELF_CONFIG=was;}
+  });
+  test(dir+' what is typed on while a memo is being saved is not lost and not said to be saved: the window stays, over the version just saved',async()=>{
+    const was=globalThis.SHELF_CONFIG; globalThis.SHELF_CONFIG={room:'1502'};
+    try{
+      const at={p:1,end:1,y:0,quote:''}, bodies=D=>D.notes.map(m=>m.body), drafts=D=>[...D.kept.values()].flatMap(v=>Object.values(JSON.parse(v)).map(x=>x.body));
+      const begin=async()=>{const D=await memoDesk(dir), rd=D.open(); await rd.editMemo(at); rd.memoDialog.type('첫 문장'); return {D,rd,d:rd.memoDialog,press:()=>rd.memoDialog.form.requestSubmit(rd.memoDialog.form.querySelector())};};
+      let {D,rd,d,press}=await begin(), sent=press(); d.type('첫 문장과 보충','헌법');
+      press(); d.cancel.onclick(); await sent; await later();   // (pressed again, or 취소, on its way: nothing twice, nothing thrown away)
+      assert.deepEqual([d.open,bodies(D),drafts(D),D.said,D.asks.n],[true,['첫 문장'],['첫 문장과 보충'],[],0]);
+      assert.deepEqual([d.form.querySelector().disabled,d.querySelector('strong').textContent],[false,'메모 고치기']);
+      await press(); assert.deepEqual([bodies(D),D.notes[0].topics,D.kept.size,D.said,rd.memoDialog],[['첫 문장과 보충'],['헌법'],0,['저장했습니다'],null]);
+      // not saved after all: 취소 throws away only what was typed on
+      ({D,rd,d,press}=await begin()); sent=press(); d.type('첫 문장, 버릴 말'); await sent; d.cancel.onclick(); await later();
+      assert.match(D.asks.words[1],/저장해 둔 메모는 그대로/); assert.deepEqual([bodies(D),D.kept.size,rd.memoDialog],[['첫 문장'],0,null]);
+      // the paper closed on its way: its window comes back with them, over the same memo
+      ({D,rd,d,press}=await begin()); sent=press(); d.type('첫 문장과 보충'); rd.dead=true; await sent;
+      rd=D.open(); await rd.memoBack(); assert.equal(rd.memoDialog.form.elements.body.value,'첫 문장과 보충');
+      await rd.memoDialog.form.requestSubmit(rd.memoDialog.form.querySelector()); assert.deepEqual([bodies(D),D.kept.size],[['첫 문장과 보충'],0]);
+      // locked on its way: the window is left for the lock to show again
+      ({D,rd,d,press}=await begin()); sent=press(); d.type('첫 문장과 보충'); D.lock.on=true; d.close(); await sent; await later(); assert.deepEqual([d.isConnected,drafts(D)],[true,['첫 문장과 보충']]);
+      // a copy, saved because the memo had changed elsewhere: what is typed on goes on that copy
+      ({D,rd,d,press}=await begin()); await press(); await rd.editMemo(D.notes[0]); rd.memoDialog.type('내 말'); D.notes[0]={...D.notes[0],body:'다른 기기의 말',rev:'x'};
+      await press(); sent=press(); d=rd.memoDialog; d.type('내 말, 이어서'); await sent; assert.equal(d.form.querySelector().textContent,'저장');
+      await press(); assert.deepEqual([bodies(D),D.kept.size,rd.memoDialog],[['다른 기기의 말','내 말, 이어서'],0,null]);
     }finally{globalThis.SHELF_CONFIG=was;}
   });
   test(dir+' the words of a memo being written stay at a sign-out, as the memos do',async()=>{

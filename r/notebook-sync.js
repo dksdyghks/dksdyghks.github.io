@@ -48,17 +48,19 @@ export async function runNotebookSync({ room, epoch, store, request, active, mak
   }
 
   const remote = store.parseMemoBackup(read, room);
-  if ((!read.tag && (state.tag || remote.length)) || remote.length !== read.documents.length) {
+  if ((!read.tag && remote.length) || remote.length !== read.documents.length) {
     throw new Error('notebook-incomplete');
   }
   const base = store.notebookRevisions(remote);
-  const merged = store.reconcileNotebook(local, remote, recoveredBase(state, base), makeId);
+  // (agreed on with a document that is not there any more, or was made anew since: let go, and the memos here go up again)
+  const agreed = read.tag && read.since === state.since ? state.base : [];
+  const merged = store.reconcileNotebook(local, remote, recoveredBase({ ...state, base: agreed }, base), makeId);
   const payload = envelope(room, merged.documents);
   store.parseMemoBackup(payload, room);
   const upload = !same(merged.documents, remote);
   const changed = !same(merged.documents, local);
   const next = {
-    ...state, tag: read.tag, base, generation: (state.generation || 0) + 1,
+    ...state, tag: read.tag, since: read.since, base, generation: (state.generation || 0) + 1,
     pending: upload ? store.notebookRevisions(merged.documents) : null
   };
 
@@ -81,7 +83,7 @@ export async function runNotebookSync({ room, epoch, store, request, active, mak
   // Acknowledgement changes only metadata. Never write the old snapshot
   // over edits or deletions made while the request was in flight.
   const ack = {
-    ...next, tag: result.tag, base: next.pending, pending: null,
+    ...next, tag: result.tag, since: result.since, base: next.pending, pending: null,
     generation: next.generation + 1
   };
   if (!await store.commitNotebook(room, next, ack)) return retry;

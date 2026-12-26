@@ -574,4 +574,3 @@ export async function saveEvidence(room,put,gone=[]) {
   if (stale) throw new Error(stale.rev ? '다른 창에서 바뀐 자료입니다. 다시 열어 주세요.' : EVIDENCE_HELD);
   return saved;
 }
-export const changeEvidence = async (room,row,remove=false) => (await saveEvidence(room,remove ? [] : [row],remove ? [row] : []))[0];

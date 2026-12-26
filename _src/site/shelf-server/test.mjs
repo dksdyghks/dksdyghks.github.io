@@ -371,6 +371,16 @@ x = await j(await call('/marks/' + id, { method: 'PUT', body: JSON.stringify({ m
 ok(x.body.marks.filter((m) => !m.del).length === 2 && x.body.marks.find((m) => m.id === 'm1').color === '#FFD84D', 'deletion applied, older edit ignored');
 x = await j(await call('/marks/' + id, { method: 'PUT', body: JSON.stringify({ marks: [{ id: 'bad', p: -1, kind: 'hl', color: 'red', rects: [], t: 1 }, mk(9, 3000, { rects: [[0, 0, 2, 2]] })] }) }, T));
 ok(!x.body.marks.find((m) => m.id === 'bad' || m.id === 'm9'), 'invalid marks dropped');
+{ // two versions of one mark with one and the same time (made behind a clock that runs ahead): one stands, whichever came first
+  const pid = hex('one time'), at = Date.now() + 60e3, put = async (m) => (await j(await call('/marks/' + pid, { method: 'PUT', body: JSON.stringify({ marks: [m] }) }, T))).body.marks.find((x) => x.id === m.id);
+  const last = async (n, ...list) => { let y; for (const m of list) y = await put({ ...m, id: 'm' + n }); return y; };
+  const blue = mk(1, at, { color: '#ABD3FF' }), pink = mk(1, at, { color: '#FFB3CC' }), gone = { del: true, t: at };
+  ok((await last(1, blue, gone)).del && (await last(2, gone, blue)).del, 'recoloured and deleted at one time: deleted, in either order');
+  ok((await last(3, blue, pink)).color === (await last(4, pink, blue)).color, 'recoloured twice at one time: the same colour in either order');
+  ok(!(await last(5, gone, mk(1, at + 1))).del, 'a deletion taken back comes back');
+  // a deletion made without internet and brought in a year later still tells the device that held the mark
+  ok((await last(6, mk(1, 1000), { del: true, t: at - 365 * 86400e3 }, mk(1, 1000)))?.del, 'an old deletion is kept, and an old copy of the mark does not come back over it');
+}
 
 // reading positions
 await call('/state', { method: 'PUT', body: JSON.stringify({ files: { [id]: { page: 5, y: 0.3, at: 2000 } } }) }, T);
@@ -509,8 +519,11 @@ ok(!(await bucket.head('files/' + id + '.pdf')) && !(await bucket.head('marks/' 
   await bucket.put(oldKey, '{"marks":[]}', { customMetadata: { updated: '1', n: '1' } });
   await yesterday(); await put([mk(6, Date.now())]);
   const had = (await hist()).length, n = live((await call('/marks/' + pid, {}, T).then(j)));
-  y = await put([1, 2, 3, 4, 5, 6].map((i) => ({ id: 'm' + i, del: true, t: Date.now() + 5000 })));
+  const cleared = [1, 2, 3, 4, 5, 6].map((i) => ({ id: 'm' + i, del: true, t: Date.now() + 5000 }));   // (a clock that runs ahead)
+  y = await put(cleared);
   ok(live(y) === 0 && (await hist()).length === had + 1 && (await hist())[0].n === n, 'the last mark taken away later the same day: how it was is kept too');
+  await restore((await hist())[0].ts);
+  ok(live(await put(cleared, T2)) === n, 'brought back over a clock that runs ahead, they stay when another device sends its older copy');
   ok(!(await bucket.head(oldKey)), 'kept versions older than 60 days are let go');
   // the library: kept as it was before the day's first change
   const ix = await (await bucket.get('lib/index.json')).json(); ix.snap = '2000-01-01'; await bucket.put('lib/index.json', JSON.stringify(ix));
