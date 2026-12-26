@@ -1,5 +1,5 @@
-// 책장 (app.js's part): 문서 — the 한글 files written in this 연구실 (own: app-hwp.js putHwp), those with words not saved yet
-// (S.written), and the old 원고, the last written first. A file is on the shelf as well, in its folder: this is a second door to it
+// 책장 (app.js's part): 문서 — every 한글 file, whether written here or put in, those with words not saved yet (S.written), and the
+// old 원고, the last written first. A file is on the shelf as well, in its folder: this is a second door to it
 import * as store from './store.js';
 import { $, esc, S, I, ROOM, folderById, freshOf, liveFiles, loadWritten } from './app.js';
 import { hasDrafts, paint, patchList, renderBg } from './app-draw.js';
@@ -16,7 +16,7 @@ const texts = new Map();   // (a file → its words, once something is looked fo
 
 const lastOf = (f) => S.written.get(f.id)?.at || f.added;
 function docs() {
-  const files = [...liveFiles().filter((f) => isDoc(f) && (f.own || S.written.has(f.id))), ...(S.indexKnown ? [...S.written.keys()].map(freshOf).filter(Boolean) : [])];
+  const files = [...liveFiles().filter(isDoc), ...(S.indexKnown ? [...S.written.keys()].map(freshOf).filter(Boolean) : [])];
   return [...files.map((f) => ({ f, at: lastOf(f), name: titleText(f) })), ...old.map((d) => ({ d, at: d.at, name: d.title || '제목 없는 글' }))].sort((a, b) => b.at - a.at);
 }
 function subOf({ f, d, at }) {
@@ -31,13 +31,13 @@ function renderDocs(c) {
   const lost = S.written.lost ? '저장 전 문서를 불러오지 못했습니다' : '';
   if (lost) loadWritten().then(() => { if (!S.written.lost) renderBg(); });
   lineFor(all.length ? told((words ? `${shown.length}개` : `전체 ${all.length}개`) + (lost && ' · ' + lost)) : '');
-  if (!shown.length) { paint(c, words ? '<p class="none">검색 결과가 없습니다</p>' : `<div class="empty-big">${I.doc}<p>${lost || '아직 쓰고 있는 문서가 없습니다'}</p><p class="sub"><button class="link" data-t="newdoc">새 문서</button></p></div>`); return; }
+  if (!shown.length) { paint(c, words ? '<p class="none">검색 결과가 없습니다</p>' : `<div class="empty-big">${I.doc}<p>${lost || '아직 문서가 없습니다'}</p><p class="sub"><button class="link" data-t="newdoc">새 문서</button> · <button class="link" data-t="upload">파일 올리기</button></p></div>`); return; }
   if (!c.querySelector(':scope > .dc-list')) { c.innerHTML = '<div class="list dc-list"></div>'; c._html = null; }
   patchList(c.firstElementChild, shown, (x) => (x.f || x.d).id, (x) => (x.d ? oldRow(x) : fileRow(x.f, '', false, `<span class="sub-cut">${subOf(x)}</span>`)));
 }
 function docsHead() {
   boxFor({ id: 'docs', hint: '문서 검색', words, wait: 80, typing: seek, ask: seek, clear: () => seek(''), undo: () => seek('') });
-  headFor({ press: onTools, left: '<b>문서</b>', name: '<b class="hd-self">문서</b>', acts: hdIcon('newdoc', I.plus, '새 문서'), line: null });
+  headFor({ press: onTools, left: '<b>문서</b>', name: '<b class="hd-self">문서</b>', acts: hdIcon('add', I.plus, '새 문서 · 올리기'), line: null });
 }
 async function seek(q) {
   if (q === words) return;

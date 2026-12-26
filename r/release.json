@@ -8,7 +8,7 @@
   "app-beside.js?v=f6a24d9bae": "f6a24d9bae",
   "app-bills.js?v=2a1391ef79": "2a1391ef79",
   "app-desk.js?v=c128caa798": "c128caa798",
-  "app-docs.js?v=40598ed246": "40598ed246",
+  "app-docs.js?v=e5004b465c": "e5004b465c",
   "app-draw.js?v=78d5a10b4e": "78d5a10b4e",
   "app-favs.js?v=1dea1ecbfd": "1dea1ecbfd",
   "app-find-all.js?v=578f6afe96": "578f6afe96",
@@ -17,13 +17,13 @@
   "app-given.js?v=2b67f373f5": "2b67f373f5",
   "app-head.js?v=b2ff793d8a": "b2ff793d8a",
   "app-hwp-win.js?v=f18b5b97c9": "f18b5b97c9",
-  "app-hwp.js?v=9ba489c0ce": "9ba489c0ce",
+  "app-hwp.js?v=941de99c15": "941de99c15",
   "app-judg.js?v=a91e85ddc0": "a91e85ddc0",
   "app-kci.js?v=d4580a59de": "d4580a59de",
   "app-law-favs.js?v=cca96db1ff": "cca96db1ff",
   "app-law-history.js?v=0577ad3abb": "0577ad3abb",
   "app-law-screens.js?v=8a88806ed7": "8a88806ed7",
-  "app-list.js?v=395bb1589a": "395bb1589a",
+  "app-list.js?v=0564525752": "0564525752",
   "app-marks.js?v=b0e619aaa4": "b0e619aaa4",
   "app-memo-files.js?v=4a55c78084": "4a55c78084",
   "app-memo-store.js?v=05dbdd92fa": "05dbdd92fa",
@@ -55,7 +55,7 @@
   "app-upload.js?v=ab36379309": "ab36379309",
   "app-wip.js?v=b3f749a82a": "b3f749a82a",
   "app.css?v=c1c3aafe71": "c1c3aafe71",
-  "app.js?v=6b1a51b9c8": "9f4c4bcecd",
+  "app.js?v=9c133c813a": "2bfe4d73c5",
   "apple-touch-icon.png": "bb1877cefb",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -135,5 +135,5 @@
   "write.js?v=887a2fcd7a": "887a2fcd7a",
   "zipkit.js?v=c5847faeb2": "c5847faeb2"
  },
- "v": "6b1a51b9c8"
+ "v": "9c133c813a"
 }

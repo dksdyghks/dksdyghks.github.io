@@ -1067,7 +1067,7 @@ export class HwpView {
   async shelve(name, folder, old) {   // put on the shelf, and gone on with as that file (old: in the place of which) → whether it is there
     if (this.busy) return false; this.flush(); this.busy = true; const { rev } = this, { id: was, fresh } = this.file; this.paint('저장하는 중…');
     try {
-      const made = await this.bytes(), bytes = old ? made : restamp(made), rec = await putHwp(bytes, name, folder, this.doc, { old, own: true, typed: !old, pages: this.leaves() });   // (restamp: the shelf knows a file by its bytes)
+      const made = await this.bytes(), bytes = old ? made : restamp(made), rec = await putHwp(bytes, name, folder, this.doc, { old, typed: !old, pages: this.leaves() });   // (restamp: the shelf knows a file by its bytes)
       if (old && rec.id !== was) wipCarry(was, rec.id);
       await dropDraft(was);
       this.file = fileById(rec.id) || { ...(old || { name, folder }), id: rec.id }; if (!this.dead) { this.entitle(); S.readerId = rec.id; history.replaceState({ ...history.state, r: rec.id }, '', '#r=' + rec.id); }
@@ -1113,14 +1113,14 @@ export function hwpWords(doc) {   // its words, in the shape of a paper's page t
   return { v: 1, pages: [words], labels: { offset: null, confident: false }, outline: [], chars: words.length };
 }
 // a 한글 file put on the shelf: its bytes, its words for 찾기, and its row (a name no reading of a paper's first page changes).
-// old: the file it was saved from, put in the trash in the same word to the library, its stars handed on; own: written in this
-// room (문서 shows it); typed: named by hand, so that a judgment is not named by its case
-export async function putHwp(bytes, name, folder, doc, { onProgress, old, own = false, typed = false, pages = 0 } = {}) {
+// old: the file it was saved from, put in the trash in the same word to the library, its stars handed on; typed: named by
+// hand, so that a judgment is not named by its case
+export async function putHwp(bytes, name, folder, doc, { onProgress, old, typed = false, pages = 0 } = {}) {
   const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), id = await pdfkit.sha256id(buf), blob = new Blob([buf], { type: 'application/octet-stream' });
   const orig = name, t = hwpWords(doc), lines = t.pages[0].split('\n'), is = judgmentOf(lines);
   if (is) { is.day = dayOf(is, lines); if (!old && !typed) name = caseName(is, name) || name; }
   const [text] = await Promise.all([pdfkit.gzipJSON(t).then((z) => api.putMeta(id, 'text', z, 'application/gzip')).then(() => true, () => false), api.uploadFile(id, blob, onProgress)]);   // (no text: mendTexts, later)
-  const add = (f) => ({ op: 'addFile', v: 2, file: { id, name, orig, folder: f, size: buf.byteLength, pages, thumb: false, text, ...(own ? { own } : {}) } }), lock = { op: 'updateFile', v: 2, id, set: judged(is, name) };
+  const add = (f) => ({ op: 'addFile', v: 2, file: { id, name, orig, folder: f, size: buf.byteLength, pages, thumb: false, text } }), lock = { op: 'updateFile', v: 2, id, set: judged(is, name) };
   const from = old && old.id !== id ? [...(old.stars ? [{ op: 'updateFile', id, set: { stars: old.stars } }] : []), { op: 'trashFile', id: old.id }] : [], tell = (f) => api.opsTogether([add(f), lock, ...from]);
   let r = await tell(folder);
   if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await tell(null);

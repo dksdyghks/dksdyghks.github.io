@@ -208,7 +208,7 @@ const LOCAL_KCI = !!CONFIG.kci;
 const WRITE_ON = false;
 // 자료 검색: 논문 · 판례 · 법령 under one menu, each screen as it was, and 전체 (app-find-all.js), which asks the three at once. A
 // switch over the search box (전체 | 논문 | 판례 | 법령) takes what is typed along. The menu opens 전체.
-const VIEWS = [['home', 'home', '책장'], ['docs', 'doc', '문서'], ['find', 'search', '검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+const VIEWS = [['home', 'home', '책장'], ['docs', 'doc', '문서'], ['memos', 'memo', '메모'], ['find', 'search', '검색'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
 const SRC = [['all', '전체'], ['papers', '논문'], ['cases', '판례'], ['law', '법령']];
 const isSrc = (k) => SRC.some(([x]) => x === k);
 
