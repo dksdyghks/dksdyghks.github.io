@@ -158,7 +158,7 @@ async function citeCopy(files, list) {
   const refs = await citeReady(), lines = files.map(citeOf).filter(Boolean);
   if (!refs || !lines.length) { toast('복사하지 못했습니다'); return; }
   const recs = lines.map((l) => refs.parse(l, '논문')), left = files.length - lines.length;
-  if (list) copyText(refs.bibliographyText(recs, { cases: true }), `참고문헌 ${new Set(recs.map(refs.keyOf)).size}편${left ? ` · 정보 없는 ${left}편 제외` : ''}`);
+  if (list) copyText(refs.bibliographyText(recs, { cases: true }), `참고문헌 ${refs.once(recs).length}편${left ? ` · 정보 없는 ${left}편 제외` : ''}`);
   else copyText(refs.full(recs[0]));
 }
 /* ---------- written, or only offered. A paper's name (저자_제목) and its line are written only where two witnesses of
@@ -274,7 +274,11 @@ function recordSet(f, rec, free = nameFree(f)) {
   return Object.keys(set).length ? set : null;
 }
 // (taken from the record of the very issue the file's line names)
-const restSet = (f, rec, name) => { const rest = match.restOf(rec.row, name || f.name); return Object.keys(rest).every((k) => rest[k] === f[k]) ? null : rest; };
+const restSet = (f, rec, name) => {
+  const rest = match.restOf(rec.row, name || f.name);
+  if (rec.row.t === rec.title && f.title && match.rowMain(f.title) === rec.title) rest.title = f.title;   // (a subtitle its page gave, which this record does not know)
+  return Object.keys(rest).every((k) => rest[k] === f[k]) ? null : rest;
+};
 async function sendOps(ops) {
   for (let i = 0; i < ops.length; i += 40) await takeIndex((await api.opsTogether(ops.slice(i, i + 40))).index);
 }

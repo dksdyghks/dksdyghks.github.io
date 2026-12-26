@@ -22,6 +22,7 @@ const papers = [   // [note, its links: [title, authors, year]]
   ['권-호만', '홍길동, 입법부작위의 위헌심사, 공법연구 28-2, 1999, 3면; 홍길동, 재산권의 심사, 판례집 9-2, 1997, 4면.', [['입법부작위의 위헌심사', '홍길동', '1999']]],
   ['제목 뒤에 마침표', '홍길동, 입법부작위의 위헌심사. 헌법학연구, 20(3), 2014, 45-60면.', [['입법부작위의 위헌심사', '홍길동', '2014']]],
   ['학술지 뒤에 쉼표', '홍길동, 입법부작위의 위헌심사, 『헌법학연구』, 제20권 제3호, 2014, 45면.', [['입법부작위의 위헌심사', '홍길동', '2014']]],
+  ['연도 없이, 뒤에 다른 글', '홍길동, “집회의 자유와 사전신고”, 45면. 이에 반대하는 글로 김시험, “표현의 자유의 한계”, 가상법학 제4권 제1호, 2016.', [['집회의 자유와 사전신고', '홍길동', ''], ['표현의 자유의 한계', '김시험', '2016']]],
   ['연도를 이름 뒤에', '홍길동(2014), “집회의 자유와 사전신고”, 헌법학연구 20(3), 45-60면.', [['집회의 자유와 사전신고', '홍길동', '']]],
   ['부호 없는 제목, 부호 있는 학술지', '홍길동, 입법부작위의 위헌심사, 『공법연구』 제40집 제1호, 2011, 12면.', [['입법부작위의 위헌심사', '홍길동', '2011']]],
   ['한자', '洪吉童, “特別權力關係의 再檢討”, 公法硏究 第15輯, 1987, 30면.', [['特別權力關係의 再檢討', '洪吉童', '1987']]],
@@ -237,13 +238,13 @@ for (const dir of ROOMS) test(dir + ' 다음 면으로 넘어간 각주의 저�
 for (const dir of ROOMS) test(dir + ' 책장, 자료 창, 검색의 차례', async () => {
   const at = new URL('./' + dir + '/', import.meta.url), mod = (n) => import(new URL(n + '.js', at));
   const [papers, naming] = await Promise.all(['papers', 'naming'].map(mod));
-  const files = [{ id: 'f1', name: '홍길동_집회의 자유와 사전신고.pdf' }, { id: 'f2', name: '허영민_헌법재판의 한계.pdf' }, { id: 'f3', name: '홍길동_재판의 전제성 Ⅰ.pdf' }, { id: 'f4', name: '입법의 한계.pdf' }], went = [];
+  const files = [{ id: 'f1', name: '홍길동_집회의 자유와 사전신고.pdf' }, { id: 'f2', name: '허영민_헌법재판의 한계.pdf' }, { id: 'f3', name: '홍길동_재판의 전제성 Ⅰ.pdf' }, { id: 'f4', name: '입법의 한계.pdf' }, { id: 'f5', name: '홍길동_판례의 동향.pdf' }], went = [];
   const { bears } = await mod('kci-match'), box = { isConnected: true, '.link': {} }; let line = '';
   const m = await loadPart(at, ['app-reading.js', 'app-paper-sheet.js'], { papers, naming, kci: await mod('kci'), liveFiles: () => files, isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, ''), hasAuthor: () => true,
-    match: { bears, cited: async (w) => { if (line === 'late') await new Promise((ok) => setTimeout(ok, 60)); if (line === 'down') throw new Error('lost'); return w.title === '표현의 자유의 한계' ? { id: 'ART1', t: w.title } : null; } },
+    match: { bears, cited: async (w) => { if (line === 'late') await new Promise((ok) => setTimeout(ok, 60)); if (line === 'down') throw new Error('lost'); return w.title === '표현의 자유의 한계' ? { id: 'ART1', t: w.title } : w.title === '판례의 동향' && +w.y === 2018 ? { id: 'ART2', t: w.title, y: 2018 } : null; } }, infoOf: (f) => (f.id === 'f5' ? { date: '2013. 6.' } : null),
     esc: String, setTimeout: (f, ms) => setTimeout(f, ms / 50), sheet: (h) => { went.push(['창', h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()]); return box; }, $: (q, b) => b[q] },
   { expose: ['openCited', 'shelfCopy'], replace: { openFile: (id, o) => went.push(['책장', id, o]), kciSheet: (x) => went.push(['자료', x.id]), relatedSheet: (q, now) => went.push(['검색', q, now]) } });
-  const go = async (title, by, live = true) => { went.length = 0; await m.openCited({ title, by, y: '2014' }, () => live); return went; };
+  const go = async (title, by, live = true, y = '2014') => { went.length = 0; await m.openCited({ title, by, y }, () => live); return went; };
   assert.deepEqual(await go('집회의 자 유와 사전신고', ['홍길동']), [['책장', 'f1', { tab: true }]]);
   assert.deepEqual(await go('집회의 자유와 사전신고', ['洪吉童', '김시험']), [['책장', 'f1', { tab: true }]]);
   assert.deepEqual(await go('집회의 자유와 사전신고', ['박다른']), [['검색', '집회의 자유와 사전신고', true]]);
@@ -252,6 +253,9 @@ for (const dir of ROOMS) test(dir + ' 책장, 자료 창, 검색의 차례', asy
   for (const [t, by] of [['헌법재판의 한계', ['허영']], ['재판의 전제성 Ⅱ', ['홍길동']], ['재판의 전제성', ['홍길동']], ['입법의 한계', ['홍길동']], ['집회의 자유와 사전신고', []]]) assert.deepEqual(await go(t, by), [['검색', t, true]], t);
   assert.equal((await go('재판의 전제성 Ⅰ', ['홍길동']))[0][1], 'f3');
   assert.deepEqual(await go('표현의 자유의 한계', ['홍길동'], false), []);
+  // a survey under one title every year: the year cited, when KCI has it; else (a misprint, a reprint, no year, out of reach) the one here
+  for (const [y, ...to] of [['2018', '자료', 'ART2'], ['2017', '책장', 'f5'], ['2014', '책장', 'f5'], ['', '책장', 'f5']]) assert.deepEqual((await go('판례의 동향', ['홍길동'], true, y))[0].slice(0, 2), to, y);
+  line = 'down'; assert.equal((await go('판례의 동향', ['홍길동'], true, '2018'))[0][1], 'f5'); line = '';
   // the index slow, or out of reach: said as that, never as a paper it does not hold; the sheet closed meanwhile, nothing opens
   const t = '표현의 자유의 한계', wait = ['창', t + ' 검색 중…'];
   line = 'late'; assert.deepEqual(await go(t, ['홍길동']), [wait, ['자료', 'ART1']]);

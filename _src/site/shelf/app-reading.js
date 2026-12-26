@@ -599,15 +599,17 @@ function shelfCopy({ title, by }) {
   const name = (n) => papers.norm(naming.personName(n.trim()) || n), [who, own] = naming.filedBy(f.name), names = who.replace(/ 외$/, '').split(/[·,]/).map(name);
   return by.some((n) => names.includes(name(n))) && (match.bears({ t: own }, title) || match.bears({ t: title }, own)) ? f : null;
 }
-// … pressed: opened as a tab when it is here, else its record's sheet, else its title searched. live: the footnote still open
+// … pressed: opened as a tab when it is here, else its record's sheet, else its title searched. live: the footnote still open.
+// A file of another year is the work (its year misprinted, or a reprint) unless KCI has one of the year cited: a yearly survey keeps its title
 async function openCited(work, live) {
-  const f = shelfCopy(work);
-  if (f) { openFile(f.id, { tab: true }); return; }
+  const f = shelfCopy(work), year = parseInt((f && infoOf(f) || {}).date, 10), here = () => openFile(f.id, { tab: true });
+  if (f && !(year && work.y && Math.abs(year - work.y) > 1)) { here(); return; }
   let box; const say = (body) => { box = sheet(`<div class="cs-head"><h2>${esc(work.title)}</h2></div><div class="cs-body"><p class="cs-wait" role="status">${body}</p></div>`); };
-  const slow = setTimeout(() => { if (live()) say('검색 중…'); }, 1000);
+  const slow = setTimeout(() => { if (live() && !f) say('검색 중…'); }, 1000);
   const row = await match.cited(work).catch(() => undefined);   // (undefined: it could not be looked up, which is not that there is none)
   clearTimeout(slow);
   if (!live() || (box && !box.isConnected)) return;
+  if (f && String(row?.y) !== String(work.y)) { here(); return; }
   if (row) kciSheet(row); else if (row === null) relatedSheet(work.title, true);
   else { say('지금은 논문 자료에 닿지 않습니다 · <button type="button" class="link">다시 시도</button>'); $('.link', box).onclick = () => openCited(work, live); }
 }

@@ -280,12 +280,13 @@ async function placeOf(row, read, texts, heads) {
     if (c && c.found) p = { journal: c.journal, issue: [c.vol, c.no].filter(Boolean).join(' '), y: +((c.date && c.date.y) || 0) };
   }
   if (!p) { const y = +String((read && read.date) || '').slice(0, 4); return y && row.y && Math.abs(y - row.y) > 1 ? 'other' : ''; }
-  const j = letters(p.journal), k = letters(row.journal), ns = digits(p.issue), want = [row.v, row.i].filter(Boolean).map((n) => String(n).replace(/^0+(?=\d)/, ''));
+  const j = letters(p.journal), k = letters(row.journal), ns = digits(p.issue), want = [row.v, row.i].filter(Boolean).map((n) => String(n).replace(/^0+(?=\d)/, '')), its = digits(papers.issueText(row));
   const all = want.length > 1 && want.every((n) => ns.includes(n)), dy = p.y && row.y ? Math.abs(p.y - row.y) : 0;
   // (숭실대학교 법학논총: 법학논총 of 숭실대학교 — and of no other university)
   const more = j !== k && j.includes(k) ? j.replace(k, '') : '', near = j === k || (!!more && (!INSTITUTE.test(more) || letters(row.publisher).startsWith(more.slice(0, 2))));
   if (!near) return (all && !dy) || k.startsWith(j) ? '' : 'other';   // (its former name, its name cut short)
-  return dy > 1 || (dy && ns.length && !all) || (ns.length > 1 && want.length && !want.some((n) => ns.includes(n))) ? 'other' : 'same';
+  // (제17권 제1호 is not 17|2, the next of a column under one title; 제32권 제1호 is 32|1-2, two issues in one)
+  return dy > 1 || (ns.length === 2 && its.length > 1 && !ns.every((n) => its.includes(n))) || (dy && ns.length && !all) || (ns.length > 1 && want.length && !want.some((n) => ns.includes(n))) ? 'other' : 'same';
 }
 const INSTITUTE = reads(/(?:대학교|대학|학회|협회|연구소|연구원|학교)/);
 // a line that may be a title, or a part of one: no sentence of the text (three full lines on end), no running head, no address
@@ -470,5 +471,7 @@ export async function recordOf(told, { read = null, pages = null, fileName = '' 
   const given = (l) => (l && l.length && l.every((a) => /^[가-힣]{2,5}$/.test(a)) ? l : null);
   const authors = authorsOf(row) || given(ev.page && ev.page.authors) || given(naming.nameParts(fileName).authors), title = rowMain(row.t);
   const line = unsure || place === 'other' ? null : await lineOf(row, read && read.issue ? { issue: read.issue } : null, texts);
-  return { id: row.id, row, by, sure: by === 'number' || by === 'doi' || place === 'same', name: nameOf(authors, title), title, authors, line };
+  // (a record without the subtitle that the page prints under that very title)
+  const whole = line && read && read.subtitle && row.t === title && letters(read.title) === letters(title) ? { ...row, t: title + ' ' + read.subtitle } : row;
+  return { id: row.id, row: whole, by, sure: by === 'number' || by === 'doi' || place === 'same', name: nameOf(authors, title), title, authors, line };
 }

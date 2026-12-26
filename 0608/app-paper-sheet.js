@@ -24,7 +24,7 @@ import { hereLine, isDoc, nav, noteScroll, toast, reopenSheet, sheet, closeSheet
 import { paintSteps } from './app-steps.js';
 // one KCI paper: who wrote it and from where, the abstract (its whole text fetched from KCI on open), the citation ready to
 // copy, and the ways to the full text — KCI's page (its PDF where 원문 공개), the journal's own list, 국회도서관
-const kciPg = (x) => (x.fp ? `${x.fp}${x.lp && x.lp !== x.fp ? '–' + x.lp : ''}면` : '');   // (in 면, as the copied citation writes it: kciCite)
+const kciPg = (x) => (x.fp ? `${x.fp}${+x.lp > +x.fp ? '–' + x.lp : ''}면` : '');   // (in 면, as the copied citation writes it: kciCite)
 function kciCite(x) {   // 저자, "제목", 『학술지』 제N권 제N호, 발행기관, 연도, 시작-끝면.
   const au = (x.a || []).join('·');
   // Keep the verified subtitle punctuation instead of the search engine's

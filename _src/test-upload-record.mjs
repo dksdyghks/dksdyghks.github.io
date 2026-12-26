@@ -157,6 +157,12 @@ test('the shelf put right once: no author, someone else\'s, a line with holes, a
   const n=kciq.asked.length; await m.recordRound();
   assert.deepEqual([sent.length,kciq.asked.length],[2,n]);   // (not asked again for a month)
 });
+test('a subtitle its page gave, where the record has none, is kept, and not taken away by a later round',async()=>{
+  const {m,S,put}=await shelf({rows:[{...row,t:T}],reading:{...said(T,row.a),subtitle:row.t.slice(T.length+1)},texts:{old:{pages:[FRONT]}}}), f=await put('download.pdf');
+  assert.deepEqual([...brief(f),f.title],[NAME,LINE,row.t]);
+  S.index.files=[{...f,id:'old',suggest:{paper:{...LINE,issue:'제3권 제2호'},why:['issue:본문 인쇄만'],at:1}}];   // (looked for again, by its text alone)
+  await m.recordRound(); assert.deepEqual([S.index.files[0].suggest,S.index.files[0].title],[undefined,row.t]);
+});
 test('an index out of reach leaves the shelf as it is, to be asked again',async()=>{
   const {m,sent,kv,kciq}=await shelf({files:[{id:'a',name:'KCI_FI009000001.pdf'}],texts:{a:{pages:[FRONT]}}});
   kciq.article=async()=>{throw Error('offline')};

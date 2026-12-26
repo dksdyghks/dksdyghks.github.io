@@ -150,6 +150,7 @@ test('a citation says whose institute the publisher is, in the sheet, for 국회
   const { kciCite } = await loadShelf(shelf, ['app-kci.js', 'app-paper-sheet.js'], { papers, naming }, { expose: ['kciCite'] });
   const x = { t: '미필적 고의에 관한 연구', a: ['홍길동'], journal: '경희법학', publisher: '법학연구소', y: '2026', v: '61', i: '2', fp: '191', lp: '239' };
   assert.equal(kciCite(x), '홍길동, "미필적 고의에 관한 연구", 『경희법학』 제61권 제2호, 경희대학교 법학연구소, 2026, 191-239면.');
+  assert.match(kciCite({ ...x, lp: '120' }), /2026, 191면\.$/);   // (KCI's last page before its first)
   assert.equal(papers.cite({ kind: 'ARTICLE', authors: x.a, title: x.t, journal: '고려법학', publisher: '법학연구원', year: '2026' }, { issue: '1' }), '홍길동, "미필적 고의에 관한 연구", 『고려법학』 제1호, 고려대학교 법학연구원, 2026.');
   const S = { info: {}, index: { files: [], folders: [] }, prefs: {} };
   const { citeOf } = await loadShelf(shelf, 'app-paper-info.js', { S, naming, citedY: { old: [] }, isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, '') }, { swapDeclared: true });

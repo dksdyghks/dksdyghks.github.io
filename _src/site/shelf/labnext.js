@@ -180,16 +180,7 @@ export async function refsDialog(env, rows) {
   dialog.onkeydown = (e) => e.stopPropagation();
   const issues = [...new Set(rows.map((r) => r.issue))].sort((a, b) => a.localeCompare(b, 'ko'));
   let issue = '', cases = true;
-  const picked = () => {
-    const seen = new Set(), recs = [];
-    for (const r of rows) {
-      if (issue && r.issue !== issue) continue;
-      const rec = R.parse(r.cite, r.kind), k = rec.type === 'misc' ? 'raw:' + r.cite : R.keyOf(rec);
-      if (seen.has(k)) continue;
-      seen.add(k); recs.push(rec);
-    }
-    return recs;
-  };
+  const picked = () => R.once(rows.filter((r) => !issue || r.issue === issue).map((r) => R.parse(r.cite, r.kind)));
   const draw = () => { dialog.innerHTML = refsSheet({ rows, issues, issue, cases, groups: R.bibliography(picked(), { cases }) }); };
   draw();
   dialog.onchange = (e) => {

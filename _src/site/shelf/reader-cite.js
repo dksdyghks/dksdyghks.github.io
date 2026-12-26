@@ -118,7 +118,7 @@ export function noteLinks(raw, no, cut = 0) {   // (cut 1: its last word may go 
   const work = (i, title, before, after, book = false) => {
     title = title.replace(/[\s,.]+$/, '');
     if (SAID.test(before) || JUMBLED.test(title)) return;
-    const part = before.slice(before.search(/[^;]*$/)), y = (/(?<!\d)(?:19|20)\d{2}(?!\d)/.exec(after.split(';')[0]) || [''])[0];
+    const part = before.slice(before.search(/[^;]*$/)), y = (/(?<!\d)(?:19|20)\d{2}(?!\d)/.exec(after.split(/[;“"]/)[0]) || [''])[0];
     if (ownScript(title)) add(i, title.length, { cited: { title: title.replace(/\s+/g, ' '), by: namesOf(part), y, book } });
   };
   for (const m of t.matchAll(/“((?:[^“”]|“[^“”]*”){4,200})”|"([^“”"]{4,200})"/g)) {

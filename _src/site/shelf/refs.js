@@ -275,8 +275,8 @@ export function short(r, opt = {}) {
 }
 
 // what makes two records the same source
+const n = (s) => clean(s).replace(/[\s·ㆍ.,:;'"‘’“”「」『』〈〉《》()[\]\-–—]/g, '').toLowerCase();
 export const keyOf = (r) => {
-  const n = (s) => clean(s).replace(/[\s·ㆍ.,:;'"‘’“”「」『』〈〉《》()[\]\-–—]/g, '').toLowerCase();
   switch (r.type) {
     case 'case': return `case|${n(r.court)}|${n(r.no)}`;
     case 'ccase': return `cc|${n(r.no)}`;
@@ -286,6 +286,24 @@ export const keyOf = (r) => {
     default: return `lit|${n((r.authors || [])[0])}|${n(r.title)}|${r.year || ''}`;
   }
 };
+// The works of a list, each once. One title in two issues or two journals is two works, where both lines say so (제1호 is of 제1-2호; a
+// journal under another name, its old one or in hanja, is known by the page, else by the numbers); a line without the subtitle is the
+// same work, unless their pages differ (two parts in one issue), and the fuller one stands
+const near = (a, b) => a.includes(b) || b.includes(a), numbers = (r) => ([r.volume, r.issue].join().match(/\d+/g) || []).map((x) => `|${x}|`).join('');
+const oneWork = (a, b) => {
+  const [p, q] = [a, b].map((r) => r.pages?.first), [v, w] = [a, b].map(numbers), [j, k] = [a, b].map((r) => n(r.journal)), [t, u] = [a, b].map((r) => n(r.title));
+  if (!near(v, w) || !(near(j, k) || (p && q ? p === q : !!v && v === w))) return false;
+  return t === u || (!!j && !!k && near(t, u) && !(p && q && p !== q));
+};
+export function once(recs) {
+  const met = new Map();
+  for (const r of recs.filter(Boolean)) {
+    const k = keyOf(r), lit = k.startsWith('lit|'), key = lit ? keyOf({ ...r, title: '' }) : k, its = met.get(key) || [], i = its.findIndex((x) => !lit || oneWork(x, r));
+    if (i < 0) met.set(key, [...its, r]);
+    else if (n(r.title).length > n(its[i].title).length) its[i] = r;
+  }
+  return [...met.values()].flat();
+}
 
 // the footnotes of a text, in order: cites = [{ rec, pin }] → ['…', …]. The first citation of a source is written in full;
 // the next footnote citing the same source 위의 글; any later one 앞의 글(주 N) with the number of its first footnote.
@@ -336,8 +354,7 @@ export const noteOf = (c) => footnote(c.cite || c.title, c.kind, c.kind === 'PDF
 const collKo = typeof Intl !== 'undefined' ? new Intl.Collator('ko') : null;
 const cmp = (a, b) => (collKo ? collKo.compare(a, b) : a < b ? -1 : a > b ? 1 : 0);
 export function bibliography(recs, opt = {}) {
-  const seen = new Set(), uniq = [];
-  for (const r of recs) { if (!r) continue; const k = keyOf(r); if (seen.has(k)) continue; seen.add(k); uniq.push(r); }
+  const uniq = once(recs);
   const lit = (types) => uniq.filter((r) => types.includes(r.type)).sort((a, b) => {
     const A = (a.authors || [])[0] || a.title || '', B = (b.authors || [])[0] || b.title || '';
     return (isKo(A) ? 0 : 1) - (isKo(B) ? 0 : 1) || cmp(A, B) || cmp(String(a.year || ''), String(b.year || '')) || cmp(a.title || '', b.title || '');

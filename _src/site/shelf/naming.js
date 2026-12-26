@@ -776,6 +776,8 @@ const runningHeads = (pg) => {   // the lines at the top and foot of a page; a r
   return lines(pg).filter((L) => (L.y < H * 0.08 || L.y > H * 0.92 || (L.y < H * 0.14 && L.s.length <= 60 && /^\s*\d{1,4}\s|\s\d{1,4}\s*$/.test(L.s)))
     && !/^\s*\d{1,3}\)\s*\S/.test(L.s) && !citeList(L.s) && !/(?:선고|자)\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+|\d{4}\s*[가-힣]{1,3}\d+\s*(?:결정|판결)|(?:결정|판결)\s*[.등]*\s*$/.test(L.s));
 };
+// a subtitle in one line, closed with the dash it was opened with: - 외국의 제도를 중심으로 -
+const DASHED = /^([-–—―－])\s*\S.{3,88}\1$/;
 function fromArticle(pg, next) {
   const ls = lines(pg);
   if (!ls.length) return null;
@@ -794,7 +796,9 @@ function fromArticle(pg, next) {
   if (!authors && !korean) { const a = capsTitle(ls, H); if (a) { t = a.t; authors = a.authors; } }
   const info = infoFrom(ls, H, t ? t.y : null, runningHeads(next).filter((L) => !citesOther(L.s, t && t.title)), t && t.title);
   if (!t) return { info };
-  return { title: t.title, misread: t.misread, rival: t.rival || '', authors, info };
+  const sub = ls[t.end + 1], below = !!sub && sub.h >= body && sub.y - ls[t.end].y <= 2.6 * ls[t.end].h;
+  const subtitle = authors && !t.rival && below && DASHED.test(sub.s) && letters(sub.s) >= 4 && !misread(sub.s) ? sub.s : '';
+  return { title: t.title, subtitle, misread: t.misread, rival: t.rival || '', authors, info };
 }
 // (a cover's line: 법학박사 학위논문, 지도교수 김 은 수, A Dissertation submitted to …; not a note's sentence that mentions one:
 // * 이 글은 필자의 박사학위논문 …)
@@ -1246,6 +1250,7 @@ export function readFirstPages(p1, p2, more = [], known = null) {
     const k = knownJournal(info.journal); info.society = (k && k[1]) || '';
   }
   const out = { journal: fixJournal(info.journal || ''), society: info.society || '', issue: info.issue || '', date: info.date || '', title: hanjaTitle(r.title || ''), misread: r.misread || '', authors: r.authors || null, name: null, page, ev };
+  if (out.title && r.subtitle) out.subtitle = hanjaTitle(r.subtitle);
   if (ev.page && ev.page.title) ev.page.title = hanjaTitle(ev.page.title);
   if (!out.society && out.journal) out.society = journalSociety(out.journal);   // (a journal known for certain: its society, though the page did not print it)
   // a line the paper itself refutes: a paper said to be of 2015 whose own pages cite works of 2023 (a citation in a footnote

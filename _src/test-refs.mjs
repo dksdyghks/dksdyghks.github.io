@@ -129,6 +129,20 @@ for (const dir of dirs) {
     assert.deepEqual(c[2].items.map((x) => x.rec.type), ['ccase', 'case']);
     assert.match(R.bibliographyText(all), /^\[단행본\]\n강헌법, 『헌법강의』/);
   });
+  test(dir + ' the list has two issues of one column twice, and one paper written in two ways once, by its fuller line', () => {
+    const list = (...lines) => R.bibliography(lines.map((l) => R.parse(l, '논문'))).flatMap((g) => g.items).map((x) => x.rec.title);
+    const by = (who, where, sub = '', pages = '1-20') => `${who}, "행정판례의 동향${sub}", ${where}, 가상학회, 2018, ${pages}면.`, at = '『가상행정법』 제7권 제2호', paper = by('김시험·이가상', at);
+    for (const [where, pages] of [['『가상행정법』 제7권 제3호'], ['『가상행정법』 제8권 제2호'], ['『모의법학』 제7권 제2호', '31-50']]) assert.equal(list(paper, by('김시험·이가상', where, '', pages)).length, 2, where);
+    for (const [who, where] of [['김시험 외', at], ['김시험·이가상', '『가상행정법』 제7집 제2호 (통권 제53호)'], ['김시험·이가상', '『가상대학교 가상행정법』 제7권 제2호'],
+      ['김시험·이가상', '『가상행정법』 (권호 확인 필요)'], ['김시험·이가상', '『가상행정법』 7(2)'], ['김시험·이가상', '『가상행정법』 제7-2호'], ['김시험·이가상', '『가상행정법』 제7권 제2-3호'], ['김시험·이가상', '가상행정법 Ⅶ-2'], ['김시험·이가상', '『假想行政法』 제7권 제2호']]) assert.equal(list(paper, by(who, where)).length, 1, who + ' ' + where);
+    assert.equal(list(...['제2권 제2호', '제2권 제1호', '제12호'].map((no) => by('김시험', '『가상행정법』 ' + no))).length, 3);
+    assert.deepEqual(['『假想行政法』 제7권 제2호', '『모의법학』 제3권 제1호'].map((where) => list(paper, by('김시험', where).replace(', 1-20면', '')).length), [1, 2]);   // (no pages to go by)
+    // (its subtitle left out in one of the two; two of a column under two subtitles; two parts in one issue)
+    const whole = by('김시험·이가상', at, ' - 가상허가를 중심으로 -');
+    for (const two of [[paper, whole], [whole, paper]]) assert.deepEqual(list(...two), ['행정판례의 동향 - 가상허가를 중심으로 -']);
+    for (const other of [by('김시험·이가상', at, ' - 가상신고를 중심으로 -'), by('김시험·이가상', at, '', '21-40')]) assert.equal(list(whole, other).length, 2, other);
+    assert.equal(list('김시험, 『가상헌법』, 가상사, 2018.', '김시험, 『가상헌법 - 총론 -』, 가상사, 2018.').length, 2);
+  });
   test(dir + ' what a typed citation holds is written whole: issue, 통권, 이하, places that are no plain page, a paper in 「 」', () => {
     const same = ['홍길동, "제목", 『저스티스』 통권 제150호, 한국법학원, 2015, 5-40면.',
       '홍길동, "제목", 『헌법학연구』 제30권 제4-1호, 한국헌법학회, 2024, 1-30면.',

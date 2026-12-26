@@ -201,3 +201,21 @@ test('a paper in order is found among the papers of its journal and year; what i
   const {m:n}=await load([{...row,journal:'비교사법',publisher:'한국사법학회'}]);
   for (const society of ['한국사법학회','한국비교사법학회']) assert.equal((await n.restAt(name,{...line,journal:'비교사법',society}))?.span,'1-28',society);
 });
+test('a serial of one title is told by its issue; an issue of two numbers printed by the first of them is that issue',async()=>{
+  const got=async(v,i,at='가상법학 제17권 제1호')=>{const [journal,...no]=at.split(' '), {m}=await load([{...row,journal,v,i}]), pages=[page(at+' (2025. 3.) 1-28면',T,'－외국의 제도를 중심으로－','김 가 온*','이 나 래**')];
+    const o={pages,fileName:'download.pdf',deep:true,read:{...read(T,row.a,pages),journal,issue:no.join(' '),date:'2025-03'}};
+    const r=await m.recordOf(await m.tell(o),o);return !!(r.sure&&r.line);};
+  assert.deepEqual([await got('17','1'),await got('17','1-2'),await got('17','2')],[true,true,false]);
+  assert.ok(await got('34','42','공법연구 제34집 제4호'));   // (KCI keeps its 제4호 제2권 as 42)
+});
+test('a record without its subtitle takes the one printed below that very title; the file keeps its main title',async()=>{
+  const {m}=await load([{...row,t:T}]), subtitle='- 외국의 제도를 중심으로 -', full=T+' '+subtitle, pages=[page(T,'- 외국의 제도를 중심으로 -','김 가 온*','이 나 래**')];
+  const got=async(more)=>{const at={pages,fileName:'download.pdf',deep:true,read:{...read(T,row.a,pages),title:T,...more}}, r=await m.recordOf(await m.tell(at),at);return [r.name,m.restOf(r.row,r.name).title];};
+  assert.deepEqual(await got({subtitle}),['김가온·이나래_'+T,full]);
+  assert.deepEqual(await got({subtitle,title:T.replace(' 배분','배분')}),['김가온·이나래_'+T,full]);   // (a space lost in reading the title)
+  assert.deepEqual(await got({}),['김가온·이나래_'+T,'']);
+  assert.deepEqual(await got({subtitle,title:'가상청의 다른 글'}),['김가온·이나래_'+T,'']);
+  const pg={W:595,H:842,items:[['가상법학 제17권 제1호 (2025. 3.) 1면∼28면',9,45],[T,18,126],['- 외국의 제도를 중심으로 -',14,154],['김 가 온*',12,190],['목 차',11,240],
+    ...Array.from({length:15},(_,i)=>['여기에는 판례와 입법의 변화를 다룬 본문이 이어진다',10,300+i*17])].map(([s,h,y])=>({s,h,x:65,y,w:s.length*h*.85}))};
+  assert.equal(naming.readFirstPages(pg,null).subtitle,subtitle);
+});
