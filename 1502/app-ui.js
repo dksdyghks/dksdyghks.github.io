@@ -370,7 +370,8 @@ function reopenSheet(rec) {
       let n = 0;
       if (rec.open) for (const [k, d] of foldsOf(box)) if (!set.has(k)) { set.add(k); if (d.open !== open.includes(k)) { d.open = !d.open; n++; } }
       const late = Date.now() - t0 > 4000, long = line ? box.querySelectorAll('.cs-para').length > line[0] : box.scrollHeight - box.clientHeight >= y - 2;
-      if (late || long) { box.scrollTop = y; if (line) toLine(box, line); }   // (at its line as soon as there is one, and kept there while the rest comes)
+      box.scrollTop = y;   // (as far as it goes yet: a part read as it comes into view, the papers on the case, comes so)
+      if (line && (late || long)) toLine(box, line);   // (at its line as soon as there is one, and kept there while the rest comes)
       if (late || (long && !n && Date.now() - t0 > 700 && open.every((k) => set.has(k)))) return;
       setTimeout(tick, 80);
     };

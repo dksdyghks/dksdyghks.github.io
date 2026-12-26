@@ -3,7 +3,7 @@
 // with the decisions it is quoted from. One list answers a question: the decisions whose name, or whose digest, says what was
 // asked — each with the passage that says it. What was decided since stands in it too: late.json (every night,
 // _tools/hj_fetch.py --late), and before that the court's own news (fresh.js: takeNews). Neither is waited for longer than its own ask.
-import { openIndex, words, piecesOf, heldBy, intersect, citeKey, todayOf } from './precq.js';
+import { openIndex, words, piecesOf, heldBy, intersect, citeKey, todayOf, called, calledSoon } from './precq.js';
 import * as terms from './terms.js';
 import { OPEN } from './research.js';
 import { oldArticlesOf, wasArticles, wholeOf, stoodUntil, oldLabel, scanArticles, lawId } from './laws.js';
@@ -60,16 +60,23 @@ export async function since(day) {
 }
 const LEVEL = 3, HOLDS = 3;   // (where a piece is: 0 a decision's name, 1 a passage's title or topic, 2 its text)
 const TITLE = 1.7, NAME = 1.6, TEXT = 1, OTHER = 0.85, AS_ONE = 1.35, DISSENT = 0.5, FEW = 20;
+// what papers' titles call a decision (precq.js) is one more name of it, once it has come
+function takeCalled(x) {
+  if (x.called === called) return;
+  x.called = called;
+  for (const [no, titles] of called.rows) { const r = x.rows[x.at.get(no)]; if (r) { r.called = true; r.text = [`${r.name} ${r.nick}`, ...titles.split('|')].map(apart).join('|'); } }
+}
 // where a form of words stands: every piece of it — { names: [decisions], heads, texts: [passages] }
 async function placed(x, form) {
   const ps = piecesOf(form);
   if (!ps.length) return null;
   const got = await Promise.all(ps.map((p) => listsOf(x.v, p)));
+  takeCalled(x);
   const all = (from, to) => (got.every(Boolean) ? intersect(got.map(([buf, e]) => heldBy(buf, e.slice(from, to)))) : { ids: [], lvl: [] });
   const named = all(0, 1).ids, said = all(1, LEVEL);
   if (named.some((d) => !x.rows[d]) || said.ids.some((p) => !x.holds[p])) throw moved(x);
-  const names = [...named].filter((d) => says(x.rows[d].text, form));
-  x.rows.forEach((r, i) => { if (r.fresh && says(r.text, form)) names.push(i); });
+  const names = new Set([...named].filter((d) => says(x.rows[d].text, form)));
+  x.rows.forEach((r, i) => { if ((r.fresh || r.called) && says(r.text, form)) names.add(i); });
   return { names, said };
 }
 // A question's decisions, best first. Its words read as ideas (terms.concepts: '재량권 일탈 남용' is one), each said as typed or another way;
@@ -133,9 +140,13 @@ async function told(x, e, ideas) {
   return (e.ok = ok);
 }
 const asked = new Map();
-function foundOnce(x, key, ws) {
-  if (!asked.has(key) || asked.get(key).x !== x) { const p = found(x, ws); asked.set(key, { x, p }); p.catch(() => asked.delete(key)); }
-  return asked.get(key).p;
+// (n: a page after the first is of the list shown, though the papers' titles have come since)
+function foundOnce(x, key, ws, n) {
+  const had = asked.get(key);
+  if (had && had.x === x && (n > 1 || had.called === called)) return had.p;
+  const p = found(x, ws);
+  asked.set(key, { x, p, called }); p.catch(() => asked.delete(key));
+  return p;
 }
 const LINK = /^(?:간의|등의|및|또는|관한|대한|대하여|위한|여부)$/, JOSA = /(?:과|와|의|은|는|이|가|을|를|에|에서|으로|로)$/;   // (words that only join the others; a particle one may end in)
 // (its first source is the first of its decisions: another there, or none — the index was made again under this open app — and what is
@@ -172,9 +183,9 @@ async function page(x, list, { exact = list.length, only = null, n = 1, size = 2
 const YEAR = /^((?:19|20)\d{2})년?$/;
 // among: only the decisions of an article (byArticle's); a year among several words is the year decided
 export const search = asAt(async (q, n = 1, { only = null, among = null } = {}) => {
-  const x = await current(), typed = words(terms.shorten(q)), year = typed.length > 1 ? (typed.map((w) => YEAR.exec(w)).find(Boolean) || [])[1] : '', kept = typed.filter((w) => !LINK.test(w)), ws = (kept.length ? kept : typed).filter((w) => !year || !YEAR.test(w));
+  const [x] = await Promise.all([current(), calledSoon()]), typed = words(terms.shorten(q)), year = typed.length > 1 ? (typed.map((w) => YEAR.exec(w)).find(Boolean) || [])[1] : '', kept = typed.filter((w) => !LINK.test(w)), ws = (kept.length ? kept : typed).filter((w) => !year || !YEAR.test(w));
   const key = ws.join(' ');
-  const { list, whole, ideas } = await foundOnce(x, key, ws), on = among && new Map((await among).map((e) => [e.d, e])), fits = (e) => (!year || x.rows[e.d].day.startsWith(year)) && (!on || on.has(e.d));
+  const { list, whole, ideas } = await foundOnce(x, key, ws, n), on = among && new Map((await among).map((e) => [e.d, e])), fits = (e) => (!year || x.rows[e.d].day.startsWith(year)) && (!on || on.has(e.d));
   const some = year || on ? list.filter(fits) : list, exact = year || on ? list.slice(0, whole).filter(fits).length : whole;
   const got = await page(x, some, { exact, only, n, ideas });
   return { ...!got.total && !narrows(only) && ideas.length === 1 && await tail(x, ideas[0].text, fits, n) || got, year: year || '' };
@@ -183,7 +194,7 @@ export const search = asAt(async (q, n = 1, { only = null, among = null } = {}) 
 async function tail(x, word, fits, n) {
   for (let k = 1; word.length - k > 2; k++) {
     const key = ` ${word.slice(k)}`;
-    const { list, ideas } = await foundOnce(x, key, [word.slice(k)]);
+    const { list, ideas } = await foundOnce(x, key, [word.slice(k)], n);
     for (const c of ideas) c.start = true;
     const got = await page(x, list.filter((e) => e.holds.length && fits(e)), { exact: 0, n, ideas });
     if (got.total) return got;

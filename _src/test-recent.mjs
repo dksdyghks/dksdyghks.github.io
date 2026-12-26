@@ -15,7 +15,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const list = node({ querySelectorAll: () => [...list.innerHTML.matchAll(/role="option"/g)].map(() => node({ scrollIntoView: noop })) }), nodes = { '.names': list, '.bar .find input': box };
     const store = { get: async (_, k) => copy(kv[k]), put: async (_, k, v) => { kv[k] = copy(v); }, del: async (_, k) => { delete kv[k]; } }, naming = await import(new URL('naming.js', new URL(dir, import.meta.url)));
     const NAMES = ['공직선거법', '공직자윤리법', '공직자의 이해충돌 방지법'], laws = { sameLaw: (a, b) => a === b, lawNames: async (v) => NAMES.filter((n) => n.includes(v)).map((name) => ({ name })) };
-    const m = await loadPart(new URL(dir, import.meta.url), ['app-recent.js', 'app-head.js'], { store, laws, research: { ME: me, PREFER: [] }, S, I: { close: '' }, esc: String, document, setAttr, paint: noop, $: (q) => (nodes[q] ||= node()), ...naming, setTimeout, clearTimeout,
+    const m = await loadPart(new URL(dir, import.meta.url), ['app-recent.js', 'app-head.js'], { store, laws, precq: { askCalled: noop }, research: { ME: me, PREFER: [] }, S, I: { close: '' }, esc: String, document, setAttr, paint: noop, $: (q) => (nodes[q] ||= node()), ...naming, setTimeout, clearTimeout,
       lawQ: () => S.lq || '', toast: (...x) => said.push(x), confirmBox: async (...x) => { said.push(x); return yes; } }, { expose: ['loadRecent'] });
     m.headOn(); m.namesOn();
     // (as 검색's head has it — app-steps.js: asked, and kept because it was meant; a rest while typing only asks)

@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the list under 검색's box — what was asked lately, and while one types the names of laws. One list for
 // 전체 · 논문 · 판례 · 법령, in .main under the head (app-shell.js), and nowhere else: it comes when the box is pressed
 import * as store from './store.js';
-import { laws, research, $, esc, S, I } from './app.js';
+import { laws, research, precq, $, esc, S, I } from './app.js';
 import { setAttr } from './app-draw.js';
 import { askFor } from './app-head.js';
 import { lawQ } from './app-law-screens.js';
@@ -73,6 +73,7 @@ function keptFor(v) {
 }
 async function show(v) {
   const my = ++seq;
+  if (['all', 'cases'].includes(S.view.kind)) precq.askCalled();   // (on its way while the words are typed)
   const [names] = await Promise.all([lawNames(v), loadRecent()]);
   if (my !== seq) return;
   const kept = keptFor(v), box = $('.names');

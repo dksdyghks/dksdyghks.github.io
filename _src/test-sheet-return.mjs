@@ -7,7 +7,7 @@ import { loadPart } from './lib-module-harness.mjs';
 const noop = () => {}, wait = (ms) => new Promise((r) => setTimeout(r, ms));
 // a sheet as a browser lays it out: as tall as what it shows, a fold's text put in just after it opens, never scrolled past
 // its end. The decision's text comes 30 ms after its sheet, its map (a fold of its own) later still
-async function room(dir, { rail = null, reader = false, cases = {}, paper = '', hjq = { decision: async () => null }, offline = () => false, page = false, lines = [], sayResult = noop } = {}) {   // (page: a wide screen, a decision in the list's place; paper: the title of one written on every decision)
+async function room(dir, { rail = null, reader = false, cases = {}, paper = '', hjq = { decision: async () => null }, offline = () => false, page = false, lines = [], sayResult = noop, papers = 0 } = {}) {   // (papers: how tall those on the case are, read once they come near the view; page: a wide screen, a decision in the list's place; paper: the title of one written on every decision)
   let wrap = null, ui, fs = 1; const keys = [];   // (fs: 글 크기)
   const about = { isConnected: true, nodes: {}, at(q) { return this.nodes[q] ||= {}; }, addEventListener(t, f) { this[t] = f; } };
   const names = new Set(), cls = { add: (...c) => { for (const x of c) names.add(x); }, remove: noop, contains: () => false };
@@ -15,9 +15,9 @@ async function room(dir, { rail = null, reader = false, cases = {}, paper = '', 
     get open() { return open; }, set open(v) { open = v; setTimeout(() => { this.filled = open; }, 1); } }; };
   const make = (html) => {
     let top = 0;
-    const box = { isConnected: true, clientHeight: 600, tall: 700, folds: [], html, dataset: {}, classList: cls, heard: {},
-      get scrollHeight() { return fs * box.tall + fs * box.folds.reduce((n, f) => n + (f.filled ? f.size : 0), 0); },
-      get scrollTop() { return top; }, set scrollTop(y) { top = Math.max(0, Math.min(y, box.scrollHeight - 600)); },
+    const box = { isConnected: true, clientHeight: 600, tall: 700, more: 0, folds: [], html, dataset: {}, classList: cls, heard: {},
+      get scrollHeight() { return box.more + fs * box.tall + fs * box.folds.reduce((n, f) => n + (f.filled ? f.size : 0), 0); },
+      get scrollTop() { return top; }, set scrollTop(y) { top = Math.max(0, Math.min(y, box.scrollHeight - 600)); if (box.tall > 700 && top + 840 > box.scrollHeight) setTimeout(() => { box.more = papers; }, 5); },
       querySelectorAll: (q) => (q === 'details' ? box.folds : q === '.cs-para' && box.tall > 700 ? paras : []), getBoundingClientRect: () => ({ top: 0 }), addEventListener: (t, f) => { (box.heard[t] ||= []).push(f); }, setAttribute: noop, focus: noop, contains: () => true, closest: () => null };
     const paras = Array.from({ length: 33 }, (_, i) => ({ getBoundingClientRect: () => ({ top: 1000 * fs * i - top, height: 1000 * fs }) }));
     const body = { set innerHTML(v) { if (v.folds) { box.tall = 4000; box.folds = v.folds.map((f) => fold(...f)); setTimeout(() => box.folds.unshift(fold('', 'cm-fold', 90)), 100); } }, appendChild: noop };
@@ -78,6 +78,11 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       }
       if (!reader) { r.openAbout(); r.close(); await wait(5); assert.equal(r.box(), null); r.back(); }
     }
+  });
+  test(dir + ' back from a paper to the papers on the case, which are read only as they come into view: at the line read, at once', async () => {
+    const r = await room(dir, { papers: 420, paper: '가상 결정의 평석' });
+    r.bills.caseSheet('2090헌바1'); await wait(140); r.box().scrollTop = 9e4; await wait(20); r.box().scrollTop = 9e4; const { top } = r.place();
+    r.openAbout(); await wait(140); r.back(); await wait(420); assert.deepEqual([r.place().top, top > 3500], [top, true]);
   });
   test(dir + ' a decision shown before the court named the cases joined with it: its heading gets its 등', async () => {
     const d = { no: '2090헌바1' }; let told; const asked = new Promise((ok) => { told = ok; });

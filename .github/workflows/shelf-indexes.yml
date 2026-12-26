@@ -75,6 +75,8 @@ jobs:
         run: |
           python3 _src/site/shelf/_tools/kci_backfill_pub.py 1502/kci
           python3 _src/site/shelf/_tools/kci_index.py 1502/kci 1502/kciq
+      - name: What the papers call the judgments, and what each weighs
+        run: python3 -B _src/site/shelf/_tools/prec_papers.py 1502   # (an index made again without them would find less than the one before)
       - name: No smaller than before
         run: |
           python3 - <<'PY'

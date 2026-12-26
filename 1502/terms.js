@@ -9,7 +9,6 @@
 //   concepts(words)  → the words of a question read as ideas: adjacent words that together are one term of a group
 //                      ('정당 보조금', '재량권 일탈 남용') are one idea, each other word an idea of its own:
 //                      [{ words: [...], text, variants: [the other ways of saying it] }]
-//   areasOf(w)       → the fields of law w's group belongs to (['일반행정', '세무']), [] when none
 //   tight(s)         → s without spaces and marks (how the groups are matched)
 //   addTerms(words)  → more common words of the law (e.g. 법령용어 headwords)
 export const tight = (s) => String(s || '').normalize('NFKC').replace(/[\s·ㆍ.,'"‘’“”「」『』()[\]<>]/g, '').toLowerCase();
@@ -72,13 +71,6 @@ const COMMON = ['남용', '일탈', '처분', '재량', '위법', '취소', '무
   '조항', '단서', '본문', '위반', '해당', '적용', '해석', '판단', '사건', '경정', '의결', '공포', '집행', '정지', '계약', '행위',
   '사실', '임용', '장관', '최저', '강제', '윤리', '정의', '조세', '부담금', '보조금', '기탁금', '선거권', '피선거권', '공직', '공천'];
 
-// the fields of law a group belongs to, as the judgments' index names them (precq's cats): a judgment of that field is
-// weighed a little higher when the question holds the group ('협의의 소익' is the 항고소송's; civil procedure has its own
-// '소의 이익')
-const ADMIN = ['일반행정', '세무'], ELECTION = ['선거·특별', '형사'];
-const AREAS = new Map([['처분성', ADMIN], ['원고적격', ADMIN], ['협의의 소익', ADMIN], ['재량통제', ADMIN], ['하자승계', ADMIN],
-  ['처분사유 추가변경', ADMIN], ['제재적 처분기준', ADMIN], ['영업정지', ADMIN], ['선거운동의 자유', ELECTION], ['선거의 공정', ELECTION],
-  ['선관위', ELECTION], ['중앙선관위', ELECTION], ['정당보조금', ELECTION], ['1인 1표', ELECTION]]);
 const byWord = new Map();   // tight form → the group it is in
 for (const g of GROUPS) for (const w of g) byWord.set(tight(w), g);
 const byShort = new Map();
@@ -94,7 +86,6 @@ export const shorten = (q) => LONG.reduce((s, [short, name]) => s.replace(name, 
 // words of one issue that are no other name of each other: they only put one similar paper before another (pfind.js)
 const NEAR = [['위헌', '위헌성', '합헌', '헌법적'], ['명확성', '명확성원칙', '죄형법정주의'], ['비례성', '비례원칙', '과잉금지']];
 export const nearOf = (w) => (NEAR.find((l) => l.includes(tight(w))) || []).filter((x) => x !== tight(w));
-export function areasOf(w) { const g = groupOf(w); return (g.length && AREAS.get(g[0])) || []; }
 export function expand(w) {
   const s = String(w ?? '').trim();
   if (!s) return [];

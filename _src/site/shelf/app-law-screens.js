@@ -780,9 +780,10 @@ async function courtSnips(list, q, live, drop) {
       const eb = said === undefined && d && row.querySelector('.pq-eb');
       if (eb) eb.textContent = d.enbanc ? ' 전원합의체' : '';
       if (eb && whole && !eb.parentNode.querySelector('.cs-was') && laws.stoodUntil(whole, d.date, d.laws, name, a.art, a.sub)) eb.parentNode.insertAdjacentHTML('beforeend', ` · <span class="cs-was">구 ${esc(`${name} ${laws.artLabel(a)}`)}</span>`);
-      // where the words were found: the 판결요지 when only it has them, else the 판시사항
+      // where the words were found: the 판결요지 when only it has them, else the 판시사항 (by its name, or what papers call it: by what the two say)
       // (one of ours, whose whole text is read for the words: there, where its 판시사항 do not have them or it has none)
-      const at = x.dataset.at, body = d?.own && (at === 'text' || (!(d.points || d.summary) && at !== 'name'));
+      const says = (t) => ws.some((w) => (t || '').search(w.source ? w : loose(w, 'i')) >= 0);
+      const at = x.dataset.at === 'name' && d && !says(d.points) && says(d.summary) ? 'summary' : x.dataset.at, body = d?.own && (at === 'text' || (!(d.points || d.summary) && at !== 'name'));
       const t = d && (body ? d.reason : at === 'summary' ? d.summary || d.points : d.points || d.summary), w = x.dataset.word;
       if (!t) bare.push(x);
       else if (drop && w && onlyPieces(w, [row.querySelector('b').textContent, d.points, d.summary].join('\n'))) apart.push(row);
@@ -906,6 +907,8 @@ async function fillSec(box, kind, ask, live, keep, page = 1, only = null) {
     }
     if (slot && page === 1 && narrowBy[kind] && (only || r.total > 4) && !$('.cs-nar', sec)) narrowHead(sec, narrowBy[kind](r), only, (few) => fillSec(box, kind, ask, live, keep, 1, few));
     if (!r.total && page === 1) { if (slot) { n.textContent = ''; slotState(sec, 0, only ? '없음' : missed(r)); } else if (keep) list.innerHTML = '<p class="none">없습니다</p>'; else sec.hidden = true; return 0; }
+    // (헌재's when none holds every word: three like it, then the courts' judgments; the rest by 더 보기)
+    const brief = page === 1 && kind === 'hj' && r.exact === 0 && !sec._brief, shown = brief ? r.rows.slice(0, 3) : r.rows; sec._brief ||= brief;
     // (법원 판결: those holding every word first; then, when they are few, the similar ones — those holding the most of the
     // words — under one line saying so, once, also after 더 보기. The count says how many hold every word — or, of 헌재's, that
     // these are the similar ones: near)
@@ -913,7 +916,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1, only = null) {
     // '2021. 1. 12. 전부개정 전 제22조', also after 더 보기)
     let was = page > 1 ? sec._was || '' : '';
     const oldHead = (x) => { const on = x.was && x.was !== was; was = x.was || ''; return on ? `<p class="none pq-near">${esc(x.was)}</p>` : ''; };
-    const rows = r.rows.map((x) => oldHead(x) + lawRow[kind](x)), found = kind === 'court' ? '판결' : '결정', near = r.rows.findIndex((x) => x.near);
+    const rows = shown.map((x) => oldHead(x) + lawRow[kind](x)), found = kind === 'court' ? '판결' : '결정', near = shown.findIndex((x) => x.near);
     sec._was = was;
     if (near >= 0 && !list.querySelector('.pq-near')) rows.splice(near, 0, `<p class="none pq-near">${r.exact ? `여기부터 비슷한 ${found}` : `모든 낱말이 든 ${found}은 없어 비슷한 ${found}을 보입니다`}</p>`);
     if (page === 1 && r.timeline) rows.unshift(r.timeline);   // (the flow by year, drawn with the first rows: no shift)
@@ -936,7 +939,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1, only = null) {
     if (kind === 'court') { courtSnips(list, naming.hangulize(lawQ()), live, drop); if (page === 1 && r.left && r.left.length) list.insertAdjacentHTML('afterbegin', `<p class="none pq-left">‘${esc(r.left.join(' '))}’은(는) ${r.left.every((w) => w.length < 2 || /\d/.test(w)) ? '한 글자이거나 숫자가 든 말이라 따로 검색하지 않았습니다' : '너무 흔해 빼고 검색했습니다'}</p>`); }
     if (list.querySelectorAll('.lrow').length < left() && r.rows.length) {
       list.insertAdjacentHTML('beforeend', `<button type="button" class="more">${moreText()}</button>`);
-      press(list.lastElementChild, page + 1);
+      press(list.lastElementChild, brief ? 1 : page + 1);
     }
     stay?.();
     return r.total;
