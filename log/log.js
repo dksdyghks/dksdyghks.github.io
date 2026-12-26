@@ -5,6 +5,7 @@ const sayEl = document.getElementById('say')||(()=>{const p = document.createEle
 let sayT = 0;
 function say(msg){clearTimeout(sayT);sayEl.textContent = '';sayT = setTimeout(()=>{sayEl.textContent = msg;},120);}
 const esc =(s)=> String(s).replace(/[&<>"']/g,(c)=>({'&': '&amp;','<': '&lt;','>': '&gt;','"': '&quot;',"'": '&#39;'}[c]));
+function el(tag,cls,text){const e = document.createElement(tag);if(cls)e.className = cls;if(text != null)e.textContent = text;return e;}
 const imgUrl =(key)=> API + '/log/img/' + encodeURIComponent(key);
 const isGif =(key)=> /\.gif$/.test(key);
 const smallUrl =(key)=>(isGif(key)? imgUrl(key): imgUrl(key)+ '/t');
@@ -73,7 +74,7 @@ ownerExp = 0;
 if(window.__LOG)window.__LOG.post = null;
 }
 token = t;try{if(t)sessionStorage.setItem('log:token',t);else sessionStorage.removeItem('log:token');}catch(e){}
-if(!t){owner = false;posts = veil(posts);noteUnread = 0;try{sessionStorage.removeItem('log:list:o');}catch(e){}for(const[k,v]of seen)if(v && v.private)dropPost(k);}
+if(!t){owner = false;posts = veil(posts);try{sessionStorage.removeItem('log:list:o');}catch(e){}for(const[k,v]of seen)if(v && v.private)dropPost(k);}
 }
 const today9 =()=> new Date(Date.now()+ 9 * 3600e3).toISOString().slice(0,10);
 const veil =(list)=> list.filter((p)=> !(typeof p.date === 'string' && p.date > today9()))
@@ -126,8 +127,6 @@ const was = loaded ? JSON.stringify(posts): '';
 if(!token && !d.owner){try{localStorage.setItem('log:list',JSON.stringify(next));}catch(e){}}
 else if(token && d.owner){ownerExp = Number(d.exp)|| 0;try{sessionStorage.setItem('log:list:o',JSON.stringify({exp: ownerExp,posts: next}));}catch(e){}}
 posts = prepared;owner = !!d.owner;loaded = true;listAt = Date.now();
-const nu = owner && token ? Math.max(0,Number(d.notes)|| 0): 0;
-if(nu !== noteUnread){noteUnread = nu;syncNoteBadge();}
 if(token && !owner)setToken(null);
 if(!owner)relock();
 return JSON.stringify(posts)!== was;
@@ -338,10 +337,10 @@ nodes.forEach(tieEnd);
 const els =[...nodes].filter((el)=> el.querySelector('.ph'));
 if(!els.length)return;
 els.forEach((el)=> el.classList.remove('flat'));
-const m = els.map((el)=>{const lh = parseFloat(getComputedStyle(el).lineHeight)|| 30;return{h: el.getBoundingClientRect().height,wraps:[...el.querySelectorAll('.ph')].some((x)=> x.getBoundingClientRect().height > lh * 1.5)};});
+const m = els.map((el)=>{const lh = parseFloat(getComputedStyle(el).lineHeight)|| 30;return{lh,h: el.scrollHeight,wraps:[...el.querySelectorAll('.ph')].some((x)=> x.getBoundingClientRect().height > lh * 1.5)};});
 els.forEach((el)=> el.classList.add('flat'));
-const flatH = els.map((el)=> el.getBoundingClientRect().height);
-els.forEach((el,k)=>{if(!m[k].wraps && m[k].h <= flatH[k]+ 1)el.classList.remove('flat');});
+const flat = els.map((el,k)=>({h: el.scrollHeight,cut: el.scrollHeight > el.clientHeight + m[k].lh / 2}));
+els.forEach((el,k)=>{if(!m[k].wraps && !flat[k].cut && m[k].h <= flat[k].h + 1)el.classList.remove('flat');});
 }
 let fitW = 0,fitT = 0;
 addEventListener('resize',()=>{if(innerWidth === fitW)return;fitW = innerWidth;cancelAnimationFrame(fitT);fitT = requestAnimationFrame(()=> fitTitles(app));});
@@ -737,8 +736,13 @@ if(b !== selected)narrow({c: b.dataset.c},'.tab[aria-pressed="true"]');
 app.querySelectorAll('[data-clear]').forEach((b)=> b.addEventListener('click',()=>{if(b.dataset.clear === 'q')closeFind();else narrow({m: ''},'#months');}));
 app.querySelectorAll('.seg button').forEach((b)=> b.addEventListener('click',()=>{
 if(b.dataset.v === view)return;view = b.dataset.v;try{localStorage.setItem('log:view',view);}catch(e){}
+const from = app.querySelector('.seg [aria-pressed="true"]').getBoundingClientRect();
 history.replaceState({...(history.state ||{}),n: 0},'');listPage();
-const nb = app.querySelector(`.seg [data-v="${view}"]`);if(nb)nb.focus({preventScroll: true});
+const nb = app.querySelector(`.seg [data-v="${view}"]`);if(!nb)return;
+nb.focus({preventScroll: true});
+if(still.matches)return;
+const to = nb.getBoundingClientRect(),x = from.left + from.width / 2 - to.left - to.width / 2;
+nb.animate({transform:[`translateX(${x}px) scaleX(${from.width / to.width})`,'none']},{duration: 300,easing: 'cubic-bezier(.25, .2, .2, 1.12)',pseudoElement: '::before'});
 }));
 document.getElementById('months')?.addEventListener('click',monthSheet);
 const more = document.getElementById('more');
@@ -1674,219 +1678,6 @@ toast('같은 글이 이미 목록에 있어요');load();loadList().then((change
 }
 load();
 }
-let noteUnread = 0;
-const NOTE_MAX = 1000,NOTE_KEY = 'log:note:draft';
-const cps =(s)=>[...String(s || '')].length;
-function envelope(n,cls = ''){
-const letter =(c,rot,x,y)=> `<g class="${c}"><g transform="rotate(${rot} ${x + 12} ${y + 30})"><path class="paper" d="M${x} ${y}h24v34h-24z"/><path class="ln" d="M${x + 5} ${y + 8}h14M${x + 5} ${y + 13}h14M${x + 5} ${y + 18}h9"/></g></g>`;
-const star =(c,x,y,r)=> `<path class="spark ${c}" d="M${x} ${y - r}Q${x} ${y} ${x + r} ${y}Q${x} ${y} ${x} ${y + r}Q${x} ${y} ${x - r} ${y}Q${x} ${y} ${x} ${y - r}Z"/>`;
-return `<svg class="basket envl${cls ? ' ' + cls : ''}" data-n="${Math.min(n,3)}" viewBox="0 0 104 86" aria-hidden="true">
-    <ellipse class="floor" cx="52" cy="80" rx="32" ry="3"/>
-    <path class="body" d="M22 40H82V73.5Q82 77 78.5 77H25.5Q22 77 22 73.5Z"/><path class="flap" d="M22 40L52 17L82 40"/>
-    ${letter('p1',-9,30,18)}${letter('p2',8,50,14)}${letter('p3',1,40,10)}
-    ${cls === 'send' ? `<g class="drop">${letter('',-4,40,4)}</g>` : ''}
-    <path class="front" d="M22 42L52 61L82 42V73.5Q82 77 78.5 77H25.5Q22 77 22 73.5Z"/><path class="fold" d="M23.5 75.5L45 57.5M80.5 75.5L59 57.5"/>
-    <circle class="seal" cx="52" cy="61" r="3.6"/>${star('s1',84,18,6)}${star('s2',22,24,3.6)}</svg>`;
-}
-const ICON_MAIL = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5.5" width="17" height="13" rx="2.5"/><path d="M4.5 7.5l7.5 5.5 7.5-5.5"/></svg>';
-const ICON_INBOX = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13.5l2.1-6.6A2.2 2.2 0 0 1 8.2 5.3h7.6a2.2 2.2 0 0 1 2.1 1.6l2.1 6.6V18a1.7 1.7 0 0 1-1.7 1.7H5.7A1.7 1.7 0 0 1 4 18z"/><path d="M4 13.5h4.6l1.1 2.2h4.6l1.1-2.2H20"/></svg>';
-const ICON_PLANE = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 3.5L3.6 10.4l6.5 2.9 2.9 6.6z"/><path d="M20.5 3.5L10.1 13.3"/></svg>';
-const ICON_COPY = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 8.5V6.2a1.7 1.7 0 0 0-1.7-1.7H6.2a1.7 1.7 0 0 0-1.7 1.7v7.6a1.7 1.7 0 0 0 1.7 1.7h2.3"/></svg>';
-const footEl = document.getElementById('foot');
-function footCat(){if(footEl)footEl.classList.remove('has-note');}
-const noteBar = document.getElementById('note-bar');
-if(noteBar){
-const sync =()=> document.documentElement.classList.toggle('nbar',!app.querySelector('#note-send'));
-if(typeof MutationObserver === 'function')new MutationObserver(sync).observe(app,{childList: true});
-noteBar.addEventListener('click',()=> noteSheet(shownId ? keptPost(shownId): null));
-}
-function askUnread(){}
-const noteCta =(id)=> `<button class="ncta" type="button" id="${id}" aria-haspopup="dialog"><span class="ncta-ic">${ICON_MAIL}</span><span class="ncta-t"><b>쪽지 보내기</b><span>안요환에게만 보여요</span></span>${ICON.chev}</button>`;
-function syncNoteBadge(){footCat(noteUnread > 0);}
-function noteDraft(){try{const d = JSON.parse(sessionStorage.getItem(NOTE_KEY)|| 'null');return d && typeof d === 'object' ? d :{};}catch(e){return{};}}
-function noteDraftKeep(d){try{if(d.body || d.name || d.reply)sessionStorage.setItem(NOTE_KEY,JSON.stringify(d));else sessionStorage.removeItem(NOTE_KEY);}catch(e){}}
-function noteErr(e){
-const d =(e && e.data)||{};
-if(!e || !e.status)return '보내지 못했어요. 연결을 확인하고 다시 보내 주세요';
-if(e.status === 429)return '잠시 뒤에 다시 보내 주세요';
-if(e.status === 413)return '내용이 너무 길어요';
-if(e.status === 400 && d.error === 'too_long')return d.field === 'name' ? '이름이 너무 길어요' : d.field === 'reply' ? '답장 받을 곳이 너무 길어요' : '내용이 너무 길어요';
-if(e.status === 400 && d.error === 'no_body')return '내용을 적어 주세요';
-if(e.status === 400 && d.error === 'bad_text')return '보낼 수 없는 글자가 들어 있어요';
-if(e.status === 409)return '잠시 뒤에 다시 보내 주세요';
-return '보내지 못했어요. 잠시 뒤 다시 보내 주세요';
-}
-function noteSheet(post){
-const p = post && !post.private ? post : null,dr = noteDraft();
-const s = sheet(`<span class="grab" aria-hidden="true"></span><form class="nsend" novalidate>
-    <div class="ns-scroll"><div class="ns-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
-      <span class="ns-art">${CAT('ns-cat')}</span><span class="ns-tt"><h2 id="ns-h">쪽지 보내기</h2><p class="ns-sub">안요환에게만 보여요</p></span></div>
-    <div class="ns-fields">${p ? `<p class="ns-from"><span class="ns-from-l">보내는 글</span><span class="ns-from-t"></span></p>` : ''}
-      <label class="field ns-f"><span class="ns-lab">내용<i class="ns-cnt" id="ns-cnt" aria-hidden="true">0 / ${NOTE_MAX}</i></span>
-        <textarea class="in ns-body" id="ns-body" rows="5" required aria-describedby="ns-cnt-sr ns-err" placeholder="하고 싶은 말을 적어 주세요"></textarea><span class="vh" id="ns-cnt-sr" aria-live="polite"></span></label>
-      <div class="row2 ns-row"><label class="field"><span>이름 <em>(선택)</em></span><input class="in" id="ns-name" maxlength="40" autocomplete="name" enterkeyhint="next"></label>
-        <label class="field"><span>답장 받을 곳 <em>(선택)</em></span><input class="in" id="ns-reply" maxlength="120" autocomplete="off" placeholder="이메일이나 연락처" enterkeyhint="done"></label></div>
-      <div class="hp" aria-hidden="true"><label>website<input type="text" name="website" id="ns-web" tabindex="-1" autocomplete="off"></label></div>
-      <p class="ns-ip"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><span>보낸 곳(IP)은 3일 동안만 보관돼요</span></p>
-    </div></div>
-    <div class="ns-foot"><p class="err ns-err" id="ns-err" aria-live="assertive"></p><button class="btn primary ns-go" type="submit" id="ns-go" disabled>${ICON_PLANE}<span class="ns-go-t">보내기</span></button></div></form>`,'bin note-s');
-s.el.setAttribute('aria-labelledby','ns-h');
-const $ =(id)=> s.el.querySelector('#' + id),body = $('ns-body'),name = $('ns-name'),reply = $('ns-reply'),go = $('ns-go'),cnt = $('ns-cnt'),cntSr = $('ns-cnt-sr'),errEl = $('ns-err'),goT = go.querySelector('.ns-go-t');
-if(p)s.el.querySelector('.ns-from-t').textContent = `‘${p.title}’`;
-body.value = dr.body || '';name.value = dr.name || '';reply.value = dr.reply || '';
-let sending = false,srT = 0;
-const sync =()=>{
-const len = cps(body.value),over = len > NOTE_MAX,k = errEl.dataset.k;
-cnt.textContent = `${len.toLocaleString('ko-KR')} / ${NOTE_MAX.toLocaleString('ko-KR')}`;
-cnt.classList.toggle('near',!over && len > NOTE_MAX - 100);cnt.classList.toggle('over',over);
-clearTimeout(srT);srT = setTimeout(()=>{cntSr.textContent = over ? `${len - NOTE_MAX}자 넘었어요` : len > NOTE_MAX - 100 ? `${NOTE_MAX - len}자 남았어요` : '';},600);
-go.disabled = sending || !body.value.trim()|| over;
-if(over){errEl.textContent = `${NOTE_MAX.toLocaleString('ko-KR')}자까지 보낼 수 있어요`;errEl.dataset.k = 'len';}
-else if(k === 'len'){errEl.textContent = '';errEl.dataset.k = '';}
-};
-const keep =()=> noteDraftKeep({body: body.value,name: name.value,reply: reply.value});
-for(const f of[body,name,reply])f.addEventListener('input',()=>{if(errEl.dataset.k === 'send'){errEl.textContent = '';errEl.dataset.k = '';}sync();keep();});
-name.addEventListener('keydown',(e)=>{if(e.key === 'Enter'){e.preventDefault();reply.focus();}});
-reply.addEventListener('keydown',(e)=>{if(e.key === 'Enter'){e.preventDefault();reply.blur();}});
-sync();
-s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
-s.el.querySelector('form').addEventListener('submit',async(ev)=>{
-ev.preventDefault();
-if(go.disabled || sending)return;
-if(cps(name.value.trim())> 40){errEl.dataset.k = 'send';errEl.textContent = '이름은 40자까지 적을 수 있어요';name.focus();return;}
-if(cps(reply.value.trim())> 120){errEl.dataset.k = 'send';errEl.textContent = '답장 받을 곳은 120자까지 적을 수 있어요';reply.focus();return;}
-sending = true;sync();go.classList.add('busy');goT.textContent = '보내는 중';errEl.textContent = '';errEl.dataset.k = '';s.el.dataset.dirty = '1';
-try{
-await call('/log/note',{method: 'POST',body:{body: body.value,name: name.value,reply: reply.value,website: $('ns-web').value,...(p ?{p: p.id}:{})}});
-noteDraftKeep({});
-go.classList.remove('busy');go.classList.add('sent');goT.textContent = '보냈어요';footCat(true);
-setTimeout(done,520);
-}catch(e){
-sending = false;go.classList.remove('busy');goT.textContent = '보내기';delete s.el.dataset.dirty;errEl.dataset.k = 'send';errEl.textContent = noteErr(e);sync();
-if(e && e.status === 400 && e.data && e.data.field === 'name')name.focus();else if(e && e.status === 400 && e.data && e.data.field === 'reply')reply.focus();
-}
-});
-function done(){
-if(s.el.dataset.shut)return;
-delete s.el.dataset.dirty;
-const f = s.el.querySelector('form');f.classList.add('sent');
-const ok = document.createElement('div');ok.className = 'ns-done';ok.setAttribute('role','status');
-ok.innerHTML = `<span class="ns-plane">${ICON_PLANE}</span><h2>쪽지를 보냈어요</h2><p>안요환만 읽을 수 있어요</p>`;
-s.el.querySelector('.ns-scroll').replaceChildren(ok);s.el.querySelector('.ns-foot').remove();
-ok.tabIndex = -1;ok.focus({preventScroll: true});
-const t = setTimeout(()=> s.close(),1900);
-s.onclose =()=> clearTimeout(t);
-ok.addEventListener('click',()=> s.close());
-}
-setTimeout(()=>{if(matchMedia('(pointer: fine)').matches || body.value)body.focus({preventScroll: true});},320);
-}
-const noteDay =(d)=>{const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');if(!m)return '';return(+m[1]!== new Date().getFullYear()? `${+m[1]}년 ` : '')+ `${+m[2]}월 ${+m[3]}일`;};
-function el(tag,cls,text){const e = document.createElement(tag);if(cls)e.className = cls;if(text != null)e.textContent = text;return e;}
-function replyNode(v){
-const wrap = el('div','nt-rp');wrap.append(el('span','nt-k','답장 받을 곳'));
-const val = el('span','nt-v');
-if(/^[^\s@<>()"',;:]+@[^\s@<>()"',;:]+\.[^\s@<>()"',;:.]{2,}$/.test(v)){const a = el('a','nt-a',v);a.href = 'mailto:' + v;val.append(a);}
-else{
-let u = null;try{u = /^https?:\/\//i.test(v)? new URL(v): null;}catch(e){u = null;}
-if(u &&(u.protocol === 'http:' || u.protocol === 'https:')){const a = el('a','nt-a',v);a.href = u.href;a.target = '_blank';a.rel = 'noopener noreferrer nofollow';val.append(a);}
-else{
-val.append(el('span','nt-txt',v));
-const b = el('button','nt-copy');b.type = 'button';b.innerHTML = ICON_COPY;b.append(el('span',null,'복사'));b.setAttribute('aria-label','답장 받을 곳 복사');
-b.addEventListener('click',async()=>{const ok = await copyText(v);b.lastChild.textContent = ok ? '복사했어요' : '복사 못 했어요';b.classList.toggle('ok',ok);setTimeout(()=>{b.lastChild.textContent = '복사';b.classList.remove('ok');},1600);});
-val.append(b);
-}
-}
-wrap.append(val);return wrap;
-}
-function confirmIn(btn,q,yes,run){
-const row = btn.parentElement,keep =[...row.childNodes];
-const box = el('div','nt-ask');box.append(el('span','nt-q',q));
-const no = el('button','btn quiet','취소'),ok = el('button','btn soft dangerous',yes);no.type = ok.type = 'button';
-box.append(no,ok);row.replaceChildren(box);ok.focus({preventScroll: true});
-const back =()=>{row.replaceChildren(...keep);btn.focus({preventScroll: true});};
-no.addEventListener('click',back);
-ok.addEventListener('click',async()=>{no.disabled = ok.disabled = true;if(!(await run()))back();});
-}
-async function inboxSheet(){
-const s = sheet(`<span class="grab" aria-hidden="true"></span><div class="bin-hero"><button class="xbtn" type="button" data-x aria-label="닫기">${ICON.x}</button>
-    <span class="bin-art">${envelope(0)}</span><h2 id="nb-h">쪽지함</h2><div class="bin-say"><p>불러오는 중…</p></div></div><div class="bin-body nbox"></div>`,'bin inbox');
-s.el.setAttribute('aria-labelledby','nb-h');
-s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
-s.onclose =()=> syncNoteBadge();
-const art = s.el.querySelector('.bin-art'),say = s.el.querySelector('.bin-say'),body = s.el.querySelector('.bin-body');
-let notes =[],shown = -1;
-const lost =(e)=>{toast(e && e.status === 401 ? '비밀번호 시간이 지났어요. 다시 열어 주세요' : '하지 못했어요. 잠시 뒤 다시 해 주세요');};
-function head(){
-const n = notes.length,un = notes.filter((x)=> !x.read).length;
-if(!!n !== shown){art.innerHTML = envelope(n ? 3 : 0);if(shown !== -1)art.firstChild.classList.add('wob');shown = !!n;}
-noteUnread = un;if(!un)footCat(false);
-say.innerHTML = n ? `<p class="nb-own">${ICON.lock}안요환만 볼 수 있어요</p>` : '<p class="clean">아직 받은 쪽지가 없어요</p><p>누군가 쪽지를 보내면 여기에 모여요.</p>';
-}
-function item(x){
-const li = el('li','nt' +(x.read ? '' : ' unread'));li.dataset.id = x.id;
-const hd = el('button','nt-hd');hd.type = 'button';hd.setAttribute('aria-expanded','false');hd.setAttribute('aria-controls','nt-x-' + x.id);
-const top = el('span','nt-top');
-const dot = el('span','nt-dot');dot.setAttribute('aria-hidden','true');
-const who = el('b','nt-n' +(x.name ? '' : ' none'),x.name || '이름 없음');
-top.append(dot,who,el('span','nt-d',noteDay(x.date)));
-if(!x.read){const sr = el('span','vh nt-sr',', 안 읽음');top.append(sr);}
-hd.append(top,el('span','nt-pv',x.body));
-const ch = document.createElement('span');ch.className = 'nt-ch';ch.innerHTML = ICON.down;hd.append(ch);
-const ex = el('div','nt-x');ex.id = 'nt-x-' + x.id;ex.hidden = true;
-ex.append(el('p','nt-b',x.body));
-const meta = el('div','nt-meta');
-if(x.reply)meta.append(replyNode(x.reply));
-if(x.p && x.ptitle){
-const from = el('div','nt-from'),a = el('a','nt-pl');a.href = '?p=' + encodeURIComponent(x.p);
-a.append(el('span','nt-pt',`‘${x.ptitle}’`),el('span','nt-pe','에서\u00a0보냄'));
-a.addEventListener('click',(ev)=>{if(ev.metaKey || ev.ctrlKey || ev.shiftKey)return;ev.preventDefault();s.close();go('?p=' + x.p);});
-from.append(a);meta.append(from);
-}
-if(x.ip){const d = Number(x.ipdays)|| 0;meta.append(el('p','nt-ip',`IP ${x.ip} · ${d > 1 ? d + '일 뒤' : '하루 안에'} 지워져요`));}
-if(meta.childNodes.length)ex.append(meta);
-const acts = el('div','nt-acts'),del = el('button','btn quiet','삭제');del.type = 'button';acts.append(del);ex.append(acts);
-li.append(hd,ex);
-hd.addEventListener('click',()=>{
-const open = hd.getAttribute('aria-expanded')!== 'true';
-hd.setAttribute('aria-expanded',String(open));ex.hidden = !open;li.classList.toggle('open',open);
-if(open && !x.read){
-x.read = true;li.classList.remove('unread');li.querySelector('.nt-sr')?.remove();head();clearBtn();
-ownCall('쪽지함','/log/notes/' + x.id + '/read',{method: 'POST'}).then((d)=>{if(d && typeof d.unread === 'number'){noteUnread = d.unread;}})
-.catch((e)=>{if(e && e.status === 404)return;x.read = false;li.classList.add('unread');head();clearBtn();if(e && e.status === 401)lost(e);});
-}
-});
-del.addEventListener('click',()=> confirmIn(del,'이 쪽지를 지울까요? 되돌릴 수 없어요','지우기',async()=>{
-try{await ownCall('쪽지함','/log/notes/' + x.id,{method: 'DELETE'});}
-catch(e){if(!(e && e.status === 404)){lost(e);return false;}}
-li.classList.add('gone');notes = notes.filter((y)=> y.id !== x.id);
-setTimeout(()=>{li.remove();head();clearBtn();if(!notes.length)body.replaceChildren();},360);
-toast('쪽지를 지웠어요');return true;
-}));
-return li;
-}
-let foot = null;
-function clearBtn(){
-const rd = notes.filter((x)=> x.read).length;
-if(!rd){if(foot){foot.remove();foot = null;}return;}
-if(foot && foot.querySelector('.nt-ask'))return;
-if(!foot){foot = el('div','nt-clear');body.append(foot);}
-const b = el('button','linkbtn','읽은 쪽지 모두 지우기');b.type = 'button';foot.replaceChildren(b);
-b.addEventListener('click',()=> confirmIn(b,'읽은 쪽지를 모두 지울까요?','모두 지우기',async()=>{
-try{await ownCall('쪽지함','/log/notes?read=1',{method: 'DELETE'});}catch(e){lost(e);return false;}
-const gone = new Set(notes.filter((x)=> x.read).map((x)=> x.id));
-body.querySelectorAll('.nt').forEach((li)=>{if(gone.has(li.dataset.id))li.classList.add('gone');});
-notes = notes.filter((x)=> !gone.has(x.id));toast('읽은 쪽지를 지웠어요');
-setTimeout(()=>{body.querySelectorAll('.nt.gone').forEach((li)=> li.remove());foot && foot.remove();foot = null;head();if(!notes.length)body.replaceChildren();},360);
-return true;
-}));
-}
-async function load(){
-let d;try{d = await ownCall('쪽지함','/log/notes');}catch(e){sayAgain(say,load);return;}
-notes = Array.isArray(d.notes)? d.notes :[];head();
-if(notes.length){const ul = el('ul','nt-list');ul.append(...notes.map(item));body.replaceChildren(ul);clearBtn();}
-}
-await load();
-}
 const toBlob =(c,q)=> new Promise((r)=> c.toBlob(r,'image/webp',q)).then((b)=>(b && b.type === 'image/webp' ? b : new Promise((r)=> c.toBlob(r,'image/jpeg',q + 0.02))));
 async function decoded(file){
 const bmp = await createImageBitmap(file,{imageOrientation: 'from-image'}).catch(()=> null);
@@ -2082,7 +1873,7 @@ const s = sheet(`<div class="sh-head wr-top"><button class="btn wr-x" type="butt
       <div class="drafts">${waits.map(([,d,live])=> `<div class="draft${waits[1]? ' dr-m' : ''}" role="group" aria-label="임시저장"><p class="dr-t">${waits[1]? `<span class="dr-n">${esc(draftName(d))}</span>` : '쓰던 글이 있어요'}<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(d.saved)}${live ? ' · 다른 탭' : ''}</span></p>
         <div class="dr-acts"><button class="btn sm${waits[1]? '' : ' primary'}" type="button">이어 쓰기</button>${live ? '' : '<button class="btn sm dr-off" type="button">버리기</button>'}</div></div>`).join('')}${waits[2]? `<button class="btn sm dr-more" type="button">초안 ${waits.length - 2}개 더 보기</button>` : ''}</div>
       <div class="row2 wr-meta"><label class="wm-date"><span class="vh">날짜</span><input class="in" type="date" id="f-date" required value="${esc(base.date)}"></label>
-        <div class="wm-cats" role="group" aria-label="카테고리">${cats.map((c)=> `<button type="button" class="wm-chip" data-cat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}<input class="in wm-cat" id="f-cat" list="f-cats" maxlength="30" placeholder="직접 입력" aria-label="카테고리 직접 입력" value="${esc(base.cat)}"><datalist id="f-cats">${cats.map((c)=> `<option value="${esc(c)}">`).join('')}</datalist></div></div>
+        <div class="wm-cats" role="group" aria-label="카테고리">${cats.map((c)=> `<button type="button" class="wm-chip" data-cat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}<label class="wm-new"><input class="in wm-cat" id="f-cat" list="f-cats" maxlength="30" placeholder="직접 입력" aria-label="카테고리 직접 입력" value="${esc(base.cat)}"></label><datalist id="f-cats">${cats.map((c)=> `<option value="${esc(c)}">`).join('')}</datalist></div></div>
       <label class="vh" for="f-title">제목</label><textarea class="wr-title" id="f-title" rows="1" maxlength="200" placeholder="제목" enterkeyhint="next">${esc(base.title)}</textarea>
       <div class="fbar" id="f-bar"><div class="tools" role="group" aria-label="글 도구"><button class="btn" type="button" id="f-photo">${ICON.photo}<span>사진 넣기</span></button><input type="file" id="f-file" accept="image/*" multiple hidden>
         <span class="tsep" aria-hidden="true"></span>
@@ -2936,7 +2727,7 @@ saveSpot();if(!params().q)shutFind();
 returning = true;route();
 });
 (async()=>{
-loadToken();draftSweep();askUnread();
+loadToken();draftSweep();
 researchImport();
 const c = keptList();
 if(c){posts = c;loaded = true;}

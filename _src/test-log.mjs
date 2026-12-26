@@ -1,7 +1,9 @@
 // Run the actual editor, storage and navigation handlers from source and the shipped build.
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
+import {test,after} from 'node:test';
+import {readFileSync,existsSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {join} from 'node:path';
 function storage(){
   const store=new Map();
   return {getItem:k=>store.get(k)??null,removeItem:k=>store.delete(k),setItem(k,v){if(this.full)throw Error('quota');store.set(k,v)},key:i=>[...store.keys()][i]??null,get length(){return store.size}};
@@ -27,7 +29,7 @@ for (const path of ['site/log','../log']) {
     const localStorage=storage(),dropped=[],posts=[{id:'ok'},{id:'private',private:true,date:'2026-12-01',title:'제목',cat:'일상',excerpt:'속말',cover:'c.jpg',pics:['속말'],n:2},{id:'later',private:true,date:'2999-01-01',title:'나중'}];
     let reply={owner:false,posts};
     const f=run({localStorage,call:async()=>reply,plainPost:p=>p,API:'',forget:id=>dropped.push(id),relock(){}},
-     section('const today9','async function call')+'let token=null,loaded=false,posts=[],owner=false,noteUnread=0;'+section('let listAt =','function keptPost'),'loadList,read:()=>posts');
+     section('const today9','async function call')+'let token=null,loaded=false,posts=[],owner=false;'+section('let listAt =','function keptPost'),'loadList,read:()=>posts');
     const want=[posts[0],{id:'private',date:'2026-12-01',title:'제목',cat:'일상',cover:'',excerpt:'',private:true,locked:true}];
     await f.loadList(false);assert.deepEqual(f.read(),want);assert.deepEqual(dropped,['private']);
     assert.deepEqual(JSON.parse(localStorage.getItem('log:list')),want);assert.ok(!localStorage.getItem('log:list').includes('속말'));
@@ -128,7 +130,7 @@ for (const path of ['site/log','../log']) {
   function cache(){
     const request=deferred(),sessionStorage=storage(),window={};
     const f=run({window,call:()=>request.promise,sessionStorage},
-      "let token='owner',owner=true,ownerExp=0,posts=[],noteUnread=0,listSequence=0;"+
+      "let token='owner',owner=true,ownerExp=0,posts=[],listSequence=0;"+
       section('function setToken','async function call')+section('const seen =','const saveData'),
       'setToken,keepPost,keptPost,fetchPost,dropPost,expire(){ownerExp=1}');
     return {...f,request,sessionStorage};
@@ -274,3 +276,110 @@ for (const path of ['site/log','../log']) {
     listeners.wheel();assert.equal(listeners.load,undefined);
   });
 }
+
+// ---------- the scale of the Log's look, measured on the built page (posts invented here): five sizes, 4.5:1, three corners and the pill, 44px for a finger ----------
+const chromium=[import.meta.url,join(process.execPath,'../../lib/node_modules/')].map(from=>{try{return createRequire(from)('playwright').chromium}catch{return null}}).find(c=>c&&existsSync(c.executablePath()));
+const LONG='아주 긴 제목이 목록에서는 몇 줄에서 멈추고 글을 열면 끝까지 보이는지 살피려고 일부러 길게 지어 낸 이름이며 이 뒤로도 조금 더 이어져서 넓은 화면에서도 두 줄로는 모자란 만큼 길다';
+const TWO='넓은 화면을 반으로 나누어도 두 줄이면 다 들어가도록 길이를 맞추어 지어 낸 제목이고 큰 글자로만 넘치며 끝까지 보여야 한다';
+const madePosts=['첫 글',LONG,'셋째 글',TWO].map((title,i)=>({id:'t'+i,rev:'r1',date:'2026-12-0'+(5-i),title,cat:['연구노트','강의','에세이','에세이'][i],excerpt:'가나다라 마바사 아자차카 타파하. '.repeat(12)}));
+const phone={viewport:{width:384,height:800},hasTouch:true,isMobile:true},pc={viewport:{width:1536,height:730}};
+let browser;after(()=>browser?.close());
+async function visit(device){
+  browser||=await chromium.launch();
+  const types={js:'text/javascript',html:'text/html',woff2:'font/woff2'},json=(r,body,status=200)=>r.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
+  const ctx=await browser.newContext({...device,serviceWorkers:'block'}),page=await ctx.newPage(),wrong=[];page.on('pageerror',e=>wrong.push(String(e)));
+  await ctx.route('**/*',r=>{
+    const u=new URL(r.request().url()),api=u.pathname.split('/api/log')[1];
+    if(api==='/session'){const right=r.request().postDataJSON()?.password==='made up here';return right?json(r,{token:'t',ttl:9e5}):json(r,{left:7},401)}
+    if(api!==undefined)return json(r,api.startsWith('/p/')?{post:{...madePosts.find(p=>p.id===api.slice(3)),body:'## 하나\n\n글.\n\n## 둘\n\n글.\n\n## 셋\n\n글.'}}:{owner:false,posts:madePosts});
+    const f=new URL('..'+u.pathname.replace(/\/$/,'/index.html'),import.meta.url);
+    return u.hostname==='log.invalid'&&existsSync(f)?r.fulfill({contentType:types[f.pathname.split('.').pop()]||'application/octet-stream',body:readFileSync(f)}):r.abort();
+  });
+  await page.addInitScript(()=>sessionStorage.setItem('log:tools','1'));
+  const go=async(q='')=>{await page.goto('https://log.invalid/log/'+q);await page.waitForSelector('#app :is(.idx,.a-title):not(.sk):not(.sk *)')};
+  const still=()=>page.evaluate(()=>new Promise(ok=>setTimeout(()=>{document.getAnimations().forEach(a=>{try{a.finish()}catch{/* endless */}});ok()},450)));
+  // one screen after another: the list both ways, a post, the password window after a wrong word, the writing window with 글자 open
+  const screens=async function*(){
+    await go();await still();yield '표지';
+    await page.click('.seg [data-v="list"]');await still();yield '목록';
+    await go('?p=t1');await still();yield '글';
+    await go();await page.click('#new');await page.fill('#pw','not this');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelector('#perr').textContent);await still();yield '비밀번호 창';
+    await page.fill('#pw','made up here');await page.keyboard.press('Enter');await page.click('.write [data-f="t"]');await still();yield '글쓰기';
+  };
+  return {ctx,page,go,still,screens,wrong};
+}
+// what stands outside the scale: the words people write, the wordmarks, the numerals, a post's own title and the first card's, the typing fields; for corners the pictures and the colour swatches
+const OWN='.a-body,#f-body,.mast,.mk,.foot-home,.r-n,.e-n,.a-no,.lz,.a-title,.feat .ct,.vh,input,textarea';
+const measured=(page)=>page.evaluate((OWN)=>{
+  const seen=e=>{const r=e.getBoundingClientRect(),s=getComputedStyle(e);return r.width>1&&r.height>1&&s.visibility==='visible'&&+s.opacity>0},name=e=>e.tagName.toLowerCase()+(e.id?'#'+e.id:'')+'.'+[...e.classList].join('.');
+  const rgb=c=>{const m=c.match(/[\d.]+/g).map(Number);return [m[0],m[1],m[2],m[3]??1]},over=(a,b)=>[0,1,2].map(i=>a[i]*a[3]+b[i]*(1-a[3])).concat(1);
+  const light=c=>{const [r,g,b]=c.map(v=>(v/=255)<=.04045?v/12.92:((v+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
+  const ground=e=>{const s=[];for(;e;e=e.parentElement){const c=rgb(getComputedStyle(e).backgroundColor);s.push(c);if(c[3]===1)break}return s.reduceRight((under,c)=>over(c,under),[255,255,255,1])};
+  const sizes={},faint={},corners={},small={};
+  for(const e of document.querySelectorAll('body *')){
+    if(!seen(e))continue;const s=getComputedStyle(e),r=e.getBoundingClientRect();
+    if([...e.childNodes].some(n=>n.nodeType===3&&n.data.trim())&&!e.matches('.vh')){
+      if(!e.matches(OWN)&&!e.closest(OWN))sizes[parseFloat(s.fontSize)]=name(e);
+      if(!e.closest('[disabled],[aria-hidden="true"],.mk,.mast,.foot-home')){const g=ground(e),a=light(over(rgb(s.color),g)),b=light(g),k=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);if(k<4.5)faint[name(e)]=k.toFixed(2)}
+    }
+    const q=parseFloat(s.borderTopLeftRadius);
+    if(q&&!e.closest('.a-body,.pic,.ml-pic,.la,.sw,.sk')&&(rgb(s.backgroundColor)[3]||parseFloat(s.borderTopWidth)||s.boxShadow!=='none'))corners[q>=Math.min(r.width,r.height)/2-1?'pill':q]=name(e);
+    if(e.matches('button:not([disabled]),a,summary,input,label')&&!e.matches('.a-body *,label input')){
+      const x=r.left+r.width/2,y=r.top+r.height/2,at=(a,b)=>{const h=document.elementFromPoint(a,b);return !!h&&(h===e||e.contains(h)||h.contains(e)&&h.matches('label')||h.control===e)};
+      if(y>22&&y<innerHeight-22&&x>22&&x<innerWidth-22&&at(x,y)&&!(at(x,y-21)&&at(x,y+21)&&at(x-21,y)&&at(x+21,y)))small[name(e)]=Math.round(r.width)+'x'+Math.round(r.height);
+    }
+  }
+  return {sizes,faint,corners,small,wide:document.documentElement.scrollWidth-innerWidth};
+},OWN);
+for(const [what,device] of [['phone',phone],['PC',pc]])test(what+': every screen keeps to the sizes 13 15 17 20 24, to 4.5:1, to the corners 14 22 30 and the pill'+(device.hasTouch?', and each key has 44px for a finger':''),{skip:!chromium&&'no Playwright here'},async()=>{
+  const v=await visit(device),off=(o,ok)=>Object.fromEntries(Object.entries(o).filter(([k])=>!ok.includes(k)));
+  for await(const s of v.screens()){
+    const m=await measured(v.page);assert.ok(Object.keys(m.sizes).length>1,s);
+    assert.deepEqual([s,off(m.sizes,['13','15','17','20','24']),m.faint,off(m.corners,['14','22','30','pill']),device.hasTouch?m.small:{},m.wide],[s,{},{},{},{},0]);
+  }
+  assert.deepEqual(v.wrong,[]);await v.ctx.close();
+});
+test('a long title stops with … in the list and is whole on its own page; a wrong password is told in red, and a tool in use looks so',{skip:!chromium&&'no Playwright here'},async()=>{
+  for(const [device,lines] of [[phone,3],[pc,2]]){
+    const v=await visit(device),title=sel=>v.page.evaluate(q=>{const e=[...document.querySelectorAll(q)].find(x=>x.textContent.length>60),s=getComputedStyle(e);return {lines:Math.round(e.clientHeight/parseFloat(s.lineHeight)),cut:e.scrollHeight>e.clientHeight+4}},sel);
+    const colour=(q,k)=>v.page.evaluate(([q,k])=>getComputedStyle(document.querySelector(q))[k],[q,k]);
+    for await(const s of v.screens()){
+      if(s==='표지'||s==='목록')assert.deepEqual(await title('.idx .ct'),{lines,cut:true},s);
+      if(s==='글')assert.equal((await title('.a-title')).cut,false);
+      if(s==='비밀번호 창')assert.equal(await colour('#perr','color'),'rgb(200, 0, 19)');
+      if(s==='글쓰기')assert.notEqual(await colour('[data-f="t"]','color'),await colour('[data-f="h"]','color'));
+    }
+    await v.ctx.close();
+  }
+});
+test('표지 and 목록: the chosen ground slides to the other key by its transform alone, within 300ms; where motion is unwanted it does not move',{skip:!chromium&&'no Playwright here'},async()=>{
+  for(const reducedMotion of ['no-preference','reduce'])for(const device of [phone,pc]){
+    const v=await visit({...device,reducedMotion});await v.go();await v.still();
+    const moved=await v.page.evaluate(()=>{const from=document.querySelector('.seg [aria-pressed="true"]').getBoundingClientRect().left;document.querySelector('.seg [data-v="list"]').click();
+      const key=document.querySelector('.seg [data-v="list"]');
+      return {focus:document.activeElement===key,moves:document.getAnimations().filter(a=>a.effect.target===key).map(a=>{a.pause();a.currentTime=0;return [a.effect.pseudoElement,a.effect.getTiming().duration,[...new Set(a.effect.getKeyframes().flatMap(k=>Object.keys(k)))].filter(k=>!/^(offset|computedOffset|easing|composite)$/.test(k)),Math.sign(from-key.getBoundingClientRect().left)===Math.sign(new DOMMatrix(getComputedStyle(key,'::before').transform).e)]})}});
+    assert.deepEqual(moved,{focus:true,moves:reducedMotion==='reduce'?[]:[['::before',300,['transform'],true]]});await v.ctx.close();
+  }
+});
+test('a searched word is seen however long its title is; nothing is cut on paper, nor in half a window what two lines hold',{skip:!chromium&&'no Playwright here'},async()=>{
+  const cut=(page,title)=>page.evaluate(t=>{const e=[...document.querySelectorAll('.idx .ct')].find(x=>x.textContent.replace(/\s/g,' ')===t);return e.scrollHeight>e.clientHeight+4},title);
+  for(const device of [phone,pc]){
+    const v=await visit(device);await v.go('?q='+encodeURIComponent('모자란'));await v.still();
+    assert.equal(await v.page.evaluate(()=>{const m=document.querySelector('.idx .ct mark').getBoundingClientRect(),t=document.querySelector('.idx .ct:has(mark)').getBoundingClientRect();return m.height>0&&m.bottom<=t.bottom+2}),true);
+    await v.go();await v.page.emulateMedia({media:'print'});assert.equal(await cut(v.page,LONG),false);await v.ctx.close();
+  }
+  const v=await visit({viewport:{width:1020,height:730}});await v.go();await v.still();assert.equal(await cut(v.page,TWO),false);await v.ctx.close();
+});
+test('the chosen category keeps its word under the mouse; the ring of the keyboard is whole round the newest post, a line of the contents and a tool',{skip:!chromium&&'no Playwright here'},async()=>{
+  const v=await visit(pc),{page}=v;
+  // (how far the ring of what is focused reaches out of any box that cuts it)
+  const lost=async sel=>{for(let i=0;i<40&&!await page.evaluate(q=>document.activeElement.matches(q),sel);i++)await page.keyboard.press('Tab');await v.still();
+    return page.evaluate(q=>{const e=document.activeElement,s=getComputedStyle(e),g=parseFloat(s.outlineOffset)+parseFloat(s.outlineWidth),r=e.getBoundingClientRect();if(!e.matches(q)||s.outlineStyle==='none')return 'no ring';let out=0;
+      for(let p=e.parentElement;p;p=p.parentElement)if(getComputedStyle(p).overflowY!=='visible'){const b=p.getBoundingClientRect();out=Math.max(out,b.top-r.top+g,r.bottom+g-b.bottom,b.left-r.left+g,r.right+g-b.right)}return Math.round(out)},sel)};
+  await v.go();await page.hover('.tab[aria-pressed="true"]');await v.still();
+  assert.deepEqual(await page.evaluate(()=>{const s=getComputedStyle(document.querySelector('.tab[aria-pressed="true"]'));return [s.color,s.backgroundColor]}),['rgb(255, 255, 255)','rgb(20, 22, 28)']);
+  await page.mouse.move(0,0);assert.equal(await lost('.feat > a'),0);
+  await v.go('?p=t1');assert.equal(await lost('.a-rail .toc-row a'),0);await v.go();
+  await page.click('#new');await page.fill('#pw','made up here');await page.keyboard.press('Enter');await page.waitForSelector('.write .tools');await v.still();await page.focus('#f-photo');assert.equal(await lost('.tools [data-f="b"]'),0);
+  await v.ctx.close();
+});

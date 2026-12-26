@@ -15,12 +15,11 @@ test('the Log\'s cats are one drawing, and the homepage draws none', () => {
   const drawing = paths(cat[1]);
   // (12.19, the owner) the body one closed shape: its two halves met with a sliver between them, which read as a mark
   assert.equal(drawing.size, 9);
-  // the cats at the Log's foot (the one always there and the one that comes for an unread note)
   const html = read('./site/log/index.html');
   const foot = /<footer[\s\S]*?<\/footer>/.exec(html)[0];
   const groups = [...foot.matchAll(/<g[^>]*>((?:(?!<g[ >]|<\/g>)[\s\S])*)<\/g>/g)].filter((g) => g[1].includes('M62 60c'));
-  assert.ok(groups.length >= 2, 'two cats at the foot');
-  for (const g of groups) sameSet(paths(g[1]), drawing, 'a cat at the Log\'s foot');
+  assert.equal(groups.length, 1, 'one cat at the foot');
+  sameSet(paths(groups[0][1]), drawing, 'the cat at the Log\'s foot');
   // the homepage: no cat function in the build, and no cat's head in either built page
   assert.ok(!/def _cat\(/.test(read('./site/build.py')), 'the homepage draws no cat');
   for (const p of ['../index.html', '../ko/index.html']) assert.ok(!read(p).includes('M62 60c'), `${p} has no cat`);

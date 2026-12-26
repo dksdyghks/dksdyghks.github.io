@@ -177,7 +177,7 @@ for(const dir of ['site/log','../log']){
       const asked=[],said=[],held=['p~a'],env={sheet:()=>({el:{querySelector:q=>q==='.bin-body'?body:q==='.bin-art'?{firstChild:node()}:node()},close(){}}),basket:()=>'',ICON:{},esc:x=>x,tie:x=>x,goneOn:()=>'',leftPill:()=>'',askGone:async x=>{if(!sure)said.push(x.title);return sure},params:()=>({}),
         ownCall:async(_,path,o)=>{asked.push((o?.method||'GET')+' '+path);if(refused&&o)throw {status:409};return {posts:[{id:'p',title:'글',until:1}]}},
         draftSlots:()=>[...held],draftDrop:k=>held.splice(held.indexOf(k),1),loadList:async()=>{asked.push('list');return true},refreshVisibleList(){asked.push('drawn')},toast:t=>said.push(t),fail(e){throw e},setTimeout:f=>f()};
-      await run(env,section('async function trashSheet(','let noteUnread'),'trashSheet').trashSheet();await tick();await del.on.click();await tick();return {asked,said,held}};
+      await run(env,section('async function trashSheet(','const toBlob ='),'trashSheet').trashSheet();await tick();await del.on.click();await tick();return {asked,said,held}};
     assert.deepEqual(await go(false,false),{asked:['GET /log/trash'],said:['글'],held:['p~a']});   // (취소: it stays there)
     assert.deepEqual(await go(false),{asked:['GET /log/trash','DELETE /log/trash/p','GET /log/trash'],said:['영구 삭제했어요'],held:['p~a']});
     const r=await go(true);assert.deepEqual([r.said,r.held],[['같은 글이 이미 목록에 있어요'],['p~a']]);assert.deepEqual([...r.asked].sort(),['DELETE /log/trash/p','GET /log/trash','GET /log/trash','drawn','list']);
