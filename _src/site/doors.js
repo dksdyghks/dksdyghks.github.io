@@ -1,13 +1,12 @@
 /* Three taps on the 0128. mark in the menu retain the existing shortcut. (12.24, the owner) the large 0128. at the foot
-   holds three doors, three presses each: 0 the Log's own tools, 12 the page where the owner makes and changes 연구실, 8 the search. */
+   holds two doors, three presses each: 01 the Log's own tools, 28 the page where the owner makes and changes 연구실. */
 (function () {
   'use strict';
   // Every app owns its own access checks. Never put a PIN verifier on the landing page.
   var DOORS = {
     songgong: { path: '/psat/' },
     log: { path: '/log/', mark: 'log:tools' },
-    lab: { path: '/lab/', mark: 'lab:tools' },
-    find: { path: '/1502/#find' }
+    lab: { path: '/lab/', mark: 'lab:tools' }
   };
   var ORIGIN = 'https://0128.kr';
   var onSite = /(^|\.)0128\.kr$|github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
@@ -30,7 +29,7 @@
       if (times.length >= 3) { times = []; openApp(n); }
     });
   }
-  // the foot: the glyph under the press
+  // the foot: the figures under the press
   function footDoor(e, el) {
     var m = el.querySelector('.ft-wm'), b = m.getBoundingClientRect(), x = e.clientX, name = null;
     if (e.clientY < b.top || e.clientY > b.bottom) return null;

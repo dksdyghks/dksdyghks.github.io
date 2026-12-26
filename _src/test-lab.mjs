@@ -1,4 +1,4 @@
-// 연구실 (0128.kr/lab/): its owner makes, changes and closes rooms there, by the door 12 at the homepage's foot; nothing leads to it, and
+// 연구실 (0128.kr/lab/): its owner makes, changes and closes rooms there, by the door 28 at the homepage's foot; nothing leads to it, and
 // anyone else who comes is taken to the homepage. It is tried in a browser (where Playwright is installed) on the real server over a made-up
 // bucket, all of it inside this process: no request leaves the machine.
 import test, { after } from 'node:test';

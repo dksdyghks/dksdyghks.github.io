@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 // the large mark at the foot, as the browser would measure it
-const glyphs=[['log',0,50],['lab',50,140],['find',140,190],[null,190,204]].map(([name,left,right])=>({getAttribute:()=>name,getBoundingClientRect:()=>({left,right})}));
+const glyphs=[['log',0,95],['lab',95,190],[null,190,204]].map(([name,left,right])=>({getAttribute:()=>name,getBoundingClientRect:()=>({left,right})}));
 const scene={querySelector:()=>({children:glyphs,getBoundingClientRect:()=>({top:0,bottom:90})})};
 for(const file of ['index.html','ko/index.html','_src/site/doors.js']){
   const html=readFileSync(new URL('../'+file,import.meta.url),'utf8');
@@ -21,12 +21,12 @@ for(const file of ['index.html','ko/index.html','_src/site/doors.js']){
     const press=handlers['.profile-logo'],foot=handlers['.view .scene'];
     press({});press({});assert.deepEqual(moves,[]);
     press({});assert.deepEqual(moves,['/psat/']);assert.deepEqual(marks,[]);
-    // The large mark at the foot is three doors, three presses on the same glyph each. A press beside them (its dot too) starts the count again.
+    // The large mark at the foot is two doors, three presses on the same figures each. A press beside them (its dot too) starts the count again.
     const at=(clientX,clientY=40)=>foot({clientX,clientY});
-    at(20);at(20);at(20,200);at(20);at(20);at(60);assert.deepEqual(moves,['/psat/']);
-    at(20);at(20);at(20);assert.deepEqual(moves,['/psat/','/log/']);
-    for(const [x,path] of [[60,'/lab/'],[160,'/1502/#find']]){at(x);at(x);at(x);assert.equal(moves.at(-1),path);}
-    for(const x of [195,195,195,260,260,260])at(x);assert.equal(moves.length,4);
+    at(20);at(80);at(20,200);at(20);at(80);at(120);assert.deepEqual(moves,['/psat/']);
+    at(20);at(80);at(20);assert.deepEqual(moves,['/psat/','/log/']);
+    at(100);at(180);at(100);assert.equal(moves.at(-1),'/lab/');
+    for(const x of [195,195,195,260,260,260])at(x);assert.equal(moves.length,3);
     assert.deepEqual(marks,[['log:tools','1'],['lab:tools','1']]);   // (the two pages that open as the owner's)
     assert.deepEqual(run('#songgong').moves,['/psat/']);
     // An address opens none of the foot's doors.
