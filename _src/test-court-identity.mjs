@@ -49,7 +49,7 @@ for(const path of ['site/shelf','../1502','../0608']){
     rd.noteShow=v=>{rd.view=v};
     // (관련 자료's button, from inside relatedSheet in app-reading.js; citedCase is the shipped one)
     const openRelated=Function('citedCase','laws','cases','rd','S','esc','closeSheet','innerWidth','innerHeight',
-      'return q=>{const ref={firstChild:{}};'+part(app,'const cite = citedCase(q), cc =','const map = await (marks')+
+      'return q=>{const ref={firstChild:{}};'+part(app,'const cite = citedCase(q), cc =','const map = await ')+
       'ref.firstChild.onclick()}')(citedCase,laws,cases,rd,{reader:rd},s=>s,()=>{},800,600);
     for(const [input,expected] of [['대법원 2021. 3. 1. 선고 '+no+' 판결','대법원 2021-03-01 '+no],
       ['수원고등법원 '+no+' 판결',suwon+' '+no],[no+' 판결',no]]) {

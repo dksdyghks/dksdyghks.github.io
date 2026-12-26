@@ -25,12 +25,34 @@ function open() {
   return dbp;
 }
 
+// What this device keeps taken away (wipe), in one act, all or none. It is noted beside the database until it is done: one that broke
+// off, or whose page was shut, is done before anything is read or written here again, by whichever page comes next
+const OWED = 'shelf-owed';
+let unnoted = null;   // (where no note can be left)
+const owed = () => { try { return unnoted || JSON.parse(localStorage.getItem(OWED)); } catch (e) { return null; } };
+const settle = (db, [stay, left]) => new Promise((done, fail) => {
+  const t = db.transaction(STORES, 'readwrite'), kv = t.objectStore('kv'), kept = new RegExp(stay);
+  for (const s of STORES) if (s !== 'kv') t.objectStore(s).clear();
+  kv.getAllKeys().onsuccess = (e) => { for (const k of e.target.result) if (!kept.test(k)) kv.delete(k); for (const k in left) kv.put(left[k], k); };
+  t.oncomplete = () => { unnoted = null; try { localStorage.removeItem(OWED); } catch (e) { /* none was left */ } done(); };
+  t.onabort = () => fail(t.error || new Error('aborted'));
+});
+// stay: the keys of kv that stay, a pattern; left: what is written in place of the rest, { key: value }
+export async function wipe(stay, left = {}) {
+  try { localStorage.setItem(OWED, JSON.stringify([stay.source, left])); } catch (e) { unnoted = [stay.source, left]; }
+  await has('kv', OWED);   // (any question will do: begin)
+}
+
 // use(t, resolve, reject) in a new transaction. A connection the browser has dropped (a phone long asleep, storage running low)
 // begins none: it is opened again, once
 function begin(store, mode, use) {
   let begun = false;
-  const go = (db) => new Promise((resolve, reject) => { const t = db.transaction(store, mode); begun = true; use(t, resolve, reject); });
-  return open().then(go).catch((e) => { if (begun) throw e; dbp = null; return open().then(go); });
+  const go = async () => {
+    const db = await open(), due = owed();
+    if (due) await settle(db, due);
+    return new Promise((resolve, reject) => { const t = db.transaction(store, mode); begun = true; use(t, resolve, reject); });
+  };
+  return go().catch((e) => { if (begun) throw e; dbp = null; return go(); });
 }
 function tx(store, mode, fn) {
   return begin(store, mode, (t, resolve, reject) => {
@@ -43,8 +65,8 @@ function tx(store, mode, fn) {
   });
 }
 
-// a public file over any line, whole: it is let go only when no piece of any has come for QUIET, and asked for again: once when
-// let go so, twice when it was lost or the host stumbled
+// a public file over any line, whole: it is let go only when no piece of any has come for QUIET (or, the first time, none of its own
+// for three times as long), and asked for again: once when let go so, twice when it was lost or the host stumbled
 const QUIET = 20e3;
 let heard = 0;
 export async function load(url, opt = {}) {
@@ -52,13 +74,13 @@ export async function load(url, opt = {}) {
     // (no line: what the service worker has saved still answers, the names of the laws)
     if (!navigator.onLine) return fetch(url, opt).catch(() => { throw Object.assign(new Error('offline'), { code: 'offline' }); });
     const ctl = new AbortController(), pieces = [];
-    heard = Date.now();
-    const watch = setInterval(() => { if (Date.now() - heard > QUIET) ctl.abort(); }, 1000);
+    let own = heard = Date.now();
+    const watch = setInterval(() => { const now = Date.now(); if (now - heard > QUIET || n === 1 && now - own > 3 * QUIET) ctl.abort(); }, 1000);
     try {
       const r = await fetch(url, { ...opt, signal: ctl.signal });
       if (r.status < 500 || n === 3) {
         for (const body = r.body.getReader(); ;) {
-          heard = Date.now();
+          own = heard = Date.now();
           const { done, value } = await body.read();
           if (done) return new Response(new Blob(pieces), { status: r.status });
           pieces.push(value);

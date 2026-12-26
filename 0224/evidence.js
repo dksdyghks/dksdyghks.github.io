@@ -81,7 +81,7 @@ export async function syncEvidence({room, store, request, active, onMerge=()=>{}
   if (!active()) return 'stopped';
   // (:new — wiped by 이 기기 초기화 and no whole round since: it has deleted nothing. A window open beside may have written its base
   // here after the rows were gone, and each of them would be deleted on the server)
-  const state=(!await store.get('kv',evidenceSyncKey(room)+':new').catch(()=>null) && await store.get('kv',evidenceSyncKey(room)).catch(()=>null)) || {tag:'',base:{}};
+  const state=(!await store.get('kv',evidenceSyncKey(room)+':new') && await store.get('kv',evidenceSyncKey(room))) || {tag:'',base:{}};
   const before=await store.evidenceRows(room);
   const read=await request('');
   if (read.format!=='0128-evidence' || read.version!==1 || read.room!==room || typeof read.tag!=='string') throw new Error('evidence-response');

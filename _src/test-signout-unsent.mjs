@@ -22,10 +22,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       flushOps: async () => { log.push('ops'); if (online) state.ops.length = 0; }, queuesSent: async () => { if (online) queued = 0; return queued; },
       syncDraftsNow: async (now) => { assert.equal(now, true); log.push('drafts'); if (online) drafts = 0; }, draftsLeft: async () => { if (drafts === null) throw new Error('blocked'); return drafts; },
       stateDirty: state.places, S: { uploads: uploads.map((u) => (u.status ? u : { status: u })) }, fileById: (id) => (id === 'gone' ? undefined : { id }),
-      store: { unsent: async () => { if (unreadable) throw new Error('blocked'); return unsentOf(state.marks, state.ops); }, clear: async (s) => { log.push('clear:' + s); }, wipeLocal: () => { log.push('web-storage'); },
-        keys: async (s) => (s === 'kv' ? [...KV, ...hwp.map((id) => 'hwp:draft:' + id)] : []), delAll: async (s, list) => { log.push(...list.map((k) => 'del:' + k)); } },
+      store: { unsent: async () => { if (unreadable) throw new Error('blocked'); return unsentOf(state.marks, state.ops); }, wipeLocal: () => { log.push('web-storage'); },
+        keys: async (s) => (s === 'kv' ? [...KV, ...hwp.map((id) => 'hwp:draft:' + id)] : []), wipe: async (stay) => { log.push(...KV.filter((k) => !stay.test(k)).map((k) => 'del:' + k)); } },
       api: { logout: async () => { log.push('logout'); } },
-      location: { href: 'https://example.invalid/1/#x', reload: () => log.push('reload') }, window: { caches: { delete: async (name) => { gone.push(name); }, open: async () => ({ keys: async () => inbox.map((url) => ({ url })) }) } },
+      location: { href: 'https://example.invalid/1/#x', reload: () => log.push('reload') }, window: { caches: { delete: async (name) => { gone.push(name); }, open: async () => ({ keys: async () => { if (!inbox) throw new Error('blocked'); return inbox.map((url) => ({ url })); } }) } },
       toast: (m) => toasts.push(m), hideToast: () => toasts.push('-'),
       setTimeout: (fn) => fn(), CONFIG: {}, ROOM: '1502', hasDrafts: () => !!drafts,
     };
@@ -39,7 +39,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   }
   // this device's keys in IndexedDB 'kv': a sign-out leaves the memos in both stores, words not stored yet (and where their sync stands), the rest goes
   const KV = ['prefs', 'index', 'memo-late:1502', 'reading-memos:["1502","a"]', 'notebook-sync:1502', 'evidence:v1:["1502","쟁점","판례","x"]', 'evidence-sync:1502', 'lockv', 'side-draft:v1:["1502","d"]', 'side-draft-sync:1502'];
-  const WIPE = ['logout', 'notebook-off', 'evidence-off', 'drafts-off', 'del:prefs', 'del:index', 'del:lockv', 'del:side-draft:v1:["1502","d"]', 'del:side-draft-sync:1502', 'clear:files', 'clear:thumbs', 'clear:texts', 'clear:marks', 'web-storage', 'reload'];
+  const WIPE = ['logout', 'notebook-off', 'evidence-off', 'drafts-off', 'del:prefs', 'del:index', 'del:lockv', 'del:side-draft:v1:["1502","d"]', 'del:side-draft-sync:1502', 'web-storage', 'reload'];
 
   test(dir + ' unsentOf counts papers with waiting marks and queued shelf changes', () => {
     assert.deepEqual(unsentOf([['a', { pending: true }], ['b', { pending: false }], ['c', null], ['d', { marks: [] }]], [{ op: 'updateFile' }, { op: 'updateFile' }]), { marks: 1, ops: 2 });
@@ -77,6 +77,17 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(v.asked.length, 2);
     assert.match(v.asked[1].text, /확인하지 못했습니다/);
     assert.ok(!v.log.includes('logout'));
+  });
+  test(dir + ' files shared to the app that cannot be counted are not taken for none: the sign-out asks, and does not throw them away', async () => {
+    const no = setup({ inbox: null, answers: [true, false] });
+    await no.run();
+    assert.match(no.asked[1].text, /확인하지 못했습니다/); assert.ok(!no.log.includes('logout'));
+    const go = setup({ inbox: null });
+    await go.run();
+    assert.deepEqual([go.log.at(-1), go.gone], ['reload', []], 'they wait for the next sign-in');
+    const told = setup({ inbox: ['in/a', 'in/b'] });
+    await told.run();
+    assert.match(told.asked[1].text, /^올리지 못한 파일 2개: .*지금 로그아웃하면 사라집니다/); assert.deepEqual(told.gone, ['shelf-inbox:https://example.invalid/1/'], 'named, and let go by the one who signs out');
   });
   test(dir + ' a 한글 document written in and not saved, a file on its way up and one that waits for 다시 are named before they go', async () => {
     const v = setup({ hwp: ['a', 'gone'], uploads: ['up', 'wait', 'index', 'done', 'error', { status: 'error', bad: true }], answers: [true, false] });   // (one whose file is off the shelf is nothing to go back for)

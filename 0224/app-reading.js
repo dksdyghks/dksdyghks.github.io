@@ -319,7 +319,6 @@ function relatedSheet(text, again = false, passage = null) {
   });
   observer.observe(document.body, { childList: true });
   const matchLocal = relatedMatcher();
-  let marks;
   async function nearby() {
     const turn = ++seq, q = clean(inp.value);
     ref.replaceChildren(); local.replaceChildren();
@@ -335,7 +334,7 @@ function relatedSheet(text, again = false, passage = null) {
         if (rd === S.reader) rd.refPop(target, innerWidth / 2, innerHeight / 2);
       };
     }
-    const map = await (marks ||= allMarks());
+    const map = await allMarks().catch(() => new Map());   // (unreadable: the titles all the same)
     const valid = () => box.isConnected && turn === seq && q === clean(inp.value) && rd === S.reader;
     if (!valid()) return;
     const hits = await matchLocal(q,liveFiles(),map,S.readerId,valid);

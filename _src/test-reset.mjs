@@ -8,20 +8,22 @@ import { loadPart } from './lib-module-harness.mjs';
 const later = (r, result) => { r.result = result; queueMicrotask(() => r.onsuccess && r.onsuccess({ target: r })); return r; };
 class Request {}
 class Range { constructor(a, z) { this.a = a; this.z = z; } static bound(a, z) { return new Range(a, z); } has(k) { return k >= this.a && k <= this.z; } }
-// a database whose transactions are written whole or not at all; cut: how many more it writes before the power goes
+// a database whose transactions are written whole or not at all; cut: how many more it writes before the power goes. blind: it cannot
+// tell the names of what it holds; broken: how many more it gives up at their end
 function database() {
-  const disk = {}, opened = new Set(), power = { cut: Infinity };
-  const db = { close() {}, transaction(name, mode) {
+  const disk = {}, opened = new Set(), power = { cut: Infinity, blind: false, broken: 0 };
+  const db = { close() {}, transaction(names, mode) {
     if (power.cut <= 0) throw Object.assign(new Error('no power'), { name: 'InvalidStateError' });
     if (mode === 'readwrite') power.cut--;
-    const now = new Map(disk[name] ||= new Map()), t = {}, all = (r) => [...now].filter(([k]) => !r || r.has(k)).sort(([a], [b]) => (a < b ? -1 : 1));
-    t.objectStore = () => ({
-      get: (k) => later(new Request(), structuredClone(now.get(k))), put: (v, k) => { now.set(k, structuredClone(v)); return later(new Request(), k); }, delete: (k) => { now.delete(k); return later(new Request()); }, clear: () => { now.clear(); return later(new Request()); },
-      count: (k) => later(new Request(), now.has(k) ? 1 : 0), getAllKeys: (r) => later(new Request(), all(r).map(([k]) => k)), getAll: (r) => later(new Request(), all(r).map(([, v]) => structuredClone(v))),
+    const now = Object.fromEntries([].concat(names).map((n) => [n, new Map(disk[n] ||= new Map())])), t = { error: null };
+    if (mode === 'readwrite' && power.broken > 0) { power.broken--; t.error = new Error('broken off'); }
+    t.objectStore = (n) => { const its = now[n], all = (r) => [...its].filter(([k]) => !r || r.has(k)).sort(([a], [b]) => (a < b ? -1 : 1)); return {
+      get: (k) => later(new Request(), structuredClone(its.get(k))), put: (v, k) => { its.set(k, structuredClone(v)); return later(new Request(), k); }, delete: (k) => { its.delete(k); return later(new Request()); }, clear: () => { its.clear(); return later(new Request()); },
+      count: (k) => later(new Request(), its.has(k) ? 1 : 0), getAllKeys: (r) => { if (power.blind) { t.error = new Error('blind'); return new Request(); } return later(new Request(), all(r).map(([k]) => k)); }, getAll: (r) => later(new Request(), all(r).map(([, v]) => structuredClone(v))),
       openCursor: (r) => { const q = new Request(), rows = all(r); let i = 0; const go = () => later(q, i < rows.length ? { key: rows[i][0], value: rows[i][1], continue: () => { i++; go(); } } : null); go(); return q; },
-    });
+    }; };
     t.abort = () => { t.off = true; };
-    setTimeout(() => { if (t.off) return t.onabort(); if (mode === 'readwrite') disk[name] = now; t.oncomplete && t.oncomplete(); }, 0);
+    setTimeout(() => { if (t.error) t.onerror?.({ target: t }); if (t.off || t.error) return t.onabort?.(); if (mode === 'readwrite') Object.assign(disk, now); t.oncomplete && t.oncomplete(); }, 0);
     return t;
   } };
   return { disk, opened, power, indexedDB: { open: (n) => { opened.add(n); const r = {}; setTimeout(() => { r.result = db; r.onsuccess(); }, 0); return r; }, deleteDatabase: (n) => assert.fail('deleted ' + n) } };
@@ -30,7 +32,7 @@ const memory = (o) => ({ o, getItem: (k) => (k in o ? o[k] : null), setItem: (k,
 
 const LOOK = { 'shelf.mode': 'dark', 'shelf.railFold': '1', 'shelf.favs.open': '1', 'shelf.markFilter': 'star', 'shelf.paperView': 'list', 'shelf.citedYears': '3', 'shelf:cn-tab': 'main', 'shelf:ct-area': '민사', 'hwp:zoom': '1.4' };
 // what other rooms, the Log and the homepage keep in the same browser
-const OTHERS = { 'r0608:shelf.railFold': '1', 'r0608:hwp:zoom': '2', 'log:list': '[1]', 'log:draft:1': '쓰던 글', 'log:token': 't', lang: 'ko', 'shelf:api': '' };
+const OTHERS = { 'r0608:shelf.railFold': '1', 'r0608:shelf-owed': '[".",{}]', 'r0608:hwp:zoom': '2', 'log:list': '[1]', 'log:draft:1': '쓰던 글', 'log:token': 't', lang: 'ko', 'shelf:api': '' };
 const ROW = ['쟁점', '판례', 'x'], ROWID = JSON.stringify(ROW);
 
 for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
@@ -53,15 +55,15 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
       files: new Map([[FILE, { size: 3 }]]), thumbs: new Map([[FILE, 1]]), texts: new Map([[FILE, 1]]), marks: new Map([[FILE, { marks: [{ id: 'k', t: 1 }], pending: !!stuck.marks }]]),
     });
     const localStorage = memory({ ...LOOK, ...OTHERS, ['sd-last:' + room]: 'd1', ['lab-draft-type:' + room]: 'paper', 'shelf:write:from': 'x', ...local }), sessionStorage = memory({ 'shelf:down': '{}', 'log:s': '1' });
-    const cached = new Map([[P + 'app-1', []], [P + 'app-2', []], [P + 'vendor', []], [P + 'fonts', []], ['shelf-inbox:' + here, inbox.map((url) => ({ url }))], ...['shelf-app-9', 'shelf0608-app-9', 'shelf0224-vendor'].filter((n) => !n.startsWith(P)).map((n) => [n, []]), ['shelf-inbox:https://home.invalid/0224/', []], ['log-7', []]]);
-    const caches = { keys: async () => [...cached.keys()], has: async (n) => cached.has(n), open: async (n) => ({ keys: async () => cached.get(n), match: async () => new Response('%PDF-', { headers: { 'x-name': encodeURIComponent('받은 글.pdf') } }) }), delete: async (n) => { if (base.power.cut <= 0) throw new Error('no power'); return cached.delete(n); } };
+    const cached = new Map([[P + 'app-1', []], [P + 'app-2', []], [P + 'vendor', []], [P + 'fonts', []], ['shelf-inbox:' + here, inbox?.map((url) => ({ url }))], ...['shelf-app-9', 'shelf0608-app-9', 'shelf0224-vendor'].filter((n) => !n.startsWith(P)).map((n) => [n, []]), ['shelf-inbox:https://home.invalid/0224/', []], ['log-7', []]]);
+    const caches = { keys: async () => [...cached.keys()], has: async (n) => cached.has(n), open: async (n) => ({ keys: async () => cached.get(n) || Promise.reject(new Error('blocked')), match: async () => new Response('%PDF-', { headers: { 'x-name': encodeURIComponent('받은 글.pdf') } }) }), delete: async (n) => { if (base.power.cut <= 0) throw new Error('no power'); return cached.delete(n); } };
     const workers = [here, 'https://home.invalid/log/', 'https://home.invalid/0224/'].map((scope) => ({ scope, on: true, unregister: async () => { base.power.cut > 0 && (workers.find((w) => w.scope === scope).on = false); } }));
     let bus; class BroadcastChannel { constructor(n) { this.n = n; if (n === 'shelf-reset-' + room) bus = this; } postMessage(m) { log.push('bus:' + m); if (m === 'who' && others) queueMicrotask(() => this.onmessage({ data: 'me' })); } }
     globalThis.localStorage = localStorage;   // (drafts.js is taken in by itself)
     let signed = true;
     const api = { base: () => 'https://server.invalid', hasToken: () => signed, after() {}, isOffline: (e) => e.code === 'offline', setLockedHandler() {}, setSignedOutHandler() {}, setReachHandler() {}, loadToken: () => new Promise(() => {}),
       me: async (ms) => { log.push('me'); assert.equal(ms, 8000); if (me) await me(); },
-      logout: async (sure) => { log.push('logout'); if (logout) await logout(m); assert.equal(sure, true); signed = false; await m.store.del('kv', 'token'); } };
+      logout: async (sure) => { log.push('logout'); m.sure = sure; if (logout) await logout(m); signed = false; } };
     const classes = new Set(['rail-folded']), els = { '.app': { classList: { remove: (c) => classes.delete(c), contains: (c) => classes.has(c) }, inert: false } };
     const document = { documentElement: { dataset: {}, classList: { toggle() {} }, style: { size: '1.1', setProperty(k, v) { this.size = v; } } }, body: {}, querySelector: (s) => els[s] || null, querySelectorAll: () => [], addEventListener() {} };
     const location = { href: here, origin: 'https://home.invalid', reload: () => log.push('reload') };
@@ -84,7 +86,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
       setTimeout: (fn, ms) => { const t = setTimeout(fn, ms === 400 ? 5 : ms); if (ms > 2000) t.unref(); return t; },   // (the answer of another window is waited for no longer than it takes here)
       runNotebookSync: async () => ({ status: 'complete' }), indexedDB: base.indexedDB, IDBRequest: Request, IDBKeyRange: Range, localStorage, sessionStorage, caches, BroadcastChannel, document, location, window: { caches, __shelfMode: (mode) => { m.mode = mode; } }, navigator: { onLine: online, userAgent: '', maxTouchPoints: 0, serviceWorker: { addEventListener() {}, getRegistrations: async () => workers } } };
     const m = { mode: 'dark', base, left, els, log, asked, said, sheets, local: localStorage.o, signIn: () => { signed = true; }, hear: (data) => bus.onmessage({ data }), session: sessionStorage.o, cached, workers, document, classes, kvNow: () => Object.fromEntries(base.disk.kv) };
-    const mod = await loadPart(new URL(dir, import.meta.url), ['store.js', 'app.js', 'app-reset.js', ...plus], { ...env, ...more }, { expose: ['loadRest', 'resetLook', 'resetDevice', 'notebookInit', 'syncEvidenceNow'], importsFor: { 'app.js': { api }, 'app-given.js': own } });
+    const mod = await loadPart(new URL(dir, import.meta.url), ['store.js', 'app.js', 'app-reset.js', ...plus], { ...env, ...more }, { expose: ['loadRest', 'signOutHere', 'resetLook', 'resetDevice', 'notebookInit', 'syncEvidenceNow'], importsFor: { 'app.js': { api }, 'app-given.js': own } });
     m.mod = mod; m.store = Object.fromEntries(['get', 'put', 'del', 'entries', 'updateMarks', 'replaceEvidence'].map((k) => [k, mod[k]]));
     await mod.loadRest();
     Object.assign(mod.S, { prefs: structuredClone(PREFS), sort: 'name', uploads, index: { folders: [], files: [{ id: FILE, name: '논문.pdf' }] } });
@@ -125,6 +127,21 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     assert.deepEqual([/다른 기기/.test(icons.asked[0][1]), icons.log], [false, ['filter:']], 'nothing is said or sent of other devices when nothing changes there');
   });
 
+  test(name('동기화 끄기 that cannot be read as the shelf opens is no 켜기: nothing goes until it can, and it is still off'), async () => {
+    const off = { enabled: false, epoch: 'e', tag: '', base: [] }, waits = [];
+    const m = await device({ kv: { ['notebook-sync:' + room]: off }, more: { setTimeout: (fn, ms) => { if (ms === 5000) waits.push(fn); return ms === 5000 ? 0 : setTimeout(fn, ms).unref(); } } });
+    m.base.power.cut = 0; await m.mod.notebookInit(); m.base.power.cut = Infinity;
+    await m.mod.syncEvidenceNow();
+    assert.deepEqual([m.log, m.kvNow()['notebook-sync:' + room], waits.length], [[], off, 1]);
+    assert.equal(m.mod.notebookInfo(), '동기화하지 못했습니다 · 잠시 뒤 다시 합니다');
+    await waits.pop()(); await m.mod.syncEvidenceNow();
+    assert.deepEqual([m.log, m.kvNow()['notebook-sync:' + room], m.mod.notebookInfo()], [[], off, '동기화 꺼짐']);
+    // (a device that never chose and cannot note that it is on: likewise)
+    await m.store.del('kv', 'notebook-sync:' + room); m.base.power.broken = 1; await m.mod.notebookInit();
+    assert.deepEqual([m.mod.notebookInfo(), waits.length], ['동기화하지 못했습니다 · 잠시 뒤 다시 합니다', 1]);
+    await waits.pop()(); assert.deepEqual([m.mod.notebookInfo(), m.kvNow()['notebook-sync:' + room].enabled], ['', true]);
+  });
+
   test(name('이 기기 초기화: without internet it is said before anything is asked; 취소 changes nothing'), async () => {
     const off = await device({ online: false }), a = off.all();
     await off.mod.resetDevice();
@@ -136,7 +153,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
   test(name('이 기기 초기화: all sent, the device let go by the server, and only this room\'s things cleared'), async () => {
     const m = await device({ answers: [true], stuck: {}, kv: { pendingOps: [{ op: 'updateFile' }], [draftKey]: { ...draft, rev: 'r2' }, [evKey]: { issue: ROW[0], kind: ROW[1], identity: ROW[2], rev: 'e2' } } });
     await m.mod.resetDevice();
-    assert.deepEqual([m.asked.length, m.sheets.length, m.log.at(-1)], [1, 0, 'reload']);
+    assert.deepEqual([m.asked.length, m.sheets.length, m.sure, m.log.at(-1)], [1, 0, true, 'reload']);
     for (const k of ['marks', 'places', 'ops', 'evidence', 'drafts', 'queues']) assert.ok(m.log.indexOf(k) >= 0 && m.log.indexOf(k) < m.log.indexOf('logout'), k);
     assert.ok(m.log.indexOf('logout') < m.log.indexOf('bus:gone'));
     assert.deepEqual(m.kvNow(), { 'write:draft': '다듬던 글', [NEW]: 1 });   // (다듬기 is put away and has no way to the server from here: its words are left)
@@ -176,6 +193,11 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     assert.equal(m.document.querySelector('.app').inert, false);
   });
 
+  test(name('이 기기 초기화 with files shared to the app that cannot be counted: nothing is touched'), async () => {
+    const m = await device({ answers: [true], inbox: null }), was = m.all();
+    await m.mod.resetDevice();
+    assert.deepEqual([m.said.at(-1), m.log.includes('logout'), m.log.includes('reload'), m.all() === was], ['초기화하지 못했습니다. 잠시 뒤 다시 해 주세요.', false, false, true]);
+  });
   test(name('a 한글 document whose file is off the shelf has a question of its own, and stays on 취소'), async () => {
     const kv = { ['hwp:draft:' + FAR]: { at: 1 } }, no = await device({ answers: [true, false], kv });
     await no.mod.resetDevice();
@@ -211,7 +233,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
       assert.equal(m.log.at(-1), 'reload', 'not held up by it');
       await m.store.put('kv', 'evidence-sync:' + room, { tag: 't', base: { [ROWID]: 'e1' } }); end?.('complete');   // (written late: the agreed list, over a store without its rows)
       const rows = { ...m.store, evidenceRows: async () => (await m.store.entries('kv', evKey)).map(([, r]) => r) }, round = async () => { await m.mod.syncEvidenceNow(); return m.ended; };
-      m.signIn(); m.evidenceRound = async (o) => (m.ended = await syncEvidence({ ...o, store: rows, request }));
+      m.signIn(); await m.mod.notebookInit(); m.evidenceRound = async (o) => (m.ended = await syncEvidence({ ...o, store: rows, request }));
       assert.equal(await round(), 'complete');
       assert.deepEqual([puts.length, m.kvNow()[evKey]?.rev, NEW in m.kvNow()], [0, 'e1', false], 'the row comes back; the mark of a wiped device goes with the first whole round');
       await m.store.del('kv', evKey);
@@ -261,14 +283,28 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     other = null; const hers = await locked(() => other.onclick()); assert.deepEqual([other.text, hers.left, hers.card()], ['새 사용자로 들어가기', [LATER], '']);
   });
 
-  test(name('the power gone at any point leaves a device that opens: all of it, or none of the lists without their rows'), async () => {
-    for (let cut = 0; cut < 7; cut++) {
-      const m = await device({ answers: [true], logout: (d) => { d.base.power.cut = cut; } });
-      await m.mod.resetDevice();
-      const kv = Object.keys(m.kvNow()), whole = kv.includes('index');
-      assert.equal(whole, cut < 2, 'cut ' + cut);
-      if (whole) for (const k of [memoKey, evKey, draftKey, 'evidence-sync:' + room, 'notebook-sync:' + room, 'index']) assert.ok(kv.includes(k), k);
-      assert.equal(kv.includes('token'), cut < 1); others(m);
+  // the page after this one, over what it left: a store.js of its own, the same database, the same storage beside it
+  const nextPage = (m) => loadPart(new URL(dir, import.meta.url), ['store.js'], { indexedDB: m.base.indexedDB, IDBRequest: Request, IDBKeyRange: Range, localStorage: memory(m.local) });
+  const TROUBLE = { 'cannot tell what it holds': (p) => { p.blind = true; }, 'breaks off in the middle': (p) => { p.broken = 99; }, 'takes nothing any more': (p) => { p.cut = 0; } }, well = (p) => Object.assign(p, { cut: Infinity, blind: false, broken: 0 });
+  const MEMOS = [memoKey, evKey, 'notebook-sync:' + room, 'evidence-sync:' + room].sort(), WRITTEN = [NEW, 'write:draft'].sort();
+  for (const [act, left] of [['signOutHere', MEMOS], ['resetDevice', WRITTEN]]) for (const [how, trouble] of Object.entries(TROUBLE)) test(name(`${act}, and the database ${how}: nothing that should stay is lost, and the rest is gone before the next page reads anything`), async () => {
+    const whole = (m) => m.base.disk.files.size + m.base.disk.marks.size;
+    for (const first of [(store) => store.get('kv', 'token'), (store) => store.put('kv', 'token', 'new')]) {   // (the start of the app; or a sign-in made before anything was read)
+      const m = await device({ answers: [true], logout: (d) => trouble(d.base.power) }), was = Object.keys(m.kvNow()).sort();
+      await m.mod[act]();
+      assert.equal(m.log.at(-1), 'reload'); assert.deepEqual([Object.keys(m.kvNow()).sort(), whole(m)], [was, 2], 'all or none');
+      const soon = await nextPage(m);
+      for (const k of ['token', 'index', 'prefs']) await assert.rejects(soon.get('kv', k), 'what should be gone is not shown meanwhile');
+      well(m.base.power);
+      const got = await first(await nextPage(m)), kv = m.kvNow();
+      assert.equal(got, undefined); if (kv.token === 'new') delete kv.token;
+      assert.deepEqual([Object.keys(kv).sort(), whole(m)], [left, 0]); others(m);
+      await (await nextPage(m)).put('kv', 'index', 1); await (await nextPage(m)).get('kv', 'token'); assert.equal(m.kvNow().index, 1, 'once');
     }
+  });
+  test(name('a database that breaks off once is asked again at once'), async () => {
+    const m = await device({ answers: [true], logout: (d) => { d.base.power.broken = 1; } });
+    await m.mod.signOutHere();
+    assert.deepEqual([Object.keys(m.kvNow()).sort(), m.base.disk.files.size, m.log.at(-1)], [MEMOS, 0, 'reload']); others(m);
   });
 }

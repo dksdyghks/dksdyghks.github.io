@@ -200,6 +200,17 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     for (const d of [a, b]) assert.deepEqual(await words(d), ['쟁점|2016두1 사본 1|이 기기에서 방금', '쟁점|2016두1|다른 기기']);
   });
 
+  test(dir + ' a round that cannot read what both sides had last changes nothing, here or on the server', async () => {
+    const srv = server(), a = await device(srv), key = ev.evidenceSyncKey(room);
+    await a.save(row('쟁점', '2016두1')); await a.save(row('쟁점', '2018두3')); await a.sync();
+    const [x, y] = await a.rows(), blind = (k) => ev.syncEvidence({ room, store: { ...a.store, get: async (s, name) => (name === k ? Promise.reject(new Error('unread')) : a.store.get(s, name)) }, active: () => true, request: (path, body) => srv.request(path, body, {}) });
+    await a.drop(x);
+    await assert.rejects(blind(key)); assert.deepEqual((await a.rows()).map((r) => r.identity), [y.identity], 'what was deleted here does not come back');
+    await a.sync();
+    await a.drop(y); await a.store.put('kv', key + ':new', 1);   // (이 기기 초기화: gone here alone)
+    await assert.rejects(blind(key + ':new')); assert.equal(srv.sent.at(-1).length, 1, 'and stays on the server');
+  });
+
   test(dir + ' a round stops without writing when it is no longer wanted, and a stale write is refused', async () => {
     const srv = server(), a = await device(srv), b = await device(srv);
     await a.save(row('쟁점', '2016두1'));

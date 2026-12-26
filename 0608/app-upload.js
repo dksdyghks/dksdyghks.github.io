@@ -144,7 +144,8 @@ const FULL_MSG = '자리가 없습니다';   // the panel says once, above the r
 // the PDFs shared to 연구실 from another app (sw.js keeps them in this folder's inbox): into the shelf as a drop would put them,
 // a KCI download (KCI_FI….pdf) finding its paper by its name
 async function takeShared() {
-  if (location.search === '?shared=1') history.replaceState(history.state, '', location.pathname + location.hash);
+  const lost = /^#unshared=(\d{0,4})$/.exec(location.hash);
+  if (lost || location.search === '?shared=1') history.replaceState(history.state, '', location.pathname + location.search.replace('?shared=1', '') + (lost ? '' : location.hash));
   try {
     if (!window.caches || !(await caches.has(INBOX()))) return;
     const c = await caches.open(INBOX()), unsure = [];
@@ -152,15 +153,17 @@ async function takeShared() {
       const to = r.headers.has('x-folder') ? r.headers.get('x-folder') || null : undefined;   // (one chosen here: holdFile)
       upload([file], '', null, { inbox: req.url, to, taken: () => c.delete(req), ...(downs < 3 ? {} : { status: 'error', msg: '올리지 못했습니다' }) });
     };
-    for (const req of await c.keys()) {
+    for (const req of await c.keys()) try {
       if (S.uploads.some((u) => u.inbox === req.url)) continue;   // (signed in again on the same page: on its way already)
       const r = await c.match(req), file = new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || '') || '공유한 PDF.pdf', { type: r.headers.get('content-type') || 'application/pdf' });
       if (r.headers.has('x-ask')) unsure.push({ req, r, file }); else take({ req, r, file });
-    }
+    } catch (e) { /* one that cannot be read keeps none of the others out */ }
     if (!unsure.length || $('.ask')) return;
     const yes = await confirmBox('받은 PDF를 책장에 넣을까요?', unsure.map((x) => x.file.name).join(', ').slice(0, 200), '넣기');
     for (const x of unsure) if (yes) take(x); else if (yes === false) await c.delete(x.req);   // (closed without an answer: asked again at the next start)
-  } catch (e) { /* left in the inbox: taken in the next time the shelf opens */ }
+  } catch (e) { /* left in the inbox: taken in the next time the shelf opens */ } finally {
+    if (lost) toast(`공유한 파일${lost[1] ? ` ${lost[1]}개를` : '을'} 받지 못했습니다. 다시 공유해 주세요.`, 10000);
+  }
 }
 // (a phone puts the app away without a word: what was chosen there waits in the same inbox until it is in. A very big one would fill it)
 function holdFile(u) {

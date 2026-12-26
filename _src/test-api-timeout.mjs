@@ -76,7 +76,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       }
       const s = v.state(v.api.logout());
       await v.advance(8000); assert.ok(s.done); assert.equal(s.error, undefined);
-      assert.equal(v.api.hasToken(), false); assert.equal(v.kv.has('token'), false);   // signed out on this device all the same
+      assert.equal(v.api.hasToken(), false);   // signed out on this device all the same (what is kept of it: test-reset.mjs)
     } finally { v.restore(); }
   });
 
@@ -335,14 +335,18 @@ test('a part of an index is waited for while a piece of any still comes, and ask
     const store = { get: async () => null, put: async () => {}, keys: async () => [], del: async () => {}, load: await shippedLoad({ fetch, navigator }) };
     const { openIndex } = await loadPart(new URL('site/shelf', import.meta.url), 'precq.js', { store, laws: {}, terms: {}, navigator, AbortSignal, fetch });
     const ix = openIndex(new URL('https://home.invalid/x/'), 'x', async () => {}), v = await ix.version(), got = {};
-    for (const n of names) ix.part(v, n, (r) => r.text()).then((text) => { got[n] = text; }, () => { got[n] = 'not reached'; });
-    let ms = 0; for (; Object.keys(got).length < names.length && ms < 200e3; ms += 500) { mock.timers.tick(500); for (let i = 0; i < 30; i++) await null; await new Promise((ok) => setImmediate(ok)); }
-    return [names.map((n) => got[n]), asked.length, Math.round(ms / 1e4)];
+    let ms = 0, first;   // (first: when a is in)
+    for (const n of names) ix.part(v, n, (r) => r.text()).then((text) => { got[n] = text; }, () => { got[n] = 'not reached'; }).then(() => { if (n === 'a') first = ms + 500; });
+    for (; Object.keys(got).length < names.length && ms < 200e3; ms += 500) { mock.timers.tick(500); for (let i = 0; i < 30; i++) await null; await new Promise((ok) => setImmediate(ok)); }
+    return [names.map((n) => got[n]), asked.length, Math.round(first / 1e4)];
   };
   assert.deepEqual(await run({ a: [[0, 15e3, 30e3, 45e3]] }), [['abababab'], 1, 5], 'slow, and all of it comes');
   assert.deepEqual(await run({ a: [[1000, 'lost'], [0]] }), [['ab'], 2, 0], 'lost on the way');
   assert.deepEqual(await run({ a: [[1000, 'lost'], [1000, 'lost'], [1000, 'lost']] }), [['not reached'], 3, 1]);
   assert.deepEqual(await run({ a: [503, [0]] }), [['ab'], 2, 0], 'the host stumbled');
-  assert.deepEqual(await run({ a: [[50e3]], b: [[0, 15e3, 30e3, 45e3, 60e3]] }, ['a', 'b']), [['ab', 'ababababab'], 2, 6], 'one line carries them all');
+  assert.deepEqual(await run({ a: [[50e3]], b: [[0, 15e3, 30e3, 45e3, 60e3]] }, ['a', 'b']), [['ab', 'ababababab'], 2, 5], 'one line carries them all');
+  const long = [Array.from({ length: 13 }, (_, i) => i * 15e3)];
+  assert.deepEqual(await run({ a: [[], [0]], b: long }, ['a', 'b']), [['ab', 'ab'.repeat(13)], 3, 6], 'one that is dead beside one that comes for minutes: asked for again');
+  assert.deepEqual(await run({ a: [[70e3], [110e3]], b: long }, ['a', 'b']), [['ab', 'ab'.repeat(13)], 3, 17], '… once: a line so slow still carries it');
   assert.deepEqual(await run({ a: [[], []] }), [['not reached'], 2, 4], 'quiet twice');
 });

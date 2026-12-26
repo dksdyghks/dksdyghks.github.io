@@ -240,15 +240,17 @@ async function shared(req) {
   const [, no = '', id = ''] = /^\?(\d{4})=([a-z]{8})$/.exec(new URL(req.url).search) || [], home = ROOT + (no && '?' + no);
   if ([req.headers.get('origin'), req.referrer].some((u) => /^https?:/.test(u) && new URL(u).origin !== self.location.origin)) return Response.redirect(home, 303);
   const ask = /WebKitFormBoundary/.test(req.headers.get('content-type')) ? { 'x-ask': '1' } : {};
+  let left = '';   // (how many could not be kept, '' when that is not known: the shelf says so, takeShared)
   try {
-    const form = await req.formData(), c = await caches.open('shelf-inbox:' + ROOT + id);
-    let n = 0;
-    for (const f of form.getAll('pdf')) {
-      if (!f || typeof f === 'string' || !f.size) continue;
-      await c.put(ROOT + 'inbox/' + Date.now() + '-' + n++, new Response(f, { headers: { 'content-type': f.type || 'application/pdf', 'x-name': encodeURIComponent(f.name || '공유한 PDF.pdf'), ...ask } }));
+    const files = (await req.formData()).getAll('pdf').filter((f) => f && typeof f !== 'string');
+    left = files.length;
+    const c = await caches.open('shelf-inbox:' + ROOT + id);
+    for (const [n, f] of files.entries()) {
+      const kept = f.size && c.put(ROOT + 'inbox/' + Date.now() + '-' + n, new Response(f, { headers: { 'content-type': f.type || 'application/pdf', 'x-name': encodeURIComponent(f.name || '공유한 PDF.pdf'), ...ask } })).then(() => 1, () => 0);
+      if (await kept) left--;
     }
-  } catch (e) { /* nothing kept: the shelf opens as usual */ }
-  return Response.redirect(no ? home : home + '?shared=1', 303);
+  } catch (e) { /* none kept */ }
+  return Response.redirect((no ? home : home + '?shared=1') + (left === 0 ? '' : '#unshared=' + left), 303);
 }
 
 self.addEventListener('fetch', (event) => {

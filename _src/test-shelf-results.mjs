@@ -169,8 +169,9 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     const note=(o)=>({id:'n'+o.p,p:o.p,end:o.p,y:.25,quote:'인용한 글',topics:[],...o});
     const store={entries:async()=>[['1',{marks:[{id:'m1',p:0,kind:'hl',color:'#FFE461',text:'의회유보의 뜻'}]}]],evidenceRows:async()=>[],
       readingMemoRecords:async(r)=>(assert.equal(r,room),[{fileId:'1',notes:[note({p:3,body:'의회 유보와 견줄 것'}),note({p:5,body:'다른 말'})]},{fileId:'2',notes:[note({p:1,body:'의회유보'})]}])};
-    const m=await loadShelf(new URL(dir,import.meta.url),['app-marks.js','app-search.js'],{store,ROOM:room,readCards,isMark:()=>true,readOrder:()=>0,liveFiles:()=>[f],naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s}});
+    const env={store,ROOM:room,readCards,isMark:()=>true,readOrder:()=>0,liveFiles:()=>[f],naming:{HAS_HAN:/[一-龥]/,hangulize:s=>s,soft:s=>s}}, load=()=>loadShelf(new URL(dir,import.meta.url),['app-marks.js','app-search.js'],env), m=await load();
     const hits=await m.markHits('의회유보'); assert.deepEqual(hits.map(h=>[h.f.id,h.snips.map(s=>[s.memo,s.m.p,s.w])]),[['1',[[false,0,'의회유보'],[true,3,'의회 유보']]]]);
+    store.entries=async()=>{throw new Error('unread')}; assert.deepEqual((await (await load()).markHits('의회유보')).map(h=>h.snips.map(s=>s.memo)),[[true]],'marks that cannot be read keep no memo out');
     const h=await fixture(dir,[f],false,{markHits:async()=>hits,pageLabel:(id,p)=>p+1+'쪽'}); await h.search('의회유보'); await new Promise(r=>setImmediate(r));
     const html=h.$('.mark-list').children[0].html; assert.match(html,/data-page="0" data-mark="m1"><em>1쪽</); assert.match(html,/data-page="3" data-y="0.25"><em>4쪽 메모<\/em>…?<mark>의회 유보</);
   });

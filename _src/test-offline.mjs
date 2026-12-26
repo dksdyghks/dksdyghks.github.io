@@ -249,6 +249,21 @@ for (const room of ['1502', '0608', 'r']) {
       for (const x of got) assert.equal(decodeURIComponent(x.headers.get('x-name')), pdf.name);
     }
   });
+  test(room + ' shared files that could not be kept: the rest are, and the shelf is told how many are missing', async () => {
+    const phone = { headers: { 'content-type': 'multipart/form-data; boundary=----MultipartBoundary--x----' } }, pdf = (n, text = '%PDF-1.7 x') => new File([text], n + '.pdf', { type: 'application/pdf' });
+    const share = async (files, { full = [], blocked, to = 'share', box = 'shelf-inbox:' + root + (to.split('=')[1] || '') } = {}) => {
+      const cache = saved([]), put = cache.put, stores = new Map([[box, cache]]); if (blocked) stores.get = () => { throw new Error('blocked'); };
+      cache.put = async function (u, r) { if (full.includes(decodeURIComponent(r.headers.get('x-name')).slice(0, -4))) throw Object.assign(new Error('x'), { name: 'QuotaExceededError' }); return put.call(this, u, r); };
+      const r = await worker(room, { stores }).post(root + to, files, phone);
+      return [r.status, r.headers.get('location').slice(root.length), [...cache.m.values()].map((x) => decodeURIComponent(x.headers.get('x-name')).slice(0, -4)).join()];
+    };
+    assert.deepEqual(await share([pdf('가'), pdf('큰 글'), pdf('나')], { full: ['큰 글'] }), [303, '?shared=1#unshared=1', '가,나']);
+    assert.deepEqual(await share([pdf('가'), pdf('빈 글', '')]), [303, '?shared=1#unshared=1', '가'], 'one that came empty');
+    assert.deepEqual(await share([pdf('가'), pdf('나')], { blocked: true }), [303, '?shared=1#unshared=2', '']);
+    assert.deepEqual(await share(null), [303, '?shared=1#unshared=', ''], 'the post did not come whole: how many, nobody knows');
+    assert.deepEqual(await share([pdf('가'), pdf('나')], { to: 'share?0305=hqzkwmpt', full: ['나'] }), [303, '?0305#unshared=1', '가']);
+    assert.deepEqual([await share([pdf('가')]), await share([])], [[303, '?shared=1', '가'], [303, '?shared=1', '']]);
+  });
   if (room === 'r') test('/r/ a PDF shared to a 연구실 waits in the inbox of that very room, and its number opens; an address that names none is no room\'s', async () => {
     const pdf = new File(['%PDF-1.7 x'], '지어낸 글.pdf', { type: 'application/pdf' }), from = { headers: { 'content-type': 'multipart/form-data; boundary=----MultipartBoundary--x----' } };
     const sw = worker(room), r = await sw.post(root + 'share?0305=hqzkwmpt', [pdf], from);

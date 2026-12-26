@@ -15,100 +15,61 @@ let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSo
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
 function loadRest() {
+  // (each beside what this file takes of it)
   restP = restP || Promise.all([
-    import('./pdfkit.js'),
-    import('./analyze.js'),
-    import('./reader.js'),
-    import('./naming.js'),
-    import('./cases.js'),
-    import('./laws.js'),
-    import('./papers.js'),
-    import('./research.js'),
-    import('./biblio.js'),
-    import('./bills.js'),
-    import('./kci.js'),
-    import('./moleg.js'),
-    import('./rules.js'),
-    import('./precq.js'),
-    import('./kciq.js'),
-    import('./pfind.js'),
-    import('./ccnews.js'),
-    import('./verify.js'),
-    import('./bulksave.js'),
-    WRITE_ON ? import('./write.js') : null,
-    import('./app-prefs.js'),
-    import('./app-shell.js'),
-    import('./app-draw.js'),
+    import('./pdfkit.js').then((m) => { pdfkit = m; }),
+    import('./analyze.js').then((m) => { A = m; }),
+    import('./reader.js').then((m) => { ({ Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } = m); }),
+    import('./naming.js').then((m) => { naming = m; }),
+    import('./cases.js').then((m) => { cases = m; }),
+    import('./laws.js').then((m) => { laws = m; }),
+    import('./papers.js').then((m) => { papers = m; }),
+    import('./research.js').then((m) => { research = m; }),
+    import('./biblio.js').then((m) => { biblio = m; }),
+    import('./bills.js').then((m) => { bills = m; }),
+    import('./kci.js').then((m) => { kci = m; }),
+    import('./moleg.js').then((m) => { moleg = m; }),
+    import('./rules.js').then((m) => { rules = m; }),
+    import('./precq.js').then((m) => { precq = m; }),
+    import('./kciq.js').then((m) => { kciq = m; }),
+    import('./pfind.js').then((m) => { pfind = m; }),
+    import('./ccnews.js').then((m) => { ccnews = m; }),
+    import('./verify.js').then((m) => { verify = m; }),
+    import('./bulksave.js').then((m) => { bulk = m; }),
+    WRITE_ON ? import('./write.js').then((m) => { write = m; }) : null,
+    import('./app-prefs.js').then((m) => { ({ UI, uiLoad, uiPull, watchSoon } = m); }),
+    import('./app-shell.js').then((m) => { ({ renderShell } = m); }),
+    import('./app-draw.js').then((m) => { ({ renderBg, render, hasDrafts, noteDrafts } = m); }),
     import('./app-memos.js'),
-    import('./app-shelf.js'),
+    import('./app-shelf.js').then((m) => { ({ tabInfo, renderUsage, noteLastN } = m); }),
     import('./app-search.js'),
     import('./app-papers-find.js'),
     import('./app-kci.js'),
-    import('./app-favs.js'),
+    import('./app-favs.js').then((m) => { ({ favLoad, queuesSent } = m); }),
     import('./app-paper-sheet.js'),
-    import('./app-law-screens.js'),
+    import('./app-law-screens.js').then((m) => { ({ caseLike, unhash } = m); }),
     import('./app-law-history.js'),
-    import('./app-bills.js'),
-    import('./app-tables.js'),
-    import('./app-list.js'),
-    import('./app-upload.js'),
-    import('./app-reading.js'),
+    import('./app-bills.js').then((m) => { ({ courtSheet, caseSheet } = m); }),
+    import('./app-tables.js').then((m) => { ({ textOf } = m); }),
+    import('./app-list.js').then((m) => { ({ flushOps, takeIndex, doOps } = m); }),
+    import('./app-upload.js').then((m) => { ({ takeShared, takeOpened, goOnUploads } = m); }),
+    import('./app-reading.js').then((m) => { ({ getBytes, openFile, closeReader } = m); }),
     import('./app-share.js'),
-    import('./app-marks.js'),
-    import('./app-ocr.js'),
-    import('./app-paper-info.js'),
-    import('./app-places.js'),
-    import('./app-settings.js'),
-    import('./app-ui.js'),
+    import('./app-marks.js').then((m) => { ({ whenReaderIdle, takeMarks, syncMarksAll, fetchAllMarks } = m); }),
+    import('./app-ocr.js').then((m) => { ({ morePages, nameFromBand, needsOcr, ocrSoon, ocrData } = m); }),
+    import('./app-paper-info.js').then((m) => { ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon } = m); }),
+    import('./app-places.js').then((m) => { ({ stateDirty, restorePositions, mergeState, pushState, prefetch } = m); }),
+    import('./app-settings.js').then((m) => { ({ linkSheet } = m); }),
+    import('./app-ui.js').then((m) => { ({ onPop, nav, navNow, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet } = m); }),
     import('./app-move.js'),
     import('./app-find-all.js'),
-    import('./hjq.js'),
-    import('./app-memo-store.js'),
+    import('./hjq.js').then((m) => { hjq = m; }),
+    import('./app-memo-store.js').then((m) => { ({ keepWords, lateWords } = m); }),
     import('./app-search-home.js'),
     import('./app-law-favs.js'),
     import('./app-seeds.js'),
     import('./lead.js'),
-  ]).then((m) => {
-    pdfkit = m[0];
-    A = m[1];
-    ({ Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs } = m[2]);
-    naming = m[3];
-    cases = m[4];
-    laws = m[5];
-    papers = m[6];
-    research = m[7];
-    biblio = m[8];
-    bills = m[9];
-    kci = m[10];
-    moleg = m[11];
-    rules = m[12];
-    precq = m[13];
-    hjq = m[46];
-    kciq = m[14];
-    pfind = m[15];
-    ccnews = m[16];
-    verify = m[17];
-    bulk = m[18];
-    write = m[19];
-    ({ UI, uiLoad, uiPull, watchSoon } = m[20]);
-    ({ renderShell } = m[21]);
-    ({ keepWords, lateWords } = m[47]);
-    ({ renderBg, render, hasDrafts, noteDrafts } = m[22]);
-    ({ tabInfo, renderUsage, noteLastN } = m[24]);
-    ({ favLoad, queuesSent } = m[28]);
-    ({ caseLike, unhash } = m[30]);
-    ({ courtSheet, caseSheet } = m[32]);
-    ({ takeShared, takeOpened, goOnUploads } = m[35]);
-    ({ textOf } = m[33]);
-    ({ flushOps, takeIndex, doOps } = m[34]);
-    ({ getBytes, openFile, closeReader } = m[36]);
-    ({ whenReaderIdle, takeMarks, syncMarksAll, fetchAllMarks } = m[38]);
-    ({ morePages, nameFromBand, needsOcr, ocrSoon, ocrData } = m[39]);
-    ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon } = m[40]);
-    ({ stateDirty, restorePositions, mergeState, pushState, prefetch } = m[41]);
-    ({ onPop, nav, navNow, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet } = m[43]);
-    ({ linkSheet } = m[42]);
-  }).catch((e) => { restP = null; throw e; });
+  ]).catch((e) => { restP = null; throw e; });
   return restP;
 }
 
@@ -290,7 +251,7 @@ async function waiting(queues = 0) {
   try {
     const left = await store.unsent(), drafts = await draftsLeft(), keys = await store.keys('kv');
     const docs = keys.filter((k) => /^hwp:draft:/.test(k) && fileById(k.slice(10))).map((k) => k.slice(10)), files = (fn) => S.uploads.filter(fn).length;
-    const kept = await window.caches?.open(INBOX()).then((c) => c.keys()).catch(() => []) || [], held = kept.filter((r) => !S.uploads.some((u) => u.inbox === r.url)).length;
+    const kept = await window.caches?.open(INBOX()).then((c) => c.keys()) || [], held = kept.filter((r) => !S.uploads.some((u) => u.inbox === r.url)).length;
     return { keys, docs, rows: counted([['marks', left.marks, '논문 #편의 표시'], ['places', stateDirty.size, '읽던 위치 #편'], ['ops', left.ops, '책장 변경 #건'], ['drafts', drafts, '원고 #편'], ['queues', queues, '즐겨찾기와 설정 변경 #건'],
       ['docs', docs.length, '저장 전 한글 문서 #개'], ['up', files((u) => ['wait', 'read', 'up'].includes(u.status)), '올리는 중인 파일 #개'], ['up', files((u) => u.status === 'error' && !u.bad) + held, '올리지 못한 파일 #개']]) };
   } catch (e) { return null; }
@@ -298,16 +259,13 @@ async function waiting(queues = 0) {
 // signed out, and this device's copies away. all (이 기기 초기화): nothing is left here but words of the put-away 다듬기, and nothing is
 // touched until the server has let the device go: rows wiped under a sign-in that still held would be sent on as deletions
 const NOWHERE_ELSE = /^(?:shelf:)?write:/, WIPED = 'evidence-sync:' + ROOM + ':new';   // (WIPED: until the first whole round of the 근거함, evidence.js syncEvidence)
-async function leaveDevice(all) {
+async function leaveDevice(all, inbox = true) {
   const stay = all ? NOWHERE_ELSE : KEPT_AT_SIGNOUT;
   await api.logout(all);
   clearTimeout(notebookTimer);notebookState=null;
   queueEvidence.stop(); draftsLater.stop();
-  const kv = await store.keys('kv').catch(() => null);
-  await (kv ? store.delAll('kv', kv.filter((k) => !stay.test(k))) : store.clear('kv')).catch(() => {});   // (the keys could not be read: everything)
-  if (all) await store.put('kv', WIPED, 1).catch(() => {});
-  for (const s of ['files', 'thumbs', 'texts', 'marks']) await store.clear(s).catch(() => {});
-  await window.caches?.delete(INBOX()).catch(() => {});
+  await store.wipe(stay, all ? { [WIPED]: 1 } : {}).catch(() => {});   // (what could not go now goes before the next page reads anything: store.js)
+  if (inbox) await window.caches?.delete(INBOX()).catch(() => {});
   store.wipeLocal(undefined, stay);
 }
 async function signOutHere() {
@@ -324,7 +282,7 @@ async function signOutHere() {
         : '올리지 못한 변경이 있는지 확인하지 못했습니다. 지금 로그아웃하면 이 기기에만 있던 변경은 사라질 수 있습니다.';
       if (!(await confirmBox('아직 올리지 못한 변경', text, '그래도 로그아웃', true))) return;
     }
-    await leaveDevice();
+    await leaveDevice(false, !!sent);   // (files on their way in that could not be counted are not thrown away: they come in at the next sign-in)
     S.uploads = [];   // (named above: signed out, the page does not stay on the browser's question about them)
     location.reload();
   } finally { signingOut = false; }
@@ -818,8 +776,8 @@ async function openLibrary(opened, up) {
   }
   // the place in the address: at once when this device has it, else when the server's list is in
   const named = /^#[rf]=(.+)$/.exec(location.hash)?.[1], here = S.indexKnown && (!named || !!folderById(named) || S.cached.has(named) && !!fileById(named));
-  if (here) openHash();
   takeShared(); takeOpened();   // (files shared to 연구실 from another app, or opened with it: in as a drop)
+  if (here) openHash();
   await refresh(true);
   if (!api.hasToken()) return;
   sendKept();   // changes kept while offline (or signed out: a device signed in again) go out now
@@ -1102,24 +1060,27 @@ async function notebookInit(){
   if(!notebookBus&&typeof BroadcastChannel==='function'){
     try{
       notebookBus=new BroadcastChannel('reading-notebook-'+ROOM);
-      notebookBus.onmessage=async e=>{
+      notebookBus.onmessage=e=>{
         if(!api.hasToken()||!$('.app'))return;
-        if(e.data==='settings'){
-          notebookState=await store.get('kv',store.notebookKey(ROOM)).catch(()=>null);
-          shared.notebookStatus='';notebookLabel();queueNotebook(1000);
-        }else if(e.data==='change'||e.data==='merged'){
+        if(e.data==='settings')notebookInit();
+        else if(e.data==='change'||e.data==='merged'){
           reloadNotebook();
           if(e.data==='change')queueNotebook(1200);
         }
       };
     }catch{}
   }
-  notebookState=await store.get('kv',store.notebookKey(ROOM)).catch(()=>null);
-  // the 연구 메모 go to the room's server unless this device has turned that off (동기화 끄기): a device that never chose
-  // starts with it on (the owner's choice, 2026-12)
-  if(!notebookState&&api.hasToken()){
-    const state={enabled:true,epoch:rid(18),tag:'',base:[]};
-    try{await store.put('kv',store.notebookKey(ROOM),state);notebookState=state;notifyNotebook('settings');}catch{}
+  try{
+    notebookState=await store.get('kv',store.notebookKey(ROOM));
+    // the 연구 메모 go to the room's server unless this device has turned that off (동기화 끄기): a device that never chose
+    // starts with it on (the owner's choice, 2026-12)
+    if(!notebookState&&api.hasToken()){
+      const state={enabled:true,epoch:rid(18),tag:'',base:[]};
+      await store.put('kv',store.notebookKey(ROOM),state);notebookState=state;notifyNotebook('settings');
+    }
+  }catch{   // (not known: nothing goes until it is)
+    notebookState=null;shared.notebookStatus=NOT_YET+'잠시 뒤 다시 합니다';notebookLabel();
+    clearTimeout(notebookTimer);notebookTimer=setTimeout(notebookInit,5000);return;
   }
   shared.notebookStatus='';notebookLabel();queueNotebook(2500);
 }
@@ -1201,7 +1162,7 @@ const roomRequest=(name)=>async(path='',data)=>{
 };
 const evidenceRequest=roomRequest('evidence');
 async function syncEvidenceNow(){
-  const live=()=>notebookAllowed()&&!document.hidden&&notebookState?.enabled!==false&&!document.querySelector('.ev-dialog');
+  const live=()=>notebookAllowed()&&!document.hidden&&notebookState?.enabled&&!document.querySelector('.ev-dialog');
   while(evidenceRun)await evidenceRun;
   if(!api.hasToken())return;
   if(!live()){queueEvidence(300000);return;}

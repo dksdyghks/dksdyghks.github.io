@@ -133,6 +133,13 @@ async function examples(h){
  await h.pageHits(['2022헌마12'],()=>true,(rs,done,all)=>{if(done===all)updates.push(rs)},null,true);
  assert.equal(updates.length,1);return updates[0];
 }
+for(const dir of ['site/shelf','../1502','../0608'])test(dir+' 관련 자료 lists the shelf by its titles when the marks cannot be read',async()=>{
+ const nodes={},part=k=>nodes[k]??={value:'',innerHTML:'',addEventListener(){},replaceChildren(){this.innerHTML=''},focus(){},blur(){}},reader={};
+ const {relatedSheet}=await loadShelf(new URL(dir,import.meta.url),'app-reading.js',{S:{reader,readerId:'x'},sheet:()=>({classList:{add(){}},isConnected:true}),$:part,esc:String,document:{body:{}},MutationObserver:class{observe(){}disconnect(){}},
+  allMarks:async()=>{throw new Error('unread')},liveFiles:()=>[{id:'a',name:'관습헌법의 성립.pdf'},{id:'b',name:'다른 글.pdf'}],infoOf:()=>null,stem:s=>s.replace(/\.pdf$/,''),shownName:f=>f.name,paperLine:()=>'',cases:{caseQuery:()=>null},laws:{courtQuery:()=>null,articleQuery:()=>null},citedCase:()=>null},{expose:['relatedSheet']});
+ relatedSheet('관습헌법');for(let i=0;i<5;i++)await new Promise(setImmediate);
+ assert.deepEqual([...part('.rel-local').innerHTML.matchAll(/<b>(.+?)<\/b>/g)].map(m=>m[1]),['관습헌법의 성립.pdf']);
+});
 test('case numbers are bounded on both ends and preserve the source, spacing, offset and PDF index',async()=>{
  const h=await citeHarness(samplePapers);
  const rs=await examples(h);

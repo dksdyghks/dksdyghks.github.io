@@ -68,7 +68,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const src = await (await import('node:fs/promises')).readFile(url('app.js'), 'utf8');
     const from = src.indexOf('let evidenceRun=null'), part = src.slice(from, src.indexOf("document.addEventListener('close'", from)).replace("import('./evidence.js')", 'evidence');
     const waits = []; let done, asked = 0;
-    const run = Function('api', 'ROOM', 'store', 'document', 'notebookAllowed', 'setTimeout', 'clearTimeout', 'evidence', 'S', 'shared', '$', 'notifyNotebook', 'notebookLabel', 'WIPED', 'let notebookState=null,evidenceTrouble="";' + part + ';return syncEvidenceNow')(
+    const run = Function('api', 'ROOM', 'store', 'document', 'notebookAllowed', 'setTimeout', 'clearTimeout', 'evidence', 'S', 'shared', '$', 'notifyNotebook', 'notebookLabel', 'WIPED', 'let notebookState={enabled:true},evidenceTrouble="";' + part + ';return syncEvidenceNow')(
       { hasToken: () => true }, 'r', { get: async () => undefined }, { hidden: false, querySelector: () => null }, () => true, (f, ms) => waits.push(ms), () => {}, { syncEvidence: () => new Promise((r) => { asked++; done = () => r('complete'); }) }, { view: {} }, {}, () => null, () => {}, () => {}, 'w');
     const step = () => new Promise(setImmediate);
     const first = run(); await step();

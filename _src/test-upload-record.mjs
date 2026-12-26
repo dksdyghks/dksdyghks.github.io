@@ -366,6 +366,21 @@ test('a PDF shared from another app waits in the inbox until it is in: one whose
   put('가상의 글','%PDF-1.7 shared');env.api.uploadFile=up;await start();assert.deepEqual([box.size,n()],[0,1]);
   put('다시','%PDF-1.7 shared');await start();assert.deepEqual([box.size,n(),S.uploads[0].status],[0,1,'dup'],'there already');
 });
+test('shared files that could not be kept are told of, once the shelf is open; shared again with those that were, each is on the shelf once',async()=>{
+  const box=new Map(), at='https://example.invalid/inbox/', PDFS={'하나':'%PDF-1.7 a','둘':'%PDF-1.7 bb','셋':'%PDF-1.7 ccc'}, said=[], went=[];
+  const caches={has:async()=>box.size>0,open:async()=>({keys:async()=>[...box.keys()].map(url=>({url})),match:async r=>box.get(r.url).clone(),delete:async r=>box.delete(r.url)})}, location={...browserDefaults().location,href:'https://example.invalid/',pathname:'/1/',search:'',hash:''};
+  const {m,S}=await shelf({rows:[],more:{window:{...browserDefaults().window,caches},caches,location,history:{state:{depth:1},replaceState(s,_,to){went.push([s,to])}},toast:t=>said.push(t)}});
+  const share=async(names,search,hash)=>{for(const n of names)box.set(at+n,new Response(PDFS[n],{headers:{'content-type':'application/pdf','x-name':encodeURIComponent(n+'.pdf')}}));
+    Object.assign(location,{search,hash});said.length=went.length=0;S.uploads=[];await m.takeShared();await until(()=>S.uploads.every(u=>['done','dup','error'].includes(u.status)));await new Promise(r=>setTimeout(r,0));
+    return [box.size,S.index.files.map(f=>f.name).join(),S.uploads.map(u=>u.status).join(),...said,...went.map(([s,to])=>s.depth+to)]};
+  assert.deepEqual(await share(['하나','둘'],'?shared=1','#unshared=1'),[0,'하나.pdf,둘.pdf','done,done','공유한 파일 1개를 받지 못했습니다. 다시 공유해 주세요.','1/1/']);
+  assert.deepEqual(await share(['하나','둘','셋'],'?shared=1',''),[0,'하나.pdf,둘.pdf,셋.pdf','dup,dup,done','1/1/']);
+  assert.deepEqual(await share([],'?0305','#unshared=2'),[0,'하나.pdf,둘.pdf,셋.pdf','','공유한 파일 2개를 받지 못했습니다. 다시 공유해 주세요.','1/1/?0305'],'a room of /r/, and nothing in its inbox');
+  assert.deepEqual((await share([],'?shared=1','#unshared=')).slice(3),['공유한 파일을 받지 못했습니다. 다시 공유해 주세요.','1/1/']);
+  assert.deepEqual((await share([],'?shared=1','#cases=2099헌마1')).slice(3),['1/1/#cases=2099헌마1']);
+  box.set(at+'0',{clone:()=>({headers:new Headers(),blob:async()=>{throw new Error('unread')}})}); PDFS['넷']='%PDF-1.7 dddd';
+  assert.deepEqual((await share(['넷'],'?shared=1','')).slice(0,3),[1,'하나.pdf,둘.pdf,셋.pdf,넷.pdf','done'],'one that cannot be read keeps none of the others out');
+});
 test('a shared file that no phone vouches for is taken at the owner’s word only; refused it is gone, and a question closed without an answer is asked again',async()=>{
   const box=new Map(), at='https://example.invalid/inbox/', put=(n,h)=>box.set(at+n,new Response('%PDF-1.7 '+n,{headers:{'x-name':encodeURIComponent(n+'.pdf'),...h}})), asked=[];let say;
   const caches={has:async()=>true,open:async()=>({keys:async()=>[...box.keys()].map(url=>({url})),match:async r=>box.get(r.url).clone(),delete:async r=>box.delete(r.url)})};

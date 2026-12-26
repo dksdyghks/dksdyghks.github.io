@@ -137,7 +137,7 @@ function fetchAllMarks(force) {
 async function allMarks() {   // paper id -> its marks that have words, from this device
   if (marksCache) return marksCache;
   const m = new Map();
-  for (const [id, r] of await store.entries('marks').catch(() => [])) {
+  for (const [id, r] of await store.entries('marks')) {
     const list = r && r.marks ? r.marks.filter((x) => isMark(x) && x.text) : [];
     if (list.length) m.set(id, list.sort(readOrder));   // (the reader's own order: line, then left to right)
   }
@@ -175,7 +175,7 @@ async function markHits(key) {   // paper by paper, its marks and its memos that
     if (!out.has(id)) out.set(id, { f, snips: [] });
     out.get(id).snips.push({ m, memo, pre: a > 40, a: t.slice(Math.max(0, a - 40), a), w: t.slice(a, b), b: t.slice(b, b + 70), post: b + 70 < t.length });
   };
-  for (const [id, list] of await allMarks()) for (const m of list) look(id, m, m.text);
+  for (const [id, list] of await allMarks().catch(() => new Map())) for (const m of list) look(id, m, m.text);
   const [docs, rows] = await Promise.all([store.readingMemoRecords(ROOM), store.evidenceRows(ROOM)]).catch(() => [[], []]);
   for (const c of readCards({ docs, rows })) look(c.file, { p: c.page, y: c.y }, [c.body, c.apart].filter(Boolean).join('\n'), true);
   return [...out.values()].sort((x, y) => y.snips.length - x.snips.length || x.f.name.localeCompare(y.f.name, 'ko'));
@@ -240,9 +240,8 @@ function exportMarkPage(f, p, offset) {
 }
 async function exportAllMarks() {
   toast('모으는 중…', 30000);
-  await fetchAllMarks(true);
-  const file = await marksFile();
-  if (!file) { toast('아직 표시가 없습니다'); return; }
+  const came = await fetchAllMarks(true), file = await marksFile().catch(() => 0);
+  if (!file) { toast(file === 0 || came === null ? '표시를 읽지 못했습니다. 다시 해 주세요.' : noNet() ? unreached('할 수 있습니다') : '아직 표시가 없습니다'); return; }
   hideToast();
   if (saveFile(file)) toast('내려받았습니다');
 }
@@ -253,7 +252,7 @@ async function marksFile() {
   // (the data inside is every mark, the light orange highlighter too — no 표시, so not in the list: a device that has only
   // those still gets its file, with the data to bring them back)
   const full = {};
-  for (const [id, r] of await store.entries('marks').catch(() => [])) if (r && r.marks && r.marks.length) full[id] = r.marks;
+  for (const [id, r] of await store.entries('marks')) if (r && r.marks && r.marks.length) full[id] = r.marks;
   const kept = Object.values(full).some((l) => l.some((m) => !m.del));
   if (!files.length && !kept) return null;
   const day = new Date().toLocaleDateString('sv-SE');

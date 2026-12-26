@@ -192,7 +192,7 @@ export async function logout(sure) {   // (sure: thrown while the server still h
   try { await call('/logout', { method: 'POST', timeout: 8000 }); } catch (e) {
     if (sure) { await me(8000).catch(() => {}); if (token) throw e; }   // (done there and its answer lost: the server no longer knows this device)
   }   // (else signed out locally anyway)
-  token = null; await store.del('kv', 'token');
+  token = null;   // (what is kept of it goes with the rest: app.js leaveDevice)
 }
 export const me = (timeout = TIMEOUT.QUICK) => call('/me', { timeout });
 export const unlock = (pin, lock = true, signal) => call('/unlock', { method: 'POST', body: { pin, lock }, signal, timeout: TIMEOUT.QUICK });

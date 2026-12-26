@@ -42,6 +42,18 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     };
     assert.deepEqual(await run(device(false, 5)), [0, 1, ['모으는 중…', '내려받았습니다']]); assert.deepEqual(await run(device(true, 5)), [1, 0, ['모으는 중…']]);
   });
+  test(dir + ' 모든 표시를 파일로 받기: marks that cannot be read are not said to be none, and are read again the next time', async () => {
+    let read = async () => { throw new Error('unread'); }, came = false;
+    const d = device(false, 5), more = { S: { index: { files: [] }, state: { files: {} } }, APP_NAME: '연구실', esc: String, fetchAllMarks: async () => came, liveFiles: () => [{ id: 'a', name: '가.pdf' }], isMark: () => true, readOrder: () => 0, printedOffsets: async () => new Map(), shownName: (f) => f.name, paperLine: () => '', store: { entries: () => read() } };
+    const { exportAllMarks } = await load(d, ['app-marks.js'], more, { swapDeclared: true }), said = async () => { d.said.length = 0; await exportAllMarks(); return d.said.at(-1)[0]; };
+    assert.equal(await said(), '표시를 읽지 못했습니다. 다시 해 주세요.');
+    read = async () => [['a', { marks: [{ p: 0, text: '문장', kind: 'hl', color: '#ffe600' }] }]]; assert.equal(await said(), '내려받았습니다');
+    read = async () => [];
+    const none = await load(d, ['app-marks.js'], more, { swapDeclared: true }), then = async () => { d.said.length = 0; await none.exportAllMarks(); return d.said.at(-1)[0]; };
+    assert.equal(await then(), '아직 표시가 없습니다');
+    came = null; assert.equal(await then(), '표시를 읽지 못했습니다. 다시 해 주세요.', 'the server could not say either');
+    came = false; d.env.navigator.onLine = false; assert.equal(await then(), '인터넷에 연결되면 할 수 있습니다', 'the other devices’ marks may be on the server');
+  });
 }
 // exportAllMarks as shipped (app-marks.js); the marks it gathers (fetchAllMarks, allMarks) and the file it hands over are played here
 for (const dir of ['site/shelf','../1502','../0608']) {

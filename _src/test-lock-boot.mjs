@@ -24,7 +24,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
   test(dir + ' 다듬기 (write.js) is fetched only while it is turned on, and its drafts are left as they are', () => {
     assert.match(app, /^const WRITE_ON = false;$/m);
-    assert.match(app, /WRITE_ON \? import\('\.\/write\.js(?:\?v=\w+)?'\) : null,/);
+    assert.match(app, /WRITE_ON \? import\('\.\/write\.js(?:\?v=\w+)?'\).* : null,$/m);
     assert.equal(app.match(/import\('\.\/write\.js/g).length, 1);
     assert.doesNotMatch(app.slice(app.indexOf('function loadRest()'), app.indexOf('/* ================= start')), /write:draft|shelf:write/);
   });
