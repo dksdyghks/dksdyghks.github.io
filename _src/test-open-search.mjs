@@ -192,6 +192,20 @@ test('a kind pressed before the search itself is there is the one that opens; wo
   }
 });
 
+test('answers that come one after another on a slow line push nothing away that is shown', { skip }, async () => {
+  const x = await visit(384), { p } = x; let courts = 500; await x.ctx.route(/\/(?:hjq|precq|lawhist)\//, async (r) => { await new Promise((ok) => setTimeout(ok, r.request().url().includes('/precq/') ? courts : 500)); await r.continue(); });
+  await p.addInitScript(() => { window.__moved = []; new PerformanceObserver((l) => { for (const e of l.getEntries()) for (const s of e.sources) if (s.node?.matches?.(e.hadRecentInput ? '.slot' : '.slot, .law-body')) window.__moved.push(`${s.node.dataset.sec} ${s.previousRect.top} → ${s.currentRect.top}`); }).observe({ type: 'layout-shift', buffered: true }); });
+  for (const at of ['find', 'cases']) { await x.go(); await p.locator('[data-src]').first().waitFor(); await p.locator(`[data-src="${{ find: 'all', cases: 'cases' }[at]}"]`).click(); await p.fill('input[type=search]', '집회의 자유'); await p.keyboard.press('Enter'); await p.waitForSelector('.law-res .lrow'); await p.waitForFunction(() => !document.querySelector('.is-wait, .is-coming')); assert.deepEqual(await p.evaluate(() => window.__moved), [], at); }
+  // (read again with the courts' the last to come: the row that was read is at its place as soon as it is there, and stays)
+  const row = () => p.evaluate(() => { const c = document.querySelector('.content'), r = document.querySelectorAll('[data-sec="hj"] .lrow')[4]; return [c.scrollTop, r && Math.round(r.getBoundingClientRect().top)]; });
+  await p.evaluate(() => { document.querySelector('.content').scrollTop = 600; }); await p.waitForTimeout(600); const read = await row(); assert.equal(read[0], 600);
+  courts = 1200; await p.reload(); await p.waitForFunction(() => document.querySelector('.content')?.scrollTop > 0); assert.deepEqual(await row(), read); await p.waitForSelector('[data-sec="court"] .lrow'); await p.waitForTimeout(300); assert.deepEqual(await row(), read, 'the courts\' come after');
+  await p.locator('[data-src="papers"]').click(); await p.waitForSelector('.pp-klist > .more'); await p.evaluate(() => { document.querySelector('.pp-klist > .more').click(); }); await p.waitForFunction(() => document.querySelectorAll('.pp-klist .lrow').length > 30);
+  const paper = () => p.evaluate(() => { const l = document.querySelectorAll('.pp-klist .lrow'), r = l[27]; return r && [l.length, r.innerText.slice(0, 40), Math.round(r.getBoundingClientRect().top)]; });
+  await p.evaluate(() => { document.querySelectorAll('.pp-klist .lrow')[27].scrollIntoView(); }); await p.waitForTimeout(600); const kept = await paper(); await p.reload(); await p.waitForFunction(() => document.querySelectorAll('.pp-klist .lrow').length > 27); await p.waitForTimeout(400); assert.deepEqual(await paper(), kept, 'the second page of papers opened again');
+  assert.deepEqual(x.wrong, []); await x.ctx.close();
+});
+
 test('판례 narrowed to nothing, then asked anew or read again: what undoes it is there, and none is said to be all', { skip }, async () => {
   const x = await visit(384), { p, sees } = x, seen = () => p.evaluate(() => [[...document.querySelectorAll('[data-sec="hj"] .cs-nar select')].filter((e) => e.checkVisibility()).length > 2, document.querySelector('.law-empty').checkVisibility()]);
   await x.go('#cases=과소보호금지원칙'); await p.waitForSelector('[data-sec="hj"] .lrow'); await p.evaluate(() => { const s = document.querySelector('[data-sec="hj"] select[name="years"]'); s.append(new Option('가상', '0')); s.value = '0'; s.dispatchEvent(new Event('change', { bubbles: true })); });   // (no decision is so new, whatever the day of the test)

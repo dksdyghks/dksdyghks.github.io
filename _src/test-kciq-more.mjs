@@ -12,7 +12,7 @@ import { device, published } from './lib-kciq.mjs';
 import * as naming from './site/shelf/naming.js';
 import * as terms from './site/shelf/terms.js';
 import * as paperonly from './site/shelf/paperonly.js';
-import { norm, doiKey, mainTitle } from './site/shelf/papers.js';
+import { norm, doiKey, mainTitle, titleParts } from './site/shelf/papers.js';
 
 const shelf = new URL('./site/shelf/', import.meta.url);
 const paper = (n, t, more = {}) => ({ id: 'ART' + String(n).padStart(9, '0'), t, a: ['갑'], j: '헌법학연구', p: '학회', y: '2020', m: '06', v: '28', i: '4', fp: String(n * 10), ...more });
@@ -164,7 +164,7 @@ const papersRow = (t, more) => ({ id: t, kind: 'ARTICLE', title: t, authors: ['�
 async function find(q, { library = [], o, files = whole, kind = 'ARTICLE', search = null } = {}) {
   const k = await load(files), asked = [];
   const pfind = await loadPart(shelf, 'pfind.js', { api: { kciSearch: async () => { throw Object.assign(Error(), { code: 'no_key' }); }, markSource() {}, sourceDown: () => true },
-    papers: { norm, doiKey, mainTitle, clean: (s) => String(s || ''), tidyTitle: (s) => s, search: async (x, y) => { asked.push(x); return search ? search(x, y) : { total: library.length, rows: library.filter((r) => x.split(/\s+/).some((w) => r.title.includes(w))) }; } }, kciq: k, naming, terms, paperonly });
+    papers: { norm, doiKey, mainTitle, titleParts, clean: (s) => String(s || ''), tidyTitle: (s) => s, search: async (x, y) => { asked.push(x); return search ? search(x, y) : { total: library.length, rows: library.filter((r) => x.split(/\s+/).some((w) => r.title.includes(w))) }; } }, kciq: k, naming, terms, paperonly });
   const f = pfind.feed(q, kind), v = pfind.view(f, 'rel', '', [], o);
   const heard = []; v.start(); f.hear.add(() => heard.push(v.fixed?.to || ''));
   for (let i = 0; i < 200 && (i < 4 || f.mending || v.srcs.some((s) => s.state === 'busy')); i++) await new Promise((ok) => setTimeout(ok, 5));

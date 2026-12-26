@@ -486,7 +486,7 @@ for (const room of ['1502','0608','0224']) {
     const papers=await import(new URL('papers.js',dir)), kci=await import(new URL('kci.js',dir));
     const x={kci:'ART003310162',t:'외교공관지역의 불가침성과 관할권 면제의 한계',a:['임석원']};
     let files=[],badge=null,shortcut=null,focus=false,changes=0;
-    const title={append(e){badge=e}};
+    const cited={},put=[],title={querySelector:q=>q==='.pp-cited'?cited:null,insertBefore(e,next){badge=e;put.push(next===cited)}};
     const button={
       querySelector:s=>s==='b'?title:badge,focus(){focus=true},
       insertAdjacentHTML(pos,html){
@@ -505,7 +505,7 @@ for (const room of ['1502','0608','0224']) {
     const redraw=()=>syncPaperShelf(list,[x]);
     files=[{...file,orig:'KCI_FI003310115.pdf'}];redraw();assert.equal(changes,0);
     files=[file];redraw();redraw();
-    assert.equal(changes,1);assert.equal(badge.msg,'내 책장');assert.equal(shortcut.dataset.open,'one');
+    assert.equal(changes,1);assert.deepEqual([badge.msg,put],['내 책장',[true]],'before how often it is cited, as when it is drawn');assert.equal(shortcut.dataset.open,'one');
     files=[file,{...file,id:'two'}];redraw();
     assert.equal(changes,2);assert.equal(badge,null);assert.equal(shortcut.dataset.open,undefined);
     assert.equal(focus,true);

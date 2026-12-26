@@ -326,7 +326,7 @@ async function mainView(st) {
     const hide = i >= show ? ' hidden' : '';
     if (x.date !== last) { last = x.date; html += `<p class="cn-th" data-cn-i="${i}"${hide}>${esc(x.date ? withYear(x.date) + ' 선고' : '선고일 모름')}</p>`; }
     const open = st.open.has('o' + x.seq);
-    html += `<div class="cn-item" data-cn-i="${i}"${hide}><button type="button" class="cn-row" data-case-open="${esc(x.eventNo)}" data-cname="${esc(mend(x.title))}"${x.date ? ` data-cdate="${esc(dot(x.date))}"` : ''}><b>${esc(mend(x.title))}</b><span>${esc(x.eventNo)}${x.result ? ' · ' + resultHtml(x.result) : ''}</span></button>`
+    html += `<div class="cn-item" data-cn-i="${i}"${hide}><button type="button" class="cn-row" data-case-open="${esc(x.eventNo)}" data-cname="${esc(mend(x.title))}"${x.date ? ` data-cdate="${esc(dot(x.date))}"` : ''}><b>${esc(mend(x.title))}</b><span>${esc(x.eventNo)}${x.result ? '\u00a0·\u00a0' + resultHtml(x.result) : ''}</span></button>`
       + (x.seq ? `<button type="button" class="cn-ol" data-cn-outline="${esc(x.seq)}" aria-expanded="${open}" aria-controls="cn-ol-${esc(x.seq)}">개요</button><div class="cn-olbox" id="cn-ol-${esc(x.seq)}"${open ? '' : ' hidden'}></div>` : '') + '</div>';
   }
   const more = items.length > show ? `<button type="button" class="cn-more" data-cn-more="main">더 보기</button>` : '';

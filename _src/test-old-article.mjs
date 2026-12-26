@@ -143,7 +143,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const section = () => {
     let html = ''; const n = {textContent: ''}, more = {remove() { html = html.replace(/<button type="button" class="more">.*?<\/button>/, ''); }};
     const list = {get html() { return html; }, set innerHTML(x) { html = x; }, get innerHTML() { return html; }, insertAdjacentHTML: (w, x) => { html = w === 'afterbegin' ? x + html : html + x; },
-      querySelector: (s) => (s === '.more' ? (html.includes('class="more"') ? more : null) : html.includes(s.slice(1)) ? {} : null), querySelectorAll: (s) => (s === '.lrow' ? html.match(/class="lrow/g) || [] : []), lastElementChild: more};
+      querySelector: (s) => (s === '.more' ? (html.includes('class="more"') ? more : null) : html.includes(s.slice(1)) ? {} : null), querySelectorAll: (s) => (s === '.lrow' ? html.match(/class="lrow[ "]/g) || [] : []), lastElementChild: more};
     const sec = {dataset: {}, classList: {contains: () => false, remove() {}, toggle() {}, add() {}}, querySelector: (s) => (s === '.law-list' ? list : s === '.sec-n' ? n : null)};
     return {box: {querySelector: () => sec}, list, n};
   };
@@ -193,8 +193,8 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const asked = [], none = {total: 0, now: 0, rows: []}, byLawAll = async (law, art, para, page, old, sub) => { asked.push(['hj', old, sub]); return none; }, citingAll = async (law, art, sub, page, size, old) => { asked.push(['ct', old, sub]); return none; };
     const {caseAsks} = await screens({cases: {...cases, byLawAll}, hjq: {byArticle: async (a, n, o) => { asked.push(['ix', o.old, a.sub]); return {...none, all: [], nos: []}; }}, precq: {citingAll}});
     const run = async (q) => { asked.length = 0; const a = await caseAsks(q); for (const [, , ask] of a.secs) await ask(1); return [a.way.includes('aria-label="구 '), a.secs.map((s) => s[0]), [...new Set(asked.map(String))]]; };
-    assert.deepEqual(await run('구 가상진흥법 제22조'), [true, ['hj', 'law', 'court'], ['ix,true,0', 'hj,true,0', 'ct,true,0']]);
-    assert.deepEqual(await run('가상진흥법 제22조의3'), [false, ['hj', 'law', 'court'], ['ix,false,3', 'hj,false,3', 'ct,false,3']]);
+    assert.deepEqual(await run('구 가상진흥법 제22조'), [true, ['hj', 'court', 'law'], ['ix,true,0', 'ct,true,0', 'hj,true,0']]);
+    assert.deepEqual(await run('가상진흥법 제22조의3'), [false, ['hj', 'court', 'law'], ['ix,false,3', 'ct,false,3', 'hj,false,3']]);
     assert.deepEqual((await run('구 헌법 제9조')).slice(0, 2), [true, ['court']]); assert.deepEqual((await run('헌법 제10조'))[1], ['hj', 'court']);
   });
   // what took an old article's place. The law's record is played: its two 전부개정, two old articles of one number, today's text
@@ -246,7 +246,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     // (every row near the view)
     const IntersectionObserver = class { constructor(f) { this.f = f; } observe(target) { this.f([{isIntersecting: true, target}]); } unobserve() {} };
     const {courtSnips} = await screens({laws: lawsOf({courtCase: async (r) => said[r]}), IntersectionObserver});
-    const row = (snip) => { const tags = [], eb = {textContent: ''}, meta = {insertAdjacentHTML: (w, h) => tags.push(h), querySelector: () => null}; eb.parentNode = meta; return {tags, dataset: {snip, at: 'points'}, isConnected: true, classList: {add() {}}, parentNode: {querySelector: () => eb}}; };
+    const row = (snip) => { const tags = [], eb = {textContent: ''}, meta = {insertAdjacentHTML: (w, h) => tags.push(h), querySelector: () => null}; eb.parentNode = meta; return {tags, dataset: {snip, at: 'points'}, isConnected: true, classList: {add() {}}, parentNode: {querySelector: (s) => (s === 'span' ? {querySelector: () => ({isConnected: true})} : eb)}}; };
     const [a, b] = [row('a'), row('b')], list = {closest: () => null, querySelectorAll: () => [a, b]};
     await courtSnips(list, '가상진흥법 제22조', () => true); await new Promise((r) => setTimeout(r, 20));
     assert.deepEqual([a.tags, b.tags], [[' · <span class="cs-was">구 가상진흥법 제22조</span>'], []]);

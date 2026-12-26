@@ -92,7 +92,7 @@ export async function fillDay(sec, st, live) {
 }
 const bareNo = (s) => String(s || '').replace(/\s*\([^()]*\)\s*$/, '').replace(/\s+/g, '');
 const rowHtml = (x, date, hidden) => `<button type="button" class="cn-row ct-row" data-court-open="${esc(`대법원 ${dot(date)}${x.post.kind === '결정' ? '자' : ' 선고'} ${bareNo(x.no.split(', ')[0])}`)}"${hidden ? ' hidden' : ''}>`
-  + `<b>${esc(x.about || x.name)}</b><span>${[esc(x.no), esc(x.name), resultHtml(x.result)].filter(Boolean).join(' · ')}</span></button>`;
+  + `<b>${esc(x.about || x.name)}</b><span>${[x.no, x.name].filter(Boolean).map(esc).join(' · ')}${x.result ? `\u00a0·\u00a0${resultHtml(x.result)}` : ''}</span></button>`;
 
 /* ---------- 각급법원: the lower courts' 주요 판결, newest first ---------- */
 const LOW = 6;

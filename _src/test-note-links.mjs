@@ -450,6 +450,8 @@ for (const dir of ROOMS) {
       sc = box(); { const done = show(sc, d, said(`“${b}” 2030다1`)); sc.heard.touchstart(); await done; } assert.equal(sc.scrollTop, 0);
       sc = box({ safari: true, scroll: 300 }); await show(sc, d, both); assert.equal(sc.scrollTop, 336);
       sc = box({ scroll: 300 }); await show(sc, d, both); assert.equal(sc.scrollTop, 300);
+      // opened from an answer: the words asked, wherever they stand in what is open, and nothing moves
+      sc = box(); await show(sc, d, { words: /조치를\s*모두|형평의\s*원칙|이레\s*안/g }); assert.deepEqual([marks.get('cs-said').words.slice(-2), sc.scrollTop, sc.fold.open, sc.bar], [['조치를 모두', '형평의 원칙'], 0, false, undefined]);
     } finally {
       for (const k of ['NodeFilter', 'StaticRange', 'Highlight', 'requestAnimationFrame', 'document']) if (k in had) globalThis[k] = had[k]; else delete globalThis[k];
       if (was) Object.defineProperty(globalThis, 'CSS', was); else delete globalThis.CSS;

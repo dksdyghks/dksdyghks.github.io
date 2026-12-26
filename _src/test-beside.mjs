@@ -9,7 +9,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const did = [], heard = {}, rows = [], wide = { room: width };
     let panel = null, sheet = null, top = 0, inner = false;
     const tall = () => (panel ? 140 : 100);
-    const document = { body: { closest: () => null, append: (w) => { panel = null; sheet = w; did.push('over the page'); } }, activeElement: null, addEventListener() {}, querySelector: () => null,
+    const document = { body: { closest: () => null, append: (w) => { panel = null; sheet = w; did.push('over the page'); } }, activeElement: null, addEventListener: (t, f) => { heard[t] = f; }, querySelector: () => null,
       querySelectorAll: (q) => (q === '.content .pp-row' ? rows : []) };
     document.activeElement = document.body;
     const lines = () => [...rows, ...(more ? [more] : [])], slot = { querySelectorAll: lines }, is = (el, q) => q.split(', ').some((x) => el.names.some((n) => x.endsWith(n)));
@@ -18,15 +18,15 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const box = { names: ['input'], offsetParent: {}, closest(q) { return is(this, q) ? this : null; }, focus() { document.activeElement = box; }, select: () => did.push('box') };
     for (let i = 0; i < 8; i++) {
       const on = new Set(), r = { names: ['.pp-row', '.lrow'], dataset: { kci: 'ART' + i }, offsetParent: {}, isConnected: true, on, classList: { toggle: (c, v) => (v ? on.add(c) : on.delete(c)) }, setAttribute() {}, removeAttribute() {},
-        matches: (q) => is(r, q), closest: (q) => (q === '.of-res > .slot' ? slot : is(r, q) ? r : null), scrollIntoView() {}, focus() { document.activeElement = r; },
+        matches: (q) => is(r, q), closest: (q) => (q === '.of-res > .slot' ? slot : is(r, q) ? r : null), scrollIntoView() {}, animate: () => did.push('lit ' + i), focus() { document.activeElement = r; },
         getBoundingClientRect: () => ({ top: 68 + i * tall() - top }),
         click() { let gone = false; heard.click({ target: r, stopPropagation() { gone = true; } }); if (gone) return; did.push('paper ' + i); inner = false; part.steady(() => { if (part.canBeside()) part.besideIn({ isConnected: true, classList: { add() {}, remove() {} }, matches: () => !!panel, style: { setProperty() {} }, querySelector: (q) => (q === '.sheet' ? { scrollTop: 40, querySelectorAll: () => [], setAttribute() {}, removeAttribute() {} } : q.startsWith('.paper-sheet') ? (inner ? null : {}) : q === '.btn.primary' ? { click: () => did.push('original ' + i) } : null) }); }); } };
       rows.push(r);
     }
-    const S = { view: { kind }, readerId: '' }, $ = (q, w) => w ? w.querySelector(q) : ({ '.main > .sheet-wrap': panel, '.bar .find input': box, '.content': content, '.content .law-cols': {}, '.content .pp-row': rows[0], '.main': { get clientWidth() { return wide.room; }, append: (w) => { panel = w; sheet = null; } } })[q] || (q.startsWith('body > .sheet-wrap') ? sheet : null);
+    const S = { view: { kind }, readerId: '' }, $ = (q, w) => w ? w.querySelector(q) : ({ '.main > .sheet-wrap': panel, '.sheet-wrap': panel || sheet, '.bar .find input': box, '.content': content, '.content .law-cols': {}, '.content .pp-row': rows[0], '.main': { get clientWidth() { return wide.room; }, append: (w) => { panel = w; sheet = null; } } })[q] || (q.startsWith('body > .sheet-wrap') ? sheet : null);
     const part = await loadPart(new URL(dir, import.meta.url), ['app-beside.js', 'app-head.js'], { S, $, document, innerWidth: width, ResizeObserver: class { constructor(f) { wide.turn = () => f([], this); } observe() {} disconnect() { wide.turn = null; } }, closeSheet: () => { did.push('closed'); panel = null; }, innerHeight: 730, lockShown: false, setTimeout, clearTimeout, addEventListener: (t, f) => { heard[t] = f; }, MutationObserver: class { observe() {} disconnect() {} } });
     const key = (k, more = {}) => { const e = { key: k, code: '', target: document.activeElement, preventDefault() { e.defaultPrevented = true; }, ...more }; heard.keydown(e); return !!e.defaultPrevented; };
-    return { ...part, S, did, wide, more, heard, goIn: () => { inner = true; }, rows, box, content, document, key, marked: () => rows.flatMap((r, i) => (r.on.has('is-on') ? [i] : [])), y: (i) => rows[i].getBoundingClientRect().top, shut: () => part.steady(() => { panel = null; }) };
+    return { ...part, S, did, wide, more, heard, goIn: () => { inner = true; }, rows, box, content, document, key, marked: () => rows.flatMap((r, i) => (r.on.has('is-on') ? [i] : [])), y: (i) => rows[i].getBoundingClientRect().top, shut: () => part.steady(() => { panel = null; }), uncover: () => { sheet = null; } };
   }
   test(dir + ' ↓ held down asks for the paper it rests on alone; Enter opens that one, and a press on it again asks nothing', async () => {
     const r = await room();
@@ -45,6 +45,14 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
     const r = await room(); r.content.scrollTop = 300;
     const y = r.y(5); r.rows[5].click(); assert.equal(r.y(5), y);
     const z = r.y(6); r.rows[6].click(); assert.equal(r.y(6), z); r.shut(); assert.equal(r.y(6), z);
+  });
+  test(dir + ' back at the list from what a row opened — its sheet closed, its original\'s tab left — that row is lit, once, where it can be seen', async () => {
+    const r = await room({ width: 820 }), lit = (f) => { r.did.length = 0; f(); return r.did.filter((x) => x.startsWith('lit')); }, back = () => { r.document.hidden = false; r.heard.visibilitychange?.(); };
+    assert.deepEqual(lit(back), [], 'nothing pressed yet');
+    r.rows[2].click(); r.document.hidden = true; assert.deepEqual([lit(() => r.heard.visibilitychange?.()), lit(back), lit(back)], [[], ['lit 2'], []]);
+    r.rows[3].click(); r.document.body.append({}); assert.deepEqual(lit(back), [], 'a sheet still over the list');
+    r.content.scrollTop = 5000; r.uncover(); assert.deepEqual(lit(back), [], 'scrolled away from');
+    const mark = {closest: (q) => (/pp-fav/.test(q) ? mark : /lrow/.test(q) ? r.rows[4] : null)}; r.content.scrollTop = 0; r.rows[3].click(); lit(back); r.heard.click({target: mark, stopPropagation() {}}); assert.deepEqual(lit(back), [], 'its bookmark opens nothing');
   });
   test(dir + ' the marked row answers for its own paper: after going on inside the panel a press, or Enter, brings it back', async () => {
     const r = await room(); r.rows[2].click(); r.goIn();

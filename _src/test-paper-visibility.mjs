@@ -32,7 +32,7 @@ for (const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502'
     }
     const clean=s=>String(s||'');
     const p=await loadPart(new URL(dir,import.meta.url),['pfind.js','paperonly.js'],{api:{},
-      papers:{norm:clean,clean,mainTitle:clean,tidyTitle:clean,koFirst:x=>x},naming:{...naming,personName:clean,hangulize:clean},
+      papers:{norm:clean,clean,mainTitle:clean,titleParts:t=>({main:t}),tidyTitle:clean,koFirst:x=>x},naming:{...naming,personName:clean,hangulize:clean},
       kciq:{words:s=>s.split(' '),bare:clean},terms:{expand:()=>[],isLegalTerm:()=>false}},{expose:['Feed']});
     const f=new p.Feed('행정소송','ARTICLE');
     for(const row of fixture)f.pool.add(p.partOf.idx({...row,journal:row.j,publisher:row.p}),f.seq++);

@@ -21,8 +21,8 @@ const LETTERS = /[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿豈-﫿]+/g;
 export const words = (q) => String(q || '').normalize('NFKC').replace(LETTERS, ' ').toLowerCase().split(' ').filter(Boolean);
 // a word's ending particle, as typed ('직업의 자유', '헌법재판소의 결정'), is not asked for: '업의' would leave out every title
 // that says '직업선택의'; a two-letter word (정의, 국가) is left as it is. (_tools/kci_words.py reads PARTICLE from here.
-// Two particles together go as one, '법원에의 접근' — but '결과의', '도로의' are nouns with one.)
-const PARTICLE = /(?:에서의|에게의|으로부터의|(?<!으)로부터의|으로서의|(?<!으)로서의|으로의|(?<![으도항진경통])로의|에의|(?<![결효성초경통교학])과의|와의|까지의|부터의|에서는|에서도|에게는|에는|에도|으로서|에서|에게|으로|부터|까지|로서|의|은|는|이|가|을|를|에|와|과|로|도|만)$/;
+// Two particles together go as one, '법원에의 접근' — but '결과의', '도로의' are nouns with one; and '도' ends more words, 행정지도 · 준강도 · 신뢰도, than it follows.)
+const PARTICLE = /(?:에서의|에게의|으로부터의|(?<!으)로부터의|으로서의|(?<!으)로서의|으로의|(?<![으도항진경통])로의|에의|(?<![결효성초경통교학])과의|와의|까지의|부터의|에서는|에서도|에게는|에는|에도|으로서|에서|에게|으로|부터|까지|로서|의|은|는|이|가|을|를|에|와|과|로|만)$/;
 export const bare = (w) => { if (!/[가-힣]$/.test(w) || w.length < 3) return w; const b = w.replace(PARTICLE, ''); return b.length >= 2 ? b : w.replace(/의$/, ''); };
 // the words that only join others ('감사원에 의한 직무감찰') or only ask ('승계 여부'): not asked for while two others are
 const JOINS = /^(?:대한|대하여|관한|관하여|관련하여|관련한|관련된|의한|의하여|위한|위하여|따른|통한|있어서|있어서의|어떤|어떻게|어떠한지|및|또는|여부|[있없하되]는[가지])$/;

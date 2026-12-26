@@ -112,7 +112,7 @@ test("a month's paper says whose 법학연구 it is", async () => {
   const rows = months.map(([j, p, sn], i) => ({ id: 'ART90000000' + i, t: '권한의 배분*', a: ['洪 吉 童'], j, p, sn, y: '2026', m: '11', v: '3', i: '1' }));
   const { kciNew, kciRow } = await loadShelf(shelf, 'app-kci.js', { papers, naming, matchingFile: () => null, paperShortcut: () => '', fetch: async () => ({ ok: true, json: async () => rows }) });
   const line = (html) => /<span[^>]*>(.*?)<\/span>/.exec(html)[1].replace(/<[^>]+>/g, '|');
-  assert.deepEqual((await kciNew()).map((x) => line(kciRow(x, {}))), ['법학논총 · 전남대학교 법학연구소', '법학연구 · 연세대학교 법학연구원', '법학연구', '경희법학', '공법연구'].map((j, i) => `|洪吉童|||${j} ${papers.issueText({ journal: months[i][0], v: '3', i: '1', y: '2026' })}\u00a0·\u00a02026.\u00a011.`));
+  assert.deepEqual((await kciNew()).map((x) => line(kciRow(x, {}))), ['법학논총 · 전남대학교 법학연구소', '법학연구 · 연세대학교 법학연구원', '법학연구', '경희법학', '공법연구'].map((j, i) => `|洪吉童|||${j} ${papers.issueText({ journal: months[i][0], v: '3', i: '1', y: '2026' }).replace(' ', '\u00a0')}\u00a0·\u00a02026.\u00a011.`));
   assert.equal((await kciNew())[0].t, '권한의 배분');
   assert.match(kciRow({ ...rows[0], ab: '권한을 나누는 까닭을 본다.' }, {}, { snip: true }), /권한을 나누는 까닭/); assert.equal(kciRow({ ...rows[0], ab: '.' }, {}, { snip: true }), kciRow(rows[0], {}, { snip: true }));
   // (the other names several houses print, in their Chinese letters too; one of its own keeps its short line)
@@ -455,6 +455,13 @@ test('the words a question only asks with are not looked for', async () => {
   assert.ok(p(q + ' - 가상의 판결을 소재로 -', '2005') > p('사실의 불고지와 취소 사유', '2026'));
 });
 
+test('what is on the question itself first: a word of the title before letters across two words, the title before its subtitle, and of many alike those much cited', async () => {
+  const { kciq, pfind } = await searching(), of = (q) => { const sc = pfind.scorer(q); return (t, y, c = 0) => sc({ t, y, c, a: [], kw: [], journal: '가상법학', ab: '' }); };
+  const fraud = of('사기'); assert.ok(fraud('사기의 고의', '1999') > fraud('재량권 심사 기준의 정비', '2026')); assert.ok(fraud('컴퓨터사기의 기수', '1999') > fraud('재량권 심사 기준의 정비', '2026'));
+  for (const q of ['비례의 원칙', '비례원칙']) { const p = of(q); assert.ok(p('비례의 원칙과 그 한계', '2012') > p('가상 규제의 위헌성 - 비례의 원칙을 중심으로 -', '2026'), q); assert.ok(p('비례의 원칙과 그 한계', '2010', 200) > p('비례의 원칙과 그 심사', '2026', 0), q); }
+  const equal = of('평등의 원칙'); assert.equal(equal('평등원칙과 그 심사', '2012'), equal('평등의 원칙과 심사', '2012')); assert.ok(equal('평등원칙과 그 심사', '2012') > equal('불평등원칙과 그 심사', '2012'));   // (one word or two)
+  assert.deepEqual(['행정지도', '행정지도의', '심사강도', '준강도의', '신뢰도'].map(kciq.bare), ['행정지도', '행정지도', '심사강도', '준강도', '신뢰도']);   // (도 ends more words than it follows)
+});
 test('a case asked with a subject: the papers of both first, then those on the subject where few have the case', async () => {
   const of = async (l) => {
     const { ask } = await searching({ files: indexOf(l) }), { v } = await ask('양심적 병역거부 대법원 2016도10912');
@@ -783,7 +790,7 @@ test("a row's journal and issue are pressed with a mouse, the issue only where t
     const { ppRow } = await loadShelf(shelf, ['app-papers-find.js', 'app-kci.js'], { S, papers, naming, kciq: { issueKey: (r) => [r.v || '', r.i || '', r.y || ''].join('|') }, pfind: { gradeOf: () => '' }, narrowedTo: () => ({}), matchingFile: () => null, favX: () => null, favOf: () => '', favKey: () => '', paperShortcut: () => '' }, { expose: ['ppRow'], replace: { finePointer: () => mouse } });
     const r = { n: 1, t: '선거구의 획정', a: ['홍길동'], journal: '가상법학', y: '2023', m: '6', v: '12', i: '3', parts: { idx: { v: '12', i: '3', y: '2023' } } };
     const links = (x, jOf) => [...ppRow(x, new Map(), jOf, 'ARTICLE').matchAll(/<i class="pp-jn"([^>]*)>(.*?)<\/i>/g)].map((m) => [m[2], /data-ji="(.*?)"/.exec(m[1])?.[1] || '']);
-    assert.deepEqual(links(r, () => jl[0]), mouse ? [['가상법학', ''], ['제12권 제3호', '12|3|2023']] : []);
+    assert.deepEqual(links(r, () => jl[0]), mouse ? [['가상법학', ''], ['제12권\u00a0제3호', '12|3|2023']] : []);
     assert.deepEqual(links({ ...r, parts: {} }, () => jl[0]), mouse ? [['가상법학', '']] : []); assert.deepEqual(links(r, () => null), []);
   }
 });
@@ -985,7 +992,7 @@ test('a word asked alone is not found by its pieces: such papers are similar one
   const said = async (q) => { const { v } = await (await searching({ files: published })).ask(q); do await v.settle(4000); while (await v.probe()); const c = v.count(); return [c.exact, c.sim, v.next(40).map((r) => v.lv(r)).join('')]; };
   assert.deepEqual((await said('한국제강'))[0], 0);
   const [exact, sim, order] = await said('인사청문제도');
-  assert.ok(exact >= 4 && sim >= 9 && order === '0'.repeat(exact) + '1'.repeat(sim), order);
+  assert.ok(exact >= 4 && sim >= 7 && order === '0'.repeat(exact) + '1'.repeat(sim), order);
 });
 
 test('a family name before the words puts that author first, and is looked for in no title', async () => {

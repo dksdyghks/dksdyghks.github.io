@@ -536,6 +536,15 @@ const fieldsOf = (r) => r._n || (r._n = { T: norm(r.t), A: (r.a || []).map(akey)
 const wordsOf = (q) => [...new Set((kciq.asked || kciq.words)(q).map(kciq.bare).map(norm).filter(Boolean))];
 // a word, and the other name of what it names in short (공수처 고위공직자범죄수사처): one of them said is the word said
 const names = (w) => [w, ...(terms.shortOf?.(w) || []).map(norm).filter((x) => x !== w)];
+// how a title has a word: 2 at the head of one of its words or right after another word asked ('평등원칙'), 1 inside one, 0 only across a space ('사기' in '심사 기준')
+function stands(r, f, w, ws) {
+  const t = f.W ??= String(r.t).split(/[^\p{L}\p{N}]+/u).map(norm).filter(Boolean).join(' ');
+  let best = 0;
+  for (const m of t.matchAll(new RegExp([...w].join(' ?'), 'g'))) { if (!m.index || t[m.index - 1] === ' ' || ws.some((o) => o !== w && t.endsWith(o, m.index))) return 2; if (!m[0].includes(' ')) best = 1; }
+  return best;
+}
+// one idea asked in two words ('비례의 원칙', '집회의 자유'): as many titles hold it as hold a word asked alone
+const oneIdea = (q) => !!topicForms(q) || /^[가-힣]{2,}의 [가-힣]{2,}$/.test(q.trim());
 export function scorer(q) {
   // (one letter beside other words is a surname, 윤 양심적 병역거부: it puts that surname's papers first and is looked for nowhere else)
   const every = wordsOf(q), rest = every.filter((w) => !/^[가-힣]$/.test(w)), typed = rest.length ? rest : every, surname = rest.length === every.length - 1 && every.find((w) => !rest.includes(w));
@@ -547,7 +556,7 @@ export function scorer(q) {
       let s = 0;
       // (a word that is one of the authors' names counts as the author, even where a title also says it: a person asked for
       // wants their papers before the interviews and reports that carry their name in the title)
-      if (f.A.includes(w)) s = 3; else if (f.T.includes(w)) { s = 3; inT++; } else if (f.K.includes(w)) s = 2; else if (f.J.includes(w)) s = 1.5; else if (f.B.includes(w)) s = 1;
+      if (f.A.includes(w)) s = 3; else if (f.T.includes(w)) { const at = stands(r, f, w, ws); s = [0.8, 2.85, 3][at]; if (at) inT++; } else if (f.K.includes(w)) s = 2; else if (f.J.includes(w)) s = 1.5; else if (f.B.includes(w)) s = 1;
       else { const h = halves(f.T, w); if (h) { s = h === 2 ? 2.7 : 2.2; inT++; } else if (halves(f.K, w)) s = 1.6; else if (halves(f.B, w)) s = 0.8; }
       sum += s;
     }
@@ -570,7 +579,8 @@ export function scorer(q) {
     const y = Number(r.y) || 0;
     if (y) score += 0.4 * Math.min(1, Math.max(0, (y - 1980) / 46));
     // (many titles hold a word asked alone: among them the citations count a little, thirty as eleven years. A journal asked by name goes by its years)
-    return every.length > 1 || f.J === whole ? score : score + 0.02 * Math.log2(1 + (r.c || 0));
+    if (every.length <= 3 && ws.length && inT === ws.length) { const M = f.M ??= norm(papers.titleParts(r.t).main); if (ws.every((w) => M.includes(w) || halves(M, w))) score += 0.3; }   // (in the title itself, not its subtitle alone)
+    return (every.length > 1 && !oneIdea(q)) || f.J === whole ? score : score + 0.02 * Math.log2(1 + (r.c || 0));
   };
 }
 // words found in titles of every kind: never a question's point by themselves
@@ -935,7 +945,7 @@ class View {
     this.ids = [];
     if (art) this.add('idx:' + by, 'idx', { sort: by });
     if (art && sort === 'cited') this.add('idx:cited', 'idx', { sort: 'cited' });   // (the index knows the most cited of its own at once)
-    if (art && sort === 'rel' && !this.journalName && !f.near && wordsOf(f.q).length === 1) this.add('idx:top', 'idx', { sort: 'cited', size: FEW });   // (of the many a single word finds, the index's first page has the newest alone)
+    if (art && sort === 'rel' && !this.journalName && !f.near && (wordsOf(f.q).length === 1 || oneIdea(f.q))) this.add('idx:top', 'idx', { sort: 'cited', size: FEW });   // (of the many a single word finds, the index's first page has the newest alone)
     if (sort === 'rel') for (const k of f.near?.ask || []) this.add('idx:near:' + k, 'idx', { sort: by, rq: f.q + ' ' + k, near: true, size: FEW });
     this.add('nanet:' + by, 'nanet', { sort: by });
     if (art) this.add('kci', 'kci', {});   // (one answer for every order: they are put in order here)

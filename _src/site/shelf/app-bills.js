@@ -17,7 +17,7 @@ import { OPEN } from './research.js';
 import { upload } from './app-upload.js';
 import { partsOf } from './app-outline.js';
 import { fileOfCase, isOfCase, keptCase } from './app-paper-info.js';
-import { hereLine, nav, noteScroll, toast, sheetRec, placeOf, leaveSheet, sheet, closeSheet, nameHtml, shownName } from './app-ui.js';
+import { asLeft, hereLine, nav, noteScroll, scrollBackTo, secKey, secScroll, toast, sheetRec, placeOf, leaveSheet, sheet, closeSheet, nameHtml, shownName } from './app-ui.js';
 /* ---------- 국회 계류 법안 ---------- */
 // Under an article, the bills now before the Assembly that would change it; under a whole law, all of them, newest first.
 // The first look at a law with many bills takes a while (the server reads each bill's 주요내용): what is found shows as it comes.
@@ -151,7 +151,7 @@ async function courtCard(box, q, live, mineP = null, asked = '') {
     box.innerHTML = d ? `<h2 class="sec-h">법원 판결</h2>${apart ? '' : here}${caseCardFav(`<button type="button" class="case-card" data-court-open="${esc(ref)}"><b>${esc(d.name || d.no)}</b><span>${esc(laws.courtCite(d))}</span>${head ? `<em>${esc(head.length > 160 ? head.slice(0, 158) + '…' : head)}</em>` : ''}</button>`, d)}`
       + (others.length ? `<p class="law-note court-also">같은 번호의 다른 판결 ${others.map((c) => `<button type="button" class="law-eg" data-cq="${esc(c + ' ' + q.no)}">${esc(c)}</button>`).join(' · ')}</p>` : '')
       + (d.note ? `<p class="law-note">${esc(d.note)}</p>` : '') : plain(courtNone(q, file));
-    if (d) precq.nowOf(String(d.courtName || '').replace(/\s+/g, ''), d.filed?.no || d.no).then((now) => { if (now && live()) $('.case-card > span', box).insertAdjacentHTML('beforeend', ` · <span class="pq-now">${esc(now)}</span>`); }, () => {});
+    if (d) precq.nowOf(String(d.courtName || '').replace(/\s+/g, ''), d.filed?.no || d.no).then((now) => { if (now && live()) $('.case-card > span', box).insertAdjacentHTML('beforeend', `\u00a0·\u00a0<span class="pq-now">${esc(now)}</span>`); }, () => {});
     if (!d) { courtOffer(box, ref); box.onclick = (e) => { const b = e.target.closest('[data-court]'); if (b) courtSheet(b.dataset.court); }; courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }
   } catch (e) {
     if (live()) { box.innerHTML = plain(lawErr(e)); cases.askAgain(box, box._again); courtDayLine(box, asked, null); const mp = mineP && mineP(); if (mp) mp.then((rs) => { if (live() && box.isConnected) courtDayLine(box, asked, rs); }); }
@@ -490,14 +490,21 @@ function srcGo(kind, v, bySwitch = false) {
   // (a question asked by a pause in the typing is a passing place, which the next one takes over: made a place of its own
   // here, so ‹ comes back to the answer that was on screen, not to the screen before it)
   const st = history.state; if (st && st.nav && st.typed && !st.sheet) history.replaceState({ ...st, typed: false }, '');
-  if (kind === 'papers') { noteScroll(); stopAsking(); S.view = { kind, folder: null }; S.q = ''; S.select = null; if (!bySwitch || q !== S.pq) { S.pjv = ''; S.pj = ''; } S.pq = q; render(); $('.content').scrollTop = 0; nav(); return; }   // (the same words by the switch: the journal chosen there still is)
-  lawGo(q, kind);
+  // (the question it was asked last: its answer as it was left — the pages, what it was narrowed to, the line)
+  const again = bySwitch && !!q && q === { all: S.aq, papers: S.pq, cases: S.cq, law: S.lq }[kind];
+  if (kind === 'papers') { noteScroll(); stopAsking(); S.view = { kind, folder: null }; S.q = ''; S.select = null; if (!bySwitch || q !== S.pq) { S.pjv = ''; S.pj = ''; } S.pq = q; drawn(again); return; }   // (the same words by the switch: the journal chosen there still is)
+  lawGo(q, kind, null, again);
 }
-function lawGo(q, kind = 'law', old = null) {   // to 법령 (or 판례, or 전체), asking q
+function drawn(again) {
+  if (again) asLeft(); else render();
+  $('.content').scrollTop = 0; window.scrollTo(0, 0); nav();
+  if (again) scrollBackTo(secScroll.get(secKey()) || 0);
+}
+function lawGo(q, kind = 'law', old = null, again = false) {   // to 법령 (or 판례, or 전체), asking q
   noteScroll(); stopAsking();
   S.view = { kind, folder: null }; S.q = ''; S.select = null; if (kind === 'cases') S.cq = q; else if (kind === 'all') S.aq = q; else S.lq = q;
   S.lold = kind === 'law' && old ? { q, ...old } : null;
-  render(); $('.content').scrollTop = 0; window.scrollTo(0, 0); nav();
+  drawn(again);
 }
 // Preserve the citation's source date in navigation history even if it does not explicitly name an older law version.
 const oldOf = (el) => {
@@ -545,7 +552,7 @@ function caseSheet(no, trail = [], hint = {}, said = null) {
     add.onclick=()=>keepPassage({kind:'헌재결정',title:cases.cite(d),cite:cases.citeCopy(d).text,url:laws.lawGoKr.decision(no)},box);
     readOpen(box);
     cases.wireCase(body, d, { hint, copy: copyText, onBook: () => { h.textContent = cases.cite(d); cp.hidden = false; cp.onclick = () => { const c = typeof cases.citeCopy === 'function' ? cases.citeCopy(d) : { text: cases.citeFull(d), note: cases.citeNote(d) }; copyText(c.text, c.incomplete ? c.note || '판례집 권·쪽 없이 복사했습니다' : c.note); }; } });
-    if (!d.pending && said) import('./quoted.js').then((m) => m.show(body, d, said), () => {});
+    if (said && (!d.pending || said.words)) import('./quoted.js').then((m) => m.show(body, d, said), () => {});
     if (!d.pending && typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 3/4 (what it cites)
     if (!d.pending) { appendShelfCites(box, no, '내 책장에서 이 결정을 인용한 곳'); aboutSec(box, no, d, here); }   // (after the preview: its body is replaced)
   };

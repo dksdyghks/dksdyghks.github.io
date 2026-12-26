@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, nav, navNow, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet, linkSheet;
+let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, nav, navNow, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet, scrollBackTo, linkSheet;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -60,7 +60,7 @@ function loadRest() {
     import('./app-paper-info.js').then((m) => { ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon } = m); }),
     import('./app-places.js').then((m) => { ({ stateDirty, restorePositions, mergeState, pushState, prefetch } = m); }),
     import('./app-settings.js').then((m) => { ({ linkSheet } = m); }),
-    import('./app-ui.js').then((m) => { ({ onPop, nav, navNow, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet } = m); }),
+    import('./app-ui.js').then((m) => { ({ onPop, nav, navNow, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet, scrollBackTo } = m); }),
     import('./app-move.js'),
     import('./app-find-all.js'),
     import('./hjq.js').then((m) => { hjq = m; }),
@@ -105,7 +105,7 @@ const $ = (s, r = document) => r.querySelector(s);
 // the characters that turn the direction of the text around (a file named '\u202Efdp.exe' shows as 'exe.pdf'): never shown
 const unbidi = (s) => String(s ?? '').replace(/[\u202A-\u202E\u2066-\u2069]/g, '');
 // what a line's end may not part, for the screen only: a date, a colon or dash from the word before it, ')' from its particle, a range of pages
-const unbroken = (s) => String(s ?? '').replace(/\d{4}\. \d{1,2}\.(?: \d{1,2}\.)?/g, (d) => d.replace(/ /g, '\u00a0')).replace(/ (?=[:—] )/g, '\u00a0').replace(/([)’”」』]|\d–)(?=[가-힣\d])/g, '$1\u2060');
+const unbroken = (s) => String(s ?? '').replace(/\d{4}\. \d{1,2}\.(?: \d{1,2}\.)?/g, (d) => d.replace(/ /g, '\u00a0')).replace(/ (?=[:—] )/g, '\u00a0').replace(/(제\d+[권집]) (?=제\d)/g, '$1\u00a0').replace(/([)’”」』]|\d–)(?=[가-힣\d])/g, '$1\u2060');
 const esc = (s) => unbidi(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeHref = (u) => (/^https?:\/\//i.test(String(u || '')) ? esc(u) : '#');   // an address from outside: http(s) only, escaped
 const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
@@ -847,6 +847,7 @@ function openHash() {
     if (st?.sheet && same) { if (!st.rec || !reopenSheet(st.rec)) history.go(-1 - (st.chain || 0)); return; }
     if (!same) history.replaceState(null, '');
     nav();
+    if (same) scrollBackTo(st.scroll || 0);
     if (openNo) { if (cases.caseQuery(openNo)) caseSheet(cases.caseQuery(openNo)); else if (laws.courtQuery(openNo)) courtSheet(openNo); }
   }
 }

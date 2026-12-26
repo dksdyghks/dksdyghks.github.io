@@ -259,6 +259,8 @@ const ABBR = {
   스토킹처벌법: '스토킹범죄의 처벌 등에 관한 법률', 국정감사법: '국정감사 및 조사에 관한 법률', 국회증언감정법: '국회에서의 증언ㆍ감정 등에 관한 법률',
   제주특별법: '제주특별자치도 설치 및 국제자유도시 조성을 위한 특별법', 부동산실명법: '부동산 실권리자명의 등기에 관한 법률', 상가임대차법: '상가건물 임대차보호법',
   주택임대차법: '주택임대차보호법', 가족관계등록법: '가족관계의 등록 등에 관한 법률', 채무자회생법: '채무자 회생 및 파산에 관한 법률', 자본시장법: '자본시장과 금융투자업에 관한 법률',
+  산재법: '산업재해보상보험법', 건보법: '국민건강보험법', 여객자동차법: '여객자동차 운수사업법', 건산법: '건설산업기본법', 집합건물법: '집합건물의 소유 및 관리에 관한 법률',
+  행기법: '행정기본법', 사학법: '사립학교법', 학폭법: '학교폭력예방 및 대책에 관한 법률', 부가세법: '부가가치세법', 상증세법: '상속세 및 증여세법',
   약관규제법: '약관의 규제에 관한 법률', 약관법: '약관의 규제에 관한 법률', 표시광고법: '표시ㆍ광고의 공정화에 관한 법률', 할부거래법: '할부거래에 관한 법률', 방문판매법: '방문판매 등에 관한 법률',
   전자상거래법: '전자상거래 등에서의 소비자보호에 관한 법률', 학교폭력예방법: '학교폭력예방 및 대책에 관한 법률', 지방교육자치법: '지방교육자치에 관한 법률',
   공원녹지법: '도시공원 및 녹지 등에 관한 법률', 도시재정비법: '도시재정비 촉진을 위한 특별법', 빈집법: '빈집 및 소규모주택 정비에 관한 특례법', 조달사업법: '조달사업에 관한 법률',
@@ -447,8 +449,10 @@ async function resolveLaw(asked) {
   };
   let hit = at(base) || (ABBR[dirOf(base)] && at(ABBR[dirOf(base)]));
   if (hit && !hit.guess) return hit;
-  const official = await officialName(base).catch(() => null);   // an abbreviation, or a law newer than the index
+  let heard = true;
+  const official = await officialName(base).catch(() => { heard = false; return null; });   // an abbreviation, or a law newer than the index
   if (official) { const o = at(official); if (o && !o.guess) return o; hit = hit || o; if (!hit && idx) hit = { dir: dirOf(official), file: part || '법률', guess: true }; }
+  if (!hit && !heard) throw fail(navigator.onLine ? 'unavailable' : 'offline');   // (not asked is not absent)
   return hit;   // a word that only ends like a law's name (관습헌법) is not asked for
 }
 async function mirrorFile(dir, file, ref = 'main') {

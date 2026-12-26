@@ -184,6 +184,7 @@ async function allView(box, q, live, commit, early = null) {
   const bare = new Set();   // (those with nothing to show, and nothing left unasked)
   // (meant: what 논문 read a misspelt question as, or null. unread: those with nothing for the words as typed, asked again when 논문 reads them only later)
   let none = '', meant = null, told; const unread = [];
+  let before = null;   // (the answer of the section above)
   secs.forEach((sec, i) => {
     const kind = sec.dataset.sec, at = $('.law-list', sec), count = (t) => { if (drawn.has(sec)) setText($('.sec-n', sec), t.replace(/ · /g, '\u00a0· ')); }, mine = cols[place[i]];
     const free = () => !secs.some((x, k) => k > i && place[k] === place[i] && drawn.has(x) && seen(x));
@@ -222,12 +223,9 @@ async function allView(box, q, live, commit, early = null) {
       });
       if (!i) commit();
     };
-    // (논문 about an article: the index of papers is read whole to answer it — some 50 MB — so it is asked by a tap)
-    if (kind === 'papers' && articleAsk(read)) {
-      slotState(sec, 1); slotFold(sec, '', () => { sec.classList.add('is-wait'); setText($('.slot-st', sec), '검색 중'); again(true); });
-      return;
-    }
-    const got = start(), turn = Promise.race([mine.above, ...(mine.hold ? [mine.hold] : [])]);
+    // (논문 about an article: more of their index is read for it than for words, so its cases go first; not 법제처's text, which may take long)
+    const got = kind === 'papers' && articleAsk(read) ? before.then(start) : start(), turn = Promise.race([mine.above, ...(mine.hold ? [mine.hold] : [])]);
+    before = got;
     mine.above = Promise.all([mine.above, got]);
     if (mine.hold) got.then(mine.next);
     mine.hold ||= Promise.race([Promise.all([got, wait(HOLD)]), mine.other.then(() => wait(LEAD))]);

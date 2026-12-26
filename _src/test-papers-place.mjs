@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {loadShelf} from './lib-module-harness.mjs';
+import {loadPart, loadShelf} from './lib-module-harness.mjs';
 import {journalPage} from './site/shelf/journal-pages.js';
 import {published} from './lib-kciq.mjs';
 
@@ -34,6 +34,25 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.equal(history.length, 2);
     assert.deepEqual([history.state.nav.ks, history.state.nav.pj, history.state.scroll, history.state.key, history.state.depth, history.state.from], ['cited', '', 70, key, depth, from]);
     S.pjv = '공법연구\u0001'; nav(); assert.equal(history.length, 3);   // (a journal's own list is another screen)
+  });
+  test(dir + ' the line read is kept with its place each time the scrolling rests, for a page read again or let go of by the device', async () => {
+    const history = browser(), heard = {}, c = {scrollTop: 0, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => []};
+    const {S, nav} = await loadShelf(at, 'app-ui.js', {history, $: (q) => (q === '.content' ? c : null), document: {addEventListener: (t, f) => { (heard[t] ||= []).push(f); }, querySelector: () => null, querySelectorAll: () => []}});
+    const roll = (y, target = c) => { target.scrollTop = y; for (const f of heard.scroll || []) f({target}); }, rest = () => new Promise((r) => setTimeout(r, 330));
+    S.view = {kind: 'cases', folder: null}; S.cq = '가상의 물음'; nav();
+    roll(400); roll(900); assert.equal(history.state.scroll, undefined, 'not while it runs'); await rest(); assert.equal(history.state.scroll, 900);
+    roll(50, {}); await rest(); assert.equal(history.state.scroll, 900, 'a box in the page is no page'); assert.equal(history.length, 1);
+  });
+  test(dir + ' the same question by the switch: its answer as it was left, at its line; another question, or the same one asked again, from its top', async () => {
+    const history = browser(), drawn = [], S = {view: {kind: 'papers'}, pq: '가상의 물음', aq: '', cq: '', lq: ''}, c = {scrollTop: 0, scrollHeight: 9000, clientHeight: 700, isConnected: true, getAttribute: () => null, querySelector: () => null, querySelectorAll: () => []};
+    const ui = await loadPart(at, ['app-ui.js', 'app-bills.js'], {history, S, $: (q) => (q === '.content' ? c : null), shared: {}, VIEWS: [], isSrc: () => true, isDoc: () => false, closeRail() {}, stopAsking() {}, paintSteps() {}, I: {}, window: {scrollTo() {}},
+      paperLinkText: () => '', location: {hash: '', pathname: '/', search: ''}, document: {addEventListener() {}, querySelector: () => null, querySelectorAll: () => []}, render() { drawn.push(ui.isStep()); c._left = ui.isStep(); }});
+    const {srcGo, nav} = ui, go = (...x) => { srcGo(...x); return [S.view.kind, drawn.at(-1), c.scrollTop]; };
+    nav(); c.scrollTop = 1800;
+    assert.deepEqual(go('cases', '가상의 물음', true), ['cases', false, 0]); c.scrollTop = 2400;
+    assert.deepEqual(go('papers', '가상의 물음', true), ['papers', true, 1800]); assert.deepEqual(go('cases', '가상의 물음', true), ['cases', true, 2400]);
+    assert.deepEqual(go('papers', '다른 물음', true), ['papers', false, 0]); c.scrollTop = 700;
+    assert.deepEqual(go('papers', '다른 물음'), ['papers', false, 0]); c.isConnected = false;
   });
   test(dir + ' an answer used while typing is a question asked', async () => {
     const history = browser(), {S, nav, keepAsked} = await loadShelf(at, 'app-ui.js', {history}, {expose: ['keepAsked']});

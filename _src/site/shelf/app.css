@@ -229,7 +229,7 @@ summary::-webkit-details-marker { display: none; }
 .row.hits > .more { margin-top: 6px; }
 .snip { text-align: left; font-size: 13px; color: var(--ink-2); line-height: 1.45; padding: 4px 8px; }
 .snip em { font-style: normal; font-weight: 700; color: var(--accent); margin-right: 6px; }
-mark { color: inherit; border-radius: 3px; padding: 0 1px; }
+mark { color: inherit; border-radius: 3px; margin: 0 -1px; padding: 0 1px; }
 .empty-big { text-align: center; padding: 64px 20px; color: var(--faint); }
 .empty-big svg { width: 44px; height: 44px; stroke-width: 1.3; }
 .empty-big p { margin: 10px 0 0; font-size: 16px; color: var(--ink-2); font-weight: 600; }
@@ -645,7 +645,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .case-card { display: grid; gap: 4px; width: 100%; text-align: left; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 14px 18px; }
 .case-card b { font-size: 15px; line-height: 1.45; }
 .case-card span { font-size: 13px; color: var(--muted); }
-.case-card em { font-style: normal; font-size: 13.5px; line-height: 1.55; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.case-card > em { font-style: normal; font-size: 13.5px; line-height: 1.55; color: var(--ink-2); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 /* a decision, judgment or paper opens from the top and keeps its height while it loads (no jumping as it fills) */
 .sheet-wrap:has(.case-sheet) { place-items: start center; }
 .sheet.case-sheet { max-height: calc(100% - max(4vh, 16px) - 16px); }
@@ -656,7 +656,8 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 /* a judgment found by its words: its 판시사항 at the words, under its name */
 .sec-h small { font-size: 12px; font-weight: 500; color: var(--faint); margin-left: 4px; }
 .pq-row > b { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }   /* a long 사건명 (several charges) in two lines */
-.pq-row .pq-snip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--muted); min-height: calc(2 * 1.6em); }   /* (two lines kept from the first paint: the 발췌 fills them, nothing below moves) */
+.pq-row .pq-snip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; font-size: 12.5px; line-height: 1.6; color: var(--muted); }
+.pq-row .pq-snip[data-snip] { min-height: calc(2 * 1.6em); }   /* (one still to be read: its two lines kept, nothing below moves) */
 .pq-row .pq-at { font-style: normal; font-size: 11px; font-weight: 700; color: var(--faint); border: 1px solid var(--rule); border-radius: 5px; padding: 0 4px; margin-right: 2px; }
 /* 판례·법령 */
 .lrow .pp-read, .paper-sheet .pp-read { font-size: 12.5px; color: var(--faint); }
@@ -699,6 +700,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .lrow b { font-size: 14.5px; font-weight: 600; line-height: 1.45; }
 .lrow span { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
 .lrow em { font-style: normal; color: var(--ink); font-weight: 700; }
+.lrow > span > em { white-space: nowrap; }   /* ('일부 파기환송' on one line) */
 .lrow .lr-o { color: var(--ink-2); font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .law-list .more { display: block; width: 100%; padding: 12px; border-top: 1px solid var(--rule); color: var(--accent); font-weight: 600; font-size: 13.5px; }
 .law-list > .none { margin: 14px 18px; }
@@ -1234,7 +1236,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 @media (pointer: coarse) { .case-sheet > .row-btns .btn, .case-sheet .cs-out .btn { height: 44px; } }
 /* 헌재 결정 (cases.js): its 판례집 book when it could not be read; the two forms to cite it by, each copied with a tap; the
    decisions a holding comes from. A sheet with its own 인용 복사 bar keeps its links at the end of the text, not over that bar */
-.cs-unsure { margin-left: 4px; padding: 0 5px; border-radius: 5px; font-size: 11px; font-weight: 700; color: var(--danger); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger) 45%, transparent); white-space: nowrap; }
+.cs-unsure { margin-left: 4px; padding: 0 5px; border-radius: 5px; font-size: 11px; font-weight: 700; color: var(--n-mute); box-shadow: inset 0 0 0 1px var(--n-line); white-space: nowrap; }
 .cs-citeas .cs-cf { display: flex; align-items: baseline; gap: 12px; width: 100%; margin-top: 6px; padding: 10px 12px; border-radius: 10px; background: var(--chip); text-align: left; font-size: 14px; line-height: 1.55; color: var(--ink); }
 .cs-citeas .cs-cf span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .cs-citeas .cs-cf em { flex: none; font-style: normal; font-size: 12.5px; font-weight: 700; color: var(--accent); }
@@ -1311,11 +1313,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 @media (pointer: coarse) { .pp-fav { width: 48px; } }
 /* … beside a case's or an article's row (.fav-item, a paper's row with no original), and in the corner of a card */
 .law-list > .fav-item:first-child { border-top: 0; }
-.src-mode .kci-item.fav-item.fav-item { grid-template-columns: minmax(0, 1fr) auto; }
-.src-mode .kci-item.fav-item > .lrow { grid-area: 1 / 1; padding: 13px 8px 13px 0; }
 .src-mode .kci-item.fav-item > .lrow > b { font: 600 15.5px/1.5 var(--f); letter-spacing: -.018em; color: var(--n-ink); word-break: keep-all; overflow-wrap: anywhere; }
 .src-mode .kci-item.fav-item > .lrow > span { font-size: 13px; line-height: 1.6; }
-.src-mode .kci-item.fav-item > .pp-fav { grid-area: 1 / 2; margin-top: calc(7px - var(--tap)); }
 .fav-card, .law-card:has(> .pp-fav) { position: relative; }
 .fav-card > .case-card { padding-right: 52px; }
 .law-card:has(> .pp-fav) > .lc-h { padding-right: 34px; }
@@ -1764,12 +1763,13 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .wr-res { scroll-margin-bottom: calc(var(--tab-h) + var(--safe-b) + 16px); }
 
 /* ---------- B3 · places kept for what comes late ---------- */
-/* a section of answers that keeps its place: its one-line head is always there ('찾는 중' · '이 말로는 없음' · 'n건 ›') */
+/* a section of answers that keeps its place: its one-line head is always there ('검색 중' · '없음' · 'n건 ›') */
 .slot > .slot-h, .slot-h { display: flex; align-items: center; gap: 4px 8px; min-height: 44px; margin: 8px 2px 2px; flex-wrap: nowrap; }
 .slot-h > small, .slot-h .sec-n { white-space: nowrap; }
 .slot-h .slot-st { margin-left: 2px; font-size: 12.5px; font-weight: 500; color: var(--faint); letter-spacing: 0; white-space: nowrap; }
 @keyframes waitPulse { 50% { opacity: .25; } }
 .slot.is-wait .slot-st::before { content: ""; display: inline-block; width: 6px; height: 6px; margin: 0 6px 1px 0; border-radius: 50%; background: var(--accent); opacity: .55; animation: waitPulse 1.2s ease-in-out infinite; }
+.law-res > .slot.is-wait ~ .slot:is(.is-wait, .is-empty, [data-tap].is-folded), .is-coming > .slot:not(.is-empty) ~ * { visibility: hidden; }   /* (one '검색 중' at a time: a bare head further down would only be pushed away) */
 .slot.is-empty > .slot-h { color: var(--faint); }
 .slot.is-empty > .law-list, .slot.is-folded > :is(.law-list, .of-card), .slot > .law-list:empty { display: none; }
 /* 전체: each kind's few, 모두 보기 at the end of its head (while it is asked, or when there are none, its head is one quiet line) */
@@ -3322,7 +3322,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .pp-nar select { -webkit-appearance: none; appearance: none; field-sizing: content; height: 44px; min-height: 0; padding: 0 17px 0 0; border: 0; border-radius: 0; background: var(--i-down) right 1px center / 12px no-repeat; box-shadow: none; font: 500 13.5px var(--f); color: var(--n-ink2); cursor: pointer; }
   .pp-nar select.on { color: var(--n-ink); font-weight: 600; }
   .slot-h > .cs-nar { order: 0; flex: 1 0 auto; justify-content: flex-end; gap: 0 14px; } .slot.is-empty > .slot-h > .cs-nar { color: var(--n-ink); } .slot.is-folded > .slot-h > .cs-nar { display: none; } .slot.is-wait > .law-list { opacity: .55; }
-  @container hd (max-width: 760px) { .slot-h > .cs-nar { order: 2; flex-basis: 100%; justify-content: flex-start; margin-bottom: -7px; } }
+  @container hd (max-width: 699px) { .slot-h > .cs-nar { order: 2; flex-basis: 100%; justify-content: flex-start; margin-bottom: -7px; } }
   @container hd (max-width: 340px) { .slot-h > .cs-nar { column-gap: 4px; } }
   /* (whose list it is: the first to give way, word by word, where one row does not hold them all) */
   .src-mode .slot-h:has(> .cs-nar) > small { flex: 99 1 0; max-width: max-content; height: 1.5em; margin-left: -14px; line-height: 1.5; white-space: normal; word-break: keep-all; } .slot-h:has(> .cs-nar) > small::before { content: ""; display: inline-block; width: 8px; }
@@ -3345,18 +3345,19 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .src-mode .pp-only.on { color: var(--n-ink); font-weight: 600; }
   .src-mode .pp-only.on::before { border-color: var(--n-pri); background: var(--n-pri) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 15' fill='none' stroke='%23fff' stroke-width='1.8'%3E%3Cpath d='M3.6 7.7l2.6 2.6 5-5.4'/%3E%3C/svg%3E") center / 15px no-repeat; }
 
-  /* a paper: what it is called, who wrote it and where, a few lines of it, and its original as a mark and a word — under its
-     words on a phone, elsewhere in one column down the right */
+  /* a row, the same in every list and at every width: what it is called over the whole of it, who and where, a few lines of it,
+     and at the end of its last line its original and its bookmark */
   .src-mode .kci-list { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
-  .src-mode .kci-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; border-top-color: var(--hair); overflow: visible; }
-  .src-mode .kci-item > .pp-row { grid-area: 1 / 1 / 2 / -1; padding: 13px 0 3px; }
-  .src-mode .kci-item > .pp-direct { grid-area: 2 / 1; justify-self: start; min-height: 0; margin: calc(-2px - var(--tap)) 0 calc(var(--tap) * -1); padding: 0; }
-  .src-mode .kci-item > .pp-fav { grid-area: 2 / 2; width: 44px; height: calc(36px + var(--tap) * 2); margin: calc(-2px - var(--tap)) -13px calc(var(--tap) * -1) 0; }
-  .src-mode .kci-item > .kci-x { grid-area: 2 / 3; width: 44px; height: calc(36px + var(--tap) * 2); margin: calc(-2px - var(--tap)) -13px calc(var(--tap) * -1) 6px; }
-  .src-mode .kci-item > .pp-fav + .kci-x { margin-left: 5px; }
-  /* (nothing to press or say of its original: the bookmark stands beside the words, in the corner it has in every row) */
-  .src-mode .kci-item:where(:not(:has(> .pp-direct:not(:empty)))) > .pp-row { grid-area: 1 / 1; padding: 13px 8px 13px 0; }
-  .src-mode .kci-item:where(:not(:has(> .pp-direct:not(:empty)))) > :is(.pp-fav, .kci-x) { grid-row: 1; align-self: end; margin-top: 0; margin-bottom: calc(5px - var(--tap)); }
+  .src-mode .kci-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; border-top-color: var(--hair); overflow: visible; }
+  .src-mode .kci-item > .lrow { grid-area: 1 / 1 / 2 / -1; padding: 13px 0; }
+  .src-mode .kci-item > :is(.pp-direct, .kci-x, .pp-fav) { grid-row: 1; margin: 0 0 calc(5px - var(--tap)); }
+  .src-mode .kci-item > .pp-direct { grid-column: 2; min-height: 0; padding: 0; }
+  .src-mode .kci-item > :is(.kci-x, .pp-fav) { width: 44px; height: calc(36px + var(--tap) * 2); }
+  .src-mode .kci-item > .kci-x { grid-column: 3; margin-left: 6px; margin-right: -6px; }
+  .src-mode .kci-item > .pp-fav { grid-column: 4; margin-right: -13px; }
+  .src-mode .kci-item { --o: 0px; --x: 0px; } .src-mode .kci-item:has(> .kci-x) { --x: 44px; }
+  .src-mode .kci-item:has(> .pp-direct:not(:empty)) { --o: calc(var(--fs, 1) * 80px); } .src-mode .kci-item:has(> button.pp-direct, > .pp-direct > .to-file) { --o: calc(var(--fs, 1) * 54px); } .src-mode .kci-item:has(> .pp-direct > [data-find-title]) { --o: calc(var(--fs, 1) * 104px); }
+  .src-mode .kci-item > .lrow > .lrow-end { padding-right: calc(40px + var(--o) + var(--x)); }   /* (a class: ':last-child' behind ':has' had the whole page worked out again at every page turned) */
   .src-mode .pp-row > b { display: block; font: 600 16px/1.5 var(--f); letter-spacing: -.018em; color: var(--n-ink); word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
   .pp-sub { font-style: normal; font-weight: 450; color: var(--n-ink2); }
   .src-mode .pp-row > span { margin-top: 3px; font-size: 13px; line-height: 1.6; color: var(--n-mute); }
@@ -3457,40 +3458,23 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .hm .pp-favs > .pp-only { display: flex; margin: 0; }
   /* (the room held until a list is there for the first time: as tall as its rows are, and 더 보기) */
   .src-mode .hm .sk-list.sk-list { overflow: hidden; }
-  .hm .sk-pp { height: 104px; } .hm-mine .sk-list { padding-bottom: 45px; } .hm-three .sk-pp { height: 78px; } .hm[data-of="papers"] .sk-pp { height: 108px; }
-  @container part (max-width: 639px) {
-    .hm[data-of="papers"] .sk-pp { height: 128px; }
-    .src-mode .hm .kci-item.kci-item { grid-template-columns: minmax(0, 1fr) auto auto; }
-    .src-mode .hm .kci-item > .pp-row { grid-area: 1 / 1 / 2 / -1; padding: 13px 0 3px; }
-    .src-mode .hm .kci-item > .pp-direct { grid-area: 2 / 1; align-self: auto; justify-self: start; margin: calc(-2px - var(--tap)) 0 calc(var(--tap) * -1); }
-    .src-mode .hm .kci-item > :is(.pp-fav, .kci-x) { grid-row: 2; width: 44px; height: calc(36px + var(--tap) * 2); margin: calc(-2px - var(--tap)) 0 calc(var(--tap) * -1); }
-    .src-mode .hm .kci-item > .pp-fav { grid-column: 2; } .src-mode .hm .kci-item > .kci-x { grid-column: 3; }
-    .src-mode .hm .kci-item > :last-child { margin-right: -13px; }
-    .src-mode .hm .kci-item:not(:has(> .pp-direct)) > .lrow.lrow { grid-area: 1 / 1 / 2 / -1; padding: 13px 0; }
-    .src-mode .hm .kci-item:not(:has(> .pp-direct)) > :is(.pp-fav.pp-fav, .kci-x) { grid-row: 1; align-self: end; margin-top: 0; margin-bottom: calc(5px - var(--tap)); }
-    .hm .kci-item:not(:has(> .pp-direct)) > .lrow > .lrow-end { padding-right: 40px; } .hm .kci-item:not(:has(> .pp-direct)):has(> .kci-x) > .lrow > .lrow-end { padding-right: 88px; }   /* (a class: ':last-child' behind ':has' had the whole page worked out again at every page turned) */
-  }
+  .hm .sk-pp { height: 104px; } .hm-mine .sk-list { padding-bottom: 45px; } .hm-three .sk-pp { height: 78px; } .hm[data-of="papers"] .sk-pp { height: calc(var(--fs, 1) * 96px); }
+  @container part (max-width: 419px) { .hm[data-of="papers"] .sk-pp { height: calc(var(--fs, 1) * 128px); } }
   @container home (min-width: 880px) {
     .s-home { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
     .s-home > :not(.hm), .s-home.is-bare > .hm { grid-column: 1 / -1; }
   }
-  @container home (min-width: 880px) and (max-width: 1099px) { .hm-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-three > :is([data-of="papers"], .lw-laws, :only-child) { grid-column: 1 / -1; } .src-mode .hm-three > [data-of="papers"] .kci-item > .pp-fav { margin-right: -11px; } }   /* (its bookmarks under one another with those of the two narrow lists) */
+  @container home (min-width: 880px) and (max-width: 1099px) { .hm-three { grid-template-columns: repeat(2, minmax(0, 1fr)); } .hm-three > :is([data-of="papers"], .lw-laws, :only-child) { grid-column: 1 / -1; } }
   @container home (min-width: 1100px) { .hm-three { grid-template-columns: repeat(3, minmax(0, 1fr)); } .hm-three > .lw-laws { grid-area: 1 / 3; } .hm-three > :only-child { grid-area: 1 / 1 / 2 / -1; } }
   .hm-two { display: grid; align-content: start; gap: 22px; min-width: 0; }
   /* (by the window: a paper opened beside its list hides no row of it) */
   @media (max-width: 999px) { .hm-three .hm-rec .kci-item:nth-child(n + 5) { display: none; } }
   @media (max-width: 699px) { .hm-three .hm-rec .kci-item:nth-child(n + 3) { display: none; } }
-  .hm-two .sk-pp { height: calc(var(--fs, 1) * 98px); } .hm-three > :is([data-of="newest"], [data-of="papers"]) .sk-pp { height: calc(var(--fs, 1) * 92px); }
-  @container part (max-width: 639px) { .hm-three > :is([data-of="newest"], [data-of="papers"]) .sk-pp { height: calc(var(--fs, 1) * 102px); } }
+  .hm-two .sk-pp { height: calc(var(--fs, 1) * 98px); } .hm-three > :is([data-of="newest"], [data-of="papers"]) .sk-pp { height: calc(var(--fs, 1) * 84px); }
+  @container part (max-width: 639px) { .hm-three > :is([data-of="newest"], [data-of="papers"]) .sk-pp { height: calc(var(--fs, 1) * 96px); } }
   @container part (max-width: 419px) { .hm-three > :is([data-of="newest"], [data-of="papers"]) .sk-pp { height: calc(var(--fs, 1) * 110px); } }
-  /* 전체's rows: a name of two lines at most; in a column, its original at the end of the line under it */
+  /* 전체's first screen: a name of two lines at most */
   .s-all .lrow > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; } .s-all .lrow > b > em { display: inline; }
-  @container part (max-width: 639px) {
-    .src-mode .s-all .kci-item.kci-item:has(> .pp-direct) > .pp-row { padding: 13px 0; }
-    .src-mode .s-all .kci-item.kci-item:has(> .pp-direct) > .pp-row > .lrow-end { padding-right: 128px; }
-    .src-mode .s-all .kci-item.kci-item > .pp-direct { grid-area: 1 / 2; align-self: end; margin: 0 4px calc(5px - var(--tap)) 0; }
-    .src-mode .s-all .kci-item.kci-item > .pp-fav.pp-fav { grid-area: 1 / 3; align-self: end; margin-top: 0; margin-bottom: calc(5px - var(--tap)); }
-  }
   /* … over them the articles watched (법령's too) with what is new on them */
   .lw-watch > .hm-h { align-items: flex-start; } .lw-watch .sec-h.sec-h { line-height: 44px; } .lw-watch > .hm-h > .lw-v { flex: 1 1 0; } .lw-watch .lw-v button { min-height: 44px; }
   .lw-watch b { margin-left: 5px; font-size: 12.5px; font-weight: 600; color: var(--n-acc); } .lw-watch .sec-n { font: 500 13px/44px var(--f); color: var(--n-mute); }
@@ -3540,20 +3524,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .at-home .hm-own .kci-filter { margin-top: 2px; } .at-home .kci-new > .kci-foot { margin: 0 0 4px; }
   }
   @media (min-width: 700px) { .src-mode { --side: 20px; } }
-  @container hd (min-width: 600px) {
-    /* (the original beside the words, one under another down the list) */
-    .src-mode .kci-item { grid-template-columns: minmax(0, 1fr) 112px auto auto; }
-    .src-mode .kci-item > .pp-row { grid-area: 1 / 1; padding: 15px 24px 15px 0; }
-    .src-mode .kci-item > .pp-direct { grid-area: 1 / 2; align-self: start; margin: calc(9px - var(--tap)) 0 0; }
-    .src-mode .kci-item > .pp-fav { grid-area: 1 / 3; align-self: start; width: 40px; margin: calc(9px - var(--tap)) 0 0; }
-    .src-mode .kci-item > .kci-x { grid-area: 1 / 4; align-self: start; width: 40px; margin: calc(9px - var(--tap)) 0 0; }
-  }
-  /* (a mouse: 관심 없음, there on the row pointed at alone, stands before the bookmark, which keeps the right end in every list) */
-  @media (pointer: fine) {
-    .src-mode .kci-item.kci-item > .kci-x { grid-column: 2; margin-left: 0; margin-right: 0; } .src-mode .kci-item.kci-item > .pp-fav { grid-column: 3; }
-    @container hd (min-width: 600px) { .src-mode .kci-item.kci-item > .kci-x { grid-column: 3; } .src-mode .kci-item.kci-item > .pp-fav { grid-column: 4; } }
-    @container part (max-width: 639px) { .src-mode .hm .kci-item.kci-item > .kci-x { grid-column: 2; } .src-mode .hm .kci-item.kci-item > .pp-fav { grid-column: 3; margin-right: -13px; } }
-  }
   /* wide: two columns */
   @container hd (min-width: 930px) {
     .law-cols { display: grid; grid-template-columns: var(--col2) minmax(0, 1fr); gap: 0 var(--gut2); max-width: var(--frame); }
@@ -3589,10 +3559,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .src-mode .of-res > .slot { margin: 0; padding: 4px 22px 0; border-radius: var(--n-r3); background: var(--n-sf0); box-shadow: var(--n-e1); }
     .src-mode .of-res > .slot:is(.is-wait, .is-empty, .is-folded) { padding-bottom: 4px; background: none; box-shadow: 0 0 0 .5px var(--n-line); }
     .src-mode .of-res .slot-h { min-height: 50px; margin: 0; }
-    .src-mode .of-res .kci-item { grid-template-columns: minmax(0, 1fr) 104px auto; }
-    .src-mode .of-res .kci-item > .pp-row { padding: 12px 18px 12px 0; }
-    .src-mode .of-res .kci-item > :is(.pp-direct, .pp-fav) { margin-top: calc(6px - var(--tap)); }
-    .src-mode .of-res .kci-item > .pp-fav { width: 32px; margin-right: -9px; }
     .src-mode .of-res .pp-row > b, .src-mode .law-res.of-res .law-list > .lrow > b { font-size: 15px; }
     /* the first screens: the whole width */
     .law-cols.at-home { display: block; }
@@ -3621,8 +3587,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .kci-item:has(> .is-on) mark { background: color-mix(in srgb, var(--n-acc) 12%, var(--n-hit)); }   /* (a step deeper: the band is navy too) */
     .kci-item > .is-on:focus-visible { outline: none; }   /* (the band says it) */
     .main:has(> .beside) > .content .law-cols { box-sizing: border-box; padding-right: calc(var(--pane) + 28px); }
-    .main:has(> .beside) .kci-item { grid-template-columns: minmax(0, 1fr) 104px auto; }
-    .main:has(> .beside) .kci-item > .pp-row { padding-right: 14px; }
     .main:has(> .beside) .of-res { display: block; } .main:has(> .beside) .of-res > .slot + .slot { margin-top: 18px; }
   }
   /* (narrower than that leaves a row to read: what narrows the list steps aside while a paper is open) */

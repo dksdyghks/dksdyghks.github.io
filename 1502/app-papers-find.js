@@ -204,7 +204,7 @@ const ppNarHtml = (kind, journals = '', n = narrowedTo()) => `<div class="pp-fcs
 // beside the list: how many, and the way back when something here, the order or the journal is not as it was at the start
 // ('1편 · 비슷한 논문 29편': on a phone one over the other; out: with none of those, the sources a phone's line of them cannot name)
 const ppNumber = (text, out = '') => (text && out && !text.includes(' · ') ? `${text}<i class="pp-miss">${out} 빠짐</i>` : text.replace(/ · .*/, (more) => `<i><i> · </i>${more.slice(3)}</i>`));
-const ppCountHtml = (text, out) => `<p class="pp-n"><span class="sec-n" role="status">${ppNumber(text, out)}</span>${['new', 'cited'].includes(S.ks) || isNarrow(navNow()) ? '<button type="button" class="pp-reset" data-nk="reset">모두 풀기</button>' : ''}</p>`;
+const ppCountHtml = (text, out) => `<p class="pp-n"><span class="sec-n" role="status">${ppNumber(text, out)}</span>${isNarrow(navNow()) ? '<button type="button" class="pp-reset" data-nk="reset">모두 풀기</button>' : ''}</p>`;
 // the words looked for in the answer — and, where the row of journals is not shown (a phone), those chosen — each let go by one press
 function ppChosenHtml() {
   const all = [...ppJournals().map((j) => ['j' + j, pfind.facetLabel(j)]), ...(narrowedTo().words || []).map((w) => ['w' + w, `‘${w}’`])];
@@ -413,16 +413,17 @@ const finePointer = () => matchMedia('(pointer: fine)').matches;
 // the words of a question as a text may have them: without the particle typed after one; a longer one spaced otherwise too
 const wordsOf = (q) => [...new Set(String(q || '').split(/\s+/).map((w) => kciq.bare?.(w) || w).filter((w) => w.length > 1))];
 const written = (w) => (/^[가-힣]{4,}$/.test(w) ? [...w].join('\\s?') : w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-function paperExcerpt(text, query, before = 23) {
+function paperExcerpt(text, query, before = 23, fill = 118) {
   const words = wordsOf(query).slice(0, 6).sort((a, b) => b.length - a.length), re = words.length && new RegExp(`(${words.map(written).join('|')})`, 'gi');
   const hits = re ? [...text.matchAll(re)].map((m) => ({ i: m.index, end: m.index + m[0].length, w: m[0].replace(/\s/g, '').toLowerCase(), from: Math.max(0, m.index - before) })) : [], seen = {};
   for (const h of hits) seen[h.w] = (seen[h.w] || 0) + 1;
   // (where most of the words stand together; else where the one it says least stands)
   for (const h of hits) { const at = new Set(hits.filter((x) => x.i >= h.from && x.end <= h.from + 118).map((x) => x.w)); h.n = at.size - Math.min(...[...at].map((w) => seen[w])) / 1e4; }
-  const start = hits.sort((a, b) => b.n - a.n || a.i - b.i)[0]?.from || 0;
-  const part = text.slice(start, start + 118);
+  // (from a word's head, and early enough to fill two lines — 전체's one line only begins near the word; what is over them the screen cuts)
+  const at = Math.max(0, Math.min(hits.sort((a, b) => b.n - a.n || a.i - b.i)[0]?.from || 0, text.length - fill)), start = at && text.lastIndexOf(' ', at) + 1;
+  const part = text.slice(start, start + 240);
   const html = re ? part.split(re).map((s, i) => (i % 2 ? `<mark>${esc(s)}</mark>` : esc(s))).join('') : esc(part);   // (every word asked, wherever it stands)
-  return (start ? '…' : '') + html + (text.length > start + 118 ? '…' : '');
+  return (start ? '… ' : '') + html;
 }
 // the words asked for that a paper's title does not say and its abstract does
 function saidBelow(r, q) {
@@ -438,7 +439,7 @@ function inKeywords(r, q) {
 function ppRow(r, shelf, jOf, kind, q = ppAsked(S.pq), brief = false) {
   const mine = matchingFile(shelf,r);
   const who = r.a.length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : r.a.join('·');
-  const x = { journal: r.journal, v: r.v, i: r.i, y: r.y, m: r.m }, iss = kciIssue(x), when = kciWhen(x);
+  const x = { journal: r.journal, v: r.v, i: r.i, y: r.y, m: r.m }, iss = unbroken(kciIssue(x)), when = kciWhen(x);
   // (its journal and its issue, where a mouse can point at them; the issue only where the index of this device has it)
   const art = !r.kind || r.kind === 'ARTICLE', jj = art && r.journal && finePointer() ? jOf(r) : null, own = jj && r.parts.idx;
   const to = (text, more = '') => `<i class="pp-jn" role="link" tabindex="0" data-jn="${esc(jj[0])}" data-jp="${esc(jj[1] || '')}"${more}>${esc(text)}</i>`;
@@ -452,10 +453,10 @@ function ppRow(r, shelf, jOf, kind, q = ppAsked(S.pq), brief = false) {
   const badges = `${grade ? ` <em class="pp-kcib">${esc(grade)}</em>` : ''}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}${r.c ? ` <em class="pp-cited">피인용 ${r.c}</em>` : ''}`;
   const why = brief ? saidBelow(r, q) : [];
   const kw = inKeywords(r, q).map((k) => paperExcerpt(k, q)).join(', ');
-  const ab = [kw && '주제어 ' + kw, /\p{L}/u.test(r.ab || '') && (!brief || why.length) && (brief ? paperExcerpt(r.ab, why.join(' '), 9) : paperExcerpt(r.ab, q))].filter(Boolean).join(' · ');
+  const ab = [kw && '주제어 ' + kw, /\p{L}/u.test(r.ab || '') && (!brief || why.length) && (brief ? paperExcerpt(r.ab, why.join(' '), kw ? 0 : 9, 0) : paperExcerpt(r.ab, q))].filter(Boolean).join('\u00a0· ');
   // (즐겨찾기 beside the row, worked out here: a row drawn again — repaint — keeps it as it stands)
   const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
-  return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${titleHtml(r.t, badges)}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span>${meta}</span>${ab && `<span class="pp-ab">${ab}</span>`}</button>${paperShortcut(r,mine)}${key ? favBtn(key, !!fk, r.t) : ''}</div>`;
+  return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${titleHtml(r.t, badges)}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span${ab ? '' : ' class="lrow-end"'}>${meta}</span>${ab && `<span class="pp-ab lrow-end">${ab}</span>`}</button>${paperShortcut(r,mine)}${key ? favBtn(key, !!fk, r.t) : ''}</div>`;
 }
 // a row pressed: its bookmark, or the paper (false: the press was for something else in the list)
 function ppPress(t, f) {
@@ -478,7 +479,7 @@ function syncPaperShelf(list, records) {
     const button = row.querySelector(':scope > [data-pr]');
     if (!button) continue;
     const badge = button.querySelector('.pp-mine');
-    if (mine && !badge) button.querySelector('b').append(el('em', 'pp-mine', '내 책장'));
+    if (mine && !badge) { const b = button.querySelector('b'); b.insertBefore(el('em', 'pp-mine', '내 책장'), b.querySelector('.pp-cited')); }
     if (!mine) badge?.remove();
     const focused = old?.contains(document.activeElement);
     old?.remove();

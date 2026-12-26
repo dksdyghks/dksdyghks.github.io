@@ -21,7 +21,7 @@ function paint() {
 }
 const seen = new MutationObserver(paint);   // (a list drawn again, a panel gone)
 addEventListener('click', (e) => {
-  hand = e.target.closest?.('.content .lrow') || hand;
+  if (!e.target.closest?.('.pp-fav, .kci-x')) hand = e.target.closest?.('.content .kci-item') || e.target.closest?.('.content .lrow') || hand;
   const r = e.target.closest?.('.content .pp-row');
   if (!r || e.target.closest('.pp-jn')) return;
   clearTimeout(wait); wait = 0;
@@ -44,6 +44,14 @@ function steady(fn) {
     paint();
   }
 }
+// back at the list from what a row opened — its sheet closed, its original's tab left: that row is lit a moment
+function letGo() {
+  if (!hand?.isConnected || !inSight(hand) || $('.sheet-wrap')) return;
+  const on = 'inset 0 0 0 99rem var(--n-acc-r), -8px 0 var(--n-acc-r), 8px 0 var(--n-acc-r)', off = 'inset 0 0 0 99rem transparent, -8px 0 transparent, 8px 0 transparent';
+  hand.animate({ boxShadow: [on, on, off] }, 1200);
+  hand = null;   // (once)
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) letGo(); });
 // a window over the page is a dialog; what stands in it, a part of it
 function roleOf(w, modal) { const box = $('.sheet', w); box.setAttribute('role', modal ? 'dialog' : 'region'); if (modal) box.setAttribute('aria-modal', 'true'); else box.removeAttribute('aria-modal'); }
 // a panel put in .main, beside its scroller (never in it: WebKit would cut it off)
@@ -125,4 +133,4 @@ addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') step(e);
   else if (e.key === 'Enter') open(e);
 });
-export { roomy, beside, canBeside, canPage, steady, besideIn, lineAt, toLine };
+export { roomy, beside, canBeside, canPage, steady, letGo, besideIn, lineAt, toLine };

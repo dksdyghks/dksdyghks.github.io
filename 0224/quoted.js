@@ -66,6 +66,10 @@ export function placesOf(said, text) {
 // the same in what stands on the screen: each place as ranges (static ones: they keep their words when the box is put aside and
 // brought back)
 function placesIn(els, said) {
+  const { text, range } = textOf(els);
+  return placesOf(said, text).map((x) => ({ n: x.n, far: x.far, at: x.parts[0][0], ranges: x.parts.map(([a, b]) => range(a, b)) }));
+}
+function textOf(els) {
   const nodes = [], from = [];
   let text = '';
   for (const e of els) {
@@ -73,15 +77,25 @@ function placesIn(els, said) {
     while (w.nextNode()) { const x = w.currentNode; if (!x.parentElement.closest('.case-tag')) { nodes.push(x); from.push(text.length); text += x.data; } }
   }
   const spot = (k) => { const i = from.findLastIndex((f) => f <= k); return [nodes[i], k - from[i]]; };
-  return placesOf(said, text).map((x) => ({ n: x.n, far: x.far, at: x.parts[0][0], ranges: x.parts.map(([a, b]) => {
+  return { text, range: (a, b) => {
     const [startContainer, startOffset] = spot(a), [endContainer, last] = spot(b - 1);
     return new StaticRange({ startContainer, startOffset, endContainer, endOffset: last + 1 });
-  }) }));
+  } };
 }
 const marked = [];   // (those of the last few opened: ‹ goes back to one)
+function light(ranges) {
+  marked.push(ranges);
+  if (marked.length > 4) marked.shift();
+  CSS.highlights.set('cs-said', new Highlight(...marked.flat()));
+}
 // body: what the view was drawn in (caseView, judgmentView, wired); d: what it was drawn from
 export async function show(body, d, said) {
   if (!globalThis.CSS?.highlights) return;
+  if (said.words) {   // (opened from an answer: the words asked, where they stand in what is open; it is read from its top)
+    const { text, range } = textOf(body.querySelectorAll('.cs-sec > p'));
+    light([...text.matchAll(said.words)].map((m) => range(m.index, m.index + m[0].length)));
+    return;
+  }
   const sc = body.closest('.sheet') || body;
   let own = false;
   for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) sc.addEventListener(ev, () => { own = true; }, { once: true, capture: true, passive: true });
@@ -96,9 +110,7 @@ export async function show(body, d, said) {
     places = placesIn(all.querySelectorAll('p'), said);
   }
   if (!places.length) return;
-  marked.push(places.flatMap((x) => x.ranges));
-  if (marked.length > 4) marked.shift();
-  CSS.highlights.set('cs-said', new Highlight(...marked.flat()));
+  light(places.flatMap((x) => x.ranges));
   const to = (x) => {
     const [r] = x.ranges, a = document.createRange(), fold = r.startContainer.parentElement.closest('details');
     if (fold) fold.open = true;

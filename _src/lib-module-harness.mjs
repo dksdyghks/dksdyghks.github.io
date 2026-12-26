@@ -61,7 +61,7 @@ class Live { constructor(value) { this.value = value; this.setters = []; } set(x
 export const live = (value) => new Live(value);
 let liveSeq = 0;
 // (app-beside.js as on a screen with no room for a sheet beside its list, and no judgment's own file on the shelf, unless the test plays or loads it)
-const QUIET = { lawView: () => true, fileOfCase: () => null, isOfCase: () => false, hereLine: () => '', openHere: () => false, beside: () => null, canBeside: () => false, canPage: () => false, roomy: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop, lineAt: () => null, toLine: noop, toList: noop, textSize: () => 'm' };
+const QUIET = { lawView: () => true, fileOfCase: () => null, isOfCase: () => false, hereLine: () => '', openHere: () => false, beside: () => null, canBeside: () => false, canPage: () => false, roomy: () => false, steady: (fn) => fn(), besideIn: noop, leaveBeside: noop, lineAt: () => null, toLine: noop, toList: noop, letGo: noop, askedHere: () => null, textSize: () => 'm' };
 // (app-law-favs.js: rows and cards without their 즐겨찾기 button, likewise)
 // (unbroken: app.js's own, so that a test sees what a row holds)
 Object.assign(QUIET, { lineName: (f) => f.name, unbroken: Function(`${/const unbroken = .*/.exec(readFileSync(new URL('site/shelf/app.js', import.meta.url), 'utf8'))[0]}; return unbroken`)(), caseRowFav: (row) => row, artRowFav: (row) => row, caseCardFav: (card) => card, artCardFav: () => '', caseSheetFav: noop, favSec: noop, dropRow: (x) => x.remove() });

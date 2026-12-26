@@ -6,7 +6,7 @@ import { closeRail } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
 import { stopAsking } from './app-head.js';
 import { paintSteps } from './app-steps.js';
-import { roomy, beside, canBeside, canPage, steady, besideIn, lineAt, toLine } from './app-beside.js';
+import { roomy, beside, canBeside, canPage, steady, letGo, besideIn, lineAt, toLine } from './app-beside.js';
 import { paperOrigins } from './app-paper-sheet.js';
 import { courtSheet, courtPost, ruleSheet, holdingSheet, caseSheet } from './app-bills.js';
 import { doOps } from './app-list.js';
@@ -132,13 +132,15 @@ function stepTo(st) {
 // the screen a place in the history keeps, put back as it was left (its question, its scroll)
 let stepped = false;
 const isStep = () => stepped;   // (the screen being drawn is one gone back to)
+// the screen drawn with its answer put back as it was left, not asked again
+function asLeft() { stepped = true; try { render(); } finally { stepped = false; } }
 function applyNav(st) {
   const n = st.nav;
   const c0 = $('.content'); if (c0 && !S.q) secScroll.set(secKey(), c0.scrollTop);   // (the menu left by going back: where it was, for its next visit)
   S.view = { kind: n.kind === 'trash' || isSrc(n.kind) || VIEWS.some(([kind]) => kind === n.kind) ? n.kind : 'home', folder: n.folder || null }; S.q = n.q || ''; S.select = null;
   S.lq = n.lq || ''; S.cq = n.cq || ''; S.aq = n.aq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar || null;
   S.lold = n.lo || null;
-  stepped = true; try { render(); } finally { stepped = false; }
+  asLeft();
   closeRail(); paintSteps();
   scrollBackTo(st.scroll || 0);
 }
@@ -152,7 +154,7 @@ function scrollBackTo(y) {
   const left = c._left; c._left = false;   // (an answer put back as it was left: there at once)
   if (!busy()) c.scrollTop = left ? y : 0;
   const t0 = Date.now();
-  let reset = !busy(), till = 0, touched = false;
+  let reset = !busy(), till = 0, touched = false, read = -1;
   yet = reset && Math.abs(c.scrollTop - y) < 2 ? null : y;
   const there = () => { if (my === scrollSeq) yet = null; };
   for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(ev, () => { touched = true; there(); }, { once: true, capture: true, passive: true });
@@ -164,6 +166,7 @@ function scrollBackTo(y) {
     if (touched) return;   // (scrolled or typed in meanwhile: left alone)
     // (watched a little longer once there: the answer drawn over a screen just as long can move it again)
     const max = c.scrollHeight - c.clientHeight, late = Date.now() - t0 > 3000;
+    if (max < y - 2 && max !== read) { read = max; $('.pp-klist > .more', c)?.click(); }   // (read again: the pages of papers opened then, one after another)
     if (max >= y - 2 || late) { if (Math.abs(c.scrollTop - Math.min(y, max)) > 1) c.scrollTop = Math.min(y, max); there(); till ||= Date.now() + 900; }
     if (!late && !(till && Date.now() > till)) setTimeout(tick, 90);
   };
@@ -235,6 +238,10 @@ function noteScroll() {
   if (st && st.nav && !st.typed && !st.sheet && c) history.replaceState({ ...st, ...whereAt(c) }, '');
   else if (beside() && st?.under) leftAt.set(st.under, { nav: navNow(), at: whereAt(c) });   // (read on while a paper was open beside)
 }
+
+// (and each time the scrolling rests: the page read again, or let go of by the device, comes back to it — a browser keeps nothing written as the page goes)
+let rests = 0;
+document.addEventListener('scroll', (e) => { if (e.target !== $('.content')) return; clearTimeout(rests); rests = setTimeout(noteScroll, 300); }, { capture: true, passive: true });
 
 /* ================= small UI parts ================= */
 let toastT = null, shown = null, waits = null;   // (waits: a 되돌리기 another notice came over — it is back for the time it had left, while there is something to put back: action.still)
@@ -426,6 +433,7 @@ function closeSheet(keepFocus) {
   if (beside() && !beside().contains(document.activeElement)) sheetFrom = null;   // (the keys are elsewhere: left there)
   if (beside() && !beside()._page) steady(drop); else drop();
   if (keepFocus || !had.length) return;
+  letGo();
   // its place in the history goes too — unless the same moment opens another sheet, or goes on to another screen (nav: that
   // screen takes the place)
   if (sheetQuiet) return;   // (closed by the history itself: it is already where it should be)
@@ -731,4 +739,4 @@ function rid(n) { const a = 'abcdefghijklmnopqrstuvwxyz0123456789'; const b = cr
 
 // a sheet's word that what it is about is a file here
 const hereLine = (f) => (f ? `<p class="pp-here">내 책장에 있습니다 <button type="button" class="btn ghost small" data-open-file="${f.id}" aria-label="책장에서 열기">열기</button></p>` : '');
-export { hereLine, sameNav, sameChoice, narrowIn, pullDown, applyNav, isStep, isPassed, asAsked, backCloses, afterSheet, isNarrow, stepBack, leaveScreen, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };
+export { hereLine, asLeft, sameNav, sameChoice, narrowIn, pullDown, applyNav, isStep, isPassed, asAsked, backCloses, afterSheet, isNarrow, stepBack, leaveScreen, stepping, toShelf, narrowedTo, isDoc, onPop, spotTo, spotLeft, scrollBackTo, secScroll, secKey, navNow, navHash, nav, noteScroll, toast, hideToast, sheetRec, placeOf, leaveSheet, reopenSheet, sheet, closeSheet, leaveBeside, promptBox, pubEditSheet, confirmBox, shareKeySheet, MI, marksRow, menu, lit, pressOn, placeMenu, menuAt, closeMenus, onMenuPop, size, date, keepLeft, pageOf, ago, stem, nameHtml, shownName, titleText, authorText, rid };

@@ -38,7 +38,7 @@ test('same-named journals are told apart by who prints them, first', () => {
 test('모두 풀기 is there only when something is chosen; 피인용 chooses its years', async () => {
   const S = {ks: 'rel', pq: '선거', nar: null}; let narrow = false;
   const {ppCountHtml} = await loadShelf(shelf, 'app-papers-find.js', {S, isNarrow: () => narrow, navNow: () => ({})}, {expose: ['ppCountHtml']});
-  assert.doesNotMatch(ppCountHtml('12편'), /모두 풀기/); S.ks = 'cited'; assert.match(ppCountHtml('12편'), /data-nk="reset">모두 풀기</);
+  assert.doesNotMatch(ppCountHtml('12편'), /모두 풀기/); S.ks = 'cited'; assert.doesNotMatch(ppCountHtml('12편'), /모두 풀기/, 'another order narrows nothing');
   S.ks = 'rel'; narrow = true; assert.match(ppCountHtml('12편'), /role="status">12편<.*data-nk="reset">모두 풀기</);
   const asked = [], kept = new Map(), year = new Date().getFullYear();
   const {citedMore, citedYears} = await loadShelf(shelf, 'app-recs.js', {localStorage: {getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v)},

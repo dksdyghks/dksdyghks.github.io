@@ -54,7 +54,7 @@ const headOf = async (x) => cut(laws.findArt(await laws.lawText(x.law), x.art, x
    para, label, head, line }): what changed a case since (now) is always said */
 const dot = (d) => (d ? laws.dateText(String(d).replace(/-/g, '')) : '');
 // how it was decided, and what changed it since
-const saidOf = ({ res, now }) => (res ? ` · <em${cases.struck(res) ? ' class="cn-res cn-hot"' : ''}>${esc(res)}</em>` : '') + (now ? ` · <span class="pq-now">${esc(now)}</span>` : '');
+const saidOf = ({ res, now }) => (res ? `\u00a0·\u00a0<em${cases.struck(res) ? ' class="cn-res cn-hot"' : ''}>${esc(res)}</em>` : '') + (now ? `\u00a0·\u00a0<span class="pq-now">${esc(now)}</span>` : '');
 // (of a judgment the words the court put after its 사건명 — 손해배상(기)[명예훼손으로 인한 …] — say what it is about: they lead, the charge or claim follows;
 // cut short, or begun with the name of an old law, they name nothing: then they follow, in a line of their own)
 function namesOf(r) {

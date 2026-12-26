@@ -1000,14 +1000,18 @@ const GLUED = /^([ \t]*(?:(?:\d{1,2}|[가-하])[ \t]*\.|\([ \t]*(?:\d{1,2}|[가-
 const SAID_BY = /^((?:[^[\n]{0,4}|\[\d{1,2}\][ \t]*)\[(?!다수의견\])[^\][\n]{0,220}의견\])[ \t]*(?=\S)/gm;   // (a 요지's: '[대법관 …의 반대의견] 구 …법은', '[반대의견] …')
 const LONE_NO = /^\s*[[［]\s*\d{1,2}\s*[\]］]\s*$/, OPEN_Q = /[‘“「『]\s*$/;
 // 판시사항 as the court lists them, an item a line ('다. … 침해 여부⏎라. …' — items that end without a period, which unwrap would
-// run together: '여부라.'): only those two joins, every other line as it was
+// run together: '여부라.'): those two joins, and in a numbered list a line that begins no item goes on with the one before it,
+// unless that one is done ('법률우⏎위원칙을')
+const LISTED = /^(?:\s*[가나다라마바사아자차카타파하]\s*\.\s|\s*\d{1,2}\s*[.)]\s|\s*[[［]\s*\d)/, DONE = /(?:[.)?!」』]|여부|사례)\s*$/;
 export function joinPoints(s) {
   const ls = String(s || '').split('\n');
   let out = ls[0] || '';
+  const listed = LISTED.test(out);
   for (let i = 1; i < ls.length; i++) {
     const a = ls[i - 1], b = ls[i];
     if (b.trim() && LONE_NO.test(a)) out = out.replace(/\s+$/, '') + ' ' + b.trim();
     else if (b.trim() && OPEN_Q.test(a)) out = out.replace(/\s+$/, '') + b.trim();
+    else if (listed && a.trim() && b.trim() && !DONE.test(a) && !LISTED.test(b) && !POINT.test(b)) out += b;
     else out += '\n' + b;
   }
   return out;

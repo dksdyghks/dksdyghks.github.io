@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 즐겨찾기
 import * as api from './api.js';
 import * as store from './store.js';
-import { papers, kci, kciq, $, esc, I, LOCAL_KCI } from './app.js';
+import { papers, kci, kciq, $, esc, I, LOCAL_KCI, unbroken } from './app.js';
 import { ppRows, ppJournalOf } from './app-papers-find.js';
 import { UI, uiPush } from './app-prefs.js';
 import { KH, kciHidden, kciHiddenReady, kciPush, kciSetHidden, kciIssue, kciWho, kciWhen, kciJn, kciPub, kciHouse, titleHtml, byLine } from './app-kci.js';
@@ -198,7 +198,7 @@ const favList = (is = isPaper) => Object.entries(FV.map).filter(([k, e]) => e.on
 function favRow({ k, x }) {
   const art = !x.kind || x.kind === 'ARTICLE';
   const where = art ? [(x.journal || '') + kciHouse(x), kciIssue(x)].filter(Boolean).join(' ') : [x.kindName || '', x.publisher || ''].filter(Boolean).join(' · ');
-  const meta = byLine(kciWho(x), [esc(where), esc(kciWhen(x))]);
+  const meta = byLine(kciWho(x), [esc(unbroken(where)), esc(kciWhen(x))]);
   return `<div class="kci-item" data-fk="${esc(k)}"><button type="button" class="lrow pp-row" data-fav-open="${esc(k)}"><b>${titleHtml(x.t, '')}</b><span class="lrow-end">${meta}</span></button>${art ? paperShortcut(x) : ''}${favBtn(k, true, x.t)}</div>`;
 }
 // One with a readable original (paperAccess): a search, a landing page or a KCI preview has no file.

@@ -24,7 +24,7 @@ export async function newestInto(own, live, names) {
 let came;
 const decisions = () => (came ||= fetch('/1502/hjq/first.json').then((r) => (r.ok ? r.json() : Promise.reject(r.status))).catch(() => { came = null; return []; }));
 decisions();
-const decision = ([no, day, res, name, nick, joined]) => `<div class="kci-item fav-item"><button type="button" class="lrow pq-row" data-case-open="${esc(no)}" data-cname="${esc(name)}" data-cdate="${esc(day)}" data-cnick="${esc(nick)}" data-cjoined="${!!joined}"><b>${esc(nick || name)}</b><span>${esc(no)} · ${esc(day)} · <em class="cn-res${cases.struck(res) ? ' cn-hot' : ''}">${esc(res)}</em></span></button></div>`;
+const decision = ([no, day, res, name, nick, joined]) => `<div class="kci-item fav-item"><button type="button" class="lrow pq-row" data-case-open="${esc(no)}" data-cname="${esc(name)}" data-cdate="${esc(day)}" data-cnick="${esc(nick)}" data-cjoined="${!!joined}"><b>${esc(nick || name)}</b><span class="lrow-end">${esc(no)} · ${esc(day)}\u00a0·\u00a0<em class="cn-res${cases.struck(res) ? ' cn-hot' : ''}">${esc(res)}</em></span></button></div>`;
 // (its room is held in grey until it is there: what stands beside and under it does not move. all: the way to the rest of them)
 async function decisionsInto(at, n, all = '') {
   at.innerHTML = `<div class="hm-h"><h2 class="sec-h">최신 결정 <span class="sec-n">헌법재판소</span></h2>${all}</div><div class="hm-rec"><div class="list law-list kci-list" aria-hidden="true">${'<div class="kci-item sk-pp"></div>'.repeat(n)}</div></div>`;

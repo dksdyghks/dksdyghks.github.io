@@ -95,16 +95,31 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const {ppRow, saidBelow} = await loadShelf(at, 'app-papers-find.js', {esc, papers, pfind, kciq: {bare: (w) => w.replace(/의$/, '')}, matchingFile: () => null, kciIssue: () => '제1호', kciWhen: () => '2026. 1.', kciHouse: () => '', byLine: () => '', titleHtml: esc, favX: () => null, favOf: () => null, favKey: () => null, paperShortcut: () => ''},
       {expose: ['ppRow', 'saidBelow']});
     const r = {n: 1, t: '집회의 자유와 그 제한', a: ['홍길동'], journal: '가상법학', kind: 'ARTICLE', ab: '이 글은 옥외집회 금지의 요건을 다룬다. 집회의 자유를 제한할 때에는 과잉금지원칙을 지켜야 한다.'};
-    const row = (q, brief, x = r) => /<span class="pp-ab">(.*?)<\/span>/.exec(ppRow(x, new Map(), () => null, 'ARTICLE', q, brief))?.[1] ?? '';
+    const row = (q, brief, x = r) => /<span class="pp-ab lrow-end">(.*?)<\/span>/.exec(ppRow(x, new Map(), () => null, 'ARTICLE', q, brief))?.[1] ?? '';
     assert.deepEqual(saidBelow(r, '집회의 자유 과잉금지'), ['과잉금지']); assert.deepEqual(saidBelow({t: r.t}, '과잉금지'), []);
-    assert.equal(row('집회의 자유', true), ''); assert.match(row('집회의 자유 과잉금지', true), /^…[^<]{0,12}<mark>과잉금지<\/mark>원칙/);   // (the word early in the line, where one line still shows it)
+    assert.equal(row('집회의 자유', true), ''); assert.match(row('집회의 자유 과잉금지', true), /^… [^<]{0,16}<mark>과잉금지<\/mark>원칙/);   // (the word early in the line, where one line still shows it)
     assert.match(row('집회의 자유', false), /<mark>집회<\/mark>|<mark>집회의<\/mark>/); assert.equal(row('과잉금지', true, {...r, ab: ''}), ''); assert.equal(row('집회', false, {...r, ab: ' . '}), '');   // (KCI's '.' for none)
     // (where the words stand together, else where the one said least stands; a keyword said nowhere else, by name)
     const long = {...r, t: '가상의 제목', ab: '가상법은 넓게 적용된다. ' + '그 밖의 여러 사정을 살핀다. '.repeat(12) + '가상법의 명확성은 다투어진다. ' + '맺는다. '.repeat(20) + '가상법은 고쳐야 한다. 비례성도 본다.', kw: ['가상법', '죄형 균형성', '형평<b>']};
     assert.match(row('가상법 명확성', false, long), /^….*<mark>가상법<\/mark>의 <mark>명확성<\/mark>은/); assert.match(row('가상법 비례성', false, long), /<mark>비례성<\/mark>도 본다\.$/);
-    assert.match(row('가상법 죄형균형성', false, long), /^주제어 <mark>죄형 균형성<\/mark> · <mark>가상법<\/mark>은 넓게/); assert.equal(row('균형성', true, long), '주제어 죄형 <mark>균형성</mark>');
+    assert.match(row('가상법 죄형균형성', false, long), /^주제어 <mark>죄형 균형성<\/mark>\u00a0· <mark>가상법<\/mark>은 넓게/); assert.equal(row('균형성', true, long), '주제어 죄형 <mark>균형성</mark>');
+    assert.match(row('비례성 죄형균형성', true, {...long, ab: '여러 가상의 사정을 하나하나 차례로 살펴본다. 그 가상의 비례성을 본다.'}), /^주제어 <mark>죄형 균형성<\/mark>\u00a0· … <mark>비례성<\/mark>/);   // (after a keyword, where one line has little room left, at the word itself)
     assert.equal(row('형평', false, {...long, ab: ''}), '주제어 <mark>형평</mark>&lt;b&gt;'); assert.equal(row('가상법', false, {...long, t: '가상법', ab: ''}), '');
     assert.doesNotMatch(row('과잉금지', true, {...r, ab: '과잉금지 <img src=x onerror=1>'}), /<img/);
+    // (it begins at a word's head, and where the word asked stands near the end, early enough to fill its two lines)
+    const plain = (x) => row('비례성', false, {...long, ab: x, kw: []}).replace(/<[^>]*>/g, ''), much = '여러 가상의 사정을 하나하나 차례로 살펴본다. '.repeat(20);
+    for (const x of [much + '끝으로 비례성을 본다.', much + '비례성을 본다. ' + much]) { const said = plain(x); assert.match(said, /^… /); assert.ok(said.includes('비례성') && said.length >= 118, said); assert.ok(x.includes(' ' + said.slice(2, 40)), said); }
+  });
+  test(dir + ' every row keeps one line of its own clear for what is pressed beside it, the last one', async () => {
+    const papers = await import(new URL('papers.js', at)), cases = await import(new URL('cases.js', at)), env = {esc, papers, cases, unbroken: (s) => String(s || ''), matchingFile: () => null, paperShortcut: () => '', favX: () => null, favOf: () => null, favKey: () => null, laws: await import(new URL('laws.js', at)), kciq: {bare: (w) => w}, pfind: {gradeOf: () => ''}, naming: await import(new URL('naming.js', at))};
+    const {ppRow, kciRow, lawRow, defRow} = await loadShelf(at, ['app-papers-find.js', 'app-kci.js', 'app-law-screens.js'], env, {expose: ['ppRow', 'lawRow', 'defRow']});
+    const p = {n: 1, t: '가상의 제목', a: ['홍길동'], journal: '가상법학', kind: 'ARTICLE', y: '2026'}, k = {id: 'ART900000001', t: '가상의 제목', a: ['홍길동'], j: '가상법학', y: '2026', m: '1', ab: '가상의 초록'}, hj = {no: '2012헌가1', name: '가상 사건', date: '2015. 1. 2.', result: '합헌'};
+    const rows = {paper: ppRow(p, new Map(), () => null, 'ARTICLE', '제목'), 'paper with its abstract': ppRow({...p, ab: '제목을 다룬다'}, new Map(), () => null, 'ARTICLE', '제목'), month: kciRow(k, {}), 'month with its abstract': kciRow(k, {}, {snip: true}),
+      decision: lawRow.hj(hj), 'decision with its passage': lawRow.hj({...hj, says: {title: '가상', topic: '', text: '가상의 글', op: '', ophead: '', forms: ['가상']}}), judgment: lawRow.court({no: '2015다1', name: '가상 사건', date: '2015. 1. 2.', court: '대법원'}), article: defRow({law: '가상법', art: 3, sub: 0, sentence: '가상의 뜻'})};
+    for (const [name, html] of Object.entries(rows)) {   // (the parts of the row one under another: the last of them, and no other)
+      let deep = 0; const lines = []; for (const [tag, end] of /<button[^>]*class="lrow[^>]*>(.*?)<\/button>/s.exec(html)[1].matchAll(/<(\/?)\w+[^>]*>/g)) if (end) deep--; else if (!deep++) lines.push(tag);
+      assert.deepEqual(lines.map((x) => x.includes('lrow-end')), lines.map((_, i) => i === lines.length - 1), name);
+    }
   });
   test(dir + ' a title in two, however its subtitle is written; words with a dash of their own stay whole, and no letter is lost', async () => {
     const {titleParts} = await import(new URL('papers.js', at)), two = (t) => { const r = titleParts(t); return r.sub ? [r.main, r.sub] : r.main; };

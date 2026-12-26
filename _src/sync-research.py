@@ -37,7 +37,7 @@ KINDS = ('.js', '.css', '.json', '.webmanifest', '.png', '.svg')
 BOOT_PRELOAD = ('notebook-sync.js', 'app.js', 'store.js')
 SPOT = '__RELEASE__'
 # 0128.kr/search takes these modules of the main room as they stand there …
-SEARCH_LATER = set('citemap labnext later lawtime recommend-law'.split())   # (these when they are asked for: app.js LATER)
+SEARCH_LATER = set('citemap labnext later lawtime quoted recommend-law'.split())   # (these when they are asked for: app.js LATER)
 SEARCH = SEARCH_LATER | set('''app app-answer-clicks app-beside app-bills app-draw app-find-all app-float app-head app-kci app-law-history
 app-law-screens app-outline app-paper-sheet app-papers-find app-recent app-search-home app-steps app-tables app-ui api bills cases
 ccnews cite court early-papers fresh hanja hjq journal-pages kci kciq laws lead moleg naming notebook-sync paperonly papers pfind
@@ -47,7 +47,7 @@ ROOM_ONLY = set('''adjud analyze annot app-desk app-docs app-favs app-folders ap
 app-memo-store app-memo-view app-memos app-move app-ocr app-order app-paper-info app-places app-prefs app-reading app-recs app-reset
 app-search app-seeds app-settings app-share app-shelf app-shell app-upload app-wip arrange biblio bulksave docmodel docxkit draftmodel
 drafts evidence evidence-backup hwpfaces hwpfile hwpxkit judg judg-read judg-store judgment kci-insights kci-match kci-view memos nars ocr pdfkit
-quoted reader reader-cite reader-find reader-loupe reader-marks reader-panel reader-refs reader-select reader-slip refexport refs sidedraft
+reader reader-cite reader-find reader-loupe reader-marks reader-panel reader-refs reader-select reader-slip refexport refs sidedraft
 verify write zipkit'''.split())
 
 
