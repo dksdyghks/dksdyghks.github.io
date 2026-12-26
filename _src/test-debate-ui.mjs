@@ -93,7 +93,7 @@ $('diff').click();
 $('reading').children[0].children.at(-1).click();
 $('final').click();assert.equal($('reading').textContent,full);
 $('back').click();$('preview').click();assert.equal(req.length,52);
-console.log('100k paste, 40-turn pause, neighboring context, selected text and free preview passed.');
+console.log('100k paste, legacy v3 40-turn pause, neighboring context, selected text and free preview passed.');
 
 $('back').click();
 assert.match(html,/id="ten" value="10" selected/);
@@ -173,7 +173,7 @@ for(const version of [2,4]){
  await import('../ai/desk.js?test='+version);
  await next();
  assert.equal($('state').textContent,'PC 연결됨 · v'+version);
- assert.equal($('upgrade').hidden,version===4);
+ assert.equal($('upgrade').hidden,false);
  $('begin').click();await next();
  assert.equal(history.length,2);
  assert.equal($('partial').textContent,'교정0');
@@ -188,3 +188,55 @@ for(const version of [2,4]){
  assert.equal($('reading').textContent,version===2?'교정3':'교정9');
 }
 console.log('v2 and v4 UI, last completed draft and one-turn Opus recovery verified.');
+
+// A single v5 connection can finish a full manuscript and resume older records.
+location.hash='#pc=50001.'+'e'.repeat(43);
+$('source').value='';$('first').value='GPT';$('total').value='10';
+$('gpt').value=gpt;$('claude').value=claude;
+const submitted=new Map(),results=[];
+globalThis.fetch=async(url,o)=>{
+ const path=new URL(url).pathname,body=JSON.parse(o.body);
+ if(path==='/connect')return Response.json({version:5,session:'f'.repeat(43)});
+ assert.equal(o.headers.Authorization,'Bearer '+'f'.repeat(43));
+ if(path==='/start'){
+  assert.ok(!submitted.has(body.id));
+  submitted.set(body.id,body.turn);
+  return Response.json({pending:true},{status:202});
+ }
+ assert.equal(path,'/result');
+ const turn=submitted.get(body.id),isGPT=turn.prior.length%2===0;
+ const answer={who:isGPT?'GPT':'Claude',model:isGPT?turn.gpt:turn.claude,
+  text:'검토\n<<<수정문>>>\n'+turn.source.replace('표현','교정'),input:2,output:1};
+ results.push(answer);
+ return Response.json(answer);
+};
+await import('../ai/desk.js?test=5');
+await next();
+assert.equal($('state').textContent,'PC 연결됨 · v5');
+assert.equal($('upgrade').hidden,true);
+assert.ok(paste(full));
+assert.equal($('calls').textContent,'총 130회');
+assert.doesNotMatch($('plan').textContent,/40회|허용|승인/);
+globalThis.confirm=()=>{throw new Error('unexpected confirmation')};
+$('begin').click();await next();
+assert.equal(submitted.size,130);
+assert.equal(results.length,130);
+assert.equal(results.filter(r=>r.who==='Claude').length,65);
+assert.equal(results.filter(r=>r.who==='GPT').length,65);
+assert.deepEqual([...submitted.values()].map(r=>r.prior.length),Array.from({length:130},(_,i)=>i%10));
+assert.equal($('reading').textContent,full.replace('표현','교정'));
+assert.equal($('usage').textContent,'입력 260 · 출력 130 토큰');
+assert.equal($('retry').hidden,true);
+assert.equal($('notice').textContent,'');
+const progress=saveProgress({source:full,note:'',mode:'edit',total:10,first:'GPT',replies:results.slice(0,40)},gpt,claude);
+globalThis.confirm=()=>true;
+$('back').click();
+$('recordFile').files=[{text:async()=>progress,size:progress.length}];
+await $('recordFile').change();
+assert.match($('notice').textContent,/40회 복원 · 남은 요청 90회/);
+assert.equal(submitted.size,130);
+await $('retry').click();
+assert.equal(submitted.size,220);
+assert.equal($('reading').textContent,full.replace('표현','교정'));
+assert.equal($('retry').hidden,true);
+console.log('v5 completed 130 turns without approval, then resumed 40 saved turns with 90 new requests.');

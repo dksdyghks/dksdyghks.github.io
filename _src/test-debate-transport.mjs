@@ -30,7 +30,7 @@ test('after extended outage manual result check reuses the same id',async()=>{
  const recovery=async (url,data)=>{assert.equal(url,'/result');assert.equal(data.id,id);return answer;};
  assert.equal(await collect(j,{},recovery,signal(),noop,delay),answer);assert.equal(start,1);
 });
-test('provider stop, refusal, stale session and 40-call guard do not lead to resubmission',async()=>{
+test('provider stop, refusal, stale session and rate limit do not lead to resubmission',async()=>{
  for(const status of [401,429,502,404]){
   let count=0;const j={};
   const err=Object.assign(new Error('stop'),{status});

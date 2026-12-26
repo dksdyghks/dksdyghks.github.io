@@ -22,7 +22,6 @@ import (
 const origin = "https://0128.kr"
 const openURL = "https://api.openai.com/v1/responses"
 const claudeURL = "https://api.anthropic.com/v1/messages"
-const batchSize = 40
 const sep = "<<<수정문>>>"
 
 type keys struct{ GPT, Claude string }
@@ -33,7 +32,6 @@ type bridge struct {
 	pair          keys
 	busy          bool
 	received      int
-	used          int
 	client        *http.Client
 	pending       *pendingTurn
 	seen          map[string]bool
@@ -51,20 +49,9 @@ func (b *bridge) issue(k keys) string {
 	b.launch = randomID()
 	b.token = ""
 	b.pair = k
-	b.used = 0
-	return origin + "/ai/?v=4#pc=" + strings.Split(b.address, ":")[1] + "." + b.launch
+	return origin + "/ai/?v=5#pc=" + strings.Split(b.address, ":")[1] + "." + b.launch
 }
 
-// Only the native window may authorize another batch on the same connection.
-func (b *bridge) extend() bool {
-	b.mu.Lock()
-	defer b.mu.Unlock()
-	if b.token == "" || b.used < batchSize || b.busy {
-		return false
-	}
-	b.used = 0
-	return true
-}
 func (b *bridge) forget() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -177,7 +164,7 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b.launch = ""
 		s := b.token
 		b.mu.Unlock()
-		write(w, 200, obj{"session": s, "version": 4})
+		write(w, 200, obj{"session": s, "version": 5})
 		return
 	}
 	if !auth(r.Header.Get("Authorization"), b.token) || r.URL.Path == "/connect" {
@@ -207,11 +194,6 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "앞선 요청이 끝난 뒤 다시 시도하세요.")
 		return
 	}
-	if b.used >= batchSize {
-		b.mu.Unlock()
-		fail(w, 429, batchMessage)
-		return
-	}
 	b.busy = true
 	b.received = -1
 	k := b.pair
@@ -230,7 +212,6 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		fail(w, 401, "PC 연결이 바뀌었습니다.")
 		return
 	}
-	b.used++
 	b.mu.Unlock()
 	v, err := b.generate(r.Context(), k, t)
 	if err != nil {

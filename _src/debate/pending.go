@@ -97,15 +97,10 @@ func (b *bridge) startTurn(w http.ResponseWriter, r *http.Request) {
 		fail(w, 409, "앞선 요청이 끝난 뒤 다시 시도하세요.")
 		return
 	}
-	if b.used >= batchSize {
-		fail(w, 429, batchMessage)
-		return
-	}
 	if b.seen == nil {
 		b.seen = make(map[string]bool)
 	}
 	b.seen[req.ID] = true
-	b.used++
 	b.busy = true
 	b.received = -1
 	ctx, cancel := context.WithCancel(context.Background())
@@ -114,8 +109,6 @@ func (b *bridge) startTurn(w http.ResponseWriter, r *http.Request) {
 	go b.processTurn(ctx, p, b.pair, req.Turn)
 	write(w, 202, obj{"pending": true})
 }
-
-const batchMessage = "40회 호출했습니다. PC 프로그램에서 ‘40회 더 허용’을 누른 뒤 여기서 ‘이어서 진행’을 누르세요."
 
 func (b *bridge) processTurn(ctx context.Context, p *pendingTurn, k keys, t turn) {
 	result, err := b.generate(ctx, k, t)

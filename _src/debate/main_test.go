@@ -46,7 +46,7 @@ func TestBridge(t *testing.T) {
 	}
 	json.Unmarshal([]byte(web(t, b, origin, id, "/connect", "", 200)), &result)
 	tok := result.Session
-	if result.Version != 4 {
+	if result.Version != 5 || !strings.HasPrefix(init, origin+"/ai/?v=5#pc=") {
 		t.Fatal("wrong version")
 	}
 	if tok == "" || tok == id {
@@ -69,7 +69,8 @@ func TestBridge(t *testing.T) {
 	if w.Code != 403 {
 		t.Fatal("host")
 	}
-	for _, mode := range []string{"edit", "debate"} {
+	// Keep the same connection across 60 requests through the synchronous route.
+	for _, mode := range []string{"edit", "debate", "edit"} {
 		for _, first := range []string{"GPT", "Claude"} {
 			for _, total := range []int{4, 6} {
 				step := turn{Mode: mode, First: first, GPT: "gpt-6.3-astra", Claude: "claude-fable-5-2", Source: "테스트 원문", Note: "요청 사항", Total: total, Before: "앞 문장", After: "뒤 문장"}
@@ -122,10 +123,6 @@ func TestBridge(t *testing.T) {
 				}
 			}
 		}
-	}
-	web(t, b, origin, tok, "/turn", "{}", 429)
-	if !b.extend() || b.extend() || b.used != 0 {
-		t.Fatal("bad extension")
 	}
 	web(t, b, origin, tok, "/turn", "{}", 400)
 	b.forget()

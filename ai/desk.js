@@ -9,7 +9,7 @@ const field=$('source');
 const ticket=/^#pc=(\d{4,5})\.([a-zA-Z0-9_-]{43})$/.exec(location.hash);
 if(location.hash) history.replaceState(null,'',location.pathname);
 const base=ticket&&+ticket[1]>=1024&&+ticket[1]<=65535?'http://127.0.0.1:'+ticket[1]:'';
-let version=4,legacy=false,session='', mode='edit', job=null, controller=null, tab='final';
+let version=5,legacy=false,session='', mode='edit', job=null, controller=null, tab='final';
 const editing=()=>mode==='edit';
 const other=x=>x==='Claude'?'GPT':'Claude';
 const order=(j,i)=>i%2===0?j.first:other(j.first);
@@ -49,7 +49,7 @@ async function send(path, payload, key, signal){
   error.raiseLimit=data.raiseLimit===true;
   if(version<3&&/^Claude 답변이 끝나지 않았습니다/.test(error.message)){
    error.reason='old-claude';
-   error.message='PC 프로그램 v'+version+'에서 Claude가 답변을 마치지 못했습니다. 이 버전은 중단 사유를 알려주지 않습니다. 기록을 저장한 뒤 v4에서 불러오세요.';
+   error.message='PC 프로그램 v'+version+'에서 Claude가 답변을 마치지 못했습니다. 이 버전은 중단 사유를 알려주지 않습니다. 기록을 저장한 뒤 v5에서 불러오세요.';
   }
   throw error;
  }
@@ -69,8 +69,8 @@ function options(){
  const first=$('first').value, total=+$('total').value;
  const label=who=>$(who.toLowerCase()).selectedOptions[0].textContent;
  $('retention').hidden=$('claude').value!=='claude-fable-5-2';
- $('upgrade').hidden=version>=4;
- $('upgradeNote').textContent=version<3?'현재 PC 프로그램은 v'+version+'입니다. Claude 응답 중단을 진단할 수 없고 10회 교정도 지원하지 않습니다. 시작 전에 v4로 교체하세요.':'PC 프로그램 v3로 연결됐습니다. 일시적인 연결 오류 후 결과를 다시 받으려면 v4를 사용하세요.';
+ $('upgrade').hidden=version>=5;
+ $('upgradeNote').textContent=version<3?'PC 프로그램 v'+version+'은 10회 교정과 응답 중단 사유 확인을 지원하지 않습니다.':'PC 프로그램 v'+version+'로 연결됐습니다. v5에서는 추가 승인 없이 모든 구간을 이어서 처리합니다.';
  rounds();
  plan();
  $('models').replaceChildren(e('i',null,'dot '+(first==='GPT'?'g':'c')),label(first),e('span','→'),e('i',null,'dot '+(first==='GPT'?'c':'g')),label(other(first)));
@@ -108,7 +108,7 @@ function plan(){
  $('count').textContent=length.toLocaleString('ko-KR')+' / 100,000';
  $('plan').hidden=parts<=1;
  $('plan').textContent=parts+'개 구간으로 나눠 각 '+total+'회씩 '+(editing()?'교정한 뒤 하나로 합칩니다.':'별도로 토론합니다.')+
-  (calls>40?(legacy?' 기존 프로그램은 40회까지만 가능합니다.':' 40회마다 PC에서 추가 허용이 필요합니다.'):'');
+  (version<5&&calls>40?' 이 버전은 40회에서 멈출 수 있습니다. 시작 전에 v5로 교체하세요.':'');
 }
 function count(){
  plan();
@@ -202,7 +202,7 @@ function present(){
  const paused=!controller&&!finished&&!j.sample;
  const allowOpus=paused&&!!session&&!legacy&&!j.pending&&order(j,n)==='Claude'&&
   $('claude').value==='claude-fable-5-2'&&j.canUseOpus;
- const upgrade=paused&&version<4;
+ const upgrade=paused&&version<5;
  $('recovery').hidden=!(allowOpus||upgrade);
  $('getLatest').hidden=!upgrade;
  $('opusOnce').hidden=!allowOpus;
@@ -311,9 +311,9 @@ function start(sample){
  if(!sample&&/sk-[a-zA-Z0-9_-]{16,}/.test(source+$('note').value)){$('inputError').textContent='API 키로 보이는 부분을 지운 뒤 다시 시도하세요.';return;}
  const setup=options();
  const parts=sections(source,legacy?4000:8000);
- if(!sample&&setup.total===10&&(version<3||!editing())){showLink('10회 원고 교정에는 PC 프로그램 v4를 사용해 주세요.');return;}
+ if(!sample&&setup.total===10&&(version<3||!editing())){showLink('10회 원고 교정에는 PC 프로그램 v5를 사용해 주세요.');return;}
  if(!sample&&legacy&&(setup.gpt==='gpt-6.3-astra'||setup.claude==='claude-fable-5-2'||parts.length*setup.total>40)){
-  showLink('이 작업은 PC 프로그램 v4를 사용해 주세요. 원고를 복사한 뒤 기존 프로그램을 닫고 새 버전으로 열어 주세요.');return;
+  showLink('이 작업은 PC 프로그램 v5를 사용해 주세요. 원고를 복사한 뒤 기존 프로그램을 닫고 새 버전으로 열어 주세요.');return;
  }
  job={...setup,mode,source,parts,note:sample?'':$('note').value.trim(),sample,replies:[]};
  if(sample){
@@ -374,7 +374,7 @@ click('copy',async()=>{
 });
 click('restore',()=>{
  if(!session){showLink('PC 프로그램에서 토론실을 연 뒤 기록을 불러오세요.');return;}
- if(version<3){showLink('기록을 복구하려면 PC 프로그램 v4를 사용하세요.');return;}
+ if(version<3){showLink('기록을 복구하려면 PC 프로그램 v5를 사용하세요.');return;}
  $('recordFile').click();
 });
 $('recordFile').addEventListener('change',async()=>{

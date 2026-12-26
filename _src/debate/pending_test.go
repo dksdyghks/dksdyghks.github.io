@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -81,7 +82,7 @@ func TestSurviveBrowserDrop(t *testing.T) {
 			t.Fatal(got)
 		}
 	}
-	if n.Load() != 1 || b.used != 1 {
+	if n.Load() != 1 {
 		t.Fatal("duplicate request")
 	}
 	web(t, b, origin, b.token, "/start", testTask(id2), 202)
@@ -89,23 +90,21 @@ func TestSurviveBrowserDrop(t *testing.T) {
 	web(t, b, origin, b.token, "/start", testTask(id), 409)
 	web(t, b, origin, b.token, "/result", receipt(id), 404)
 	b.issue(keys{})
-	if b.pending != nil || len(b.seen) > 0 || b.used != 0 {
+	if b.pending != nil || len(b.seen) > 0 {
 		t.Fatal("stale state")
 	}
 	web(t, b, origin, "local-token", "/result", receipt(id2), 401)
 }
-func TestCancelAndLimit(t *testing.T) {
+func TestCancelTurn(t *testing.T) {
 	var n atomic.Int32
 	gate := make(chan struct{})
 	b := delayedBridge(&n, gate, "end_turn")
 	id, id2 := strings.Repeat("1", 32), strings.Repeat("2", 32)
 	web(t, b, origin, b.token, "/cancel", receipt(id), 200)
 	web(t, b, origin, b.token, "/start", testTask(id), 409)
-	b.used = batchSize
-	web(t, b, origin, b.token, "/start", testTask(id2), 429)
 	web(t, b, origin, b.token, "/start", testTask("bad"), 400)
-	if n.Load() != 0 || !b.extend() {
-		t.Fatal("bad batch")
+	if n.Load() != 0 {
+		t.Fatal("cancelled or invalid request reached the provider")
 	}
 	web(t, b, origin, b.token, "/start", testTask(id2), 202)
 	web(t, b, origin, b.token, "/cancel", receipt(id2), 200)
@@ -140,5 +139,23 @@ func TestStreamEndings(t *testing.T) {
 	raw = raw[:strings.LastIndex(raw, "data:")]
 	if a, err := readClaude(strings.NewReader(raw), func(int) {}); err != nil || a.Stop != "max_tokens" {
 		t.Fatal("lost reason", err)
+	}
+}
+
+func TestLongSession(t *testing.T) {
+	var n atomic.Int32
+	gate := make(chan struct{})
+	close(gate)
+	b := delayedBridge(&n, gate, "end_turn")
+	for i := 1; i <= 130; i++ {
+		id := fmt.Sprintf("%032x", i)
+		web(t, b, origin, b.token, "/start", testTask(id), 202)
+		waitTurn(t, b)
+		web(t, b, origin, b.token, "/result", receipt(id), 200)
+	}
+	// The first request is still protected against replay after many new ones.
+	web(t, b, origin, b.token, "/start", testTask(fmt.Sprintf("%032x", 1)), 409)
+	if n.Load() != 130 {
+		t.Fatalf("got %d provider requests", n.Load())
 	}
 }

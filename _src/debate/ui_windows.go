@@ -176,15 +176,6 @@ func run(b *bridge) {
 					goOnline(h)
 				}
 				return 0
-			case 103:
-				if wp>>16 == 0 {
-					if b.extend() {
-						setText(status, "허용됨 · 웹에서 ‘이어서 진행’을 누르세요.")
-					} else {
-						message(h, "연결한 탭에서 40회를 모두 사용한 뒤 누르세요.")
-					}
-				}
-				return 0
 			case 102:
 				if wp>>16 != 0 {
 					return 0
@@ -211,7 +202,7 @@ func run(b *bridge) {
 		return
 	}
 	create := user.NewProc("CreateWindowExW")
-	title := w("0128.kr     문체 다듬기  ·  토론실  v4")
+	title := w("0128.kr     문체 다듬기  ·  토론실  v5")
 	width, _, _ := user.NewProc("GetSystemMetrics").Call(0)
 	height, _, _ := user.NewProc("GetSystemMetrics").Call(1)
 	h, _, _ := create.Call(0, ptr(wc.className), ptr(title), 0x00ca0000, (width-504)/2, (height-400)/2, 504, 400, 0, 0, instance, 0)
@@ -246,8 +237,7 @@ func run(b *bridge) {
 	add("STATIC", "키는 각 제공사로만 전송됩니다. 토론실에 키를 붙여 넣지 마세요.", 24, 204, 446, 25, 0, 0)
 	add("BUTTON", "연결 끊고 키 삭제", 24, 247, 175, 43, 0x10000, 102)
 	submit := add("BUTTON", "토론실 열기", 212, 247, 250, 43, 0x10001, 101)
-	status = add("STATIC", "연결 후 40회까지 요청할 수 있습니다.", 24, 314, 294, 40, 0, 0)
-	add("BUTTON", "40회 더 허용", 332, 303, 130, 37, 0x10000, 103)
+	status = add("STATIC", "시작 전 웹에서 총 요청 횟수를 확인하세요.", 24, 314, 438, 40, 0, 0)
 	next := g
 	if k := loadKeys(); k.GPT != "" && k.Claude != "" {
 		setText(g, k.GPT)
