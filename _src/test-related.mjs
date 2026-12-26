@@ -80,6 +80,11 @@ for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502',
   list.children=[]; feed.pool.recs=[];
   open(...Object.values(env),false); form.onsubmit({preventDefault(){}});
   assert.equal(list.children.length,0);assert.match(env.results.innerHTML,/<a>/);
+  // ("no other paper" is a word of every source asked, never of one that could not be)
+  for(const [states,said] of [[['ok','ok'],true],[['ok','busy'],false],[['ok','err'],false],[['ok','off'],false]]){
+   const status={textContent:'',append(){}},env2={...env,$:key=>key==='[role=status]'?status:env.$(key),el:()=>({}),pfind:{...env.pfind,refused:()=>false,view:()=>({srcs:states.map(state=>({state})),keep:()=>true,lv:()=>0,cmp:()=>0,start(){}})}};
+   open(...Object.values(env2),false);form.onsubmit({preventDefault(){}});assert.equal(/다른 일치 논문 없음/.test(status.textContent),said,String(states));
+  }
  });
 }
 

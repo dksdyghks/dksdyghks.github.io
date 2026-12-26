@@ -29,6 +29,8 @@
 @container hd (min-width: 1140px) { .main > .content { padding-bottom: 20px; } }
 /* buttons of a room, drawn with the rows */
 .ev-add, .cs-select, .cs-select-issue, .cs-campus, .ct-put, .lc-watch, .pp-scope:not(:has(.pp-lateb)) { display: none !important; }
+/* (there is no line of sources here: what is missing is said under the number at every width) */
+.pp-n .sec-n > i.pp-miss { display: block; font-size: 12px; line-height: 1.4; }
 /* (without 근거 담기 beside it, 인용 복사 has room on the line of the originals) */
 .paper-sheet .row-btns .cs-open.cs-orig { flex: 1 1 auto; }
 /* a judgment not reached: its number stands in the head already */

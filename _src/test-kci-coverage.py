@@ -1,4 +1,5 @@
 """The coverage check on a generated index, and on damaged ones."""
+import gzip
 import json
 from pathlib import Path
 import runpy
@@ -74,6 +75,7 @@ class CatalogueChecks(unittest.TestCase):
                 ('m/0.tsv', b'', 'Not the published file m/0.tsv'),
                 ('ids.bin', bytes(4), 'ids.bin disagrees'),
                 ('f.bin', bytes(7), 'f.bin disagrees'),
+                ('fz.bin', gzip.compress(bytes(7)), 'fz.bin disagrees'),
                 ('order.bin', bytes([1, 2]), 'Wrong order'),
                 ('x/art.json', b'{}', 'article numbers'),
                 ('x/year.json', b'{"1987":[0]}', 'years in the titles'),

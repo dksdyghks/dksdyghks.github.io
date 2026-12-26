@@ -753,9 +753,10 @@ export async function book(d, hint) {
   const read = () => { const k = known(); if (k && k.h) return set(k.h, true); const h = infer(vs, day, p); if (h) return set(h, true); return k && !twoBooks(vs) ? set('', true) : null; };
   let b = read();
   if (b || !navigator.onLine) return b || set('', false, true);   // (offline: said to be unknown, and asked again later)
-  if (hint && hint.seq) b = await fromLeading(d, vs, hint.seq).catch(() => null);
-  if (!b) { await fromDigest(d.no).catch(() => {}); b = read(); }
-  return b || set('', false);
+  let lost = false; const miss = () => { lost = true; return null; };   // (an answer that did not come: asked for again too)
+  if (hint && hint.seq) b = await fromLeading(d, vs, hint.seq).catch(miss);
+  if (!b) { await fromDigest(d.no).catch(miss); b = read(); }
+  return b || set('', false, lost);
 }
 // the 주요판례 card of the decision: '판례집 16-2권(하)'
 async function fromLeading(d, vs, seq) {

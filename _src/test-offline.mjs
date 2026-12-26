@@ -1,6 +1,7 @@
 // The rooms' service workers (and /r/'s, which serves every 연구실 made later) against their real release (release.json, index.html, the module graph), in node.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { shippedLoad } from './lib-module-harness.mjs';
 import { worker, file, digest, release, bytes, saved, ORIGIN, UNSAVED } from './lib-sw-harness.mjs';
 
 // not saved: 다듬기 while it is turned off, and the icons only the system's installer reads
@@ -126,6 +127,8 @@ for (const room of ['1502', '0608', 'r']) {
       const slow = worker(room, { clock: 50, serve: (u) => (u === root ? new Promise((r) => setTimeout(() => r(page(next)), 40)) : undefined) });
       assert.equal(await (await slow.open(root, { mode: 'navigate', cache })).text(), next);
     }
+    const late = worker(room, { clock: 50, serve: (u) => (u === root + 'prec/2010.json' ? new Promise((r) => { setTimeout(() => r(Response.json({ came: 1 })), 160); }) : undefined) });   // (a file of an index, eight seconds on its way)
+    assert.deepEqual(await (await late.open(root + 'prec/2010.json')).json(), { came: 1 });
     assert.equal(sw.open(root, { cache: 'reload' }), undefined);   // index.html's 다시 불러오기: the network only
     const other = worker(room, { serve: () => page('other') });
     assert.equal(await (await other.open(root + 'research.json')).text(), 'other');
@@ -167,6 +170,12 @@ for (const room of ['1502', '0608', 'r']) {
     assert.equal(sw.requests.length, 2);
     for (const cache of ['no-cache', 'reload', 'no-store']) assert.ok((await sw.open(indexes[0], { cache })).ok);
     assert.equal(sw.requests.length, 5);
+  });
+
+  test(room + ' offline, what the worker has saved still answers the room; what it has not is told as offline', async () => {
+    const sw = await installed(); sw.offline();
+    const load = await shippedLoad({ navigator: sw.self.navigator, fetch: async (u) => { const r = await sw.open(String(u)); if (!r?.status) throw new TypeError('Failed to fetch'); return r; } });
+    assert.ok((await (await load(indexes[0])).text()).length); await assert.rejects(load(ORIGIN + '/1502/kciq/none.json'), { code: 'offline' });
   });
 
   // the name indexes (refreshed every week outside the release)

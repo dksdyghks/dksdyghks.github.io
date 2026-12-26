@@ -120,9 +120,10 @@ function courtDayIn(texts) {   // the court and day most of the texts put just b
   return [...n.entries()].sort((a, b) => b[1] - a[1])[0] || null;
 }
 const courtSaid = (q) => [q.court, q.date && laws.dateText(q.date.replace(/-/g, '')), q.no].filter(Boolean).join(' ');   // ('대법원 2022. 8. 25. 2020도6061': not known to be a 판결 or a 결정)
-const courtMissHtml = (ref, no, why, said) => `<div class="law-card court-miss"><div class="lc-h"><b>${esc(ref)}</b><span>법원 판결</span></div>
-  <p class="law-note cm-day">${said ? esc(said) : OPEN ? '' : '&nbsp;'}</p><p class="law-note">${why}</p>
-  <div class="lc-acts">${laws.ownWay(ref)}<a class="btn ghost small" href="${laws.lawGoKr.precSearch(no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a><a class="btn ghost small" href="${GLAW}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">대법원 종합법률정보에서 검색</a>${laws.fileWay()}</div></div>`;
+// (file: this very judgment stands on the shelf already, so nothing is asked to be put in)
+const courtMissHtml = (ref, no, why, file) => `<div class="law-card court-miss"><div class="lc-h"><b>${esc(ref)}</b><span>법원 판결</span></div>
+  <p class="law-note cm-day">${OPEN ? '' : '&nbsp;'}</p><p class="law-note">${why}</p>
+  <div class="lc-acts">${laws.ownWay(ref)}<a class="btn ghost small" href="${laws.lawGoKr.precSearch(no)}" target="_blank" rel="noopener">국가법령정보센터에서 검색</a><a class="btn ghost small" href="${GLAW}" target="_blank" rel="noopener" data-copy-no="${esc(no)}">대법원 종합법률정보에서 검색</a>${file ? '' : laws.fileWay()}</div></div>`;
 function courtDayLine(box, q, results) {
   const line = $('.cm-day', box); if (!line) return;
   const fromQ = courtDayIn([String(q || '').replace(/\s*\d{2,4}\s*[가-힣]{1,3}\s*\d+[\s\S]*$/, '')]);   // ('대법원 2011. 6. 30. 선고 2031두101 판결' pasted)
@@ -137,7 +138,7 @@ function courtDayLine(box, q, results) {
 const courtOffer = (box, ref) => import('./later.js').then((L) => L.offer($('.court-miss .lc-acts', box), ref)).catch(() => {});
 async function courtCard(box, q, live, mineP = null, asked = '') {
   const ref = laws.courtRef(q), own = keptCase(q);
-  const file = fileOfCase(own), here = hereLine(lawView() && file), plain = (why) => here + courtMissHtml(courtSaid(q), q.no, why, '');
+  const file = fileOfCase(own), here = hereLine(lawView() && file), plain = (why) => here + courtMissHtml(courtSaid(q), q.no, why, file);
   box._again = () => live() && courtCard(box, q, live, mineP, asked);   // (its file put in: app-judg.js)
   box.innerHTML = `<h2 class="sec-h">법원 판결</h2><p class="none">판결 검색 중…</p>`;
   try {
@@ -343,7 +344,7 @@ function courtSheet(no, trail = [], said = null) {
   box._again = () => courtSheet(no, trail, said);   // (its file put in: app-judg.js)
   // (not among the published judgments, or not reached: its day as the papers cite it, the two ways to it, and the papers)
   const missing = (why, failed) => {
-    body.innerHTML = courtMissHtml(courtSaid(askedCourt), bare, why, ''); sayHere(body, file);
+    body.innerHTML = courtMissHtml(courtSaid(askedCourt), bare, why, file); sayHere(body, file);
     if (failed) cases.askAgain(body, box._again);
     courtOffer(body, no);
     courtDayLine(body, no, null);

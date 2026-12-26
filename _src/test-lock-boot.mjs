@@ -52,7 +52,7 @@ async function start(dir, { kv = {}, localStorage = new Map(), server = () => ne
   const store = { persist: noop, localDay: () => '2026-12-26', notebookKey: () => 'notebook', keys: async (s) => [...(db[s]?.keys() || [])], del: async (s, k) => { db[s]?.delete(k); },
     get: async (s, k) => structuredClone(db[s]?.get(k)), put: async (s, k, v) => { if (refuse) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); (db[s] ||= new Map()).set(k, structuredClone(v)); } };
   const parts = Object.fromEntries([...readFileSync(new URL('app.js', dir), 'utf8').matchAll(/import\('(\.\/[\w.-]+)'\)/g)].map((m) => [m[1], quiet()]));
-  const env = { document, store, localStorage: { getItem: (k) => localStorage.get(k) ?? null, setItem: (k, v) => localStorage.set(k, v), removeItem: noop }, navigator: { onLine: online }, history: { replaceState: noop }, BroadcastChannel: class {}, setTimeout: (f, ms) => setTimeout(ms < 100 ? f : noop, Math.min(ms || 0, 20)),
+  const env = { document, store, localStorage: { getItem: (k) => localStorage.get(k) ?? null, setItem: (k, v) => localStorage.set(k, v), removeItem: noop }, navigator: { onLine: online }, history: { replaceState: noop }, BroadcastChannel: class {}, setTimeout: (f, ms) => setTimeout(ms <= 500 ? f : noop, Math.min(ms || 0, 20)),
     fetch: async (url, o) => { const path = new URL(url).pathname.replace('/api', ''); asked.push(path); return server(path, o.body && JSON.parse(o.body)); }, ...parts,
     './app-prefs.js': { UI: {}, uiLoad: noop, uiPull: noop, watchSoon: noop }, './app-places.js': { stateDirty: new Set(), restorePositions: noop, pushState: noop }, './app-ui.js': { nav: noop, navNow: () => ({}), rid: () => 'r' },
     './app-shell.js': { renderShell() { page.filter((x) => !x.matches('.lock-wrap')).forEach((x) => x.remove()); page.unshift(put(node('app'))); } },
@@ -122,12 +122,27 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     w.find('.gate-retry').onclick(); assert.equal(reloads.length, 1);
     const c = await start(dir, { config: null, first: '.gate-retry' }); assert.deepEqual(card(c), failed);
   });
-  test(at + ' the PIN is in and a part of the app hangs: after 12 s a way on, and the shelf still opens when the part comes', async () => {
-    let come; const waits = [], v = await start(dir, { kv: { lockv: await digest('471902') }, modules: { './app-move.js': new Promise((r) => { come = r; }), setTimeout: (f, ms) => (ms === 12000 ? waits.push(f) : setTimeout(ms < 100 ? f : noop, Math.min(ms || 0, 20))) } });
+  test(at + ' the PIN is in and a part of the app hangs: once nothing more comes a way on, and the shelf still opens when the part comes', async () => {
+    let come; const waits = [], v = await start(dir, { kv: { lockv: await digest('471902') }, modules: { './app-move.js': new Promise((r) => { come = r; }), window: { __shelfQuiet: (f) => waits.push(f), addEventListener: noop } } });
     await new Promise((r) => setTimeout(r, 30)); assert.equal(waits.length, 0, 'not while the PIN is asked');
     await v.type('471902'); await until(() => waits.length === 1 && !v.lock()); waits[0]();
     assert.deepEqual(card(v), ['책장을 여는 데 시간이 오래 걸립니다. 새 버전을 다시 받아 열어 보세요.', '다시 불러오기']);
     come(quiet()); await until(() => v.find('.app')); assert.deepEqual(v.on(), [['app', false]]);
+  });
+  test(at + ' the first screen: a way on only once nothing of the app has come for 12 s; a part lost is asked for once by itself, then offered', async () => {
+    const own = [...readFileSync(new URL('index.html', dir), 'utf8').matchAll(/<script>([^]*?)<\/script>/g)].find((x) => /__shelfFresh/.test(x[1]))[1];
+    const page = (kept = new Map()) => {
+      const waits = [], ears = {}, parts = [], asked = [], card = [], p = {}, window = { addEventListener: (k, f) => { ears[k] = f; } };
+      class ErrorEvent { target = null; }
+      Function('window', 'document', 'navigator', 'location', 'performance', 'sessionStorage', 'setTimeout', 'fetch', 'ErrorEvent', own)(window, { documentElement: { getAttribute: () => 'v1' }, createElement: () => ({ focus: noop }), querySelector: (q) => (q === '.gate-s' ? p : q === '.gate-card' ? { appendChild: (b) => card.push(b) } : { textContent: '{"imports":{}}' }) }, {}, { protocol: 'https:', href: 'https://example.invalid/', reload: noop },
+        { getEntriesByType: () => parts }, { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }, (f, ms) => waits.push([ms, f]), async (u) => { asked.push(u); return { ok: false }; }, ErrorEvent);
+      return { waits, parts, asked, card, kept, up: () => window.__shelfUp(), lose: () => ears.error(new ErrorEvent()), after: (ms) => { const i = waits.findIndex((x) => x[0] === ms); waits.splice(i, 1)[0][1](); } };
+    };
+    const slow = page(); slow.parts.push({ name: 'a' }); slow.after(12000); assert.deepEqual([slow.card.length, slow.waits.length], [0, 1], 'one more part came: waited for');
+    slow.after(12000); assert.equal(slow.card.length, 1);
+    const lost = page(); lost.lose(); assert.deepEqual([lost.asked.length, lost.card.length], [1, 0]); lost.lose(); assert.equal(lost.asked.length, 1);
+    const twice = page(lost.kept); twice.lose(); twice.after(1500); assert.deepEqual([twice.asked.length, twice.card.length], [0, 1]);
+    const fine = page(lost.kept); fine.up(); assert.equal(fine.kept.size, 0);
   });
   test(at + ' this device keeps nothing (its storage is full): the sign-in says so, and can be tried again', async () => {
     const v = await start(dir, { kv: { token: null }, first: '.login', refuse: true, server: () => json({ token: 'u' }) });

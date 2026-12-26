@@ -137,11 +137,11 @@ test('the index of recommendations: not reachable is none, never an error; every
   }
 });
 
-test('the list of what an index holds, never answered, is given up: the next question asks again', async () => {
+test('the list of what an index holds, not had: the next question asks for it again', async () => {
   for (const d of ['site/shelf', '../1502', '../0608', '../0224']) {
-    const waits = [], hung = []; const { openIndex } = await loadPart(new URL(d, import.meta.url), 'precq.js', { store: { get: async () => null, put: async () => {}, keys: async () => [], del: async () => {} }, laws: {}, terms: {}, navigator: { onLine: true },
-      AbortSignal: { timeout: (ms) => { waits.push(ms); const c = new AbortController(); setTimeout(() => c.abort(), 5); return c.signal; } }, fetch: (u, o) => { hung.push(String(u)); return new Promise((_, no) => o.signal?.addEventListener('abort', () => no(new Error('timeout')))); } });
-    const { version } = openIndex(new URL('https://home.invalid/lead/'), 'ld', async () => {}), first = await Promise.race([version(), wait(500).then(() => 'hangs')]);
-    assert.equal(first, null, d); assert.ok(waits[0] >= 5000 && waits[0] <= 30000); await version(); assert.equal(hung.length, 2);
+    const asked = []; const { openIndex } = await loadPart(new URL(d, import.meta.url), 'precq.js', { store: { get: async () => null, put: async () => {}, keys: async () => [], del: async () => {} }, laws: {}, terms: {}, navigator: { onLine: true },
+      AbortSignal, fetch: async (u) => { asked.push(String(u)); throw new Error('lost'); } });
+    const { version } = openIndex(new URL('https://home.invalid/lead/'), 'ld', async () => {});
+    assert.deepEqual([await version(), await version(), asked.length], [null, null, 2], d);
   }
 });

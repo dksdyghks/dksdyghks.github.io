@@ -36,17 +36,19 @@ async function caseCard(box, no, live, typed = '') {
   box.innerHTML = head + '<p class="none">헌법재판소 판례정보에서 검색 중…</p>';
   // (the index's line at once; the court's own, when it answers, in its place)
   let own = null, told = false;
-  hjq.decision(no).then((r) => { own = r; if (r && !told && live()) box.innerHTML = card(r); }, () => {});
-  try {
-    const d = await cases.decision(no, (pre) => { if (live() && !own) box.innerHTML = card(pre); }); told = true;
+  const mine = hjq.decision(no).then((r) => { own = r; if (r && !told && live()) box.innerHTML = card(r); return !!r; }, () => false);
+  const court = (async () => { try {
+    const d = await cases.decision(no, (pre) => { if (live() && !own) box.innerHTML = card(pre); }); told = !!d;
+    if (!d) await mine;   // (none, or not reached: said once the index has none either)
     if (!live()) return;
     if (d) { const again = () => { if (live() && box.isConnected) box.innerHTML = card(d); }; box.innerHTML = card(d); cases.book(d).then(again, () => {}); cases.headingOf(no)?.then(again); }
     // not in the court's data: what is known of it, and the sheet with the ways to read it elsewhere
     else if (!own) box.innerHTML = head + `<button type="button" class="case-card" data-case-open="${esc(no)}"><b>헌재 ${esc(no)}</b><span>${esc(cases.missingLine(no))}</span><em>국가법령정보센터·헌재 판례검색에서 보기 ›</em></button>`;
   } catch (e) {
-    told = !!own;
+    await mine;
     if (live() && !own) { box.innerHTML = head + `<p class="cs-wait">${offline(e) ? unreached('결정을 검색해 보여 드립니다', '검색해 보세요') : '지금은 헌법재판소 판례정보에 닿지 않습니다'}</p>`; cases.askAgain(box, () => caseCard(box, no, live, typed)); }
-  }
+  } })();
+  await Promise.race([court, mine.then((there) => there || court)]);   // (a card to read is there)
 }
 /* ---------- 판례 and 법령: two screens, each with its own search (전체, app-find-all.js, is drawn in the same frame) ----------
    판례 (kind 'cases'): 헌재 결정 and the courts' judgments, by case number, words, an article (the cases on it) or a law's name;
@@ -860,11 +862,17 @@ function slotFold(sec, label, open) {
   sec.classList.add('is-folded');
   const h = $('.slot-h', sec), n = $('.sec-n', sec);
   if (n && !n.textContent) n.textContent = label;   // (the count in the head; the button opens the rows)
-  let b = h.querySelector('.slot-more:not(.of-all)');
+  let b = h.querySelector('.slot-more:not(.of-all, .ask-again)');
   if (!b) { b = el('button', 'slot-more'); b.type = 'button'; h.appendChild(b); }
   b.textContent = '보기'; b.setAttribute('aria-expanded', 'false');
   b.setAttribute('aria-label', `${label} 보기`);
   b.onclick = (e) => { e.stopPropagation(); sec.classList.remove('is-folded'); b.remove(); if (open) open(); };
+}
+// what could not be had: asked for again, by the button in its head (again(true): pressed, not the line come back)
+function slotAgain(sec, again) {
+  const b = el('button', 'slot-more ask-again', '다시 시도'); b.type = 'button';
+  $('.slot-h > .ask-again', sec)?.remove(); $('.slot-h', sec).append(b);
+  b.onclick = (e) => { b.remove(); sec.classList.add('is-wait'); setText($('.slot-st', sec), '검색 중'); again(!!e); };
 }
 const slotBelow = (sec) => { for (let n = sec.nextElementSibling; n; n = n.nextElementSibling) if (!n.hidden && n.matches('section, .x-cases, .mine-sec')) return true; return false; };
 const MO_KINDS = ['expc', 'admrul', 'ordin'];   // (법제처's)
@@ -951,7 +959,7 @@ async function fillSec(box, kind, ask, live, keep, page = 1, only = null) {
     if (page === 1) { sec.dataset.off = ''; if (sec._only !== undefined) list.innerHTML = n.textContent = ''; }   // (not the rows of the last choice)
     if (page > 1 && more) { more.textContent = '불러오지 못했습니다 · 다시 시도'; press(more, page); }   // the rows already shown stay
     else if (mo && e && e.code === 'no_key') { if (slot) slotState(sec, 0, '자료를 받을 수 없습니다'); else sec.hidden = true; }   // (a server without 법제처's key: nothing to show)
-    else if (slot) slotState(sec, 0, why);
+    else if (slot) { slotState(sec, 0, why); slotAgain(sec, () => fillSec(box, kind, ask, live, keep, page, only)); }
     else list.innerHTML = `<p class="none">${why}</p>`;
     return 0;
   }
@@ -1121,4 +1129,4 @@ function oldHist(box, note) {
     pick();
   };
 }
-export { moreOf, sayResult, askLaw, readyBox, caseCard, lawView, lawQ, citedCase, articleAsk, countOf, caseLike, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, slotState, slotFold, keepAnchor, cnReady, refOf, courtSnips, unhash, syncFind, frameHtml, setAsked, staleAsked, shortLaw, renderLaw, lawDrawn, tlGo, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };
+export { moreOf, sayResult, askLaw, readyBox, caseCard, lawView, lawQ, citedCase, articleAsk, countOf, caseLike, oneCase, caseAsks, theArticle, lawNameRow, defRow, titled, officialLaws, secTrouble, lawSec, slotState, slotFold, slotAgain, keepAnchor, cnReady, refOf, courtSnips, unhash, syncFind, frameHtml, setAsked, staleAsked, shortLaw, renderLaw, lawDrawn, tlGo, lawRow, ruleRows, hintOf, lawErr, goneText, chTitle, aheadNote, diffParas, articleCard, dotDayOf };

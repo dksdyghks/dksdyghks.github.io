@@ -775,11 +775,11 @@ async function readKept() {
 }
 async function startLibrary(opened) {   // (opened: the lock stands, and is told so once its PIN is in)
   document.onkeydown = null;
-  // (the PIN is in and the shelf still not drawn after 12 s: said, with the page read again as the way on; it may yet come)
-  let slowT, drawn = false;
-  const slow = () => { if (!drawn) slowT = setTimeout(() => { if (lockShown) slow(); else if (api.hasToken()) bootCard('책장을 여는 데 시간이 오래 걸립니다. 새 버전을 다시 받아 열어 보세요.'); }, 12000); };
+  // (the PIN is in, the shelf not drawn, and nothing more of it has come for 12 s: said, with the page read again as the way on; it may yet come)
+  let drawn = false;
+  const slow = () => window.__shelfQuiet?.(() => { if (drawn) return; if (lockShown) slow(); else if (api.hasToken()) bootCard('책장을 여는 데 시간이 오래 걸립니다. 새 버전을 다시 받아 열어 보세요.'); });
   Promise.resolve(opened).then(slow);
-  try { await openLibrary(opened, () => { drawn = true; clearTimeout(slowT); }); } finally { drawn = true; clearTimeout(slowT); }
+  try { await openLibrary(opened, () => { drawn = true; }); } finally { drawn = true; }
 }
 async function openLibrary(opened, up) {
   await loadRest().catch(async () => { await opened; return loadRest(); });   // (a part that did not come is asked for once more)
@@ -1009,8 +1009,8 @@ async function refresh(first) {
   const held = { ...S.state.files };
   try {
     // the same question as pull's, so the first pull after it is told only what has changed since
-    // (a new device: the owner's folder colours and names come before the first drawing, not over it)
-    const [r] = await Promise.all([api.sync({ lib: syncTags.lib, state: syncTags.state }, api.TIMEOUT.LONG), S.indexKnown || uiPull()]);
+    // (a new device: the owner's folder colours and names come before the first drawing, not over it — unless they are late)
+    const [r] = await Promise.all([api.sync({ lib: syncTags.lib, state: syncTags.state }, api.TIMEOUT.LONG), S.indexKnown || Promise.race([uiPull(), new Promise((ok) => setTimeout(ok, 2500))])]);
     if (r.lib) await takeIndex(r.lib);
     if (r.libTag) syncTags.lib = r.libTag;
     noteGone();
@@ -1225,6 +1225,8 @@ async function syncEvidenceNow(){
 document.addEventListener('close',(e)=>{ if(e.target?.classList?.contains('ev-dialog'))queueEvidence(800); },true);
 document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&$('.app'))queueEvidence(2000); });
 window.addEventListener('online',()=>{ if($('.app'))queueEvidence(2000); });
+// the line is back: what could not be had is asked for again (each 다시 시도 on the screen)
+window.addEventListener('online', () => { for (const b of document.querySelectorAll('.ask-again')) if (b.offsetParent) b.onclick(); });
 // 내 원고 on the room's server too (drafts.js syncDrafts): a round after the shelf opens, after a draft is saved, when the writing
 // pane opens or closes, when the app or the connection comes back, and every 5 minutes. A server without it (404): the drafts
 // stay on this device and it is asked again in half an hour.

@@ -63,10 +63,18 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' a source not reached is never said to have none', async () => {
     const navigator = {onLine: true}, pfind = await import('./site/shelf/pfind.js');
     const {ppWhyNone} = await loadShelf(at, 'app-papers-find.js', {navigator, pfind, api: {isOffline: () => false}});
-    const v = (...srcs) => ({srcs, state: (b) => srcs.find((s) => s.base === b) || null}), ok = {state: 'ok', total: 0}, err = {state: 'err', total: 0};
+    const v = (...srcs) => ({srcs, f: {}, state: (b) => srcs.find((s) => s.base === b) || null}), ok = {state: 'ok', total: 0}, err = {state: 'err', total: 0};
     assert.equal(ppWhyNone(v(ok, ok)), ''); assert.equal(ppWhyNone(v(ok, err)), '일부 미확인'); assert.equal(ppWhyNone(v(ok, {state: 'delayed'})), '일부 미확인');
     assert.equal(ppWhyNone(v(err, {...ok, common: true})), '너무 흔한 낱말입니다'); assert.equal(ppWhyNone(v(err, err)), '지금은 논문 자료에 닿지 않습니다');
-    navigator.onLine = false; assert.match(ppWhyNone(v(err, err)), /인터넷에 연결되면 검색할 수 있습니다/);   // (as the other kinds say it)
+    // a source that is only slow is no lost connection, and nothing is said to be shown where nothing is
+    const of = (o) => { const srcs = Object.entries(o).map(([base, x]) => ({base, ...x})); return {...v(...srcs), f: {}}; }, slow = {...err, err: {code: 'timeout'}}, idx = {idx: ok};
+    assert.equal(ppWhyNone(of({nanet: slow, kci: ok, ...idx})), '일부 미확인');
+    assert.equal(ppWhyNone({...of(idx), f: {thin: true}}), '일부 미확인');
+    navigator.onLine = false; assert.match(ppWhyNone(of({nanet: err, kci: err, idx: err})), /^인터넷에 연결되면 검색할 수 있습니다/);   // (as the other kinds say it)
+    assert.equal(ppWhyNone(of({nanet: ok, kci: err, idx: err})), '인터넷에 연결되면 검색할 수 있습니다'); assert.equal(ppWhyNone(of({nanet: ok, kci: err, ...idx})), '검색 결과가 없습니다 · 인터넷에 연결되지 않아 모아 둔 논문에서만 검색했습니다');
+    // 0128.kr/search has the index alone: not reached, it is never 'none'
+    const open = (await loadShelf(at, 'app-papers-find.js', {navigator: {onLine: true}, OPEN: true, pfind, api: {isOffline: () => false}})).ppWhyNone;
+    assert.deepEqual([open(of({nanet: ok, kci: ok, idx: err})), open(of({nanet: ok, kci: ok, ...idx}))], ['지금은 논문 자료에 닿지 않습니다', '']);
   });
   test(dir + ' every screen has its own address, told apart in the history', async () => {
     const {S, navNow, navHash, sameNav} = await loadShelf(at, 'app-ui.js');

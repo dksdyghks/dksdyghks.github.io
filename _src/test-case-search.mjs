@@ -40,8 +40,8 @@ function sectionOf() {
     get lastElementChild() { return more; }, get firstChild() { return rows[0] || null; },
     querySelector: (q) => (q === '.more' ? more : q === '.lrow' ? rows[0] || null : null),
     querySelectorAll: (q) => (/^\.(?:lrow|pq-row)$/.test(q) ? rows.slice() : q === '.pq-snip:not([data-done])' ? rows.map((r) => r.snip).filter((x) => !x.dataset.done) : [])};
-  const sec = {dataset: {}, hidden: false, nextElementSibling: null, classList: {contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c))}, querySelector: (q) => ({'.law-list': list, '.sec-n': n, '.slot-st': st, '.cs-nar': n.bar})[q] || null};
-  return {box: {querySelector: () => sec}, list, n, st, cls};
+  const sec = {dataset: {}, hidden: false, nextElementSibling: null, classList: {contains: (c) => cls.has(c), add: (c) => cls.add(c), remove: (c) => cls.delete(c), toggle: (c, on) => (on ? cls.add(c) : cls.delete(c))}, querySelector: (q) => ({'.law-list': list, '.sec-n': n, '.slot-st': st, '.cs-nar': n.bar, '.slot-h': {append(b) { sec.button = b; }}})[q] || null};
+  return {box: {querySelector: () => sec}, sec, list, n, st, cls};
 }
 // the rows watched for coming near the view; near(k): the next k of them do
 function watcher() {
@@ -57,7 +57,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   const lawsOf = (more) => ({...real, lawKey: () => '', lawOf: async (q) => (KNOWN.has(String(q).replace(/\s/g, '')) ? {name: String(q)} : null), ...more});
   const row = (k, i) => ({no: `20${k === 'court' ? '11다' : '12헌가'}${i}`, name: '가상 사건', date: '2015. 1. 2.', court: '대법원', cat: '민사'});
   const page = (k, n) => ({total: n, rows: Array.from({length: Math.min(n, 5)}, (_, i) => row(k, i + 1)), kinds: [], marks: []});
-  const screens = (env = {}, opts = {}) => loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {setTimeout: (f, ms) => setTimeout(f, ms / 10), cases, naming, precq: {words: () => []}, hjq: {decision: async () => null}, laws: lawsOf(), el: picks, api: {isOffline: () => false}, history: {state: null, replaceState(s) { this.state = s; }}, navNow: () => ({q: 1}), sameNav: (a, b) => !!a && a.q === b.q, setText: (x, t) => { x.textContent = t; }, setAttr() {}, paperLinks() {}, roomy: () => false, boxWait() {}, isStep: () => false, worded: (q) => /[\p{L}\p{N}]/u.test(q), ...env}, {...opts, expose: [...(opts.replace?.casesInto ? [] : ['casesInto']), 'lawish', ...(opts.expose || [])]});
+  const screens = (env = {}, opts = {}) => loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {setTimeout: (f, ms) => setTimeout(f, ms / 10), cases, naming, precq: {words: () => []}, hjq: {decision: async () => null}, laws: lawsOf(), el: picks, api: {isOffline: () => false}, history: {state: null, replaceState(s) { this.state = s; }}, navNow: () => ({q: 1}), sameNav: (a, b) => !!a && a.q === b.q, setText: (x, t) => { x.textContent = t; }, setAttr() {}, paperLinks() {}, noIndex: () => false, roomy: () => false, boxWait() {}, isStep: () => false, worded: (q) => /[\p{L}\p{N}]/u.test(q), ...env}, {...opts, expose: [...(opts.replace?.casesInto ? [] : ['casesInto']), 'lawish', ...(opts.expose || [])]});
 
   const index = (js, reach = () => true, more = {}, env = {}, held = () => null) => {
     const files = {...indexOf(js), ...more}, fetch = async (u) => { const name = String(u).replace(/^.*\/precq\//, '').replace(/\?.*$/, ''), x = files[name]; if (!reach(name)) throw new TypeError('Failed to fetch'); await held(name); return {ok: x !== undefined, json: async () => structuredClone(x), text: async () => x, arrayBuffer: async () => x}; };
@@ -96,6 +96,17 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const m = await index([['대법원', 0, 0, '가상 사건', '가나다라', ''], ...others], (name) => up || !name.startsWith('m/'));
     await assert.rejects(m.search('가나다라')); up = true;
     assert.deepEqual((await m.search('가나다라')).rows.map((x) => x.no), ['2015다1']);
+  });
+  test(dir + ' another way of saying the words that could not be looked up: the count says a part was not reached, and the next time it is whole', async () => {
+    const js = [['대법원', 0, 0, '가상 사건', '처분성을 본다', ''], ['대법원', 0, 0, '가상 사건', '항고소송의 대상이 된다', ''], ...others], names = new Set(), told = [], made = indexOf(js);
+    const more = {'v.json': {...made['v.json'], shards: 64}, ...Object.fromEntries(Array.from({length: 64}, (_, k) => [`p/${k}.bin`, made['p/0.bin']]))};
+    assert.equal((await (await index(js, (name) => names.add(name), more)).search('처분성')).exact, 2);
+    for (const lost of [...names].filter((n) => n.startsWith('p/'))) {
+      let up = false; const m = await index(js, (name) => up || name !== lost, more), r = await m.search('처분성').catch(() => null); up = true;
+      if (r) { assert.equal(r.miss, 'part'); told.push(r.exact); }
+      const now = await m.search('처분성'); assert.deepEqual([now.exact, now.miss], [2, undefined]);
+    }
+    assert.ok(told.includes(1), String(told));
   });
   test(dir + ' the like judgments: a leading one is lifted only as far as it holds the question', async () => {
     const js = [['대법원', 1, 99, '가상 사건', '가나 하하 다라', ''], ['가상지방법원', 0, 0, '가상 사건', '마바사아 하하 가나', ''], ['대법원', 0, 99, '가상 사건', '마바사아 하하 가나', ''], ...others];
@@ -226,7 +237,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' 전체 asks 헌재\'s decisions and the courts\' judgments, and nothing of the court\'s service', async () => {
     const asked = [], ask = (k, n) => [k, k, async () => { asked.push(k); return page(k, n); }];
     const s = await screens({}, {replace: {caseAsks: async () => ({secs: [ask('hj', 3), ask('court', 7), ask('expc', 2), ask('law', 9), ask('panel', 9)]}), courtSnips() {}}});
-    const r = await s.casesInto({}, '가상의 물음', {live: () => true, count() {}, seen: () => true}); assert.deepEqual([asked, r.label], [['hj', 'court'], '헌재 결정 3건 · 법원 판결 7건']);
+    const r = await s.casesInto({querySelector: () => null}, '가상의 물음', {live: () => true, count() {}, seen: () => true}); assert.deepEqual([asked, r.label], [['hj', 'court'], '헌재 결정 3건 · 법원 판결 7건']);
   });
   // (judgments 1 …: what each one's text says; a text of null cannot be had)
   const TEXT = {apart: {points: '공소제기의 요건과 소청심사', summary: ''}, whole: {points: '공소청의 권한', summary: ''}, none: {points: '', summary: ''}, other: {points: '전혀 다른 글', summary: ''}, failed: null};
@@ -327,17 +338,56 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     assert.deepEqual(of([false, 9], [true, 9]), ['hhhhh', '헌재 결정 9건']);
   });
   // 전체 with its three sections played: what each is asked, and where 모두 보기 goes (the screens' clock runs ten times as fast)
-  const allOf = async (typed, rows, fixed = null) => {
-    const asked = [], gone = [], secs = [], said = [];
-    const sec = (k) => { const at = {hidden: false}, all = {dataset: {of: k}}, node = {dataset: {sec: k}, isConnected: true, insertAdjacentHTML() {}, getBoundingClientRect: () => ({height: 9, top: 0, bottom: 9}), querySelector: (q) => ({'.law-list': at, '.of-all': all})[q] || {textContent: ''}}; return {node, all}; };
-    const box = {classList: {add() {}, toggle() {}}, addEventListener(t, f) { this.press = f; }, set innerHTML(h) { for (const m of h.matchAll(/data-sec="(\w+)"/g)) secs.push(sec(m[1])); }, get children() { return secs.map((x) => x.node); }};
-    const play = (k) => async (at, q, o) => { asked.push([k, q]); if (o.said) said.push(k + ' ' + o.said.replace(/<[^>]*>/g, '')); return {n: rows[k](q), label: '', note: '', ...(k === 'papers' ? {fixed} : {})}; };
-    const {allView} = await screens({paperRef: () => null, paperLinkText: () => '', srcGo: (k, q) => gone.push([k, q])}, {replace: {papersInto: play('papers'), casesInto: play('cases'), lawsInto: play('law'), slotState() {}, slotFold() {}, keepAnchor: (c, f) => f()}});
+  const allOf = async (typed, rows, fixed = null, more = false) => {
+    const asked = [], gone = [], secs = [], said = [], states = [], press = {};
+    const sec = (k) => { const at = {hidden: false}, all = {dataset: {of: k}}, node = {dataset: {sec: k}, isConnected: true, insertAdjacentHTML() {}, getBoundingClientRect: () => ({height: 9, top: 0, bottom: 9}), querySelector: (q) => (q === '.ask-again' ? null : {'.law-list': at, '.of-all': all}[q] || {textContent: ''})}; return {node, all}; };
+    const box = {classList: {add() {}, toggle() {}}, addEventListener(t, f) { this.press = f; }, set innerHTML(h) { if (/class="none/.test(h)) states.push('none at all'); for (const m of h.matchAll(/data-sec="(\w+)"/g)) secs.push(sec(m[1])); }, get children() { return secs.map((x) => x.node); }};
+    const play = (k) => async (at, q, o) => { asked.push([k, q]); if (o.said) said.push(k + ' ' + o.said.replace(/<[^>]*>/g, '')); const r = await rows[k](q, o); if (r.note != null) return r; return {n: r, label: '', note: '', ...(k === 'papers' ? {fixed} : {})}; };
+    const {allView} = await screens({paperRef: () => null, paperLinkText: () => '', elsewhereRow: () => '', $: (q, x) => (x ? x.querySelector(q) : {getBoundingClientRect: () => ({top: 0, bottom: 900})}), srcGo: (k, q) => gone.push([k, q])}, {replace: {papersInto: play('papers'), casesInto: play('cases'), lawsInto: play('law'), slotState: (x, n, note) => states.push([x.dataset.sec, n, note]), slotAgain: (x, fn) => { states.push(x.dataset.sec + ' 다시 시도'); press[x.dataset.sec] = fn; }, slotFold: (x) => states.push(x.dataset.sec + ' 보기'), keepAnchor: (c, f) => f()}});
     await allView(box, typed, () => true, () => {}); await wait(60);
     for (const x of secs) box.press({target: {closest: () => x.all}});
     const by = (l, k) => l.filter((x) => x[0] === k).map((x) => x[1]);
-    return {asked: ['papers', 'cases', 'law'].map((k) => by(asked, k).join(' ')), gone: ['papers', 'cases', 'law'].map((k) => by(gone, k).join(' ')), said};
+    return {asked: ['papers', 'cases', 'law'].map((k) => by(asked, k).join(' ')), gone: ['papers', 'cases', 'law'].map((k) => by(gone, k).join(' ')), said, ...(more ? {states, press} : {})};
   };
+  test(dir + ' 전체: papers come after their section was drawn without any are drawn, and what could not be had is asked for again by its button', async () => {
+    let come, down = true; const none = {n: 0, note: ''}, why = '지금은 판결 색인에 닿지 않습니다';
+    const {states, press} = await allOf('가상의 말', {papers: (q, o) => (come ? 5 : (come = o.again, {n: 0, note: '일부 미확인'})), cases: () => (down ? {n: 0, note: why} : none), law: () => none}, null, true);
+    const drawn = states.map(String); assert.deepEqual(drawn, ['papers,0,일부 미확인', 'papers 다시 시도', 'cases,0,' + why, 'cases 다시 시도', 'law,0,없음']);
+    states.length = 0; come(); await wait(5); down = false; press.cases(); await wait(5);
+    assert.deepEqual(states.map(String), ['papers,5,없음', 'cases,0,없음'], 'and never none at all under the papers');
+    assert.deepEqual((await allOf('가상의 말', {papers: () => none, cases: () => none, law: () => none}, null, true)).states.at(-1), 'none at all');
+    assert.ok(!(await allOf('가상', {papers: () => ({n: 0, note: '너무 흔한 낱말입니다'}), cases: () => 1, law: () => 1}, null, true)).press.papers, 'a word too common is not asked again');
+    // (papersInto itself: none here when it is drawn, then some)
+    let recs = [], calls = 0; const f = {hear: new Set(), pool: {recs}}, v = {srcs: [], shown: [], avail: () => recs, cmp: () => 0, lv: () => 0, countLine: () => ''}, {papersInto} = await screens({paperAsk: async () => ({f, v}), S: {index: {files: []}}, ppSearchHidden: () => false, ppWhyNone: () => '일부 미확인'}, {expose: ['papersInto']});
+    await papersInto({classList: {add() {}}, isConnected: true}, '가상', {live: () => true, free: () => true, count() {}, again: () => { calls++; }}); recs = [{n: 1}]; for (const h of [...f.hear]) h(); assert.deepEqual([calls, f.hear.size], [1, 0]);
+    // (and a section of 판례 or 법령)
+    let lost = true; const s = sectionOf(), {fillSec} = await screens({}, {expose: ['fillSec'], replace: {courtSnips() {}}});
+    await fillSec(s.box, 'court', async () => { if (lost) throw new Error('lost'); return page('court', 3); }, () => true); assert.equal(s.st.textContent, why);
+    lost = false; s.sec.button.remove = () => {}; s.sec.button.onclick(); await wait(5); assert.equal(s.list.rows.length, 3);
+  });
+  test(dir + ' 전체: a misspelt word that 논문 can read only once the line is back is then asked of the others too; one it knows for no misspelling keeps none waiting', async () => {
+    let back = false; const only = (w) => (q) => (q === w ? 3 : 0), cases = only('국가배상'), law = cases, off = '지금은 논문 자료에 닿지 않습니다';
+    const {states, press} = await allOf('국가베상', {papers: () => (back ? {n: 5, note: '', fixed: {to: '국가배상', text: '‘국가배상’으로 검색했습니다'}} : {n: 0, note: off}), cases, law}, null, true);
+    assert.deepEqual(states.map(String), ['papers,0,' + off, 'papers 다시 시도', 'cases,0,없음', 'law,0,없음']);
+    states.length = 0; back = true; press.papers(true); await wait(20); assert.deepEqual(states.filter((x) => Array.isArray(x)).map((x) => x.slice(0, 2).join()).sort(), ['cases,3', 'law,3', 'papers,5']);
+    const slow = await allOf('가상의 말', {papers: (q, o) => { o.reads(null); return new Promise(() => {}); }, cases: () => 0, law: () => 0}, null, true); await wait(400);
+    assert.deepEqual(slow.states.map(String), ['cases,0,없음', 'law,0,없음']);
+  });
+  test(dir + ' 전체: a section asked again opens where it was pressed, waits behind 보기 where the line alone came back, and never folds what is read', async () => {
+    let back = false; const down = () => (back ? {n: 5, note: ''} : {n: 0, note: '지금은 논문 자료에 닿지 않습니다'}), ask = async (pressed, rows) => { back = false; const r = await allOf('가상의 말', {cases: () => 5, law: () => 1, ...rows}, null, true); r.states.length = 0; back = true; Object.values(r.press)[0](pressed); await wait(20); return r.states.map(String); };
+    assert.deepEqual(await ask(true, {papers: down}), ['papers,5,없음']);
+    let twice; assert.deepEqual(await ask(true, {papers: (q, o) => { if (back && !twice) { twice = true; o.again(); } return down(); }}), ['papers,5,없음', 'papers,5,없음'], 'though it hears of them by itself too'); assert.deepEqual(await ask(false, {papers: down}), ['papers,5,없음', 'papers 보기']);
+    // (one court's rows are read, the other found out to be lost only after they were drawn)
+    let lost; const half = (q, o) => { lost ||= o.lost; return {n: 5, note: ''}; }, r = await allOf('가상의 말', {papers: () => 5, cases: half, law: () => 1}, null, true); assert.equal(r.press.cases, undefined);
+    lost(); r.states.length = 0; r.press.cases(false); await wait(20); assert.deepEqual(r.states.map(String), ['cases,5,없음']);
+    const got = [], s = sectionOf(), {slotAgain} = await screens(); slotAgain(s.sec, (pressed) => got.push(pressed)); s.sec.button.remove = () => {}; s.sec.button.onclick({}); s.sec.button.onclick(); assert.deepEqual(got, [true, false]);
+  });
+  test(dir + ' 전체: the order of the kinds by a law\'s name, though the index of names is late', async () => {
+    const box = {classList: {add() {}, toggle() {}}, addEventListener() {}, children: [], set innerHTML(h) { this.order = [...h.matchAll(/data-sec="(\w+)"/g)].map((m) => m[1]).join(' '); }};
+    const {allView} = await screens({paperRef: () => null, paperLinkText: () => '', laws: lawsOf({lawOf: () => new Promise(() => {})})});
+    const order = async (q) => { await allView(box, q, () => true, () => {}, () => {}); return box.order.split(' ')[0]; };
+    assert.deepEqual([await order('집시법'), await order('가상의 보호에 관한 법률'), await order('행정법'), await order('비례원칙')], ['law', 'law', 'papers', 'papers']);
+  });
   test(dir + ' 전체 asks 판례 and 법령 in Hangul, and once more as 논문 read a misspelt word', async () => {
     const only = (w) => (q) => (q === w ? 3 : 0), rows = {papers: () => 5, cases: only('국가배상'), law: only('국가배상')}, fixed = {to: '국가배상', text: '‘국가배상’으로 검색했습니다'};
     assert.deepEqual(await allOf('國家賠償', rows), {asked: ['國家賠償', '국가배상', '국가배상'], gone: ['國家賠償', '國家賠償', '國家賠償'], said: []});
@@ -432,6 +482,11 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const {caseCard} = await screens({cases: {...cases, decision: async () => { if (down) throw Object.assign(new Error('off'), {code: 'server'}); return d; }, book: async () => null, headingOf: () => null, citeHtml: (x) => x.no, askAgain: (at, fn) => { at.again = fn; }}});
     await caseCard(box, d.no, () => true); assert.match(box.innerHTML, /지금은 헌법재판소 판례정보에 닿지 않습니다/);
     down = false; await box.again(); assert.match(box.innerHTML, /data-case-open="2090헌바1"/);
+    // (the index on this device has it: not said to be out of reach while the index is still coming, and there without waiting for the court)
+    for (const decision of [async () => { throw Object.assign(new Error('off'), {code: 'server'}); }, async () => null, () => new Promise(() => {})]) {
+      let come; const m = await screens({hjq: {decision: () => new Promise((ok) => { come = ok; })}, cases: {...cases, decision, citeHtml: (x) => x.no, askAgain() {}}}), at = {isConnected: true}, drawn = m.caseCard(at, d.no, () => true);
+      await wait(5); assert.match(at.innerHTML, /검색 중…/); come(d); assert.notEqual(await Promise.race([drawn, wait(200).then(() => 'waits')]), 'waits'); assert.match(at.innerHTML, /<b>가상 사건<\/b>/);
+    }
   });
   test(dir + ' one case asked: what the shelf cites it in joins once its card is there', async () => {
     for (const kind of ['cno', 'court']) {
@@ -513,11 +568,20 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     on = true; goOnReading({querySelector: () => null, querySelectorAll: (q) => (q === '.law-list' ? [list] : [])}, () => on); await wait(5); assert.deepEqual(asked, [1, 2, 3]);
     gate.shift()(); await io.near(1); assert.deepEqual(asked, [1, 2, 3, 4]);
   });
+  const sheet = () => ({innerHTML: '', insertAdjacentHTML(where, html) { assert.equal(where, 'beforeend'); this.innerHTML += html; }, querySelector(q) { return this.innerHTML.includes(q === '.lrow' ? 'class="lrow' : q.slice(1, -1)) || null; }});
+  test(dir + ' a court lost only after the other\'s rows stand is told, and asked again comes under them; what is merely not read yet is not lost', async () => {
+    let up = false, lost = 0, said; const secs = [['hj', '', async () => page('hj', 9)], ['court', '', () => wait(900).then(() => { if (!up) throw new Error('lost'); return page('court', 558); })]];
+    const s = await screens({}, {replace: {caseAsks: async () => ({secs}), courtSnips() {}}}), at = sheet(), ask = () => s.casesInto(at, '가상의 물음', {live: () => true, count: (t) => { said = t; }, seen: () => true, lost: () => { lost++; }});
+    const r = await ask(), rows = at.innerHTML, n = (re) => at.innerHTML.match(re)?.length || 0; assert.equal(r.lost, false); await wait(1000);
+    assert.deepEqual([lost, r.lost, said, at.innerHTML], [1, true, '헌재 결정 9건 · 법원 미확인', rows]);
+    up = true; const again = await ask(); await wait(1000); assert.ok(at.innerHTML.startsWith(rows)); assert.deepEqual([n(/data-case-open/g), n(/data-court-open/g) > 0, lost, again.lost, said], [5, true, 1, false, '헌재 결정 9건 · 법원 판결 558건']);
+    for (const [miss, want] of [['soon', false], ['whole', false], ['part', true]]) { const one = await screens({}, {replace: {caseAsks: async () => ({secs: [['court', '', async () => ({...page('court', 3), miss})]]}), courtSnips() {}}}); assert.equal((await one.casesInto(sheet(), '가상의 물음', {live: () => true, count() {}, seen: () => true, lost() {}})).lost, want, miss); }
+  });
   test(dir + ' 헌재 answering after the rows were drawn: said to be on its way, then its rows; under those there where they are being read', async () => {
     const run = async (seen, late = () => page('hj', 9)) => {
       const secs = [['hj', '', () => wait(900).then(late)], ['court', '', async () => page('court', 558)]], counts = [], snips = [];
       const s = await screens({}, {replace: {caseAsks: async () => ({secs}), courtSnips: () => snips.push(1)}});
-      const at = {insertAdjacentHTML(where, html) { assert.equal(where, 'beforeend'); this.innerHTML += html; }}, r = await s.casesInto(at, '가상의 물음', {live: () => true, count: (t) => counts.push(t), seen: () => seen}), first = at.innerHTML;
+      const at = sheet(), r = await s.casesInto(at, '가상의 물음', {live: () => true, count: (t) => counts.push(t), seen: () => seen, lost() {}}), first = at.innerHTML;
       assert.equal(r.label, '법원 판결 558건 · 헌재 결정 검색 중'); await wait(1000);
       assert.equal(r.label, counts[0], 'a section drawn only now says how it is now');
       return [counts, at.innerHTML.startsWith(first), /2012헌가1/.test(at.innerHTML), snips.length];
@@ -599,7 +663,6 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
       net.asked = [...net.asked || [], name];
       if (net.slow) await new Promise((ok) => setTimeout(ok, net.slow));
       if (!net.up || (net.lost && net.lost.test(name))) throw new TypeError('Failed to fetch');
-      if (net.stumbles?.(name)) return {ok: false, status: 503};
       return {ok: !!b, json: async () => JSON.parse(b), text: async () => String(b), arrayBuffer: async () => b.buffer.slice(b.byteOffset, b.byteOffset + b.length)};
     };
     return loadPart(at, ['hjq.js', 'precq.js'], {...real, lawOf: async (n) => ({name: n}), terms, fetch, store: {get: async (_, k) => structuredClone(kept.get(k) ?? null), put: async (_, k, v) => { kept.set(k, v); }, keys: async () => [...kept.keys()], del: async (_, k) => { kept.delete(k); }}, navigator: {get onLine() { return net.up; }}, ...(year ? {Date: class extends Date { getFullYear() { return year; } }} : {})});
@@ -648,10 +711,6 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const old = await hjq({'late.json': {base: 'x', rows}}); assert.ok(!nos(await old.search('가로등')).includes('2091헌마9')); assert.equal((await old.decision('2087헌마6')).result, '기각');
     q.takeNews(async () => [{no: '2091헌마9', nos: ['2091헌마9'], name: '가로등 철거', date: '2091-10-01', result: '인용'}, {no: '2091헌마10', nos: ['2091헌마10'], name: '가로등 소등', date: '2091-10-02', result: '기각'}]);
     const got = nos(await q.search('가로등')); assert.deepEqual([got.length, got.filter((n) => n === '2091헌마9').length, got.includes('2091헌마10')], [4, 1, true]);
-  });
-  test(dir + ' a part the host stumbles over once is asked for again', async () => {
-    const once = new Set(), net = {up: true, stumbles: (name) => name !== 'v.json' && !name.startsWith('late') && !once.has(name) && once.add(name)};
-    assert.deepEqual(nos(await (await hjq({}, net)).search('가로등')), ['2090헌가1', '2089헌마3']); assert.ok(once.size > 1);
   });
   test(dir + ' a question asked once is answered with no line, and one the line is lost for says so', async () => {
     const net = {up: true}, kept = new Map(); await (await hjq({}, net, kept)).search('가로등'); net.up = false;

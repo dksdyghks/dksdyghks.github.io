@@ -1,8 +1,8 @@
 // api.call: every request to the 책장 server is bounded in time. The shipped api.js runs as is (its storage is a test double);
 // fetch is played by the test with fake time. No network.
-import { test } from 'node:test';
+import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadModule } from './lib-module-harness.mjs';
+import { loadModule, loadPart, shippedLoad } from './lib-module-harness.mjs';
 
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   async function setup() {
@@ -217,8 +217,13 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const v = await setup();
     try {
       let reach = null, out = 0; v.api.setReachHandler((ok) => { reach = ok; }); v.api.setSignedOutHandler(() => { out++; });
-      const real = globalThis.fetch; globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
-      let s = v.state(v.api.diagnose()); await v.advance(0);
+      const real = globalThis.fetch; let lost = 1; globalThis.fetch = (...a) => (lost-- > 0 ? Promise.reject(new TypeError('Failed to fetch')) : real(...a));
+      // (one question, or one PIN, lost on the way is asked again and nothing is said of the server; a change is not sent twice by itself)
+      const on = async () => { await v.advance(0); await v.advance(500); };
+      let s = v.state(v.api.diagnose()); await on(); v.calls.at(-1).head(200, '{"ok":1}'); await v.advance(0); assert.deepEqual([s.value, reach], [{ ok: 1 }, null]);
+      lost = 1; s = v.state(v.api.login('123456', 'a')); await on(); v.calls.at(-1).head(401, '{"error":"pin"}'); await v.advance(0); assert.deepEqual([s.error.code, reach], ['pin', null]);
+      const n = v.calls.length; lost = 1; s = v.state(v.api.lockOn()); await on(); assert.deepEqual([s.error.code, reach, v.calls.length], ['offline', false, n]);
+      lost = 9; s = v.state(v.api.diagnose()); await on();
       assert.equal(s.error.code, 'offline'); assert.equal(v.api.isTimeout(s.error), false); assert.equal(reach, false); assert.equal(v.timers.size, 0);
       globalThis.fetch = real;
       s = v.state(v.api.diagnose()); await v.advance(1); v.calls.at(-1).head(401, '{}'); await v.advance(0);
@@ -246,6 +251,13 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     try { const s = await v.pump(v.state(v.api.getMeta('a', 'text'))); assert.deepEqual([...new Uint8Array(await s.value.arrayBuffer())], [1, 2, 3]); } finally { v.restore(); }
     v = await line((n) => (n === 1 ? [200, [bits(1)], { 'content-length': '3' }] : cutOff()));
     try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.ok(v.api.isOffline(s.error)); assert.equal(v.asked.length, 4); } finally { v.restore(); }
+    // (left on the way, by its reader or by the background: asked for again, it goes on from what is here, and its new reader has it from the start)
+    v = await line((n) => (n === 1 ? [200, [bits(1), bits(2), bits(3)], { 'content-length': '3' }] : [206, [bits(3)], { 'content-length': '1' }]));
+    try {
+      await v.pump(v.state(v.api.download('/files/a', null, (p, total, n) => n < 2))); const got = [], s = await v.pump(v.state(v.api.download('/files/a', null, (p, total, n) => { got.push([...p, n]); })));
+      assert.deepEqual([[...new Uint8Array(await s.value.arrayBuffer())], got, v.asked.map((q) => q[2])], [[1, 2, 3], [[1, 1], [2, 2], [3, 3]], [undefined, 'bytes=2-']]);
+      await v.pump(v.state(v.api.download('/files/a'))); assert.equal(v.asked.at(-1)[2], undefined, 'whole: nothing of it is held');
+    } finally { v.restore(); }
     // (no longer wanted: where the one it is told to says no, it ends there and is not taken up again)
     v = await line((n) => (n === 1 ? [200, [bits(1), bits(2), bits(3)], { 'content-length': '3' }] : cutOff()));
     try { const got = [], s = await v.pump(v.state(v.api.download('/files/a', new AbortController().signal, (p) => { got.push(...p); return got.length < 2; }))); assert.deepEqual([s.error.code, got, v.asked.length], ['left', [1, 2], 1]); } finally { v.restore(); }
@@ -256,7 +268,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.deepEqual([[...new Uint8Array(await s.value.arrayBuffer())], v.asked.length], [[1, 2], 2]); } finally { v.restore(); }
       v = await line(first); try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.ok(s.error); assert.equal(v.asked.length, 2, 'once, and no more'); } finally { v.restore(); }
     }
-    const v = await line(() => [404, []]); try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.deepEqual([s.error.status, v.asked.length], [404, 1]); } finally { v.restore(); }
+    let v = await line(() => [404, []]); try { const s = await v.pump(v.state(v.api.download('/files/a'))); assert.deepEqual([s.error.status, v.asked.length], [404, 1]); } finally { v.restore(); }
+    // (the paper being opened, the line lost for twenty seconds before any of it came: it opens once the line is back)
+    v = await line((n) => [200, n === 1 ? ['silence'] : [bits(1, 2)], { 'content-length': '2' }]);
+    try { const s = await v.pump(v.state(v.api.download('/files/a', new AbortController().signal))); assert.deepEqual([...new Uint8Array(await s.value.arrayBuffer())], [1, 2]); } finally { v.restore(); }
   });
   test(dir + ' a part of a file asked for out of turn and lost is asked for once more', async () => {
     const v = await line((n) => (n === 1 ? cutOff() : [206, []])), fetched = globalThis.fetch; globalThis.fetch = async (...a) => Object.assign(await fetched(...a), { arrayBuffer: async () => 'part' });
@@ -300,3 +315,34 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     try { v.kv.set('token', 'NEW'); const s = await v.pump(v.state(v.api.diagnose())); assert.equal(s.error.code, 'auth'); assert.equal(v.kv.get('token'), 'NEW'); } finally { v.restore(); }
   });
 }
+
+// a part of an index (precq.js openIndex, store.js load) over a line played by the test: when each request's pieces come (ms after it
+// was asked; 'lost' ends it, none: it never answers)
+test('a part of an index is waited for while a piece of any still comes, and asked for again when the line lost it or fell quiet', async (t) => {
+  mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'], now: 1e6 }); t.after(() => mock.timers.reset());
+  const run = async (lines, names = ['a']) => {
+    const asked = [], navigator = { onLine: true }, bodies = new Map(names.map((n) => [n, [...lines[n]]]));
+    const fetch = async (u, { signal }) => {
+      const name = String(u).split('/').pop().split('?')[0]; if (name === 'v.json') return new Response('{"n":1,"v":"1"}');
+      asked.push(name); if (bodies.get(name)[0] === 503) return new Response('', { status: bodies.get(name).shift() });
+      const [times = [], end] = [bodies.get(name).shift()].flatMap((x) => (Array.isArray(x) ? [x.filter(Number.isFinite), x.at(-1)] : []));
+      return new Response(new ReadableStream({ start(ctl) {
+        signal.addEventListener('abort', () => { try { ctl.error(new Error('let go')); } catch (e) { /* ended */ } });
+        times.forEach((ms, i) => setTimeout(() => { try { ctl.enqueue(new TextEncoder().encode('ab')); if (i === times.length - 1) (end === 'lost' ? ctl.error(new Error('lost')) : ctl.close()); } catch (e) { /* let go */ } }, ms));
+      } }));
+    };
+    const AbortSignal = { timeout: (ms) => { const c = new AbortController(); setTimeout(() => c.abort(), ms); return c.signal; } };
+    const store = { get: async () => null, put: async () => {}, keys: async () => [], del: async () => {}, load: await shippedLoad({ fetch, navigator }) };
+    const { openIndex } = await loadPart(new URL('site/shelf', import.meta.url), 'precq.js', { store, laws: {}, terms: {}, navigator, AbortSignal, fetch });
+    const ix = openIndex(new URL('https://home.invalid/x/'), 'x', async () => {}), v = await ix.version(), got = {};
+    for (const n of names) ix.part(v, n, (r) => r.text()).then((text) => { got[n] = text; }, () => { got[n] = 'not reached'; });
+    let ms = 0; for (; Object.keys(got).length < names.length && ms < 200e3; ms += 500) { mock.timers.tick(500); for (let i = 0; i < 30; i++) await null; await new Promise((ok) => setImmediate(ok)); }
+    return [names.map((n) => got[n]), asked.length, Math.round(ms / 1e4)];
+  };
+  assert.deepEqual(await run({ a: [[0, 15e3, 30e3, 45e3]] }), [['abababab'], 1, 5], 'slow, and all of it comes');
+  assert.deepEqual(await run({ a: [[1000, 'lost'], [0]] }), [['ab'], 2, 0], 'lost on the way');
+  assert.deepEqual(await run({ a: [[1000, 'lost'], [1000, 'lost'], [1000, 'lost']] }), [['not reached'], 3, 1]);
+  assert.deepEqual(await run({ a: [503, [0]] }), [['ab'], 2, 0], 'the host stumbled');
+  assert.deepEqual(await run({ a: [[50e3]], b: [[0, 15e3, 30e3, 45e3, 60e3]] }, ['a', 'b']), [['ab', 'ababababab'], 2, 6], 'one line carries them all');
+  assert.deepEqual(await run({ a: [[], []] }), [['not reached'], 2, 4], 'quiet twice');
+});

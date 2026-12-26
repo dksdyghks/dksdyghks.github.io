@@ -238,9 +238,10 @@ for (const dir of ROOMS) test(dir + ' 책장, 자료 창, 검색의 차례', asy
   const at = new URL('./' + dir + '/', import.meta.url), mod = (n) => import(new URL(n + '.js', at));
   const [papers, naming] = await Promise.all(['papers', 'naming'].map(mod));
   const files = [{ id: 'f1', name: '홍길동_집회의 자유와 사전신고.pdf' }, { id: 'f2', name: '허영민_헌법재판의 한계.pdf' }, { id: 'f3', name: '홍길동_재판의 전제성 Ⅰ.pdf' }, { id: 'f4', name: '입법의 한계.pdf' }], went = [];
-  const { bears } = await mod('kci-match');
+  const { bears } = await mod('kci-match'), box = { isConnected: true, '.link': {} }; let line = '';
   const m = await loadPart(at, ['app-reading.js', 'app-paper-sheet.js'], { papers, naming, kci: await mod('kci'), liveFiles: () => files, isDoc: () => false, stem: (n) => n.replace(/\.pdf$/, ''), hasAuthor: () => true,
-    match: { bears, cited: async (w) => (w.title === '표현의 자유의 한계' ? { id: 'ART1', t: w.title } : null) } },
+    match: { bears, cited: async (w) => { if (line === 'late') await new Promise((ok) => setTimeout(ok, 60)); if (line === 'down') throw new Error('lost'); return w.title === '표현의 자유의 한계' ? { id: 'ART1', t: w.title } : null; } },
+    esc: String, setTimeout: (f, ms) => setTimeout(f, ms / 50), sheet: (h) => { went.push(['창', h.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim()]); return box; }, $: (q, b) => b[q] },
   { expose: ['openCited', 'shelfCopy'], replace: { openFile: (id, o) => went.push(['책장', id, o]), kciSheet: (x) => went.push(['자료', x.id]), relatedSheet: (q, now) => went.push(['검색', q, now]) } });
   const go = async (title, by, live = true) => { went.length = 0; await m.openCited({ title, by, y: '2014' }, () => live); return went; };
   assert.deepEqual(await go('집회의 자 유와 사전신고', ['홍길동']), [['책장', 'f1', { tab: true }]]);
@@ -251,6 +252,12 @@ for (const dir of ROOMS) test(dir + ' 책장, 자료 창, 검색의 차례', asy
   for (const [t, by] of [['헌법재판의 한계', ['허영']], ['재판의 전제성 Ⅱ', ['홍길동']], ['재판의 전제성', ['홍길동']], ['입법의 한계', ['홍길동']], ['집회의 자유와 사전신고', []]]) assert.deepEqual(await go(t, by), [['검색', t, true]], t);
   assert.equal((await go('재판의 전제성 Ⅰ', ['홍길동']))[0][1], 'f3');
   assert.deepEqual(await go('표현의 자유의 한계', ['홍길동'], false), []);
+  // the index slow, or out of reach: said as that, never as a paper it does not hold; the sheet closed meanwhile, nothing opens
+  const t = '표현의 자유의 한계', wait = ['창', t + ' 검색 중…'];
+  line = 'late'; assert.deepEqual(await go(t, ['홍길동']), [wait, ['자료', 'ART1']]);
+  box.isConnected = false; assert.deepEqual(await go(t, ['홍길동']), [wait]); box.isConnected = true;
+  line = 'down'; assert.deepEqual(await go(t, ['홍길동']), [['창', t + ' 지금은 논문 자료에 닿지 않습니다 · 다시 시도']]);
+  line = ''; went.length = 0; await box['.link'].onclick(); assert.deepEqual(went, [['자료', 'ART1']]);
 });
 
 // Words of a linked title chosen with the mouse: the click that ends the drawing opens nothing; a press, and Enter, do

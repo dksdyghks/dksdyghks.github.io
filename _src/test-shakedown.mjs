@@ -23,32 +23,37 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
   });
 
   // pdf.js, stood in for: what it was handed, in the order it came; ok: the paper opens
-  const engine = () => { const e = { got: [] }; e.pdfjs = { PDFDataRangeTransport: class { constructor(length, first) { e.length = length; e.got.push(...first); e.range = this; } onDataProgressiveRead(p) { e.got.push(...p); } onDataProgressiveDone() { e.whole = true; } onDataRange(from, p) { e.part = [from, ...p]; } }, getDocument: (o) => (e.data = o.data, { promise: new Promise((r) => { e.ok = () => r({}); }), destroy: async () => { e.gone = true; } }) }; return e; };
-  test(room + ' a paper asked of a server that says nothing is given up; one that comes slowly is not, opens before it is all here, and is handed on whole', async () => {
+  const engine = () => { const e = { got: [] }; e.pdfjs = { PDFDataRangeTransport: class { constructor(length, first) { e.length = length; e.got.push(...first); e.range = this; } onDataProgressiveRead(p) { e.got.push(...p); } onDataProgressiveDone() { e.whole = true; } onDataRange(from, p) { e.part = [from, ...p]; } }, getDocument: (o) => (e.data = o.data, e.size = o.rangeChunkSize, { promise: new Promise((r) => { e.ok = () => r({}); }), destroy: async () => { e.gone = true; } }) }; return e; };
+  test(room + ' a paper that comes slowly opens before it is all here and is handed on whole; a line gone quiet gives nothing up, and one no longer wanted is not fetched', async () => {
     const e = engine(), { openComing } = await loadPart(dir, 'pdfkit.js', {}, { replace: { engine: async () => e.pdfjs } });
-    let stopped; const [how, why] = await soon(openComing((take, signal) => { signal.addEventListener('abort', () => { stopped = true; }); return never; }, null, 40)); assert.deepEqual([how, why?.code, stopped], ['failed', 'timeout', true]);
-    let give, end; const opening = openComing((take) => { give = take; return new Promise((r) => { end = r; }); }, async (from) => { if (from === 7) throw new Error('lost'); return new Uint8Array([9]).buffer; }, 60);
-    for (let i = 0; i < 4; i++) { await tick(30); give(new Uint8Array([i]), 5); }
-    e.ok(); const doc = await opening; assert.deepEqual([e.length, e.got, e.whole], [5, [0, 1, 2, 3], undefined]);
+    // (a paper of 600 KB, in pieces of 32 KB: opened once its first 64 KB are here, and by parts of 32 KB)
+    const big = 600 * 1024, piece = (n) => new Uint8Array(32 * 1024).fill(n); let give, end; const all = [], far = [];
+    const opening = openComing((take) => { give = take; return new Promise((r) => { end = r; }); }, async (from) => { if (from === 7) throw new Error('lost'); return new Uint8Array([9]).buffer; }, (n) => { far.push(n); });
+    await tick(); give(piece(1), big, 32 * 1024); await tick(5); assert.equal(e.range, undefined);
+    give(piece(2), big, 64 * 1024); await tick(5); assert.deepEqual([e.length, e.got.length, e.got[0], e.got.at(-1), e.size], [big, 64 * 1024, 1, 2, 32 * 1024]);
+    give(piece(3), big, 96 * 1024); await tick(80); e.ok(); const doc = await opening; assert.deepEqual([e.got.length, e.whole, far.length], [96 * 1024, undefined, 3]);
     e.range.requestDataRange(7, 8); e.range.requestDataRange(3, 4); await tick(); assert.deepEqual(e.part, [3, 9], 'a part asked for that did not come is no failure: it is in the whole');
-    give(new Uint8Array([4]), 5); end('whole'); assert.equal(await doc.file, 'whole'); await tick(); assert.deepEqual([e.got.length, e.whole], [5, true]);
-    let stop; const told = [], left = openComing((take, signal) => { give = take; signal.addEventListener('abort', () => { stop = true; }); return never; }, null, 60, (n) => { told.push(n); return n < 0.5; });
+    give(piece(4), big, 128 * 1024); end('whole'); assert.equal(await doc.file, 'whole'); await tick(); assert.deepEqual([e.got.length, e.whole], [128 * 1024, true]);
+    // (a small one is not cut in parts; the engine and the paper are asked for together)
+    const s = engine(); let warm; const m = await loadPart(dir, 'pdfkit.js', {}, { replace: { engine: () => new Promise((r) => { warm = r; }) } }), small = m.openComing(async (take) => { take(new Uint8Array([1, 2]), 3, 2); take(new Uint8Array([3]), 3, 3); all.push('asked'); return new Blob([new Uint8Array([1, 2, 3])]); }, never);
+    assert.deepEqual(all, ['asked']); warm(s.pdfjs); await tick(5); s.ok(); await small; assert.deepEqual([[...new Uint8Array(s.data)], s.range], [[1, 2, 3], undefined]);
+    let stop; const told = [], left = openComing((take, signal) => { give = take; signal.addEventListener('abort', () => { stop = true; }); return never; }, null, (n) => { told.push(n); return n < 0.5; });
     await tick(); give(new Uint8Array(1), 4, 1); give(new Uint8Array(1), 4, 2); const [, no] = await soon(left); assert.deepEqual([told, no?.message, stop], [[0.25, 0.5], 'left', true], 'no longer wanted: the rest is not fetched');
     assert.match(text('app-reading.js'), /\(e\.code === 'timeout' \|\| api\.serverDown\(\)\) && !S\.cached\.has\(id\) \? '서버에 닿지 않아 열지 못했습니다/);
   });
 
   test(room + ' a paper closed before it is all here takes no more of the line', async () => {
     const e = engine(), { openComing } = await loadPart(dir, 'pdfkit.js', {}, { replace: { engine: async () => e.pdfjs } });
-    let line, part; const opening = openComing((take, signal) => { line = signal; take(new Uint8Array([1]), 5); return never; }, (from, to, signal) => { part = signal; return never; }, 60);
-    await tick(); e.ok(); const doc = await opening; e.range.requestDataRange(3, 4); await tick(80); assert.deepEqual([line.aborted, part.aborted, e.gone], [false, false, undefined], 'open: the rest goes on coming');
+    let line, part; const opening = openComing((take, signal) => { line = signal; tick().then(() => take(new Uint8Array(70000), 6e5, 70000)); return never; }, (from, to, signal) => { part = signal; return never; });
+    await tick(10); e.ok(); const doc = await opening; e.range.requestDataRange(3, 4); await tick(80); assert.deepEqual([line.aborted, part.aborted, e.gone], [false, false, undefined], 'open: the rest goes on coming');
     await doc.destroy(); assert.deepEqual([line.aborted, part.aborted, e.gone], [true, true, true], 'nor the parts asked for out of turn');
   });
 
   test(room + ' a paper sent without its length opens all the same, once it is all here; one that fails says so', async () => {
     const e = engine(), { openComing } = await loadPart(dir, 'pdfkit.js', {}, { replace: { engine: async () => e.pdfjs } });
-    const opening = openComing(async (take) => { take(new Uint8Array([1, 2]), 0); await tick(10); take(new Uint8Array([3]), 0); return new Blob([new Uint8Array([1, 2, 3])]); }, never, 60);
+    const opening = openComing(async (take) => { take(new Uint8Array([1, 2]), 0); await tick(10); take(new Uint8Array([3]), 0); return new Blob([new Uint8Array([1, 2, 3])]); }, never);
     await tick(30); assert.deepEqual([[...new Uint8Array(e.data)], e.range], [[1, 2, 3], undefined]); e.ok(); assert.equal((await (await opening).file).size, 3);
-    const [how, why] = await soon(openComing(async (take) => { take(new Uint8Array([1]), 0); throw Object.assign(new Error('gone'), { code: 'no_file' }); }, never, 60)); assert.deepEqual([how, why?.code], ['failed', 'no_file']);
+    const [how, why] = await soon(openComing(async (take) => { take(new Uint8Array([1]), 0); throw Object.assign(new Error('gone'), { code: 'no_file' }); }, never)); assert.deepEqual([how, why?.code], ['failed', 'no_file']);
   });
 
   test(room + ' a newer release heard of is fetched by the page itself, before any part of the app has started', () => {
@@ -178,6 +183,11 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
   };
   test(room + ' the texts known to be here are not read again one by one, but for those read by machine, which may have been read anew', async () => {
     const m = await ahead({ matchMedia: () => ({ matches: false }) }); await m.prefetch(); assert.deepEqual([m.read, m.fetched], [['p0', 'p1', 'p7'], ['p0', 'p1', 'p7']]);
+  });
+  test(room + ' a paper opened while one is fetched ahead goes first: the other gives way, and is fetched after it', async () => {
+    const shared = { fgUntil: 0 }, S = { index: { files: [] }, cached: new Set(['p0', 'p1', 'p2']), state: { files: {} }, prefs: { keep: 'all' } }, all = ['p1', 'p2', 'p3', 'p4'].map((id) => ({ id, added: 1, size: 1 })), got = []; S.cached.clear();
+    const m = await ahead({ S, shared, liveFiles: () => all, fgWait: async () => { shared.fgUntil = 0; }, getBytes: async (f, far) => { if (f.id === 'p2' && !got.includes('left')) { shared.fgUntil = Date.now() + 9e3; assert.equal(far(0.5), false); got.push('left'); throw Object.assign(new Error('left'), { code: 'left' }); } assert.equal(far(0.5), true); got.push(f.id); S.cached.add(f.id); } });
+    await m.prefetch(); assert.deepEqual(got, ['p1', 'left', 'p3', 'p4', 'p2']);
   });
   test(room + ' a device with no room left fetches one paper ahead, not each of them again and again', async () => {
     let n = 0; const S = { index: { files: [] }, cached: new Set(), state: { files: {} }, prefs: { keep: 'all' } }, m = await ahead({ S, getBytes: async () => { n++; } }); await m.prefetch(); assert.equal(n, 1);

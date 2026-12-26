@@ -42,6 +42,9 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.deepEqual([v.asked.length, drawn], [1, []]);
     come(); await first; assert.deepEqual(drawn, ['all']);
     await v.refresh(); assert.deepEqual(drawn, ['all', 'again']);
+    // (those colours late, or never: the shelf is drawn all the same)
+    let late; const w = setup({ lib: shelf('1') }, { uiPull: () => new Promise(() => {}), setTimeout: (f, ms) => { if (ms === 2500) late = f; }, render: () => drawn.push('late') });
+    const then = w.refresh(true); for (let i = 0; i < 20; i++) await Promise.resolve(); late(); await then; assert.equal(drawn.at(-1), 'late');
   });
   test(dir + ' an answer made before a change, come after the change\'s own, does not lay the shelf as it was over it', async () => {
     const server = { lib: { rev: 7, folders: [], files: [{ id: 'a' }] } }, v = setup(server), at = (rev, trashed) => ({ rev, folders: [], files: [{ id: 'a', ...(trashed && { trashed }) }] });

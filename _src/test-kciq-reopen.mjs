@@ -13,7 +13,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.ok(first.rows.length);
     network.onLine=false;
     assert.deepEqual(await (await open())(query),first);
-    for(const pattern of [/^kq:p\//, /^kq:f\.bin/, /^kq:m\//]){
+    for(const pattern of [/^kq:p\//, /^kq:fz?\.bin/, /^kq:m\//]){
       const lost=[...saved.keys()].find(k=>pattern.test(k));
       assert.ok(lost);
       saved.delete(lost);

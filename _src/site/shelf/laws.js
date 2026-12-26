@@ -12,6 +12,8 @@ export const LAWS = {
   헌법재판소법: { gubun: '1148', full: '헌법재판소법', again: 30 * 864e5 },
 };
 const ALIAS = { __proto__: null, 헌법: '헌법', 대한민국헌법: '헌법', 헌재법: '헌법재판소법', 헌법재판소법: '헌법재판소법' };
+// (a name that can only be a law's, before the index of their names is here)
+export const lawLike = (q) => /(?:법률|시행령|시행규칙)$/.test(dirOf(q)) || !!ABBR[dirOf(q)];
 export const lawKey = (name) => ALIAS[String(name || '').replace(/\s+/g, '')] || null;
 
 /* ---------------- what a search asks for ---------------- */
@@ -336,7 +338,7 @@ export function oldNamesOf(law) {
 
 let lawIdx = null;
 export function lawIndex() {   // folder → [name, files] (files: '' for a law alone, else '법률,시행령,시행규칙' and the like)
-  if (!lawIdx) lawIdx = fetch(new URL('./lawidx.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error('index ' + r.status); return r.json(); })
+  if (!lawIdx) lawIdx = store.load(new URL('./lawidx.json', import.meta.url)).then((r) => { if (!r.ok) throw new Error('index ' + r.status); return r.json(); })
     .then((idx) => { if (idx) { const ns = []; for (const k in idx) { const [n, f] = idx[k]; if (n) { ns.push(n); if (/시행령/.test(f || '')) ns.push(n + ' 시행령'); if (/시행규칙/.test(f || '')) ns.push(n + ' 시행규칙'); } } addLawNames(ns); } return idx; })
     .catch(() => { lawIdx = null; return null; });
   return lawIdx;
@@ -453,7 +455,7 @@ async function mirrorFile(dir, file, ref = 'main') {
   let r;
   // (the connection dropping on the way: offline when the device says so, else unavailable — net marks it either way, so a
   // search that was under way can say the connection failed it rather than the mirror)
-  try { r = await fetch(`${RAW}${ref}/kr/${encodeURIComponent(dir)}/${encodeURIComponent(file)}.md`, ref === 'main' ? { cache: 'no-cache' } : {}); } catch (e) { throw Object.assign(fail(navigator.onLine ? 'unavailable' : 'offline'), { net: true }); }
+  try { r = await store.load(`${RAW}${ref}/kr/${encodeURIComponent(dir)}/${encodeURIComponent(file)}.md`, ref === 'main' ? { cache: 'no-cache' } : {}); } catch (e) { throw Object.assign(fail(navigator.onLine ? 'unavailable' : 'offline'), { net: true }); }
   if (r.status === 404) return null;
   if (!r.ok) throw fail('unavailable');
   return r.text();
@@ -1037,15 +1039,10 @@ function histIndex(again = false) {
   histIdx = (async () => {
     const kept = await store.get('kv', 'lawhist:index').catch(() => null);
     if (kept && kept.idx && (Date.now() - kept.at < 6 * 3600e3 || !navigator.onLine)) return kept.idx;
-    for (let k = 0; k < 2; k++) {
-      try {
-        const r = await fetch(new URL('./lawhist/index.json', import.meta.url), { cache: 'no-cache' });
-        const idx = r.ok ? await r.json() : null;
-        if (!idx || !idx.laws) throw new Error(String(r.status));
-        store.put('kv', 'lawhist:index', { at: Date.now(), idx }).catch(() => {});
-        return idx;
-      } catch (e) { if (!k && navigator.onLine) await new Promise((ok) => setTimeout(ok, 1500)); else break; }
-    }
+    try {
+      const r = await store.load(new URL('./lawhist/index.json', import.meta.url), { cache: 'no-cache' }), idx = r.ok ? await r.json() : null;
+      if (idx?.laws) { store.put('kv', 'lawhist:index', { at: Date.now(), idx }).catch(() => {}); return idx; }
+    } catch (e) { /* below */ }
     if (kept && kept.idx) { histNext = Date.now() + 10 * 60e3; return kept.idx; }   // (last time's, until it is reached)
     histNext = Date.now() + 60e3; histMiss = true;
     return null;
@@ -1070,19 +1067,18 @@ function histFile(dir, file, t, idx) {
     const valid = (d) => !!(d && d.arts && !Array.isArray(d.arts) && typeof d.arts === 'object');
     if (kept && kept.built === idx.built && (!kept.head || kept.head === idx.head) && valid(kept.d)) return histHigh(kept.d);
     if (navigator.onLine === false) return null;
-    const controller = new AbortController(), timeout = setTimeout(() => controller.abort(), 8000);
     try {
       // The service worker otherwise falls back to any older cached response for the same path.
       // A snapshot-specific address takes its exact-version route; IDB holds the verified response.
       const url = new URL(`./lawhist/${encodeURIComponent(dir)}/${encodeURIComponent(file)}/${t}.json`, import.meta.url);
       url.searchParams.set('v', 'law-history-' + (idx.head || idx.built || 'unknown'));
-      const r = await fetch(url, { cache: 'no-cache', signal: controller.signal });
+      const r = await store.load(url, { cache: 'no-cache' });
       if (!r.ok) return null;
       const d = await r.json();
       if (!valid(d)) return null;
       await store.put('kv', key, { built: idx.built, head: idx.head, d }).catch(() => {});
       return histHigh(d);
-    } catch (err) { return null; } finally { clearTimeout(timeout); }
+    } catch (err) { return null; }
   })().finally(() => { histAsking.delete(id); });
   histAsking.set(id, run);
   return run;
@@ -1321,7 +1317,7 @@ const yearIdx = {};
 function precIndex(no) {
   const y = (/^(\d{2,4})/.exec(no) || [])[1];
   if (!y) return Promise.resolve({});
-  if (!yearIdx[y]) yearIdx[y] = fetch(new URL(`./prec/${y}.json`, import.meta.url)).then((r) => { if (r.status === 404) return {}; if (!r.ok) throw new Error('index'); return r.json(); }).catch(() => { delete yearIdx[y]; return null; });
+  if (!yearIdx[y]) yearIdx[y] = store.load(new URL(`./prec/${y}.json`, import.meta.url)).then((r) => { if (r.status === 404) return {}; if (!r.ok) throw new Error('index'); return r.json(); }).catch(() => { delete yearIdx[y]; return null; });
   return yearIdx[y];
 }
 // the judgments of a number there are to open, the mirror's and ours
@@ -1360,7 +1356,7 @@ async function mirrorCourt(no, court, date, mine = []) {
   if (!pick) return own.length || house.length ? undefined : null;
   if (date && pick.day && pick.day !== date) return undefined;   // (another day than the one cited: it may be another judgment, the number misprinted)
   if (pick.id) return ourText(pick, no, all);
-  const r = await fetch(PREC + [pick.cat, pick.lv, pick.stem].map(encodeURIComponent).join('/') + '.md');
+  const r = await store.load(PREC + [pick.cat, pick.lv, pick.stem].map(encodeURIComponent).join('/') + '.md');
   if (r.status === 404) return null;
   if (!r.ok) throw fail('unavailable');
   const { head, body } = front(await r.text());
@@ -2383,7 +2379,7 @@ function wholePart(k, sub = 'whole') {
       const kept = await store.get('kv', key).catch(() => null);
       if (kept && kept.d && (Date.now() - kept.at < 7 * 864e5 || navigator.onLine === false)) return kept.d;
       try {
-        const r = await fetch(new URL(`./lawhist/${sub}/${k}.json`, import.meta.url));
+        const r = await store.load(new URL(`./lawhist/${sub}/${k}.json`, import.meta.url));
         if (!r.ok) throw new Error(String(r.status));
         const d = await r.json();
         store.put('kv', key, { at: Date.now(), d }).catch(() => {});

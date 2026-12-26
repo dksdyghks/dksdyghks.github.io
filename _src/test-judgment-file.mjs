@@ -149,6 +149,10 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const own = await number('서울행정법원'); assert.match(own, /내 책장에 있습니다[\s\S]*data-court-open/); assert.doesNotMatch(own, /다른 판결/);
     const other = await sheetOf('대법원 2031-06-26 2030두999');
     assert.doesNotMatch(other.html, /내 책장/); assert.match(other.html, /원문에서 확인해 주세요/);
+    // (where a room keeps judgments' files: asked for only where none stands on the shelf)
+    laws.takeOwn({ rows: async () => [], open: () => true });
+    try { for (const [no, wants] of [['서울행정법원 2031구합123', false], ['대법원 2030두999', true]]) for (const card of [true, false]) assert.equal(/data-judg-in/.test((await sheetOf(no, { card })).html), wants, `${no} ${card}`); }
+    finally { laws.takeOwn({ rows: async () => [], open: () => false }); }
   });
 
   test(dir + ' a judgment cited in a paper: its note does not doubt the number of one kept here, nor asks for its file', async () => {

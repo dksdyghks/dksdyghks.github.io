@@ -15,7 +15,7 @@ import * as terms from './terms.js';
 import * as paperonly from './paperonly.js';
 import { OPEN } from './research.js';
 
-export const SRC_WAIT = 15000;                            // a source not answered by then is taken for one that failed (Feed.pull)
+export const SRC_WAIT = 15000;                            // a catalogue not answered by then is taken for one that failed (Feed.pull)
 // These are display deadlines. The server request can still deliver a page.
 export const KCI_WAIT = 75000;
 const KCI_WORDS_WAIT = 8000;
@@ -664,7 +664,7 @@ function once(key, make) {
   if (asked.has(key)) { const p = asked.get(key); asked.delete(key); asked.set(key, p); return p; }
   const p = make();
   asked.set(key, p);
-  p.catch(() => asked.delete(key));   // (a failed ask may be asked again)
+  p.then((r) => { if (r.thin) asked.delete(key); }, () => asked.delete(key));   // (a failed ask may be asked again)
   while (asked.size > 80) asked.delete(asked.keys().next().value);
   return p;
 }
@@ -695,7 +695,7 @@ const ASK = {
     const r = await kciq.search(q, { sort: o.sort, journal: o.journal ?? -1, page, size: o.size || SIZE.idx, ...(scope ? { vol: scope.vol, iss: scope.iss } : {}), ...(o.most ? { most: true, holding: o.holding } : {}), ...(y0 || y1 < 9999 ? { y0, y1 } : {}), ...(at?.lead ? { lead: at.lead } : {}), ...(o.open ? { open: o.open } : {}), facets: page === 1 && !o.journal, papers: true });
     // (with the first page, how many of the whole answer each journal holds: the index knows it without reading a row)
     const jf = r.jFacet && r.jFacet.length ? r.jFacet.map(([ji, n]) => { const [name,pub] = r.journals[ji] || ['']; return [facetName(name,pub), n]; }).filter((x) => x[0]) : null;
-    return { total: r.total, n: r.n, rows: r.rows.map(fromIdx), common: r.common, jf, like: r.like, least: r.least };
+    return { total: r.total, n: r.n, rows: r.rows.map(fromIdx), common: r.common, jf, like: r.like, least: r.least, thin: r.thin };
   }),
   // (o.author: a person's papers on o.topic — see nanetBy)
   nanet: (q, o, page) => (o.author ? nanetBy(o, page) : Promise.all([papers.search(q, { kind: o.kind, page, sort: o.sort === 'new' ? 'new' : '' }), journalsKnown()]).then(([r]) => ({ total: r.total, rows: r.rows.map(fromNanet) }))),
@@ -794,9 +794,10 @@ class Feed {
     s.state = 'busy';
     // A slow KCI request keeps its generation and may still add papers.
     // Only the request itself can report a failure, including an API timeout.
+    // (this device's index is waited for as long as its files come: store.js's load)
     const wait = s.base === 'kci' ? (/\S\s+\S|\d/.test(this.q) ? KCI_WORDS_WAIT : KCI_WAIT) : SRC_WAIT;
     let timer = 0;
-    const cut = new Promise((ok) => { timer = setTimeout(() => {
+    const cut = new Promise((ok) => { timer = s.base !== 'idx' && setTimeout(() => {
       if (s.gen === gen && s.state === 'busy') {
         s.state = s.base === 'kci' ? 'delayed' : 'err';
         s.err = s.state === 'delayed' ? null : Object.assign(new Error('timeout'), { code: 'timeout' });
@@ -814,6 +815,7 @@ class Feed {
       // those kept so far, and the source says itself whether it has more, and up to which page it read)
       s.page = r.page || page; s.total = r.kept ? s.total + rows.length : Math.max(s.total, Number(r.total) || 0); s.state = 'ok'; s.err = null; s.common = !!r.common;
       if (r.jf) s.jf = r.jf;
+      if (r.thin) this.thin = true;
       if (r.like) Object.assign(s, { like: r.like, least: r.least });
       if (r.seen) s.seen = true;
       s.more = r.more != null ? !!r.more : rows.length > 0 && page * (s.opts.size || SIZE[s.base]) < s.total;
@@ -828,10 +830,11 @@ class Feed {
 const feeds = new Map();   // the last few questions, kept as they were (going back shows them as they were left)
 // (raw: the words as typed, whatever they may have been meant for: never mended)
 // (near: a name pressed on a paper, a question of its own beside the same name typed)
+// (thin: answered without a file of the index that could not be had. It is not kept)
 export function feed(q, kind, raw = false, near = null) {
   const key = [wkey(q), kind, ...(raw ? ['raw'] : []), ...(near || [])].join('\u0001');
   let f = feeds.get(key);
-  if (f) { feeds.delete(key); feeds.set(key, f); return f; }
+  if (f && !f.thin) { feeds.delete(key); feeds.set(key, f); return f; }
   f = new Feed(q, kind);
   if (raw) f.offer = null;
   if (near) f.near = nearTo(near);
@@ -1016,18 +1019,18 @@ class View {
   // is asked first (its authors are in it: no server asked); then 국회도서관 for that author's papers on the rest — its answer
   // decides (named). Once a question, two words at most; true when it asked anything (the screen waits for it)
   probe() {
-    let t = 0;   // (a line that hangs: given up as a source is)
-    return (this.probing ||= Promise.race([this.probeOnce(), new Promise((ok) => { t = setTimeout(ok, SRC_WAIT, false); })])
-      .finally(() => { clearTimeout(t); this.probing = null; if (this.f.cur === this) this.f.tell(this.srcs[0]); }));
+    return (this.probing ||= this.probeOnce().finally(() => { this.probing = null; if (this.f.cur === this) this.f.tell(this.srcs[0]); }));
   }
   async probeOnce() {
-    for (let k = 0; k < 8 && this.mend(); k++) await (this.f.mending || Promise.race(this.srcs.filter((s) => s.state === 'busy').map((s) => s.p)));
+    for (let k = 0; k < 8 && this.mend(); k++) { const busy = this.srcs.filter((s) => s.state === 'busy').map((s) => s.p); await (this.f.mending || (busy.length && Promise.race(busy))); }
     const named = await this.probeName();
     return this.relax() || named;
   }
   // more may still come: a source answering, or this device finding out what the words mean, after which similar papers are
   // asked for. Until then nothing found is not 'none'
   get waiting() { return !!this.f.mending || !!this.probing || this.srcs.some((s) => s.state === 'busy'); }
+  // of this device's index not every order asked has answered: the papers of one alone are not yet the question's first
+  get half() { return this.srcs.some((s) => s.base === 'idx' && !rx(s) && s.state === 'busy') && !this.srcs.some((s) => s.base !== 'idx' && s.total); }
   // what probeName would ask about: the first or last of two words or more, read as a name, with nothing holding every word
   mayBeName() {
     if (this.f.filter) return false;
@@ -1081,7 +1084,7 @@ class View {
     if (f.offer === undefined && idx.some((s) => s.state === 'busy' || s.state === 'idle')) return true;   // (this device's index says first)
     if (!idx.length || idx.some((s) => s.state !== 'ok' || s.total) || this.who || f.pool.recs.some((r) => this.keep(r, true) && r.exact)) return false;
     if (f.offer === undefined) {
-      if (!f.mending) f.mending = this.meant().catch(() => null).then((offer) => { f.offer = offer; f.mending = null; if (f.cur === this) f.tell(idx[0]); });
+      if (!f.mending) f.mending = this.meant().catch(() => { f.thin = true; return null; }).then((offer) => { f.offer = offer; f.mending = null; if (f.cur === this) f.tell(idx[0]); });
       return true;
     }
     if (f.offer.text && !f.offer.whole && own.some((s) => s.base === 'nanet' && (s.state === 'busy' || s.state === 'idle'))) return true;
@@ -1161,7 +1164,7 @@ class View {
   start() {
     this.f.cur = this;
     for (const s of this.srcs) {
-      if (s.state === 'err' && canRestart(s)) s.state = 'idle';
+      if (s.state === 'err' && canRestart(s)) { s.state = 'idle'; if (s.base === 'idx' && !rx(s)) this.relaxed = false; }   // (widened without this device's index: what the words may have been meant for is still to be found out)
       if (s.state === 'idle') this.f.pull(s);
     }
     this.person();
@@ -1225,6 +1228,7 @@ class View {
   // (a source asked for the question itself, that is: what the widened asks bring holds nothing back — nor does a name's
   // probe that found no one of that name)
   avail(hidden) {
+    if (this.half && !this.shown.length) return [];
     const l = this.left(hidden);
     // An offline first page is retryable but cannot supply a direct hit now.
     // Preserve the direct-first order while another source is still responding — but for KCI's first page: seconds behind the
@@ -1265,11 +1269,12 @@ class View {
       // (until a page is here, or half of one and only KCI, the slow one, still out: what is late joins the papers to come.
       // This device's index goes on by itself meanwhile)
       const all = Promise.allSettled(want.map((s) => this.f.pull(s)));
-      let timer, enough;
-      await Promise.race([all, new Promise((ok) => { timer = setTimeout(ok, wait); }), new Promise((ok) => {
+      let timer, enough, late = false;
+      await Promise.race([all, new Promise((ok) => {
+        timer = setTimeout(() => { late = true; enough(); }, wait);
         enough = () => {
           const k = have().length;
-          if (k >= n || (k * 2 >= n && want.every((s) => s.base === 'kci' || s.state !== 'busy'))) ok();
+          if (k >= n || (late && this.left(hidden).length) || (k * 2 >= n && want.every((s) => s.base === 'kci' || s.state !== 'busy'))) ok();
           else for (const s of want) if (s.base === 'idx' && !rx(s) && s.state === 'ok' && this.live(s)) this.f.pull(s);
         };
         this.f.hear.add(enough); enough();
@@ -1293,7 +1298,7 @@ class View {
   hasMore(hidden) { return this.left(hidden).length > 0 || this.srcs.some((s) => this.live(s) && s.page > 0); }
   // how many papers the answer holds, as far as can be told: the largest count a source gave (the others are mostly the
   // same papers again), never less than what is here; `more` when several sources found some, or one has pages left (so there
-  // may be more), or when, in one journal's view, the count is only of the pages fetched so far
+  // may be more), or a source is still to answer, or when, in one journal's view, the count is only of the pages fetched so far
   // n counts them all (the denominator of '더 보기 · 22 / 39'); exact: the question's own papers, sim: the similar ones (a
   // widened question) — countLine() says it as one line ('2편 · 비슷한 논문 37편')
   count(hidden) {
@@ -1312,7 +1317,8 @@ class View {
     const several = !this.j && new Set(got.filter((s) => s.total > 0 && this.pageable(s)).map((s) => s.base)).size > 1;
     const unread = (mixed || this.nk || this.f.strict) && got.some((s) => s.base === 'nanet' && s.more && this.pageable(s));
     const partial = !!this.j && this.srcs.some((s) => this.pageable(s) && !/:j:/.test(s.id) && s.more);
-    return { n: exact + sim, exact, sim, more: several || unread || partial || got.some((s) => s.opts.sift && s.more) };
+    const out = this.asked.some((s) => !rx(s) && (s.state === 'busy' || s.state === 'delayed'));
+    return { n: exact + sim, exact, sim, more: out || several || unread || partial || got.some((s) => s.opts.sift && s.more) };
   }
   countLine(hidden) {
     const k = this.count(hidden);

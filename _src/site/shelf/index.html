@@ -67,7 +67,7 @@ try { if (localStorage.getItem('shelf.lock') !== 'off') document.documentElement
   // (a newer release sw.js has seen at the site is taken here, not by a module: one whose modules do not start gives way to it)
   function take(v) { navigator.serviceWorker.register('sw.js?v=' + encodeURIComponent(v)).catch(function () {}); }
   if ('serviceWorker' in navigator && location.protocol === 'https:') { take(v); navigator.serviceWorker.addEventListener('message', function (e) { if (e.data && e.data.release) take(e.data.release); }); }
-  window.__shelfUp = function () { up = true; };
+  window.__shelfUp = function () { up = true; try { sessionStorage.removeItem('shelf.again'); } catch (e) { /* not kept here */ } };
   function fresh() {
     // the page and its parts are fetched afresh first (past the service worker's copies: sw.js lets these through), and only once
     // all have come are the saved copies of the app and its worker dropped: on no line or a weak one they stay, and open the app
@@ -102,9 +102,18 @@ try { if (localStorage.getItem('shelf.lock') !== 'off') document.documentElement
     b.onclick = function () { b.disabled = true; p.textContent = '다시 불러오는 중…'; fresh(); };
     card.appendChild(b); b.focus();
   }
-  setTimeout(stuck, 12000);
-  window.addEventListener('error', function (e) {   // a module that did not load or link: no need to wait the full 12 s
-    if (!up && (e instanceof ErrorEvent || (e.target && e.target.tagName === 'SCRIPT'))) setTimeout(stuck, 1500);
+  // (once nothing more of the app has come for 12 s: a slow line is no reason to begin again)
+  window.__shelfQuiet = function wait(fn) {
+    var come = function () { return performance.getEntriesByType('resource').length; }, had = come();
+    setTimeout(function () { if (come() > had) wait(fn); else fn(); }, 12000);
+  };
+  window.__shelfQuiet(stuck);
+  // a module that did not load or link: no need to wait. What was lost is asked for once by itself, then offered
+  window.addEventListener('error', function (e) {
+    if (up || shown || !(e instanceof ErrorEvent || (e.target && e.target.tagName === 'SCRIPT'))) return;
+    var again = true;
+    try { again = sessionStorage.getItem('shelf.again'); sessionStorage.setItem('shelf.again', 1); } catch (x) { /* not kept here */ }
+    if (again) setTimeout(stuck, 1500); else { shown = true; fresh(); }
   }, true);
 })();
 </script>

@@ -398,7 +398,7 @@ export class Reader {
     // not waited on: fitted once they are known, fitLate)
     if (this.fitText) {
       let timer;
-      const c = await Promise.race([this.column(), new Promise(r => { timer = setTimeout(r, FIT_WAIT); })]);
+      const c = await Promise.race([this.column(), new Promise(r => { timer = setTimeout(r, FIT_WAIT); this.wordless = r; })]);
       clearTimeout(timer);
       if (c) this.useColumn(c);
     }
@@ -537,6 +537,7 @@ export class Reader {
         // (text set across or up the page — a download stamp along the margin — is no edge of the column)
         sample.push(upright(pdfjs, r));
         sizes.push([i, r.pdfPage, r.page.W, r.page.H]);
+        if (i === 1 && !sample.some((x) => x.items?.length)) this.wordless?.();   // (a scan, it seems: shown, the rest read meanwhile)
       }
       const col = this.A && this.A.textColumn ? this.A.textColumn(sample) : null;
       if (ok(col)) { COLS.set(key, col); try { localStorage.setItem(key, JSON.stringify(col)); } catch (e) { /* not kept */ } }

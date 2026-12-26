@@ -1,7 +1,7 @@
 // 책장 (app.js's part): reading positions, and new files fetched ahead
 import * as api from './api.js';
 import * as store from './store.js';
-import { S, liveFiles, texted } from './app.js';
+import { S, shared, liveFiles, texted } from './app.js';
 import { renderBg } from './app-draw.js';
 import { bundleTexts } from './app-search.js';
 import { textOf, fgWait } from './app-tables.js';
@@ -120,7 +120,8 @@ async function prefetchRun() {
     await fgWait();
     if (f.size > budget) continue;
     // (kept here now: that one row's mark — a redraw of the frame's own, which writes that row only)
-    try { await getBytes(f); if (!S.cached.has(f.id)) break; budget -= f.size; renderBg(); } catch (e) { if (api.isOffline(e)) break; }
+    // (a paper opened meanwhile, a search: this one gives way, and is fetched at the end)
+    try { await getBytes(f, () => Date.now() >= shared.fgUntil); if (!S.cached.has(f.id)) break; budget -= f.size; renderBg(); } catch (e) { if (e.code === 'left') todo.push(f); else if (api.isOffline(e)) break; }
     if (f.ocr) await ocrData(f);
   }
 }

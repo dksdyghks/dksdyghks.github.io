@@ -97,16 +97,11 @@ async function paths(t, r) {
   const id = tag(r.id);
   return folders(r.name, id, [pno && pno.padStart(5, '0'), pno, id, pno && id && `${pno}_${id}`]).map((f) => `${reg[0]}/${reg[1]}/${r.kind}/${f}/본문.md`);
 }
-async function raw(t, path, again = 1) {
-  let res;
-  try { res = await fetch(REPO[t] + path.split('/').map(encodeURIComponent).join('/'), { cache: 'no-cache' }); }
-  catch (e) { res = null; }
+async function raw(t, path) {
+  const res = await store.load(REPO[t] + path.split('/').map(encodeURIComponent).join('/'), { cache: 'no-cache' }).catch(() => null);
   if (res && res.status === 404) return null;
   if (res && res.ok) return res.text();
-  if (!navigator.onLine) throw fail('offline');
-  // (a passing failure of the mirror's server — a dropped connection, a 5xx — is asked once more)
-  if (again > 0) { await new Promise((ok) => setTimeout(ok, 700)); return raw(t, path, again - 1); }
-  throw fail('unavailable');
+  throw fail(navigator.onLine ? 'unavailable' : 'offline');
 }
 
 /* ---------------- what the file says ---------------- */

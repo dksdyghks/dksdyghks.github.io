@@ -46,7 +46,7 @@ function version() {
   return verP || (verP = (async () => {
     const saved = await store.get('kv', 'kq:index').catch(() => null);
     let now = null;
-    try { const r = await fetch(new URL('index.json', BASE), { cache: 'no-cache' }); if (r.ok) now = await r.json(); }
+    try { const r = await store.load(new URL('index.json', BASE), { cache: 'no-cache' }); if (r.ok) now = await r.json(); }
     catch (e) { /* offline: the index last opened on this device stands in */ }
     // (a new index is taken up once the files every search reads are here; till then the one before it answers)
     let failed = null;
@@ -124,7 +124,7 @@ function part(v, name, read) {
     if (!navigator.onLine) throw broken('offline');
     const url = new URL(name, BASE);
     url.searchParams.set('v', v.files[name]);
-    const r = await fetch(url).then((a) => (a.status >= 500 ? fetch(url) : a));   // (the site's host stumbles now and then: asked once more)
+    const r = await store.load(url);
     if (!r.ok && r.status !== 404) throw broken('unavailable');
     const bytes = r.ok && await r.arrayBuffer();
     // (another release's file, or none: this manifest is no longer, or not yet, the site's)
@@ -136,18 +136,10 @@ function part(v, name, read) {
   p.catch(() => kept.delete(key));
   return p;
 }
-// a file of x/: null when this index has none, or it cannot be had now (told: the answer given without it is not kept). One that
-// does not come in time is not waited for: the answer without it is given, and once a file was late the others get less time,
-// until one comes.
-const EXTRA_WAIT = 4000;
-let slow = false;
+// a file of x/: null when this index has none, or it cannot be had now (told: the answer given without it is not kept)
 async function extra(v, name, read, told) {
   if (!v.files[name]) return null;
-  let t;
-  const late = new Promise((_, no) => { t = setTimeout(() => { slow = true; no(broken('unavailable')); }, slow ? 400 : EXTRA_WAIT); });
-  const file = part(v, name, read);
-  file.then(() => { slow = false; }, () => {});
-  try { return await Promise.race([file, late]); } catch (e) { if (told) told.thin = true; return null; } finally { clearTimeout(t); }
+  try { return await part(v, name, read); } catch (e) { if (told) told.thin = true; return null; }
 }
 // what is worked out once from an opened index (tried again when it failed)
 function once(v, what, make) {
@@ -172,11 +164,14 @@ function varints(buf) {
 }
 // for every paper, by its place: its journal, ym (year*13+month, month 0 when unknown) and times cited
 const fields = (v) => once(v, 'fields', async () => {
-  const dv = await part(v, 'f.bin', (buf) => new DataView(buf));
+  // (fz.bin: the same column by column, packed; f.bin row by row, for an index or an engine without it)
+  const packed = v.files['fz.bin'] && typeof DecompressionStream === 'function', step = packed ? 2 : 7, one = packed ? v.base : 1;
+  const dv = packed ? await part(v, 'fz.bin', async (buf) => new DataView(await new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()))
+    : await part(v, 'f.bin', (buf) => new DataView(buf));
   const f = { j: new Uint16Array(v.n), ym: new Uint16Array(v.n), c: new Uint16Array(v.n), open: new Uint8Array(v.n) };
   for (let id = 0; id < v.base; id++) {
-    const k = v.at[id], o = id * 7;
-    if (k >= 0) { f.j[k] = dv.getUint16(o, true); f.ym[k] = dv.getUint16(o + 2, true); f.c[k] = dv.getUint16(o + 4, true); f.open[k] = dv.getUint8(o + 6) & 1; }
+    const k = v.at[id], o = id * step;
+    if (k >= 0) { f.j[k] = dv.getUint16(o, true); f.ym[k] = dv.getUint16(2 * one + o, true); f.c[k] = dv.getUint16(4 * one + o, true); f.open[k] = dv.getUint8(6 * one + (packed ? id : o)) & 1; }
   }
   for (const x of v.tail) { f.j[x.place] = x.j; f.ym[x.place] = x.ym; f.c[x.place] = x.c; f.open[x.place] = x.open; }
   return f;
@@ -466,13 +461,13 @@ export function paperFilter(input) {
 }
 
 // Every row read, or those of `places`, for what the two-letter pieces cannot answer: see(place, its line), in no set order.
-// Bound concurrent transfers.
+// Bound concurrent transfers: about 3,000 rows on their way, whatever a file holds.
 async function eachRow(v, see, places = null) {
   const blocks = new Map();
   if (places) for (const place of places) { const id = v.order[place], b = Math.floor(id / v.block); blocks.set(b, [...(blocks.get(b) || []), id % v.block]); }
   else for (let b = 0; b * v.block < v.slots; b++) blocks.set(b, null);
   const todo = [...blocks];
-  await Promise.all(Array.from({ length: 24 }, async () => {
+  await Promise.all(Array.from({ length: Math.ceil(3072 / v.block) }, async () => {
     for (let next; (next = todo.shift());) {
       const [b, wanted] = next, lines = await blockLines(v, b);
       for (const k of wanted || lines.keys()) { const place = v.at[b * v.block + k]; if (place >= 0) see(place, lines[k]); }
@@ -956,7 +951,7 @@ async function searchAt(v, q, { journal = -1, y0 = 0, y1 = 9999, vol = '', iss =
   if (sort === 'issue' && jsel >= 0) { const nth = await once(v, 'issues:' + jsel, () => byIssue(v, f.j, jsel)); ids.sort((a, b) => nth.get(a) - nth.get(b)); }
   if (most) ids = ids.slice(0, MOST);
   const rows = await Promise.all(ids.slice((page - 1) * size, page * size).map(async (i) => ({ ...await rowOf(v, i), at: AT[lvl[i]] }))).then((l) => (papers && !doi ? l.filter((x) => !paperonly.aside(x)) : l));   // (a row the list does not reach yet)
-  return { total: ids.filter((i) => lvl[i] < 3).length, rows, common: common && !venues, left, ...(most ? { like: match.like, least } : {}), journals: v.journals, jFacet, n: v.n };
+  return { total: ids.filter((i) => lvl[i] < 3).length, rows, common: common && !venues, left, ...(most ? { like: match.like, least } : {}), ...(match?.thin ? { thin: true } : {}), journals: v.journals, jFacet, n: v.n };
 }
 // the journals, as [name, publisher, count], most papers first (for the 골라 보기 list)
 export async function journals() { const v = await version(); return v ? v.journals.filter((j) => j[2]).sort((a, b) => b[2] - a[2]) : []; }
@@ -979,8 +974,8 @@ export async function respelled(q) {
       const b = bare(w);
       let as = w;
       if (/^[가-힣]{4,12}$/.test(b) && !(await openHits(v, w)).ids.length) {
-        const list = await extra(v, 'x/spell.txt', (buf) => new TextDecoder().decode(buf).split('\n'));
-        const near = list?.find((x) => x.length === b.length && oneOff(x, b));
+        const list = v.files['x/spell.txt'] && await part(v, 'x/spell.txt', (buf) => new TextDecoder().decode(buf).split('\n'));
+        const near = list && list.find((x) => x.length === b.length && oneOff(x, b));
         if (near) { as = near + w.slice(b.length); changed = true; }
       }
       out.push(as);
@@ -1023,6 +1018,8 @@ export function fromKeys(text) {
   return out.join(' ');
 }
 export async function ready() { return !!(await version()); }
+// what every search of words reads, on its way while the words are typed (f.bin, ten times fz.bin, only once they are asked)
+export const warm = () => withIndex((v) => v?.files['fz.bin'] && fields(v)).catch(() => {});
 // an issue's volume and number to compare it by: a running number, alone or given twice (129권 129호), as a volume
 const numbersOf = (r) => { const vol = parseInt(r.v, 10) || 0, [no = 0, part = 0] = String(r.i || '').split('-').map((x) => parseInt(x, 10) || 0); return !vol ? [no, 0, part] : no === vol && vol > 12 ? [vol, 0, 0] : [vol, no, part]; };
 const byNumbers = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];

@@ -22,6 +22,8 @@ more, base moves to the end:
   shelf/kciq/f.bin        for each row: u16 journalIdx, u16 ym (year*13+month, month 0 when unknown), u16 cites (capped
                           65535), u8 flags (bit0 원문 공개) — so the whole set can be filtered (by journal, by year) and
                           sorted (by times cited) without the rows
+  shelf/kciq/fz.bin       the same column by column, gzipped (the site sends a .bin as it is): a tenth of it, and what the app
+                          reads; f.bin is for a page opened before 2026-12-26
   shelf/kciq/ids.bin      for each row: u32, the number in its KCI id (0: none)
   shelf/kciq/refs.json    { case number: [[row, 0 in the title | 1 in the abstract or keywords], …] }
   shelf/kciq/p/<k>.bin    the two-letter pieces whose hash is k, each with the rows that hold it — in their title (with
@@ -37,11 +39,11 @@ index.json. Shard file: the same shape as shelf/precq/p, but each piece has two 
 
   python3 kci_index.py <shelf/kci> <shelf/kciq>
 """
-import collections, datetime, hashlib, json, os, re, struct, sys, unicodedata
+import collections, datetime, gzip, hashlib, json, os, re, struct, sys, unicodedata
 from pathlib import Path
 import kci_jlist, kci_words
 
-SHARDS, BLOCK, LEAD = 256, 128, 320   # (a page of 20 rows is found in a dozen blocks or more: 24 KB each as sent)
+SHARDS, BLOCK, LEAD = 256, 32, 320   # (a page of 20 rows is found in a dozen blocks or more: 7 KB each as sent)
 TAIL = 2048   # rows after `base` at most: what a device reads whole, and how seldom the shards are made again
 STOP_FRAC, STOP_FLOOR = 0.5, 64   # a piece in half the papers or more (and at least STOP_FLOOR of them) is left out of a search
 LETTERS = re.compile(r'[^0-9A-Za-zㄱ-ㆎ가-힣㐀-䶿一-鿿豈-﫿]+')
@@ -720,7 +722,8 @@ def base_files(rows, journals):
     shards = [[] for _ in range(SHARDS)]
     for p in sorted(lists.keys() - set(stop)):
         shards[hash_of(p, SHARDS)].append(p)
-    files = {'f.bin': bytes(fields), 'ids.bin': bytes(ids), 'refs.json': dumped(refs)}
+    packed = gzip.compress(b''.join(bytes(b for at in range(o, len(fields), 7) for b in fields[at:at + size]) for o, size in ((0, 2), (2, 2), (4, 2), (6, 1))), 9, mtime=0)
+    files = {'f.bin': bytes(fields), 'fz.bin': packed, 'ids.bin': bytes(ids), 'refs.json': dumped(refs)}
     for k, found in enumerate(shards):
         head, data = bytearray(struct.pack('<H', len(found))), bytearray()
         for p in found:

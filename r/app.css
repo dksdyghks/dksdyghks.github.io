@@ -2156,7 +2156,7 @@ button.lrow.rl-row { width: 100%; text-align: left; font: inherit; color: inheri
 .cmp-swap { display:inline-flex; align-items:center; gap:6px; flex:none; height:40px; padding:0 10px; border-radius:var(--n-r2); color:var(--n-ink2); font-size:calc(13px * var(--fs, 1)); font-weight:500; white-space:nowrap; }
 .cmp-swap svg { width:17px; height:17px; }
 .cmp-swap:disabled { opacity:.4; }
-.rd-compare [role=status] { position:absolute; inset:40px 12px auto; text-align:center; color:var(--muted); pointer-events:none; }
+.cmp-wait { position:absolute; inset:40px 12px auto; display:grid; justify-items:center; gap:12px; color:var(--muted); pointer-events:none; }
 /* one bar at the foot of each, the same: the page stands in it, with − + where there is a mouse */
 .rd-paired:not(.tools-up) .rd-ind,.rd-compare .rd-tools[hidden],.cmp-marknav[hidden] { display:none; }
 :is(.rd-paired:not(.tools-up),.rd-compare) .rd-tools > .rd-tpg { display:inline-flex; font-size:calc(13px * var(--fs, 1)); font-weight:700; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -3327,7 +3327,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .src-mode .slot-h { white-space: nowrap; }
   .src-mode .slot-h .slot-st:empty, .src-mode .slot.is-empty > .slot-h > small { display: none; }
   .src-mode :is(.slot-h, .hm-h) .slot-more { gap: 7px; font-family: var(--f); font-weight: 500; color: var(--n-ink); }
-  .slot-more::after { content: ""; flex: none; width: 6px; height: 6px; margin-right: 2px; border-top: 1.5px solid var(--n-mute); border-right: 1.5px solid var(--n-mute); transform: rotate(45deg); }
+  .slot-more:not(.ask-again)::after { content: ""; flex: none; width: 6px; height: 6px; margin-right: 2px; border-top: 1.5px solid var(--n-mute); border-right: 1.5px solid var(--n-mute); transform: rotate(45deg); }
   .src-mode .law-res .slot:is(.is-empty, .is-wait) > .slot-h { color: var(--n-mute); }
   .src-mode .law-res .law-list { margin: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
   .src-mode .law-res :is(.slot:not(.is-empty), .names-sec, .mo-sec) > .law-list { border-top: 1px solid var(--hair); }

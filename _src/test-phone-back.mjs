@@ -200,7 +200,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       const env = page(true, { window: {}, shared: { lastDepth: 0 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: '홍길동_느린 논문.' + (doc ? 'hwp' : 'pdf') }), folderTrashed: () => false, closeRail: noop, narrow: () => true, render: noop, Reader, navigator: { onLine: true },
         setTimeout: (f, ms) => { timers.push([f, ms]); return timers.length; }, clearTimeout: (t) => { if (t) timers[t - 1] = null; }, store: { get: async () => null, put: async () => {} }, savePosition: noop, rested: () => false, noteGone: noop, hasDrafts: () => false, noteUp: noop, watchList: () => [], upSay: noop, infoOf: () => null, printedOf: () => null, unbidi: String, esc: String, hasAuthor: () => false,
         naming: await import(new URL('naming.js', here)), api: { serverDown: () => false, getMarks: async () => null }, passageDesk: noop, letSleep: noop,
-        pdfkit: { openComing: (load, part, quiet, f) => asked(f) }, './app-hwp.js': { openHwpFile: (host, f, at) => asked(at.far) } });
+        pdfkit: { openComing: (load, part, f) => asked(f) }, './app-hwp.js': { openHwpFile: (host, f, at) => asked(at.far) } });
       Object.assign(env.S, { tabs: [], cached: new Set(), prefs: {}, state: { files: {} } });
       env.document.body.classList = marks(); env.document.body.insertBefore = noop;
       env.el = (tag, cls, html = '') => { const e = { ...element(cls), html, inside: [], gone: false }; e.append = (...x) => e.inside.push(...x); e.replaceChildren = (...x) => { e.inside = x; }; e.remove = () => { e.gone = true; }; e.focus = () => { e.has = true; }; made.push(e); return e; };
@@ -211,7 +211,9 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       const opening = ui.openFile('p1'); await still();
       if (!doc) { assert.equal(cards().length, 0, 'nothing flashes over one that opens at once'); for (const t of timers.splice(0)) if (t?.[1] === 250) t[0](); }
       const [card] = cards(); assert.match(card.html, /느린 논문/); assert.equal(card.has, true, 'the keys go to it');
-      far(0.25); assert.equal(card.querySelector('.lbar i').style.width, '25%');
+      env.shared.fgUntil = 0; far(0.25); if (!doc) assert.ok(env.shared.fgUntil > Date.now(), 'what is fetched ahead waits as long as this one comes');
+      assert.equal(card.querySelector('.lbar i').style.width, '25%');
+      const quiet = timers.filter((t) => t?.[1] === 8000); quiet.at(-1)[0](); assert.deepEqual([quiet.length, card.querySelector('p').textContent], [1, '연결을 기다리는 중…']); far(0.3); assert.equal(card.querySelector('p').textContent, '여는 중…');
       if (way === '책장') card.querySelector('.rd-back').onclick(); else if (way === 'Escape') card.onkeydown({ key: 'Escape', preventDefault: noop });
       if (way !== 'here') { assert.deepEqual([env.S.readerId, n], [null, 0], way); assert.equal(far(0.5), false, 'the rest is not fetched'); }
       come(doc ? { render: async () => { drawn.push('hwp'); }, destroy: noop } : { numPages: 9, destroy: noop, file: Promise.resolve(new Blob([])) }); await opening.catch(noop); await still();

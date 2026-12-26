@@ -71,7 +71,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' 전체 says, over its papers, what was asked instead', async () => {
     const r = {n: 1, ver: 1}, v = {srcs: [], shown: [r], avail: () => [], cmp: () => 0, lv: () => 0, countLine: () => '1편', fixed: {text: '‘헌법’으로 검색했습니다'}};
-    const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f: {hear: new Set()}, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), paperLinks() {}, ppRow: () => '<i>row</i>', ppWhyNone: () => ''}, {expose: ['papersInto']});
+    const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f: {hear: new Set()}, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), paperLinks() {}, ppRow: () => '<i>row</i>', ppWhyNone: () => '', noIndex: () => false, keepAnchor: (c, f) => f()}, {expose: ['papersInto']});
     const box = {classList: {add() {}}}, ask = () => papersInto(box, '헌밥', {live: () => true, free: () => true, count() {}});
     assert.equal((await ask()).n, 1); assert.equal(box.innerHTML, '<p class="pp-split pp-fix">‘헌법’으로 검색했습니다</p><i>row</i>');
     v.fixed = null; await ask(); assert.equal(box.innerHTML, '<i>row</i>');
@@ -79,7 +79,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   });
   test(dir + ' a few papers wait a moment for the sources still answering: none stands alone under 12편', async () => {
     const timers = [], row = (n) => ({n, ver: 1}), v = {srcs: [{state: 'ok'}, {state: 'busy'}], get waiting() { return this.srcs.some((s) => s.state === 'busy'); }, shown: [row(1)], avail: () => [], cmp: (a, b) => a.n - b.n, lv: () => 0, countLine: () => v.shown.length + '편', fixed: null}, f = {hear: new Set()};
-    const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), paperLinks() {}, ppRow: (r) => r.n, ppWhyNone: () => '',
+    const {papersInto} = await loadShelf(at, 'app-find-all.js', {S: {index: {files: []}}, esc: (x) => x, paperAsk: async () => ({f, v}), ppSearchHidden: () => false, shelfTitles: () => new Map(), paperLinks() {}, ppRow: (r) => r.n, ppWhyNone: () => '', noIndex: () => false, keepAnchor: (c, f) => f(),
       setTimeout: (go, ms) => timers.push([go, ms]), clearTimeout() {}}, {expose: ['papersInto']});
     const ask = async () => { const got = {}, box = {classList: {add() {}}}; papersInto(box, '비례원칙', {live: () => true, free: () => true, count() {}}).then((r) => { got.n = r.n; got.html = box.innerHTML; }); await new Promise((r) => setImmediate(r)); return got; };
     const told = async () => { for (const h of [...f.hear]) h(); await new Promise((r) => setImmediate(r)); };
@@ -170,14 +170,15 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
   test(dir + ' offline is said as that, with and without papers on screen', async () => {
     const navigator = {onLine: false}, pfind = await import(new URL('pfind.js', at));
     const {ppScope, ppTrouble, ppWhyNone} = await loadShelf(at, 'app-papers-find.js', {navigator, pfind, api: {isOffline: () => false}}, {expose: ['ppTrouble']});
-    const v = (idx) => { const s = {kci: {state: 'err', err: {}}, nanet: {state: 'err', err: {}}, idx: {state: idx}}; return {srcs: Object.values(s), state: (k) => s[k]}; };
+    const v = (idx) => { const s = {kci: {state: 'err', err: {}}, nanet: {state: 'err', err: {}}, idx: {state: idx, base: 'idx'}}; return {f: {}, srcs: Object.values(s), state: (k) => s[k]}; };
     assert.equal(ppScope(v('err'), new Set()), '오프라인');
     assert.equal(ppTrouble(v('err'), true).text, '받아 둔 논문만 표시합니다');
     assert.match(ppTrouble(v('err')).text, /연결되면 검색할 수 있습니다/);
     assert.match(ppTrouble(v('ok'), true).text, /모아 둔 논문에서만/); assert.match(ppWhyNone(v('ok')), /^검색 결과가 없습니다 · .*모아 둔 논문에서만/); assert.doesNotMatch(ppWhyNone(v('err')), /결과가 없습니다/);   // (none among those kept is said as none)
     navigator.onLine = true; assert.equal(ppScope(v('ok'), new Set()), '모아 둔 논문 · 국회도서관\u2060·KCI 빠짐');
+    const thin = {...v('ok'), f: {thin: true}, srcs: [], state: (k) => ({state: k === 'idx' ? 'ok' : 'none'})}; assert.deepEqual([ppScope(thin, new Set()), ppTrouble(thin, true).text], ['모아 둔 논문 · 모아 둔 논문 일부 빠짐', '모아 둔 논문 일부에 닿지 않아 빠졌습니다']);   // (a file of the index did not come)
     // (which source is out, and why, in full words; a source whose use for today is up is not one out of reach)
-    const one = (kci, nanet = {state: 'ok'}) => { const s = {kci, nanet, idx: {state: 'ok'}}; return {srcs: Object.values(s), state: (k) => s[k]}; }, busy = {state: 'err', err: {code: 'busy'}};
+    const one = (kci, nanet = {state: 'ok'}) => { const s = {kci, nanet, idx: {state: 'ok'}}; return {f: {}, srcs: Object.values(s), state: (k) => s[k]}; }, busy = {state: 'err', err: {code: 'busy'}};
     assert.equal(ppTrouble(one({state: 'err', err: {}}), true).text, 'KCI에 닿지 않아 빠졌습니다'); assert.equal(ppTrouble(one({state: 'ok'}), true), null);
     assert.equal(ppTrouble(one(busy), true).text, 'KCI는 오늘 이용량이 다 차서 빠졌습니다 · 자정 뒤 다시 포함됩니다'); assert.equal(ppScope(one(busy), new Set()), '국회도서관 · 모아 둔 논문 · KCI 빠짐');
   });

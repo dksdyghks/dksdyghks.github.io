@@ -196,12 +196,13 @@ async function other(req) {
     const hit = await saved();
     if (hit?.status === 200) return hit;
   }
+  const net = fetch(req, { cache: 'no-cache' });
   try {
-    const r = await Promise.race([fetch(req, { cache: 'no-cache' }), timeout(WAIT)]);
+    const r = await Promise.race([net, timeout(WAIT)]);
     if (r.ok || r.status === 304) return r;
     throw new Error('status ' + r.status);
   } catch {
-    return (await saved()) || Response.error();
+    return (await saved()) || net.catch(() => Response.error());
   }
 }
 

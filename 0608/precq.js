@@ -27,7 +27,7 @@ const NONE = { ids: new Uint32Array(0), lvl: new Uint8Array(0) };
 
 // An index beside the app (this one; hjq.js's), at `base`, kept here under `id`: its v.json — looked at each session, the last one
 // standing in offline, and completed by `more` — and its parts, each kept on this device until the index is made again
-const NET_WAIT = 1500, PART_WAIT = 20e3;   // (as long as the network is given where a copy kept here can answer; as a part is waited for)
+const NET_WAIT = 1500;   // (as long as the network is given where a copy kept here can answer)
 const VER_FOR = 6 * 3600e3;   // (an app left open for days: looked at again)
 export function openIndex(base, id, more) {
   let verP = null, verAt = 0, forgot = false;
@@ -41,7 +41,7 @@ export function openIndex(base, id, more) {
   async function fresh(name, key, ok, low) {
     let late = false;
     const had = await store.get('kv', key).catch(() => null), was = JSON.stringify(had);
-    const net = fetch(new URL(name, base), { cache: 'no-cache', signal: AbortSignal.timeout(PART_WAIT) }).then(async (r) => {
+    const net = store.load(new URL(name, base), { cache: 'no-cache' }).then(async (r) => {
       const d = r.ok && await r.json();
       if (!d || !ok(d)) return null;
       store.put('kv', key, d).catch(() => {});
@@ -73,8 +73,7 @@ export function openIndex(base, id, more) {
       if (have != null) return have;
       if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
       // (asked under the index's version, so a part of the index before, still in the browser's cache, is never taken for it)
-      const get = () => fetch(new URL(`${name}?v=${encodeURIComponent(v.v)}`, base), { signal: AbortSignal.timeout(PART_WAIT) });
-      const r = await get().then((a) => (a.status >= 500 ? get() : a));   // (the site's host stumbles now and then: asked once more)
+      const r = await store.load(new URL(`${name}?v=${encodeURIComponent(v.v)}`, base));
       if (!r.ok) throw Object.assign(new Error('index'), { code: 'unavailable' });
       const d = await read(r);
       store.put('kv', key, d).catch(() => {});
@@ -120,7 +119,7 @@ export const nowOf = async (court, no) => sayNow(changesOf(await version(), cour
 const LATER_SHARDS = 512;
 export async function laterOf(court, no) {
   const key = `${court}|${no}`, url = new URL(`l/${shardOf(key, LATER_SHARDS)}.json`, BASE);
-  const [v, r] = await Promise.all([version(), fetch(url, { cache: 'no-cache' }).catch(() => fetch(url, { cache: 'force-cache' })).catch(() => null)]);
+  const [v, r] = await Promise.all([version(), store.load(url, { cache: 'no-cache' }).catch(() => fetch(url, { cache: 'force-cache' })).catch(() => null)]);
   const x = (r && r.ok && (await r.json())[key]) || {};
   const by = (x.by || []).map((s) => { const [n, d, c = '', eb] = s.split('|'), at = c || '대법원'; return { no: n, court: at, date: dayOf(d || ''), enbanc: eb === '1', now: sayNow(changesOf(v, at, n)) }; });
   return {
@@ -355,13 +354,13 @@ async function byPhrase(v, ws) {
   // (among the like ones a word that ours say in their text counts as its pieces do)
   own.forEach((ps, i) => { for (const p of ps) if (held.has(p)) held.set(p, union(held.get(p), says[i])); });
   const by = { called: names ? names.of : called, named: names && names.each[0] };
-  let found = union(one, rest);
+  let found = union(one, rest), miss;
   // too few, and of several words: those like it follow
   const nearToo = found.ids.length < NEAR_BELOW && ws.filter((w, i) => own[i].some((p) => held.has(p) && held.get(p).ids.length)).length > 1;
   // found by another way of saying an idea too: every idea held as typed or another way
   const synOf = new Map();   // id → the other ways it says the ideas ('항고소송의 대상')
   if (said) {
-    await said.catch(() => {});
+    await said.catch(() => { miss = 'part'; });
     await ask(ideas.flatMap((c) => c.own));
     const each = ideas.map((c) => {
       const typed = c.own.length ? intersect(c.own.map((p) => held.get(p))) : null;
@@ -380,10 +379,10 @@ async function byPhrase(v, ws) {
     }
   }
   const sc = scores(v, held, ideas, one), exact = best(found, (id) => sc.score[id]);
-  if (!nearToo) return { ...exact, left, synOf, ...by };
+  if (!nearToo) return { ...exact, left, synOf, miss, ...by };
   // (a question that names a law: only judgments on it are like it — not 조세범처벌법's for 중대재해처벌법)
   const law = await lawIn(ws.join(' ')), near = nearest(v, sc, found, law && await onLaw(v, law));
-  return { ids: Uint32Array.from([...exact.ids, ...near.ids]), lvl: Uint8Array.from([...exact.lvl, ...near.lvl]), left, synOf, exact: exact.ids.length, ...by };
+  return { ids: Uint32Array.from([...exact.ids, ...near.ids]), lvl: Uint8Array.from([...exact.lvl, ...near.lvl]), left, synOf, miss, exact: exact.ids.length, ...by };
 }
 // the judgments on a law: those that name an article of it in their 참조조문 (a shard an article: of a long law ARTS of them, those
 // that say a word of the rest of the question first), and those that name it — in their 사건명 when every article was asked: the
@@ -543,7 +542,7 @@ async function rowOf(v, id) {
 // 220618); at: where the words are — 'name', 'points' (판시사항), 'summary' (판결요지) or, of ours, 'text'; own: its id there; enbanc: 전원합의체; cited: how many
 // judgments in the mirror name it in their 참조판례; exact: how many of all (total) hold every word — the rest (near: true on each) are the judgments
 // like it (비슷한 판결), those holding the most of the words first, there only when fewer than NEAR_BELOW hold them all;
-// syn: the other ways one found only so says a word, ['항고소송의 대상']; miss: 'part' where the index was not reached (ours alone);
+// syn: the other ways one found only so says a word, ['항고소송의 대상']; miss: 'part' where the index, or a part of it, was not reached;
 // word: the one word asked, on each found by it — its two-letter pieces, that is, which may lie apart in the judgment
 // ('공소청' in '공소제기 … 소청심사'): only its text can tell (app-law-screens.js courtSnips);
 // left: the words too short to be asked on their own, so only the phrase holds them; common:

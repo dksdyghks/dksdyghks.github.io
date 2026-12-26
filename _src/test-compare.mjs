@@ -82,7 +82,7 @@ async function setup({remote,texts=null,column=col(11,400),openFile}={}){
   const errors=[],kept=[],asked=[],S={reader:main,readerId:'main',tabs:[{id:'main'},{id:'other',page:2,y:.4}],state:{files:{other:{page:2,y:.4}}}};
   const ctx={S,Reader,el,document,citeName:f=>f.name+', 온전한 제목',citeLine:()=>'',citeOf:()=>'',closeSheet(){},I:{close:'×'},esc:x=>x,stem:x=>x,shownName:f=>f.name,fileById:id=>({id,name:id}),
     $:(k,e)=>e.querySelector(k),window,store:{put:async()=>{},get:async k=>k==='files'&&!remote?new Blob(['test']):k==='texts'?texts:null},
-    pdfkit:{openBytes:async()=>doc,openComing:async()=>Object.assign(await remote(),{file:new Promise(()=>{})})},navigator:{onLine:true},api:{},A:{},toast:(x,ms,act)=>errors.push(act?[x,act]:x),
+    pdfkit:{openBytes:async()=>doc,openComing:async(...a)=>Object.assign(await remote(...a),{file:new Promise(()=>{})})},navigator:{onLine:true},api:{},A:{},toast:(x,ms,act)=>errors.push(act?[x,act]:x),
     rememberTab(){},loadMarks:async id=>{asked.push(id)},rested:()=>false,savePosition:(id,at,n,now,moved)=>moved===0||kept.push([id,at.page,at.y,main.root.classList.contains('rd-paired')])};
   const {compareFile:open}=await loadShelf(shelf,'app-reading.js',ctx,openFile?{wrap:{openFile:()=>openFile}}:{});
   window.settle();document.settle();
@@ -192,6 +192,14 @@ test('closing a loading PDF or losing the connection leaves one usable reader',a
   const b=await setup({remote:async()=>{throw Error('offline')}});
   await b.open('offline');assert.equal(b.errors.length,1);assert.equal(b.main.endCompare,null);
   assert.ok(!b.main.root.classList.contains('rd-paired'));assert.ok(!b.main.dead);
+});
+
+test('a paper beside, on its way from the server, shows how much of it has come until its page stands',async()=>{
+  let done,far;
+  const {main,doc,open}=await setup({remote:(load,part,say)=>{far=say;return new Promise(ok=>{done=ok})}}),pending=open('slow');await tick();
+  const panel=main.host.children.at(-1),wait=panel.querySelector('.cmp-wait'),bar=()=>wait.querySelector('.lbar i').style.width;
+  far(.25);assert.equal(bar(),'25%');far(.6);assert.equal(bar(),'60%');assert.ok(!wait.removed);
+  done(doc);await pending;await tick();assert.ok(wait.removed);main.endCompare();
 });
 
 test('자리 바꾸기: the two papers change places, each at its line and in its size',async()=>{

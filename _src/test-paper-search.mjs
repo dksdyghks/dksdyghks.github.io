@@ -15,13 +15,13 @@ const shelf = new URL('site/shelf', import.meta.url), source = (name) => readFil
 const kciqOn = async (files) => loadPart(shelf, 'kciq.js', { ...device(files).env, paperonly });
 // the search as shipped: the index holds `rows`, KCI answers with `kci` ([id, title] each: it says no more), 국회도서관 with `nanet`
 const row = (n, title, o = {}) => [`ART9000${String(n).padStart(5, '0')}`, '', o.j ?? 0, o.ym || '202401', o.v ?? '1', o.i ?? '1', o.fp ?? '', o.lp ?? '', '0', o.c ?? '0', o.doi || '', o.a ?? '홍길동', title, o.ab || '', o.kw || ''];
-async function searching({ rows = [], journals = [['공법연구', '한국공법학회', rows.length]], files = indexOf(rows, { journals }), kci = [], nanet = [], total = nanet.length, when = {} } = {}) {
+async function searching({ env = {}, rows = [], journals = [['공법연구', '한국공법학회', rows.length]], files = indexOf(rows, { journals }), kci = [], nanet = [], total = nanet.length, when = {} } = {}) {
   const kciq = await kciqOn(files), esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
   const xml = `<MetaData><outputData><result><total>${kci.length}</total></result>${kci.map(([id, t]) => `<record><articleInfo article-id="${id}"><article-title lang="original">${esc(t)}</article-title></articleInfo></record>`).join('')}</outputData></MetaData>`;
   const api = { kciSearch: async () => { await when.kci; return xml; }, sourceDown: () => false, markSource() {}, isOffline: () => false,
-    nanet: async (op, p) => { await when.nanet; return { result: [{ totalCount: total, searchList: p.pageNo === '1' ? nanet : [] }] }; } };
+    nanet: async (op, p) => { await (typeof when.nanet === 'function' ? when.nanet(p) : when.nanet); return { result: [{ totalCount: total, searchList: p.pageNo === '1' ? nanet : [] }] }; } };
   const lib = await loadPart(shelf, 'papers.js', { api, naming });
-  const pfind = await loadPart(shelf, 'pfind.js', { api, papers: lib, kciq: { ...kciq, search: async (...x) => { await when.idx; return kciq.search(...x); } }, naming, terms, paperonly });
+  const pfind = await loadPart(shelf, 'pfind.js', { ...env, api, papers: lib, kciq: { ...kciq, ...(when.respelled ? { respelled: when.respelled } : {}), search: async (...x) => { await (typeof when.idx === 'function' ? when.idx(...x) : when.idx); return kciq.search(...x); } }, naming, terms, paperonly });
   const start = (q, sort = 'rel') => { const f = pfind.feed(q, 'ARTICLE'), v = pfind.view(f, sort, '', []); v.start(); return { f, v }; };
   const ask = async (q, sort) => { const { f, v } = start(q, sort); await Promise.all(v.srcs.map((s) => s.p)); return { f, v }; };
   return { pfind, kciq, start, ask };
@@ -332,7 +332,7 @@ test("국회도서관's word for the kind of piece is no part of its title", asy
 });
 
 // 전체's section of papers as it stands: each row by its title, the line over the similar ones as itself
-async function section(found, { few = 5, free = () => true } = {}) {
+async function section(found, { few = 5, free = () => true, reads = () => {} } = {}) {
   const parts = [], cut = (h) => h.match(/<(\w+)[^>]*>[^<]*<\/\1>/g) || [], seen = { links: 0 };
   const at = { isConnected: true, classList: { add() {} }, set innerHTML(h) { parts.splice(0, parts.length, ...cut(h)); }, insertAdjacentHTML: (w, h) => parts.push(...cut(h)) };
   const node = (p) => ({ p, getBoundingClientRect: () => ({ top: 0, bottom: p.length, height: p.length }), replaceWith: (x) => parts.splice(parts.indexOf(p), 1, x.p), remove: () => parts.splice(parts.indexOf(p), 1),
@@ -342,9 +342,9 @@ async function section(found, { few = 5, free = () => true } = {}) {
     if (root.p) return root.p.includes('pp-by') || null;
     const p = parts.find((x) => x.includes(sel === '.pp-div' ? '"pp-div"' : sel.slice(1, -1))); return p ? node(p) : null;
   };
-  const { papersInto } = await loadShelf(shelf, 'app-find-all.js', { $, el: (tag, cls, html) => ({ firstElementChild: node(html) }), S: { index: { files: [] } }, esc: (t) => t, paperAsk: async () => { await new Promise((ok) => setTimeout(ok, 5)); seen.come = true; return found; }, ppSearchHidden: () => false, shelfTitles: () => new Map(), ppWhyNone: () => '', keepAnchor: (c, fn) => fn(),
+  const { papersInto } = await loadShelf(shelf, 'app-find-all.js', { $, el: (tag, cls, html) => ({ firstElementChild: node(html) }), S: { index: { files: [] } }, esc: (t) => t, paperAsk: async () => { await new Promise((ok) => setTimeout(ok, 5)); seen.come = true; return found; }, ppSearchHidden: () => false, shelfTitles: () => new Map(), ppWhyNone: () => '', noIndex: () => false, keepAnchor: (c, fn) => fn(),
     paperLinks: () => { seen.links++; assert.equal(seen.come, true, 'the long list waits for the papers'); }, ppRow: (r) => `<b data-row="${r.n}"${r.a.length ? ' class="pp-by"' : ''}>${r.t}${r.c ? ' ' + r.c : ''}</b>` }, { expose: ['papersInto'] });
-  await papersInto(at, found.f.q, { live: () => true, free, count() {}, few });
+  await papersInto(at, found.f.q, { live: () => true, free, count() {}, few, reads });
   return { seen, raw: () => parts, rows: () => parts.map((p) => p.replace(/<[^>]+>/g, '')) };
 }
 const LINE = '여기부터 비슷한 논문';
@@ -519,6 +519,12 @@ async function boxed(env, opts) {
   const type = (value) => { inp.value = value; inp.on.input({}); }, enter = (value) => { inp.value = value; inp.on.keydown({ key: 'Enter', currentTarget: inp, preventDefault() {} }); };
   return { screen, inp, node, type, enter };
 }
+test("the index's own files are on their way from the first letter typed in 전체 or 논문, of nothing else and not for an empty box", async () => {
+  for (const [kind, want] of [['all', 2], ['papers', 2], ['cases', 0], ['law', 0]]) {
+    let woken = 0; const { type } = await boxed({ S: { view: { kind }, nar: null }, lawQ: () => '', askLaw() {}, kciq: { doiInput: () => '', warm: () => { woken++; } } }, { replace: { renderPapers() {} } });
+    type(''); assert.equal(woken, 0); type('선ㄱ'); type('선거'); assert.equal(woken, want, kind);
+  }
+});
 test('a syllable begun and taken back after a pause: the question the box says again is asked', async () => {
   const S = { view: { kind: 'papers' }, nar: null }, asked = [], body = {}, sleep = (ms) => new Promise((ok) => setTimeout(ok, ms)); let turn = 0;
   const { screen, inp, node, type } = await boxed({ S }, { expose: ['paperResults'], replace: { ppCountHtml: () => '', ppNarHtml: () => '', ppBarHtml: () => '', ppNarrowed: async () => ({}), ppCalm: () => null, ppPaint: (...x) => { body.innerHTML = x[3]; }, paperAsk: async (q) => { asked.push(q); return { v: { shown: [1] } }; },
@@ -814,7 +820,7 @@ test('the cursor stays in its row when the row is drawn anew: on the same choice
 
 test('what KCI did not answer is told in the line of the sources, and under the number where that line has no room', async () => {
   const { ppScope, ppCountHtml } = await loadShelf(shelf, 'app-papers-find.js', { S: { ks: 'rel' }, isNarrow: () => false, navNow: () => ({}), pfind: { refused: () => false, NAMES: { idx: '모아 둔 논문', nanet: '국회도서관', kci: 'KCI' } } }, { expose: ['ppScope', 'ppCountHtml'] });
-  const v = (kci, state = 'ok') => { const by = { idx: { state }, nanet: { state }, kci }; return { srcs: Object.entries(by).map(([base, x]) => ({ base, ...x })), state: (b) => by[b] }; };
+  const v = (kci, state = 'ok') => { const by = { idx: { state }, nanet: { state }, kci }; return { f: {}, srcs: Object.entries(by).map(([base, x]) => ({ base, ...x })), state: (b) => by[b] }; };
   assert.equal(ppScope(v({ state: 'err' }), new Set()), '국회도서관 · 모아 둔 논문 · KCI 빠짐'); assert.equal(ppScope(v({ state: 'delayed' }), new Set()), '국회도서관 · 모아 둔 논문 · KCI 늦어짐');
   assert.equal(ppScope(v({ state: 'ok', total: 3 }), new Set()), '국회도서관 · 모아 둔 논문 · KCI'); assert.equal(ppScope(v({ state: 'busy' }, 'busy'), new Set()), '더 검색 중');
   assert.match(ppCountHtml('12편', 'KCI'), /12편<i class="pp-miss">KCI 빠짐<\/i>/); assert.doesNotMatch(ppCountHtml('12편', ''), /pp-miss/);
@@ -1049,6 +1055,56 @@ test('a question with something wrong, missing or said otherwise still leads to 
     const first = await told(v);
     assert.deepEqual([named.name, first[0], first[2]], [name, title, similar], q);
   }
+});
+
+// (a clock five hundred times as fast: half a minute in 60 ms)
+const fast = { setTimeout: (fn, ms) => setTimeout(fn, ms / 500) }, wait = (ms) => new Promise((ok) => setTimeout(ok, ms / 500));
+test('the index of this device is waited for as long as its files are coming: it is no source that failed, and nothing is none', async () => {
+  const { start } = await searching({ env: fast, rows: [row(1, '저녁노을의 보호'), row(2, '국가배상의 요건')], when: { idx: () => wait(30e3) } });
+  for (const q of ['저녁노을', '노을의 저녁 보호']) {
+    const { f, v } = start(q), seen = new Set(), look = () => seen.add([v.waiting, v.srcs.some((s) => s.state === 'err'), v.avail().length > 0].join());
+    v.probe(); f.hear.add(look); await wait(20e3); look(); assert.deepEqual([...seen].filter((x) => !x.startsWith('true,false')), [], q);
+    await until(() => !v.waiting); assert.equal(v.avail()[0]?.t, '저녁노을의 보호', q);
+  }
+});
+
+test('the first rows are the same whichever order of the index answers first', async () => {
+  const rows = [...Array.from({ length: 30 }, (x, i) => row(i + 1, `무지개의 보호 ${i + 1}`)), row(99, '무지개와 빛', { c: '900' })], all = [];
+  for (const slow of ['rel', 'cited', '']) {
+    const { start } = await searching({ rows, when: { idx: (q, o) => new Promise((ok) => setTimeout(ok, o.sort === slow ? 40 : 1)) } }), found = start('무지개');
+    all.push((await section(found)).rows());
+  }
+  assert.deepEqual([all[0].length, all[1], all[2]], [5, all[0], all[0]]);
+});
+
+test('a count says 이상 while a source is still to answer', async () => {
+  let come; const { start } = await searching({ rows: [row(1, '저녁노을의 보호')], when: { nanet: new Promise((ok) => { come = ok; }) } }), { v } = start('저녁노을');
+  await until(() => v.srcs.filter((s) => s.base !== 'nanet').every((s) => s.state === 'ok')); assert.equal(v.countLine(), '1편 이상');
+  come(); await until(() => !v.waiting); assert.equal(v.countLine(), '1편');
+});
+
+test('더 보기 on a line that is lost says so: it does not end with nothing', async () => {
+  const rows = Array.from({ length: 45 }, (x, i) => row(i + 1, `무지개의 보호 ${i + 1}`)); let lost = false;
+  const { start } = await searching({ env: fast, rows, when: { idx: async () => { if (lost) { await wait(12e3); throw new Error('lost'); } } } }), { v } = start('무지개');
+  await until(() => v.srcs.every((s) => s.state === 'ok')); v.next(20); v.next(20); lost = true;
+  assert.deepEqual([(await v.more(20)).length, v.failed], [0, true]); lost = false; assert.deepEqual([(await v.more(20)).length > 0, v.failed], [true, false]);
+});
+
+test('an answer made without a file of the index is not kept: the same question asks again', async () => {
+  let lost = true; const { start } = await searching({ rows: [row(1, '국가배상의 요건')], when: { respelled: async () => { if (lost) throw new Error('lost'); return '국가배상'; } } });
+  const read = async () => { const { v } = start('국가베상'); await v.probe(); await until(() => !v.waiting); return [v.fixed?.to, v.f.thin, v.avail().length > 0]; };
+  assert.deepEqual(await read(), [undefined, true, false]); lost = false; assert.deepEqual(await read(), ['국가배상', undefined, true]);
+});
+
+test('a misspelt question whose index could not be had is read as it was meant once the line is back, though it was widened meanwhile', async () => {
+  let lost = true; const { start } = await searching({ rows: [row(1, '국가배상의 요건')], when: { idx: () => (lost ? Promise.reject(new Error('lost')) : null), respelled: async () => '국가배상' } }), { v } = start('국가베상');
+  await v.probe(); await until(() => !v.waiting); assert.deepEqual([v.fixed, v.avail().length], [null, 0]);
+  lost = false; v.start(); v.probe(); await until(() => !v.waiting); assert.deepEqual([v.fixed?.to, v.avail().length], ['국가배상', 1]);
+});
+
+test('전체 is told that the words are meant as typed while a source is still silent', async () => {
+  const { start } = await searching({ rows: [row(1, '저녁노을의 보호')], when: { kci: new Promise(() => {}), respelled: async () => '' } }), said = [];
+  section(start('무지개'), { reads: (x) => said.push(x) }); await until(() => said.length); assert.equal(said[0], null);
 });
 
 test('nothing is widened before the index of this device has said what it holds', async () => {

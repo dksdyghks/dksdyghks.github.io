@@ -499,16 +499,19 @@ function ppScope(v, onScreen) {
   if (wait) a.push('더 검색 중');
   return a.join(' · ') || '자료원에 연결하지 못했습니다';
 }
+// (this device's index, all there is to ask on 0128.kr/search, or a file of it that the question needed)
+const noIndex = (v) => !!v.f?.thin || v.srcs.some((s) => s.base === 'idx' && s.state === 'err');
+const answered = (v, b) => (OPEN || b === 'idx' ? !noIndex(v) && v.state('idx')?.state === 'ok' : b ? v.state(b)?.state === 'ok' : v.srcs.some((s) => s.state === 'ok'));
 // the sources that could not be asked, by name; (full) those whose use for today is up
-const ppOut = (v, full = false) => ['nanet', 'kci'].filter((b) => { const s = v.state(b); return s?.state === 'err' && (b === 'kci' || !pfind.refused(s.err)) && (s.err?.code === 'busy') === full; }).map((b) => pfind.NAMES[b]).join('\u2060·');
+const ppOut = (v, full = false) => ['nanet', 'kci', 'idx'].filter((b) => { if (b === 'idx') return !full && noIndex(v); const s = v.state(b); return s?.state === 'err' && (b === 'kci' || !pfind.refused(s.err)) && (s.err?.code === 'busy') === full; }).map((b) => pfind.NAMES[b] + (b === 'idx' && v.state(b)?.state === 'ok' ? ' 일부' : '')).join('\u2060·');
 const ppOutAll = (v) => [ppOut(v), ppOut(v, true)].filter(Boolean).join('·');
 // (rows: papers are on screen, though no source has answered this time; lib: 국회도서관 is among those not asked)
 function ppTrouble(v, rows = false) {
   const na = v.state('nanet'), e = na && na.state === 'err' ? na.err : null;
-  if (!navigator.onLine || (e && api.isOffline(e))) {
-    const ok = (b) => { const s = v.state(b); return !!s && s.state === 'ok'; };
+  if (!navigator.onLine || e?.code === 'offline') {
+    if (OPEN && answered(v)) return null;
     const why = navigator.onLine ? '서버에 닿지 않' : '인터넷에 연결되지 않';
-    return { offline: true, lib: true, text: ['nanet', 'kci'].some(ok) ? `${why}습니다 · 앞서 검색한 결과만 보여 드립니다` : ok('idx') ? `${why}아 ${pfind.NAMES.idx}에서만 검색했습니다` : rows ? '받아 둔 논문만 표시합니다' : unreached('검색할 수 있습니다', '검색해 보세요') };
+    return { offline: true, lib: true, text: rows && ['nanet', 'kci'].some((b) => answered(v, b)) && !OPEN ? `${why}습니다 · 앞서 검색한 결과만 보여 드립니다` : answered(v, 'idx') ? `${why}아 ${pfind.NAMES.idx}에서만 검색했습니다` : rows ? '받아 둔 논문만 표시합니다' : unreached('검색할 수 있습니다', '검색해 보세요') };
   }
   const far = ppOut(v), full = ppOut(v, true);
   const text = [far && `${far}에 닿지 않아 빠졌습니다`, full && `${full}${/관$/.test(full) ? '은' : '는'} 오늘 이용량이 다 차서 빠졌습니다 · 자정 뒤 다시 포함됩니다`].filter(Boolean).join(' · ');
@@ -518,7 +521,7 @@ const ppCommon = (v) => v.srcs.some((s) => s.common) && !v.srcs.some((s) => s.to
 // why no paper is shown, when it is not that there is none ('': there is none, as far as every source says). 전체 says it too
 function ppWhyNone(v) {
   const any = (f) => v.srcs.some(f), off = ppTrouble(v);
-  return off?.offline ? (any((s) => s.state === 'ok') ? '검색 결과가 없습니다 · ' : '') + off.text : !any((s) => s.state === 'ok') ? '지금은 논문 자료에 닿지 않습니다' : ppCommon(v) ? '너무 흔한 낱말입니다' : any((s) => s.state === 'err' || s.state === 'delayed') ? '일부 미확인' : '';
+  return off?.offline ? (answered(v, 'idx') ? '검색 결과가 없습니다 · ' : '') + off.text : !answered(v) ? '지금은 논문 자료에 닿지 않습니다' : ppCommon(v) ? '너무 흔한 낱말입니다' : noIndex(v) || any((s) => s.state === 'err' || s.state === 'delayed') ? '일부 미확인' : '';
 }
 // the question is a person (a paper here was written by someone of exactly that name, pfind's view.who): a card to the
 // researcher's page, with where they are and how many papers KCI holds by them once KCI has said
@@ -620,7 +623,7 @@ function ppPaint(cIn, cols, c, q, got, live) {
   const nameLine = () => { const nn = typeof v.nameNote === 'function' ? v.nameNote() : null; return nn ? `<p class="pp-split pp-nn">${esc(nn.text)} · <button type="button" class="law-eg" data-unsplit>${esc(nn.again)}</button></p>` : ''; };
   // (a person's papers are read newest first, a few pages at a time: while there are older ones, nothing found is not 'none')
   const LATE = 'KCI 응답이 늦어지고 있습니다';
-  const empty = () => (trouble?.offline ? (v.srcs.some((s) => s.state === 'ok') ? nothing() + ' · ' : '') + trouble.text : delayed() ? LATE : !v.srcs.some((s) => s.state === 'ok') && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : nothing() + (trouble ? ` · ${trouble.text}` : ''));
+  const empty = () => (trouble?.offline ? (answered(v, 'idx') ? nothing() + ' · ' : '') + trouble.text : delayed() ? LATE : !answered(v) && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : nothing() + (trouble ? ` · ${trouble.text}` : ''));
   const nothing = () => (unmet() ? (v.hasMore(ppSearchHidden) ? '고른 조건에 맞는 논문을 아직 찾지 못했습니다' : '고른 조건에 맞는 논문이 없습니다') : v.who && v.topic ? (v.hasMore(ppSearchHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 검색해 보세요`
     : `${v.who}의 글 가운데 ‘${v.topic}’에 관한 글을 찾지 못했습니다`)
     : ppCommon(v) ? '너무 흔한 낱말입니다' : '검색 결과가 없습니다');
@@ -814,11 +817,12 @@ function ppPaint(cIn, cols, c, q, got, live) {
   };
   f.hear.add(hear);
   res._unhear = () => f.hear.delete(hear);
-  // the connection is back: only what could not be asked is asked again, and what comes is told as any late answer is
+  // the connection is back: with no paper here the question is asked anew; else only what could not be asked, and what comes is
+  // told as any late answer is
   res._again = () => {
-    if (res._token !== token || !live() || !v.srcs.some((s) => s.state === 'err')) return;
+    if (res._token !== token || !live() || !(noIndex(v) || v.srcs.some((s) => s.state === 'err'))) return;
+    if (!list.querySelector('.lrow')) { renderPapers(cIn); return; }
     v.start(); refresh();
-    const nn = list.querySelector(':scope > .none'); if (nn && waiting() && !list.querySelector('.lrow')) nn.textContent = '검색 중…';
   };
   let files = S.index.files;
   res._refreshShelf = () => {
@@ -1034,4 +1038,4 @@ function openJournal(name, pub, year = '', issue = '') {   // to a journal's own
   const cIn = $('.content');
   if (cIn) { srcHead(); renderPapers(cIn); nav(); }
 }
-export { askPapers, finePointer, worded, ppChoose, ppRows, paperKey, paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, syncPaperShelf, ppJournalOf, renderPapers, ppHidden, ppSearchHidden, ppWhyNone, paperExcerpt, ppScope, openPaper, openJournal };
+export { askPapers, finePointer, worded, ppChoose, ppRows, paperKey, paperRef, paperLinkText, paperAddress, paperAsk, ppRow, ppPress, syncPaperShelf, ppJournalOf, renderPapers, ppHidden, ppSearchHidden, ppWhyNone, noIndex, paperExcerpt, ppScope, openPaper, openJournal };

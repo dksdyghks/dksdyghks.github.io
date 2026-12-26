@@ -64,6 +64,10 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
     const say = async (rstaRsta) => { const c = await court({getKorPrcdntList: () => [row('2020헌마990', {rstaRsta})]}); return [(await c.byName('가상')).rows[0].result, (await c.brief('2020헌마990')).result]; };
     assert.deepEqual([await say('각하(2호),각하(4호)'), await say('각하(1호후단)'), await say('각하'), await say('합헌,각하(4호)')], [['각하(2호), 각하(4호)', '각하(2호), 각하(4호)'], ['각하(1호후단)', '각하(1호후단)'], ['', ''], ['', '']]);
   });
+  test(dir + ' which book of a volume a decision is printed in: unknown when the answer is lost, and asked again; known to be unwritten, not', async () => {
+    let lost = true; const c = await court({getOcprOutlineList: () => { if (lost) throw new Error('503'); return []; }}), d = {no: '2090헌마1', src: '판례집', vol: '29', ser: '1', pages: '1~20', date: '2017. 3. 1.'};
+    for (const [now, asks] of [[true, 1], [false, 2], [false, 2]]) { lost = now; const b = await c.book(d); assert.deepEqual([b.sure, c.asked.length], [false, asks]); }
+  });
   test(dir + ' a holding comes from the decision it is signed with, not from one its text mentions', async () => {
     const holding = (title, content) => ({title, cntntpth: '가상 > 길', content, eventNo: '', seqNo: '7'});
     const c = await court({getOcprOutlineDetail: () => [holding('가', '우리 재판소는 헌재 2001. 1. 18. 99헌바990 결정에서 달리 보았으나 이를 바꾼다.\n헌재 2010. 2. 25. 2008헌가990등, 판례집 22-1상, 1, 5'), holding('나', '글이다. 헌재 2005. 3. 31. 2003헌바990, 판례집 17-1, 2, 3')]});

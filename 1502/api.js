@@ -130,12 +130,14 @@ async function call(path, { method = 'GET', body, headers = {}, raw = false, sig
   }
   async function answer() {
   let r;
+  const ask = () => fetch(base() + '/api' + path, {
+    method, signal: ctl.signal, ...(method === 'GET' ? { cache: 'no-store' } : {}),   // (no-store on a word to the library would have the browser ask leave, OPTIONS, before every one)
+    headers: { ...authHeader(), ...(body !== undefined && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}), ...headers },
+    body: body === undefined ? undefined : (body instanceof Blob ? body : told),
+  });
   try {
-    r = await fetch(base() + '/api' + path, {
-      method, signal: ctl.signal, ...(method === 'GET' ? { cache: 'no-store' } : {}),   // (no-store on a word to the library would have the browser ask leave, OPTIONS, before every one)
-      headers: { ...authHeader(), ...(body !== undefined && !(body instanceof Blob) ? { 'content-type': 'application/json' } : {}), ...headers },
-      body: body === undefined ? undefined : (body instanceof Blob ? body : told),
-    });
+    // (a question, or a PIN, lost once on the way is asked again before the server is said to be out of reach)
+    r = await ask().catch(async (e) => { if (raw || ctl.signal.aborted || navigator.onLine === false || !(method === 'GET' || path === '/login' || path === '/unlock')) throw e; await rest(500); return ask(); });
   } catch (e) {
     if (late) throw tooLate();   // (not "server down": the next call may well be answered)
     if (e && e.name === 'AbortError') throw e;
@@ -308,9 +310,12 @@ const fileUrl = (id) => base() + '/api/files/' + id;
 
 // A whole file (or a thumbnail / text) as a Blob. The line broken off or gone quiet on the way, or the server in trouble, it is taken
 // up again where it stopped: three times in a row, or (signal: the paper being read) until the caller stops it. take: its pieces handed
-// on, with the whole size and how much is here; where it says false the rest is not fetched
+// on, with the whole size and how much is here; where it says false the rest is not fetched (what had come of the last one left so is
+// kept: asked for again, it goes on from there)
+let half = null;
 export async function download(path, signal, take) {
-  const parts = []; let got = 0, total = 0, type = '', miss = 0;
+  let { parts, got, total, type } = half?.path === path ? half : { parts: [], got: 0, total: 0, type: '' }, miss = 0; half = null;
+  parts.reduce((at, p) => { take?.(p, total, at + p.length); return at + p.length; }, 0);
   for (;;) {
     let from = got;
     try {
@@ -323,8 +328,8 @@ export async function download(path, signal, take) {
       if (got < total) throw new ApiError('offline', 0);   // (ended early)
       return new Blob(parts, { type });
     } catch (e) {
-      const again = got ? total : !miss && e.code !== 'timeout' && navigator.onLine !== false;   // (none of it here yet: asked for once more)
-      if (!again || !(isOffline(e) || e.status >= 500) || (++miss > 3 && !signal)) throw e;
+      const again = got ? total : !miss && (signal || e.code !== 'timeout') && navigator.onLine !== false;   // (none of it here yet: asked for once more)
+      if (!again || !(isOffline(e) || e.status >= 500) || (++miss > 3 && !signal)) { if (got < total) half = { path, parts, got, total, type }; throw e; }
     }
     await rest(Math.min(15000, 500 * 2 ** miss));
   }

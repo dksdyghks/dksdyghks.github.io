@@ -12,7 +12,7 @@ const writing = () => !!askT || composing || document.activeElement === theInput
 const stopTimers = () => { clearTimeout(askT); clearTimeout(nameT); askT = nameT = 0; };
 
 /* ---------- whose the box is ----------
-   { id, hint, label, words, wait, typing(v), ask(v), clear(), undo(), names }, or null: no box here.
+   { id, hint, label, words, wait, begun(), typing(v), ask(v), clear(), undo(), names }, or null: no box here.
    words: what is asked now · wait: ms of rest before typing(v) is told, a number or (v, pasted) => ms · ask: Enter · clear: × ·
    undo: Esc. typing and undo may return the words that stand in the box from then on.
    names (the list under the box): { show(v): the letters typed, '' when the box is pressed · hide() · key(e) → true if it took the key } */
@@ -57,6 +57,7 @@ const say = (v) => { if (typeof v === 'string') theInput().value = v; };
 function typed(e) {
   const v = theInput().value.trim(), names = owner?.names;
   stopTimers(); typedAt = Date.now();
+  if (v) owner?.begun?.();
   if (names) nameT = setTimeout(() => { nameT = 0; if (document.activeElement === theInput()) names.show(v); }, 80);   // (a syllable closed by leaving the box asks for no list)
   if (!owner || (v && !imeWhole(v))) return;
   const { typing, wait = 0 } = owner, rest = typeof wait === 'function' ? wait(v, e?.inputType === 'insertFromPaste') : wait;

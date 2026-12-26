@@ -65,6 +65,23 @@ for (const [name, files] of [['in the shards', whole], ['partly newer than them'
   assert.deepEqual(ids(await k.search('기본권 충돌')), [9, 10]);   // (the words side by side first)
 });
 
+test("the papers' journals, years and times cited come packed, and mean the same as unpacked: an index made before, or an engine that cannot unpack, has them as before", async () => {
+  const files = build(PAPERS.map((p, i) => ({ ...p, c: String(i * 37 % 300), m: String(i % 12 + 1).padStart(2, '0'), y: String(2000 + i), open: i % 3 ? 0 : 1 }))), older = (name) => { const b = files(name); if (name !== 'index.json') return b; const m = JSON.parse(b); delete m.files['fz.bin']; return Buffer.from(JSON.stringify(m)); };
+  const said = async (files, more = {}) => {
+    const dev = device(files), k = await loadPart(shelf, 'kciq.js', { ...dev.env, paperonly, ...more }), out = [];
+    for (const [q, o] of [['기본권', {}], ['의무', { sort: 'cited' }], ['의무', { sort: 'date', facets: true }], ['헌법', { y0: 2005, y1: 2016 }], ['', { journal: 1, sort: 'cited' }], ['', { open: true }]]) { const r = await k.search(q, { size: 100, ...o }); out.push([ids(r), r.total, r.jFacet]); }
+    return [out, dev.requests.filter((n) => /^fz?\.bin/.test(n))];
+  };
+  const [plain, asked] = await said(older), [packed, now] = await said(files), [old, bin] = await said(files, { DecompressionStream: undefined });
+  assert.ok(plain.every(([rows]) => rows.length)); assert.deepEqual([asked, now, bin], [['f.bin'], ['fz.bin'], ['f.bin']]); assert.deepEqual(packed, plain); assert.deepEqual(old, plain);
+});
+
+test('what was fetched while the words were typed is not asked for again by the search, and a lost line then does it no harm; the unpacked fields are not fetched before they are asked for', async () => {
+  const plain = await load((name) => { if (name !== 'index.json') return whole(name); const m = JSON.parse(whole(name)); delete m.files['fz.bin']; return Buffer.from(JSON.stringify(m)); }); await plain.warm(); assert.ok(plain.dev.requests.includes('order.bin') && !plain.dev.requests.includes('f.bin'), String(plain.dev.requests));
+  const k = await load(whole); await k.warm(); const early = [...k.dev.requests]; assert.ok(early.includes('fz.bin') && !early.some((n) => /^[mp]\//.test(n)), String(early));
+  assert.deepEqual(await found(k, '기본권 충돌'), [9, 10]); assert.deepEqual(k.dev.requests.slice(early.length).filter((n) => early.includes(n)), []);
+  const cut = await load(whole); cut.dev.network.onLine = false; await cut.warm(); cut.dev.network.onLine = true; assert.deepEqual(await found(cut, '기본권 충돌'), [9, 10]);
+});
 test('without x/ — an index made before, or files that do not come — papers are found as by the pieces alone', async () => {
   const before = await load(bareIndex(whole)), dev = device((name) => (name.startsWith('x/') ? null : whole(name)));
   const cut = { ...await loadPart(shelf, 'kciq.js', { ...dev.env, paperonly }) };
@@ -130,6 +147,7 @@ test('what was meant is found for a slip, a wrong keyboard and a footnote pasted
   const k = await load(whole);
   assert.equal(await k.respelled('선거관리위윈회'), '선거관리위원회');
   assert.equal(await k.respelled('선거관리위윈회의 구성'), '선거관리위원회의 구성');
+  await assert.rejects((await load((name) => (name === 'x/spell.txt' ? null : whole(name)))).respelled('선거관리위윈회'), { code: 'unavailable' });   // (not had: not 'no such word')
   for (const q of ['선거관리위원회', '없는낱말뿐', '헌법', 'constitution', '']) assert.equal(await k.respelled(q), '', q);
   assert.equal(k.fromKeys('tkwjsxnvy'), '사전투표');
   assert.equal(k.fromKeys('rhkstmqgjsqjq'), '관습헌법');
@@ -251,12 +269,14 @@ test('a verb in hanja that only asks: the words after it are each looked for as 
   for (const q of ['해당하는지 부작위 위헌확인', '該當하는지 不作爲 違憲確認', '해당하는지 不作爲 위헌확인']) assert.deepEqual(await found(k, q), [1, 3], q);
 });
 
-test('a file of x/ that never comes is not waited for', async () => {
+test('a file of x/ that is late is waited for: only one that cannot be had leaves the answer to the words alone', async () => {
+  const late = device(async (name) => { if (name.startsWith('x/')) await new Promise((ok) => setTimeout(ok, 60)); return whole(name); });   // (a clock a hundred times as fast: six seconds)
+  const k = await loadPart(shelf, 'kciq.js', { ...late.env, paperonly, setTimeout: (fn, ms) => setTimeout(fn, ms / 100) });
+  assert.deepEqual(await found(k, '선거 운동'), [2]);   // (選擧運動)
   for (const [stuck, q, want] of [[/^x\/h/, '관습', [3, 4]], [/^x\/j/, '선거관리위원회', [11, 14, 15, 16, 17, 18]], [/^x\/year/, '2020 기준', [1]], [/^x\/abbr/, '감사원', [13]], [/^x\/l/, 'ESG 공시', [6]]]) {
-    const k = await load((name) => (stuck.test(name) ? new Promise(() => {}) : whole(name))), t = Date.now(), scope = k.recordScope(q);
+    const k = await load((name) => (stuck.test(name) ? null : whole(name))), scope = k.recordScope(q);
     const got = ids(await k.search(scope ? scope.q : q, { size: 100, ...(scope ? k.scopeYears(scope) : {}) })).sort((a, b) => a - b);
     for (const id of want) assert.ok(got.includes(id), q + ' ' + got);
-    assert.ok(Date.now() - t < 9000, q);
   }
 });
 

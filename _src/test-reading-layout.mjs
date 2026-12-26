@@ -67,6 +67,9 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     // (a page drawn already, perhaps being read, does not change its size under the eyes; two papers side by side do)
     const seen = { pages: [{ canvas: {} }] }, drawn = open(seen); await tick(); assert.deepEqual([drawn.fits, drawn.col], [0, null]);
     drawn.fitLate(true); await tick(); assert.equal(drawn.fits, 1);
+    // (a scan: two pages without a word, and it is no longer waited for; the pages after them are read all the same)
+    const read = [], store = { getItem: () => null, setItem() {} }, Two = await readerWith(here, { lib: async () => ({}), localStorage: store, pageItems: async (d, i) => { read.push(i); return { page: { W: 600, H: 800, items: i < 5 ? [] : [1] }, pdfPage: { getViewport: () => ({ transform: [] }) }, textContent: { items: [] } }; } });
+    for (const [N, words] of [[6, [2]], [1, []]]) { read.length = 0; let at = []; const scan = Object.assign(Object.create(Two.prototype), { N, pages: [], o: { id: 'scan' + N }, doc: {}, A: { textColumn: () => null }, wordless: () => at.push(read.length) }); await scan.column(); assert.deepEqual([at, read.length], [words, N]); }
     const none = open({ column: async () => ({ col: null, sizes: [] }) }); await tick(); assert.equal(none.fits, 0, 'a paper without a column stays as it is');
   });
 

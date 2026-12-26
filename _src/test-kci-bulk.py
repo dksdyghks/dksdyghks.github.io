@@ -1,6 +1,6 @@
 """KCI's yearly list (kci_bulk.py), each law journal's list (kci_jlist.py), their papers in the word index (kci_index.py),
 and the side-by-side OAI reading (kci_sweep.py) — all offline, with made-up papers."""
-import csv, json, os, struct, sys, tempfile, unittest
+import csv, gzip, json, os, struct, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
@@ -376,6 +376,11 @@ class StateTests(unittest.TestCase):
     def order(self):
         runs = (self.out / 'order.bin').read_bytes()   # (one byte each: a small index)
         return [n for first, count in zip(runs[::2], runs[1::2]) for n in range(first, first + count)]
+
+    def test_the_fields_of_every_row_are_packed_by_column(self):
+        self.build(*[(n, '논문 %d' % n) for n in range(1, 9)])
+        rows, columns = (self.out / 'f.bin').read_bytes(), gzip.decompress((self.out / 'fz.bin').read_bytes())
+        self.assertEqual([struct.unpack_from('<HHHB', rows, 7 * i) for i in range(8)], list(zip(*(struct.unpack_from('<8' + k, columns, o) for k, o in (('H', 0), ('H', 16), ('H', 32), ('B', 48))))))
 
     def test_a_refresh_adds_rows_and_keeps_the_rest(self):
         day = [(n, '논문 %s편' % chr(0xAC00 + n)) for n in range(1, 9)]

@@ -43,6 +43,32 @@ function tx(store, mode, fn) {
   });
 }
 
+// a public file over any line, whole: it is let go only when no piece of any has come for QUIET, and asked for again: once when
+// let go so, twice when it was lost or the host stumbled
+const QUIET = 20e3;
+let heard = 0;
+export async function load(url, opt = {}) {
+  for (let n = 1; ; n++) {
+    // (no line: what the service worker has saved still answers, the names of the laws)
+    if (!navigator.onLine) return fetch(url, opt).catch(() => { throw Object.assign(new Error('offline'), { code: 'offline' }); });
+    const ctl = new AbortController(), pieces = [];
+    heard = Date.now();
+    const watch = setInterval(() => { if (Date.now() - heard > QUIET) ctl.abort(); }, 1000);
+    try {
+      const r = await fetch(url, { ...opt, signal: ctl.signal });
+      if (r.status < 500 || n === 3) {
+        for (const body = r.body.getReader(); ;) {
+          heard = Date.now();
+          const { done, value } = await body.read();
+          if (done) return new Response(new Blob(pieces), { status: r.status });
+          pieces.push(value);
+        }
+      }
+    } catch (e) { if (n >= (ctl.signal.aborted ? 2 : 3)) throw e; } finally { clearInterval(watch); }
+    await new Promise((ok) => { setTimeout(ok, 500 * n); });
+  }
+}
+
 export const get = (store, key) => tx(store, 'readonly', (s) => s.get(key));
 export const put = (store, key, value) => tx(store, 'readwrite', (s) => { s.put(value, key); });
 export const del = (store, key) => tx(store, 'readwrite', (s) => { s.delete(key); });

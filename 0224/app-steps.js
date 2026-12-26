@@ -28,7 +28,7 @@ const ask = (v, how) => (how === 'push' && v.trim() === words().trim() && toList
 const kindsHtml = () => `<div class="src-sw" role="group" aria-label="자료 종류">${SRC.map(([k, t]) => `<button type="button" data-src="${k}">${t}</button>`).join('')}</div>`;
 function srcHead() {
   const kind = S.view.kind, [hint, label, rest] = KIND[kind];
-  boxFor({ id: kind, hint, label, words: words(), names, undo: words,
+  boxFor({ id: kind, hint, label, words: words(), names, undo: words, begun: kind === 'all' || kind === 'papers' ? kciq.warm : undefined,
     wait: (v, pasted) => (!v || (pasted && paperRef(v)) ? 0 : rest), typing: (v) => ask(v, 'typing'),
     ask: (v) => { ask(v, 'push'); if (worded(v)) remember(words()); },
     clear: () => { asAsked(); if (kind === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; } ask('', 'push'); } });   // (started over: the first screen)

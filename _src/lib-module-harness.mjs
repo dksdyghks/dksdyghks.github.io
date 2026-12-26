@@ -6,10 +6,14 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 let seq = 0;
 const IMPORT = /^import\s+(?:\*\s+as\s+(\w+)|\{([^}]+)\})\s+from\s+'\.\/([\w.-]+)\.js(?:\?v=\w+)?';?/gm;
+// (store.js's load as the plain fetch the test plays, unless the test gives the shipped one)
+const loads = (env) => { if (env.store && !('load' in env.store) && Object.isExtensible(env.store)) env.store.load = (...x) => (env.fetch || globalThis.fetch)(...x); };
+export const shippedLoad = async (env) => (await loadPart(new URL('site/shelf', import.meta.url), 'store.js', { setInterval, clearInterval, ...env })).load;
 const asFile = (file) => (file instanceof URL ? file : String(file).startsWith('file:') ? new URL(file) : pathToFileURL(String(file)));
 export async function loadModule(file, stubs = {}) {
   let src = readFileSync(file, 'utf8');
   const key = '__stubs' + (++seq);
+  loads(stubs);
   globalThis[key] = stubs;
   src = src.replace(IMPORT, (all, star, names, mod) => {
     if (!(mod in stubs)) throw new Error(file + ': no test double for ./' + mod + '.js');
@@ -73,6 +77,7 @@ export async function loadPart(dir, files, env = {}, { expose = [], replace = {}
   const names = new Set(list.map((f) => f.replace(/\.js$/, '')));
   env = { ...(names.has('app-outline') ? {} : { floatOn: noop }), ...(names.has('app-draw') ? {} : { strut: noop }), ...(names.has('app-ui') ? {} : { pullDown: noop }), ...env };   // (the floating button, the page held as tall as it was, a panel pulled down: a screen's trimmings)
   const key = '__part' + (++seq);
+  loads(env);
   const here = path.join(tmpRoot, String(seq));
   mkdirSync(here);
   const shippedTerms = await import(new URL('terms.js', folder).href).catch(() => undefined);   // (plain lists that laws.js reads as it is loaded)

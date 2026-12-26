@@ -46,7 +46,7 @@ async function docOf(id, far) {
   const kept = await keptBytes(id);
   if (kept) return pdfkit.openBytes(kept);
   if (!navigator.onLine) throw Object.assign(new Error('offline'), { code: 'offline' });
-  const doc = await pdfkit.openComing((take, signal) => api.download('/files/' + id, signal, take), (from, to, signal) => api.filePart(id, from, to, signal), undefined, far);
+  const doc = await pdfkit.openComing((take, signal) => api.download('/files/' + id, signal, take), (from, to, signal) => api.filePart(id, from, to, signal), far);
   doc.file.then((blob) => store.put('files', id, blob)).then(() => S.cached.add(id), () => { /* not kept */ });
   return doc;
 }
@@ -63,8 +63,13 @@ function waiting(f) {
   c.tabIndex = -1;   // (a press on the card keeps the keys here)
   $('.rd-back', c).onclick = toShelf;
   c.onkeydown = (e) => { if (e.key === 'Escape') { e.preventDefault(); toShelf(); } };
-  c.far = (n) => { $('.lbar i', c).style.width = Math.min(1, n) * 100 + '%'; };
+  c.far = opening(c);
   return c;
+}
+// what an opening says of itself: how much of the paper has come, and that the line is waited for once nothing has for eight seconds
+function opening(c) {
+  let t; const wait = () => { clearTimeout(t); t = setTimeout(() => { $('p', c).textContent = '연결을 기다리는 중…'; }, 8000); };
+  wait(); return (n) => { $('p', c).textContent = '여는 중…'; $('.lbar i', c).style.width = Math.min(1, n) * 100 + '%'; wait(); };
 }
 // Reader-only lookup. Local work happens on opening, external queries only on explicit submit.
 function readerPrecedents(body,law,a) {
@@ -121,7 +126,7 @@ async function compareFile(id, start, restore, primaryAt) {
     <button type="button" class="cmp-swap" disabled>${I.swap}<span>자리 바꾸기</span></button>
     <button class="ib" aria-label="옆 논문 닫기" title="닫기">${I.close}</button>
     </header><div class="rd-body"><div class="rd-scroll" tabindex="0" aria-label="옆 논문 본문"><div class="rd-pages"></div></div>
-    <p role="status">여는 중…</p></div>
+    <div class="cmp-wait"><p role="status">여는 중…</p><div class="lbar"><i></i></div></div></div>
     <div class="rd-ret" hidden><button type="button" class="rt-go" data-ret="go"></button><button type="button" class="rt-x" data-ret="x" aria-label="돌아가기 닫기">${I.close}</button></div>
     <div class="rd-note" hidden></div>`);
   panel.setAttribute('aria-label','옆 논문');
@@ -136,7 +141,7 @@ async function compareFile(id, start, restore, primaryAt) {
     rd.scrollToPage(primaryAt.page,primaryAt.y,false);
     rd.restoreColumn(primaryAt.page,primaryAt.x);
   }
-  const status = $('[role=status]',panel), swapBtn = $('.cmp-swap',panel);
+  const wait = $('.cmp-wait',panel), far = opening(wait), swapBtn = $('.cmp-swap',panel);
   let doc, ref, gone = false, ready = false, saveTimer, stood;   // (stood: where it was when its pane was first touched, then where it was last kept)
   const primary = S.readerId;
   const both = () => ({a:{id:primary,...rd.localPlace(),zoom:rd.zoom},b:{id,...ref.localPlace(),zoom:ref.zoom}});
@@ -188,7 +193,7 @@ async function compareFile(id, start, restore, primaryAt) {
     // Labels are useful for quotations, but opening the second file must not wait on its text index.
     const labels = store.get('texts',id).catch(() => null);
     let saved;
-    [doc, saved] = await Promise.all([docOf(id, () => !gone), store.get('marks', id).catch(() => null)]);
+    [doc, saved] = await Promise.all([docOf(id, (n) => { far(n); return !gone; }), store.get('marks', id).catch(() => null)]);
     if (gone) { doc.destroy(); return; }
     const loc = rested(id) ? null : S.state.files[id];
     const at = start != null ? {page:start,y:restore?.y || 0} : {page:loc?.page || 0,y:loc?.y || 0};
@@ -216,7 +221,7 @@ async function compareFile(id, start, restore, primaryAt) {
     ref.scroller.addEventListener('scroll',later,{passive:true});
     window.addEventListener('pagehide',remember); remember();
     for (const press of ['wheel','pointerdown','keydown']) panel.addEventListener(press,()=>{ stood ||= ref.place(); },{capture:true,passive:true});
-    status.remove();
+    wait.remove();
     swapBtn.disabled = false;
     loadMarks(id).catch(() => {});   // (as the server has them now: takeMarks draws them)
   } catch {
@@ -378,7 +383,7 @@ function relatedSheet(text, again = false, passage = null) {
       if (!active || !box.isConnected || rd !== S.reader || q !== clean(inp.value)) return;
       const pending = v.srcs.some(s => s.state === 'busy' || s.state === 'delayed');
       const top = relatedPapers(feed.pool.recs,v,shelf,S.readerId,ppSearchHidden);
-      status.textContent = ppScope(v,new Set()) + (!pending && !top.length && v.srcs.some(s=>s.state==='ok') ? ' · 다른 일치 논문 없음' : '');
+      status.textContent = ppScope(v,new Set()) + (!pending && !top.length && v.srcs.every(s=>s.state==='ok') ? ' · 다른 일치 논문 없음' : '');
       if (!pending && v.srcs.some(s=>s.state==='err' && !pfind.refused(s.err))) {
         const retry=el('button','btn ghost small','다시 시도');
         retry.type='button'; retry.onclick=search; status.append(' ',retry);
@@ -454,7 +459,11 @@ async function openFile(id, at = {}) {
   if (!old) S.readerId = id;
   let doc;
   try {
-    doc = await docOf(id, (n) => { if (my !== openSeq) return false; cover?.card.far(n); });
+    doc = await docOf(id, (n) => {
+      if (my !== openSeq) return false;
+      shared.fgUntil = Math.max(shared.fgUntil, Date.now() + (host._shown ? 1500 : 8000));   // (as long as it comes, the background waits)
+      cover?.card.far(n);
+    });
     if (my !== openSeq) { doc.destroy(); return; }
     const remoteMarks = navigator.onLine ? api.getMarks(id).catch(() => null) : null;
     const ocrAsk = f.ocr ? ocrData(f).catch(() => null) : null;
@@ -590,9 +599,13 @@ function shelfCopy({ title, by }) {
 async function openCited(work, live) {
   const f = shelfCopy(work);
   if (f) { openFile(f.id, { tab: true }); return; }
-  const row = await match.cited(work).catch(() => null);
-  if (!live()) return;
-  if (row) kciSheet(row); else relatedSheet(work.title, true);
+  let box; const say = (body) => { box = sheet(`<div class="cs-head"><h2>${esc(work.title)}</h2></div><div class="cs-body"><p class="cs-wait" role="status">${body}</p></div>`); };
+  const slow = setTimeout(() => { if (live()) say('검색 중…'); }, 1000);
+  const row = await match.cited(work).catch(() => undefined);   // (undefined: it could not be looked up, which is not that there is none)
+  clearTimeout(slow);
+  if (!live() || (box && !box.isConnected)) return;
+  if (row) kciSheet(row); else if (row === null) relatedSheet(work.title, true);
+  else { say('지금은 논문 자료에 닿지 않습니다 · <button type="button" class="link">다시 시도</button>'); $('.link', box).onclick = () => openCited(work, live); }
 }
 // a paper that could not be opened: its place in the history goes, or is the screen's where it took the place of another
 function unplace(at) { if (!location.hash.startsWith('#r=')) return; if (at.replace) nav(); else history.back(); }

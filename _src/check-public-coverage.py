@@ -2,6 +2,7 @@
 Run python3 _src/check-public-coverage.py. Journal numbers are snapshot-local.
 """
 import argparse
+import gzip
 import hashlib
 import json
 import re
@@ -102,6 +103,8 @@ def standing_rows(root):
     if files["f.bin"] != b"".join(struct.pack("<HHHB", int(r[2]), int(r[3][:4] or 0) * 13 + int(r[3][4:] or 0),
                                               min(int(r[9] or 0), 65535), int(r[8])) for r in base):
         raise ValueError("f.bin disagrees with the rows")
+    if "fz.bin" in files and gzip.decompress(files["fz.bin"]) != b"".join(bytes(b for at in range(o, len(files["f.bin"]), 7) for b in files["f.bin"][at:at + size]) for o, size in ((0, 2), (2, 2), (4, 2), (6, 1))):
+        raise ValueError("fz.bin disagrees with f.bin")
     if files["ids.bin"] != struct.pack("<%dI" % len(base), *(int(r[0][3:] or 0) for r in base)):
         raise ValueError("ids.bin disagrees with the rows")
     extra_files(files, base)
