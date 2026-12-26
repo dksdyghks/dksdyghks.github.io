@@ -24,7 +24,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / '_src/site/shelf'
 sys.path.insert(0, str(SOURCE.parent))
-from make_rooms import app_part, room_module, room_worker, ANY, ROOMS, MAIN, ROOM_LIST, room_config, storage_shim, text_size
+from make_rooms import app_part, room_module, room_manifest, room_worker, ANY, ROOMS, MAIN, ROOM_LIST, room_config, storage_shim, text_size
 
 HOOK = 'LABNEXT-HOOK'
 ONLY_MAIN = ('kci-insights.js', 'kci-view.js', 'kci-view.css')
@@ -119,7 +119,7 @@ def outputs(room):
     # (/r/ has none here: the server gives each of its rooms its own)
     if r is not ANY:
         files['manifest.webmanifest'] = re.sub(r'("src":\s*")([\w-]+\.png)(?:\?v=\w+)?"', lambda m: '%s%s?v=%s"' % (m[1], m[2], digest((folder / m[2]).read_bytes())),
-                                               (folder / 'manifest.webmanifest').read_text())
+                                               room_manifest((SOURCE / 'manifest.webmanifest').read_text(), (folder / 'manifest.webmanifest').read_text()))
     there = {p.name for p in folder.iterdir() if p.is_file()} if r is not ANY else set()
     names = sorted(n for n in set(files) | there if n.endswith(KINDS) and n not in ('sw.js', 'release.json', *INDEXES))
     sums = {n: digest(files[n] if n in files else (folder / n).read_bytes()) for n in names}

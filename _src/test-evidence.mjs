@@ -58,6 +58,14 @@ for (const room of ['site/shelf','../1502','../0608']) {
     b.dataset={}; await line({total:0,missing:0,at:1,rows:[]}); assert.match(b.innerHTML,/>계류 중인 개정안 없음</); assert.deepEqual([b.dataset.lq,b.disabled],[undefined,true],'nothing behind it: not a button');
   });
 
+  test(room+' a bill pressed in the article\'s box of the reader opens on its own sheet, the paper left where it is',async()=>{
+    const got=[], list={}, status={}, fold={open:true,isConnected:true,lastElementChild:list,querySelector:()=>status,addEventListener(t,f){this[t]=f}}, x={no:'99',gist:'가상법 제3조를 고침',name:'개정안'}, law={full:'가상법'};
+    const {ReaderCite}=await loadPart(new URL(room,import.meta.url),'reader-cite.js',{el:()=>fold,esc:String,bills:{byAssembly:()=>true,pending:async()=>({rows:[x]}),touching:()=>[x],byText:()=>'',dateText:()=>'',likms:()=>'http://x'}});
+    ReaderCite.prototype.articleBills.call({o:{onBill:(...a)=>got.push(a)},notePlace(){}},{appendChild(){}},law,{art:3});
+    await fold.toggle(); assert.match(list.innerHTML,/<button [^>]*data-bill="0">가상법 제3조를 고침</); assert.doesNotMatch(list.innerHTML,/href/);
+    list.onclick({target:{closest:()=>({dataset:{bill:'0'}})}}); assert.deepEqual(got,[[x,law]]);
+  });
+
   test(room+' words chosen in a judge\'s own opinion are kept with whose they are; those of the Court, or none, as they are',async()=>{
     const nodes={}, kept=[], reasons={}, at=n=>({n,parentNode:reasons,textContent:'',matches:q=>q==='.cs-para',closest:q=>(q==='.cs-para'?at_[n]:null),compareDocumentPosition:o=>(o.n>n?4:2)}), at_=[], heads=[{name:'1. 판단',short:'판단'},null,{name:'2. 대법관 홍길동의 반대의견',short:'반대의견'},null];
     for(let i=0;i<4;i++) at_.push(at(i)); at_.forEach(x=>{x.parentElement=reasons;});

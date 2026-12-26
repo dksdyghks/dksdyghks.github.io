@@ -566,7 +566,7 @@ test("a paper's address pasted in the box is asked at once, by the paper's own n
 test('a quotation mark typed before its words asks nothing and leaves the first screen', async () => {
   const S = { view: { kind: 'papers' }, nar: null }, seen = [], body = { dataset: {}, isConnected: true }, page = { querySelector: () => ({}) };
   const { renderPapers, paperAsk } = await loadShelf(shelf, 'app-papers-find.js', { S, $: (sel) => (sel === '.pp-body' ? body : {}), research: {}, store: { del: async () => {} }, document: {},
-    kciq: { journals: async () => { seen.push('asked'); return []; }, doiInput: () => '' }, kciHiddenReady: async () => { seen.push('asked'); }, downNote() {}, setAsked: (c, q) => seen.push('head ' + q), searchHome: (c, kind) => { c.innerHTML = kind; }, paperLinks() {}, narrowedTo: () => ({}), },
+    kciq: { journals: async () => { seen.push('asked'); return []; }, doiInput: () => '' }, kciHiddenReady: async () => { seen.push('asked'); }, downNote() {}, setAsked: (c, q) => seen.push('head ' + q), searchHome: (c, kind) => { c.innerHTML = kind; }, paperLinks() {}, narrowedTo: () => ({}), isStep: () => false },
   { expose: ['renderPapers'], replace: { paperResults: () => seen.push('listed') } });
   for (const q of ['"', '…', '「', '']) { S.pq = q; await renderPapers(page); assert.equal(body.innerHTML, 'papers'); assert.equal(await paperAsk(q, () => true), null); }
   assert.deepEqual(seen, ['head ', 'head ', 'head ', 'head ']);
@@ -954,6 +954,14 @@ test('새로고침 brings back as many papers as were opened, and the place', as
     replace: { ppNarrowed: async () => ({}), ppCalm: () => null, paperAsk: async () => ({ v: { shown } }), ppPaint: () => { shown.push(...Array(20).fill(1)); cIn.scrollTop = 1200; } } });
   await paperResults(cIn, box, box, '가명정보', () => true, { n: 40, y: 3000 });
   assert.deepEqual([asked, cIn.scrollTop], [[20, 5], 3000]);
+  // (back from a paper, in a room begun anew since: the history says how many; a question asked anew begins at the first page)
+  const held = [], S = { view: { kind: 'papers' }, pq: '가명정보' }, body = Object.assign(fakeBox().box, { dataset: {}, querySelectorAll: () => [] }), history = { state: { rows: 40, scroll: 3000 } };
+  for (const step of [true, false]) {
+    const { renderPapers } = await loadShelf(shelf, 'app-papers-find.js', { S, history, isStep: () => step, $: () => body, store: { del: async () => {} }, document: {}, paperLinks() {}, downNote() {} },
+      { expose: ['renderPapers'], replace: { paperResults: (...a) => held.push(a[5] || null), paperKey: () => 'k' + step, paperAddress: () => false } });
+    await renderPapers({ querySelector: () => body });
+  }
+  assert.deepEqual(held, [{ n: 40, y: 3000 }, null]);
 });
 
 test('a name several researchers share says so on its card, and those likeliest meant are offered, the likeliest first', async () => {

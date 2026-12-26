@@ -642,6 +642,7 @@ body:has(> .menu-wrap.as-sheet:not(.out)) .toast { visibility: hidden; }   /* (a
 .cs-wait { color: var(--muted); font-size: calc(13.5px * var(--fs, 1)); line-height: 1.6; margin: 8px 0 4px; }
 .cs-out { margin: 14px 0 0; }
 .cs-out .btn { text-decoration: none; }
+.cs-out .link { text-align: start; }
 .case-card { display: grid; gap: 4px; width: 100%; text-align: left; background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 14px 18px; }
 .case-card b { font-size: calc(15px * var(--fs, 1)); line-height: 1.45; }
 .case-card span { font-size: calc(13px * var(--fs, 1)); color: var(--muted); }
@@ -3351,7 +3352,8 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .src-mode .kci-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; border-top-color: var(--hair); overflow: visible; }
   .src-mode .kci-item > .lrow { grid-area: 1 / 1 / 2 / -1; padding: 13px 0; }
   .src-mode .kci-item > :is(.pp-direct, .kci-x, .pp-fav) { grid-row: 1; margin: 0 0 calc(5px - var(--tap)); }
-  .src-mode .kci-item > .pp-direct { grid-column: 2; min-height: 0; padding: 0; }
+  .src-mode .kci-item > .pp-direct { grid-column: 2; padding: 0; }
+  .src-mode .kci-item > span.pp-direct { min-height: 0; }   /* (열기, itself the button, keeps its height) */
   .src-mode .kci-item > :is(.kci-x, .pp-fav) { width: 44px; height: calc(36px + var(--tap) * 2); }
   .src-mode .kci-item > .kci-x { grid-column: 3; margin-left: 6px; margin-right: -6px; }
   .src-mode .kci-item > .pp-fav { grid-column: 4; margin-right: -13px; }

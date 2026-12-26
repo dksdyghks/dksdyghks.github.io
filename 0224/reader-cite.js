@@ -535,8 +535,9 @@ export class ReaderCite {
       const state = d.stale || (d.at && Date.now() - d.at > 6 * 3600e3) ? '저장된 자료' : d.stalled ? '일부 조회 중단' : '';
       const progress = d.missing ? '미확인 ' + d.missing + '건' : '';
       status.textContent = ['열린국회정보', date, state, progress, '주요내용에서 확인한 법안 ' + rows.length + '건'].filter(Boolean).join(' · ');
-      list.innerHTML = rows.map((x) => '<p class="cs-out"><a target="_blank" rel="noopener noreferrer" href="' + esc(bills.likms(x)) + '">' + esc(x.gist || x.name) + '</a></p><div class="cs-meta">' +
+      list.innerHTML = rows.map((x, i) => '<div class="cs-out"><button type="button" class="link" data-bill="' + i + '">' + esc(x.gist || x.name) + '</button></div><div class="cs-meta">' +
         [x.no && '의안 ' + x.no, bills.byText(x), bills.dateText(x.date), x.step && bills.stepText(x)].filter(Boolean).map(esc).join(' · ') + '</div>').join('');
+      list.onclick = (e) => { const b = e.target.closest('[data-bill]'); if (b) this.o.onBill(rows[b.dataset.bill], law); };
       this.notePlace();
     };
     fold.addEventListener('toggle', async () => {

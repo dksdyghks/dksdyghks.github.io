@@ -16,7 +16,7 @@ import { srcHead, paintSteps } from './app-steps.js';
 import { boxRests } from './app-head.js';
 import { render } from './app-draw.js';
 import { beside } from './app-beside.js';
-import { afterSheet, isDoc, isNarrow, narrowIn, nav, narrowedTo, navNow, noteScroll, sheet, stepBack, stepping, toast } from './app-ui.js';
+import { afterSheet, isDoc, isNarrow, isStep, narrowIn, nav, narrowedTo, navNow, noteScroll, sheet, stepBack, stepping, toast } from './app-ui.js';
 /* ---------- 논문 찾기: 국회도서관 국가학술정보 (학술논문·학위논문·단행본) ----------
    Asked through the shelf's server (which holds the key). A paper already on this shelf is marked; a paper opens a sheet with its
    abstract, contents and keywords, and the ways to its full text (국회도서관) and to other catalogues (RISS, 구글 학술검색). */
@@ -137,7 +137,8 @@ async function renderPapers(cIn) {
   const cols = $(':scope > .law-cols', cIn);
   downNote(cols, 'papers');
   const c = $('.pp-body', cols);
-  const held = !ppHow && c.dataset.ppkey === key && { n: c.querySelectorAll('.pp-klist > .kci-item').length, y: cIn.scrollTop };   // (새로고침: as many papers as were opened, and the place)
+  // (새로고침, or back from a paper to a room begun anew: as many papers as were opened, and the place)
+  const held = !ppHow && (c.dataset.ppkey === key ? { n: c.querySelectorAll('.pp-klist > .kci-item').length, y: cIn.scrollTop } : isStep() && history.state.rows && { n: history.state.rows, y: history.state.scroll });
   c.dataset.ppkey = key;
   const live = () => S.view.kind === 'papers' && !S.q && paperKey() === key && seq === ppSeq;
   if (S.pjv) { journalView(cols, c, live); return; }
@@ -580,7 +581,7 @@ function ppPaint(cIn, cols, c, q, got, live) {
   if (kind) { if (nr.dataset.on) nr.outerHTML = '<section class="nr-sec" hidden></section>'; }
   else if (!nr.dataset.on) {
     nr.dataset.on = '1';
-    pfind.narsSection(nr, q, { upload, toast, live: () => S.view.kind === 'papers', mine: (t) => shelfTitles().has(papers.norm(papers.mainTitle(t))) });
+    pfind.narsSection(nr, q, { upload, toast, live: () => S.view.kind === 'papers', mine: (t) => shelfTitles().get(papers.norm(papers.mainTitle(t))) });
   }
   const res = $(':scope > .pp-res', c), token = {};
   if (res._unhear) res._unhear();

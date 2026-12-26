@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { loadPart } from './lib-module-harness.mjs';
+import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIRS = [path.join(ROOT, '_src/site/shelf'), ...['1502', '0608', '0224'].map((r) => path.join(ROOT, r))];
@@ -146,5 +146,27 @@ for (const dir of DIRS) {
     const { nameParts } = await load(dir), of = (s) => nameParts(s).map((x) => x.replace(/ /g, ''));
     for (const gap of ['', ' ']) assert.deepEqual(of(`가상법 제9조 제1항 위헌제청${gap}(문서 배부를 금지한 조항(구법) 사건)`), ['가상법제9조제1항위헌제청', '문서배부를금지한조항(구법)사건']);
     assert.deepEqual(of('가상법 제9조 위헌소원(병합)'), ['가상법제9조위헌소원(병합)', '']);
+  });
+  test(`${name}: a judgment of the news and a report of 국회입법조사처, whose PDF the server brings, are put on the shelf and opened by one press`, async () => {
+    const put = [], said = [], upload = (files, a, b, how) => put.push([files[0].name, how]), body = { innerHTML: '' }, btn = { textContent: '', disabled: false }, more = {}, nodes = { '.cs-body': body, '.ct-more': more, '.ct-put': btn };
+    const pdf = new Blob(['%PDF-1.7']), ask = { base: () => 'http://x', hasToken: () => true, paperPdf: async (q) => (JSON.stringify(q).includes('none') ? null : { blob: pdf }) };
+    const x = { kind: '판결', no: '2026다900001', name: '손해배상' }, ccnews = { cite: () => ({}), judgmentHtml: () => '', source: () => '', recent: () => true, reasonHtml: () => '', more: async () => ({ files: [{ url: 'http://x/1.pdf' }], text: '' }) };
+    const m = await loadShelf(dir, 'app-bills.js', { $: (q) => (nodes[q] ||= {}), esc: String, api: ask, ccnews, upload, toast: (t) => said.push(t), fileOfCase: () => null, caseSheetFav() {}, laws: { courtCite: () => '대법원 2026. 3. 12. 선고 2026다900001 판결' } }, { expose: ['newsJudgment'] });
+    m.newsJudgment({ isConnected: true }, x); await new Promise(setImmediate);
+    assert.match(plain(more.outerHTML), /^판결문 PDF ?책장에 넣고 열기$/);
+    await btn.onclick(); const [[file, how]] = put.splice(0);
+    assert.deepEqual([file, how.open, how.given, btn.textContent], ['대법원 2026. 3. 12. 선고 2026다900001 판결.pdf', true, true, '넣는 중…']);
+    how.done(false); assert.deepEqual([btn.disabled, btn.textContent], [false, '책장에 넣고 열기']);
+    // (a report: its viewer elsewhere only where there is no PDF, or none came; one on the shelf is opened)
+    const shelf = new Map(), sec = { isConnected: true, classList: { add() {} }, setAttribute() {} }, row = (n) => sec.innerHTML.split('<div class="nr-item"')[n], items = [1, 2, 3].map((n) => ({ id: 'r' + n, title: `가상의 쟁점 ${n}`, viewer: 'http://x/v' + n, ...(n < 3 && { pdf: n < 2 ? 'http://x/1.pdf' : 'http://x/none.pdf' }) }));
+    const n = await loadPart(dir, 'nars.js', { api: { ...ask, ask: async () => ({ ok: true, json: async () => ({ total: 3, items }) }) }, papers: { clean: String, mainTitle: String } });
+    await n.mount(sec, '가상의 쟁점', { upload, toast: (t) => said.push(t), mine: (t) => shelf.get(t) });
+    const seen = (k) => [/nr-view"[^>]*hidden/.test(row(k)) ? '' : '원문 보기', /<button[^>]*>([^<]*)/.exec(row(k))?.[1] || ''].join('|');
+    assert.deepEqual([1, 2, 3].map(seen), ['|책장에 넣고 열기', '|책장에 넣고 열기', '원문 보기|']);
+    const press = async (id) => { const view = { hidden: true }, b = { dataset: { nrPut: id }, textContent: '책장에 넣고 열기', parentNode: { querySelector: () => view } }; await sec.onclick({ target: { closest: (q) => (q === '[data-nr-put]' ? b : null) } }); await new Promise(setImmediate); return view; };
+    await press('r1'); const [[report, way]] = put.splice(0); assert.deepEqual([report, way.open, way.given], ['국회입법조사처_가상의 쟁점 1.pdf', true, true]);
+    shelf.set('가상의 쟁점 1', { id: 'f0', name: '한가람_가상의 쟁점 1.pdf' }); way.done(true); assert.equal(seen(1), '|책장에 넣고 열기');
+    shelf.set('가상의 쟁점 1', { id: 'f1', name: report }); way.done(true); assert.equal(seen(1), '|열기'); assert.match(row(1), /내 책장.*data-open-file="f1"/);
+    said.length = 0; assert.equal((await press('r2')).hidden, false); assert.equal(seen(2), '|책장에 넣고 열기'); way.done(true); assert.equal(seen(2), '원문 보기|책장에 넣고 열기'); assert.deepEqual([put.length, said], [0, ['지금은 원문 PDF를 받지 못했습니다 · ‘원문 보기’로 열어 보세요']]);
   });
 }

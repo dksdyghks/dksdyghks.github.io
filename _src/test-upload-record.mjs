@@ -30,7 +30,7 @@ async function shelf({rows=[row],reading=said(T,row.a),files=[],texts={},prefs={
   const env={setTimeout:timer,S,kciq,LOCAL_KCI:true,I:{up:''},A:{},biblio,papers,verify,printedCitation,texted:new Set(),citedY:{},infoAsked:{},syncTags:{},OCR:{},CAP:1e9,size:String,navigator:{onLine:true},document:{hidden:false,querySelector:()=>null,querySelectorAll:()=>[]},
     naming:{...naming,readFirstPages:()=>reading.now||reading,withFileName:r=>r},kci:{...kci,names:async()=>new Set(),journals:async()=>[],record:async()=>null,journalOf:async()=>null},
     fileById:byId,liveFiles:()=>S.index.files.filter(f=>!f.trashed),folderById:()=>null,folderPath:()=>[],folderTrashed:()=>false,isDoc:()=>false,needsOcr:()=>false,research:{mine:async()=>null},
-    toast(){},closeSheet(){},openFile(){},renderBg(){},paint(){},patchList(){},renderUploads(){},libSoon(){},takeIndex:async i=>{S.index=i},fgWait:async()=>{},offline:()=>false,noNet:()=>false,ocrSoon(){},rid:()=>String(Math.random()),stem:n=>String(n||'').replace(/\.pdf$/i,''),esc:s=>s,
+    toast(){},hideToast(){},closeSheet(){},leaveSheet(){},openFile(){},matchingFile:()=>null,shelfTitles:()=>[],renderBg(){},paint(){},patchList(){},renderUploads(){},libSoon(){},takeIndex:async i=>{S.index=i},fgWait:async()=>{},offline:()=>false,noNet:()=>false,ocrSoon(){},rid:()=>String(Math.random()),stem:n=>String(n||'').replace(/\.pdf$/i,''),esc:s=>s,
     morePages:async()=>[],nameFromBand:async(d,p1,p2,r)=>r,getBytes:async()=>new Blob(['x']),textOf:async f=>texts[f.id]||null,
     store:{get:async(s,k)=>s==='kv'?kv[k]:s==='texts'?texts[k]:null,put:async(s,k,v)=>{if(s==='kv')kv[k]=structuredClone(v);if(s==='texts')texts[k]=v},del:async()=>{}},
     pdfkit:{sha256id:async b=>'f'+new TextDecoder().decode(b).length,openBytes:async()=>({numPages:1,destroy(){}}),pageItems:async()=>({page:{items:[]}}),thumbnail:async()=>null,textIndex:async()=>({pages:[FRONT]}),gzipJSON:async x=>x,gunzipJSON:async x=>x,picturePages:async()=>[]},
@@ -372,6 +372,12 @@ test('a PDF shared from another app waits in the inbox until it is in: one whose
   put('가상의 글','%PDF-1.7 shared');env.api.uploadFile=up;await start();assert.deepEqual([box.size,n()],[0,1]);
   put('다시','%PDF-1.7 shared');await start();assert.deepEqual([box.size,n(),S.uploads[0].status],[0,1,'dup'],'there already');
 });
+test('one PDF shared from another app is opened once it is in, whatever paper it is; two shared together, or one chosen here before a sign-in, only shelved',async()=>{
+  const box=new Map(), opened=[], caches={has:async()=>true,open:async()=>({keys:async()=>[...box.keys()].map(url=>({url})),match:async r=>box.get(r.url).clone(),delete:async r=>box.delete(r.url)})};
+  const {m,S}=await shelf({rows:[],more:{window:{...browserDefaults().window,caches},caches,history:{replaceState(){}},openFile:id=>opened.push(id)}});
+  const start=async(names,h)=>{for(const n of names)box.set('https://example.invalid/inbox/'+n,new Response('%PDF-1.7 '+n,{headers:{'x-name':encodeURIComponent(n+'.pdf'),...h}}));S.uploads=[];opened.length=0;await m.takeShared();await until(()=>S.uploads.length&&S.uploads.every(u=>u.status==='done'));return opened.map(id=>S.index.files.find(f=>f.id===id).name)};
+  assert.deepEqual([await start(['하나']),await start(['둘둘둘','셋셋셋셋']),await start(['넷넷넷넷넷'],{'x-folder':''}),S.index.files.length],[['하나.pdf'],[],[],4]);
+});
 test('shared files that could not be kept are told of, once the shelf is open; shared again with those that were, each is on the shelf once',async()=>{
   const box=new Map(), at='https://example.invalid/inbox/', PDFS={'하나':'%PDF-1.7 a','둘':'%PDF-1.7 bb','셋':'%PDF-1.7 ccc'}, said=[], went=[];
   const caches={has:async()=>box.size>0,open:async()=>({keys:async()=>[...box.keys()].map(url=>({url})),match:async r=>box.get(r.url).clone(),delete:async r=>box.delete(r.url)})}, location={...browserDefaults().location,href:'https://example.invalid/',pathname:'/1/',search:'',hash:''};
@@ -517,11 +523,11 @@ test('a whole issue brought back for one of its papers is named as the issue and
     await m.upload([new File(['%PDF-1.7 a'],'KU_2025_17_1.pdf',{type:'application/pdf'})],'',pressed); assert.ok(await until(()=>h.go)); h.go(Error('lost')); assert.ok(await until(()=>row1(S).status==='error')); assert.deepEqual([S.index.files.length,places.length],[0,0]);
     h.go=null; p.box.onclick({target:{closest:s=>s==='[data-retry]'?{dataset:{retry:row1(S).key}}:null}}); assert.ok(await until(()=>h.go)); h.go(); assert.ok(await until(()=>row1(S).status==='done')); assert.deepEqual([S.index.files[0].name,places],['가상법학 제17권 제1호 전체.pdf',[74]]);
   }
-  // (several files, one of them the issue; the same file put in by + is left as it was before)
-  for (const pressedToo of [true,false]) {
-    const {m,S,kv}=await shelf({rows:[],reading:said('',null,''),more:more(pdfOf(143,whole))}); kv.sought=[{...pressed,at:Date.now()}];
+  // (several files, one of them the issue; put in by +, it is the one pressed within the hour; later it is left as it was before)
+  for (const [pressedToo,ago] of [[true,0],[false,0],[false,2]]) {
+    const {m,S,kv}=await shelf({rows:[],reading:said('',null,''),more:more(pdfOf(143,whole))}); kv.sought=[{...pressed,at:Date.now()-ago*36e5}];
     await m.upload([new File(['%PDF-1.7 a'],'KU_2025_17_1.pdf',{type:'application/pdf'})],'',null,{pressed:pressedToo}); await until(()=>S.uploads.every(u=>u.status==='done'));
-    assert.equal(S.index.files[0].name,pressedToo?'가상법학 제17권 제1호 전체.pdf':'KU_2025_17_1.pdf');
+    assert.equal(S.index.files[0].name,ago<1?'가상법학 제17권 제1호 전체.pdf':'KU_2025_17_1.pdf');
   }
 });
 test('files brought back together find their own papers by their text; one that is none of those pressed is said to be another',async()=>{

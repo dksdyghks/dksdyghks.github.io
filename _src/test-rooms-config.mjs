@@ -149,3 +149,13 @@ test('a room writes down that it may go, and a number no longer met; 1502 has no
   const m = page(ANY, { address: '/r/?0305' }); m.ctx.SHELF_CONFIG.met(ID); assert.deepEqual([...m.data], [['room:0305', ID]]);
   for (const f of ['../1502/config.js', '../search/index.html']) assert.doesNotMatch(read(f), /'left:'/, f);
 });
+test('a room put on a home screen or a computer takes the kinds of file the source says, under its own name and at its own address', () => {
+  const app = (text) => { const { id, name, short_name, start_url, scope, ...rest } = JSON.parse(text.replace(/\?v=\w+/g, '')); return [{ id, name, short_name, start_url, scope }, rest]; };
+  const [, want] = app(read('./site/shelf/manifest.webmanifest'));
+  assert.ok(want.file_handlers.length && want.share_target.params.files[0].accept.includes('.hwpx'));
+  for (const r of rooms.rooms) {
+    const [own, rest] = app(read(`../${r.dir}/manifest.webmanifest`)), name = `연구실 ${+r.room}호`, at = r.dir === rooms.main ? './' : `/${r.dir}/`;
+    assert.deepEqual(rest, want, r.dir);
+    assert.deepEqual(own, { id: at, name, short_name: name, start_url: at, scope: at });
+  }
+});

@@ -15,7 +15,7 @@ import { ppHidden, ppSearchHidden, paperExcerpt, ppScope, openPaper } from './ap
 import { paperLinks, readableMark, matchingFile, shelfTitles, kciSheet, elsewhereRow } from './app-paper-sheet.js';
 import * as match from './kci-match.js';
 import { citedCase, lawRow, ruleRows } from './app-law-screens.js';
-import { appendShelfCites, courtSheet, lawGo, caseSheet, ruleSheet } from './app-bills.js';
+import { appendShelfCites, billSheet, courtSheet, lawGo, caseSheet, ruleSheet } from './app-bills.js';
 import { textOf } from './app-tables.js';
 import { rate, clearAllMarks, doOps } from './app-list.js';
 import { shareSheet } from './app-share.js';
@@ -200,7 +200,7 @@ async function compareFile(id, start, restore, primaryAt) {
     const at = start != null ? {page:start,y:restore?.y || 0} : {page:loc?.page || 0,y:loc?.y || 0};
     ref = new Reader(panel, { id,doc,at,analyze:A,marks:saved?.marks,comparison:rd,toast,
       onPick:()=>toast('여기서는 문장을 고를 수 없습니다',6000,{label:'자리 바꾸기',fn:swap}),
-      decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase,
+      decision:rd.o.decision, article:rd.o.article, courtCase:rd.o.courtCase, onBill:rd.o.onBill,
       title:shownName(f) || '제목 미확인', citeTitle:()=>citeName(fileById(id)||f),
       po:f.po, onShare:(b,print)=>shareSheet(fileById(id)||f,print), sourceLine:()=>sourceOf(fileById(id)||f) || '서지 미확인', citeOf:()=>citedAs(fileById(id)||f),
       prefs:{paper:rd.paper,contrast:rd.contrast,fitText:rd.fitText} });
@@ -485,7 +485,7 @@ async function openFile(id, at = {}) {
       },
       onCaseFile: ({ kind, no }) => { const file = fileOfCase(kind === 'court' ? laws.courtQuery(no) || { no } : { no }); return file && file.id !== id && (() => openFile(file.id)); },
       ...(is && { onCase: () => openCase(is), contents: (texts, had) => contentsOf(texts, had, async (n) => (await pdfkit.pageItems(doc, n)).page) }),
-      onPrecedents: readerPrecedents, onAdmin: readerAdmin, onRelated: (passage) => relatedSheet(passage.text, false, passage),
+      onPrecedents: readerPrecedents, onAdmin: readerAdmin, onBill: billSheet, onRelated: (passage) => relatedSheet(passage.text, false, passage),
       onCited: openCited, onShelf: (work) => !!shelfCopy(work),
       interp: (ask) => rules.interp(ask), onInterp: (row) => ruleSheet('expc', row),
       doc, title: shownName(f), analyze: A, marks, index, ocr: ocr && ocr.pages,

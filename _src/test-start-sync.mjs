@@ -14,7 +14,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       asked.push({ ...q, ms }); if (server.down) throw new Error('down'); const lib = server.lib; await server.held;
       return { libTag: lib.tag, stateTag: 's1', ...(q.lib === lib.tag ? {} : { lib }), ...(q.state === 's1' ? {} : { state: { files: { a: { at: 1 } } } }) }; } };
     const nil = () => {}, env = { S, api, store: { get: async (s, k) => kv.get(k), put: async (s, k, v) => { kv.set(k, structuredClone(v)); } }, navigator: { onLine: true }, document: {},
-      applyPending: (q) => laid.push(q), noteGone: nil, noteLastN: nil, renderUsage: nil, readerSync: nil, render: nil, renderBg: nil, prefetch: nil, preparePending: nil, renderOffline: nil, liveFiles: () => [], needsOcr: nil, ocrSoon: nil,
+      applyPending: (q) => laid.push(q), noteGone: nil, noteLastN: nil, renderUsage: nil, readerSync: nil, render: nil, renderBg: nil, prefetch: nil, readInbox: nil, renderOffline: nil, liveFiles: () => [], needsOcr: nil, ocrSoon: nil,
       stateDirty: new Set(), mergeState: (st) => Object.assign(S.state.files, st.files), setTimeout: nil, UI: {}, uiPull: nil, toast: (m) => said.push(m), ...more };
     const run = Function(...Object.keys(env), 'let pulling = null, syncOn = true;' + part('const syncTags =', 'let pullT') + part('const pull = async', '// the paper being read went') + part('async function refresh(', 'const liveFiles =')
       + part('let taken = 0', 'let clockSkew', list) + ';return { refresh, pull, syncTags, takeIndex }')(...Object.values(env));
@@ -35,6 +35,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     v.syncTags.lib = '';   // (an operation here took the shelf from its own answer)
     await v.refresh();
     assert.equal(v.asked[3].lib, '');
+  });
+  test(dir + ' a list that brought something is read for what came by the inbox, beside the one there was; the first of a new device beside none', async () => {
+    const read = [], server = { lib: shelf('1') }, v = setup(server, { readInbox: (had) => read.push(had && [...had]), setTimeout: (f, ms) => { if (ms === 300 || ms === 600) f(); } });
+    await v.refresh(true); server.lib = shelf('2'); await v.pull(); await v.pull();
+    assert.deepEqual(read, [null, ['1']]);
   });
   test(dir + ' a new device: the shelf is drawn once, with the folder colours chosen elsewhere; a device that knows its shelf waits for no such answer', async () => {
     let come; const drawn = [], v = setup({ lib: shelf('1') }, { uiPull: () => new Promise((ok) => { come = ok; }), render: () => drawn.push('all'), renderBg: () => drawn.push('again') });

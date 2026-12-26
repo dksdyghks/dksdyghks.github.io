@@ -74,6 +74,14 @@ def main_vendor(js):
     return re.sub(r"""(['"])(?:\./)?vendor/""", lambda m: f'{m[1]}../{MAIN}/vendor/', js)
 
 
+def room_manifest(text, own):
+    """the source's, with the names and addresses written by hand in the room's own copy"""
+    own = json.loads(own)
+    for k in ('id', 'name', 'short_name', 'start_url', 'scope'):
+        text = re.sub(r'(?m)^(  "%s": ).*(?=,$)' % k, lambda m: m[1] + json.dumps(own[k], ensure_ascii=False), text)
+    return text
+
+
 def room_config(r):
     """a room's config.js, from its entry in _src/rooms.json (and, with a storage prefix, the shim that keeps its storage apart)"""
     keys = ('api', 'room', 'name', 'firstPin', 'kci', 'research', 'judgments')

@@ -1,19 +1,18 @@
 // 국회입법조사처 발간물 (이슈와 논점 · NARS 현안분석 · 입법·정책보고서 · NARS 브리프 …) by the words of their titles, from the
 // 책장 server's /api/nars/reports (공공데이터포털 9735000/PublicationService; the server holds the key and keeps the answers
-// 6 hours). Each report: its title, kind and date, '원문 보기' (the institute's own viewer, in a new tab) and '책장에 넣기'
-// (its PDF through /api/paper/pdf { nars } — the server fetches it from www.nars.go.kr alone — put on the shelf as any
-// open original is).
+// 6 hours). Each report: its title, kind and date, '책장에 넣고 열기' (its PDF through /api/paper/pdf { nars } — the server
+// fetches it from www.nars.go.kr alone), or '원문 보기' (the institute's own viewer, in a new tab) where there is none to be had.
 //
 //   search(q, { kind, page })        → { q, kind, total, page, rows, more, items: [{ id, title, kind, kindCode, date, pdf?, viewer? }] }
 //   forLaw(name, { aliases, limit }) → { items, more, next() } the reports whose title names that law (for 법령: app.js or laws.js)
 //   mount(sec, q, ui)                → 논문 찾기's section: sec an empty <section>; resolves to how many were found
 //   lawSection(sec, name, ui)        → the same rows for one law (법령's screen), quiet when there are none
-//   ui: { upload(files), toast(msg), mine?(title) → bool, live?() → bool }
+//   ui: { upload(files), toast(msg), mine?(title) → its file, live?() → bool }
 import * as api from './api.js';
 import * as papers from './papers.js';
 
 const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-const SHOW = 5;   // rows shown at first; 더 보기 shows ten more at a time (and asks the next page when those run out)
+const BY = '국회입법조사처_', SHOW = 5;   // rows shown at first; 더 보기 shows ten more at a time (and asks the next page when those run out)
 const fail = (code, status = 0) => Object.assign(new Error(code), { code, status });
 // '2026-11-26' → '2026. 11. 26.'
 export const dot = (d) => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(d || '')); return m ? `${m[1]}. ${+m[2]}. ${+m[3]}.` : ''; };
@@ -88,30 +87,31 @@ async function forLaw(name, { aliases = [], limit = 30 } = {}) {
 
 /* ---------- shown ---------- */
 const rowHtml = (x, ui, hidden) => {
-  const mine = ui && typeof ui.mine === 'function' && ui.mine(x.title);
+  const f = ui?.mine?.(x.title), mine = f?.name.startsWith(BY) && f;   // (its file on the shelf; a paper may bear the same title)
   const meta = [x.kind, dot(x.date)].filter(Boolean).map(esc).join(' · ');
   return `<div class="nr-item" data-nr="${esc(x.id)}"${hidden ? ' hidden' : ''}><p class="nr-t">${esc(x.title)}${mine ? ' <em class="pp-mine">내 책장</em>' : ''}</p><p class="nr-m">${meta}</p>`
-    + `<div class="nr-acts">${x.viewer ? `<a class="btn ghost small nr-view" href="${esc(x.viewer)}" target="_blank" rel="noopener">원문 보기</a>` : ''}`
-    + `${x.pdf ? `<button type="button" class="btn small nr-put" data-nr-put="${esc(x.id)}">책장에 넣기</button>` : ''}</div></div>`;
+    + `<div class="nr-acts">${x.viewer ? `<a class="btn ghost small nr-view" href="${esc(x.viewer)}" target="_blank" rel="noopener"${mine || (x.pdf && !x.none) ? ' hidden' : ''}>원문 보기</a>` : ''}`
+    + `${mine ? `<button type="button" class="btn small nr-put" data-open-file="${esc(mine.id)}">열기</button>` : x.pdf ? `<button type="button" class="btn small nr-put" data-nr-put="${esc(x.id)}">책장에 넣고 열기</button>` : ''}</div></div>`;
 };
 const whyNot = (e) => (e && e.code === 'offline' ? '인터넷에 연결되면 검색할 수 있습니다' : '지금은 국회입법조사처 자료에 닿지 않습니다');
 const quiet = (e) => !e || ['auth', 'no_key', 'no_server', 'bad_kind'].includes(e.code);   // (no key on the server: the section is simply not there)
 
-// the PDF of a report onto the shelf: asked of the server once (it reads the institute's file and checks it is a PDF)
-async function put(btn, x, ui) {
+// the PDF of a report onto the shelf, and opened: asked of the server once (it reads the institute's file and checks it is a PDF).
+// done: once it is in, or is not
+async function put(btn, x, ui, done) {
   if (btn.disabled) return;
   const was = btn.textContent;
   btn.disabled = true; btn.textContent = '받는 중…';
-  const again = (msg) => { btn.disabled = false; btn.textContent = was; if (ui.toast) ui.toast(msg); };
+  const again = (msg) => { btn.disabled = false; btn.textContent = was; if (ui.toast) ui.toast(msg); }, view = btn.parentNode.querySelector('.nr-view');
+  const none = () => { x.none = true; if (view) view.hidden = false; again('지금은 원문 PDF를 받지 못했습니다' + (view ? ' · ‘원문 보기’로 열어 보세요' : '')); };
   try {
     const got = await api.paperPdf({ nars: x.pdf });
-    if (!got || !got.blob) { again('지금은 원문 PDF를 받지 못했습니다 · ‘원문 보기’로 열어 보세요'); return; }
-    const nm = ('국회입법조사처_' + papers.mainTitle(x.title)).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
-    ui.upload([new File([got.blob], nm + '.pdf', { type: 'application/pdf' })]);
-    btn.textContent = '넣었습니다';
-    if (ui.toast) ui.toast('보고서를 책장에 넣고 있습니다');
+    if (!got || !got.blob) { none(); return; }
+    const nm = (BY + papers.mainTitle(x.title)).replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+    btn.textContent = '넣는 중…';
+    ui.upload([new File([got.blob], nm + '.pdf', { type: 'application/pdf' })], '', null, { given: true, open: true, tell: true, done });
   } catch (e) {
-    again(e && e.code === 'offline' ? '인터넷에 연결되면 받을 수 있습니다' : '지금은 원문 PDF를 받지 못했습니다');
+    if (e && e.code === 'offline') again('인터넷에 연결되면 받을 수 있습니다'); else none();
   }
 }
 
@@ -128,7 +128,7 @@ function paint(sec, head, first, ui, next) {
   let asking = false;   // (a second press while the next page comes asks nothing more: else a page would be skipped)
   sec.onclick = async (e) => {
     const b = e.target.closest('[data-nr-put]');
-    if (b) { const x = st.items.find((y) => y.id === b.dataset.nrPut); if (x) put(b, x, ui); return; }
+    if (b) { const x = st.items.find((y) => y.id === b.dataset.nrPut); if (x) put(b, x, ui, draw); return; }
     const mo = e.target.closest('.nr-more');
     if (!mo || asking) return;
     if (st.items.length - st.shown < 10 && st.more) {
@@ -141,7 +141,7 @@ function paint(sec, head, first, ui, next) {
     st.shown = Math.min(st.items.length, st.shown + 10);
     draw();
     const firstNew = sec.querySelectorAll('.nr-item')[st.shown - 10];
-    if (firstNew) { const t = firstNew.querySelector('.nr-view, .nr-put'); if (t) t.focus({ preventScroll: true }); }
+    if (firstNew) { const t = firstNew.querySelector('.nr-view:not([hidden]), .nr-put'); if (t) t.focus({ preventScroll: true }); }
   };
   return st;
 }

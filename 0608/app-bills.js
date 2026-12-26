@@ -390,7 +390,7 @@ function newsJudgment(box, x) {
     const at = $('.ct-more', body); if (!box.isConnected || !at) return;
     if (!m) { at.innerHTML = `<p class="cs-wait">법리와 ${x.kind}문은 ${ccnews.recent(x) ? '아직 ' : ''}게시되지 않았습니다</p>`; return; }
     const pdf = (m.files || []).find((f) => /\.pdf$/.test(f.url));
-    at.outerHTML = (pdf ? `<div class="ct-acts"><a class="btn ghost ct-file" href="${esc(pdf.url)}" target="_blank" rel="noopener">${x.kind}문 PDF</a>${file ? '' : '<button type="button" class="btn ghost ct-put">책장에 넣기</button>'}</div>` : '') + ccnews.reasonHtml(x, m.text);
+    at.outerHTML = (pdf ? `<div class="ct-acts"><a class="btn ghost ct-file" href="${esc(pdf.url)}" target="_blank" rel="noopener">${x.kind}문 PDF</a>${file ? '' : '<button type="button" class="btn ghost ct-put">책장에 넣고 열기</button>'}</div>` : '') + ccnews.reasonHtml(x, m.text);
     const put = $('.ct-put', body); if (put) put.onclick = () => putJudgment(put, pdf.url, cite, x.kind + '문');
   }, (e) => {
     const at = $('.ct-more', body); if (!box.isConnected || !at) return;
@@ -402,13 +402,13 @@ function newsJudgment(box, x) {
 async function putJudgment(btn, url, name, what) {
   if (btn.disabled) return;
   btn.disabled = true; btn.textContent = '받는 중…';
-  const again = (msg) => { btn.disabled = false; btn.textContent = '책장에 넣기'; toast(msg); };
+  const again = (msg) => { btn.disabled = false; btn.textContent = '책장에 넣고 열기'; toast(msg); };
   try {
     const got = await api.paperPdf({ court: url });
     if (!got || !got.blob) { again(`지금은 ${what}을 받지 못했습니다 · ‘${what} PDF’로 열어 보세요`); return; }
     btn.textContent = '넣는 중…';
     upload([new File([got.blob], name.replace(/[\\/:*?"<>|]+/g, ' ') + '.pdf', { type: 'application/pdf' })], '', null,
-      { given: true, tell: true, done: (there) => { btn.disabled = there; btn.textContent = there ? '넣었습니다' : '책장에 넣기'; } });
+      { given: true, open: true, tell: true, done: (there) => { btn.disabled = there; btn.textContent = there ? '넣었습니다' : '책장에 넣고 열기'; } });
   } catch (e) { again(e && e.code === 'offline' ? '인터넷에 연결되면 받을 수 있습니다' : `지금은 ${what}을 받지 못했습니다`); }
 }
 // one of the lower courts' 주요 판결, as that court posted it (ref: 'number:court'); the judgment is on its own page there

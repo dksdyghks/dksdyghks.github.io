@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "0128 연구실",
+  "description": "연구실에서 원문을 누르고 받은 PDF를 책장에 넣고 바로 엽니다.",
+  "version": "1.0",
+  "minimum_chrome_version": "140",
+  "icons": { "32": "icon-32.png", "192": "icon-192.png" },
+  "permissions": ["downloads", "storage"],
+  "host_permissions": ["file:///*"],
+  "background": { "service_worker": "sw.js", "type": "module" },
+  "content_scripts": [
+    {
+      "matches": ["https://0128.kr/1502/*", "https://0128.kr/0608/*", "https://0128.kr/0224/*", "https://0128.kr/r/*"],
+      "js": ["room.js"],
+      "run_at": "document_start"
+    }
+  ],
+  "content_security_policy": { "extension_pages": "default-src 'none'; script-src 'self'; connect-src file:" }
+}

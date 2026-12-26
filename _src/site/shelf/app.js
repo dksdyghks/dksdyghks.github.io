@@ -10,7 +10,7 @@ import * as store from './store.js';
 // is turned on (WRITE_ON): its saved drafts stay where they are either way.
 let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
-let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, getBytes, openFile, closeReader, onPop, nav, navNow, syncMarksAll, morePages, nameFromBand, needsOcr, ocrSoon, ocrData, notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet, scrollBackTo, linkSheet;
+let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, readInbox, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, openFile, closeReader, onPop, nav, navNow, syncMarksAll, needsOcr, ocrSoon, ocrData, seedPapers, fillPaperInfo, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet, scrollBackTo, linkSheet;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
 const shared = { readerTabsSig: '', atticAt: 0, fgUntil: 0, lastDepth: 0, notebookStatus: '', memoSnapshotDirty: true };
 let restP = null;
@@ -52,12 +52,12 @@ function loadRest() {
     import('./app-bills.js').then((m) => { ({ courtSheet, caseSheet } = m); }),
     import('./app-tables.js').then((m) => { ({ textOf } = m); }),
     import('./app-list.js').then((m) => { ({ flushOps, takeIndex, doOps } = m); }),
-    import('./app-upload.js').then((m) => { ({ takeShared, takeOpened, goOnUploads } = m); }),
-    import('./app-reading.js').then((m) => { ({ getBytes, openFile, closeReader } = m); }),
+    import('./app-upload.js').then((m) => { ({ readInbox, takeShared, takeOpened, goOnUploads } = m); }),
+    import('./app-reading.js').then((m) => { ({ openFile, closeReader } = m); }),
     import('./app-share.js'),
     import('./app-marks.js').then((m) => { ({ whenReaderIdle, takeMarks, syncMarksAll, fetchAllMarks } = m); }),
-    import('./app-ocr.js').then((m) => { ({ morePages, nameFromBand, needsOcr, ocrSoon, ocrData } = m); }),
-    import('./app-paper-info.js').then((m) => { ({ notePaper, paperOf, seedPapers, stampPaper, readings, nameFree, confirmOf, confirmLater, settleRecord, fillPaperInfo, libSoon } = m); }),
+    import('./app-ocr.js').then((m) => { ({ needsOcr, ocrSoon, ocrData } = m); }),
+    import('./app-paper-info.js').then((m) => { ({ seedPapers, fillPaperInfo } = m); }),
     import('./app-places.js').then((m) => { ({ stateDirty, restorePositions, mergeState, pushState, prefetch } = m); }),
     import('./app-settings.js').then((m) => { ({ linkSheet } = m); }),
     import('./app-ui.js').then((m) => { ({ onPop, nav, navNow, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet, scrollBackTo } = m); }),
@@ -855,24 +855,26 @@ function openHash() {
 const syncTags = { lib: '', state: '', marks: '', marksId: '' };
 let pullT = null, pulling = null, syncOn = false, wired = false;
 let lastTouch = Date.now();
+const SLOW = 3 * 60e3;   // (untouched so long, the list is asked for less often)
 function pullLoop() {
   clearTimeout(pullT); pullT = null;
   if (!syncOn) return;
   const idle = Date.now() - lastTouch;
   if (idle > 15 * 60e3) return;   // asleep until someone touches the screen again
-  pullT = setTimeout(async () => { await pull(); pullLoop(); }, idle > 3 * 60e3 ? 30000 : S.readerId ? 3000 : 8000);
+  pullT = setTimeout(async () => { await pull(); pullLoop(); }, idle > SLOW ? 30000 : S.readerId ? 3000 : 8000);
 }
 function touched() {
-  const asleep = !pullT;
+  const idle = !pullT || Date.now() - lastTouch > SLOW;
   lastTouch = Date.now();
-  if (asleep && syncOn && !document.hidden) { pull(); pullLoop(); }
+  if (idle && syncOn && !document.hidden) { pull(); pullLoop(); }
 }
 ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => document.addEventListener(ev, touched, { passive: true, capture: true }));
 // what the other devices have put, now (asked for again meanwhile: the same answer) → true; null: no answer
 const pull = async () => (!syncOn || document.hidden || !navigator.onLine ? undefined : pulling ||= pullNow().finally(() => { pulling = null; }));
+const listed = () => (S.indexKnown ? new Set(S.index.files.map((f) => f.id)) : null);
 async function pullNow() {
   try {
-    const id = S.readerId || '', held = { ...S.state.files };
+    const id = S.readerId || '', held = { ...S.state.files }, had = listed();
     const r = await api.sync({ lib: syncTags.lib, state: syncTags.state, marks: id, mtag: id && id === syncTags.marksId ? syncTags.marks : '' });
     if (r.lib) {
       await takeIndex(r.lib);
@@ -881,7 +883,7 @@ async function pullNow() {
         renderUsage(); readerSync(); const f = fileById(S.readerId);
         if (f && f.ocr && !S.reader.ocr) { const rd = S.reader; Promise.all([ocrData(f), textOf(f).catch(() => null)]).then(([d, t]) => { if (d) whenReaderIdle(rd, () => rd.setOcr(d.pages, t)); }).catch(() => {}); }
       } else renderBg();
-      setTimeout(prefetch, 800); setTimeout(preparePending, 300); if (liveFiles().some(needsOcr)) ocrSoon();
+      setTimeout(prefetch, 800); setTimeout(() => readInbox(had), 300); if (liveFiles().some(needsOcr)) ocrSoon();
     }
     if (r.libTag) syncTags.lib = r.libTag;
     if (Date.now() - (UI.pulled || 0) > 60e3) uiPull();   // (즐겨찾기, 연구 중 and the names given on another device: once a minute)
@@ -917,50 +919,6 @@ function readerSync() {
   if (sig !== shared.readerTabsSig) { shared.readerTabsSig = sig; S.reader.setTabs(ti); }
 }
 
-let preparing = false;
-async function preparePending() {
-  if (preparing || !navigator.onLine || document.hidden) return;
-  if (!liveFiles().some((f) => f.pending)) return;
-  preparing = true;
-  try {
-    for (const f0 of liveFiles().filter((f) => f.pending)) {
-      if (!navigator.onLine || document.hidden) break;
-      const f = fileById(f0.id); if (!f || !f.pending) continue;
-      const set = { pending: false };
-      let doc = null, rec = null;
-      try { doc = await pdfkit.openBytes(await (await getBytes(f)).arrayBuffer()); }
-      catch (e) { if (api.isOffline(e)) break; }   // a PDF that will not open: stop trying, it stays as it came
-      if (doc) {
-        set.pages = doc.numPages;
-        let first = null, c = null;
-        try {
-          const p1 = (await pdfkit.pageItems(doc, 0)).page;
-          const p2 = doc.numPages > 1 ? (await pdfkit.pageItems(doc, 1)).page : null;
-          first = await nameFromBand(doc, p1, p2, naming.withFileName(naming.readFirstPages(p1, p2, await morePages(doc), await kci.names()), f.orig || f.name), f.orig || f.name);
-          readings.set(f.id, first);
-          // (named only when the name is sure — KCI's record of the paper, or two witnesses; else it keeps its name and the catalogues are asked next: libraryInfo)
-          c = await confirmOf(f, first); rec = c && c.known;
-          if (c && c.name && nameFree(f)) set.name = c.name + '.pdf';
-        } catch (e) { /* keeps its name */ }
-        try { const th = await pdfkit.thumbnail(doc); await api.putMeta(f.id, 'thumb', th, 'image/jpeg'); await store.put('thumbs', f.id, th).catch(() => {}); set.thumb = true; } catch (e) { /* no picture */ }
-        try {
-          const t = stampPaper(await pdfkit.textIndex(doc, A), paperOf(c && c.line)); notePaper(f.id, t);
-          await api.putMeta(f.id, 'text', await pdfkit.gzipJSON(t), 'application/gzip'); await store.put('texts', f.id, t).catch(() => {}); set.text = true;
-          const scan = (await pdfkit.picturePages(doc, t.pages).catch(() => [])).length; if (scan) set.scan = scan;
-        } catch (e) { /* not searchable */ }
-        doc.destroy();
-      }
-      try {
-        const r = await api.ops([{ op: 'updateFile', id: f.id, set }]);
-        await takeIndex(r.index);
-        if (set.scan) ocrSoon(1500);
-        if (doc) { if (rec) await settleRecord(f.id, rec); else await confirmLater(f.id); libSoon(); }
-        if (S.reader) { renderUsage(); readerSync(); } else renderBg();
-      } catch (e) { break; }
-    }
-  } finally { preparing = false; }
-}
-
 // the 한글 documents with words not saved, as this device keeps them (app-hwp.js stash): id → { at, pages, name, kind, folder }
 // (lost: they could not be read. 문서 says so and reads them again; those written in meanwhile stay)
 async function loadWritten() {
@@ -971,7 +929,7 @@ async function loadTabs() { S.lastPair = await store.get('kv','lastPair').catch(
 
 async function refresh(first) {
   if (first) syncTags.lib = syncTags.state = '';   // (signed in again on this page: nothing here is taken for the server's)
-  const held = { ...S.state.files };
+  const held = { ...S.state.files }, had = listed();
   try {
     // the same question as pull's, so the first pull after it is told only what has changed since
     // (a new device: the owner's folder colours and names come before the first drawing, not over it — unless they are late)
@@ -983,7 +941,7 @@ async function refresh(first) {
     if (r.state) { mergeState(r.state, held); await store.put('kv', 'state', S.state); }
     if (r.stateTag) syncTags.state = r.stateTag;
     if (S.reader) { renderUsage(); readerSync(); } else if (!was) render(); else renderBg();
-    setTimeout(prefetch, 1500); setTimeout(preparePending, 600);
+    setTimeout(prefetch, 1500); setTimeout(() => readInbox(had), 600);
   } catch (e) {
     if (first && !api.isOffline(e) && e.code !== 'auth' && e.code !== 'app_locked') toast('책장을 불러오지 못했습니다. 잠시 뒤 다시 불러옵니다.');
     // (no answer on a device that had no shelf yet: the grey rows give way to a line that says so — not to '비어 있습니다')
