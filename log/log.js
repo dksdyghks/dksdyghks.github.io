@@ -59,7 +59,7 @@ size: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 9.5v-
 erase: '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 19.5h11"/><path d="M4.6 14.2l8.8-8.8a2 2 0 0 1 2.8 0l2.4 2.4a2 2 0 0 1 0 2.8l-7.5 7.5a2 2 0 0 1-1.4.6H9.2a2 2 0 0 1-1.4-.6l-3.2-3.2a.5.5 0 0 1 0-.7z"/><path d="M9.5 9.3l5.2 5.2"/></svg>',
 };
 function showDate(d){const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || '');return m ? `${+m[1]}. ${+m[2]}. ${+m[3]}.` : '';}
-function today(){const t = new Date(),z =(n)=> String(n).padStart(2,'0');return `${t.getFullYear()}-${z(t.getMonth()+ 1)}-${z(t.getDate())}`;}
+function today(){return new Date(Date.now()+ 9 * 3600e3).toISOString().slice(0,10);}
 let token = null;
 function loadToken(){
 try{localStorage.removeItem('log:token');}catch(e){}
@@ -67,7 +67,7 @@ try{token = sessionStorage.getItem('log:token');}catch(e){token = null;}
 }
 function setToken(t){
 if(t !== token){
-try{if(token)fetch(API + '/log/session',{method: 'DELETE',headers:{authorization: 'Bearer ' + token},keepalive: true}).catch(()=>{});}catch(e){}
+if(token)endKey(token);
 ++listSequence;
 inflight.clear();
 ownerExp = 0;
@@ -76,8 +76,8 @@ if(window.__LOG)window.__LOG.post = null;
 token = t;try{if(t)sessionStorage.setItem('log:token',t);else sessionStorage.removeItem('log:token');}catch(e){}
 if(!t){owner = false;posts = veil(posts);try{sessionStorage.removeItem('log:list:o');}catch(e){}for(const[k,v]of seen)if(v && v.private)dropPost(k);}
 }
-const today9 =()=> new Date(Date.now()+ 9 * 3600e3).toISOString().slice(0,10);
-const veil =(list)=> list.filter((p)=> !(typeof p.date === 'string' && p.date > today9()))
+function endKey(t){try{fetch(API + '/log/session',{method: 'DELETE',headers:{authorization: 'Bearer ' + t},keepalive: true}).catch(()=>{});}catch(e){}}
+const veil =(list)=> list.filter((p)=> !(typeof p.date === 'string' && p.date > today()))
 .map((p)=>(p.private ?{id: p.id,date: p.date,title: p.title,cat: p.cat || '',cover: '',excerpt: '',private: true,locked: true}: p));
 async function call(path,opt ={}){
 const h ={...(opt.headers ||{})};
@@ -800,8 +800,7 @@ let h = 0;for(const ch of c)h =(h * 31 + ch.codePointAt(0))>>> 0;
 return['day','sea','plum'][h % 3];
 }
 const num =(n)=> String(n || 0).padStart(2,'0');
-const kstToday =()=> new Date(Date.now()+ 9 * 3600e3).toISOString().slice(0,10);
-const ahead =(x)=>(owner || token)&& !x.private && typeof x.date === 'string' && x.date > kstToday();
+const ahead =(x)=>(owner || token)&& !x.private && typeof x.date === 'string' && x.date > today();
 const lockMark =(x)=>(x.locked ? `<span class="lk said">${ICON.lock}비공개</span>` : x.private ? `<span class="lk" title="비공개">${ICON.lock}<span class="vh">비공개</span></span>` : ahead(x)? '<span class="ahd">예약</span>' : '');
 function row(x,i,terms,no,dense){
 const on = terms?.length && !matches(x,terms)&& deep.at.get(x.id);
@@ -835,7 +834,6 @@ const s = sheet(`<div class="mo"><div class="mo-head"><h2>월별 보기</h2><but
     ${ys.map((y)=>{const ms = years.get(y);const tot =[...ms.values()].reduce((a,b)=> a + b,0);
 return `<section class="mo-y"><h3>${+y}년<span> · ${tot}편</span></h3><div class="mo-grid">${[...ms.keys()].sort().reverse().map((m)=> `<button class="mchip" type="button" data-m="${m}" aria-pressed="${m === f.m}">${+m.slice(5)}월<span>${ms.get(m)}</span></button>`).join('')}</div></section>`;}).join('')}
     ${ys.length ? '' : '<p class="note">글이 없어요</p>'}</div></div>`,'months');
-s.el.setAttribute('aria-label','월별 보기');
 s.el.querySelector('[data-x]').addEventListener('click',()=> s.close());
 s.el.querySelectorAll('.mchip').forEach((b)=> b.addEventListener('click',()=>{s.close();narrow({m: b.dataset.m},'#months');window.scrollTo(0,0);}));
 setTimeout(()=>{const on = s.el.querySelector('.mchip[aria-pressed="true"]');if(on)on.focus({preventScroll: true});},60);
@@ -1525,6 +1523,7 @@ watcher.onclose =()=>{watcher = null;closeTop();watchBack();};
 function sheet(html,cls = ''){
 const scrim = document.createElement('div');scrim.className = 'scrim';
 const sh = document.createElement('div');sh.className = 'sheet ' + cls;sh.setAttribute('role','dialog');sh.setAttribute('aria-modal','true');sh.innerHTML = html;
+const head = sh.querySelector('h2');if(head)sh.setAttribute('aria-label',head.textContent);
 document.body.append(scrim,sh);
 const prev = document.body.style.overflow;document.body.style.overflow = 'hidden';
 requestAnimationFrame(()=>{scrim.classList.add('on');sh.classList.add('on');});
@@ -1564,8 +1563,8 @@ if(asking)return Promise.resolve(false);
 asking = true;
 return new Promise((resolve)=>{
 let ok = false;
-const s = sheet(`<div class="pin"><h2 id="ask-h">${esc(title)}</h2><p id="ask-p">${esc(text)}</p><div class="pin-btns"><button class="btn" type="button" data-x>취소</button><button class="btn ${calm ? 'primary' : 'danger'}" type="button" data-y>${esc(yes)}</button></div></div>`,'ask');
-for(const[k,v]of[['role','alertdialog'],['aria-labelledby','ask-h'],['aria-describedby','ask-p']])s.el.setAttribute(k,v);
+const s = sheet(`<div class="pin"><h2>${esc(title)}</h2><p id="ask-p">${esc(text)}</p><div class="pin-btns"><button class="btn" type="button" data-x>취소</button><button class="btn ${calm ? 'primary' : 'danger'}" type="button" data-y>${esc(yes)}</button></div></div>`,'ask');
+s.el.setAttribute('role','alertdialog');s.el.setAttribute('aria-describedby','ask-p');
 s.onclose =()=>{asking = false;resolve(ok);};
 const[x,y]= s.el.querySelectorAll('button'),at = Date.now();
 x.addEventListener('click',()=> s.close());
@@ -1604,11 +1603,13 @@ ev.preventDefault();
 const b = f.querySelector('[type=submit]');b.disabled = true;b.setAttribute('aria-busy','true');perr.textContent = '';
 try{
 const d = await call('/log/session',{method: 'POST',body:{password: pw.value,...(p ?{p}:{})}});
+if(done){endKey(d.token);return;}
 setToken(d.token);ownerExp = Number(d.ttl)> 0 ? Date.now()+ Number(d.ttl): 0;owner = true;
 if(p && d.post && d.post.id === p){try{keepPost(d.post);}catch(e){}}
 end(true);
 setTimeout(()=> loadList().then((ch)=>{if(ch && !params().p && !document.querySelector('.sheet'))refreshVisibleList();}).catch(()=>{}),450);
 }catch(e){
+if(done)return;
 const d = e.data ||{};
 pw.value = '';pw.focus();f.classList.remove('shake');void f.offsetWidth;f.classList.add('shake');
 perr.textContent = e.status === 429 ? '잠시 잠겼어요. 잠시 뒤 다시 시도해 주세요' :
@@ -1855,7 +1856,7 @@ return 0;
 async function editor(post,researchKey = '',incoming = null){
 const held = await draftsHeld(),isNew = !post,cats =[...new Set([...posts.map((x)=> x.cat).filter(Boolean),'강의','서평','에세이','연구노트','일상'])];
 let did = researchKey || draftSlot(post && post.id),free = draftHold(did);
-let rev =(post && post.rev)|| '',force = false,lost = null;
+let rev =(post && post.rev)|| '',lost = null;
 const base ={date: post ? post.date : today(),title: post ? post.title : '',cat: post ? post.cat || '' : cat,body: post ? post.body || '' : '',private: !!(post && post.private)};
 base.cover = coverOf(base.body,post ? post.cover : '');
 const same =(d)=>['date','title','cat','body'].every((k)=>(d[k]|| '')===(base[k]|| ''))&& !!d.private === base.private &&(d.cover || '')=== base.cover;
@@ -2665,8 +2666,8 @@ saving = true;sent = isNew;$('f-save').disabled = true;$('f-err').textContent = 
 keep();status.classList.remove('failed');status.textContent = isNew && !rev ? '올리는 중' : '저장 중';
 try{
 if(isNew && lost && !rev){const up = await call('/log/p/' + id).then((r)=> r.post,(e)=>{if(!e.status)throw e;});if(up)rev = draftChanged(up,lost)? '-' : up.rev;}
-const d = await call('/log/p/' + id,{method: 'PUT',body:{...data,...(rev ?{base: rev}:{}),...(force ?{force: true}:{})},timeout:25000});
-saving = force = false;lost = null;
+const d = await call('/log/p/' + id,{method: 'PUT',body:{...data,...(rev ?{base: rev}:{})},timeout:25000});
+saving = false;lost = null;
 if(d?.post?.rev)rev = d.post.rev;
 if(done)return;
 const changed = draftChanged(data,snap())|| ups.size || ed.querySelector('.ed-fig.up, .ed-fig.failed');
@@ -2684,7 +2685,7 @@ return;
 done = true;clearTimeout(saveT);draftDrop(did);
 if(d && d.post && d.entry){keepPost(d.post);placeEntry(plainPost(d.entry));keepListO();loadList().then((ch)=>{if(ch && shownId === id)refreshReadOn();}).catch(()=>{});}
 else{dropPost(id);await loadList();}
-s.close();toast(!data.private && data.date > kstToday()? '예약했어요' : data.private && !(post && post.private)?(isNew ? '올렸어요' : '저장했어요')+ ' · 제목만 공개돼요' : isNew ? '올렸어요' : '저장했어요');go('?p=' + id,!isNew);
+s.close();toast(!data.private && data.date > today()? '예약했어요' : data.private && !(post && post.private)?(isNew ? '올렸어요' : '저장했어요')+ ' · 제목만 공개돼요' : isNew ? '올렸어요' : '저장했어요');go('?p=' + id,!isNew);
 }catch(e){
 const up = lost && e.status === 409 && await call('/log/p/' + id).then((r)=> r.post,()=> null);
 saving = false;if(up && !done && !draftChanged(lost,up)){rev = up.rev;lost = null;return save();}
@@ -2695,7 +2696,7 @@ if(e && e.status === 409 && e.data && e.data.error === 'conflict' && !done){
 const yes = await(e.data.gone ? ask('다시 저장','다른 기기에서 지운 글이에요. 지금 쓴 내용으로 다시 올려요.','다시 저장',true)
 : ask('덮어쓰기','다른 기기에서 이 글을 먼저 고쳤어요. 거기서 고친 내용이 사라지고, 되돌릴 수 없어요.','덮어쓰기'));
 if(done)return;
-if(yes){force = true;$('f-err').textContent = '';return save();}
+if(yes){rev = e.data.rev || '';$('f-err').textContent = '';return save();}
 $('f-err').textContent = '저장하지 않았어요. 쓴 내용은 초안으로 남아 있어요.';
 }
 }

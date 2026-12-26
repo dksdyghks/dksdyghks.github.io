@@ -58,15 +58,25 @@ test('a release that is not whole changes nothing; a whole one takes the place, 
   assert.deepEqual([...stores.keys()].sort(), ['log-2', 'log-' + v, 'shelf-app-1'].sort());
   assert.equal(await words(go(w)), page);
 });
+const next = page.replace(v, 'another');
 test('새로고침 shows what is published now, and the copy kept where there is no net', async () => {
   let now = null; const w = visit({ serve: (u) => (now && u === ORIGIN + '/log/' ? new Response(now) : null) }); await w.install();
-  now = '새 판'; assert.equal(await words(go(w)), page); assert.equal(await words(go(w, w.root, 'no-cache')), '새 판');
+  now = next; assert.equal(await words(go(w)), page); assert.equal(await words(go(w, w.root, 'no-cache')), next);
   w.offline(); assert.equal(await words(go(w, w.root, 'no-cache')), page);
 });
+test('새로고침 answered with an error, another\'s page or one cut short: the copy kept; with none kept, that answer; and such a page is never kept', async () => {
+  const cut = page.slice(0, page.length / 2), broken = () => { let n = 0; return new ReadableStream({ pull(c) { if (n++) c.error(new TypeError('cut')); else c.enqueue(new TextEncoder().encode(cut)); } }); };
+  let now = null; const serve = (u) => (now && u === ORIGIN + '/log/' ? now() : null), w = visit({ serve }); await w.install();
+  for (const f of [() => new Response('점검 중', { status: 503 }), () => new Response(null, { status: 500 }), () => new Response('<html><body>와이파이에 로그인하세요</body></html>'), () => new Response(cut), () => new Response(broken())]) {
+    now = f; for (const how of ['no-cache', 'reload']) assert.equal(await words(go(w, w.root, how)).catch(String), page);
+  }
+  for (const f of [() => new Response(page, { status: 503 }), () => new Response(cut), () => new Response(broken())]) { now = f; await assert.rejects(visit({ serve }).install()); }
+  now = () => new Response('점검 중', { status: 503 }); const r = await go(visit({ serve }), w.root, 'no-cache'); assert.equal(r.status, 503); assert.equal(await words(r), '점검 중');
+});
 test('새로고침 on a line that hangs: the copy kept, after a few seconds; with none kept, the answer whenever it comes', async () => {
-  const hang = () => new Promise(() => {}), slow = () => new Promise((r) => setTimeout(r, 120, new Response('새 판')));
+  const hang = () => new Promise(() => {}), slow = () => new Promise((r) => setTimeout(r, 120, new Response(next)));
   const first = visit(); await first.install();
   const at = (o) => visit({ clock: 50, ...o });
   assert.equal(await words(go(at({ stores: first.stores, serve: hang }), first.root, 'no-cache')), page);
-  assert.equal(await words(go(at({ serve: slow }), first.root, 'no-cache')), '새 판');
+  assert.equal(await words(go(at({ serve: slow }), first.root, 'no-cache')), next);
 });

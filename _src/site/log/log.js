@@ -77,7 +77,7 @@ const ICON = {
 
 // ---------- the date: the owner's, as "2026. 5. 31." ----------
 function showDate(d) { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d || ''); return m ? `${+m[1]}. ${+m[2]}. ${+m[3]}.` : ''; }
-function today() { const t = new Date(), z = (n) => String(n).padStart(2, '0'); return `${t.getFullYear()}-${z(t.getMonth() + 1)}-${z(t.getDate())}`; }
+function today() { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); }   // (the day in Korea, as the server counts it, wherever the device is)
 
 // ---------- the owner's key ----------
 let token = null;
@@ -87,8 +87,7 @@ function loadToken() {
 }
 function setToken(t) {
   if (t !== token) {
-    // (the key it replaces is ended on the server too, not left valid for its three hours)
-    try { if (token) fetch(API + '/log/session', { method: 'DELETE', headers: { authorization: 'Bearer ' + token }, keepalive: true }).catch(() => {}); } catch (e) { /* ignore */ }
+    if (token) endKey(token);
     ++listSequence;
     inflight.clear();
     ownerExp = 0;
@@ -97,10 +96,11 @@ function setToken(t) {
   token = t; try { if (t) sessionStorage.setItem('log:token', t); else sessionStorage.removeItem('log:token'); } catch (e) { /* ignore */ }
   if (!t) { owner = false; posts = veil(posts); try { sessionStorage.removeItem('log:list:o'); } catch (e) { /* ignore */ } for (const [k, v] of seen) if (v && v.private) dropPost(k); }   // (the owner's: gone with the session)
 }
+// (a key let go is ended on the server too, not left valid for its three hours)
+function endKey(t) { try { fetch(API + '/log/session', { method: 'DELETE', headers: { authorization: 'Bearer ' + t }, keepalive: true }).catch(() => {}); } catch (e) { /* ignore */ } }
 // 비공개 (12.22): a reader sees that a private post is there — its date, title and category — and not its words or pictures.
 // The server sends no more than that; whatever this page still holds from the owner's session is brought down to the same
-const today9 = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // (the day in Korea)
-const veil = (list) => list.filter((p) => !(typeof p.date === 'string' && p.date > today9()))
+const veil = (list) => list.filter((p) => !(typeof p.date === 'string' && p.date > today()))
   .map((p) => (p.private ? { id: p.id, date: p.date, title: p.title, cat: p.cat || '', cover: '', excerpt: '', private: true, locked: true } : p));
 async function call(path, opt = {}) {
   const h = { ...(opt.headers || {}) };
@@ -912,8 +912,7 @@ function catKey(c) {
 }
 const num = (n) => String(n || 0).padStart(2, '0');
 // (12.18) 예약: a public post dated ahead is the owner's alone until its day (the server keeps it so); the owner sees it marked
-const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);   // (the day in Korea, as the server counts it)
-const ahead = (x) => (owner || token) && !x.private && typeof x.date === 'string' && x.date > kstToday();
+const ahead = (x) => (owner || token) && !x.private && typeof x.date === 'string' && x.date > today();
 const lockMark = (x) => (x.locked ? `<span class="lk said">${ICON.lock}비공개</span>` : x.private ? `<span class="lk" title="비공개">${ICON.lock}<span class="vh">비공개</span></span>` : ahead(x) ? '<span class="ahd">예약</span>' : '');
 // the index (표지 and 목록): a row for each post — its number, the category and date, the title (and, in 표지 or while
 // finding, its first words), a small picture when it has one
@@ -954,7 +953,6 @@ function monthSheet() {
     ${ys.map((y) => { const ms = years.get(y); const tot = [...ms.values()].reduce((a, b) => a + b, 0);
       return `<section class="mo-y"><h3>${+y}년<span> · ${tot}편</span></h3><div class="mo-grid">${[...ms.keys()].sort().reverse().map((m) => `<button class="mchip" type="button" data-m="${m}" aria-pressed="${m === f.m}">${+m.slice(5)}월<span>${ms.get(m)}</span></button>`).join('')}</div></section>`; }).join('')}
     ${ys.length ? '' : '<p class="note">글이 없어요</p>'}</div></div>`, 'months');
-  s.el.setAttribute('aria-label', '월별 보기');
   s.el.querySelector('[data-x]').addEventListener('click', () => s.close());
   s.el.querySelectorAll('.mchip').forEach((b) => b.addEventListener('click', () => { s.close(); narrow({ m: b.dataset.m }, '#months'); window.scrollTo(0, 0); }));
   setTimeout(() => { const on = s.el.querySelector('.mchip[aria-pressed="true"]'); if (on) on.focus({ preventScroll: true }); }, 60);
@@ -1723,6 +1721,7 @@ function watchBack() {
 function sheet(html, cls = '') {
   const scrim = document.createElement('div'); scrim.className = 'scrim';
   const sh = document.createElement('div'); sh.className = 'sheet ' + cls; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-modal', 'true'); sh.innerHTML = html;
+  const head = sh.querySelector('h2'); if (head) sh.setAttribute('aria-label', head.textContent);
   document.body.append(scrim, sh);
   const prev = document.body.style.overflow; document.body.style.overflow = 'hidden';
   requestAnimationFrame(() => { scrim.classList.add('on'); sh.classList.add('on'); });
@@ -1768,8 +1767,8 @@ function ask(title, text, yes, calm) {
   asking = true;
   return new Promise((resolve) => {
     let ok = false;
-    const s = sheet(`<div class="pin"><h2 id="ask-h">${esc(title)}</h2><p id="ask-p">${esc(text)}</p><div class="pin-btns"><button class="btn" type="button" data-x>취소</button><button class="btn ${calm ? 'primary' : 'danger'}" type="button" data-y>${esc(yes)}</button></div></div>`, 'ask');
-    for (const [k, v] of [['role', 'alertdialog'], ['aria-labelledby', 'ask-h'], ['aria-describedby', 'ask-p']]) s.el.setAttribute(k, v);
+    const s = sheet(`<div class="pin"><h2>${esc(title)}</h2><p id="ask-p">${esc(text)}</p><div class="pin-btns"><button class="btn" type="button" data-x>취소</button><button class="btn ${calm ? 'primary' : 'danger'}" type="button" data-y>${esc(yes)}</button></div></div>`, 'ask');
+    s.el.setAttribute('role', 'alertdialog'); s.el.setAttribute('aria-describedby', 'ask-p');
     s.onclose = () => { asking = false; resolve(ok); };
     const [x, y] = s.el.querySelectorAll('button'), at = Date.now();
     x.addEventListener('click', () => s.close());
@@ -1813,12 +1812,14 @@ function askPass(what, p) {
       const b = f.querySelector('[type=submit]'); b.disabled = true; b.setAttribute('aria-busy', 'true'); perr.textContent = '';
       try {
         const d = await call('/log/session', { method: 'POST', body: { password: pw.value, ...(p ? { p } : {}) } });
+        if (done) { endKey(d.token); return; }   // (closed meanwhile: nothing was opened)
         setToken(d.token); ownerExp = Number(d.ttl) > 0 ? Date.now() + Number(d.ttl) : 0; owner = true;
         if (p && d.post && d.post.id === p) { try { keepPost(d.post); } catch (e) { /* (asked for then, as before) */ } }
         end(true);
         // (the private posts this key now shows, at once rather than at the next minute's refresh)
         setTimeout(() => loadList().then((ch) => { if (ch && !params().p && !document.querySelector('.sheet')) refreshVisibleList(); }).catch(() => {}), 450);
       } catch (e) {
+        if (done) return;
         const d = e.data || {};
         pw.value = ''; pw.focus(); f.classList.remove('shake'); void f.offsetWidth; f.classList.add('shake');
         perr.textContent = e.status === 429 ? '잠시 잠겼어요. 잠시 뒤 다시 시도해 주세요' :   // (no clock time: none is shown anywhere)
@@ -2098,10 +2099,10 @@ function moved(was, now, edge) {
 async function editor(post, researchKey = '', incoming = null) {
   const held = await draftsHeld(), isNew = !post, cats = [...new Set([...posts.map((x) => x.cat).filter(Boolean), '강의', '서평', '에세이', '연구노트', '일상'])];
   let did = researchKey || draftSlot(post && post.id), free = draftHold(did);
-  // (12.18) which save of the post this editor opened (the server's rev): sent back with 저장, so a change made on another
-  // device meanwhile is told before it is written over; force: the owner said to write over it; lost: what a save sent that
-  // failed or had no answer — it may be up all the same
-  let rev = (post && post.rev) || '', force = false, lost = null;
+  // (12.18) which save of the post this editor opened, or the owner said to write over (the server's rev): sent with 저장, so a
+  // change made on another device meanwhile is told before it is written over; lost: what a save sent that failed or had no
+  // answer — it may be up all the same
+  let rev = (post && post.rev) || '', lost = null;
   const base = { date: post ? post.date : today(), title: post ? post.title : '', cat: post ? post.cat || '' : cat, body: post ? post.body || '' : '', private: !!(post && post.private) };
   base.cover = coverOf(base.body, post ? post.cover : '');
   const same = (d) => ['date', 'title', 'cat', 'body'].every((k) => (d[k] || '') === (base[k] || '')) && !!d.private === base.private && (d.cover || '') === base.cover;
@@ -2979,8 +2980,8 @@ async function editor(post, researchKey = '', incoming = null) {
     try {
       // (a new post sent before, its answer lost: it may stand there, and have been written on elsewhere since; '-' is asked about)
       if (isNew && lost && !rev) { const up = await call('/log/p/' + id).then((r) => r.post, (e) => { if (!e.status) throw e; }); if (up) rev = draftChanged(up, lost) ? '-' : up.rev; }
-      const d = await call('/log/p/' + id, { method: 'PUT', body: { ...data, ...(rev ? { base: rev } : {}), ...(force ? { force: true } : {}) }, timeout:25000 });
-      saving = force = false; lost = null;
+      const d = await call('/log/p/' + id, { method: 'PUT', body: { ...data, ...(rev ? { base: rev } : {}) }, timeout:25000 });
+      saving = false; lost = null;
       if (d?.post?.rev) rev = d.post.rev;
       if (done) return;
       const changed = draftChanged(data,snap()) || ups.size || ed.querySelector('.ed-fig.up, .ed-fig.failed');
@@ -3002,7 +3003,7 @@ async function editor(post, researchKey = '', incoming = null) {
       // (the post and its place in the list as the server keeps them: shown at once, without asking again; the list behind it)
       if (d && d.post && d.entry) { keepPost(d.post); placeEntry(plainPost(d.entry)); keepListO(); loadList().then((ch) => { if (ch && shownId === id) refreshReadOn(); }).catch(() => {}); }
       else { dropPost(id); await loadList(); }
-      s.close(); toast(!data.private && data.date > kstToday() ? '예약했어요' : data.private && !(post && post.private) ? (isNew ? '올렸어요' : '저장했어요') + ' · 제목만 공개돼요' : isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
+      s.close(); toast(!data.private && data.date > today() ? '예약했어요' : data.private && !(post && post.private) ? (isNew ? '올렸어요' : '저장했어요') + ' · 제목만 공개돼요' : isNew ? '올렸어요' : '저장했어요'); go('?p=' + id, !isNew);
     } catch (e) {
       // (what stands there now is that very save, not another device's: this one goes on from it, nothing asked)
       const up = lost && e.status === 409 && await call('/log/p/' + id).then((r) => r.post, () => null);
@@ -3016,7 +3017,7 @@ async function editor(post, researchKey = '', incoming = null) {
         const yes = await (e.data.gone ? ask('다시 저장', '다른 기기에서 지운 글이에요. 지금 쓴 내용으로 다시 올려요.', '다시 저장', true)
           : ask('덮어쓰기', '다른 기기에서 이 글을 먼저 고쳤어요. 거기서 고친 내용이 사라지고, 되돌릴 수 없어요.', '덮어쓰기'));
         if (done) return;
-        if (yes) { force = true; $('f-err').textContent = ''; return save(); }
+        if (yes) { rev = e.data.rev || ''; $('f-err').textContent = ''; return save(); }
         $('f-err').textContent = '저장하지 않았어요. 쓴 내용은 초안으로 남아 있어요.';
       }
     }

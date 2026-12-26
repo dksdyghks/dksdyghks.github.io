@@ -11,10 +11,13 @@ async function keep(url, hash) {
   return (await caches.open(RELEASE)).put(url, r);
 }
 
+// The release of a whole page of the Log; an error's page, another's or one cut short on its way has none
+const release = async (r) => { const html = await r.clone().text(); return (r.ok && /<\/html>\s*$/.test(html) && /<html data-v="(\w+)"/.exec(html)?.[1]) || null; };
+
 self.addEventListener('install', (event) => event.waitUntil((async () => {
-  const page = await fetch(ROOT, { cache: 'no-cache' }), html = await page.clone().text();
-  if (!html.includes('data-v="__V__"')) throw new Error('another release');   // (one is just being published: the next visit tries again)
-  await Promise.all(Array.from(html.matchAll(/(?:src|href)="([^"]+\.(?:js|woff2)(?:\?v=(\w+))?)"/g), ([, file, hash]) => keep(new URL(file, ROOT).href, hash)));
+  const page = await fetch(ROOT, { cache: 'no-cache' });
+  if (await release(page) !== '__V__') throw new Error('another release');   // (one is just being published: the next visit tries again)
+  await Promise.all(Array.from((await page.clone().text()).matchAll(/(?:src|href)="([^"]+\.(?:js|woff2)(?:\?v=(\w+))?)"/g), ([, file, hash]) => keep(new URL(file, ROOT).href, hash)));
   await (await caches.open(RELEASE)).put(ROOT, page);
   await self.skipWaiting();
 })()));
@@ -24,10 +27,11 @@ self.addEventListener('activate', (event) => event.waitUntil(caches.keys().then(
   Promise.all(names.filter((n) => n.startsWith('log-') && n !== RELEASE).slice(0, -1).map((n) => caches.delete(n))))));
 
 const kept = (url, where) => caches.match(url, where).catch(() => null), page = () => kept(ROOT, { cacheName: RELEASE });
-// 새로고침: what is published now; with no line, or no answer in four seconds, the copy kept (if there is one).
-const fresh = (req) => {
-  const net = fetch(req).catch(page), late = new Promise((done) => setTimeout(done, 4000)).then(page);
-  return Promise.race([net, late.then((r) => r || net)]);
+// 새로고침: what is published now; with no whole page of the Log come in four seconds, the copy kept (if there is one).
+const fresh = async (req) => {
+  const net = fetch(req);
+  const whole = await Promise.race([net.then(release).catch(() => null), new Promise((done) => setTimeout(done, 4000))]);
+  return (!whole && await page()) || net;
 };
 self.addEventListener('fetch', (event) => {
   const req = event.request, url = req.url.split(/[?#]/)[0];

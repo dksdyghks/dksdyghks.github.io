@@ -28,7 +28,10 @@ function fresh() {
     const f = path.join(dir, encodeURIComponent(key)) + '.meta.json', m = JSON.parse(fs.readFileSync(f, 'utf8'));
     m.uploaded = Date.now() - days * 86400e3; fs.writeFileSync(f, JSON.stringify(m));
   };
-  return { dir, bucket, env, call, owner, age, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
+  // (what 휴지통 shows, and the words that lie there under the name it shows them by)
+  const thrown = async (auth) => (await (await call('/log/trash', { headers: auth })).json()).posts.map((x) => x.id);
+  const words = async (key) => { const o = await bucket.get(key); return o && o.size ? (await o.json()).body : null; };
+  return { dir, bucket, env, call, owner, age, thrown, words, done: () => fs.rmSync(dir, { recursive: true, force: true }) };
 }
 const post = (over) => JSON.stringify({ date: '2026-12-18', title: '제목', cat: '', body: '본문', private: false, ...over });
 
@@ -173,59 +176,180 @@ test('a post list that cannot be read stops a change with nothing lost; a broken
 test('a post the bucket cannot give for a moment is not taken for one that is gone: 삭제, 저장 and 되살리기 say no and lose nothing, and go through when pressed again', async () => {
   const t = fresh();
   try {
-    const auth = await t.owner(), id = 'words00001', at = 'log/posts/' + id + '.json', bin = 'log/trash/' + id + '.json', json = async (r) => [r.status, await r.json()];
-    const put = (over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }).then(json), del = () => t.call('/log/p/' + id, { method: 'DELETE', headers: auth }), back = () => t.call('/log/trash/' + id + '/restore', { method: 'POST', headers: auth });
+    const auth = await t.owner(), id = 'words00001', at = 'log/posts/' + id + '.json', bin = async () => (await t.thrown(auth))[0], json = async (r) => [r.status, await r.json()];
+    const put = (over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }).then(json), del = () => t.call('/log/p/' + id, { method: 'DELETE', headers: auth }), back = (it) => t.call('/log/trash/' + it + '/restore', { method: 'POST', headers: auth });
     const real = { get: t.bucket.get.bind(t.bucket), put: t.bucket.put.bind(t.bucket) }, once = (what, key) => { t.bucket[what] = async (k, ...a) => { if (k !== key) return real[what](k, ...a); t.bucket[what] = real[what]; throw new Error('try again'); }; };
-    const stored = async (key) => { const o = await real.get(key); return o && o.json(); };
+    const stored = async (key) => { const o = await real.get(key); return o && o.size ? o.json() : null; };
     const [, { post: { rev } }] = await put({ body: '하나뿐인 글' }), made = (await stored(at)).made;
     once('get', at); assert.equal((await del()).status, 500);
     assert.equal((await stored(at)).body, '하나뿐인 글', 'not deleted without its copy in the trash');
     once('get', at); const [status, said] = await put({ body: '고친 글', base: rev });
     assert.equal(status, 500); assert.equal(said.gone, undefined, 'not said to have been deleted elsewhere');
     assert.equal((await put({ body: '고친 글', base: rev }))[0], 200); assert.equal((await stored(at)).made, made, 'its place among the posts of its day kept');
-    assert.equal((await del()).status, 200); assert.equal((await stored(bin)).body, '고친 글'); assert.equal(await stored(at), null);
-    once('get', bin); assert.equal((await back()).status, 500, 'not said to be past its three days');
-    // put back, but the list could not be written: the same press again finishes it
-    once('put', 'log/index.json'); assert.equal((await back()).status, 500);
-    assert.equal((await back()).status, 200); assert.equal(await stored(bin), null);
+    assert.equal((await del()).status, 200); const it = await bin(), tk = 'log/trash/' + it + '.json'; assert.equal((await stored(tk)).body, '고친 글'); assert.equal(await stored(at), null);
+    once('get', tk); assert.equal((await back(it)).status, 500, 'not said to be past its three days');
+    // put back, but the list could not be written: the same press again finishes it (and where what stands there is cut short on its way, says no, not that another post does)
+    once('put', 'log/index.json'); assert.equal((await back(it)).status, 500);
+    const cut = () => { t.bucket.get = async (k, ...a) => { const o = await real.get(k, ...a); if (k !== at) return o; t.bucket.get = real.get; const fail = async () => { throw new Error('cut'); }; return { ...o, text: fail, json: fail }; }; };
+    cut(); assert.equal((await back(it)).status, 500); cut(); assert.equal((await t.call('/log/trash/' + it, { method: 'DELETE', headers: auth })).status, 500); assert.deepEqual(await t.thrown(auth), [it]);
+    assert.equal((await back(it)).status, 200); assert.deepEqual(await t.thrown(auth), []);
     assert.deepEqual((await (await t.call('/log')).json()).posts.map((x) => x.id), [id]);
     // another post under that id is still never written over
-    await del(); await put({ body: '새로 쓴 글' }); assert.equal((await back()).status, 409); assert.equal((await stored(at)).body, '새로 쓴 글');
+    await del(); await put({ body: '새로 쓴 글', force: true }); assert.equal((await back(await bin())).status, 409); assert.equal((await stored(at)).body, '새로 쓴 글');
   } finally { t.done(); }
 });
 
-test('a 저장 answered as saved in the same moment as a 삭제 or a 되살리기 from another device is not lost', async () => {
+// Two devices at one post: the second does all of its act before the first, second, third … thing the first one asks of the bucket
+test('two devices at one post in one moment, wherever the one falls into the other: no words saved are gone, and the list says how the post stands', async () => {
+  const later = globalThis.setTimeout; globalThis.setTimeout = (f, ms, ...a) => later(f, 0, ...a);   // (a change begun again waits a little)
+  const id = 'moment0001', at = 'log/posts/' + id + '.json', seen = new Set();
+  const save = (t, more) => t.call('/log/p/' + id, { method: 'PUT', headers: t.auth, body: post({ title: more.body, ...more }) });
+  const acts = {
+    저장: (t) => save(t, { body: '이어 쓴 열 줄', base: t.rev }), 덮어쓰기: (t) => save(t, { body: '덮어쓴 열 줄', base: t.rev, force: true }),
+    삭제: (t) => t.call('/log/p/' + id, { method: 'DELETE', headers: t.auth }), 되살리기: async (t) => t.call('/log/trash/' + (await t.thrown(t.auth))[0] + '/restore', { method: 'POST', headers: t.auth }),
+  };
+  try {
+    for (const start of ['글이 있을 때', '휴지통에 있을 때', '있고 옛것이 휴지통에']) for (const one of Object.keys(acts)) for (const other of Object.keys(acts)) for (let k = 0, more = true; more; k++) {
+      const t = fresh(), what = `${start}: ${one}, ${k}번째에 ${other}`;
+      try {
+        t.auth = await t.owner(); t.rev = (await (await save(t, { body: '처음 글' })).json()).post.rev;
+        if (start !== '글이 있을 때') await acts.삭제(t);
+        if (start === '있고 옛것이 휴지통에') t.rev = (await (await save(t, { body: '다시 쓴 글', force: true })).json()).post.rev;
+        let n = 0, mid, last = start === '글이 있을 때' ? '처음 글' : start === '있고 옛것이 휴지통에' ? '다시 쓴 글' : null;
+        const put = t.bucket.put.bind(t.bucket), real = {};
+        t.bucket.put = async (key, v, ...a) => { const o = await put(key, v, ...a); if (o && key === at && v) last = JSON.parse(v).body; return o; };
+        for (const f of ['get', 'put', 'delete', 'list']) { real[f] = t.bucket[f].bind(t.bucket); t.bucket[f] = async (...a) => { if (n++ === k) await (mid = acts[other](t)); return real[f](...a); }; }
+        await acts[one](t); await mid; more = n > k; Object.assign(t.bucket, real);
+        const up = await t.words(at), bin = await Promise.all((await t.thrown(t.auth)).map((x) => t.words('log/trash/' + x + '.json')));
+        const list = (await (await t.call('/log', { headers: t.auth })).json()).posts.map((x) => x.title);
+        if (last) assert.ok([up, ...bin].includes(last), what + ': ' + last);
+        if (start !== '글이 있을 때' && one !== '되살리기' && other !== '되살리기') assert.ok(bin.includes('처음 글'), what + ': 처음 글');
+        assert.deepEqual(list, up ? [up] : [], what + ': the list');
+        seen.add(up ? 'up' : 'thrown');
+      } finally { t.done(); }
+    }
+    assert.equal(seen.size, 2);
+  } finally { globalThis.setTimeout = later; }
+});
+
+test('a new post sent again, its first send hanging: that one, come in late, in the middle or after, is not put over the words saved since, nor brings back a post thrown away', async () => {
   const t = fresh();
   try {
-    const auth = await t.owner(), id = 'moment0001', at = 'log/posts/' + id + '.json', bin = 'log/trash/' + id + '.json';
-    const save = (over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }), text = async (key) => { const o = await t.bucket.get(key); return o && (await o.json()).body; };
-    const put = t.bucket.put.bind(t.bucket), during = (prefix, over) => { t.bucket.put = async (k, ...a) => { if (k.startsWith(prefix)) { t.bucket.put = put; assert.equal((await save(over)).status, 200); } return put(k, ...a); }; };
-    const { post: { rev } } = await (await save({ body: '처음' })).json();
-    during('log/trash/', { body: '새로 쓴 열 줄', base: rev });
-    assert.equal((await t.call('/log/p/' + id, { method: 'DELETE', headers: auth })).status, 200);
-    assert.deepEqual([await text(at), await text(bin)], [null, '새로 쓴 열 줄'], 'the trash holds the last words');
-    during('log/posts/', { body: '다시 저장한 말', force: true });
-    assert.equal((await t.call('/log/trash/' + id + '/restore', { method: 'POST', headers: auth })).status, 409);
-    assert.deepEqual([await text(at), await text(bin)], ['다시 저장한 말', '새로 쓴 열 줄'], 'neither written over');
+    const auth = await t.owner(), id = 'latefirst1', at = 'log/posts/' + id + '.json', send = (body, more) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post({ body, ...more }) });
+    const put = t.bucket.put.bind(t.bucket), meanwhile = (f) => { t.bucket.put = async (k, ...a) => { if (k === at) { t.bucket.put = put; await f(); } return put(k, ...a); }; };
+    let second; meanwhile(async () => { second = await send('처음 글에 열 줄을 더 쓴 글'); });
+    const first = await send('처음 글'); assert.equal(second.status, 200); assert.equal(first.status, 409); assert.equal((await first.json()).gone, false);
+    assert.equal((await send('처음 글')).status, 409); assert.equal(await t.words(at), '처음 글에 열 줄을 더 쓴 글');
+    // thrown away: told so, and with the owner's yes it is up again (force: a page from before this release)
+    for (const yes of [(rev) => ({ base: rev }), () => ({ force: true, base: 'old' })]) {
+      assert.equal((await t.call('/log/p/' + id, { method: 'DELETE', headers: auth })).status, 200);
+      const late = await send('처음 글'), { gone, rev } = await late.json(); assert.deepEqual([late.status, gone, await t.words(at)], [409, true, null]);
+      assert.equal((await send('다시 올린 글', yes(rev))).status, 200); assert.equal(await t.words(at), '다시 올린 글');
+    }
   } finally { t.done(); }
+});
+
+test('덮어쓰기 goes over the save the owner was told of, and over no later one', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), id = 'overwrite1', at = 'log/posts/' + id + '.json', save = async (body, base) => { const r = await t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post({ body, base }) }); return [r.status, await r.json()]; };
+    const [, { post: { rev } }] = await save('처음'), [, { post: { rev: phone } }] = await save('폰에서 고친 글', rev);
+    const [no, told] = await save('아이패드에서 고친 글', rev); assert.deepEqual([no, told.gone, told.rev], [409, false, phone]);
+    // while the question stands open the phone saves once more: asked again, those words still there
+    await save('폰에서 열 줄 더', phone); const [again, now] = await save('아이패드에서 고친 글', told.rev); assert.equal(again, 409); assert.equal(await t.words(at), '폰에서 열 줄 더');
+    assert.equal((await save('아이패드에서 고친 글', now.rev))[0], 200);
+    // the same 덮어쓰기 sent twice, the first hanging: come in late it takes nothing of what was written since
+    assert.equal((await save('늦은 덮어쓰기', now.rev))[0], 409); assert.equal(await t.words(at), '아이패드에서 고친 글');
+    // changed in the very moment of the write: told of that save
+    const put = t.bucket.put.bind(t.bucket), was = (await (await t.call('/log/p/' + id)).json()).post.rev; let mid;
+    t.bucket.put = async (k, ...a) => { if (k === at) { t.bucket.put = put; mid = (await save('그 순간의 글', was))[1].post.rev; } return put(k, ...a); };
+    const [clash, there] = await save('겹친 글', was); assert.deepEqual([clash, there.gone, there.rev], [409, false, mid]);
+  } finally { t.done(); }
+});
+
+test('영구 삭제 takes the post as it stood: what another device saves in that moment stays, or lies in 휴지통; and told to have gone when it has', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), id = 'moment0002', at = 'log/posts/' + id + '.json', save = (over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }), purge = () => t.call('/log/p/' + id + '?purge=1', { method: 'DELETE', headers: auth });
+    const put = t.bucket.put.bind(t.bucket), del = t.bucket.delete.bind(t.bucket), first = (f) => { const go = (real) => async (k, ...a) => { if (k === at) { t.bucket.put = put; t.bucket.delete = del; await f(); } return real(k, ...a); }; t.bucket.put = go(put); t.bucket.delete = go(del); };
+    let { post: { rev } } = await (await save({ body: '버릴 글' })).json();
+    first(async () => { ({ post: { rev } } = await (await save({ body: '방금 쓴 열 줄', base: rev })).json()); });
+    assert.equal((await purge()).status, 200);
+    assert.equal(await t.words(at), null); assert.deepEqual(await Promise.all((await t.thrown(auth)).map((x) => t.words('log/trash/' + x + '.json'))), ['방금 쓴 열 줄']);
+    // the other way round: gone in the very moment of a save, which is told so
+    ({ post: { rev } } = await (await save({ body: '다시', force: true })).json()); first(purge);
+    const r = await save({ body: '다시, 이어서', base: rev }); assert.equal(r.status, 409); assert.equal((await r.json()).gone, true);
+  } finally { t.done(); }
+});
+
+test('a post thrown away is nothing to any reader, and its pictures are still cleared in their time; one thrown away before this release comes back too', async () => {
+  const t = fresh();
+  try {
+    const auth = await t.owner(), id = 'nothing001', url = '/log/p/' + id, pic = 'c'.repeat(24) + '.jpg';
+    await t.bucket.put('log/img/' + pic, 'x'); t.age('log/img/' + pic, 40);
+    await t.call(url, { method: 'PUT', headers: auth, body: post({ body: '찾을 말' }) }); assert.equal((await t.call(url, { method: 'DELETE', headers: auth })).status, 200);
+    for (const h of [{}, auth]) { assert.equal((await t.call(url, { headers: h })).status, 404); assert.deepEqual((await (await t.call('/log/search?q=' + encodeURIComponent('찾을'), { headers: h })).json()).hits, []); assert.deepEqual((await (await t.call('/log', { headers: h })).json()).posts, []); }
+    assert.equal((await t.call('/log/share/' + id, { redirect: 'manual' })).headers.get('location'), 'https://0128.kr/log/');
+    const back = await (await t.call('/log/session', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: PASS, p: id }) })).json(); assert.ok(back.token); assert.equal(back.post, undefined);
+    await _test.logImgSweep(t.env); assert.equal(await _test.logImgSweep(t.env, Date.now() + 31 * 86400e3), 1);
+    await t.bucket.put('log/index.json', '{broken'); assert.deepEqual((await (await t.call('/log')).json()).posts, []);   // (nor is it in a list made anew)
+    const old = 'oldtrash01'; await t.bucket.put('log/trash/' + old + '.json', JSON.stringify({ id: old, date: '2026-12-01', title: '전에 지운 글', cat: '', body: '글', cover: '', private: false, made: 1, edited: 1, gone: Date.now() - 86400e3 }));
+    assert.ok((await t.thrown(auth)).includes(old)); assert.equal((await t.call('/log/trash/' + old + '/restore', { method: 'POST', headers: auth })).status, 200);
+    assert.equal((await (await t.call('/log/p/' + old)).json()).post.body, '글'); assert.ok(!(await t.thrown(auth)).includes(old));
+  } finally { t.done(); }
+});
+
+test('the post written and the list not: this is said, the same press again goes through, and where nobody presses the hourly run mends the list', async () => {
+  const t = fresh(), net = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => { throw new Error('offline'); };   // (the hourly run's other work asks outside)
+    const auth = await t.owner(), put = (id, over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }), list = async () => Object.fromEntries((await (await t.call('/log', { headers: auth })).json()).posts.map((x) => [x.id, x.title]));
+    const write = t.bucket.put.bind(t.bucket), read = t.bucket.get.bind(t.bucket), cut = () => { t.bucket.put = async (k, ...a) => { if (k === 'log/index.json') throw new Error('try again'); return write(k, ...a); }; }, whole = () => { t.bucket.put = write; };
+    const hour = () => worker.scheduled({ scheduledTime: Date.UTC(2026, 11, 26, 1) }, t.env, { waitUntil() {} });
+    const { post: { rev } } = await (await put('mended0001', { title: '처음' })).json();
+    cut(); assert.equal((await put('mended0001', { title: '고침', base: rev })).status, 500); whole();
+    // pressed again: told it was changed, and what stands there is its own save (the page goes on from that)
+    assert.equal((await put('mended0001', { title: '고침', base: rev })).status, 409); const { post: up } = await (await t.call('/log/p/mended0001')).json(); assert.equal(up.title, '고침');
+    assert.equal((await put('mended0001', { title: '고침', base: up.rev })).status, 200); assert.deepEqual(await list(), { mended0001: '고침' });
+    // not pressed again: a new post, one changed, one thrown away
+    await put('mended0002', { title: '지울 글' }); const now = (await (await t.call('/log/p/mended0001')).json()).post.rev;
+    cut(); await put('mended0003', { title: '새 글' }); await put('mended0001', { title: '또 고침', base: now }); assert.equal((await t.call('/log/p/mended0002', { method: 'DELETE', headers: auth })).status, 500); whole();
+    assert.deepEqual(await list(), { mended0001: '고침', mended0002: '지울 글' });
+    await hour(); assert.deepEqual(await list(), { mended0001: '또 고침', mended0003: '새 글' });
+    // nothing to mend: one look at the posts, none read, nothing written. Much to mend: ten a run
+    let reads = 0, puts = 0; t.bucket.get = (k, ...a) => { if (k.startsWith('log/posts/')) reads++; return read(k, ...a); }; t.bucket.put = (k, ...a) => { if (k === 'log/index.json') puts++; return write(k, ...a); };
+    await _test.logIndexRenew(t.env); assert.deepEqual([reads, puts], [0, 0]);
+    for (let i = 10; i < 23; i++) await write('log/posts/unlisted' + i + '.json', JSON.stringify({ id: 'unlisted' + i, date: '2026-12-01', title: '글 ' + i }));
+    await _test.logIndexRenew(t.env); assert.deepEqual([reads, puts, Object.keys(await list()).length], [10, 1, 12]);
+    // a save in the middle of it stands, and the next run does the rest
+    reads = 0; t.bucket.get = async (k, ...a) => { const o = await read(k, ...a); if (k.startsWith('log/posts/unlisted') && !reads++) await put('mended0003', { title: '그사이 고침', force: true }); return o; };
+    await _test.logIndexRenew(t.env); assert.equal((await list()).mended0003, '그사이 고침'); await _test.logIndexRenew(t.env); assert.equal(Object.keys(await list()).length, 15);
+    // the list itself broken: written whole again, once
+    t.bucket.get = read; await write('log/index.json', '{broken'); puts = 0; await _test.logIndexRenew(t.env); await _test.logIndexRenew(t.env);
+    assert.equal(puts, 1); assert.equal(JSON.parse(await (await read('log/index.json')).text()).posts.length, 15);
+  } finally { globalThis.fetch = net; t.done(); }
 });
 
 test('영구 삭제 in 휴지통 is answered as done only when the post is gone', async () => {
   const t = fresh();
   try {
-    const auth = await t.owner(), id = 'forgood001', bin = '/log/trash/' + id, save = (over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }), del = (p) => t.call(p, { method: 'DELETE', headers: auth }), back = () => t.call(bin + '/restore', { method: 'POST', headers: auth });
+    const auth = await t.owner(), id = 'forgood001', save = (over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post(over) }), del = (p) => t.call(p, { method: 'DELETE', headers: auth }), back = () => t.call(bin + '/restore', { method: 'POST', headers: auth }); let bin; const toBin = async () => { await del('/log/p/' + id); bin = '/log/trash/' + (await t.thrown(auth))[0]; };
     const opens = async () => [(await t.call('/log/p/' + id)).status, (await (await t.call('/log')).json()).posts.length];
     // put back on another device meanwhile: it stands, and this is said
-    await save({}); await del('/log/p/' + id); await back();
+    await save({}); await toBin(); await back();
     assert.equal((await del(bin)).status, 409); assert.deepEqual(await opens(), [200, 1]);
     // an old copy of a post saved again: only the copy goes
-    await del('/log/p/' + id); await save({ body: '다시 쓴 글' });
+    await toBin(); await save({ body: '다시 쓴 글', force: true });
     assert.equal((await del(bin)).status, 200); assert.deepEqual(await opens(), [200, 1]);
     // a 되살리기 that broke off left the post open to readers, in no list: it goes too; asked once more, it is gone still
-    await del('/log/p/' + id); const put = t.bucket.put.bind(t.bucket);
+    await toBin(); const put = t.bucket.put.bind(t.bucket);
     t.bucket.put = async (k, ...a) => { if (k === 'log/index.json') throw new Error('try again'); return put(k, ...a); };
     assert.equal((await back()).status, 500); t.bucket.put = put; assert.deepEqual(await opens(), [200, 0]);
     assert.equal((await del(bin)).status, 200); assert.deepEqual(await opens(), [404, 0]); assert.equal((await del(bin)).status, 200);
+    // left so till the hourly run put it in the list: it stands, and this is said; the copy goes
+    await save({ force: true }); await toBin(); t.bucket.put = async (k, ...a) => { if (k === 'log/index.json') throw new Error('try again'); return put(k, ...a); };
+    assert.equal((await back()).status, 500); t.bucket.put = put; await _test.logIndexRenew(t.env); assert.deepEqual(await opens(), [200, 1]);
+    assert.equal((await del(bin)).status, 409); assert.deepEqual(await opens(), [200, 1]); assert.deepEqual(await t.thrown(auth), []);
   } finally { t.done(); }
 });
 
@@ -295,8 +419,8 @@ test('검색: the whole of every post is sought, and of a private one, one not y
     // the posts are read once; one that changes is read again, and what it said before is told to nobody
     const get = t.bucket.get.bind(t.bucket); let reads = 0; t.bucket.get = (k, ...a) => { if (k.startsWith('log/posts/')) reads++; return get(k, ...a); };
     await ask('낱말'); await ask('숨은'); assert.equal(reads, 0);
-    await put('seen000001', { private: true, body: open }); reads = 0; assert.deepEqual(await ids('숨은 낱말'), []); assert.equal(reads, 1);
-    await put('seen000001', { body: '새로 쓴 글' }); assert.deepEqual(await ids('숨은 낱말'), []); assert.deepEqual(await ids('새로 쓴'), ['seen000001']);
+    await put('seen000001', { private: true, body: open, force: true }); reads = 0; assert.deepEqual(await ids('숨은 낱말'), []); assert.equal(reads, 1);
+    await put('seen000001', { body: '새로 쓴 글', force: true }); assert.deepEqual(await ids('숨은 낱말'), []); assert.deepEqual(await ids('새로 쓴'), ['seen000001']);
     await t.call('/log/p/seen000001', { method: 'DELETE', headers: auth }); assert.deepEqual(await ids('새로 쓴'), []);
     // a post that cannot be read hides none of the others
     await put('seen000002', { body: '멀쩡한 글' }); await t.bucket.put('log/posts/brok000001.json', '{broken'); assert.deepEqual(await ids('멀쩡한'), ['seen000002']);
@@ -345,17 +469,17 @@ test('a list made the old way is made anew once from its posts by the hourly run
     globalThis.fetch = async () => { throw new Error('offline'); };   // (the hourly run's other work asks outside)
     const auth = await t.owner(), put = (id, over) => t.call('/log/p/' + id, { method: 'PUT', headers: auth, body: post({ title: id, body: '## 소제목\n첫 문장.', ...over }) });
     const kept = async () => JSON.parse(await (await t.bucket.get('log/index.json')).text()), firsts = async () => Object.fromEntries((await kept()).posts.map((x) => [x.id, x.excerpt]));
-    await put('older00001'); await put('older00002', { private: true }); assert.equal((await kept()).v, 2);
-    const old = { posts: [...(await kept()).posts.map((x) => ({ ...x, excerpt: '## 소제목 첫 문장.' })), { id: 'gone000001', date: '2026-01-01', title: '못 읽는 글', excerpt: '그대로' }] };
+    await put('older00001'); await put('older00002', { private: true });
+    const old = { posts: [...(await kept()).posts.map(({ of, ...x }) => ({ ...x, excerpt: '## 소제목 첫 문장.' })), { id: 'gone000001', date: '2026-01-01', title: '못 읽는 글', excerpt: '그대로' }] };
     await t.bucket.put('log/index.json', JSON.stringify(old)); await t.bucket.put('log/posts/gone000001.json', 'null');
-    await put('newer00001'); assert.equal((await kept()).v, 1); assert.equal((await firsts()).older00001, '## 소제목 첫 문장.');
+    await put('newer00001'); assert.equal((await firsts()).older00001, '## 소제목 첫 문장.');
     // changed while it was at work: the change stands, and the next hour goes on
     const get = t.bucket.get.bind(t.bucket); let once = true;
     t.bucket.get = async (k, ...a) => { const o = await get(k, ...a); if (once && k === 'log/posts/older00002.json') { once = false; await put('newer00002'); } return o; };
-    await _test.logIndexRenew(t.env); assert.equal((await kept()).v, 1); assert.ok('newer00002' in await firsts());
+    await _test.logIndexRenew(t.env); assert.equal((await firsts()).older00001, '## 소제목 첫 문장.'); assert.ok('newer00002' in await firsts());
     await worker.scheduled({ scheduledTime: Date.UTC(2026, 11, 23, 1) }, t.env, { waitUntil() {} });
     assert.deepEqual(await firsts(), { newer00002: '첫 문장.', newer00001: '첫 문장.', older00001: '첫 문장.', older00002: '첫 문장.', gone000001: '그대로' });
-    const made = await kept(); assert.equal(made.v, 2); assert.equal(made.posts.find((x) => x.id === 'older00002').private, true); assert.equal(made.posts.length, 5);
+    const made = await kept(); assert.equal(made.posts.find((x) => x.id === 'older00002').private, true); assert.equal(made.posts.length, 5);
     let puts = 0; const write = t.bucket.put.bind(t.bucket); t.bucket.put = (k, ...a) => { if (k === 'log/index.json') puts++; return write(k, ...a); };
     await _test.logIndexRenew(t.env); assert.equal(puts, 0);
   } finally { globalThis.fetch = net; t.done(); }

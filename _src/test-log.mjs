@@ -29,7 +29,7 @@ for (const path of ['site/log','../log']) {
     const localStorage=storage(),dropped=[],posts=[{id:'ok'},{id:'private',private:true,date:'2026-12-01',title:'제목',cat:'일상',excerpt:'속말',cover:'c.jpg',pics:['속말'],n:2},{id:'later',private:true,date:'2999-01-01',title:'나중'}];
     let reply={owner:false,posts};
     const f=run({localStorage,call:async()=>reply,plainPost:p=>p,API:'',forget:id=>dropped.push(id),relock(){}},
-     section('const today9','async function call')+'let token=null,loaded=false,posts=[],owner=false;'+section('let listAt =','function keptPost'),'loadList,read:()=>posts');
+     section('function today()','\n')+'\n'+section('const veil','async function call')+'let token=null,loaded=false,posts=[],owner=false;'+section('let listAt =','function keptPost'),'loadList,read:()=>posts');
     const want=[posts[0],{id:'private',date:'2026-12-01',title:'제목',cat:'일상',cover:'',excerpt:'',private:true,locked:true}];
     await f.loadList(false);assert.deepEqual(f.read(),want);assert.deepEqual(dropped,['private']);
     assert.deepEqual(JSON.parse(localStorage.getItem('log:list')),want);assert.ok(!localStorage.getItem('log:list').includes('속말'));
@@ -151,6 +151,53 @@ for (const path of ['site/log','../log']) {
     f.setToken('new');f.keepPost(post);assert.equal(f.sessionStorage.getItem('log:p:'+id),null);
     f.expire();assert.equal(f.keptPost(id),null);assert.throws(()=>f.keepPost(post),{status:404});
   });
+  // 비밀번호 asked, and the sheet closed (닫기, Esc, 뒤로) while the answer is on its way
+  function password(had){
+    const answer=deferred(),ended=[],asked=[],focus=[],el=()=>({textContent:'',disabled:false,classList:{add(c){focus.push(c)},remove(){}},listen:{},addEventListener(t,f){this.listen[t]=f},setAttribute(){},removeAttribute(){},focus(){focus.push('pw')},value:'가상-비밀번호'});
+    const at={form:el(),'#pw':el(),'#perr':el(),'[data-x]':el()},submit=el();at.form.querySelector=()=>submit;let api;
+    const sheet=()=>(api={el:{querySelector:k=>at[k]},onclose:null,shut:false,close(){if(this.shut)return;this.shut=true;this.onclose()}});
+    const sessionStorage=storage();if(had)sessionStorage.setItem('log:token',had);
+    const f=run({window:{},sessionStorage,sheet,esc:String,call:()=>answer.promise,setTimeout:f=>{asked.push(f);return 0},API:'/api',refreshVisibleList(){},params:()=>({}),document:{querySelector:()=>null},
+      fetch:(url,o)=>{ended.push([url,o.method,o.headers.authorization]);return Promise.resolve()},loadList:async()=>{asked.push('list')},keepPost:p=>asked.push('kept '+p.id)},
+      `let token=${JSON.stringify(had)},owner=${!!had},ownerExp=${had?9e15:0},posts=[{id:'a',private:true,date:'2026-12-01',title:'제목'}],noteUnread=0,listSequence=0;const inflight=new Map(),seen=new Map(),dropPost=()=>{};`+
+      section('function setToken','async function call')+section('function askPass(','function basket('),'askPass,now:()=>({token,owner,ownerExp})');
+    const told=f.askPass('글쓰기','a');asked.length=focus.length=0;
+    return {...f,told,answer,ended,asked,focus,sessionStorage,close:()=>api.close(),press:()=>at.form.listen.submit({preventDefault(){}})};
+  }
+  test(path+' a password answered after its sheet was closed opens nothing: no key, no owner, no private post; that key is ended, one there before stays',async()=>{
+    for(const had of [null,'가상-앞의-열쇠']){
+      const f=password(had),was=f.now(),sent=f.press();f.close();assert.equal(await f.told,false);
+      f.answer.resolve({token:'가상-늦은-열쇠',ttl:9e6,post:{id:'a'}});await sent;
+      assert.deepEqual(f.now(),was);assert.equal(f.sessionStorage.getItem('log:token'),had);assert.deepEqual(f.asked,[]);
+      assert.deepEqual(f.ended,[['/api/log/session','DELETE','Bearer 가상-늦은-열쇠']]);
+    }
+    const f=password(null),sent=f.press();f.close();f.answer.reject(Object.assign(Error('no'),{status:401}));await sent;assert.deepEqual(f.focus,[]);
+    const g=password('가상-앞의-열쇠'),on=g.press();g.answer.resolve({token:'가상-새-열쇠',ttl:9e6,post:{id:'a'}});await on;
+    assert.equal(await g.told,true);assert.equal(g.now().token,'가상-새-열쇠');assert.equal(g.now().owner,true);assert.equal(g.asked[0],'kept a');assert.deepEqual(g.ended,[['/api/log/session','DELETE','Bearer 가상-앞의-열쇠']]);
+  });
+  test(path+' a new post is given the day it is in Korea, wherever the device is; a post keeps the day the owner gave it',async()=>{
+    const zone=process.env.TZ,korea=section('function today()','let token');
+    try{
+      for(const [tz,at,day] of [['America/Los_Angeles','2026-12-26T16:30:00Z','2026-12-27'],['Pacific/Auckland','2026-12-31T12:00:00Z','2026-12-31'],['Asia/Seoul','2026-12-31T15:00:00Z','2027-01-01']]){
+        process.env.TZ=tz;const now=Date.parse(at),Date_=class extends Date{constructor(...a){super(...(a.length?a:[now]))}static now(){return now}};
+        const base=post=>run({Date:Date_,post,cat:''},korea+/const base\s*=\s*\{\s*date:.*/.exec(js)[0],'base').base;
+        assert.equal(base(null).date,day,tz);assert.equal(base({date:'2020-02-03',title:'글'}).date,'2020-02-03');
+        const kept={};await run({Date:Date_,window:{BroadcastChannel:true},location:{hash:'#research-'+'0a'.repeat(16),pathname:'/log/',search:''},history:{replaceState(){}},document:{documentElement:{classList:{add(){}}}},toast(){},
+          sessionStorage:storage(),askPass:async()=>true,editor:async(_,k,d)=>{kept.date=d.date},BroadcastChannel:class{postMessage(m){if(m==='ready')this.onmessage({data:{text:'옮긴 말',source:'가상 논문, 3면'}})}close(){}}},
+          korea+section('async function researchImport(','async function editor('),'researchImport').researchImport();
+        assert.equal(kept.date,day,tz);
+      }
+    }finally{if(zone===undefined)delete process.env.TZ;else process.env.TZ=zone}
+  });
+  test(path+' every sheet with a heading is read out by it: the password, the trash, the question before something is lost',async()=>{
+    const el=()=>({at:{},dataset:{},classList:{add(){},remove(){},contains:()=>false},listen:{},setAttribute(k,v){this.at[k]=v},addEventListener(t,f){this.listen[t]=f},append(){},remove(){},contains:()=>false,focus(){},
+      querySelector(k){const m=k==='h2'?/<h2[^>]*>([^<]*)</.exec(this.innerHTML):null;return m&&{textContent:m[1]}},querySelectorAll(){return [el(),el()]}});
+    let sheet;const document={createElement:el,body:{append(_,x){sheet=x},style:{}},addEventListener(){},removeEventListener(){},getElementById:()=>null,querySelectorAll:()=>[]};
+    const f=run({document,esc:String,requestAnimationFrame(){},watchBack(){},topSheet(){},setTimeout(){}},section('function sheet(','const askGone ='),'sheet,ask');
+    f.sheet('<form class="pin"><h2>글쓰기</h2></form>');assert.equal(sheet.at['aria-label'],'글쓰기');
+    f.ask('지우기','되돌릴 수 없어요.','지우기');assert.equal(sheet.at['aria-label'],'지우기');assert.equal(sheet.at.role,'alertdialog');
+    f.sheet('<div>차례</div>');assert.equal(sheet.at['aria-label'],undefined);
+  });
   test(path+' each writing window keeps its own draft; what waits is offered, whichever slot, and told from what another tab has open',async()=>{
     const window={sessionStorage:storage(),localStorage:storage()},held=new Set();
     const navigator={locks:{request(name,f){held.add(name);const p=f();p.then(()=>held.delete(name));return p},query:async()=>({held:[...held].map(name=>({name}))})}};
@@ -187,10 +234,10 @@ for (const path of ['site/log','../log']) {
     const status={classList:{remove(){}},textContent:''};
     const call=(url,{body,timeout}={})=>{const d=deferred();sent.push({url,body,timeout,...d});return d.promise};
     const code=js.slice(js.lastIndexOf("$('f-save').addEventListener",js.indexOf('async function save()'))).split(/if\s*\(incoming\)/)[0];
-    const env={window,$,call,state,status,ask:async(t,x)=>{state.asked.push(x);return false},relogin:async()=>false,fail(){state.errors++},go(){},toast(){},keepPost(){},placeEntry(){},plainPost(p){return p},keepListO(){},loadList:async()=>false,shownId,params:()=>({p:shownId}),drawPost(p){state.under=p},refreshVisibleList(){state.under='list'},
+    const env={window,$,call,state,status,ask:async(t,x)=>{state.asked.push(x);return !!state.yes},relogin:async()=>false,fail(){state.errors++},go(){},toast(){},keepPost(){},placeEntry(){},plainPost(p){return p},keepListO(){},loadList:async()=>false,shownId,params:()=>({p:shownId}),drawPost(p){state.under=p},refreshVisibleList(){state.under='list'},
       syncChips(){},growT(){},caretIn(){},dirty(){},fill(b){state.body=b}};
     const f=run(env,drafts+`
-      let did='',free=()=>{},done=false,saveT=0,saving=false,rev='',force=false,lost=null,isNew=true,sent=false;${over};const kstToday=()=>'2026-12-18';
+      let did='',free=()=>{},done=false,saveT=0,saving=false,rev='',lost=null,isNew=true,sent=false;${over};const today=()=>'2026-12-18';
       let researchKey='';const id='abcdefghij',post=null,ups=new Set(),ed={querySelector:()=>null,focus(){}},base={};
       const s={close(){state.closed++},el:{dataset:{dirty:'1'},querySelectorAll:()=>state.rows,querySelector:()=>null}},text=()=>state.body,curCover=()=>'',worth=()=>true,waits=state.waits,undos=[],redos=[];let coverKey,stretch;
       ${section('const snap =','const status =')}
@@ -235,6 +282,17 @@ for (const path of ['site/log','../log']) {
         assert.deepEqual(state.asked,[]);assert.equal(sent[3].body.base,'r2');assert.equal(sent[3].body.body,'more');assert.equal(sent[3].body.force,undefined);
         sent[3].resolve({post:{rev:'r3'},entry:{}});await q;assert.equal(state.closed,1);
       }else{await q;assert.equal(sent.length,3);assert.equal(state.asked.length,1);assert.match(state.asked[0],/다른 기기에서/);assert.equal(state.closed,0)}
+    }
+  });
+  test(path+' 덮어쓰기 and 다시 저장 go over what the owner was told of; what another device saves meanwhile is asked about again',async()=>{
+    const turn=()=>new Promise(r=>setImmediate(r)),clash=(rev,gone)=>Object.assign(Error('conflict'),{status:409,data:{error:'conflict',gone,rev}});
+    for(const gone of [false,true]){
+      const {state,sent}=editor("rev='r1';isNew=false");state.yes=true;
+      const p=state.save();sent[0].reject(clash('r2',gone));await turn();
+      assert.deepEqual([sent[1].body.base,sent[1].body.body,sent[1].body.force],['r2','original',undefined]);
+      sent[1].reject(clash('r3',false));await turn();sent[2].resolve({post:{title:'제목',date:'2026-12-01',cat:'',body:'다른 기기에서 더 쓴 글',private:false,cover:'',rev:'r3'}});await turn();
+      assert.equal(state.asked.length,2);assert.match(state.asked[0],gone?/지운 글/:/먼저 고쳤어요/);assert.match(state.asked[1],/먼저 고쳤어요/);assert.equal(sent[3].body.base,'r3');
+      sent[3].resolve({post:{rev:'r4'},entry:{}});await p;assert.equal(state.closed,1);
     }
   });
   test(path+' a new post sent before without an answer is looked at before it goes again: never over what was written on in it elsewhere',async()=>{

@@ -382,7 +382,7 @@ for(const dir of ['site/log','../log']){
     assert.match(js,/sampleText\s*=\s*firstWords\(body\)/);
   });
   it('a post dated ahead says 예약 to the owner, known by the list or by the key, and offers no address',()=>{
-    const f=run({},'let owner=false,token=null;'+section('const kstToday =','const lockMark ='),'ahead,own(o,k){owner=o;token=k}'),later={date:'2999-01-01'};
+    const f=run({today:()=>'2026-12-18'},'let owner=false,token=null;'+section('const ahead =','const lockMark ='),'ahead,own(o,k){owner=o;token=k}'),later={date:'2999-01-01'};
     assert.ok(!f.ahead(later));f.own(false,'k');assert.ok(f.ahead(later));f.own(true,null);assert.ok(f.ahead(later));assert.ok(!f.ahead({...later,private:true}));assert.ok(!f.ahead({date:'2020-01-01'}));
     const draw=section('function drawPost(','function copySection(');
     assert.match(draw,/\$\{ahead\(post\)\s*\?\s*'<span class="ahd">예약<\/span>'\s*:\s*post\.private\s*\?/);assert.match(draw,/if\s*\(!ahead\(post\)\)\s*row\.append\(copy\)/);
