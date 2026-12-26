@@ -3,14 +3,18 @@
 // every part of the file this app does not know. A changed paragraph is written anew from its characters, the character shape
 // of each and the controls (a note, a table, a field) that stand among them.
 //
-// const d = await openHwp(bytes)   → { kind: 'hwpx' | 'hwp', sections: [{ list, page, outline, note, start }], fonts, char(id), para(id),
+// const d = await openHwp(bytes)   → { kind: 'hwpx' | 'hwp', sections: [{ list, page, outline, note, start }], spine, fonts, char(id), para(id),
 //                                      border(id), numbering(id), image(ref), changed(), text(), save(), withChar(id, change), withPara(id, change) }
+// spine = { paras: the sections }: a section put in or taken out is a change of it, as one of paragraphs is of their list.
+// The acts at the end of this file that change more than one paragraph (a page, the notes, the page numbers, a section) do it at
+// once and give what they did, [{ l, before, after }], for 되돌리기 to put back; or the words why they did nothing.
 // list = { paras: [para] }; a para is never changed in place: edit(), split() and the others put new ones in the list, so what
 // was there before can be put back (되돌리기). A table with a row more is a new control in a new para, for the same reason.
 // para = { c: its characters, ch: [the shape of each], at: [the control standing there, or null], end, pid, brk, lines }
 // A shape the file lacks gets an id of its own here at once; the file gets it only when it is saved with the shape in use, and
 // may then know it by another number.
-import { crc32 } from './zipkit.js';
+import { crc32, dosTime } from './zipkit.js';
+import { sevenOf, latinOf, recordOf } from './hwpfaces.js';
 
 export const OBJ = '\uFFFC';   // where a control stands in a paragraph's characters
 const u16 = (b, o) => b[o] | b[o + 1] << 8;
@@ -38,7 +42,8 @@ let seq = 0;
 const para = (o) => ({ k: ++seq, c: '', ch: [], at: [], end: null, pid: '', dirty: false, lines: null, ...o });
 const anew = (p, o) => ({ ...p, dirty: true, lines: null, ...o });   // (한글's own line breaks no longer hold)
 const listOf = (paras, o = {}) => ({ paras, was: paras.slice(), ...o });
-const dirtyPara = (p) => p.dirty || p.at.some((a) => a && a.lists && a.lists.some(dirtyList));
+const unlined = (p) => (p.dirty || !p.seg ? p : { ...p, bare: true, lines: null });   // (as it is in the file but for the lines 한글 laid it out in, which no longer hold)
+const dirtyPara = (p) => p.dirty || p.bare || p.at.some((a) => a && a.lists && a.lists.some(dirtyList));
 export const dirtyList = (l) => l.paras.length !== l.was.length || l.paras.some((p, i) => p !== l.was[i] || dirtyPara(p));
 // controls that show nothing of their own, or stand under the paragraph (a table): never lost by typing over the text around them
 export const shown = (a) => !a || !(a.k === 'hid' || a.k === 'table' || a.k === 'box' || a.k === 'pic');
@@ -126,6 +131,14 @@ export function cut(list, i, s, j, e, all = false) {
   list.paras = [...was.slice(0, i), head, tail, ...was.slice(j + 1)]; merge(list, i + 1);
 }
 const plain = (p) => p.c.replaceAll(OBJ, '');
+// What a section is set up by is read at its control, which stands first in the section's text: another setting is another control
+// in another paragraph. page: 1/100 pt, as it stands upright, land: laid on its side; note: the signs round a note's number, where
+// numbers begin (each: '' go on, by 'section', by 'page'), rule: how long the line over the notes is (0 none, -1 5 cm, -4 as wide as the text)
+const NOTE = { form: 0, pre: '', post: ')', start: 1, each: '', rule: -1, above: 850, below: 567, between: 283 }, EACH = ['', 'section', 'page'];
+const UNSET = { page: { w: 0, h: 0, l: 0, r: 0, t: 0, b: 0, hd: 0, ft: 0, gut: 0, land: false }, note: { fn: NOTE, en: NOTE }, start: 0, hide: false, outline: '', master: false };
+const homeOf = (s) => s.list.paras.findIndex((p) => p.at.some((a) => a && a.sec));   // the paragraph that control stands in
+const section = (o) => ({ ...o, get set() { const p = this.list.paras[homeOf(this)]; return p ? p.at.find((a) => a && a.sec).set : UNSET; }, get page() { return this.set.page; }, get note() { return this.set.note; }, get start() { return this.set.start; }, get outline() { return this.set.outline; } });
+export const textOf = (g) => { const turn = g.land && g.w < g.h; return { w: (turn ? g.h : g.w) - g.l - g.r - g.gut, h: (turn ? g.w : g.h) - g.t - g.b - g.hd - g.ft }; };   // how much room the text has
 // the shapes made here, by the ids they have here; and whether a paragraph wears one
 const noShapes = () => ({ char: new Map(), para: new Map(), border: new Map() });
 const madeOf = (fresh) => (p) => fresh.para.has(p.pid) || fresh.char.has(p.end.id) || (fresh.char.size > 0 && p.ch.some((r) => fresh.char.has(r.id)));
@@ -192,6 +205,7 @@ const attr = (node, name) => { const m = node && new RegExp('(?:^|\\s)' + name +
 const num = (node, name, or = 0) => { const v = attr(node, name), n = Number(v); if (v === '' || !Number.isFinite(n)) return or; return n > 0x7fffffff ? n - 0x100000000 : n; };
 const kid = (node, name) => (node ? node.k.find((c) => c.n === name) : undefined);
 const kids = (node, name) => (node ? node.k.filter((c) => c.n === name) : []);
+const every = (node, name) => (node && node.k ? node.k.flatMap((c) => (c.n === name ? [c] : every(c, name))) : []);
 const deep = (node, name) => { for (const c of node ? node.k : []) { if (c.n === name) return c; if (c.k) { const d = deep(c, name); if (d) return d; } } return undefined; };
 // an element's attributes with one of them set, or added
 const withAttr = (a, name, v) => { const re = new RegExp('((?:^|\\s)' + name + '\\s*=\\s*)(?:"[^"]*"|\'[^\']*\')'), s = `"${quoted(String(v))}"`; return re.test(a) ? a.replace(re, (m, h) => h + s) : `${a} ${name}=${s}`; };
@@ -200,7 +214,8 @@ const PIC = /^(?:pic)$/, SHAPE = /^(?:rect|ellipse|polygon|container|textart|cur
 
 const WHAT = { PAGE: 'page', FOOTNOTE: 'fn', ENDNOTE: 'en', PICTURE: 'pic', TABLE: 'table', EQUATION: 'eq', TOTAL_PAGE: 'pages' }, KINDS = ['page', 'fn', 'en', 'pic', 'table', 'eq', 'pages'];
 const FORMS = ['DIGIT', 'CIRCLED_DIGIT', 'ROMAN_CAPITAL', 'ROMAN_SMALL', 'LATIN_CAPITAL', 'LATIN_SMALL', 'CIRCLED_LATIN_CAPITAL', 'CIRCLED_LATIN_SMALL', 'HANGUL_SYLLABLE', 'CIRCLED_HANGUL_SYLLABLE', 'HANGUL_JAMO', 'CIRCLED_HANGUL_JAMO', 'HANGUL_PHONETIC', 'IDEOGRAPH', 'CIRCLED_IDEOGRAPH'];
-const PLACES = ['NONE', 'TOP_LEFT', 'TOP_CENTER', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT', 'OUTSIDE_TOP', 'OUTSIDE_BOTTOM', 'INSIDE_TOP', 'INSIDE_BOTTOM'];
+export const PLACES = ['NONE', 'TOP_LEFT', 'TOP_CENTER', 'TOP_RIGHT', 'BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT', 'OUTSIDE_TOP', 'OUTSIDE_BOTTOM', 'INSIDE_TOP', 'INSIDE_BOTTOM'];
+const HIDES = ['hideHeader', 'hideFooter', 'hideMasterPage', 'hideBorder', 'hideFill', 'hidePageNum'];   // (감추기: 1, 2, 4 … 32)
 const form = (v) => Math.max(0, FORMS.indexOf(v)), code = (v) => (+v ? String.fromCharCode(+v) : ''), any = () => Math.floor(Math.random() * 0x7ffffffe) + 1;
 // what a stretch of XML holds. Each thing found remembers the text it lies in (src), so that things of more than one text
 // (the file's, and those made here) stand in one list
@@ -212,20 +227,29 @@ function hwpxReader(x, doc) {
     const it = c.n === 'ctrl' ? c.k.find((q) => q.n !== '#') : c;
     if (!it) return a;
     a.field = kids(c, 'fieldBegin').length - kids(c, 'fieldEnd').length;   // (one ctrl may hold several things)
+    for (const q of c.n === 'ctrl' ? c.k : []) {
+      if (q.n === 'newNum') a.start = { of: WHAT[attr(q, 'numType')] || 'page', no: num(q, 'num', 1) };
+      else if (q.n === 'pageNum') a.pages = { pos: attr(q, 'pos'), form: form(attr(q, 'formatType')), side: attr(q, 'sideChar') };
+      else if (q.n === 'pageHiding') a.hide = HIDES.reduce((n, k, i) => n | (attr(q, k) === '1' ? 1 << i : 0), 0);
+      else if (q.n === 'colPr') a.cols = num(q, 'colCount', 1);
+    }
     if (it.n === 'footNote' || it.n === 'endNote') { a.k = 'note'; a.end = it.n === 'endNote'; a.no = a.was = num(it, 'number'); a.pre = code(attr(it, 'prefixChar')); a.post = code(attr(it, 'suffixChar')); a.node = it; }
     else if (it.n === 'tbl') { a.k = 'table'; a.lists = []; a.node = it; size(a, it); a.table = table(it, a.lists); const cap = kid(it, 'caption'); if (cap) { a.cap = sub(cap); a.lists.push(...a.cap); a.lists.sort((p, q) => p.s - q.s); } return a; }
     else if (PIC.test(it.n)) { a.k = 'pic'; a.img = attr(deep(it, 'img'), 'binaryItemIDRef'); size(a, it); }
     else if (it.n === 'equation') { a.k = 'eq'; const s = kid(it, 'script'); a.text = s ? unxml(x.slice(s.is, s.ie)).trim() : ''; }
     else if (it.n === 'autoNum') { const f = kid(it, 'autoNumFormat'); Object.assign(a, { k: 'num', of: WHAT[attr(it, 'numType')] || 'page', no: num(it, 'num', 1), form: form(attr(f, 'type')), pre: attr(f, 'prefixChar'), post: attr(f, 'suffixChar'), sup: attr(f, 'supscript') === '1' }); a.text = counted(a.no, a.form); }
-    else if (it.n === 'newNum') a.start = { of: WHAT[attr(it, 'numType')] || 'page', no: num(it, 'num', 1) };
-    else if (it.n === 'pageNum') a.pages = { pos: attr(it, 'pos'), form: form(attr(it, 'formatType')), side: attr(it, 'sideChar') };
-    else if (it.n === 'colPr') a.cols = num(it, 'colCount', 1);
     else if (it.n === 'dutmal') { a.k = 'eq'; const s = kid(it, 'mainText'); a.text = s ? unxml(x.slice(s.is, s.ie)) : ''; }
     else if (SHAPE.test(it.n)) { a.k = 'box'; size(a, it); a.img = attr(deep(it, 'img'), 'binaryItemIDRef'); }
-    else if (it.n === 'secPr') a.sec = it;
+    else if (it.n === 'secPr') { a.sec = it; a.set = setOf(it); }
     else if (it.n === 'header' || it.n === 'footer' || it.n === 'hiddenComment') { a.off = true; if (it.n !== 'hiddenComment') { a.foot = it.n === 'footer'; a.on = attr(it, 'applyPageType').toLowerCase() || 'both'; } }
     const l = sub(it); if (l.length) a.lists = l;
     return a;
+  };
+  const setOf = (pr) => {
+    const pg = kid(pr, 'pagePr'), mg = kid(pg, 'margin');
+    const note = (name) => { const q = kid(pr, name), f = kid(q, 'autoNumFormat'), m = kid(q, 'numbering'), l = kid(q, 'noteLine'), g = kid(q, 'noteSpacing'); return q ? { form: form(attr(f, 'type')), pre: attr(f, 'prefixChar'), post: attr(f, 'suffixChar'), start: num(m, 'newNum', 1), each: { ON_SECTION: 'section', ON_PAGE: 'page' }[attr(m, 'type')] || '', rule: attr(l, 'type') === 'NONE' ? 0 : num(l, 'length'), above: num(g, 'aboveLine'), below: num(g, 'belowLine'), between: num(g, 'betweenNotes') } : NOTE; };
+    return { outline: attr(pr, 'outlineShapeIDRef'), start: num(kid(pr, 'startNum'), 'page'), hide: attr(kid(pr, 'visibility'), 'hideFirstPageNum') === '1', master: num(pr, 'masterPageCnt') > 0 || !!kid(pr, 'masterPage'), note: { fn: note('footNotePr'), en: note('endNotePr') },
+      page: { w: num(pg, 'width'), h: num(pg, 'height'), l: num(mg, 'left'), r: num(mg, 'right'), t: num(mg, 'top'), b: num(mg, 'bottom'), hd: num(mg, 'header'), ft: num(mg, 'footer'), gut: num(mg, 'gutter'), land: attr(pg, 'landscape') === 'NARROWLY' } };
   };
   const size = (a, it) => { const z = kid(it, 'sz'); a.w = num(z, 'width'); a.h = num(z, 'height'); a.inline = attr(kid(it, 'pos'), 'treatAsChar') === '1'; a.flow = { TOP_AND_BOTTOM: 'block', BEHIND_TEXT: 'behind', IN_FRONT_OF_TEXT: 'front' }[attr(it, 'textWrap')] || 'beside'; };
   const table = (t, lists) => {
@@ -269,12 +293,7 @@ function linesOf(rows, idx, n) {
 }
 function hwpxSection(x, doc) {
   const root = parseXml(x), sec = root.k.find((n) => n.n !== '#'), top = kids(sec, 'p');
-  if (!top.length) return { x, list: listOf([], { src: x, s: 0, e: 0 }), page: {}, outline: '', note: {} };
-  const list = listOf(hwpxReader(x, doc).paras(top), { src: x, s: top[0].s, e: top[top.length - 1].e });
-  const pr = list.paras.flatMap((p) => p.at).find((a) => a && a.sec)?.sec, pg = kid(pr, 'pagePr'), mg = kid(pg, 'margin');
-  const note = (n) => { const q = kid(pr, n), f = kid(q, 'autoNumFormat'), m = kid(q, 'numbering'); return { form: form(attr(f, 'type')), pre: attr(f, 'prefixChar'), post: q ? attr(f, 'suffixChar') : ')', start: num(m, 'newNum', 1), each: { ON_SECTION: 'section', ON_PAGE: 'page' }[attr(m, 'type')] || '' }; };
-  return { x, list, outline: attr(pr, 'outlineShapeIDRef'), start: num(kid(pr, 'startNum'), 'page'), note: { fn: note('footNotePr'), en: note('endNotePr') },
-    page: { w: num(pg, 'width'), h: num(pg, 'height'), l: num(mg, 'left'), r: num(mg, 'right'), t: num(mg, 'top'), b: num(mg, 'bottom'), hd: num(mg, 'header'), ft: num(mg, 'footer'), land: attr(pg, 'landscape') === 'NARROWLY' } };
+  return section({ x, list: top.length ? listOf(hwpxReader(x, doc).paras(top), { src: x, s: top[0].s, e: top[top.length - 1].e }) : listOf([], { src: x, s: 0, e: 0 }) });
 }
 const SAME = { char: (id) => id, para: (id) => id };
 const raised = (was, c) => [c.sup ?? (was.sup && !c.sub), c.sub ?? (was.sub && !c.sup)];   // (one or the other, never both)
@@ -298,7 +317,7 @@ function hwpxWriter(as = SAME) {
     if (!dirtyPara(p)) return p.src.slice(p.s, p.e);
     if (!p.dirty) return stretch(p.src, p.s, p.e, p.at.flatMap((a) => (a && a.lists) || []), p.seg);
     const ns = nsOf(p);
-    let a = withAttr(withAttr(p.a, 'paraPrIDRef', as.para(p.pid)), 'pageBreak', p.brk ? 1 : 0), out = '';
+    let a = withAttr(withAttr(p.a, 'paraPrIDRef', as.para(p.pid)), 'pageBreak', p.brk ? 1 : 0), out = ''; if (p.sid) a = withAttr(a, 'styleIDRef', p.sid);
     if (p.fresh) a = a.replace(/(\s)(id)="[^"]*"/, (m, s, k) => `${s}${k}="${any()}"`).replace(/columnBreak="1"/g, 'columnBreak="0"');
     for (let i = 0; i < p.c.length || (!p.c.length && i === 0);) {
       const ref = p.ch[i] || p.end; let run = '', t = null;
@@ -320,13 +339,15 @@ function hwpxWriter(as = SAME) {
 const LINE = { SOLID: 'solid', DASH: 'dashed', DOT: 'dotted', DASH_DOT: 'dashed', DASH_DOT_DOT: 'dashed', LONG_DASH: 'dashed', CIRCLE: 'dotted', DOUBLE_SLIM: 'double', SLIM_THICK: 'double', THICK_SLIM: 'double', SLIM_THICK_SLIM: 'double' };
 const ALIGN = ['justify', 'left', 'right', 'center', 'justify', 'justify'];
 
+const faced = (seven) => ({ font: seven[0][0], latin: latinOf(seven), seven });   // the faces of a shape, one for each script: [name, whether it is of 한글's own kind (HFT)]
 const LANGS = ['HANGUL', 'LATIN', 'HANJA', 'JAPANESE', 'OTHER', 'SYMBOL', 'USER'];
 const CHAR_PARTS = ['fontRef', 'ratio', 'spacing', 'relSz', 'offset', 'italic', 'bold', 'underline', 'strikeout', 'outline', 'shadow', 'emboss', 'engrave', 'supscript', 'subscript'];   // (the order the format holds them to)
 const DRAWN = /^(?:SOLID|DASH|DOT|DASH_DOT|DASH_DOT_DOT|LONG_DASH|CIRCLE|DOUBLE_SLIM|SLIM_THICK|THICK_SLIM|SLIM_THICK_SLIM|WAVE|DOUBLE_?WAVE)$/;   // (한글 draws no 3D line through letters: files carry that name where nothing shows)
 const SUBLIST = ' id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="TOP" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0"';
 // a text with some of its stretches replaced: [[from, to, what]]
 const patch = (x, s, e, cuts) => { let out = '', at = s; for (const [a, b, w] of cuts.sort((p, q) => p[0] - q[0])) { out += x.slice(at, a) + w; at = b; } return out + x.slice(at, e); };
-const retag = (x, node, set) => { let a = node.a; for (const [k, v] of Object.entries(set)) a = withAttr(a, k, v); const open = x.slice(node.s, node.is); return [node.s, node.is, /^<[^\s>/]+/.exec(open)[0] + a + (/\/\s*>$/.test(open) ? '/>' : '>')]; };
+// an element's tag with some of its attributes set anew; null takes one out, undefined leaves it
+const retag = (x, node, set) => { let a = node.a; for (const [k, v] of Object.entries(set)) if (v !== undefined) a = v === null ? a.replace(new RegExp('\\s+' + k + '\\s*=\\s*(?:"[^"]*"|\'[^\']*\')'), '') : withAttr(a, k, v); const open = x.slice(node.s, node.is); return [node.s, node.is, /^<[^\s>/]+/.exec(open)[0] + a + (/\/\s*>$/.test(open) ? '/>' : '>')]; };
 
 async function openHwpx(bytes) {
   const zip = readZip(bytes), byName = new Map(zip.map((e) => [e.name, e]));
@@ -335,21 +356,21 @@ async function openHwpx(bytes) {
   if (/encryption-data/.test(manifest)) fail('암호가 걸린 한글 파일입니다. 한글에서 암호를 푼 뒤 올리세요.');
   const names = zip.map((e) => e.name).filter((n) => /^Contents\/section\d+\.xml$/i.test(n)).sort((a, b) => a.match(/\d+/)[0] - b.match(/\d+/)[0]);
   if (!names.length) fail('본문이 없는 한글 파일입니다');
-  const refs = new Map(), fresh = noShapes(), sections = [];
+  const refs = new Map(), fresh = noShapes(), base = [];
   const doc = { shape: (a) => { let r = refs.get(a); if (!r) refs.set(a, r = { a, id: (/charPrIDRef\s*=\s*"([^"]*)"/.exec(a) || [])[1] || '0' }); return r; },
     made: madeOf(fresh) };
-  for (const name of names) sections.push({ name, ...hwpxSection(await text(name), doc) });
+  for (const name of names) base.push(hwpxSection(await text(name), doc));
   const headText = await text('Contents/header.xml'), head = parseXml(headText), items = new Map(), of = (n) => n.src ?? headText;
-  const hpf = parseXml(await text('Contents/content.hpf'));
+  const hpfText = await text('Contents/content.hpf'), hpf = parseXml(hpfText), rdf = await text('META-INF/container.rdf');
   for (const it of kids(deep(hpf, 'manifest'), 'item')) items.set(attr(it, 'id'), attr(it, 'href'));
   const by = (wrap, name) => { const m = new Map(); for (const n of kids(deep(head, wrap), name)) m.set(attr(n, 'id'), n); return m; };
   const chars = by('charProperties', 'charPr'), prs = by('paraProperties', 'paraPr'), fills = by('borderFills', 'borderFill'), nums = by('numberings', 'numbering'), buls = by('bullets', 'bullet');
-  const faces = LANGS.map((L) => kids(deep(head, 'fontfaces'), 'fontface').find((f) => attr(f, 'lang') === L)), faceId = (i, name) => { const f = kids(faces[i], 'font').find((q) => attr(q, 'face') === name); return f && attr(f, 'id'); };
-  const fonts = new Map(); for (const f of kids(faces[0], 'font')) fonts.set(attr(f, 'id'), attr(f, 'face'));
+  const faces = LANGS.map((L) => kids(deep(head, 'fontfaces'), 'fontface').find((f) => attr(f, 'lang') === L)), faceNode = (i, [name, hft]) => kids(faces[i], 'font').find((q) => attr(q, 'face') === name && (attr(q, 'type') === 'HFT') === hft), faceId = (i, face) => { const f = faceNode(i, face); return f && attr(f, 'id'); };
+  const fonts = faces.map((w) => new Map(kids(w, 'font').map((f) => [attr(f, 'id'), [attr(f, 'face'), attr(f, 'type') === 'HFT']])));
   // (margins and headings may stand in a switch: a form for newer 한글, in 1/100 pt, and one for older, in halves of that)
   const forms = (n, name) => [n, ...kids(n, 'switch').flatMap((s) => s.k)].filter((q) => kid(q, name)), per = (q) => (q.n === 'case' ? 100 : 200);
   const make = {
-    char: (id) => { const n = chars.get(id); if (!n) return {}; const u = attr(kid(n, 'underline'), 'type'), s = attr(kid(n, 'strikeout'), 'shape'), sh = color(attr(n, 'shadeColor')); return { size: num(n, 'height', 1000) / 100, color: color(attr(n, 'textColor')), font: n.face || fonts.get(attr(kid(n, 'fontRef'), 'hangul')) || '', b: !!kid(n, 'bold'), i: !!kid(n, 'italic'), u: u === 'BOTTOM', s: DRAWN.test(s), sup: !!kid(n, 'supscript'), sub: !!kid(n, 'subscript'), shade: sh, sp: num(kid(n, 'spacing'), 'hangul') }; },
+    char: (id) => { const n = chars.get(id); if (!n) return {}; const u = attr(kid(n, 'underline'), 'type'), s = attr(kid(n, 'strikeout'), 'shape'), sh = color(attr(n, 'shadeColor')); return { size: num(n, 'height', 1000) / 100, color: color(attr(n, 'textColor')), ...faced(n.face || LANGS.map((L, i) => fonts[i].get(attr(kid(n, 'fontRef'), L.toLowerCase())) || ['', false])), wide: num(kid(n, 'ratio'), 'hangul', 100), b: !!kid(n, 'bold'), i: !!kid(n, 'italic'), u: u === 'BOTTOM', s: DRAWN.test(s), sup: !!kid(n, 'supscript'), sub: !!kid(n, 'subscript'), shade: sh, sp: num(kid(n, 'spacing'), 'hangul') }; },
     para: (id) => {
       const n = prs.get(id); if (!n) return {};
       const from = forms(n, 'margin')[0] || n, unit = per(from);
@@ -382,7 +403,7 @@ async function openHwpx(bytes) {
       if (c.u !== undefined && c.u !== make.char(id).u) line('underline', 'type', c.u && 'BOTTOM', 'NONE');
       if (c.s !== undefined && c.s !== make.char(id).s) line('strikeout', 'shape', c.s && 'SOLID', 'NONE');
       const [sup, sub] = raised(make.char(id), c); put('supscript', sup); put('subscript', sub);
-      if (c.font) { const ids = LANGS.map((L, i) => faceId(i, c.font)); face = ids.every(Boolean) ? '' : c.font; if (!face) put('fontRef', true, LANGS.map((L, i) => ` ${L.toLowerCase()}="${ids[i]}"`).join('')); }
+      if (c.faces) { const ids = c.faces.map((f, i) => faceId(i, f)); face = ids.every(Boolean) ? '' : c.faces; if (!face) put('fontRef', true, LANGS.map((L, i) => ` ${L.toLowerCase()}="${ids[i]}"`).join('')); }
       const rank = (q) => (CHAR_PARTS.indexOf(q[0]) + 1 || 99); parts.sort((p, q) => rank(p) - rank(q));
       return { raw: `<${ns}charPr${a}>${parts.map((q) => q[1]).join('')}</${ns}charPr>`, face };
     },
@@ -403,16 +424,23 @@ async function openHwpx(bytes) {
       const id = String(next[kind]++), n = parseXml(raw).k[0]; n.src = raw; n.face = face; stores[kind].set(id, n); fresh[kind].set(id, { raw, face }); return id;
     },
   };
+  // a face as the file has it for another script; else as 한글 writes it
+  const fontXml = (id, face) => {
+    const own = LANGS.map((L, i) => faceNode(i, face)).find(Boolean), r = recordOf(face); if (own) return patch(headText, own.s, own.e, [retag(headText, own, { id })]);
+    const says = ['weight', 'proportion', 'contrast', 'strokeVariation', 'armStyle', 'letterform', 'midline', 'xHeight'].map((k, i) => ` ${k}="${r && parseInt(r.ten.slice(4 + i * 2, 6 + i * 2), 16)}"`).join('');
+    return `<hh:font id="${id}" face="${quoted(face[0])}" type="${face[1] ? 'HFT' : 'TTF'}" isEmbedded="0"` + (!r ? '/>' : `>${r.instead ? `<hh:substFont face="${r.instead}" type="TTF" isEmbedded="0" binaryItemIDRef=""/>` : `<hh:typeInfo familyType="${face[1] && r.ten[1] === '1' ? 'FCAT_MYUNGJO' : 'FCAT_GOTHIC'}"${says}/>`}</hh:font>`);
+  };
   // the header with the shapes in use put after the file's own, and the ids they have there
   const header = (used) => {
-    const cuts = [], as = { char: new Map(), para: new Map() }, added = LANGS.map(() => []);
-    const fontRef = (face) => LANGS.map((L, i) => { let id = faceId(i, face); if (id === undefined && faces[i]) { let k = added[i].indexOf(face); if (k < 0) k = added[i].push(face) - 1; id = Math.max(-1, ...kids(faces[i], 'font').map((f) => num(f, 'id'))) + 1 + k; } return ` ${L.toLowerCase()}="${id ?? 0}"`; }).join('');
+    const cuts = [], as = { char: new Map(), para: new Map() }, added = LANGS.map(() => []), count = d.sections.length;
+    if (count !== base.length) cuts.push(retag(headText, head.k.find((n) => n.n !== '#'), { secCnt: count }));
+    const fontRef = (seven) => LANGS.map((L, i) => { const face = seven[i]; let id = faceId(i, face); if (id === undefined && faces[i]) { let k = added[i].findIndex((f) => f.join() === face.join()); if (k < 0) k = added[i].push(face) - 1; id = Math.max(-1, ...kids(faces[i], 'font').map((f) => num(f, 'id'))) + 1 + k; } return ` ${L.toLowerCase()}="${id ?? 0}"`; }).join('');
     for (const [kind, wrap] of [['char', 'charProperties'], ['para', 'paraProperties'], ['border', 'borderFills']]) {
       const ids = [...fresh[kind].keys()].filter((id) => used[kind].has(id)), w = deep(head, wrap); if (!ids.length) continue;
       const first = next[kind] - fresh[kind].size;
       cuts.push(retag(headText, w, { itemCnt: num(w, 'itemCnt', stores[kind].size - fresh[kind].size) + ids.length }), [w.ie, w.ie, ids.map((id, i) => { const { raw, face } = fresh[kind].get(id); if (kind !== 'border') as[kind].set(id, String(first + i)); const x = raw.replace(/(\sid=)""/, `$1"${first + i}"`); return face ? x.replace(/<([^\s>/]*:)?fontRef[^>]*>/, (m, ns = '') => `<${ns}fontRef${fontRef(face)}/>`) : x; }).join('')]);
     }
-    added.forEach((list, i) => { if (!list.length) return; const w = faces[i], from = Math.max(-1, ...kids(w, 'font').map((f) => num(f, 'id'))) + 1; cuts.push(retag(headText, w, { fontCnt: num(w, 'fontCnt', kids(w, 'font').length) + list.length }), [w.ie, w.ie, list.map((f, k) => `<hh:font id="${from + k}" face="${quoted(f)}" type="TTF" isEmbedded="0"/>`).join('')]); });
+    added.forEach((list, i) => { if (!list.length) return; const w = faces[i], from = Math.max(-1, ...kids(w, 'font').map((f) => num(f, 'id'))) + 1; cuts.push(retag(headText, w, { fontCnt: num(w, 'fontCnt', kids(w, 'font').length) + list.length }), [w.ie, w.ie, list.map((f, k) => fontXml(from + k, f)).join('')]); });
     return { text: cuts.length ? patch(headText, 0, headText.length, cuts) : '', as: { char: (id) => as.char.get(id) ?? id, para: (id) => as.para.get(id) ?? id } };
   };
 
@@ -420,6 +448,41 @@ async function openHwpx(bytes) {
     ref: (like, id) => doc.shape(withAttr(like.a, 'charPrIDRef', id)),
     style: (names) => { const s = kids(deep(head, 'styles'), 'style').find((q) => names.includes(attr(q, 'name')) || names.includes(attr(q, 'engName'))); return s ? { sid: attr(s, 'id'), pid: attr(s, 'paraPrIDRef'), cid: attr(s, 'charPrIDRef') } : null; },
     copy: (a) => { const x = hwpxWriter().atom(a), own = (m, k) => `${k}"${any()}"`; return read(x.replace(/(\sinst[iI]d=)"[^"]*"/g, own).replace(/<(?:[\w.-]+:)?(\w+)\s[^>]*>/g, (m, n) => (n === 'tbl' || n === 'equation' || PIC.test(n) || SHAPE.test(n) ? m.replace(/(\sid=)"[1-9]\d*"/, own) : m))); },   // (its own numbers, and those of what stands in it, given anew)
+    // the control a section is set up by, with what is named of its settings changed
+    sec(a, { page = {}, fn = {}, start, hide }) {
+      const x = hwpxWriter().atom(a), pr = parseXml(x).k[0], pg = kid(pr, 'pagePr'), q = kid(pr, 'footNotePr'), line = kid(q, 'noteLine'), cuts = [], set = (node, o) => { if (node && Object.values(o).some((v) => v !== undefined)) cuts.push(retag(x, node, o)); }, yes = (v, a, b) => (v === undefined ? undefined : v ? a : b);
+      set(pg, { width: page.w, height: page.h, landscape: yes(page.land, 'NARROWLY', 'WIDELY') });
+      set(kid(pg, 'margin'), { header: page.hd, footer: page.ft, gutter: page.gut, left: page.l, right: page.r, top: page.t, bottom: page.b });
+      set(kid(q, 'autoNumFormat'), { type: FORMS[fn.form], prefixChar: fn.pre, suffixChar: fn.post });
+      set(line, { length: fn.rule, type: yes(fn.rule, attr(line, 'type') === 'NONE' ? 'SOLID' : undefined, 'NONE') });
+      set(kid(q, 'noteSpacing'), { betweenNotes: fn.between, belowLine: fn.below, aboveLine: fn.above });
+      set(kid(q, 'numbering'), { type: ['CONTINUOUS', 'ON_SECTION', 'ON_PAGE'][EACH.indexOf(fn.each)], newNum: fn.start });
+      set(kid(pr, 'startNum'), { page: start }); set(kid(pr, 'visibility'), { hideFirstPageNum: yes(hide, 1, 0) });
+      return read(patch(x, pr.s, pr.e, cuts));
+    },
+    // one of the marks about the pages, set anew or made; null when it is taken out and nothing else stands in its control
+    mark(p, kind, a, v) {
+      const ns = nsOf(p), name = { pages: 'pageNum', start: 'newNum', hide: 'pageHiding', cols: 'colPr' }[kind];
+      const o = !v ? {} : kind === 'pages' ? { pos: v.pos, formatType: FORMS[v.form], sideChar: v.side } : kind === 'start' ? { num: v, numType: 'PAGE' } : Object.fromEntries(HIDES.map((k, i) => [k, v >> i & 1]));
+      if (!a) return read(`<${ns}ctrl><${ns}${name}${Object.entries(o).map(([k, t]) => ` ${k}="${quoted(String(t))}"`).join('')}/></${ns}ctrl>`);
+      const x = hwpxWriter().atom(a), c = parseXml(x).k[0], q = kid(c, name); if (!v && c.k.every((y) => y === q || y.n === '#')) return null;
+      return read(patch(x, c.s, c.e, [v ? retag(x, q, o) : [q.s, q.e, '']]));
+    },
+    cols: (p, a) => { const q = kid(parseXml(a.src.slice(a.s, a.e)).k[0], 'colPr'), ns = nsOf(p); return read(`<${ns}ctrl>${a.src.slice(a.s + q.s, a.s + q.e)}</${ns}ctrl>`); },
+    // a note with its number's kind and signs changed, in its control and before its text
+    renote(a, f) {
+      const x = hwpxWriter().atom(a), c = parseXml(x).k[0], q = kid(c, 'footNote'), side = (t) => t.charCodeAt(0) || null;
+      const own = every(q, 'autoNum').filter((y) => attr(y, 'numType') === 'FOOTNOTE').flatMap((y) => kids(y, 'autoNumFormat'));
+      return read(patch(x, c.s, c.e, [retag(x, q, { prefixChar: side(f.pre), suffixChar: side(f.post), flag: num(q, 'flag') & ~255 | f.form || null }), ...own.map((y) => retag(x, y, { type: FORMS[f.form], prefixChar: f.pre, suffixChar: f.post }))]));
+    },
+    // a header or a footer whose room was that of the page (w, h) takes that of the page as it is now
+    fit(a, was, now) {
+      const x = hwpxWriter().atom(a), c = parseXml(x).k[0], q = deep(c, 'subList');
+      return read(patch(x, c.s, c.e, q ? [retag(x, q, { textWidth: num(q, 'textWidth') === was.w ? now.w : undefined, textHeight: num(q, 'textHeight') === was.h ? now.h : undefined })] : []));
+    },
+    // (한글 finds the parts by their number, section0 on, so each must be where that leads)
+    sectioned: names.every((n, i) => n === `Contents/section${i}.xml` && items.get('section' + i) === n),
+    section: (s, paras) => section({ x: s.x.slice(0, s.list.s) + s.x.slice(s.list.e), list: { ...listOf([], { s: s.list.s, e: s.list.s }), paras } }),
     auto(p, end, no, f) { const ns = nsOf(p); return read(`<${ns}ctrl><${ns}autoNum num="${no}" numType="${end ? 'ENDNOTE' : 'FOOTNOTE'}"><${ns}autoNumFormat type="${FORMS[f.form]}" userChar="" prefixChar="${quoted(f.pre)}" suffixChar="${quoted(f.post)}" supscript="0"/></${ns}autoNum></${ns}ctrl>`); },
     note(p, q, { end, no, f, old }) {
       const ns = nsOf(p), name = ns + (end ? 'endNote' : 'footNote'), side = (k, v) => (v ? ` ${k}="${v.charCodeAt(0)}"` : '');
@@ -444,11 +507,20 @@ async function openHwpx(bytes) {
       return read(patch(x, n.s, n.e, [retag(x, n, { rowCnt: plan.rows, colCnt: plan.cols }), ...(sz ? [retag(x, sz, { width: plan.w, height: plan.h })] : []), [trs[0].s, trs[trs.length - 1].e, body]]));
     },
   };
-  return finish({ kind: 'hwpx', sections, fonts: [...new Set(fonts.values())], make, image, bank, build, fresh, async write(preview, used, renumber) {
-    const { text: headed, as } = header(used), put = new Map(), w = hwpxWriter(as);
+  // a part in which each section has a line or two of its own, for as many sections as there are now: a new one's are the last one's, under its number
+  const listed = (x, now) => {
+    const was = base.length, root = parseXml(x), lines = ['item', 'itemref', 'Description'].flatMap((n) => every(root, n)), of = (k) => lines.filter((c) => new RegExp(`section${k}(?:\\.xml)?"`).test(x.slice(c.s, c.e))), cuts = [];
+    for (let k = now; k < was; k++) for (const c of of(k)) cuts.push([c.s, c.e, '']);
+    if (now > was) for (const c of of(was - 1)) cuts.push([c.e, c.e, Array.from({ length: now - was }, (_, i) => x.slice(c.s, c.e).replaceAll('section' + (was - 1), 'section' + (was + i))).join('')]);
+    return patch(x, 0, x.length, cuts);
+  };
+  base[0].begin = num(deep(head, 'beginNum'), 'page', 1);
+  const d = finish({ kind: 'hwpx', sections: base, fonts: [...new Set([...fonts[0].values()].map((f) => f[0]))], make, image, bank, build, fresh, async write(preview, used, renumber) {
+    const { text: headed, as } = header(used), put = new Map(), w = hwpxWriter(as), { sections } = d, nameOf = (i) => names[i] ?? `Contents/section${i}.xml`, gone = new Set(names.slice(sections.length));
     if (headed) put.set('Contents/header.xml', enc.encode(headed));
+    if (sections.length !== base.length) { put.set('Contents/content.hpf', enc.encode(listed(hpfText, sections.length))); if (rdf) put.set('META-INF/container.rdf', enc.encode(listed(rdf, sections.length))); }
     sections.forEach((s, i) => {
-      if (!dirtyList(s.list) && !renumber[i]) return;
+      if (s === base[i] && !dirtyList(s.list) && !renumber[i]) return;
       let x = s.x.slice(0, s.list.s) + w.list(s.list) + s.x.slice(s.list.e);
       if (renumber[i]) {
         const at = { fn: renumber[i].fn, en: renumber[i].en }; let now = {};
@@ -457,18 +529,17 @@ async function openHwpx(bytes) {
           const no = now[WHAT[(/\snumType="([^"]*)"/.exec(m) || [])[1]]]; return no === undefined ? m : m.replace(/(\snum=)"[^"]*"/, `$1"${no}"`);
         });
       }
-      put.set(s.name, enc.encode(x));
+      put.set(nameOf(i), enc.encode(x));
     });
     if (byName.has('Preview/PrvText.txt')) put.set('Preview/PrvText.txt', enc.encode(preview));
-    const out = [];
+    const out = [], fill = async (e) => { const b = put.get(e.name); out.push(b ? { ...e, method: 8, crc: crc32(b), full: b.length, data: await deflate(b) } : e); };
     for (const e of zip) {
-      const b = put.get(e.name);
-      if (!b) { out.push(e); continue; }
-      const data = await deflate(b);
-      out.push({ ...e, method: 8, crc: crc32(b), full: b.length, data });
+      if (!gone.has(e.name)) await fill(e);
+      if (e.name === names.at(-1)) for (let i = names.length; i < sections.length; i++) await fill({ ...e, name: nameOf(i), raw: enc.encode(nameOf(i)) });
     }
     return writeZip(out);
   } });
+  return d;
 }
 
 /* ================= HWP 5: a compound file of records ================= */
@@ -522,7 +593,16 @@ function writeCompound(list) {   // the same directory, name by name; the stream
   for (let i = 0; i < 109; i++) v.setUint32(76 + i * 4, i < nf ? fs[i] : FREE, true);
   return join([h, ...body]);
 }
-const T = { STYLE: 26, FNOTE: 74, FACE: 19, BORDER: 20, CHAR: 21, NUM: 23, BULLET: 24, PARA: 25, BIN: 18, MAP: 17, P: 66, TEXT: 67, SHAPES: 68, SEG: 69, RANGE: 70, CTRL: 71, LIST: 72, PAGE: 73, COMP: 76, TABLE: 77, PIC: 85, EQ: 88 };
+// the streams of a storage (at: its place in the list, ids: theirs) in their order under it: by how long their names are, then by
+// their letters, as a balanced tree whose last row, where it is not full, is red
+function plant(list, at, ids) {
+  const name = (i) => list[i].name.toUpperCase(), full = Math.floor(Math.log2(ids.length + 1)), set = (i, o, v) => new DataView(list[i].raw.buffer).setUint32(o, v, true);
+  ids.sort((a, b) => name(a).length - name(b).length || (name(a) < name(b) ? -1 : 1));
+  const link = (a, z, row) => { if (a >= z) return FREE; const m = (a + z) >> 1, i = ids[m]; set(i, 68, link(a, m, row + 1)); set(i, 72, link(m + 1, z, row + 1)); list[i].raw[67] = row < full ? 1 : 0; return i; };
+  set(at, 76, link(0, ids.length, 0));
+}
+const entryOf = (name, data) => { const raw = new Uint8Array(128), v = new DataView(raw.buffer); for (let i = 0; i < name.length; i++) v.setUint16(i * 2, name.charCodeAt(i), true); if (name) v.setUint16(64, name.length * 2 + 2, true); raw[66] = name ? 2 : 0; raw.fill(255, 68, 80); return { name, type: raw[66], raw, data }; };   // (no name: a place not in use)
+const T = { DOC: 16, STYLE: 26, FNOTE: 74, FACE: 19, BORDER: 20, CHAR: 21, NUM: 23, BULLET: 24, PARA: 25, BIN: 18, MAP: 17, P: 66, TEXT: 67, SHAPES: 68, SEG: 69, RANGE: 70, CTRL: 71, LIST: 72, PAGE: 73, COMP: 76, TABLE: 77, PIC: 85, EQ: 88 };
 function records(b) {   // { tag, level, d: data, s, e: where it lies, k: the records under it }
   const root = { level: -1, k: [] }, st = [root];
   for (let p = 0; p + 4 <= b.length;) {
@@ -559,6 +639,12 @@ function hwpReader(b, doc) {
     }
     return out;
   };
+  const setOf = (r) => {
+    const d = r.d, pg = under(r, T.PAGE), v = (i) => (pg ? u32(pg.d, i * 4) : 0), notes = r.k.filter((q) => q.tag === T.FNOTE);
+    const note = (q) => { if (!q || q.d.length < 12) return NOTE; const n = q.d, f = u32(n, 0), s = (o) => (u16(n, o) ? String.fromCharCode(u16(n, o)) : ''); return { ...NOTE, form: f & 255, pre: s(6), post: s(8), start: u16(n, 10) || 1, each: EACH[f >>> 10 & 3] || '', ...(n.length >= 28 ? { rule: n[22] ? i32(n, 12) : 0, above: u16(n, 16), below: u16(n, 18), between: u16(n, 20) } : {}) }; };
+    return { outline: d.length >= 20 ? String(u16(d, 18)) : '', start: d.length >= 22 ? u16(d, 20) : 0, hide: d.length >= 8 && !!(u32(d, 4) >>> 5 & 1), master: r.k.some((q) => q.tag === T.LIST), note: { fn: note(notes[0]), en: note(notes[1]) },
+      page: { w: v(0), h: v(1), l: v(2), r: v(3), t: v(4), b: v(5), hd: v(6), ft: v(7), gut: v(8), land: pg && pg.d.length >= 40 ? !!(u32(pg.d, 36) & 1) : false } };
+  };
   const atom = (code, raw, r) => {
     const a = { k: 'hid', raw, code };
     if (code === 9) { a.k = 'ch'; return a; }
@@ -578,8 +664,9 @@ function hwpReader(b, doc) {
     else if (id === 'atno') { const f = u32(r.d, 4); Object.assign(a, { k: 'num', of: KINDS[f & 15] || 'page', no: u16(r.d, 8), form: f >>> 4 & 255, pre: sign(12), post: sign(14), sup: !!(f >>> 12 & 1) }); a.text = counted(a.no, a.form); }
     else if (id === 'nwno') a.start = { of: KINDS[u32(r.d, 4) & 15] || 'page', no: u16(r.d, 8) };
     else if (id === 'pgnp') { const f = u32(r.d, 4); a.pages = { pos: PLACES[f >>> 8 & 15] || 'NONE', form: f & 255, side: sign(14) }; }
+    else if (id === 'pghd') a.hide = u32(r.d, 4) & 63;
     else if (id === 'cold') a.cols = u16(r.d, 4) >>> 2 & 255 || 1;
-    else if (id === 'secd') a.sec = r;
+    else if (id === 'secd') { a.sec = r; a.set = setOf(r); }
     else if (id === 'head' || id === 'foot' || id === 'tcmt') { a.off = true; if (id !== 'tcmt') { a.foot = id === 'foot'; a.on = ['both', 'even', 'odd'][u32(r.d, 4) & 3] || 'both'; } }
     if ((id === 'tbl ' || id === 'gso ') && r.d.length >= 24) { a.w = u32(r.d, 16); a.h = u32(r.d, 20); a.inline = !!(r.d[4] & 1); a.flow = ['beside', 'block', 'behind', 'front'][u32(r.d, 4) >>> 21 & 7] || 'beside'; }
     return a;
@@ -619,10 +706,7 @@ function hwpSection(b, doc) {
   // a 바탕쪽 for the last page lies under the last paragraph, whichever that is: it is of what follows, not of the paragraph
   if (ps.length) { const under = ps.at(-1).k, n = under.findIndex((r) => r.tag === T.LIST); if (n > 0) under.length = n; }
   const list = ps.length ? listOf(ps.map(hwpReader(b, doc).one), { src: b, s: ps[0].s, e: last(ps[ps.length - 1]), level: 0 }) : listOf([], { src: b, s: 0, e: 0, level: 0 });
-  const sec = list.paras.flatMap((p) => p.at).find((a) => a && a.sec)?.sec, pg = sec && under(sec, T.PAGE), v = (i) => (pg ? u32(pg.d, i * 4) : 0);
-  const notes = sec ? sec.k.filter((r) => r.tag === T.FNOTE) : [], note = (r) => { if (!r || r.d.length < 12) return { form: 0, pre: '', post: ')', start: 1, each: '' }; const f = u32(r.d, 0), s = (o) => (u16(r.d, o) ? String.fromCharCode(u16(r.d, o)) : ''); return { form: f & 255, pre: s(6), post: s(8), start: u16(r.d, 10) || 1, each: ['', 'section', 'page'][f >>> 10 & 3] || '' }; };
-  return { b, list, outline: sec && sec.d.length >= 20 ? String(u16(sec.d, 18)) : '', start: sec && sec.d.length >= 22 ? u16(sec.d, 20) : 0, note: { fn: note(notes[0]), en: note(notes[1]) },
-    page: { w: v(0), h: v(1), l: v(2), r: v(3), t: v(4), b: v(5), hd: v(6), ft: v(7), land: pg && pg.d.length >= 40 ? !!(u32(pg.d, 36) & 1) : false } };
+  return section({ b, list, tail: b.length - list.e });
 }
 const lift = (b, up) => { const out = b.slice(), v = new DataView(out.buffer); for (let p = 0; p + 4 <= out.length;) { const h = u32(out, p); let n = h >>> 20; v.setUint32(p, ((h & ~(0x3ff << 10)) | ((h >>> 10 & 0x3ff) + up) << 10) >>> 0, true); p += 4; if (n === 0xfff) { n = u32(out, p); p += 4; } p += n; } return out; };   // records put that much deeper
 function hwpWriter(as = SAME) {
@@ -642,7 +726,7 @@ function hwpWriter(as = SAME) {
     const h = p.head.slice(), v = new DataView(h.buffer), L = level + 1;
     if (!p.dirty) {   // only what stands in it changed, or its place in the list: its own lines' layout is left out
       v.setUint32(0, ((u32(h, 0) & 0x7fffffff) | (end ? 0x80000000 : 0)) >>> 0, true);
-      const inner = p.at.flatMap((a) => (a && a.lists) || []), re = inner.some(dirtyList) && p.seg;
+      const inner = p.at.flatMap((a) => (a && a.lists) || []), re = (p.bare || inner.some(dirtyList)) && p.seg;
       if (re) v.setUint16(16, 0, true);
       out.push(record(T.P, level, h));
       stretch(b, p.s + (u32(b, p.s) >>> 20 === 0xfff ? 8 : 4) + p.head.length, p.e, inner, re ? [p.seg] : [], up);
@@ -664,7 +748,7 @@ function hwpWriter(as = SAME) {
     const sh = new DataView(new ArrayBuffer(shapes.length * 8)); shapes.forEach(([s, id], i) => { sh.setUint32(i * 8, s, true); sh.setUint32(i * 8 + 4, id, true); });
     const rt = new DataView(new ArrayBuffer(p.tags.length * 12)); p.tags.forEach(([s, e, t], i) => { rt.setUint32(i * 12, pos[s], true); rt.setUint32(i * 12 + 4, pos[e], true); rt.setUint32(i * 12 + 8, t, true); });
     v.setUint32(0, (n | (end ? 0x80000000 : 0)) >>> 0, true); v.setUint32(4, mask >>> 0, true); v.setUint16(8, as.para(p.pid), true); h[10] = p.sid; v.setUint16(12, shapes.length, true); v.setUint16(14, p.tags.length, true); v.setUint16(16, 0, true);
-    h[11] = (p.fresh ? 0 : h[11] & ~4) | (p.brk ? 4 : 0);
+    h[11] = (p.fresh ? 0 : h[11] & ~7) | (p.at.some((a) => a && a.sec) ? 1 : 0) | (p.at.some((a) => a && a.cols) ? 2 : 0) | (p.brk ? 4 : 0);   // (what it begins: a section, columns, a page)
     if (p.fresh && h.length >= 22) v.setUint32(18, 0, true);
     out.push(record(T.P, level, h));
     if (units.length) out.push(record(T.TEXT, L, join(units)));
@@ -686,19 +770,19 @@ async function openHwp5(bytes) {
   if (flags & 2) fail('암호가 걸린 한글 파일입니다. 한글에서 암호를 푼 뒤 올리세요.');
   if (flags & 4) fail('배포용 한글 파일은 열 수 없습니다. 한글에서 일반 문서로 저장한 뒤 올리세요.');
   const open = (e) => (packed ? inflate(e.data) : Promise.resolve(e.data));
-  const entries = cf.under('BodyText').filter((e) => /^Section\d+$/.test(e.name)).sort((a, b) => a.name.slice(7) - b.name.slice(7)), sections = [];
+  const entries = cf.under('BodyText').filter((e) => /^Section\d+$/.test(e.name)).sort((a, b) => a.name.slice(7) - b.name.slice(7)), base = [];
   if (!entries.length) fail('본문이 없는 한글 파일입니다');
   const refs = new Map(), fresh = noShapes();
   const doc = { shape: (id) => { let r = refs.get(id); if (!r) refs.set(id, r = { id }); return r; },
     made: madeOf(fresh) };
-  for (const e of entries) sections.push({ entry: e, ...hwpSection(await open(e), doc) });
+  for (const e of entries) base.push(hwpSection(await open(e), doc));
   const by = {}, info = cf.find('DocInfo'), ib = info ? await open(info) : new Uint8Array(0), rows = []; const flat = (rs) => { for (const r of rs) { (by[r.tag] = by[r.tag] || []).push(r.d); rows.push(r); flat(r.k); } }; flat(records(ib));
   const str = (d, o) => utf16.decode(d.subarray(o + 2, o + 2 + u16(d, o) * 2)), at = (t, i) => (by[t] || [])[i];
   // the faces, one list for each of the seven scripts, end to end as the counts say
   const map = rows.find((r) => r.tag === T.MAP), counts = Array.from({ length: map ? map.d.length / 4 | 0 : 0 }, (_, i) => u32(map.d, i * 4)), groups = LANGS.map((L, i) => { const from = counts.slice(1, i + 1).reduce((s, n) => s + n, 0); return (by[T.FACE] || []).slice(from, from + (counts[i + 1] || 0)); });
-  const faceId = (i, name) => { const k = groups[i].findIndex((d) => str(d, 1) === name); return k < 0 ? undefined : k; }, faceOf = new Map();
+  const faceIn = (d) => [str(d, 1), (d[0] & 3) === 2], faceId = (i, face) => { const k = groups[i].findIndex((d) => faceIn(d).join() === face.join()); return k < 0 ? undefined : k; }, faceOf = new Map();
   const make = {
-    char: (id) => { const d = at(T.CHAR, id); if (!d || d.length < 64) return {}; const p = u32(d, 46), sh = u32(d, 60), f = groups[0][u16(d, 0)], ud = p >>> 2 & 3; return { size: i32(d, 42) / 100, color: bgr(u32(d, 52)), font: faceOf.get(id) || (f ? str(f, 1) : ''), i: !!(p & 1), b: !!(p & 2), u: ud === 1, s: !!(p >>> 18 & 7) && (p >>> 26 & 15) < 13, sup: !!(p >>> 15 & 1), sub: !!(p >>> 16 & 1), shade: sh === 0xffffff ? '' : bgr(sh), sp: d[21] << 24 >> 24 }; },   // (한글 draws no 3D line, 13 and up, through letters: files carry that number where nothing shows)
+    char: (id) => { const d = at(T.CHAR, id); if (!d || d.length < 64) return {}; const p = u32(d, 46), sh = u32(d, 60), ud = p >>> 2 & 3; return { size: i32(d, 42) / 100, color: bgr(u32(d, 52)), ...faced(faceOf.get(id) || groups.map((g, i) => { const f = g[u16(d, i * 2)]; return f ? faceIn(f) : ['', false]; })), wide: d[14], i: !!(p & 1), b: !!(p & 2), u: ud === 1, s: !!(p >>> 18 & 7) && (p >>> 26 & 15) < 13, sup: !!(p >>> 15 & 1), sub: !!(p >>> 16 & 1), shade: sh === 0xffffff ? '' : bgr(sh), sp: d[21] << 24 >> 24 }; },   // (한글 draws no 3D line, 13 and up, through letters: files carry that number where nothing shows)
     para: (id) => { const d = at(T.PARA, +id); if (!d || d.length < 34) return {}; const p = u32(d, 0), v = (o) => i32(d, o) / 200, nu = d.length >= 54, kind = nu ? u32(d, 46) & 31 : p & 3, val = nu ? u32(d, 50) : i32(d, 24);
       return { align: ALIGN[p >>> 2 & 7] || 'justify', left: v(4), right: v(8), indent: v(12), prev: v(16), next: v(20), lh: kind === 0 ? val / 100 : { pt: val / 200, fixed: kind === 1 }, head: p >>> 23 & 3, num: String(u16(d, 30)), level: p >>> 25 & 7 }; },
     border: (id) => { const d = at(T.BORDER, id - 1); if (!d || d.length < 32) return {}; const l = (i) => { const o = 2 + i * 6, t = STYLES[d[o]] ?? 'solid'; return t ? { t, w: WIDTHS[d[o + 1]] || 0.12, c: bgr(u32(d, o + 2)) } : null; }; return { l: l(0), r: l(1), t: l(2), b: l(3), fill: d.length >= 40 && u32(d, 32) & 1 ? bgr(u32(d, 36)) : '' }; },
@@ -712,7 +796,7 @@ async function openHwp5(bytes) {
   };
 
   const TAG = { char: T.CHAR, para: T.PARA, border: T.BORDER }, PLACE = { border: 8, char: 9, para: 13 }, idOf = { char: (i) => i, para: String, border: (i) => String(i + 1) };   // (where each is counted; a border's number begins at 1)
-  const base = { char: (by[T.CHAR] || []).length, para: (by[T.PARA] || []).length, border: (by[T.BORDER] || []).length }, store = (kind) => (by[TAG[kind]] = by[TAG[kind]] || []);
+  const own = { char: (by[T.CHAR] || []).length, para: (by[T.PARA] || []).length, border: (by[T.BORDER] || []).length }, store = (kind) => (by[TAG[kind]] = by[TAG[kind]] || []);
   const bank = {
     ids: (kind) => store(kind).map((d, i) => idOf[kind](i)),
     key: (kind, id) => store(kind)[kind === 'border' ? id - 1 : +id].join() + '|' + (kind === 'char' && faceOf.get(id) || ''),
@@ -727,7 +811,7 @@ async function openHwp5(bytes) {
       if (c.u !== undefined && c.u !== now.u) { bits(2, 2, c.u ? 1 : 0); if (c.u && (p >>> 4 & 15) > 12) bits(4, 4, 0); }
       if (c.s !== undefined && c.s !== now.s) { bits(18, 3, c.s ? 1 : 0); if (c.s && (p >>> 26 & 15) > 12) bits(26, 4, 0); }
       const [sup, sub] = raised(now, c); bits(15, 1, sup ? 1 : 0); bits(16, 1, sub ? 1 : 0);
-      if (c.font) { const ids = LANGS.map((L, i) => faceId(i, c.font)); face = ids.every((x) => x !== undefined) ? '' : c.font; if (!face) ids.forEach((x, i) => v.setUint16(i * 2, x, true)); }
+      if (c.faces) { const ids = c.faces.map((f, i) => faceId(i, f)); face = ids.every((x) => x !== undefined) ? '' : c.faces; if (!face) ids.forEach((x, i) => v.setUint16(i * 2, x, true)); }
       v.setUint32(46, p, true); return { raw: d, face };
     },
     para(id, c) {
@@ -742,6 +826,12 @@ async function openHwp5(bytes) {
     border: () => { const [d] = room(40); for (let i = 0; i < 4; i++) d[2 + i * 6] = d[3 + i * 6] = 1; d[26] = 1; return { raw: d, face: '' }; },   // (0.12 mm all round)
     add(kind, { raw, face }) { const id = idOf[kind](store(kind).push(raw) - 1); if (face) faceOf.set(id, face); fresh[kind].set(id, { raw, face }); return id; },
   };
+  // a face as the file has it for another script; else as 한글 writes it
+  const faceRow = (face) => {
+    const had = groups.flat().find((d) => faceIn(d).join() === face.join()); if (had) return had;
+    const r = recordOf(face), text = (t) => { const [b, v] = room(2 + t.length * 2); v.setUint16(0, t.length, true); for (let i = 0; i < t.length; i++) v.setUint16(2 + i * 2, t.charCodeAt(i), true); return b; }, kind = face[1] ? 2 : 1;
+    return join(r ? [[kind | 0x40 | (r.instead ? 0x80 : 0) | (r.en ? 0x20 : 0)], text(face[0]), ...(r.instead ? [[1], text(r.instead)] : []), Array.from({ length: 10 }, (_, i) => parseInt(r.ten.slice(i * 2, i * 2 + 2), 16)), ...(r.en ? [text(r.en)] : [])] : [[kind], text(face[0])]);
+  };
   // DocInfo with the shapes in use put after the file's own of their kind, and the counts raised
   const header = (used) => {
     const as = { char: new Map(), para: new Map() }, count = counts.slice(), puts = [], added = LANGS.map(() => []), top = map ? map.level + 1 : 1;
@@ -750,19 +840,20 @@ async function openHwp5(bytes) {
       const ids = [...fresh[kind].keys()].filter((id) => used[kind].has(id)); if (!ids.length) continue;
       count[PLACE[kind]] += ids.length;
       puts.push([end(TAG[kind]), TAG[kind], join(ids.map((id, i) => {
-        const { raw, face } = fresh[kind].get(id), d = raw.slice(), v = new DataView(d.buffer); if (kind !== 'border') as[kind].set(id, idOf[kind](base[kind] + i));
-        if (face) LANGS.forEach((L, g) => { let x = faceId(g, face); if (x === undefined) { let k = added[g].indexOf(face); if (k < 0) k = added[g].push(face) - 1; x = groups[g].length + k; } v.setUint16(g * 2, x, true); });
+        const { raw, face } = fresh[kind].get(id), d = raw.slice(), v = new DataView(d.buffer); if (kind !== 'border') as[kind].set(id, idOf[kind](own[kind] + i));
+        if (face) face.forEach((f, g) => { let x = faceId(g, f); if (x === undefined) { let k = added[g].findIndex((y) => y.join() === f.join()); if (k < 0) k = added[g].push(f) - 1; x = groups[g].length + k; } v.setUint16(g * 2, x, true); });
         return record(TAG[kind], top, d);
       }))]);
     }
     const faceRows = rows.filter((r) => r.tag === T.FACE); let seen = 0;
     added.forEach((list, g) => {
       seen += counts[g + 1] || 0; if (!list.length) return; count[g + 1] += list.length;
-      puts.push([seen ? last(faceRows[seen - 1]) : end(T.BIN), T.FACE + g / 10, join(list.map((name) => { const [d, v] = room(3 + name.length * 2); d[0] = 1; v.setUint16(1, name.length, true); for (let i = 0; i < name.length; i++) v.setUint16(3 + i * 2, name.charCodeAt(i), true); return record(T.FACE, top, d); }))]);
+      puts.push([seen ? last(faceRows[seen - 1]) : end(T.BIN), T.FACE + g / 10, join(list.map((f) => record(T.FACE, top, faceRow(f))))]);
     });
-    if (!puts.length) return { info: null, as: SAME };
+    const said = rows.find((r) => r.tag === T.DOC), n = d.sections.length, part = (a, b) => { const x = ib.slice(a, b); if (!a && said && n !== base.length) { x[said.e - said.d.length] = n & 255; x[said.e - said.d.length + 1] = n >> 8; } return x; };   // (how many sections there are)
+    if (!puts.length) return { info: n === base.length ? null : part(0), as: SAME };
     const m = map.d.slice(), v = new DataView(m.buffer); count.forEach((n, i) => v.setUint32(i * 4, n, true));
-    const out = [ib.subarray(0, map.s), record(T.MAP, map.level, m)]; let p = map.e;
+    const out = [part(0, map.s), record(T.MAP, map.level, m)]; let p = map.e;
     for (const [e, , b] of puts.sort((x, y) => x[0] - y[0] || x[1] - y[1])) { out.push(ib.subarray(p, e), b); p = e; }
     out.push(ib.subarray(p));
     return { info: join(out), as: { char: (id) => as.char.get(id) ?? id, para: (id) => as.para.get(id) ?? id } };
@@ -777,6 +868,43 @@ async function openHwp5(bytes) {
       const go = (rs) => { for (const r of rs) { const id = r.tag === T.CTRL && r.d.length >= 4 ? word(r.d) : '', o = r.e - r.d.length; if ((id === 'fn  ' || id === 'en  ') && r.d.length >= 20) v.setUint32(o + 16, any(), true); else if ((id === 'tbl ' || id === 'gso ' || id === 'eqed') && r.d.length >= 40) v.setUint32(o + 36, any(), true); go(r.k); } };
       go(records(b)); return hwpReader(b, doc).atom(a.code, a.raw, records(b)[0]);
     },
+    // the control a section is set up by, with what is named of its settings changed
+    sec(a, { page = {}, fn = {}, start, hide }) {
+      const b = hwpWriter().atom(a), v = new DataView(b.buffer), r = records(b)[0], at = (q) => q.e - q.d.length, pg = under(r, T.PAGE), q = r.k.find((x) => x.tag === T.FNOTE), bits = (o, from, n, x) => v.setUint32(o, ((v.getUint32(o, true) & ~(((1 << n) - 1) << from)) | x << from) >>> 0, true);
+      if (pg && pg.d.length >= 40) { ['w', 'h', 'l', 'r', 't', 'b', 'hd', 'ft', 'gut'].forEach((k, i) => { if (page[k] !== undefined) v.setUint32(at(pg) + i * 4, page[k], true); }); if (page.land !== undefined) bits(at(pg) + 36, 0, 1, page.land ? 1 : 0); }
+      if (q && q.d.length >= 28) {
+        const o = at(q); if (fn.form !== undefined) bits(o, 0, 8, fn.form); if (fn.each !== undefined) bits(o, 10, 2, EACH.indexOf(fn.each));
+        if (fn.rule !== undefined) { v.setInt32(o + 12, fn.rule, true); b[o + 22] = fn.rule ? b[o + 22] || 1 : 0; }
+        for (const [k, x] of [['pre', 6], ['post', 8]]) if (fn[k] !== undefined) v.setUint16(o + x, fn[k].charCodeAt(0) || 0, true);
+        for (const [k, x] of [['start', 10], ['above', 16], ['below', 18], ['between', 20]]) if (fn[k] !== undefined) v.setUint16(o + x, fn[k], true);
+      }
+      if (start !== undefined && r.d.length >= 22) v.setUint16(at(r) + 20, start, true); if (hide !== undefined) bits(at(r) + 4, 5, 1, hide ? 1 : 0);
+      return read(2, 'secd', b);
+    },
+    // one of the marks about the pages, set anew or made; null when it is taken out
+    mark(p, kind, a, v) {
+      if (!v) return null;
+      const [id, n] = { pages: ['pgnp', 16], start: ['nwno', 10], hide: ['pghd', 8] }[kind], d = a && a.rec.d.length >= n ? a.rec.d.slice() : room(n)[0], w = new DataView(d.buffer); for (let i = 0; i < 4; i++) d[i] = id.charCodeAt(3 - i);
+      if (kind === 'pages') { w.setUint32(4, ((u32(d, 4) & ~0xfff) | PLACES.indexOf(v.pos) << 8 | v.form) >>> 0, true); w.setUint16(14, v.side.charCodeAt(0) || 0, true); }
+      else if (kind === 'start') w.setUint16(8, v, true); else w.setUint32(4, v, true);
+      return read(21, id, record(T.CTRL, p.level + 1, d));
+    },
+    cols: (p, a) => a,
+    // a note with its number's kind and signs changed, in its control and before its text
+    renote(a, f) {
+      const b = hwpWriter().atom(a), v = new DataView(b.buffer), r = records(b)[0], o = r.e - r.d.length, side = (x, t) => v.setUint16(x, t.charCodeAt(0) || 0, true);
+      side(o + 8, f.pre); side(o + 10, f.post); v.setUint32(o + 12, ((u32(b, o + 12) & ~255) | f.form) >>> 0, true);
+      const go = (rs) => { for (const q of rs) { const x = q.e - q.d.length; if (q.tag === T.CTRL && q.d.length >= 16 && word(q.d) === 'atno' && (u32(q.d, 4) & 15) === 1) { v.setUint32(x + 4, ((u32(q.d, 4) & ~0xff0) | f.form << 4) >>> 0, true); side(x + 12, f.pre); side(x + 14, f.post); } go(q.k); } };
+      go(r.k); return read(a.code, 'fn  ', b);
+    },
+    // a header or a footer whose room was that of the page (w, h) takes that of the page as it is now
+    fit(a, was, now) {
+      const b = hwpWriter().atom(a), v = new DataView(b.buffer), l = under(records(b)[0], T.LIST), o = l ? l.e - l.d.length : 0;
+      if (l && l.d.length >= 16) for (const [k, x] of [['w', 8], ['h', 12]]) if (u32(l.d, x) === was[k]) v.setUint32(o + x, now[k], true);
+      return hwpReader(b, doc).atom(a.code, a.raw, records(b)[0]);
+    },
+    sectioned: entries.every((e, i) => e.name === 'Section' + i) && !!(rows.find((r) => r.tag === T.DOC)?.d.length >= 2 && map),
+    section: (s, paras) => section({ b: new Uint8Array(0), tail: 0, list: { ...listOf([], { s: 0, e: 0, level: 0 }), paras } }),
     auto(p, end, no, f) { const [d, v] = room(16); d.set([...'onta'].map((c) => c.charCodeAt(0))); v.setUint32(4, (end ? 2 : 1) | f.form << 4, true); v.setUint16(8, no, true); v.setUint16(12, f.pre.charCodeAt(0) || 0, true); v.setUint16(14, f.post.charCodeAt(0) || 0, true); return read(18, 'atno', record(T.CTRL, p.level + 3, d)); },
     note(p, q, { end, no, f, old }) {
       const id = end ? 'en  ' : 'fn  ', L = p.level + 1; let d, v;
@@ -816,29 +944,39 @@ async function openHwp5(bytes) {
       return read(11, 'tbl ', join(out));
     },
   };
-  return finish({ kind: 'hwp', sections, fonts: [...new Set(groups[0].map((f) => str(f, 1)))], make, image, bank, build, fresh, async write(preview, used, renumber) {
-    const { info: docInfo, as } = header(used), put = new Map(), prv = cf.find('PrvText'), pack = (e, b) => put.set(e, packed ? deflate(b) : b), w = hwpWriter(as);   // (all is read before the first wait: the document may be written in meanwhile)
+  base[0].begin = (at(T.DOC, 0)?.length || 0) >= 4 ? u16(at(T.DOC, 0), 2) : 1;
+  const d = finish({ kind: 'hwp', sections: base, fonts: [...new Set(groups[0].map((f) => str(f, 1)))], make, image, bank, build, fresh, async write(preview, used, renumber) {
+    const { info: docInfo, as } = header(used), put = new Map(), prv = cf.find('PrvText'), { sections } = d, more = [], pack = (e, b) => { const data = packed ? deflate(b) : b; if (e) put.set(e, data); else more.push(data); }, w = hwpWriter(as);   // (all is read before the first wait: the document may be written in meanwhile)
     if (docInfo) pack(info, docInfo);
     for (const [i, s] of sections.entries()) {
-      if (!dirtyList(s.list) && !renumber[i]) continue;
+      if (s === base[i] && !dirtyList(s.list) && !renumber[i]) continue;
       const b = w.section(s.b, s.list);
       if (renumber[i]) {
         const at = { fn: renumber[i].fn, en: renumber[i].en }, v = new DataView(b.buffer);
         const go = (rs, now) => { for (const r of rs) { const id = r.tag === T.CTRL && r.d.length >= 10 ? word(r.d) : '', o = r.e - r.d.length, k = id === 'fn  ' ? 'fn' : id === 'en  ' ? 'en' : ''; if (k && at[k] !== null) { v.setUint16(o + 4, at[k], true); go(r.k, { [k]: at[k]++ }); continue; } if (id === 'atno') { const no = now[KINDS[u32(r.d, 4) & 15]]; if (no !== undefined) v.setUint16(o + 8, no, true); } go(r.k, now); } };
         go(records(b), {});
       }
-      pack(s.entry, b);
+      pack(entries[i], b);
     }
-    if (prv) { const t = preview.replace(/\n/g, '\r\n'), d = new Uint8Array(t.length * 2); for (let i = 0; i < t.length; i++) { d[i * 2] = t.charCodeAt(i) & 255; d[i * 2 + 1] = t.charCodeAt(i) >> 8; } put.set(prv, d); }
-    return writeCompound(await Promise.all(cf.list.map(async (e) => (put.has(e) ? { ...e, data: await put.get(e) } : e))));
+    if (prv) { const t = new Uint8Array(preview.length * 2); for (let i = 0; i < preview.length; i++) { t[i * 2] = preview.charCodeAt(i) & 255; t[i * 2 + 1] = preview.charCodeAt(i) >> 8; } put.set(prv, t); }
+    const list = await Promise.all(cf.list.map(async (e) => ({ ...e, raw: e.raw.slice(), data: put.has(e) ? await put.get(e) : e.data })));
+    if (sections.length !== entries.length) {
+      const at = entries.map((e) => cf.list.indexOf(e)), others = cf.under('BodyText').map((e) => cf.list.indexOf(e)).filter((i) => !at.includes(i));
+      for (const i of at.splice(sections.length)) list[i] = entryOf('', null);
+      for (const data of more) { let k = list.findIndex((e, i) => i && !e.type); if (k < 0) k = list.push(entryOf('', null), entryOf('', null), entryOf('', null), entryOf('', null)) - 4; list[k] = entryOf('Section' + at.length, await data); at.push(k); }
+      plant(list, cf.list.indexOf(cf.find('BodyText')), [...others, ...at]);
+    }
+    return writeCompound(list);
   } });
+  return d;
 }
 
 /* ================= both ================= */
 function finish(d) {
   const keep = (f) => { const m = new Map(); return (id) => { if (!m.has(id)) m.set(id, f(id)); return m.get(id); }; };
   for (const [k, f] of Object.entries(d.make)) d[k] = keep(f);
-  d.changed = () => d.sections.some((s) => dirtyList(s.list));
+  const base = d.sections, spine = d.spine = { paras: base }; Object.defineProperty(d, 'sections', { get: () => spine.paras });
+  d.changed = () => d.sections.length !== base.length || d.sections.some((s, i) => s !== base[i] || dirtyList(s.list));
   d.text = () => { const out = []; for (const s of d.sections) for (const p of walk(s.list)) out.push(plain(p)); return out; };
   // the id of a shape: the file's own where it has one like it, else one made here, which the file gets when it is in use
   const known = {}, asked = new Map();
@@ -848,45 +986,55 @@ function finish(d) {
     if (id === undefined) { id = d.bank.add(kind, it); known[kind].set(k, id); }
     return id;
   };
+  // The seven faces a shape has with another font: as 한글 sets them, or as the document does; one its 영어 has of its own stays.
+  // latin: that one alone, '' for the one that goes with its 한글
+  const faces = (id, { font, latin }) => {
+    const own = d.char(id), all = () => d.bank.ids('char').map((i) => d.char(i)).filter((x) => x.font === font), of = (f) => sevenOf(f) || (font && (all().find((x) => !x.latin) || all()[0])?.seven) || Array(7).fill([f, false]);
+    const set = font ? of(font) : own.seven, e = latin === undefined ? own.latin && own.seven[1] : latin ? [latin, false] : sevenOf(own.font)?.[1] || own.seven[0];
+    return e ? [set[0], e, ...set.slice(2)] : set;
+  };
   const change = (kind) => (id, c) => {
-    const k = kind + id + JSON.stringify(c);
-    if (!asked.has(k)) { const it = d.bank[kind](id, c), was = d[kind](id); asked.set(k, !it || Object.keys(c).every((x) => (x === 'font' ? false : was[x] === c[x] || (!was[x] && !c[x]))) ? id : settle(kind, it)); }
+    const k = kind + id + JSON.stringify(c), was = d[kind](id);
+    if (!asked.has(k)) { const f = (c.font || c.latin !== undefined) && was.seven && faces(id, c), it = d.bank[kind](id, f ? { ...c, faces: f } : c); asked.set(k, !it || Object.keys(c).every((x) => (f && (x === 'font' || x === 'latin') ? f.join() === was.seven.join() : was[x] === c[x] || (!was[x] && !c[x]))) ? id : settle(kind, it)); }
     return asked.get(k);
   };
   d.withChar = change('char'); d.withPara = change('para');
   d.boxed = () => d.bank.ids('border').find((id) => { const b = d.border(id); return !b.fill && [b.l, b.r, b.t, b.b].every((x) => x && x.t === 'solid' && x.w === 0.12 && (x.c || '#000000') === '#000000'); }) ?? settle('border', d.bank.border());   // (a plain table's border)
-  // the numbers of the notes as the file holds them, where they run on by one: kept true when notes come and go
+  // The numbers of the notes, kept true when notes come and go. Those of a section go on from the section before it, or begin at a
+  // number: as they did in the file, or, once that has been changed or in a new section, as it is set up. Where they begin on
+  // every page, or do not run on by one, they stay what they are in the file
   const numbers = (l) => { const out = { fn: [], en: [] }; for (const a of notesOf(l)) out[a.end ? 'en' : 'fn'].push(a.was); return out; };
-  const had = d.sections.map((s) => numbers(s.list));
+  const had = new Map(), run = { fn: 0, en: 0 }, how = (s, k) => s.note[k].each + s.note[k].start;
+  base.forEach((s, i) => { const h = { odd: {}, how: {}, from: {} }; for (const [k, l] of Object.entries(numbers(s.list))) { h.how[k] = how(s, k); h.odd[k] = l.some((n, j) => n !== l[0] + j); if (l.length) { h.from[k] = i && s.note[k].each !== 'section' && l[0] === run[k] + 1 ? 0 : l[0] || s.note[k].start || 1; run[k] = l.at(-1); } } had.set(s, h); });
+  d.firsts = (now = d.sections.map((s) => numbers(s.list))) => {   // the number of the first note of each section, [{ fn, en }]
+    const next = { fn: 1, en: 1 };
+    return d.sections.map((s, i) => Object.fromEntries(['fn', 'en'].map((k) => {
+      const h = had.get(s), own = h && h.how[k] === how(s, k) ? h.from[k] : undefined, first = (own ?? (i && s.note[k].each !== 'section' ? 0 : s.note[k].start || 1)) || next[k]; if (now[i][k].length) next[k] = first + now[i][k].length; return [k, first];
+    })));
+  };
   const renumber = () => {
-    const now = d.sections.map((s) => numbers(s.list)), out = now.map(() => ({})), due = now.map(() => false);
-    for (const k of ['fn', 'en']) {
-      const each = d.sections.some((s) => s.note[k]?.each === 'page') || had.some((h) => h[k].some((n, i) => n !== h[k][0] + i)); let before = 0, next = 0;
-      now.forEach((h, i) => {
-        const first = had[i][k][0], f = d.sections[i].note[k], on = i && f?.each !== 'section', from = first === undefined ? (on ? next + 1 : f?.start || 1) : on && first === before + 1 ? next + 1 : first;
-        out[i][k] = from; if (!each && h[k].some((n, j) => n !== from + j)) due[i] = true; else if (each) out[i][k] = null;
-        if (had[i][k].length) before = had[i][k].at(-1); if (h[k].length) next = from + h[k].length - 1;
-      });
-    }
-    return out.map((o, i) => (due[i] ? o : null));
+    const now = d.sections.map((s) => numbers(s.list)), from = d.firsts(now), stay = (k) => d.sections.some((s) => s.note[k].each === 'page') || ([...had.values()].some((h) => h.odd[k]) && [...had].every(([s, h]) => h.how[k] === how(s, k)));
+    for (const k of ['fn', 'en']) if (stay(k)) for (const f of from) f[k] = null;
+    return from.map((f, i) => (['fn', 'en'].some((k) => f[k] !== null && now[i][k].some((n, j) => n !== f[k] + j)) ? f : null));
   };
   const used = () => {
     const u = { char: new Set(), para: new Set(), border: new Set() };
     for (const s of d.sections) for (const p of walk(s.list)) { u.para.add(p.pid); if (!p.c || (d.kind === 'hwp' && p.end !== p.ch.at(-1))) u.char.add(p.end.id); for (const r of p.ch) u.char.add(r.id); if (d.fresh.border.size) for (const a of p.at) if (a && a.k === 'table') for (const r of a.table.rows) for (const c of r) u.border.add(c.bid); }
     return u;
   };
-  // what the file says, in a form two files can be held together by: text, shapes, controls, a table's cells
+  // what the file says, in a form two files can be held together by: how each section is set up, text, shapes, controls, a table's cells
   const says = (x) => {
     const m = {}, look = (kind, id) => (m[kind + id] ??= JSON.stringify(x[kind](id))), out = [];
-    for (const s of x.sections) for (const p of walk(s.list)) {
+    for (const s of x.sections) for (const p of [null, ...walk(s.list)]) {
+      if (!p) { out.push(JSON.stringify(s.set)); continue; }
       let last = null, runs = ''; p.ch.forEach((r, i) => { if (r === last) return; if (!last || look('char', r.id) !== look('char', last.id)) runs += i + look('char', r.id); last = r; });
-      out.push([p.c, look('para', p.pid), p.brk ? 1 : 0, p.c ? runs : look('char', p.end.id), ...p.at.map((a) => (!a || a.k === 'ch' ? '' : a.k === 'note' ? 'note' + a.end : a.k === 'table' ? 'table' + a.table.cols + JSON.stringify(a.table.rows.map((r) => r.map((c) => [c.col, c.row, c.cs, c.rs, c.w]))) : a.k + (a.field || '')))].join('\n'));
+      out.push([p.c, look('para', p.pid), p.sid, p.brk ? 1 : 0, p.c ? runs : look('char', p.end.id), ...p.at.map((a) => (!a || a.k === 'ch' ? '' : a.k === 'note' ? 'note' + a.end + a.pre + a.post : a.k === 'num' ? a.of + a.form + a.pre + a.post : a.k === 'table' ? 'table' + a.table.cols + JSON.stringify(a.table.rows.map((r) => r.map((c) => [c.col, c.row, c.cs, c.rs, c.w]))) : a.k + (a.field || '') + JSON.stringify([a.start, a.pages, a.hide, a.cols])))].join('\n'));
     }
     return out;
   };
   // the file with what was changed; read again and held against what is on screen before anyone is given it
   d.save = async () => {
-    const want = says(d), out = await d.write(d.text().filter((t) => t.trim()).join('\n').slice(0, 1000), used(), renumber()), back = says(await openHwp(out));
+    const want = says(d), out = await d.write(d.text().filter((t) => t.trim()).join('\n').slice(0, 1000).replace(/\n/g, '\r\n') || '\r\n', used(), renumber()), back = says(await openHwp(out));
     if (back.length !== want.length || back.some((t, i) => t !== want[i])) fail('저장할 파일을 확인하지 못했습니다');
     return out;
   };
@@ -902,16 +1050,16 @@ export function setChar(d, p, i, n, c) {
   return end === p.end && ch.every((r, k) => r === p.ch[k]) ? p : anew(p, { ch, end });
 }
 export function setPara(d, p, c) { const pid = d.withPara(p.pid, c); return pid === p.pid ? p : anew(p, { pid }); }
-export const setBreak = (p, on) => (p.brk === !!on ? p : anew(p, { brk: !!on }));   // a page begun at this paragraph
+export const setBreak = (p, on) => (p.brk === !!on || (on && p.at.some((a) => a && a.sec)) ? p : anew(p, { brk: !!on }));   // a page begun at this paragraph (a section begins one itself)
 const swap = (p, i, a) => anew(p, { at: p.at.map((x, k) => (k === i ? a : x)) });
 const put = (p, i, a, ref) => anew(p, { c: p.c.slice(0, i) + OBJ + p.c.slice(i), ch: [...p.ch.slice(0, i), ref, ...p.ch.slice(i)], at: [...p.at.slice(0, i), a, ...p.at.slice(i)],
   tags: (p.tags || []).map(([s, e, t]) => [s >= i ? s + 1 : s, e > i ? e + 1 : e, t]) });
-// a control taken out (a note, a table, a picture); what the section or a field stands on is not
-export function removeAt(p, i) {
-  const a = p.at[i]; if (!a || a.k === 'hid' || a.k === 'ch') return false;
+const without = (p, i) => {
   const cut = (x) => (x.slice(0, i).concat(x.slice(i + 1)));
   return anew(p, { c: cut(p.c), ch: cut(p.ch), at: cut(p.at), tags: (p.tags || []).map(([s, e, t]) => [s > i ? s - 1 : s, e > i ? e - 1 : e, t]).filter(([s, e]) => e > s) });
-}
+};
+// a control taken out (a note, a table, a picture); what the section or a field stands on is not
+export const removeAt = (p, i) => { const a = p.at[i]; return a && a.k !== 'hid' && a.k !== 'ch' ? without(p, i) : false; };
 // a footnote (or an endnote) at i, looking as those of the document do; its one paragraph holds its number and a space.
 // A note stands in the text or in a table's cell, nowhere else
 export function insertNote(d, s, p, i, { end = false } = {}) {
@@ -928,7 +1076,7 @@ export function insertNote(d, s, p, i, { end = false } = {}) {
 // a paragraph of its own with a plain table, to stand after p: as wide as the text (or as w, for one in a cell)
 export function insertTable(d, s, p, rows, cols, w = 0) {
   if (!(rows >= 1 && cols >= 1 && rows <= 200 && cols <= 60)) return false;
-  const g = s.page, wide = w || (g.land && g.w < g.h ? g.h : g.w || 59528) - (g.l || 0) - (g.r || 0), head = d.para(p.pid).head, st = head ? d.build.style(['바탕글', 'Normal']) : null, pid = st ? st.pid : p.pid, sid = st ? st.sid : p.sid;
+  const wide = w || textOf(s.page.w ? s.page : { ...s.page, w: 59528 }).w, head = d.para(p.pid).head, st = head ? d.build.style(['바탕글', 'Normal']) : null, pid = st ? st.pid : p.pid, sid = st ? st.sid : p.sid;
   const blank = { k: ++seq, fresh: true, brk: false, c: '', ch: [], at: [], tags: [], rest: [], extra: [], sid };
   const cell = anew(p, { ...blank, pid: d.withPara(pid, { left: 0, right: 0, indent: 0, prev: 0, next: 0, ...(head ? { head: 0 } : {}) }) }), t = d.build.table(p, cell, { rows, cols, w: Math.floor(wide), bid: d.boxed() });
   return anew(p, { ...blank, k: ++seq, pid, c: OBJ, ch: [p.end], at: [t] });
@@ -971,6 +1119,13 @@ export function addCol(d, p, i, c, right = true, ask = false) {
     return { cells, rows: g.at.length, cols: n + 1, w: a.table.w, h: a.h || 0 };
   });
 }
+// a table made w wide, its columns in proportion
+export function fitTable(d, p, i, w, ask = false) {
+  return reshaped(d, p, i, ask, (g, a) => {
+    if (!(w > 0) || Math.abs(a.table.w - w) < 283) return null; const n = a.table.cols, was = columns(g, n), W = was.reduce((s, x) => s + x, 0); let sum = 0; const edge = [0, ...was.map((x) => Math.round((sum += x) * w / W))];
+    return { cells: g.cells.map((q) => ({ ...q, w: edge[q.col + q.cs] - edge[q.col] })), rows: g.at.length, cols: n, w, h: a.h || 0 };
+  });
+}
 // a row, or a column, taken out: not the last one, nor one where a merged cell begins that goes on past it
 export function delRow(d, p, i, r, ask = false) {
   return reshaped(d, p, i, ask, (g, a) => {
@@ -1009,7 +1164,7 @@ export function paste(d, l, at, i, cut, { notes = true } = {}) {
 // a new page begins within it }, null for one changed since; null for all where the file does not tell (or has columns)
 export function pages(s) {
   if (s.list.paras.some((p) => p.at.some((a) => a && a.cols > 1)) || !s.list.paras.some((p) => p.lines)) return null;
-  const g = s.page, H = (g.land && g.w < g.h ? g.w : g.h) - g.t - g.b - g.hd - g.ft; let n = 0, last = null, reach = 0, row = null;
+  const H = textOf(s.page).h; let n = 0, last = null, reach = 0, row = null;
   // a table under its line may run over pages with no line of the body on them: how far down it reaches tells how many
   const tall = (a) => { const cells = a.table.rows.flat().filter((c) => c.rs === 1), at = {}; for (const c of cells) at[c.row] = Math.max(at[c.row] || 0, c.h); return Math.max(a.h || 0, Object.values(at).reduce((x, y) => x + y, 0)); };
   return s.list.paras.map((p, i) => {
@@ -1029,10 +1184,137 @@ export function pages(s) {
   });
 }
 // what stands on every page of a section: { num: { pos: 'BOTTOM_CENTER', form, side } or null, start: the first page's number (0: on
-// from the section before), heads, foots: [{ on: 'both' | 'even' | 'odd', lists }] }
+// from the section before), hide: what its first page does not show (감추기: 1 head, 2 foot, 32 number), hand: whether a head or a
+// foot has the page's number in it, heads, foots: [{ on: 'both' | 'even' | 'odd', lists }] }
 export function margins(s) {
-  const all = s.list.paras.flatMap((p) => p.at).filter(Boolean), of = (foot) => all.filter((a) => a.off && a.foot === foot).map((a) => ({ on: a.on, lists: a.lists || [] }));
-  return { num: all.find((a) => a.pages && a.pages.pos !== 'NONE')?.pages || null, start: all.find((a) => a.start && a.start.of === 'page')?.start.no || s.start || 0, heads: of(false), foots: of(true) };
+  const all = s.list.paras.flatMap((p) => p.at).filter(Boolean), of = (foot) => all.filter((a) => a.off && a.foot === foot).map((a) => ({ on: a.on, lists: a.lists || [] })), heads = of(false), foots = of(true);
+  return { num: all.find((a) => a.pages && a.pages.pos !== 'NONE')?.pages || null, start: marksAt(s, 'start')[0]?.start.no || s.start || (s.begin > 1 ? s.begin : 0), hide: hidden(s) || (s.set.hide ? NUMBER : 0), heads, foots,
+    hand: [...heads, ...foots].some((x) => x.lists.some((l) => [...walk(l)].some((p) => p.at.some((a) => a && a.k === 'num' && a.of === 'page')))) };
+}
+const NUMBER = 32, isMark = { cols: (a) => !!a.cols, pages: (a) => !!a.pages, start: (a) => !!a.start && a.start.of === 'page', hide: (a) => a.hide !== undefined };
+// (the first page's number, and what it does not show, are said in the paragraph its section is set up in, or in a table that stands in it)
+export const allIn = (paras) => [...walk({ paras }, false)].flatMap((p) => p.at).filter(Boolean);
+const marksAt = (s, kind) => { const i = Math.max(0, homeOf(s)); return allIn(s.list.paras.slice(i, i + 1)).filter(isMark[kind]); }, hidden = (s) => marksAt(s, 'hide').reduce((n, a) => n | a.hide, 0);
+
+/* ---------- a section's page, its notes, its page numbers, and sections themselves: each does what it is asked and gives what it did,
+   [{ l, before, after }] (nothing in it where all was so already), or the words why it could not, and then nothing is changed ---------- */
+const doing = () => { const did = []; return { did, lay(l, after) { if (after.length === l.paras.length && after.every((p, i) => p === l.paras[i])) return; did.push({ l, before: l.paras, after }); l.paras = after; } }; };
+// the control section s is set up by with what c names set otherwise; null where the file does not hold it as files do
+const newSec = (d, s, c) => {
+  const was = s.list.paras[homeOf(s)]?.at.find((a) => a && a.sec); if (!was) return null; const a = d.build.sec(was, c), is = (x, y) => Object.entries(y || {}).every(([k, v]) => x[k] === v);
+  return is(a.set.page, c.page) && is(a.set.note.fn, c.fn) && (c.start === undefined || a.set.start === c.start) && (c.hide === undefined || a.set.hide === c.hide) ? a : null;
+};
+const withSec = (p, a) => swap(p, p.at.findIndex((x) => x && x.sec), a), inHome = (s, p) => { const i = homeOf(s); return s.list.paras.map((x, k) => (k === i ? p : x)); };
+// The paper and its margins, in 1/100 pt (mm × 7200 / 25.4): { w, h, land, l, r, t, b, hd, ft, gut }, only what is to be changed. What
+// is off by no more than a twentieth of a millimetre is as it was (한글's own A4 is now 841.86, now 841.88 pt high)
+export function setPage(d, secs, c) {
+  const plan = [], { did, lay } = doing();
+  for (const s of secs) {
+    const was = s.page, now = Object.fromEntries(Object.entries(c).filter(([k, v]) => (k === 'land' ? !!v !== was.land : Math.abs(v - was[k]) > 15)).map(([k, v]) => [k, k === 'land' ? !!v : Math.round(v)])); if (!Object.keys(now).length) continue;
+    const all = { ...was, ...now }, room = textOf(all); if (!(room.w >= 5669 && room.h >= 5669) || Object.values(now).some((v) => v < 0)) return '글이 들어갈 자리가 모자랍니다';
+    const a = newSec(d, s, { page: now }); if (!a) return '이 문서의 편집 용지는 바꿀 수 없습니다'; plan.push([s, a, was, all]);
+  }
+  for (const [s, sec, was, now] of plan) {   // (the lines 한글 laid out by the old page go, and a head and a foot are as wide as the text)
+    const a = textOf(was), b = textOf(now), bare = (l) => ({ ...l, paras: l.paras.map(unlined) });
+    for (const n of notesOf(s.list)) for (const l of n.lists || []) lay(l, l.paras.map(unlined));
+    lay(s.list, inHome(s, withSec(s.list.paras[homeOf(s)], sec)).map((p) => { let q = unlined(p); p.at.forEach((x, k) => { if (x && x.lists && x.foot !== undefined) q = swap(q, k, d.build.fit({ ...x, lists: x.lists.map(bare) }, { w: a.w, h: x.foot ? was.ft : was.hd }, { w: b.w, h: x.foot ? now.ft : now.hd })); }); return q; }));
+  }
+  return did;
+}
+export const tooWide = (s) => s.list.paras.flatMap((p) => p.at).filter((a) => a && a.k === 'table' && a.table.w > textOf(s.page).w + 283).length;   // how many tables are wider than the text, by a millimetre and more
+// How the footnotes look in the sections given; undefined where it is not the same in all: { form, pre, post, start, each, rule, above,
+// below, between } and of their text { font, latin, size, lh }
+export function noteLook(d, secs) {
+  const out = {}, seen = (o) => { for (const [k, v] of Object.entries(o)) out[k] = !(k in out) || out[k] === v ? v : undefined; };
+  for (const s of secs) {
+    seen(s.note.fn);
+    for (const a of notesOf(s.list)) if (!a.end) for (const l of a.lists || []) for (const p of walk(l)) { const at = visible(p); for (const r of at.length ? new Set(at.map((k) => p.ch[k])) : [p.end]) { const { font, latin, size } = d.char(r.id); seen({ font, latin, size }); } seen({ lh: d.para(p.pid).lh }); }
+  }
+  return out;
+}
+// The same, set: only what is named (form, pre and post together); each: '' (numbers go on) or 'section'. A number to begin at is of
+// the first of the sections, and 한글 holds to it only in one that begins its own numbers, so it is written so
+export function setNotes(d, secs, c) {
+  const plan = [], { did, lay } = doing(), sign = c.form !== undefined && { form: c.form, pre: c.pre || '', post: c.post || '' }, text = Object.fromEntries(['font', 'latin', 'size'].filter((k) => c[k] !== undefined).map((k) => [k, c[k]]));
+  for (const [i, s] of secs.entries()) {
+    const was = s.note.fn, want = { ...sign }; for (const k of ['rule', 'above', 'below', 'between']) if (c[k] !== undefined) want[k] = c[k];
+    if (c.each !== undefined || (!i && c.start !== undefined)) { want.start = i ? 1 : c.start ?? (was.each === 'section' ? was.start : 1); want.each = want.start === 1 ? c.each ?? was.each : 'section'; }
+    const fn = Object.fromEntries(Object.entries(want).filter(([k, v]) => v !== was[k])), a = Object.keys(fn).length ? newSec(d, s, { fn }) : null;
+    if (!a && Object.keys(fn).length) return '이 문서의 각주 모양은 바꿀 수 없습니다'; plan.push([s, a]);
+  }
+  const worn = (p) => { const q = Object.keys(text).length ? setChar(d, p, 0, p.c.length, text) : p; return c.lh === undefined ? q : setPara(d, q, { lh: c.lh }); };
+  const signs = (a) => { const n = a.lists.flatMap((l) => l.paras).flatMap((p) => p.at).find((x) => x && x.k === 'num'); return [a, n || sign].some((x) => x.pre !== sign.pre || x.post !== sign.post) || (n && n.form !== sign.form); };
+  const go = (l, paras = l.paras) => lay(l, paras.map((p) => {
+    let q = p; p.at.forEach((a, k) => {
+      if (!a || !a.lists) return; if (a.k !== 'note') { for (const x of a.lists) go(x); return; } if (a.end) return;
+      for (const x of a.lists) for (const y of [x, ...[...walk(x)].flatMap((z) => z.at.flatMap((b) => (b && b.lists) || []))]) lay(y, y.paras.map(worn));
+      if (sign && signs(a)) q = swap(q, k, d.build.renote({ ...a, lists: a.lists.map((x) => ({ ...x, paras: x.paras.map(unlined) })) }, sign));
+    }); return q;
+  }));
+  // (another number takes another room: the lines it stands in, here and in the sections that go on from these, are 한글's to lay out)
+  const loose = (l) => { for (const a of allIn(l.paras)) if (a.k === 'note' && !a.end) for (const x of a.lists || []) lay(x, x.paras.map(unlined)); for (const x of [l, ...allIn(l.paras).flatMap((a) => (a.k !== 'note' && a.lists) || [])]) lay(x, x.paras.map((p) => (p.at.some((a) => a && a.k === 'note' && !a.end) ? unlined(p) : p))); };
+  const again = plan.find(([s, a]) => a && ['start', 'each'].some((k) => a.set.note.fn[k] !== s.note.fn[k]))?.[0];
+  for (const [s, a] of plan) go(s.list, a ? inHome(s, withSec(s.list.paras[homeOf(s)], a)) : undefined);
+  if (again) for (const s of d.sections.slice(d.sections.indexOf(again))) loose(s.list);
+  return did;
+}
+// How the pages of a section are numbered: { pos: 'NONE' or a place, form, side: '-' or '', start: 0 (on from the section before) or a
+// number (the first section: where the document begins, when not at 1), hide: the first page has none, hand: a head or a foot has one put in by hand }
+export const pageNumbers = (s) => { const { num, start, hide, hand } = margins(s); return { pos: num ? num.pos : 'NONE', form: num ? num.form : 0, side: num ? num.side : '', start, hide: !!(hide & NUMBER), hand }; };
+export const NUMBERED = { places: ['BOTTOM_LEFT', 'BOTTOM_CENTER', 'BOTTOM_RIGHT'], forms: [0, 3, 2] };   // (places seen in the page numbers of files 한글 made; forms a paper is numbered in, the same in every kind of number)
+// The same, set: only what is named. A document that has numbers is changed in its own controls; pos 'NONE' takes them out. start is for
+// the first of the sections given; on: true, the others go on from it, false, each of them begins at 1. hide is of the page where numbers
+// begin: the first of all, or, with on: false, of each section; hide: false is of every section given
+export function setPageNumbers(d, secs, c) {
+  if (c.start !== undefined && !(Number.isInteger(c.start) && c.start >= 0 && c.start <= 9999)) return '시작 번호는 1부터 9999까지 쓸 수 있습니다';
+  const plan = [], cells = new Map(), { did, lay } = doing(), kinds = Object.keys(isMark);
+  // a mark set anew wherever it stands (home: in the paragraph the section is set up in alone), or put, where there is none, after those that stand before it in 한글's own files
+  const mark = (ps, i, kind, v, home) => {
+    let had = false; const anywhere = (p) => { for (let k = p.at.length - 1; k >= 0; k--) if (p.at[k] && isMark[kind](p.at[k])) { const a = d.build.mark(p, kind, p.at[k], v); had = true; p = a ? swap(p, k, a) : without(p, k); } return p; };
+    ps = ps.map((p, n) => (home && n !== i ? p : anywhere(p))); if (home) for (const a of allIn([ps[i]])) if (a.lists && a.k !== 'note') for (const l of a.lists) { const was = cells.get(l) || l.paras, now = was.map(anywhere); if (now.some((p, k) => p !== was[k])) cells.set(l, now); } if (had || !v) return ps;
+    const p = ps[i], first = kinds.slice(0, kinds.indexOf(kind)); let k = p.at.findIndex((a) => a && a.sec) + 1; while (p.at[k] && first.some((x) => isMark[x](p.at[k]))) k++;
+    return ps.map((x, n) => (n === i ? put(p, k, d.build.mark(p, kind, null, v), p.ch[k - 1]) : x));
+  };
+  for (const [n, s] of secs.entries()) {
+    const i = homeOf(s), now = pageNumbers(s), num = margins(s).num, at = d.sections.indexOf(s), set = {}; if (i < 0) return '이 문서에는 쪽 번호를 넣을 수 없습니다'; let ps = s.list.paras;
+    // (numbers that run on from a section before are ended in so many words, as in 한글's own files)
+    const v = { pos: c.pos ?? now.pos, form: c.form ?? now.form, side: c.side ?? now.side }, runs = d.sections.slice(0, at).some((x) => !secs.includes(x) && margins(x).num);
+    if (v.pos === 'NONE' ? num : ['pos', 'form', 'side'].some((k) => v[k] !== now[k])) ps = mark(ps, i, 'pages', v.pos === 'NONE' && !runs ? null : v);
+    const first = at ? 0 : s.begin || 1, from = (n ? c.on === false ? 1 : c.on ? 0 : now.start : c.start ?? now.start) || first;   // (first: what the pages begin at without a word; 0: on from the section before)
+    if (from !== (now.start || first)) { const start = from === first ? 0 : from; if (s.start && !marksAt(s, 'start').length) set.start = start; else ps = mark(ps, i, 'start', start, true); if (s.start && !start) set.start = 0; }
+    if (c.hide !== undefined && c.hide !== now.hide && !(c.hide && n && c.on !== false)) { const bits = hidden(s); ps = mark(ps, i, 'hide', c.hide ? bits | NUMBER : bits & ~NUMBER, true); if (s.set.hide) set.hide = false; }
+    if (Object.keys(set).length) { const a = newSec(d, s, set); if (!a) return '이 문서에는 쪽 번호를 넣을 수 없습니다'; ps = ps.map((x, k) => (k === i ? withSec(x, a) : x)); }
+    plan.push([s, ps]);
+  }
+  for (const [l, ps] of cells) lay(l, ps); for (const [s, ps] of plan) lay(s.list, ps);
+  return did;
+}
+const whole = (d, what) => (d.sections.some((s) => s.set.master) ? `바탕쪽이 있는 문서는 구역을 ${what} 수 없습니다` : !d.build.sectioned || d.sections.some((s) => s.tail || homeOf(s) < 0) ? `이 문서는 구역을 ${what} 수 없습니다` : '');
+// why no section can begin at place at of paragraph i of section s ('' where it can)
+export const sectionBar = (d, s, i, at) => whole(d, '나눌') || (s.list.paras.slice(0, i + 1).flatMap((p, k) => (k < i ? p.at : p.at.slice(0, at))).reduce((n, a) => n + ((a && a.field) || 0), 0) ? '링크 안에서는 구역을 나눌 수 없습니다' : '');
+// A section begun there, set up as s is, with the columns and the page numbers that hold at that place; the numbers of its pages and notes
+// go on from those before. Its first paragraph is the first of d.sections[the next].list
+export function splitSection(d, s, i, at) {
+  const why = sectionBar(d, s, i, at); if (why) return why;
+  const { did, lay } = doing(), two = { paras: s.list.paras }, f = s.note.fn, n = d.sections.indexOf(s); if (at > 0 || i <= homeOf(s)) split(two, i++, at);
+  const head = two.paras.slice(0, i), last = (kind) => head.flatMap((p) => p.at).filter((a) => a && isMark[kind](a)).at(-1), cols = last('cols'), pages = last('pages');
+  let p = setBreak(two.paras[i], false); const ref = p.ch[0] || p.end, sec = newSec(d, s, { start: 0, hide: false, fn: f.each === 'section' && f.start !== 1 ? { each: '', start: 1 } : {} }); if (!sec) return '이 문서는 구역을 나눌 수 없습니다';
+  for (const a of [pages && !p.at.some((x) => x && x.pages) && d.build.mark(p, 'pages', null, pages.pages), cols && d.build.cols(p, cols), sec]) if (a) p = put(p, 0, a, ref);
+  lay(s.list, head); lay(d.spine, [...d.sections.slice(0, n + 1), d.build.section(s, [p, ...two.paras.slice(i + 1).map(unlined)]), ...d.sections.slice(n + 1)]);
+  return did;
+}
+// section n put at the end of the one before it, whose page and notes it takes
+export function joinSection(d, n) {
+  const why = whole(d, '합칠'), a = d.sections[n - 1], b = d.sections[n]; if (why || !a || !b) return why || '앞에 구역이 없습니다';
+  const { did, lay } = doing(), i = homeOf(b); let p = setBreak(b.list.paras[i], false);
+  for (let k = after(p, 0) - 1; k >= 0; k--) for (const kind of ['sec', ...Object.keys(isMark)]) { const x = p.at[k]; if (x && (kind === 'sec' ? x.sec : isMark[kind](x))) { const left = kind === 'sec' ? null : d.build.mark(p, kind, x, null); p = left ? swap(p, k, left) : without(p, k); if (!left) break; } }
+  lay(a.list, [...a.list.paras, ...b.list.paras.map((x, k) => (k === i ? p : unlined(x)))]); lay(d.spine, d.sections.filter((x) => x !== b));
+  return did;
+}
+// the same document as other bytes, for the shelf, which knows a file by them: only the time it says it was written at is another
+export function restamp(bytes, when = Date.now()) {
+  if (u32(bytes, 0) === 0xe011cfd0) { const { list } = readCompound(bytes), raw = list[0].raw.slice(); new DataView(raw.buffer).setBigUint64(108, BigInt(when + 11644473600000) * 10000n, true); return writeCompound([{ ...list[0], raw }, ...list.slice(1)]); }
+  const zip = readZip(bytes), [t, day] = dosTime(when), time = (day << 16 | t) >>> 0; return writeZip(zip.map((e) => ({ ...e, time: time === zip[0].time ? time + 1 : time })));
 }
 export async function openHwp(bytes) {
   if (u32(bytes, 0) === 0xe011cfd0 && u32(bytes, 4) === 0xe11ab1a1) return openHwp5(bytes);

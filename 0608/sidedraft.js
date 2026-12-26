@@ -277,10 +277,10 @@ export async function open(ctx) {
     if (gone) return;
     if (ok && next) { fresh = false; show(next); } else list();
   }
-  // at the footnote a memo is used in (메모's 쓴 곳), what is typed here saved first
+  // a draft (문서's row), or the footnote of it a memo is used in (메모's 쓴 곳), what is typed here saved first
   async function reveal(id, link) {
     if (id !== d.id) await turn(id);
-    if (gone || d.id !== id) return;
+    if (gone || d.id !== id || !link) return;
     if (reading) { reading = false; render(); }
     closeSheet();
     const row = blocksBox.querySelector(`[data-link="${CSS.escape(link)}"]`), box = $('.sd-body');

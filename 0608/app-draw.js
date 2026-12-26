@@ -1,10 +1,11 @@
 // 책장 (app.js's part): the stable-drawing contract, render(), and the one door to labnext.js
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, write, $, S, I, ROOM, isSrc, lockShown, liveFiles, folderPath, folderGone, queueDrafts } from './app.js';
+import { cases, laws, write, $, S, ROOM, isSrc, lockShown, liveFiles, folderPath, folderGone, queueDrafts } from './app.js';
 import { showEvidence } from './app-memos.js';
 import { readMemos } from './app-memo-store.js';
 import { renderMemoView } from './app-memo-view.js';
+import { renderDocs } from './app-docs.js';
 import { renderTabsBtn, renderTree, renderUsage, renderHead, renderFolder, renderTrash, atticLoad, atticPaint } from './app-shelf.js';
 import { renderSearch } from './app-search.js';
 import { paperKey, renderPapers } from './app-papers-find.js';
@@ -126,8 +127,6 @@ function render() {
   }
   const app = $('.app');
   if (draftOver?.view !== S.view.kind) draftAway();
-  placeWriting();
-  for (const b of document.querySelectorAll('[data-writing]')) { b.classList.toggle('on', !!draftOver && narrow()); setAttr(b, 'aria-expanded', String(!!draftOver)); }   // (beside a screen it is open, and the screen is the one that is on)
   setText($('.views .nv-c'), String(liveFiles().length || ''));
   setAttr(app, 'data-view', S.view.kind);
   if (app.classList.contains('phone') !== narrow()) app.classList.toggle('phone', narrow());
@@ -147,6 +146,7 @@ function render() {
   }
   syncFind();
   if (S.view.kind === 'memos') { renderMemoView(c); return; }
+  if (S.view.kind === 'docs') { renderDocs(c); return; }
   if (S.q) { renderSearch(c); return; }
   if (lawView()) { const b = c.querySelector(':scope > .law-cols:not(.is-stale):not([hidden]) > .law-body:not(.pp-body)') || c.querySelector(':scope > .law-cols:not(.is-stale) > .law-body:not(.pp-body)'); if (!b || !lawDrawn(b) || !b.querySelector('.law-home, .law-res')) renderLaw(c); else b.querySelector('.of-res .kci-list')?._refreshShelf?.(); return; }   // asked of servers: drawn again only for a new question
   if (S.view.kind === 'papers') {
@@ -172,8 +172,8 @@ function draftStands(host, close) {
   draftBack = close && narrow() ? backCloses(close) : null;
   render();
 }
-// 원고 is seen only where something is written in it: its places in the menus stand while hasDrafts(). What is known is kept, so
-// that the next menu is drawn with it at once; asked again after each round with the server, which brings the drafts of the
+// 원고 is seen only where something is written in it: its rows in 문서 stand while hasDrafts(). What is known is kept, so
+// that the next screen is drawn with it at once; asked again after each round with the server, which brings the drafts of the
 // other devices here (app.js syncDraftsNow)
 const DRAFTS = 'shelf.drafts:' + ROOM;
 let drafts = false;
@@ -186,13 +186,6 @@ async function noteDrafts() {
   try { if (now) localStorage.setItem(DRAFTS, '1'); else localStorage.removeItem(DRAFTS); } catch (e) { /* for this window alone */ }
   renderBg();
   if (S.view.kind === 'memos') $('.mm')?._reload?.();   // (쓴 곳, 안 쓴 것)
-}
-function placeWriting() {
-  for (const nav of document.querySelectorAll('.views, .tabbar')) {
-    const b = nav.querySelector('[data-writing]');
-    if (b && !drafts) b.remove();
-    if (!b && drafts) nav.insertAdjacentHTML('beforeend', `<button type="button" data-writing title="원고">${I.polish}<span>원고</span></button>`);
-  }
 }
 /* LABNEXT-HOOK 0/4 — the one door to labnext.js (그때 조문 · 인용한 결정 · 원고 창 · 참고문헌 내보내기): loaded when first used */
 const labnext = (fn, ...a) => import('./labnext.js').then((m) => m[fn] && m[fn]({ room: ROOM, store, laws, cases, toast, copyText, saveFile, showEvidence, queueDrafts, cards: async () => (await readMemos(() => {})).cards, narrow, draftStands, confirm: confirmBox, backCloses, menu: () => $('.app').classList.toggle('rail-open'),

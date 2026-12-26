@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { shared, bulk, $, noNet, unreached, offline, S, noteGone, readerSync, liveFiles, fileById, folderById, folderTrashed, folderOrder, folderCells, childFolders, folderPath } from './app.js';
 import { markName, markFilter, mfHere, mfLabel, setMarkFilter } from './app-prefs.js';
 import { goTo } from './app-shell.js';
-import { renderBg, narrow, render } from './app-draw.js';
+import { renderBg, narrow, render, labnext } from './app-draw.js';
 import { renderUsage, SORTS, pickAll, pickedFiles, atticBack, readOn, VIEWS2 } from './app-shelf.js';
 import { answerClick } from './app-answer-clicks.js';
 import { fgWait } from './app-tables.js';
@@ -23,6 +23,7 @@ import { asIcons, setFolderView, colorSheet } from './app-folders.js';
 import { wipFile, wipFolder, wipToggle } from './app-wip.js';
 import { caseOf } from './judgment.js';
 import { pickClick } from './app-desk.js';
+import { newDoc, freshMenu } from './app-docs.js';
 import { isDoc, toast, hideToast, promptBox, pubEditSheet, confirmBox, menu, lit, rid, shownName, titleText, authorText } from './app-ui.js';
 // the mark just given is drawn by the pen on its cover in the list, once (the next drawing of the list puts it in place)
 let justRated = null;
@@ -80,6 +81,7 @@ function onContentClick(e) {
   const sn = t.closest('[data-open]'); if (sn) { openFile(sn.dataset.open, sn.dataset.mark ? { page: Number(sn.dataset.page), mark: sn.dataset.mark } : sn.dataset.page != null ? { page: Number(sn.dataset.page), y: Number(sn.dataset.y) || 0, query: sn.dataset.q, nth: Number(sn.dataset.nth) } : {}); return; }
   const row = t.closest('.row');
   if (!row) return;
+  if (row.dataset.old) { labnext('writing', { id: row.dataset.old }); return; }
   if (S.select) { pick(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); return; }
   // (a folder opens at one click or tap, with any pointer: the double click once asked of a mouse is gone (12.11, the owner:
   // an iPad would not open folders))
@@ -104,12 +106,13 @@ function startSelect(first) {   // (picking already: one more, and none let go)
 function onTools(e) { const b = e.target.closest('[data-t]'); if (b) toolDo(b.dataset.t, b); }
 async function toolDo(t, b) {
   if (t === 'upload') uploadBox();
+  else if (t === 'newdoc') newDoc();
   else if (t === 'newfolder') {
     const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
     const id = 'f_' + rid(10);
     if (name && await doOps([{ op: 'addFolder', folder: { id, name, parent: S.view.folder || null } }])) $(`.content .row[data-fid="${id}"]`)?.scrollIntoView({ block: 'nearest' });   // (made from far down the list: shown)
   } else if (t === 'add') {
-    const k = await lit(b, menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ['saveall', '모두 내려받기'], ['-'], ['select', '여러 개 선택']], null));
+    const k = await lit(b, menu(b.getBoundingClientRect(), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ['newdoc', '새 문서'], ['saveall', '모두 내려받기'], ['-'], ['select', '여러 개 선택']], null));
     if (k) toolDo(k, b);
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
@@ -140,7 +143,7 @@ async function toolDo(t, b) {
 }
 
 async function fileMenu(id, at) {
-  const f = fileById(id), is = caseOf(f); if (!f) return;
+  const f = fileById(id), is = caseOf(f); if (!f) { freshMenu(id, at); return; }
   citeReady();
   const marked = await store.get('marks', id).then((r) => !r || (r.marks || []).some((m) => !m.del), () => true);   // (not opened here yet: clearAllMarks asks the server)
   const k = await itemMenu(at, [['marks', f.stars || 0], ...(offerOf(f) ? [['check', '정보 확인']] : []), ['rename', '이름 바꾸기'], ['move', '옮기기'], ...(citeOf(f) ? [['cite', '인용 복사']] : []), ['share', isDoc(f) ? '내려받기' : '내려받기와 인쇄'], ...(is ? [['case', '판례에서 보기']] : isDoc(f) ? [] : [['paper', '학술지 정보 고치기']]), ['wip', '연구 중', '', wipFile(f)], ['-'], ...(isScan(f) && (f.ocr || needsOcr(f)) ? [['ocr', ocrGoing(f) ? '글자 읽기 멈추기' : f.ocr ? '글자 다시 읽기 (스캔본)' : '글자 읽기 (스캔본)']] : []), ...(isDoc(f) ? [] : [['back', '예전 표시 되살리기'], ...(marked ? [['clear', '표시 모두 지우기', 'danger']] : [])]), ['trash', '휴지통으로', 'danger']], { title: titleText(f), sub: [authorText(f), paperLineText(f) || (f.pages ? f.pages + '쪽' : '')].filter(Boolean).join(' · ') }, { file: id });

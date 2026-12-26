@@ -1,7 +1,7 @@
 // 책장 (app.js's part): reading — opening a paper over the shelf, related papers
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, pdfkit, A, Reader, cases, laws, moleg, rules, precq, pfind, papers, naming, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
+import { shared, pdfkit, A, Reader, cases, laws, moleg, rules, precq, pfind, papers, naming, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, freshOf, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { render, hasDrafts, labnext } from './app-draw.js';
@@ -417,7 +417,7 @@ function relatedSheet(text, again = false, passage = null) {
 }
 
 async function openFile(id, at = {}) {
-  const f = fileById(id); if (!f) return;
+  const f = fileById(id) || freshOf(id); if (!f) return;
   if (!S.reader && S.readerId === id && at.page == null && !at.mark && !at.replace) return;   // (tapped twice: it is on its way)
   const my = ++openSeq;
   shared.fgUntil = Date.now() + 8000;   // the background waits while this paper's first pages come (released once drawn)

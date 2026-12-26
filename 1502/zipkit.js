@@ -23,7 +23,7 @@ export const MAX_ENTRIES = 65000;       // (a 16-bit count)
 export const overhead = (path) => { const n = enc.encode(path).length; return 30 + 46 + 2 * (n + 9 + n); };
 
 // a ZIP's date and time (its own 2-second clock, local time, from 1980)
-function dosTime(ms) {
+export function dosTime(ms) {
   const d = new Date(Number.isFinite(ms) && ms > 0 ? ms : Date.now());
   const y = Math.min(2107, d.getFullYear());
   if (y < 1980) return [0, (1 << 5) | 1];

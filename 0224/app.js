@@ -77,7 +77,7 @@ function loadRest() {
 // addresses the import map gives): typing the PIN then waits for little more than the server's answer. Only once per page,
 // never with Data Saver on; loadRest itself is unchanged and takes them from the browser's module map.
 // (what only a later tap brings in is left out: the service worker saves it for offline use all the same)
-const LATER = /^\.\/(?:adjud|annot|app-given|citemap|docmodel|docxkit|draftmodel|evidence-backup|app-hwp|hwpfile|hwpxkit|judg|judg-read|labnext|later|lawtime|nars|ocr|quoted|recommend-law|refexport|refs|sidedraft)\.js$/;
+const LATER = /^\.\/(?:adjud|annot|app-given|citemap|docmodel|docxkit|draftmodel|evidence-backup|app-hwp|app-hwp-win|hwpfaces|hwpfile|hwpxkit|judg|judg-read|labnext|later|lawtime|nars|ocr|quoted|recommend-law|refexport|refs|sidedraft)\.js$/;
 let warmed = false;
 function warmRest() {
   if (warmed || restP || !import.meta.resolve) return;
@@ -149,7 +149,7 @@ const S = {
   tabs: [],          // papers open as tabs on this device: { id, page, y, zoom, at }
   sort: 'added', q: '', select: null, prefs: {},
   lq: '', cq: '',    // what 법령 (lq) and 판례 (cq) were asked: two screens, each with its own question
-  uploads: [], reader: null, readerId: null,
+  uploads: [], written: new Map(), reader: null, readerId: null,
   cached: new Set(),
   info: {},          // where each paper was published: id -> { journal, society, issue, date } or null
 };
@@ -184,6 +184,7 @@ const I = {
   bell: '<svg viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
   // 다듬기: a fountain pen's nib (its slit and breather hole) drawing a proofreader's wavy mark under a line — the owner's
   // own text set right, not written for them (no sparkle); the pencil stays for 이름 바꾸기
+  doc: '<svg viewBox="0 0 24 24"><path d="M13 3.5H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5L13 3.5zM9 16.8l.5-2.3 4.6-4.6 1.8 1.8-4.6 4.6z"/></svg>',   // one written here (문서)
   polish: '<svg viewBox="0 0 24 24"><path d="M13.2 15.6L8.9 11.2l4.2-7.7 5.6 5.6z"/><path d="M13.2 15.6l2.6-3.6"/><circle cx="14.6" cy="10.3" r="1.25"/><path d="M3 20.4q1.6-1.7 3.2 0t3.2 0 3.2 0 3.2 0 3.2 0"/></svg>',
 };
 
@@ -207,7 +208,7 @@ const LOCAL_KCI = !!CONFIG.kci;
 const WRITE_ON = false;
 // 자료 검색: 논문 · 판례 · 법령 under one menu, each screen as it was, and 전체 (app-find-all.js), which asks the three at once. A
 // switch over the search box (전체 | 논문 | 판례 | 법령) takes what is typed along. The menu opens 전체.
-const VIEWS = [['home', 'home', '책장'], ['find', 'search', '검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+const VIEWS = [['home', 'home', '책장'], ['docs', 'doc', '문서'], ['find', 'search', '검색'], ['memos','memo','메모'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
 const SRC = [['all', '전체'], ['papers', '논문'], ['cases', '판례'], ['law', '법령']];
 const isSrc = (k) => SRC.some(([x]) => x === k);
 
@@ -250,7 +251,7 @@ async function sendWaiting() {
 async function waiting(queues = 0) {
   try {
     const left = await store.unsent(), drafts = await draftsLeft(), keys = await store.keys('kv');
-    const docs = keys.filter((k) => /^hwp:draft:/.test(k) && fileById(k.slice(10))).map((k) => k.slice(10)), files = (fn) => S.uploads.filter(fn).length;
+    const docs = keys.filter((k) => /^hwp:draft:/.test(k)).map((k) => k.slice(10)), files = (fn) => S.uploads.filter(fn).length;
     const kept = await window.caches?.open(INBOX()).then((c) => c.keys()) || [], held = kept.filter((r) => !S.uploads.some((u) => u.inbox === r.url)).length;
     return { keys, docs, rows: counted([['marks', left.marks, '논문 #편의 표시'], ['places', stateDirty.size, '읽던 위치 #편'], ['ops', left.ops, '책장 변경 #건'], ['drafts', drafts, '원고 #편'], ['queues', queues, '즐겨찾기와 설정 변경 #건'],
       ['docs', docs.length, '저장 전 한글 문서 #개'], ['up', files((u) => ['wait', 'read', 'up'].includes(u.status)), '올리는 중인 파일 #개'], ['up', files((u) => u.status === 'error' && !u.bad) + held, '올리지 못한 파일 #개']]) };
@@ -719,7 +720,7 @@ function lockOffSheet(done) {
 async function readKept() {
   const kv = (k) => store.get('kv', k).catch(() => null), all = (s) => store.keys(s).catch(() => []);
   // (paperInfo2: this engine's lines; an older engine's, kept as paperInfo, are not taken again)
-  const [kept, state, files, info, texts, asked, cited] = await Promise.all([kv('index'), store.get('kv', 'state'), all('files'), kv('paperInfo2'), all('texts'), kv('paperInfoAsked'), kv('citedYears'), loadTabs(), uiLoad(), favLoad()]);
+  const [kept, state, files, info, texts, asked, cited] = await Promise.all([kv('index'), store.get('kv', 'state'), all('files'), kv('paperInfo2'), all('texts'), kv('paperInfoAsked'), kv('citedYears'), loadTabs(), loadWritten(), uiLoad(), favLoad()]);
   S.index = kept || S.index;
   S.indexKnown = !!kept; S.indexSrc = kept ? 'store' : '';   // (a new device: the shelf is not known until the server says)
   if (kept) noteLastN();
@@ -813,8 +814,8 @@ async function openSearch() {
 }
 // the screen the address names: a paper, a folder, a search …
 function openHash() {
-  const m = /#r=([0-9a-f]{24})/.exec(location.hash), known = !!history.state;
-  if (m && fileById(m[1])) { if (!known) nav(); openFile(m[1], { replace: known, resume: true }); }   // (by its address: the shelf is put under it, for ‹ 책장 to go to)
+  const m = /#r=([0-9a-f]{24}|new-\w{10})/.exec(location.hash), known = !!history.state;
+  if (m && (fileById(m[1]) || freshOf(m[1]))) { if (!known) nav(); openFile(m[1], { replace: known, resume: true }); }   // (by its address: the shelf is put under it, for ‹ 책장 to go to)
   else {
     const h = /^#(find|law|cases|papers)(?:=(.*))?$/.exec(location.hash), f = /^#f=(.+)$/.exec(location.hash);
     if (!h && history.state?.nav?.q) S.q = history.state.nav.q;   // (책장's search, the page read again: only the history has its words)
@@ -837,8 +838,7 @@ function openHash() {
       render();
     }
     else if (f && folderById(f[1])) { S.view = { kind: 'home', folder: f[1] }; render(); }
-    else if (location.hash === '#memos') { S.view = { kind: 'memos', folder: null }; render(); }
-    else if (location.hash === '#trash') { S.view = { kind: 'trash', folder: null }; render(); }
+    else if (/^#(?:docs|memos|trash)$/.test(location.hash)) { S.view = { kind: location.hash.slice(1), folder: null }; render(); }
     else if (WRITE_ON && (location.hash === '#write' || location.hash === '#polish')) { S.view = { kind: 'write', folder: null }; render(); }   // (#polish: 다듬기 by its name)
     else if (S.q) render();
     // (the page read again with a sheet open: the sheet keeps its place — a second one would be an empty step back. One that cannot
@@ -960,6 +960,12 @@ async function preparePending() {
   } finally { preparing = false; }
 }
 
+// the 한글 documents with words not saved, as this device keeps them (app-hwp.js stash): id → { at, pages, name, kind, folder }
+// (lost: they could not be read. 문서 says so and reads them again; those written in meanwhile stay)
+async function loadWritten() {
+  const since = S.written.lost ? S.written : [];
+  try { S.written = new Map([...(await store.entries('kv', 'hwp:draft:')).map(([k, { bytes, ...d }]) => [k.slice(10), d]), ...since]); } catch (e) { S.written.lost = true; }
+}
 async function loadTabs() { S.lastPair = await store.get('kv','lastPair').catch(()=>null); try { S.tabs = (await store.get('kv', 'tabs')) || []; } catch (e) { S.tabs = []; } }
 
 async function refresh(first) {
@@ -993,6 +999,8 @@ function folderTrashed(id) {
 }
 const folderGone = (id) => !folderById(id) || folderTrashed(id);
 const fileById = (id) => S.index.files.find((f) => f.id === id);
+// one of them that is not on the shelf — never saved yet (new-…), or its file gone since — as a file
+const freshOf = (id) => { const d = S.written.get(id); return d && !fileById(id) ? { id, name: `${d.name || '새 문서'}.${d.kind || 'hwpx'}`, folder: d.folder ?? null, fresh: true } : null; };
 const folderById = (id) => (id ? S.index.folders.find((f) => f.id === id) : null);
 // the order the owner gave this level (순서 바꾸기), then by name: a level never put in order, a folder that came to it since.
 // A level laid out freely (arrange.js) is read by its cells, { id: [line, column] }, and then a folder without one
@@ -1221,6 +1229,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { INBOX, CONFIG, NO, homeUrl, loadRest, readKept, waiting, showLock, goTo, gateCard, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
+export { INBOX, CONFIG, NO, homeUrl, loadRest, loadWritten, readKept, waiting, showLock, goTo, gateCard, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, freshOf, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

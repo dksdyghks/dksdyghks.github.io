@@ -133,7 +133,7 @@ async function shelfMenu(e) {
   e.preventDefault();
   const at = S.view.folder ?? null, own = folderOrder(at).length || folderCells(at), [v, words, art] = VIEWS2.find(([x]) => (x === 'icon') !== asIcons()), look = 'as-' + v;
   MI[look] = `<svg viewBox="0 0 24 24">${art}</svg>`;
-  const k = await menu(menuAt(e), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ...(childFolders(at).length && !mfOn() ? [['-'], ...(own ? [['order', '이름순으로 정렬']] : []), [look, words]] : [])], null);
+  const k = await menu(menuAt(e), [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ['newdoc', '새 문서'], ...(childFolders(at).length && !mfOn() ? [['-'], ...(own ? [['order', '이름순으로 정렬']] : []), [look, words]] : [])], null);
   if (k === 'order') orderFolders(at, []); else if (k === look) setFolderView(v); else if (k) toolDo(k);
 }
 

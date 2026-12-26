@@ -1,6 +1,6 @@
 // 책장 (app.js's part): going back (the history), small UI parts (toast, sheet, menus) and formats
 import * as api from './api.js';
-import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, liveFiles, folderGone, fileById, textSize } from './app.js';
+import { shared, gradeSVG, naming, $, unbidi, esc, el, unreached, offline, S, I, VIEWS, isSrc, lockShown, liveFiles, freshOf, folderGone, fileById, textSize } from './app.js';
 import { marksNamed, markName } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { renderBg, narrow, render } from './app-draw.js';
@@ -54,7 +54,7 @@ function spotBack(st) {
 }
 // a place that cannot be made again — a sheet of its moment (a menu's question, settings …), a paper or a folder in the trash or
 // deleted since: passed over, never an empty stop. (The first place is not: beyond it is no app)
-const isPassed = (st) => (st.r ? !liveFiles().some((f) => f.id === st.r)
+const isPassed = (st) => (st.r ? !liveFiles().some((f) => f.id === st.r) && !freshOf(st.r)
   : st.sheet ? !st.rec || (st.rec.kind === 'paper' && !paperOrigins.has(st.rec.key))
   : st.depth > 0 && S.indexKnown && !!st.nav?.folder && folderGone(st.nav.folder));
 function onPop(e) {
@@ -179,7 +179,7 @@ const narrowedTo = () => (S.nar && S.nar.q === (S.pq || '').trim() ? S.nar : {})
 // the screen one is on, as history keeps it
 const navNow = () => ({ kind: S.view.kind, folder: S.view.folder || null, q: S.q || '', lq: S.view.kind === 'law' ? S.lq || '' : '', cq: S.view.kind === 'cases' ? S.cq || '' : '', aq: S.view.kind === 'all' ? S.aq || '' : '', pq: S.view.kind === 'papers' ? S.pq || '' : '', pk: S.pk, ps: S.ps, pjv: S.pjv || '', pj: S.pj || '', ks: S.ks || '', nar: S.view.kind === 'papers' && narrowedTo().q ? { ...S.nar } : null,
   lo: S.view.kind === 'law' && S.lold && S.lold.q === S.lq ? S.lold : null });   // (an article opened from a citation of its old text)
-const navHash = (n) => (n.kind === 'all' ? '#find' + (n.aq ? '=' + encodeURIComponent(n.aq) : '') : n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
+const navHash = (n) => (n.kind === 'all' ? '#find' + (n.aq ? '=' + encodeURIComponent(n.aq) : '') : n.kind === 'law' ? '#law' + (n.lq ? '=' + encodeURIComponent(n.lq) : '') : n.kind === 'cases' ? '#cases' + (n.cq ? '=' + encodeURIComponent(n.cq) : '') : n.kind === 'papers' ? '#papers' + (n.pq ? '=' + encodeURIComponent(n.pq) : '') : n.kind === 'docs' ? '#docs' : n.kind === 'memos' ? '#memos' : n.kind === 'trash' ? '#trash' : n.kind === 'write' ? '#write' : n.folder ? '#f=' + n.folder : '#');
 const sameNav = (a, b) => !!a && !!b && a.kind === b.kind && (a.folder || null) === (b.folder || null) && (a.q || '') === (b.q || '') && (a.lq || '') === (b.lq || '') && (a.cq || '') === (b.cq || '') && (a.aq || '') === (b.aq || '') && (a.pq || '') === (b.pq || '') && (a.pjv || '') === (b.pjv || '') && (a.pj || '') === (b.pj || '') && !a.nar?.raw === !b.nar?.raw && String(a.nar?.near || '') === String(b.nar?.near || '') && JSON.stringify(a.lo || null) === JSON.stringify(b.lo || null);
 // what the papers on screen are narrowed to: the first narrowing, and each word looked for in the answer, takes a place of its own, so going back undoes it
 const narrowIn = (n) => (n.kind === 'papers' ? [n.pk ?? 'ARTICLE', n.pj || '', n.nar?.years || '', !!n.nar?.open, (n.nar?.words || []).join('\n')] : []);
@@ -612,9 +612,9 @@ const MI = {
   check: '<svg viewBox="0 0 24 24"><path d="M6 3.5h8l4 4V20a.5.5 0 0 1-.5.5h-11A.5.5 0 0 1 6 20z"/><path d="M9 13.5l2.2 2.2L15.2 11.5"/></svg>',
   wip: '<svg viewBox="0 0 24 24"><path d="M6 21V4.5h12l-2.8 4 2.8 4H6"/></svg>',
   color: '<svg viewBox="0 0 24 24"><path d="M12 3.5S5.5 10 5.5 14.5a6.5 6.5 0 0 0 13 0C18.5 10 12 3.5 12 3.5z"/><path d="M9 15a3 3 0 0 0 3 3"/></svg>',
-  newfolder: I.newfolder, upload: I.up, select: I.select,   // (a phone's ＋)
+  newfolder: I.newfolder, upload: I.up, newdoc: I.doc, select: I.select,   // (a phone's ＋)
 };
-MI.save = MI.saveall = MI.share = MI.orig;   // 내려받기 (one file, a folder's ⋯, ＋, the choice's line)
+MI.as = MI.rename; MI.save = MI.saveall = MI.share = MI.orig;   // 다른 이름으로 저장, 내려받기 (one file, a folder's ⋯, ＋, the choice's line)
 // the right button pressed beside an open menu: it goes, and what lies there answers the same press, as in Windows
 function pressOn(w, done) {
   w.addEventListener('contextmenu', (e) => {

@@ -57,6 +57,10 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     // (each row's menu is named after its paper: heard one after another they would all be the same)
     S.select = null; assert.match(fileRow({ ...files[0], name: '가상의 논문' }), /aria-label="가상의 논문 메뉴"/);
   });
+  test(dir + ' the button of the column at the left takes in files, and in 문서 begins a new document', async () => {
+    const S = { view: { kind: 'home' } }, seen = {}, { renderTree } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, I: {}, esc: (x) => x, $: (q) => q, childFolders: () => [], paint: (at, h) => { seen[at] = h.replace(/<[^>]*>|undefined/g, ''); }, setAttr: (at, k, v) => { seen[k] = v; } });
+    for (const [kind, words] of [['home', '파일 올리기'], ['docs', '새 문서'], ['memos', '파일 올리기']]) { S.view = { kind }; renderTree(); assert.deepEqual([seen['.up-btn'], seen.title], [words, words]); }
+  });
   // the head as the shelf fills it: whose the box is, what stands in each place
   const headOf = async (S, phone = false) => {
     const seen = {}, { renderHead } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, narrow: () => phone, boxFor: (o) => { seen.box = o; }, headFor: (h) => { seen.at = h; }, I: {}, MI: {}, esc: (x) => x, liveFiles: () => [], mfOn: () => null, citeOf: () => null, citeReady() {}, searchFor() {}, endSearch() {}, paintSteps: () => { seen.told = (seen.told || 0) + 1; }, goTo: (...to) => seen.went = to, setMarkFilter: (k) => { seen.went = ['mark', k]; }, onTools: () => { seen.went = ['tool']; } });

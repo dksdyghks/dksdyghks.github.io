@@ -100,6 +100,10 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       await p.press(what, p.fields()[0]); p.key('Escape'); assert.deepEqual([p.sheet.hidden, p.sure.back], [true, null]);
     }
   });
+  onDesk('opened from its row in 문서: that 원고, with nothing said; from where a memo is used, a footnote no longer in it is told', async () => {
+    const p = await open(three()), pane = await p.opening; await pane.reveal('a'); assert.deepEqual([p.title.value, p.said], ['옛 글', []]);
+    await pane.reveal('b', 'gone'); assert.deepEqual([p.title.value, p.said.length], ['중간 글', 1]);
+  });
   onDesk('각주 넣기 without a paper: every memo with a source, a paper’s own among them, is there to be cited; one with none is not', async () => {
     const memo = (id) => ({ ...memos.newMemo('선거', '내 생각', id)[0].after, id }), book = { id: 'f', topics: ['선거'], p: 2, end: 2, y: 0, rect: [0, 0, 1, 1], rev: 'q', updated: 1, category: '생각', quote: '논문의 대목', body: '' };
     const cards = memos.readCards({ docs: [{ fileId: 'f', fileTitle: '논문', notes: [book] }], rows: [memo('own'), { issue: '선거', kind: '판결', identity: '1', cite: '대법원 2030. 1. 1. 2029도1', title: '판결', memo: '', rev: 'z', at: 1 }] },

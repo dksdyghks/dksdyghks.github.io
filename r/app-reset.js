@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 설정 › 초기화 — the look of the app put back to its start, and this device made fresh
 import * as api from './api.js';
 import * as store from './store.js';
-import { $, el, esc, S, ROOM, CONFIG, INBOX, sizeText, unreached, offline, fileById, notebookState, syncEvidenceNow, counted, sendWaiting, leaveDevice } from './app.js';
+import { $, el, esc, S, ROOM, CONFIG, INBOX, sizeText, unreached, offline, notebookState, syncEvidenceNow, counted, sendWaiting, leaveDevice } from './app.js';
 import { setMarkFilter } from './app-prefs.js';
 import { FV } from './app-favs.js';
 import { asIcons, setFolderView } from './app-folders.js';
@@ -80,15 +80,13 @@ async function memosWaiting(note = '') {
   return { writing, rows: counted([['memos', n, '메모 #개' + note], ['writing', writing.length, '쓰던 메모가 있는 논문 #편']]) };
 }
 
-// everything sent, then what is still only here: rows of [kind, words], and the way on that a kind has. orphans: 한글 documents
-// written in whose file is no longer on the shelf, which the server has no place for
+// everything sent, then what is still only here: rows of [kind, words], and the way on that a kind has
 async function sendAll() {
   const sent = await sendWaiting();
   if (!sent) throw new Error('unread');
   for (let i = 0; i < 3; i++) { await syncEvidenceNow(); if (!(await evidenceLeft()).length) break; }
   const { writing, rows } = await memosWaiting(notebookState?.enabled ? '' : ' (동기화 꺼짐)');
   return {
-    orphans: sent.keys.filter((k) => /^hwp:draft:/.test(k) && !fileById(k.slice(10))).length,
     rows: [...sent.rows, ...rows],
     ways: { marks: ['파일로 받기', exportAllMarks], memos: ['메모 열기', () => $('[data-view="memos"]').click()],
       docs: ['열기', () => openFile(sent.docs[0])], writing: ['열기', () => openFile(writing[0])] },
@@ -112,10 +110,8 @@ async function resetDevice() {
     toast('이 기기에만 있는 것을 서버에 올리는 중입니다…', 1e9);   // (until the act ends)
     if (await otherWindow()) { toast('다른 창에도 연구실이 열려 있습니다. 그 창을 닫고 다시 해 주세요.', 6000); return; }
     await api.me(8000);   // (a server that says nothing holds the screen no longer than this)
-    const { rows, ways, orphans } = await sendAll();
-    if (rows.length || orphans) hideToast();
-    if (rows.length) { stopped(rows, ways); return; }
-    if (orphans && !(await confirmBox('저장하지 않은 한글 문서', `책장에서 지운 한글 문서 ${orphans}개에 저장하지 않은 내용이 있습니다. 서버에 올릴 수 없어 초기화하면 사라집니다.`, '지우고 초기화', true))) return;
+    const { rows, ways } = await sendAll();
+    if (rows.length) { hideToast(); stopped(rows, ways); return; }
     await leaveDevice(true);   // (the server's word first: when it does not come, nothing here is touched)
     forget(['hwp:zoom', 'hwp:size', 'sd-last:' + ROOM, 'lab-draft-type:' + ROOM]);
     bus?.postMessage('gone');

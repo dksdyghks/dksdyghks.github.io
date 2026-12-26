@@ -49,7 +49,7 @@ async function start(dir, { kv = {}, localStorage = new Map(), server = () => ne
   const find = (q) => q.startsWith('.lock-gate ') ? find('.lock-wrap')?.querySelector(q.slice(11)) : page.find((x) => x.matches(q)) || (/^\.(pad|gate-)/.test(q) && page.find((x) => x.matches('.login'))?.querySelector(q)) || null;
   const document = { createElement: () => node(), documentElement: node(), head: { appendChild: noop }, querySelector: find, querySelectorAll: () => [],
     body: { classList: node().classList, get children() { return page; }, appendChild: (x) => page.push(put(x)), set innerHTML(html) { page.splice(0, page.length, Object.assign(put(node('login')), { innerHTML: html })); } } };
-  const store = { persist: noop, localDay: () => '2026-12-26', notebookKey: () => 'notebook', keys: async (s) => [...(db[s]?.keys() || [])], del: async (s, k) => { db[s]?.delete(k); },
+  const store = { persist: noop, localDay: () => '2026-12-26', notebookKey: () => 'notebook', keys: async (s) => [...(db[s]?.keys() || [])], entries: async (s, by) => [...(db[s] || [])].filter(([k]) => k.startsWith(by)), del: async (s, k) => { db[s]?.delete(k); },
     get: async (s, k) => structuredClone(db[s]?.get(k)), put: async (s, k, v) => { if (refuse) throw Object.assign(new Error('full'), { name: 'QuotaExceededError' }); (db[s] ||= new Map()).set(k, structuredClone(v)); } };
   const parts = Object.fromEntries([...readFileSync(new URL('app.js', dir), 'utf8').matchAll(/import\('(\.\/[\w.-]+)'\)/g)].map((m) => [m[1], quiet()]));
   const env = { document, store, localStorage: { getItem: (k) => localStorage.get(k) ?? null, setItem: (k, v) => localStorage.set(k, v), removeItem: noop }, navigator: { onLine: online }, history: { replaceState: noop }, BroadcastChannel: class {}, setTimeout: (f, ms) => setTimeout(ms <= 500 ? f : noop, Math.min(ms || 0, 20)),
@@ -219,6 +219,12 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     v.db.kv.set('state', state = { files: { p: { page: 7, at: 2 } }, pending: ['p'] }); v.db.kv.set('tabs', [{ id: 'p' }, { id: 'q' }]); v.db.kv.set('index', { folders: [], files: [{ id: 'q', name: '나.pdf' }] }); v.db.files.set('q', new Blob(['x']));
     await v.type('471902'); await until(() => asked.length === 2, 'the choices and the bookmarks are read again');
     assert.deepEqual([S().state, S().tabs.length, S().index.files[0].id, S().cached.has('q')], [state, 2, 'q', true]);
+  });
+  test(at + ' 한글 documents not saved that this device would not read are not taken for none: read again, with what was written meanwhile', async () => {
+    const v = await start(dir, { kv: { 'hwp:draft:a': { bytes: 1, at: 5, name: '첫 글' }, prefs: { lockAfter: 'off' } }, open: true }), S = v.app.S, names = () => [...S.written].map(([k, d]) => [k, d.name]);
+    v.db.kv[Symbol.iterator] = () => { throw new Error('unreadable'); };
+    await v.app.loadWritten(); assert.equal(S.written.lost, true); S.written.set('new-1', { name: '둘째 글' });
+    delete v.db.kv[Symbol.iterator]; await v.app.loadWritten(); assert.deepEqual([names(), S.written.lost], [[['a', '첫 글'], ['new-1', '둘째 글']], undefined]);
   });
   test(at + ' what a screen asks of the server by itself waits for the PIN on its way there, as every other question does', async () => {
     let come, inside = false; const asked = [], store = { get: async (s, k) => (k === 'token' ? 't' : null), put: async () => {} }, navigator = { onLine: true };

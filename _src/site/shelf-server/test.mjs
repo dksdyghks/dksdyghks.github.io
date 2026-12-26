@@ -548,11 +548,14 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   const gz = Buffer.from([0x1f, 0x8b, 8, 0, 0, 0, 0, 0, 0, 3, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
   const apdf = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(4000)]), aid = hex(apdf);
   ok((await call('/files/' + aid, { method: 'PUT', body: apdf }, T)).status === 200, 'attic: a paper put on the shelf');
-  await ops([{ op: 'addFolder', folder: { id: 'f_attic00000', name: '보관 시험', parent: null } }, { op: 'addFile', file: { id: aid, name: '홍길동_보관고 시험.pdf', orig: 'x.pdf', folder: 'f_attic00000', size: apdf.length, pages: 3, thumb: true, text: true } }, { op: 'updateFile', id: aid, set: { stars: 3 } }]);
+  await ops([{ op: 'addFolder', folder: { id: 'f_attic00000', name: '보관 시험', parent: null } }, { op: 'addFile', file: { id: aid, name: '홍길동_보관고 시험.pdf', orig: 'x.pdf', folder: 'f_attic00000', size: apdf.length, pages: 3, thumb: true, text: true, own: true } }, { op: 'updateFile', id: aid, set: { stars: 3 } }]);
   await call(`/meta/${aid}/thumb`, { method: 'PUT', body: Buffer.from('jpeg-bytes') }, T);
   await call(`/meta/${aid}/text`, { method: 'PUT', body: gz }, T);
   await call('/marks/' + aid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000), mk(2, 1000)] }) }, T);
   const before = (await j(await call('/lib', {}, T))).body.files.find((f) => f.id === aid);
+  x = await ops([{ op: 'trashFile', id: aid }]); x = await ops([{ op: 'restoreFile', id: aid }, { op: 'updateFile', id: aid, set: { name: '홍길동_보관고 시험.pdf' } }]);
+  const kin = (o) => o.body.index.files.filter((f) => f.own).map((f) => f.id).join();
+  ok(kin(x) === aid, 'written in the room (own): kept through a new name, the trash and back; a paper of another says nothing of it');
   x = await ops([{ op: 'trashFile', id: aid }, { op: 'emptyTrash' }]);
   ok(!x.body.index.files.some((f) => f.id === aid), 'emptied from the trash');
   let a = await att();
@@ -595,6 +598,7 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   y = await back(aid);
   const f = y.body.file;
   ok(y.status === 200 && f && f.id === aid && f.name === '홍길동_보관고 시험.pdf' && f.folder === 'f_attic00000' && f.stars === 3 && f.trashed === null && f.added === before.added, 'restored: the entry as it was, in its old folder (still there), not in the trash');
+  ok(f.own === true, 'and it is still one written in the room');
   ok(y.body.index.files.some((x2) => x2.id === aid) && (await j(await call('/lib', {}, T))).body.files.some((x2) => x2.id === aid && !x2.trashed), 'on the shelf (the normal sync gives it)');
   const g = await call('/files/' + aid, {}, T);
   ok(g.status === 200 && Buffer.from(await g.arrayBuffer()).equals(apdf), 'its PDF is there again');

@@ -13,6 +13,7 @@ import { keepColors, folderIcon, asIcons, held, spread, holdStill } from './app-
 import { goTo } from './app-shell.js';
 import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
+import { docsHead } from './app-docs.js';
 import { memoHead } from './app-memo-view.js';
 import { isScan, scanLine } from './app-ocr.js';
 import { caseOf, CC, dotted } from './judgment.js';
@@ -134,7 +135,8 @@ function closeAllTabs() {
 }
 
 function renderTree() {
-  const box = $('.tree');
+  const box = $('.tree'), up = $('.up-btn'), [icon, does] = S.view.kind === 'docs' ? [I.plus, '새 문서'] : [I.up, '파일 올리기'];
+  paint(up, `${icon}<span>${does}</span>`); setAttr(up, 'title', does);   // (what the column at the left makes: a new document in 문서)
   const walk = (parent, depth) => childFolders(parent).map((f) => `<button data-folder="${f.id}" class="${S.view.kind === 'home' && S.view.folder === f.id && !S.q ? 'on' : ''}" style="--d:${depth}">${I.folder}<span>${esc(f.name)}</span></button>` + (depth < 3 ? walk(f.id, depth + 1) : '')).join('');
   const html = walk(null, 0);
   // (before the shelf is known — a new device's first moments — nothing is said: '폴더가 없습니다' would be a guess)
@@ -184,6 +186,7 @@ function renderHead() {
   else if (kind === 'trash') headTrash();
   else if (isSrc(kind)) srcHead();
   else if (kind === 'memos') memoHead();
+  else if (kind === 'docs') docsHead();
   else if (kind !== 'home') { boxFor(null); headFor(kind === 'write' ? { left: '<b>다듬기</b>', name: '<b class="hd-self">다듬기</b>' } : {}); }
   else {
     boxFor({ id: 'home', hint: '책장 검색', words: S.q, wait: 200, typing: searchFor, ask: searchFor, clear: endSearch, undo: endSearch });
@@ -285,7 +288,7 @@ function gridShow(fr, on, list = true) {
   if (fr.list.hidden !== (on && !list)) fr.list.hidden = on && !list;
 }
 
-const boxes = () => S.view.kind !== 'trash';   // rows carry a checkbox here
+const boxes = () => !['trash', 'docs'].includes(S.view.kind);   // rows carry a checkbox here
 const allPicked = () => { const all = shownItems(); return !!S.select && all.files.length + all.folders.length > 0 && all.files.every((id) => S.select.files.has(id)) && all.folders.every((id) => S.select.folders.has(id)); };
 // the list's line, in the head: what it shows — the folder open, 이어 읽기, how many — and at its right the marks to see by and 전체 선택
 // (what this list shows); on a phone 정렬 alone, for which there is no room beside the box (and 모두 보기 while one mark is seen)
@@ -322,13 +325,13 @@ function folderRow(f, n) {
   return `<div class="row folder ${sel ? 'sel' : ''}" data-fid="${f.id}"><span class="ficon">${folderIcon(f, n)}${boxes() ? ckBox(sel) : ''}</span><span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(f.name)}</b><span class="sub">${wipTag(f, true)}${n ? n + '개' : '비어 있음'}</span></span>${S.select ? '' : `<button class="ib more" data-fmenu="${f.id}" aria-label="${esc(f.name)} 메뉴">${I.more}</button>`}</div>`;
 }
 
-function fileRow(f, extra = '', showFolder = !!S.q) {
+function fileRow(f, extra = '', showFolder = !!S.q, sub = '') {   // sub: its second line, in the place of the shelf's own
   const s = S.state.files[f.id];
   const sel = S.select && S.select.files.has(f.id);
   const where = showFolder && f.folder ? esc((folderById(f.folder) || {}).name || '') : '';
-  return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''} ${extra ? 'hits' : ''} ${S.cached.has(f.id) ? '' : 'far'}" data-file="${f.id}">
+  return `<div class="row file ${sel ? 'sel' : ''} ${f.stars === -1 ? 'dim' : ''} ${extra ? 'hits' : ''} ${S.cached.has(f.id) || f.fresh ? '' : 'far'}" data-file="${f.id}">
     <span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}">${coverMark(f.stars, drawNow(f))}${readBar(f, s)}${boxes() ? ckBox(sel) : ''}</span>
-    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${f.stars === -3 && ownName(-3) ? `<span class="mk-done">${gradeSVG(-3)}${esc(ownName(-3))}</span>` : ''}${wipTag(f)}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? scanLine(f) : ''}</span></span>${extra}</span>
+    <span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(titleText(f))}</b><span class="sub">${sub || `${f.stars === -3 && ownName(-3) ? `<span class="mk-done">${gradeSVG(-3)}${esc(ownName(-3))}</span>` : ''}${wipTag(f)}${subBits(f, where)}<span class="ocr-p">${isScan(f) ? scanLine(f) : ''}</span>`}</span>${extra}</span>
     ${S.select ? '' : `<button class="ib more" data-menu="${f.id}" aria-label="${esc(titleText(f))} 메뉴">${I.more}</button>`}</div>`;
 }
 
@@ -429,4 +432,4 @@ async function atticBack(id) {
   } finally { atticBusy.delete(id); }
 }
 
-export { renderTabsBtn, CAP, lineName, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, readOn, pickAll, pickedFiles, patchShelfRows, fileRow, renderTrash, attic, atticLoad, atticPaint, atticBack };
+export { renderTabsBtn, CAP, lineName, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, readOn, pickAll, pickedFiles, patchShelfRows, fileRow, hdIcon, told, renderTrash, attic, atticLoad, atticPaint, atticBack };

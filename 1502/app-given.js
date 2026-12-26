@@ -2,7 +2,7 @@
 // goes (config.js, leave: as the next 연구실 opens here, once the server has said it again). What never reached the server is offered
 // first, to whoever opens this device's lock: the new user may be the one sitting at it
 import * as store from './store.js';
-import { $, el, esc, S, ROOM, CONFIG, NO, APP_NAME, INBOX, counted, fileById, goTo, loadRest, lockAfter, lockShown, readKept, showLock, waiting } from './app.js';
+import { $, el, esc, S, ROOM, CONFIG, NO, APP_NAME, INBOX, fileById, freshOf, goTo, loadRest, lockAfter, lockShown, readKept, showLock, waiting } from './app.js';
 import { marksFile } from './app-marks.js';
 import { backupParts, lateWords } from './app-memo-store.js';
 import { closeReader } from './app-reading.js';
@@ -25,8 +25,8 @@ const isDoc = (k) => k.startsWith('hwp:draft:');
 async function unsent() {
   await loadRest(); await readKept(); await lateWords();
   S.uploads = [];   // (what a phone holds of them is counted as it lies in the inbox)
-  const { keys, rows } = await waiting(), memos = await memosWaiting();
-  return [...rows.filter(([kind]) => /^(?:marks|drafts|up)$/.test(kind)), ...counted([['docs', keys.filter(isDoc).length, '저장 전 한글 문서 #개']]), ...memos.rows].map(([, words]) => words);
+  const { rows } = await waiting(), memos = await memosWaiting();
+  return [...rows.filter(([kind]) => /^(?:marks|drafts|docs|up)$/.test(kind)), ...memos.rows].map(([, words]) => words);
 }
 
 // all that was made here, in one ZIP
@@ -44,7 +44,7 @@ async function bundle() {
     const words = Object.values(JSON.parse(localStorage.getItem(memoDraftKey(id))));
     await add(`쓰던 메모 ${fileById(id).name}.txt`, new Blob([words.map((w) => [w.at.quote, w.body, w.topics].filter(Boolean).join('\n')).join('\n\n')]));
   }
-  for (const k of (await store.keys('kv')).filter(isDoc)) await add(fileById(k.slice(10))?.name || '한글 문서.hwpx', (await store.get('kv', k)).bytes);
+  for (const k of (await store.keys('kv')).filter(isDoc)) await add((fileById(k.slice(10)) || freshOf(k.slice(10))).name, (await store.get('kv', k)).bytes);
   if (window.caches && await caches.has(INBOX())) {
     const inbox = await caches.open(INBOX());
     for (const req of await inbox.keys()) { const r = await inbox.match(req); await add(decodeURIComponent(r.headers.get('x-name') || '') || '파일.pdf', await r.blob()); }

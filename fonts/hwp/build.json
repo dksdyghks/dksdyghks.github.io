@@ -1,0 +1,30 @@
+{
+ "from": {
+  "KoPubBatang-Light.ttf": "4b48b18e81ecc50b54a5d34e625ac21a5a9b6b043e3f6bab6cd87279a645587b",
+  "NanumMyeongjo-Regular.ttf": "7ed9e8653a8ed04285d51dc343ffea6eb3d9c73afc27383ea8929ee4ffd03205",
+  "NotoSerifKR-Regular.ttf": "3f9683c786c05fc198ae081f53720319f5b086bd4a9560360aeaaf8e96e248d2"
+ },
+ "chars": {
+  "a-0.2ef5f3d4.woff2": 280,
+  "a-1.bcd0b78c.woff2": 200,
+  "a-2.0ca4601d.woff2": 200,
+  "a-3.72882313.woff2": 200,
+  "a-4.a3be4811.woff2": 200,
+  "a-5.978e7359.woff2": 200,
+  "a-6.639e50a7.woff2": 76,
+  "a-7.34347d36.woff2": 500,
+  "a-8.54903398.woff2": 500,
+  "a-9.de8a0009.woff2": 274,
+  "b-0.a2657752.woff2": 351,
+  "b-1.b6bbecd5.woff2": 200,
+  "b-2.972dac89.woff2": 200,
+  "b-3.8a578e56.woff2": 200,
+  "b-4.24f0c5c8.woff2": 200,
+  "b-5.61814b8f.woff2": 200,
+  "b-6.861d05af.woff2": 76,
+  "b-7.f09deb46.woff2": 500,
+  "b-8.4de3e598.woff2": 500,
+  "b-9.65abae01.woff2": 274,
+  "marks.e0dbc350.woff2": 267
+ }
+}

@@ -79,19 +79,12 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const long = (await made([{ name: '긴 쟁점 '.repeat(16), cards: [law] }], '긴 쟁점 '.repeat(16))).name; assert.ok(long.endsWith('-메모.hwpx') && Buffer.byteLength(long) < 200);
   });
 
-  test(dir + ' 원고 in the menus: none at first and none without a draft; there once one is known, at once the next time; gone with the last one, never from under an open pane', async () => {
+  test(dir + ' whether an 원고 is written: not at first, at once the next time once one is, no more with the last one gone, never from under an open pane', async () => {
     const kept = new Map(), localStorage = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) }, desk = { pane: null };
     let written = false;
-    const start = async () => {
-      const navs = [0, 1].map(() => ({ b: null, querySelector() { return this.b; }, insertAdjacentHTML(w, h) { assert.match(h, /data-writing/); this.b = { remove: () => { this.b = null; } }; } }));
-      const m = await loadShelf(at, ['app-draw.js'], { ROOM: '1502', S: { view: {}, reader: true }, I: {}, $: () => ({}), localStorage, store: {}, requestAnimationFrame: () => 1, './drafts.js': { desk, written: async () => written },
-        document: { addEventListener() {}, createElement: () => ({}), querySelectorAll: () => navs } }, { expose: ['placeWriting'] });
-      return { ...m, seen: () => { m.placeWriting(); return navs.map((n) => !!n.b).join(); } };
-    };
-    let m = await start(); assert.equal(m.seen(), 'false,false'); await m.noteDrafts(); assert.deepEqual([m.seen(), m.hasDrafts(), kept.size], ['false,false', false, 0]);
-    written = true; await m.noteDrafts(); assert.deepEqual([m.seen(), m.hasDrafts()], ['true,true', true]);
-    m = await start(); assert.equal(m.seen(), 'true,true');
-    written = false; desk.pane = {}; await m.noteDrafts(); assert.equal(m.hasDrafts(), true);
-    desk.pane = null; await m.noteDrafts(); assert.deepEqual([m.seen(), kept.size], ['false,false', 0]);
+    const start = () => loadShelf(at, ['app-draw.js'], { ROOM: '1502', S: { view: {}, reader: true }, $: () => ({}), localStorage, store: {}, requestAnimationFrame: () => 1, './drafts.js': { desk, written: async () => written }, document: { addEventListener() {}, createElement: () => ({}) } });
+    let m = await start(); assert.equal(m.hasDrafts(), false); await m.noteDrafts(); assert.deepEqual([m.hasDrafts(), kept.size], [false, 0]);
+    written = true; await m.noteDrafts(); assert.equal(m.hasDrafts(), true); m = await start(); assert.equal(m.hasDrafts(), true);
+    written = false; desk.pane = {}; await m.noteDrafts(); assert.equal(m.hasDrafts(), true); desk.pane = null; await m.noteDrafts(); assert.deepEqual([m.hasDrafts(), kept.size], [false, 0]);
   });
 }

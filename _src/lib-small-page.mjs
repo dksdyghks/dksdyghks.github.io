@@ -20,7 +20,7 @@ export function smallPage() {
     constructor(data) { super(3); this.data = String(data); }
     get length() { return this.data.length; } get textContent() { return this.data; } cloneNode() { return new Text(this.data); }
   }
-  const one = (e, s, scope) => s.match(/:scope|:not\([^)]*\)|\[[^\]]*\]|\.?[\w-]+/g).every((k) => {
+  const one = (e, s, scope) => s === '*' || s.match(/:scope|:not\([^)]*\)|\[[^\]]*\]|\.?[\w-]+/g).every((k) => {
     if (k === ':scope') return e === scope; if (k[0] === ':') return !one(e, k.slice(5, -1), scope); if (k[0] === '.') return e.classList.contains(k.slice(1));
     if (k[0] === '[') { const [, a, v] = k.match(/([\w-]+)(?:=["']?([^"'\]]*))?/); return a in e.attrs && (v === undefined || e.attrs[a] === v); }
     return e.tagName === k.toUpperCase();

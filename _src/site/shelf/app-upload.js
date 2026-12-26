@@ -318,7 +318,7 @@ async function uploadDoc(u, buf, set) {   // a 한글 file: opened first, so onl
   if (await isThere(u, set)) return;
   if (!fileById(id) && S.index.files.reduce((s, f) => s + (f.size || 0), 0) + buf.byteLength > CAP) { set('error', { msg: FULL_MSG, full: true }); return; }
   set('up', { p: 0 });
-  await putHwp(new Uint8Array(buf), u.name, u.folder, doc, (p) => { u.p = p; renderUploads(); });
+  await putHwp(new Uint8Array(buf), u.name, u.folder, doc, { onProgress: (p) => { u.p = p; renderUploads(); } });
   set('done', { twin: twinOf(id) }); renderBg();
 }
 // a PDF that opens, is not on the shelf and has room there, its id noted; null: refused, its row says why

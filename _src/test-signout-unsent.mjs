@@ -90,9 +90,9 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.match(told.asked[1].text, /^올리지 못한 파일 2개: .*지금 로그아웃하면 사라집니다/); assert.deepEqual(told.gone, ['shelf-inbox:https://example.invalid/1/'], 'named, and let go by the one who signs out');
   });
   test(dir + ' a 한글 document written in and not saved, a file on its way up and one that waits for 다시 are named before they go', async () => {
-    const v = setup({ hwp: ['a', 'gone'], uploads: ['up', 'wait', 'index', 'done', 'error', { status: 'error', bad: true }], answers: [true, false] });   // (one whose file is off the shelf is nothing to go back for)
+    const v = setup({ hwp: ['a', 'gone'], uploads: ['up', 'wait', 'index', 'done', 'error', { status: 'error', bad: true }], answers: [true, false] });   // (one of them of a file off the shelf: 문서 has it still)
     await v.run();
-    assert.equal(v.asked[1].text, '저장 전 한글 문서 1개, 올리는 중인 파일 2개, 올리지 못한 파일 1개: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다.');
+    assert.equal(v.asked[1].text, '저장 전 한글 문서 2개, 올리는 중인 파일 2개, 올리지 못한 파일 1개: 서버에 올라가지 않아 이 기기에만 있습니다. 지금 로그아웃하면 사라집니다.');
     assert.ok(!v.log.includes('logout')); assert.equal(v.uploads.uploads.length, 6, 'stayed: they go on');
     const ok = setup({ hwp: ['a'], uploads: ['up'] });
     await ok.run();

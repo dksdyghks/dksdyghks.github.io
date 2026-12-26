@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { deflateRawSync } from 'node:zlib';
 import { openHwp, edit, split, merge, walk, isHwp, counted, setChar, setPara, setBreak, insertNote, removeAt, insertTable, addRow, addCol, delRow, delCol, slice, paste, pages, cut, typed, visible, lookAt, notesOf, OBJ } from './site/shelf/hwpfile.js';
 import * as FILE from './site/shelf/hwpfile.js';
+import * as FACES from './site/shelf/hwpfaces.js';
 import * as M from './site/shelf/docmodel.js';
 import { hwpxBytes, hwpxParts } from './site/shelf/hwpxkit.js';
 import { ZipWriter, crc32 } from './site/shelf/zipkit.js';
@@ -16,14 +17,19 @@ const le = (n, ...v) => { const b = new Uint8Array(n * v.length), d = new DataVi
 const rec = (tag, level, data) => join([le(4, (tag | level << 10 | 0xfff << 20)), le(4, data.length), data]);
 const chars = (s) => le(2, ...[...s].map((c) => c.charCodeAt(0)));
 // the shapes a document has: a face for each script, a border, two character shapes (the second as files carry a line that is not drawn), a paragraph shape and a 각주 style
-const name = (s) => join([le(2, s.length), chars(s)]), INFO = () => join([rec(17, 0, le(4, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 1, 1, 0, 0, 0)), ...Array.from({ length: 7 }, () => rec(19, 1, join([new Uint8Array([1]), name('바탕')]))), rec(20, 1, new Uint8Array(40)),
+const name = (s) => join([le(2, s.length), chars(s)]), INFO = (begin = 1) => join([rec(16, 0, join([le(2, 1, begin), new Uint8Array(22)])), rec(17, 0, le(4, 0, 1, 1, 1, 1, 1, 1, 1, 1, 2, 0, 0, 0, 1, 1, 0, 0, 0)), ...Array.from({ length: 7 }, () => rec(19, 1, join([new Uint8Array([1]), name('바탕')]))), rec(20, 1, new Uint8Array(40)),
   ...[0, 1 << 18 | 15 << 26].map((bits) => { const d = new Uint8Array(74); d.set(le(4, 1000, bits), 42); d.set(le(4, 0xffffffff), 60); return rec(21, 1, d); }), rec(25, 1, join([le(4, 0, 0, 0, 0, 0, 0, 160), new Uint8Array(18), le(4, 0, 160)])), rec(26, 1, join([name('각주'), name('Footnote'), new Uint8Array(4), le(2, 0, 1)]))]);
-function para(text, last, level = 0) { const u = chars(text + '\r'), n = u.length / 2; return join([rec(66, level, join([le(4, (n | (last ? 0x80000000 : 0)), 0), le(2, 0, 0, 1, 0, 0), le(4, 0), le(2, 0)])), rec(67, level + 1, u), rec(68, level + 1, le(4, 0, 0))]); }
-function hwp(paras, flags = 0, tail = new Uint8Array(0)) {   // (tail: records that stand under the last paragraph)
+// (marks: the controls before its text, [code, record, the records under it]; line: how 한글 laid it out)
+const turned = (id) => new Uint8Array([...id].reverse().map((c) => c.charCodeAt(0)));
+function para(text, last, level = 0, { marks = [], line = false } = {}) {
+  const u = join([...marks.map(([code, d]) => join([le(2, code), d.subarray(0, 4), new Uint8Array(8), le(2, code)])), chars(text + '\r')]), n = u.length / 2;
+  return join([rec(66, level, join([le(4, (n | (last ? 0x80000000 : 0)), marks.reduce((m, [c]) => m | 1 << c, 0)), le(2, 0, marks.length ? 0x300 : 0, 1, 0, line ? 1 : 0), le(4, 0), le(2, 0)])), rec(67, level + 1, u), rec(68, level + 1, le(4, 0, 0)), ...(line ? [rec(69, level + 1, le(4, 0, 0, 1000, 1000, 850, 600, 0, 42520, 0x60000))] : []), ...marks.map(([, d, k = []]) => join([rec(71, level + 1, d), ...k.map((x) => (x.byteLength ? x : rec(x[0], level + 2, x[1])))]))]);
+}
+function hwp(paras, flags = 0, tail = new Uint8Array(0), deep = 0, begin = 1) {   // (tail: records that stand under the last paragraph; deep: so does what fills the file up; begin: the document's first page)
   // a compound file: three streams, each of 4096 bytes or more (so no small-stream table)
-  const pad = (b) => (b.length < 4096 ? join([b, new Uint8Array(4096 - b.length)]) : b), small = flags & 1, filler = rec(900, 0, Uint8Array.from({ length: 6000 }, (_, i) => (small ? (i * i * 31 + i * 7) >> 5 & 255 : 0))), pack = (b) => (small ? new Uint8Array(deflateRawSync(b)) : pad(b));
+  const pad = (b) => (b.length < 4096 ? join([b, new Uint8Array(4096 - b.length)]) : b), small = flags & 1, filler = (deep) => rec(900, deep, Uint8Array.from({ length: 6000 }, (_, i) => (small ? (i * i * 31 + i * 7) >> 5 & 255 : 0))), pack = (b) => (small ? new Uint8Array(deflateRawSync(b)) : pad(b));
   const head = new Uint8Array(4096); head.set(new TextEncoder().encode('HWP Document File')); head.set(le(4, 0x05000300, flags), 32);
-  const streams = [['FileHeader', head], ['DocInfo', pack(join([INFO(), filler]))], ['Section0', pack(join([...paras.map((t, i) => para(t, i === paras.length - 1)), tail, filler]))]];
+  const streams = [['FileHeader', head], ['DocInfo', pack(join([INFO(begin), filler(0)]))], ['Section0', pack(join([...paras.map((t, i) => para(t.text ?? t, i === paras.length - 1, 0, t)), tail, filler(deep)]))]];
   const fat = [0xfffffffd], body = [], at = []; const chain = (b) => { const n = Math.ceil(b.length / 512), s = fat.length; for (let i = 0; i < n; i++) fat.push(i === n - 1 ? 0xfffffffe : s + i + 1); const p = new Uint8Array(n * 512); p.set(b); body.push(p); return s; };
   for (const [, b] of streams) at.push(chain(b));
   const entry = (name, type, left, right, child, start, size) => { const e = new Uint8Array(128); e.set(chars(name)); e.set(le(2, (name.length + 1) * 2), 64); e[66] = type; e[67] = 1; e.set(le(4, left, right, child), 68); e.set(le(4, start, size), 116); return e; };
@@ -179,14 +185,15 @@ test('.hwpx the mark of a field that runs over paragraphs is not left without it
   const all = parts[key].replace(/(<hp:t>셋)/, (m) => mark('End beginIDRef="7"') + m).replace(mark('End beginIDRef="7"') + '<hp:t>넷', '<hp:t>넷'), d = await openHwp(packed({ ...parts, [key]: all })), l = d.sections[0].list; cut(l, at(l, '하나'), 1, at(l, '넷'), 0); assert.deepEqual(marks(l), [], 'a whole field goes whole');
 });
 // the view (app-hwp.js) as far as it stands without a page: what is saved, and what is kept on the device
+const VIEW = { ...FILE, ...FACES, uiGet: (k, d) => d, uiSet: () => {}, menu: async () => null };
 test('저장 puts up what is on the screen, also when all was undone; what is written meanwhile is kept for the new file', async () => {
-  const store = new Map(), up = [], told = [], S = { index: {} }, files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null, stars: [0] }]]), says = []; let meanwhile = null;
+  const store = new Map(), up = [], told = [], S = { index: {}, written: new Map() }, files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null, stars: [0] }]]), says = []; let meanwhile = null;
   const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), ['app-hwp.js', 'app-paper-info.js'], { S, takeIndex: async (i) => { S.index = i; }, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, wipCarry: () => {}, navigator: { userAgent: '' },
     document: { createElement: () => ({ getContext: () => ({}) }) }, history: { replaceState: () => {} }, pdfkit: { sha256id: async (b) => 'id' + crc32(new Uint8Array(b)), gzipJSON: async () => new Blob([]) },
     store: { get: async (k, id) => store.get(id), put: async (k, id, v) => { store.set(id, v); }, del: async (k, id) => { store.delete(id); } },
     api: { uploadFile: async (id, b) => { up.push([id, new Uint8Array(await b.arrayBuffer())]); files.set(id, { id, name: '가상.hwpx', folder: null }); if (meanwhile) meanwhile(); }, putMeta: async () => {}, opsTogether(o) { return this.ops(o); }, ops: async (o) => { told.push(o.map((x) => [x.op, x.id || x.file.id, ...(x.set?.stars ? ['stars'] : [])])); return { results: o.map(() => ({ ok: true })), index: {} }; } } });
   S.cached = new Set();
-  const bytes = hwpx(), doc = await openHwp(bytes), l = doc.sections[0].list, v = Object.assign(Object.create(HwpView.prototype), { file: files.get('old'), doc, was: bytes, undo: [], redo: [], rev: 0, saved: true, touched: new Set(), paint: () => {}, flush: () => {} }), had = l.paras;
+  const bytes = hwpx(), doc = await openHwp(bytes), l = doc.sections[0].list, v = Object.assign(Object.create(HwpView.prototype), { file: files.get('old'), doc, was: bytes, undo: [], redo: [], rev: 0, saved: true, touched: new Set(), arts: [], entitle: () => {}, paint: () => {}, flush: () => {} }), had = l.paras;
   const write = (t) => { l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.saved = false; v.rev++; }, last = async () => texts(await openHwp(up.at(-1)[1]))[1];
   write('고침'); await v.save(); assert.ok(v.saved); assert.match(await last(), /^고침/); const now = v.file.id; assert.deepEqual(told, [[['addFile', now], ['updateFile', now], ['updateFile', now, 'stars'], ['trashFile', 'old']]], 'one word: never both of them on the shelf, nor neither');
   l.paras = had; v.saved = false; v.rev++; await v.save(); assert.equal(up.length, 2); assert.equal(await last(), had[1].c, 'undone, and saved so');
@@ -195,18 +202,18 @@ test('저장 puts up what is on the screen, also when all was undone; what is wr
 });
 test('a judgment in a 한글 file is named by its case as it is put in; saved again, it keeps the name it has', async () => {
   const lines = ['서울행정법원', '제3부', '판결', '사건 2031구합123 가상허가취소처분취소', '원고 갑', '피고 가온시장', '판결선고 2032. 2. 6.', '주문', '이 사건 소를 각하한다.', '이유'], cite = '서울행정법원 2032. 2. 6. 선고 2031구합123 판결', told = [];
-  const bytes = packed(hwpxParts(M.textDoc('가상', lines.map((t) => ({ kind: 'body', parts: [t] }))))), S = { index: {}, prefs: {}, cached: new Set() };
+  const bytes = packed(hwpxParts(M.textDoc('가상', lines.map((t) => ({ kind: 'body', parts: [t] }))))), S = { index: {}, written: new Map(), prefs: {}, cached: new Set() };
   const { putHwp } = await loadShelf(new URL('./site/shelf/', import.meta.url), ['app-hwp.js', 'app-paper-info.js'], { S, document: { createElement: () => ({ getContext: () => ({}) }) }, takeIndex: async () => {}, wipCarry: () => {}, renderBg: () => {}, fileById: () => null, pdfkit: { sha256id: async () => 'id', gzipJSON: async () => new Blob([]) }, store: { get: async () => null, put: async () => {}, del: async () => {} },
     api: { uploadFile: async () => {}, putMeta: async () => {}, opsTogether: async (o) => { told.push(o); return { results: o.map(() => ({ ok: true })), index: {} }; } } });
-  await putHwp(bytes, '처분 사건.hwpx', null, await openHwp(bytes)); await putHwp(bytes, '처분 사건.hwpx', null, await openHwp(bytes), null, { id: 'old' });
+  await putHwp(bytes, '처분 사건.hwpx', null, await openHwp(bytes)); await putHwp(bytes, '처분 사건.hwpx', null, await openHwp(bytes), { old: { id: 'old' } });
   assert.deepEqual(told.map(([add, set]) => [add.file.name, add.file.orig, set.set.name, set.set.title, set.set.paperLock]), [[cite + '.hwpx', '처분 사건.hwpx', cite + '.hwpx', cite + ' [가상허가취소처분취소]', true], ['처분 사건.hwpx', '처분 사건.hwpx', '처분 사건.hwpx', cite + ' [가상허가취소처분취소]', true]]);
 });
 test('저장 on a device with no room left: the file is on the shelf, so it is saved, and once', async () => {
-  const files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null }]]), says = [], S = { index: {}, cached: new Set() }, full = async () => { throw new Error('full'); };
+  const files = new Map([['old', { id: 'old', name: '가상.hwpx', folder: null }]]), says = [], S = { index: {}, written: new Map(), cached: new Set() }, full = async () => { throw new Error('full'); };
   const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), ['app-hwp.js', 'app-paper-info.js'], { S, fileById: (id) => files.get(id), noNet: () => false, toast: (t) => says.push(t), renderBg: () => {}, wipCarry: () => {}, takeIndex: async (i) => { S.index = i; }, navigator: { userAgent: '' }, document: { createElement: () => ({ getContext: () => ({}) }) }, history: { replaceState: () => {} },
     pdfkit: { sha256id: async (b) => 'id' + crc32(new Uint8Array(b)), gzipJSON: async () => new Blob([]) }, store: { get: async () => null, put: full, del: full },
     api: { uploadFile: async () => {}, putMeta: async () => {}, opsTogether(o) { return this.ops(o); }, ops: async (o) => { for (const x of o) x.op === 'addFile' ? files.set(x.file.id, x.file) : x.op === 'trashFile' && files.delete(x.id); return { results: o.map(() => ({ ok: true })), index: {} }; } } });
-  const bytes = hwpx(), doc = await openHwp(bytes), l = doc.sections[0].list, v = Object.assign(Object.create(HwpView.prototype), { file: files.get('old'), doc, was: bytes, undo: [], redo: [], rev: 0, saved: true, touched: new Set(), paint: () => {}, flush: () => {} });
+  const bytes = hwpx(), doc = await openHwp(bytes), l = doc.sections[0].list, v = Object.assign(Object.create(HwpView.prototype), { file: files.get('old'), doc, was: bytes, undo: [], redo: [], rev: 0, saved: true, touched: new Set(), arts: [], entitle: () => {}, paint: () => {}, flush: () => {} });
   for (const t of ['하나', '둘', '셋']) {
     l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.saved = false; v.rev++; await v.save();
     assert.match(says.pop(), /^저장했습니다/); assert.ok(v.saved); assert.deepEqual([...files.keys()], [v.file.id], 'one file, the one that is open'); assert.equal(S.cached.size, 0, 'not on this device');
@@ -216,7 +223,7 @@ test('저장 on a device with no room left: the file is on the shelf, so it is s
 async function opened(make, build, iPad = false) {
   const page = smallPage(), { document, getSelection, el } = page, d = await openHwp(make()), s = d.sections[0], l = s.list, table = (t) => { const q = insertTable(d, s, l.paras[1], 1, 2), rows = q.at.find((a) => a?.table).table.rows; rows[0].forEach((c, k) => { c.list.paras = [edit(c.list.paras[0], 0, 0, t[k])]; }); return q; };
   l.paras = build(l.paras, table);
-  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, window: { CompressionStream: 1 }, navigator: {}, isIOS: () => iPad, S: {}, noNet: () => false, toast: () => {}, renderBg: () => {}, esc: (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) });
+  const { HwpView } = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...VIEW, ...page, window: { CompressionStream: 1 }, navigator: {}, isIOS: () => iPad, S: {}, noNet: () => false, toast: () => {}, renderBg: () => {}, esc: (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) });
   const host = el('div', 'hw-host'), v = Object.assign(Object.create(HwpView.prototype), { doc: d, file: { id: 'f' }, host, scroll: el('div', 'hw-scroll', '<style></style>'), arts: [], undo: [], redo: [], rev: 0, saved: true, touched: new Set(), pics: new Map(), urls: [], editing: true });
   for (const k of ['paint', 'relay', 'soon', 'mind', 'number', 'size', 'showState', 'keep', 'grown']) v[k] = () => {}; host.append(v.scroll); document.body.append(host); await v.render(); const art = v.arts[0], sel = getSelection();
   const put = (t) => { const n = sel.focusNode, o = sel.focusOffset; if (n.nodeType === 3) { n.data = n.data.slice(0, o) + t + n.data.slice(o); sel.collapse(n, o + t.length); return; } const x = document.createTextNode(t), at = n.childNodes[o] || null; n.insertBefore(x, at); if (at && at.tagName === 'BR') at.remove(); sel.collapse(x, t.length); };
@@ -225,13 +232,15 @@ async function opened(make, build, iPad = false) {
     type: (t) => { if (!fire('beforeinput', { inputType: 'insertText', data: t }).stopped) { put(t); fire('input', { inputType: 'insertText' }); } } };
 }
 // a document opened as the app opens it, with a store as slow as the test wants and the window's own listeners
-async function room(bytes = hwpx()) {
-  const page = smallPage(), kv = new Map(), files = new Map(), shelf = { files: [] }, gone = [], said = [], out = [], ears = {}, clock = { now: 1000, wait: 0 }, slow = { go: null }, on = { addEventListener: (k, f) => { (ears[k] ||= new Set()).add(f); }, removeEventListener: (k, f) => { ears[k]?.delete(f); } }; Object.assign(page.document, on);
-  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), 'app-hwp.js', { ...FILE, ...page, REST: 864e6, I: {}, S: { index: shelf }, keyboardRoom: () => () => {}, fileById: (id) => files.get(id), noteGone: (...a) => gone.push(a), window: { CompressionStream: 1 }, navigator: { userAgent: '' }, noNet: () => !!clock.off, toast: (t, ms, act) => { said.push(t); clock.act = act; }, confirmBox: async () => true, getBytes: async () => new Blob([bytes]), saveFile: (b, name) => { out.push(name); return !clock.shares; },
+async function room(bytes = hwpx(), more = {}) {
+  const page = smallPage(), win = {}, S = { index: null, written: new Map(), cached: new Set() }, kv = new Map(), files = new Map(), shelf = { files: [] }, gone = [], said = [], out = [], ears = {}, clock = { now: 1000, wait: 0 }, slow = { go: null }, on = { addEventListener: (k, f) => { (ears[k] ||= new Set()).add(f); }, removeEventListener: (k, f) => { ears[k]?.delete(f); } }; Object.assign(page.document, on);
+  S.index = shelf;
+  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), ['app-hwp.js', 'app-hwp-win.js', 'app-paper-info.js'], { ...VIEW, ...page, './app-hwp-win.js': win, backCloses: (f) => { clock.back = f; return () => { clock.back = null; }; }, REST: 864e6, I: {}, S, keyboardRoom: () => () => {}, renderBg: () => {}, fileById: (id) => files.get(id), noteGone: (...a) => gone.push(a), window: { CompressionStream: 1 }, navigator: { userAgent: '' }, noNet: () => !!clock.off, toast: (t, ms, act) => { said.push(t); clock.act = act; }, confirmBox: async () => true, getBytes: async () => new Blob([bytes]), saveFile: (b, name) => { out.push(name); return !clock.shares; },
     ...on, ResizeObserver: class { observe() {} disconnect() {} }, matchMedia: () => ({ matches: clock.mouse }), Date: { now: () => clock.now }, setTimeout: (f, ms) => { clock.wait = ms; }, clearTimeout: () => {},
-    store: { get: async (k, id) => kv.get(id), put: async (k, id, v) => { await slow.go; kv.set(id, v); }, del: async (k, id) => { kv.delete(id); } } });
+    store: { get: async (k, id) => kv.get(id), put: async (k, id, v) => { await slow.go; kv.set(id, v); }, del: async (k, id) => { kv.delete(id); } }, ...more }); Object.assign(win, m);
+  const fresh = (id = 'new-1') => m.openHwpFile(page.el('div', 'hw-host'), { id, name: '새 문서.hwpx', folder: null, fresh: true });
   const open = (at) => m.openHwpFile(page.el('div', 'hw-host'), shelf.files.find((x) => x.id === 'f') || { id: 'f', name: '가상.hwpx' }, at), write = (v, t) => { const l = v.doc.sections[0].list; l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.dirty(); };
-  return { open, write, clock, slow, kv, files, shelf, gone, said, out, page, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
+  return { open, fresh, S, write, clock, slow, kv, files, shelf, gone, said, out, page, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
 }
 test('a 한글 file opens at the line it was left at, whatever the height of its paragraphs is by then; at a word looked for, there', async () => {
   const r = await room(), at = { top: 0, tall: 100 };
@@ -369,6 +378,16 @@ for (const [name, make] of MADE) {
     const h = await opened(make, (p, T) => [p[1], T('가나'), p[2]]), first = h.say(), line = h.art.querySelector('.hw-p'), t = line.firstChild.firstChild; h.sel.collapse(t, 2); h.art._body.children[1].firstElementChild.remove(); h.type('글');
     assert.equal(h.say()[0], first[0].slice(0, 2) + '글' + first[0].slice(2)); assert.deepEqual(h.say().slice(1), first.slice(1)); assert.deepEqual(h.art._body.children.map((b) => b.firstElementChild.matches('.hw-p')), [true, true, true]); h.v.back(); assert.deepEqual(h.say(), first);
   });
+  test(name + ' the look of a text with a table in it changed all at once: the table is drawn anew once, the selection stays, one step takes it back, and what is written next is all in the file', async () => {
+    const h = await opened(make, (p, T) => [p[1], T('가나'), p[2]]), first = h.say(), bold = () => [...walk(h.l, false)].map((p) => !!h.d.char(p.ch[visible(p)[0]]?.id ?? p.end.id).b), css = (x) => new RegExp(`\\.${x.className.split(' ')[0]}\\{[^}]*font-weight:700`).test(h.v.scroll.querySelector('style').childNodes.map((n) => n.data).join(''));
+    const plain = bold(); h.go(...h.v.point(h.art.querySelector('.hw-p'), 1)); for (const set of [{ b: true }, { size: 20 }]) { h.v.whole(); h.v.selected(); h.v.char(set); }
+    assert.ok(bold().every(Boolean)); assert.ok([...h.art.querySelectorAll('td span')].every(css), 'in the cells too'); assert.deepEqual([h.shown(), h.v.undo.length, h.art.querySelectorAll('table').length], [first, 2, 1]);
+    const r = h.v.range(); assert.ok(r.cross && r.a.i === 0 && r.a.b._p === h.l.paras[0] && r.z.b._p === h.l.paras[2], 'all of it is selected still'); h.v.back(); h.v.back(); assert.equal(h.l.paras, h.was); assert.deepEqual(bold(), plain);
+    h.v.whole(); h.v.selected(); h.v.char({ b: true }); h.go(...h.v.point(h.art.querySelector('.hw-p'), 1)); h.type('글'); assert.deepEqual([h.say(), h.shown()], [[first[0][0] + '글' + first[0].slice(1), ...first.slice(1)], h.say()]); const back = await openHwp(await h.d.save()); assert.equal(says(back).flat().length, says(h.d).flat().length);
+  });
+  test(name + ' a look chosen while the caret stands between two paragraphs is for what is written on the line there', async () => {
+    const h = await opened(make, (p, T) => [p[1], p[2], T('가나')]), [a, b] = h.say(); h.sel.collapse(h.art._body, 1); h.v.char({ b: true }); h.type('굵'); h.v.back(); assert.deepEqual([h.say(), h.shown()], [[a, b, 'T'], [a, b, 'T']]); assert.ok([...h.art.querySelectorAll('.hw-l')].every((x) => x._l), 'no list the document has not');
+  });
   test(name + ' End has a place to stand after a note number; all of a text that ends with a table is taken out and put back', async () => {
     const h = await opened(make, (p, T) => [p[1], T('가나')]), n = visible(h.l.paras[0]).length; h.v.toNote = () => {}; h.go(...h.v.point(h.art.querySelector('.hw-p'), n)); h.l.paras = [insertNote(h.d, h.d.sections[0], h.l.paras[0], h.l.paras[0].c.length), h.l.paras[1]]; h.v.draw([h.l]);
     const line = h.art.querySelector('.hw-p'); assert.equal(line.lastChild.tagName, 'BR'); assert.deepEqual(h.v.point(line, n + 1), [line, line.childNodes.length - 1]); h.sel.collapse(line, line.childNodes.length - 1); h.type('뒤'); assert.ok(h.say()[0].endsWith(OBJ + '뒤'));
@@ -398,4 +417,219 @@ test('the 한글 screen says 검색 as the rest of the app does', async () => {
   const src = await (await import('node:fs/promises')).readFile(new URL('./site/shelf/app-hwp.js', import.meta.url), 'utf8');
   const said = [...src.matchAll(/(?:aria-label|title|placeholder)="([^"$]+)"|\bt\('\w+', '([^']+)'/g)].map((m) => m[1] || m[2]);
   assert.deepEqual(said.filter((w) => w.includes('찾')), []); for (const w of ['검색', '검색·바꾸기', '검색 (Ctrl+F)', '검색어', '바꿀 말']) assert.ok(said.includes(w), w);
+});
+
+/* ---------- a section's page, its notes and page numbers, sections themselves, faces ---------- */
+const { setPage, setNotes, noteLook, setPageNumbers, pageNumbers, splitSection, joinSection, sectionBar, margins, restamp, NUMBERED } = FILE;
+// the same made-up document in both kinds, set up as 한글 sets one up; more: what else stands in its first paragraph
+const SECD = [2, join([turned('secd'), new Uint8Array(14), le(2, 1), new Uint8Array(18)]), [[73, le(4, 59528, 84188, 8504, 8504, 5668, 4252, 4252, 4252, 0, 0)], ...[-1, -4].map((rule) => [74, join([le(4, 0), le(2, 0, 0, 41, 1), le(4, rule), le(2, 850, 567, 283), new Uint8Array([1, 1, 0, 0, 0, 0])])])]], COLD = [2, join([turned('cold'), le(2, 1 << 2), new Uint8Array(10)])];
+const XML = { pages: (pos, form, side) => `<hp:ctrl><hp:pageNum pos="${pos}" formatType="${form}" sideChar="${side}"/></hp:ctrl>`, start: (n) => `<hp:ctrl><hp:newNum num="${n}" numType="PAGE"/></hp:ctrl>`, hide: (b) => `<hp:ctrl><hp:pageHiding hideHeader="${b & 1}" hideFooter="0" hideMasterPage="0" hideBorder="0" hideFill="0" hidePageNum="${b >> 5}"/></hp:ctrl>`,
+  foot: () => '<hp:ctrl><hp:footer id="1" applyPageType="BOTH"><hp:subList id="" textDirection="HORIZONTAL" lineWrap="BREAK" vertAlign="BOTTOM" linkListIDRef="0" linkListNextIDRef="0" textWidth="42520" textHeight="4252" hasTextRef="0" hasNumRef="0"><hp:p id="9" paraPrIDRef="0" styleIDRef="0" pageBreak="0" columnBreak="0" merged="0"><hp:run charPrIDRef="0"><hp:ctrl><hp:autoNum num="1" numType="PAGE"><hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar="" supscript="0"/></hp:autoNum></hp:ctrl></hp:run></hp:p></hp:subList></hp:footer></hp:ctrl>' };
+const REC = { pages: (pos, form, side) => [21, join([turned('pgnp'), le(4, NUMBERED.forms.indexOf(form) < 0 ? 0 : form | FILE.PLACES.indexOf(pos) << 8), le(2, 0, 0, 0, side ? side.charCodeAt(0) : 0)])], start: (n) => [21, join([turned('nwno'), le(4, 0), le(2, n)])], hide: (b) => [21, join([turned('pghd'), le(4, b)])],
+  foot: () => [16, join([turned('foot'), le(4, 0, 1)]), [[72, join([le(4, 1, 0, 42520, 4252), new Uint8Array(18)])], para('', true, 2, { marks: [[18, join([turned('atno'), le(4, 0), le(2, 1, 0, 0, 0)])]] })]] };
+const SEGS = '<hp:linesegarray><hp:lineseg textpos="0" vertpos="0" vertsize="1000" textheight="1000" baseline="850" spacing="600" horzpos="0" horzsize="42520" flags="393216"/></hp:linesegarray>';
+const LINES = ['Ⅰ. 쟁점', '첫째 문단이다. 이어지는 문장.', '둘째 문단이다.', '셋째 문단이다.'];
+const SETS = [['.hwpx', (more = [], begin = 1) => { const parts = hwpxParts(M.textDoc(LINES[0], LINES.slice(1).map((l) => ({ kind: 'body', parts: [l] })))), k = 'Contents/section0.xml', X = { ...XML, pages: (p, f, s) => XML.pages(p, { 0: 'DIGIT', 2: 'ROMAN_CAPITAL' }[f], s) }, H = 'Contents/header.xml'; parts[H] = parts[H].replace('beginNum page="1"', `beginNum page="${begin}"`); parts[k] = parts[k].replace(/(<hp:colPr [^>]*\/><\/hp:ctrl>)/, (m) => m + more.map(([w, ...v]) => X[w](...v)).join('')).replace(/<\/hp:p>/g, SEGS + '</hp:p>'); return packed(parts); }],
+  ['.hwp', (more = [], begin = 1) => hwp(LINES.map((text, i) => ({ text, line: true, marks: i ? [] : [SECD, COLD, ...more.map(([w, ...v]) => REC[w](...v))] })), 1, undefined, 1, begin)]];
+const same = (a, b, why) => assert.ok(Buffer.compare(Buffer.from(a), Buffer.from(b)) === 0, why), undo = (parts) => { for (const { l, before } of [...parts].reverse()) l.paras = before; };
+const says = (d) => d.sections.map((s) => s.list.paras.map((p) => p.c.replaceAll(OBJ, ''))), marksOf = (s, k) => s.list.paras.flatMap((p) => p.at).filter((a) => a && a[k] !== undefined).length;
+// an act done: given back opened from what is saved; then taken back, and the file is as it was, byte for byte
+async function acted(d, act) {
+  const was = await d.save(), had = d.changed(), parts = act(); assert.ok(Array.isArray(parts), String(parts)); const out = await d.save(), e = await openHwp(out); assert.equal(e.changed(), false); same(await e.save(), out, 'saved again, unchanged');
+  undo(parts); assert.equal(d.changed(), had); same(await d.save(), was, 'taken back'); for (const { l, after } of parts) l.paras = after; return e;
+}
+for (const [name, make] of SETS) {
+  test(name + ' page numbers are put where there are none: at a place, from 231, not on the first page, and are taken out', async () => {
+    const d = await openHwp(make()), [s] = d.sections; assert.deepEqual(pageNumbers(s), { pos: 'NONE', form: 0, side: '', start: 0, hide: false, hand: false });
+    const e = await acted(d, () => setPageNumbers(d, d.sections, { pos: 'BOTTOM_CENTER', form: 0, side: '-', start: 231, hide: true })), [q] = e.sections;
+    assert.deepEqual(pageNumbers(q), { pos: 'BOTTOM_CENTER', form: 0, side: '-', start: 231, hide: true, hand: false }); assert.deepEqual(says(e), [LINES]); assert.deepEqual(['pages', 'start', 'hide'].map((k) => q.list.paras[0].at.findIndex((a) => a && a[k] !== undefined)), [2, 3, 4], 'in the order of 한글’s own files');
+    const f = await acted(e, () => setPageNumbers(e, e.sections, { pos: 'NONE', start: 0, hide: false })); assert.deepEqual(['pages', 'start', 'hide'].map((k) => marksOf(f.sections[0], k)), [0, 0, 0]); assert.deepEqual(says(f), [LINES]);
+    assert.deepEqual(setPageNumbers(d, d.sections, { pos: 'BOTTOM_CENTER', side: '-', start: 231, on: true }), [], 'all so already'); assert.match(setPageNumbers(d, d.sections, { start: 12000 }), /9999/);
+  });
+  test(name + ' numbers that are there already are changed in their own control, and what else it hides stays hidden', async () => {
+    const d = await openHwp(make([['pages', 'BOTTOM_LEFT', 0, '-'], ['start', 57], ['hide', 33]])), [s] = d.sections; assert.deepEqual(pageNumbers(s), { pos: 'BOTTOM_LEFT', form: 0, side: '-', start: 57, hide: true, hand: false });
+    const e = await acted(d, () => setPageNumbers(d, d.sections, { pos: 'BOTTOM_RIGHT', form: 2 })); assert.deepEqual(pageNumbers(e.sections[0]), { pos: 'BOTTOM_RIGHT', form: 2, side: '-', start: 57, hide: true, hand: false }); assert.equal(marksOf(e.sections[0], 'pages'), 1, 'never a second beside it');
+    const f = await acted(e, () => setPageNumbers(e, e.sections, { hide: false, start: 231 })); assert.equal(margins(f.sections[0]).hide, 1); assert.deepEqual([pageNumbers(f.sections[0]).start, marksOf(f.sections[0], 'start')], [231, 1]);
+  });
+  test(name + ' a number put by hand in the foot of the page is told, and left as it is', async () => {
+    const d = await openHwp(make([['foot']])), foot = (x) => margins(x.sections[0]).foots[0].lists[0].paras[0], was = foot(d); assert.deepEqual(pageNumbers(d.sections[0]), { pos: 'NONE', form: 0, side: '', start: 0, hide: false, hand: true });
+    const e = await acted(d, () => setPageNumbers(d, d.sections, { start: 231 })); assert.deepEqual([pageNumbers(e.sections[0]).start, pageNumbers(e.sections[0]).hand, foot(e).at[0].k], [231, true, 'num']); assert.equal(foot(d), was);
+  });
+  test(name + ' a document that says itself which number its pages begin at: told, begun at 1 only when that is asked, and a mark of 한글’s own not named stays', async () => {
+    const d = await openHwp(make([], 5)), now = (x) => pageNumbers(x.sections[0]).start; assert.equal(now(d), 5);
+    const e = await acted(d, () => setPageNumbers(d, d.sections, { pos: 'BOTTOM_CENTER', start: 1 })); assert.deepEqual([now(e), marksOf(e.sections[0], 'start')], [1, 1]); const f = await acted(e, () => setPageNumbers(e, e.sections, { start: 5 })); assert.equal(now(f), 5);
+    for (const begin of [1, 5]) { const h = await openHwp(make([['start', 1]], begin)), k = await acted(h, () => setPageNumbers(h, h.sections, { pos: 'BOTTOM_LEFT', start: 1 })); assert.deepEqual([now(k), marksOf(k.sections[0], 'start')], [1, 1]); }
+    const two = await openHwp(make([], 5)); splitSection(two, two.sections[0], 2, 0); assert.deepEqual(two.sections.map((s) => pageNumbers(s).start), [5, 0], 'only the first of all');
+  });
+  test(name + ' 감추기 in a cell of the table a document begins with is told, never written twice, and taken out there', async () => {
+    const d = await openHwp(make([['hide', 33]])), [s] = d.sections, l = s.list, home = l.paras[0], k = home.at.findIndex((a) => a?.hide), mark = home.at[k], off = (x) => x.filter((_, i) => i !== k), t = insertTable(d, s, l.paras[1], 1, 2), cell = t.at[0].table.rows[0][1].list, c = edit(cell.paras[0], 0, 0, '표지');
+    cell.paras = [{ ...c, c: OBJ + c.c, ch: [c.ch[0], ...c.ch], at: [mark, ...c.at] }]; l.paras = [{ ...edit(home, home.c.length, 0, ' '), c: off([...home.c]).join('') + ' ', ch: [...off(home.ch), home.end], at: [...off(home.at), null] }, t, ...l.paras.slice(1)]; merge(l, 1);
+    const all = (x) => [...walk(x.sections[0].list)].flatMap((p) => p.at).filter((a) => a?.hide !== undefined).map((a) => a.hide), e = await openHwp(await d.save()); assert.deepEqual([pageNumbers(e.sections[0]).hide, marksOf(e.sections[0], 'hide'), all(e)], [true, 0, [33]]);
+    assert.deepEqual(setPageNumbers(e, e.sections, { hide: true }), []); const f = await acted(e, () => setPageNumbers(e, e.sections, { pos: 'BOTTOM_CENTER', hide: false })); assert.deepEqual([pageNumbers(f.sections[0]).hide, pageNumbers(f.sections[0]).pos, all(f)], [false, 'BOTTOM_CENTER', [1]]);
+    const g = await acted(f, () => setPageNumbers(f, f.sections, { hide: true })); assert.deepEqual([pageNumbers(g.sections[0]).hide, all(g)], [true, [33]]);
+  });
+  test(name + ' three sections: page numbers go on through them, begin anew in each, or end in one', async () => {
+    const bytes = make(), one = await openHwp(bytes), made = [...splitSection(one, one.sections[0], 2, 3), ...splitSection(one, one.sections[1], 1, 0)]; assert.equal(one.sections.length, 3); const want = says(one), d = await openHwp(await one.save());
+    const e = await acted(d, () => setPageNumbers(d, d.sections, { pos: 'BOTTOM_CENTER', side: '', form: 3, start: 231, hide: true, on: true })); assert.deepEqual(says(e), want); assert.deepEqual(e.sections.map((s) => [pageNumbers(s).pos, pageNumbers(s).start, pageNumbers(s).hide]), [231, 0, 0].map((n) => ['BOTTOM_CENTER', n, n > 0]), 'the first page of all is the one without');
+    const f = await acted(e, () => setPageNumbers(e, e.sections, { on: false, start: 1, hide: true })); assert.deepEqual(f.sections.map((s) => [pageNumbers(s).start, pageNumbers(s).hide]), [[0, true], [1, true], [1, true]]); const v = await acted(f, () => setPageNumbers(f, f.sections, { hide: false })); assert.ok(v.sections.every((s) => !pageNumbers(s).hide));
+    const g = await acted(e, () => setPageNumbers(e, [e.sections[1]], { pos: 'NONE' })); assert.deepEqual(g.sections.map((s) => pageNumbers(s).pos), ['BOTTOM_CENTER', 'NONE', 'BOTTOM_CENTER']); assert.equal(marksOf(g.sections[1], 'pages'), 1, 'said in so many words, or those before run on');
+    undo(made); assert.equal(one.changed(), false); same(await one.save(), await (await openHwp(bytes)).save());
+  });
+  test(name + ' the paper: only what is changed is written, and the lines laid out by the old page go', async () => {
+    const two = await openHwp(make()), [s] = two.sections, h = s.page.h; splitSection(two, s, 3, 0); const d = await openHwp(await two.save());
+    const e = await acted(d, () => setPage(d, [d.sections[0]], { w: 51591, h: 72850, l: 5669 })), [a, b] = e.sections; assert.deepEqual([a.page.w, a.page.h, a.page.l, a.page.r, a.page.t], [51591, 72850, 5669, 8504, 5668]); assert.deepEqual([b.page.w, b.page.h, b.page.l], [59528, h, 8504]); assert.ok(a.list.paras.every((p) => !p.lines));
+    const lone = await openHwp(make()); assert.ok(lone.sections[0].list.paras[1].lines); assert.deepEqual(setPage(lone, lone.sections, { w: 59528, h: h === 84188 ? 84186 : 84188 }), [], 'A4 is A4'); assert.equal(lone.changed(), false);
+    const wide = await acted(lone, () => setPage(lone, lone.sections, { land: true })); assert.deepEqual([wide.sections[0].page.land, wide.sections[0].page.w, FILE.textOf(wide.sections[0].page).w], [true, 59528, h - 17008]);
+    assert.match(setPage(lone, lone.sections, { l: 40000, r: 40000 }), /자리/); assert.equal(setPage(lone, lone.sections, { l: 8504 }).length, 0);
+  });
+  test(name + ' a table made as wide as the text of its page, its columns in proportion and the lines in its cells laid out anew', async () => {
+    const d = await openHwp(make()), [s] = d.sections, l = s.list; l.paras = [...l.paras.slice(0, 2), insertTable(d, s, l.paras[1], 2, 3), ...l.paras.slice(2)]; const e = await openHwp(await d.save()), [q] = e.sections, at = (x) => x.sections[0].list.paras[2], of = (x) => at(x).at[0].table, W = () => FILE.textOf(q.page).w - 566;
+    q.list.paras = q.list.paras.map((p, i) => (i === 2 ? addCol(e, p, 0, 0) : p)); const was = of(e).rows[0].map((c) => c.w); setPage(e, e.sections, { land: true });
+    const f = await acted(e, () => { const before = q.list.paras, p = FILE.fitTable(e, at(e), 0, W()); q.list.paras = before.map((x, i) => (i === 2 ? p : x)); return [{ l: q.list, before, after: q.list.paras }]; });
+    assert.equal(of(f).w, W()); for (const r of of(f).rows) { assert.equal(r.reduce((n, c) => n + c.w, 0), W()); r.forEach((c, i) => assert.ok(Math.abs(c.w / was[i] - W() / was.reduce((n, x) => n + x, 0)) < 0.001)); } assert.equal(f.sections[0].list.paras.length, e.sections[0].list.paras.length);
+    assert.equal(FILE.fitTable(f, at(f), 0, W(), true), false, 'so already');
+  });
+  test(name + ' the notes: their number’s look in all of its places, the rule, the room, the letters; bold in them stays', async () => {
+    const d = await openHwp(make()), [s] = d.sections, l = s.list, note = (i, t) => { let p = insertNote(d, s, l.paras[i], 3); const k = p.at.findIndex((a) => a?.k === 'note'), [x] = p.at[k].lists; x.paras = [setChar(d, edit(x.paras[0], x.paras[0].c.length, 0, t), 2, 2, { b: true })]; l.paras = l.paras.map((q, n) => (n === i ? p : q)); }; note(1, '김가상, 앞의 글.'); note(2, '이가상, 위의 책.');
+    const own = await openHwp(await d.save()), e = await acted(own, () => setNotes(own, own.sections, { form: 1, pre: '', post: '', rule: -4, above: 900, below: 400, between: 200, start: 5, size: 8.5, lh: 1.4 })), look = noteLook(e, e.sections);
+    for (const [k, v] of Object.entries({ form: 1, pre: '', post: '', rule: -4, above: 900, below: 400, between: 200, start: 5, each: 'section', size: 8.5, lh: 1.4 })) assert.equal(look[k], v, k);
+    const all = [...notesOf(e.sections[0].list)]; assert.deepEqual(all.map((a) => [a.was, a.pre, a.post]), [[5, '', ''], [6, '', '']]); for (const a of all) { const p = a.lists[0].paras[0], n = p.at.find((x) => x?.k === 'num'), at = visible(p); assert.deepEqual([n.form, n.pre, n.post], [1, '', '']); assert.deepEqual([2, 3, 4].map((k) => !!e.char(p.ch[at[k]].id).b), [true, true, false]); }
+    const f = await acted(e, () => setNotes(e, e.sections, { start: 1, each: '' })); assert.deepEqual([...notesOf(f.sections[0].list)].map((a) => a.was), [1, 2]); assert.deepEqual(setNotes(e, e.sections, { form: 1, pre: '', post: '' , rule: -4 }), []);
+  });
+  test(name + ' a section is begun in the middle of a line, has a page of its own, and is put together with the one before', async () => {
+    const d = await openHwp(make([['pages', 'BOTTOM_LEFT', 0, '-'], ['start', 231]])), [s] = d.sections; s.list.paras = s.list.paras.map((p, i) => (i === 1 || i === 3 ? insertNote(d, s, p, 2) : p)); const from = await openHwp(await d.save()), s1 = from.sections[0]; assert.equal(sectionBar(from, s1, 1, 4), '');
+    const e = await acted(from, () => splitSection(from, s1, 1, 4)); assert.deepEqual(says(e), [[LINES[0], LINES[1].slice(0, 3)], [LINES[1].slice(3), ...LINES.slice(2)]]); const [a, b] = e.sections;
+    assert.deepEqual([pageNumbers(b).pos, pageNumbers(b).start, b.page.w, marksOf(b, 'cols')], ['BOTTOM_LEFT', 0, a.page.w, 1]); assert.deepEqual(e.sections.map((x) => [...notesOf(x.list)].map((n) => n.was)), [[1], [2]], 'notes go on'); assert.ok(b.list.paras.every((p) => !p.lines));
+    const f = await acted(e, () => [...setPage(e, [b], { land: true }), ...splitSection(e, a, 0, 0)]); assert.deepEqual(f.sections.map((x) => x.page.land), [false, false, true]);
+    const g = await acted(f, () => joinSection(f, 1)); assert.deepEqual(g.sections.map((x) => x.page.land), [false, true]); const h = await acted(g, () => joinSection(g, 1)); assert.equal(h.sections.length, 1); assert.deepEqual(says(h).flat().join(''), LINES.join('')); assert.deepEqual([marksOf(h.sections[0], 'sec'), marksOf(h.sections[0], 'pages'), marksOf(h.sections[0], 'cols')], [1, 1, 1]);
+    assert.match(joinSection(h, 0), /앞에/);
+  });
+  test(name + ' 신명조 and the like are the seven faces 한글 writes, not a name; a face of 영어 alone stays', async () => {
+    const d = await openHwp(make()), [s] = d.sections, set = (p, c) => setChar(d, p, 0, 4, c), l = s.list; l.paras = l.paras.map((p, i) => [p, set(p, { font: '신명조' }), set(set(p, { latin: 'Times New Roman' }), { font: '휴먼명조' }), set(set(p, { latin: 'Times New Roman' }), { latin: '' })][i]);
+    const e = await openHwp(await d.save()), look = (i) => { const p = e.sections[0].list.paras[i]; return e.char(p.ch[visible(p)[0]].id); }, SM = '한양신명조';
+    assert.equal(FACES.shownFace(look(1).font), '신명조'); assert.deepEqual(['HCR Batang', 'Malgun Gothic', '가상체'].map(FACES.shownFace), ['함초롬바탕', '맑은 고딕', '가상체']); assert.deepEqual(FACES.drawnBy('HCR Dotum'), FACES.drawnBy('함초롬돋움')); assert.deepEqual(look(1).seven, [...Array(6).fill([SM, true]), ['명조', true]]); assert.deepEqual(look(2).seven, [['휴먼명조', false], ['Times New Roman', false], ...Array(4).fill([SM, true]), ['명조', true]]); assert.deepEqual([look(2).font, look(2).latin], ['휴먼명조', 'Times New Roman']); assert.equal(look(3).latin, ''); assert.equal(look(3).seven[1][0], look(3).seven[0][0]);
+  });
+  test(name + ' the same document as other bytes', async () => {
+    const b = make(), x = restamp(b, 1.7e12), y = restamp(x); assert.notDeepEqual(x, b); assert.notDeepEqual(y, x); assert.deepEqual(says(await openHwp(y)), [LINES]);
+  });
+}
+// (a document whose note 한글 has laid out, in both kinds)
+const LAID = [['.hwpx', () => { const parts = hwpxParts(M.textDoc(LINES[0], [{ kind: 'body', parts: ['첫째 문단이다.', { note: '김가상, 앞의 글.' }] }, { kind: 'body', parts: [LINES[2]] }])), k = 'Contents/section0.xml'; parts[k] = parts[k].replace(/<\/hp:p>/g, SEGS + '</hp:p>'); return packed(parts); }],
+  ['.hwp', () => hwp([{ text: LINES[0], line: true, marks: [SECD, COLD] }, { text: '첫째 문단이다.', line: true, marks: [[17, join([turned('fn  '), le(4, 1), le(2, 0, 41), le(4, 0, 77)]), [[72, join([le(4, 1), new Uint8Array(12)])], para('김가상, 앞의 글.', true, 2, { line: true, marks: [[18, join([turned('atno'), le(4, 1), le(2, 1, 0, 0, 41)])]] })]]] }, { text: LINES[2], line: true }], 1, undefined, 1)]];
+for (const [name, make] of LAID) test(name + ' a note that gets another number is laid out anew, as is the line its mark stands in; the other lines stay as 한글 left them', async () => {
+  const d = await openHwp(make()), laid = (x) => [...walk(x.sections[0].list)].map((p) => !!p.lines); assert.deepEqual(laid(d), [true, true, true, true]); const e = await acted(d, () => setNotes(d, d.sections, { start: 100 })); assert.deepEqual([...notesOf(e.sections[0].list)].map((a) => a.was), [100]); assert.deepEqual(laid(e), [false, false, false, true]);
+  const two = await openHwp(make()); splitSection(two, two.sections[0], 1, 0); const f = await openHwp(await two.save()); assert.deepEqual(setNotes(f, [f.sections[0]], { rule: -4 }).length, 1, 'no other number: no other line');
+});
+test('what a file cannot hold rightly is refused, and nothing is changed', async () => {
+  const hx = SETS[0][1], master = async () => { const z = hx(), parts = hwpxParts(M.textDoc('가나다', [])), k = 'Contents/section0.xml'; parts[k] = parts[k].replace('masterPageCnt="0"', 'masterPageCnt="1"').replace('</hp:secPr>', '<hp:masterPage idRef="masterpage0"/></hp:secPr>'); assert.ok(z); return openHwp(packed(parts)); };
+  const d = await master(); assert.match(splitSection(d, d.sections[0], 0, 1), /바탕쪽/); assert.equal(d.changed(), false);
+  const parts = hwpxParts(M.textDoc('가나다', [])), k = 'Contents/section0.xml'; parts[k] = parts[k].replace('<hp:t>가나다</hp:t>', '<hp:ctrl><hp:fieldBegin id="1" type="HYPERLINK" name="" editable="0" dirty="0" zorder="-1" fieldid="2"/></hp:ctrl><hp:t>가나다</hp:t><hp:ctrl><hp:fieldEnd beginIDRef="1" fieldid="2"/></hp:ctrl>');
+  const e = await openHwp(packed(parts)), [s] = e.sections, at = s.list.paras[0].c.indexOf('나'); assert.match(splitSection(e, s, 0, at), /링크/); assert.equal(e.changed(), false); assert.ok(Array.isArray(splitSection(e, s, 0, s.list.paras[0].c.length)));
+  const bare = await openHwp(hwp(['가나다'])); assert.match(setPageNumbers(bare, bare.sections, { pos: 'BOTTOM_CENTER' }), /쪽 번호/); assert.match(setPage(bare, bare.sections, { w: 51591 }), /./); assert.equal(bare.changed(), false);
+});
+test('a new document opens, is written in, takes a note and page numbers, and saves', async () => {
+  const { blankHwpx } = await import('./site/shelf/hwpxkit.js'), d = await openHwp(await blankHwpx('가상 초고')), [s] = d.sections, l = s.list; assert.deepEqual(says(d), [['']]); const { font, size } = d.char(l.paras[0].end.id); assert.deepEqual([font, size, d.para(l.paras[0].pid).lh, s.page.w, s.page.land], ['함초롬바탕', 10, 1.6, 59528, false]);
+  l.paras = [edit(l.paras[0], 0, 0, '첫 줄이다.')]; l.paras = [insertNote(d, s, l.paras[0], 3)]; const w = await openHwp(await d.save()), e = await acted(w, () => setPageNumbers(w, w.sections, { pos: 'BOTTOM_CENTER' }));
+  assert.deepEqual([says(e), [...notesOf(e.sections[0].list)].length, pageNumbers(e.sections[0]).pos], [[['첫 줄이다.']], 1, 'BOTTOM_CENTER']);
+});
+test('on the page: numbers from where they begin, none where 감추기 says so', async () => {
+  const h = await opened(() => SETS[1][1]([['pages', 'BOTTOM_CENTER', 0, '-'], ['start', 231], ['hide', 32]]), (p) => p.map((x, i) => (i ? setBreak(x, true) : x))), { v, art } = h;
+  Object.assign(v, { flow: false, tall: () => 100 }); art._g = { z: 1, cap: 800, min: 1000, pt: 100, pb: 100, desk: 20, sep: 10, gap: 5, rule: 5, left: 100, tw: 600, pw: 800, top: 50, foot: 50, hd: 50, ft: 50 };
+  assert.equal(v.layout(art, art._marg.start || 1), 234); assert.deepEqual(art._sheets.children.map((x) => x.querySelector('.hw-pn')?.textContent || ''), ['', '- 232 -', '- 233 -', '- 234 -']);
+});
+test('the pieces of the faces lie where their style sheet says, under names of their own, each with its licence', async () => {
+  const fs = await import('node:fs'), at = new URL('../fonts/hwp/', import.meta.url), css = fs.readFileSync(new URL('hwp.css', at), 'utf8'), named = [...css.matchAll(/url\(([^)]+)\)/g)].map((m) => m[1]), there = fs.readdirSync(at);
+  assert.deepEqual(there.filter((n) => n.endsWith('.woff2')).sort(), named.sort()); assert.deepEqual([...new Set([...css.matchAll(/font-family:"([^"]+)"/g)].map((m) => m[1]))], ['Lab Myeongjo A', 'Lab Myeongjo B', 'Lab Marks']); assert.equal(there.filter((n) => n.endsWith('.OFL.txt')).length, 3);
+});
+// the windows (app-hwp-win.js) over a document opened as the app opens it. at: where the caret is, [which paragraph, how far into it]
+async function shown(bytes, at = [1, 2]) {
+  const r = await room(bytes), v = await r.open(); for (const k of ['relay', 'mind', 'grown']) v[k] = () => {}; r.page.document.body.append(v.host); v.scroll.clientWidth = 1000; await v.render(); v.setEditing(true); v.stand([v.doc.sections[0].list, ...at]);
+  const press = (s) => { const b = v.win.box.querySelector(s); assert.ok(b && !b.disabled, s); v.win.box.onclick({ target: b }); }, type = (k, t) => { const i = v.win.box.querySelector(`input[data-k=${k}]`); i.value = t; v.win.box.onchange({ target: i }); };
+  return { r, v, press, type, secs: () => v.doc.sections, ask: async (kind) => { await v.window(kind); return v.win.box; } };
+}
+for (const [name, make] of SETS) test(name + ' 쪽 번호 and 각주 모양 are on the page as they are set; 취소 and the way back leave every byte as it was, 설정 is one step, and what is kept meanwhile has none of it', async () => {
+  for (const [kind, now, first, last, other, then] of [['num', (s) => { const n = pageNumbers(s); return n.pos + n.side; }, 'BOTTOM_CENTER-', '[data-v=BOTTOM_LEFT]', '[data-v=BOTTOM_RIGHT]', 'BOTTOM_RIGHT-'], ['fn', (s, d) => { const n = noteLook(d, [s]); return n.pre + n.form + n.post; }, '0)', '[data-v="0||."]', '[data-v="0|(|)"]', '(0)']]) {
+    const bytes = make(), { r, v, press, secs, ask } = await shown(bytes), is = () => now(secs()[0], v.doc), was = is();
+    for (const leave of [() => press('[data-w=no]'), () => r.clock.back()]) { await ask(kind); assert.equal(is(), first); press(other); assert.equal(is(), then); assert.deepEqual([v.undo.length, v.saved], [0, true]); same(await v.bytes(), bytes, 'nothing of it is kept or saved yet'); leave(); assert.deepEqual([is(), v.undo.length, v.saved, v.win], [was, 0, true, null]); same(await v.bytes(), bytes); }
+    await ask(kind); press(other); press(last); press(other); press('[data-w=ok]'); assert.deepEqual([is(), v.undo.length, v.saved], [then, 1, false]);
+    v.back(false); assert.equal(is(), was); same(await v.bytes(), bytes, 'one step, and all of it is back'); v.back(true); assert.equal(is(), then);
+  }
+});
+test('쪽 번호 in a document of several sections: through all of them, or from this one on anew; 편집 용지 is written at 설정 only, for this section or from the caret on, and not where no text would fit', async () => {
+  const { r, v, press, type, secs, ask } = await shown(SETS[0][1]()), firsts = () => secs().map((s) => pageNumbers(s).start), wide = () => secs().map((s) => s.page.land), top = (i) => v.stand([secs()[i].list, 1, 2]);
+  await ask('paper'); press('[data-v=true]'); assert.deepEqual([wide(), v.saved], [[false], true]); type('l', '150'); assert.equal(v.win.box.querySelector('[data-w=ok]').disabled, false); type('r', '150'); assert.deepEqual([v.win.box.querySelector('[data-w=ok]').disabled, v.win.box.querySelector('.hw-no').textContent], [true, '글이 들어갈 자리가 모자랍니다']); type('l', '20'); type('r', '20');
+  press('[data-v=on]'); press('[data-w=ok]'); assert.deepEqual([wide(), secs()[1].page.l, v.undo.length], [[false, true], 5669, 1]); assert.deepEqual(says(v.doc), [[LINES[0], LINES[1].slice(0, 2)], [LINES[1].slice(2), ...LINES.slice(2)]]); assert.ok(v.arts.length === 2 && v.arts.every((a) => a._g.pw > 0), 'each is laid out on its own paper');
+  v.back(false); assert.deepEqual([wide(), v.arts.length, v.doc.changed()], [[false], 1, false]); v.back(true); assert.deepEqual([wide(), v.arts.length], [[false, true], 2]);
+  for (const k of ['148x210', '210x297']) { await ask('paper'); v.win.box.onchange({ target: Object.assign(v.win.box.querySelector('select[data-k=kind]'), { value: k }) }); press('[data-w=ok]'); } assert.deepEqual([secs()[1].page.w, secs()[1].page.h], [59528, 84188], 'A4 as 한글 writes it'); v.back(false); v.back(false);
+  top(1); await ask('num'); press('[data-w=ok]'); assert.deepEqual([secs().map((s) => pageNumbers(s).pos), firsts()], [['BOTTOM_CENTER', 'BOTTOM_CENTER'], [0, 0]]);
+  top(1); await ask('num'); press('[data-v=one]'); assert.equal(v.win.box.querySelector('input[data-k=start]').disabled, true, 'it runs on'); press('[data-k=on] [data-v=false]'); type('start', '7'); press('[data-w=ok]'); assert.deepEqual([firsts(), v.undo.length], [[0, 7], 3]);
+  v.joinSec(1); assert.deepEqual([secs().length, says(v.doc)[0].join('')], [1, LINES.join('')]); assert.deepEqual(r.said, []);
+});
+for (const [name, make] of SETS) test(name + ' 실행 취소 of the system does nothing behind a window or a sheet, and takes a step back once it is gone', async () => {
+  const { r, v, press, secs, ask } = await shown(make()), back = () => v.before({ inputType: 'historyUndo', preventDefault() {} }), form = () => noteLook(v.doc, secs()).form, was = form();
+  v.tool('brk'); const n = secs()[0].list.paras.length; await ask('fn'); press('[data-v="1||"]'); back(); assert.deepEqual([form(), v.undo.length, secs()[0].list.paras.length], [1, 1, n]); press('[data-w=ok]'); assert.deepEqual([form(), v.undo.length], [1, 2]);
+  const over = r.page.el('div', 'sheet-wrap'); r.page.document.body.append(over); back(); assert.deepEqual([form(), v.undo.length], [1, 2]); over.remove(); back(); assert.deepEqual([form(), v.undo.length], [was, 1]); back(); assert.equal(v.doc.changed(), false);
+});
+for (const [name, make] of SETS) test(name + ' where a number stands by hand in the foot of the page, the number it begins at can be set in 쪽 번호, and nothing that would not touch it', async () => {
+  const { v, type, press, secs, ask } = await shown(make([['foot']])), off = (s) => v.win.box.querySelector(s).disabled; await ask('num'); assert.deepEqual([off('input[data-k=start]'), off('[data-k=hide] [data-v=true]'), off('[data-k=side] [data-v="-"]')], [false, true, true]);
+  type('start', '231'); press('[data-w=ok]'); const n = pageNumbers(secs()[0]); assert.deepEqual([n.pos, n.start], ['NONE', 231]); assert.equal(v.arts[0].querySelector('.hw-foot, .hw-ft, .hw-sheet') !== null, true);
+});
+for (const [name, make] of SETS) test(name + ' 각주 모양 asks for no letters of notes there are none of; with one, a step goes on from its size', async () => {
+  const { v, press, secs, ask } = await shown(make()), has = (k) => !!v.win.box.querySelector(`[data-k=${k}]`); await ask('fn'); assert.deepEqual(['font', 'size', 'lh', 'start', 'rule'].map(has), [false, false, false, true, true]); press('[data-w=no]');
+  v.addNote(); await ask('fn'); assert.deepEqual(['font', 'size', 'lh'].map(has), [true, true, true]); const { size } = noteLook(v.doc, secs()); v.win.press(v.win.box.querySelector('input[data-k=size]').parentNode.lastElementChild); assert.equal(noteLook(v.doc, secs()).size, (Math.floor(size * 2) + 1) / 2);
+});
+for (const [name, make] of SETS) test(name + ' 본문 너비에 맞추기 in the 표 window: one step, for a table wider or narrower than the text; not in a document of several columns', async () => {
+  const { v, press, secs, ask } = await shown(make()), t = () => secs()[0].list.paras.flatMap((p) => p.at).find((a) => a?.table)?.table, can = () => v.tableTools(v.arts[0].querySelector('td')).find(([k]) => k === 'tblw')[2](true); v.addTable(2, 3); const W = t().w;
+  await ask('paper'); press('[data-v=true]'); press('[data-w=ok]'); assert.equal(t().w, W); assert.ok(can()); v.stand([t().rows[0][0].list, 0, 0]); v.tool('tblw'); assert.equal(t().w, FILE.textOf(secs()[0].page).w - 566); assert.equal(can(), false); v.back(false); assert.equal(t().w, W); v.back(false); v.back(false); assert.equal(v.doc.changed(), false);
+  v.addTable(2, 3); const l = secs()[0].list, cold = l.paras[0].at.find((a) => a?.cols); cold.cols = 2; setPage(v.doc, secs(), { land: true }); assert.ok(!can());
+});
+test('구역 나누기 is one step, on a page of its own at once; a .hwp says that it is not for it', async () => {
+  const { r, v, secs } = await shown(SETS[0][1]()); v.tool('sec'); assert.deepEqual([secs().length, v.arts.length, v.undo.length], [2, 2, 1]); assert.ok(v.arts.every((a) => a._g), 'drawn'); assert.ok(v.arts[1].contains(r.page.getSelection().focusNode), 'the caret goes with it');
+  v.back(false); assert.deepEqual([secs().length, v.arts.length, v.doc.changed()], [1, 1, false]);
+  const old = await shown(SETS[1][1]()); old.v.tool('sec'); assert.deepEqual([old.secs().length, old.v.undo.length, old.r.said.length], [1, 0, 1]); old.v.open('page'); assert.ok(old.v.popup.querySelector('[data-t=sec]')); old.v.shut(); old.v.tool('brk'); assert.equal(old.v.undo.length, 1);
+});
+// what the shelf does with a file, told: [what, which, its name, whether 문서 shows it]
+const { blankHwpx } = await import('./site/shelf/hwpxkit.js');
+const shelving = (told, S) => ({ blankHwpx, matchMedia: () => ({ matches: false }), judged: () => ({}), caseName: () => '', wipCarry: () => {}, history: { replaceState: () => {} }, takeIndex: async () => {}, liveFiles: () => S.files, childFolders: (id) => (id ? [] : [{ id: 'd', name: '초고' }]), pdfkit: { sha256id: async (b) => 'id' + crc32(new Uint8Array(b)), gzipJSON: async () => new Blob([]) },
+  api: { uploadFile: async () => {}, putMeta: async () => {}, opsTogether: async (o) => { told.push(...o.filter((x) => x.op !== 'updateFile').map((x) => [x.op, x.id || x.file.name, x.file?.folder, x.file?.own])); return { results: o.map(() => ({ ok: true })), index: {} }; } } });
+async function writing(files = [], bytes) {
+  const told = [], S = { files, box: null }, r = await room(bytes, { ...shelving(told, S), sheet: (html) => { const w = S.r.page.el('div', 'sheet-wrap'), b = S.r.page.el('div', 'sheet', html); w.append(b); S.box = b; b.querySelector('select').value = ''; b.querySelector('input').value = b.querySelector('input').getAttribute('value'); return b; }, closeSheet: () => { S.box = null; } }); S.r = r; r.shelf.files = files;
+  const put = (v, t) => { const l = v.doc.sections[0].list; l.paras = [edit(l.paras[0], 0, 0, t), ...l.paras.slice(1)]; v.dirty(); }, name = (t, folder = '') => { const i = S.box.querySelector('input'); i.value = t; S.box.querySelector('select').value = folder; i.oninput(); return [S.box.querySelector('.hw-no').textContent, S.box.querySelector('.ok').disabled]; };
+  return { r, told, put, name, box: () => S.box, go: () => S.box.querySelector('.ok').onclick() };
+}
+test('a new document: left empty, nothing of it is kept; with words in it, they are there again; its first 저장 puts it on the shelf under its first line, in the folder chosen, and 문서 has it', async () => {
+  const w = await writing([{ id: 'x', name: '가상의 첫 줄.hwpx', folder: null }]), { r, told, put, name } = w, open = async () => { const v = await r.fresh(); await v.render(); return v; };
+  let v = await open(); assert.equal(v.editing, true); assert.ok(v.arts[0].contains(r.page.getSelection().focusNode), 'to be written in at once'); v.destroy(); await r.fresh(); assert.deepEqual([r.kv.size, r.S.written.size], [0, 0]);
+  v = await open(); put(v, '지울 말'); await v.keep(); assert.equal(r.kv.size, 1); const l = v.doc.sections[0].list; l.paras = [edit(l.paras[0], 0, l.paras[0].c.length, '')]; v.dirty(); await v.keep(); assert.equal(r.kv.size, 0, 'taken out again: empty');
+  put(v, '가상의 첫 줄'); await v.keep(); v.destroy(); assert.deepEqual([r.S.written.get('new-1').name, r.S.written.get('new-1').kind], ['가상의 첫 줄', 'hwpx']); v = await open(); assert.deepEqual([says(v.doc), v.saved], [[['가상의 첫 줄']], false]);
+  r.clock.off = true; await v.save(); assert.deepEqual([w.box(), r.said.at(-1)], [null, '인터넷에 연결되면 저장할 수 있습니다. 고친 내용은 이 기기에 남아 있습니다.']); r.clock.off = false;
+  await v.save(); assert.equal(w.box().querySelector('input').value, '가상의 첫 줄 (2)'); assert.deepEqual(name('가상의 첫 줄'), ['이 폴더에 같은 이름이 있습니다.', true]); assert.deepEqual(name(' '), ['', true]); assert.deepEqual(name('가상의 첫 줄', 'd'), ['', false]);
+  await w.go(); assert.deepEqual(told, [['addFile', '가상의 첫 줄.hwpx', 'd', true]]); assert.deepEqual([w.box(), v.saved, r.kv.has('hwp:draft:new-1'), r.S.written.size, r.said.at(-1)], [null, true, false, 0, '책장에 저장했습니다']); assert.match(v.file.id, /^id/);
+});
+test('다른 이름으로 저장: the file it was opened from stays as it is, and the next 저장 is of the new one', async () => {
+  const bytes = hwpx(), w = await writing([{ id: 'f', name: '가상.hwpx', folder: null, stars: [1] }], bytes), { r, told, put } = w, v = await r.open(); r.files.set('f', { id: 'f', name: '가상.hwpx', folder: null, stars: [1] }); await v.render(); v.setEditing(true);
+  await v.saveAs(); assert.equal(w.box().querySelector('input').value, '가상 (2)'); await w.go(); assert.deepEqual(told, [['addFile', '가상 (2).hwpx', null, true]], 'nothing is told of the first'); assert.equal(r.said.at(-1), '새 파일로 저장했습니다. 처음 파일은 그대로 있습니다.');
+  const now = v.file.id; assert.notEqual(now, 'id' + crc32(bytes), 'nothing changed in it, and still another file to the shelf'); r.files.set(now, { id: now, name: '가상 (2).hwpx', folder: null }); put(v, '또 '); await v.save(); assert.deepEqual(told.slice(1), [['addFile', '가상 (2).hwpx', null, true], ['trashFile', now, undefined, undefined]]);
+});
+for (const [name, make] of SETS) test(name + ' ①②③ put in one after another from the window that stays open: three steps back', async () => {
+  const { v } = await shown(make()), line = () => v.doc.sections[0].list.paras[1].c, was = line();
+  for (const c of '①②③') v.tool('sym', c); assert.equal(line(), was.slice(0, 2) + '①②③' + was.slice(2)); assert.equal(v.undo.length, 3);
+  v.back(false); assert.equal(line(), was.slice(0, 2) + '①②' + was.slice(2)); v.back(false); v.back(false); assert.equal(line(), was);
+});
+test('문서: the files written in this room and those with words not saved, the last written first, the old 원고 among them; a search takes every word, from the name or the text; a new one not saved is thrown away only when asked', async () => {
+  const hwp = (id, name, added, more = {}) => ({ id, name: name + '.hwpx', added, folder: null, ...more }), files = [hwp('own', '선거와 자유', 30, { own: true, pages: 3, folder: 'd' }), hwp('given', '받은 글', 90), hwp('mended', '고치던 글', 10), { id: 'pdf', name: '논문.pdf', added: 99, own: true }];
+  const S = { view: { kind: 'docs' }, indexKnown: true, written: new Map([['mended', { at: 50, pages: 7 }], ['new-1', { at: 40, name: '첫 줄' }]]) }, gone = [], ui = { head: null, sure: true }, texts = { own: '평등선거 원칙', mended: '재외국민' };
+  let old = [{ id: 'x', title: '옛 글', at: 20 }], rows = [], line = '';
+  const m = await loadShelf(new URL('./site/shelf/', import.meta.url), ['app-docs.js'], { S, I: {}, ROOM: '1502', $: () => null, esc: String, liveFiles: () => files, folderById: (id) => (id === 'd' ? { name: '초고' } : null), freshOf: (id) => (id.startsWith('new-') ? { id, name: S.written.get(id).name + '.hwpx', folder: null, fresh: true } : null), hasDrafts: () => old.length > 0, './drafts.js': { readAll: async () => old },
+    paint: (c, h) => { rows = []; c.said = h; }, patchList: (b, l, key, html) => { rows = l.map((x) => [key(x), html(x).replace(/<[^>]+>/g, '')]); }, renderBg: () => m.renderDocs(box), loadWritten: async () => { if (ui.reads) S.written = new Map([['new-2', { at: 60, name: '둘째 글' }]]); }, boxFor: (o) => { ui.head = o; }, headFor() {}, lineFor: (t) => { line = t; }, told: String, onTools() {}, openFile() {}, fileRow: (f, a, b, sub) => sub, hdIcon: () => '', backCloses: () => () => {}, menu: async () => 'trash', confirmBox: async () => ui.sure, rid: () => '1',
+    date: () => '어제', ago: (n) => n + '전', isDoc: (f) => /\.hwpx?$/.test(f.name), titleText: (f) => f.name.replace(/\.\w+$/, ''), wordsOf: (q) => q.split(' ').filter(Boolean), hasWords: (t, ws) => ws.every((w) => t.includes(w)), textOf: async (f) => ({ pages: [texts[f.id] || ''] }), addEventListener() {}, store: { del: async (k, id) => { gone.push(id); } } });
+  const box = { firstElementChild: {}, querySelector: () => ({}) }, settled = () => new Promise((r) => setTimeout(r, 5)), look = async (q) => { await ui.head.ask(q); await settled(); return rows.map((x) => x[0]); };
+  m.docsHead(); m.renderDocs(box); await settled(); assert.deepEqual(rows, [['mended', '저장 전 · 50전 · 7쪽'], ['new-1', '저장 전 · 40전 · 이 기기에만 있음'], ['own', '30전 · 3쪽 · 초고'], ['x', '옛 글원고 · 어제']]); assert.equal(line, '전체 4개');
+  assert.deepEqual([await look('선거'), await look('자유 평등선거'), await look('재외국민'), await look('자유 재외국민')], [['own'], ['own'], ['mended'], []]); assert.match(box.said, /검색 결과가 없습니다/); assert.equal((await look('')).length, 4);
+  ui.sure = false; await m.freshMenu('new-1', {}); assert.deepEqual([gone, S.written.has('new-1')], [[], true]); ui.sure = true; await m.freshMenu('own', {}); assert.deepEqual(gone, [], 'one on the shelf has the shelf’s own'); await m.freshMenu('new-1', {}); assert.deepEqual([gone, rows.length], [['hwp:draft:new-1'], 3]);
+  files.length = 0; S.written.clear(); old = []; m.renderDocs(box); assert.match(box.said, /아직 쓰고 있는 문서가 없습니다.*새 문서/);
+  // (what this device would not read is not said to be none, and is read again)
+  ui.reads = false; S.written.lost = true; m.renderDocs(box); await settled(); assert.match(box.said, /저장 전 문서를 불러오지 못했습니다.*새 문서/);
+  files.push(hwp('own', '선거와 자유', 30, { own: true })); m.renderDocs(box); assert.equal(line, '전체 1개 · 저장 전 문서를 불러오지 못했습니다');
+  ui.reads = true; m.renderDocs(box); await settled(); assert.deepEqual([line, rows.map((x) => x[0])], ['전체 2개', ['new-2', 'own']]);
 });

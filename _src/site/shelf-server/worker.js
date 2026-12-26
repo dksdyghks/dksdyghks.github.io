@@ -2695,6 +2695,7 @@ function apply(idx, ops, dev, now, inner = false) {
           orig: f.orig ? fileName(f.orig) || null : null,   // the file's own name, when it was tidied to 저자_제목
           ...(f.pending ? { pending: true } : {}),                   // came from the share menu: a device still has to prepare it
           ...(Number(f.scan) > 0 ? { scan: Math.min(100000, Math.floor(Number(f.scan))) } : {}),   // pages that are only a picture (a scan)
+          ...(f.own === true ? { own: true } : {}),   // written in the room (its 문서 shows it)
           ...(Number(op.v) >= 2 ? { v2: true } : {}),   // added by an app that writes a name or a line only when two witnesses bear it out
         };
         if (existing) {   // the same PDF again, out of the trash (or of a folder in it): its old hand name's lock goes unless the name is that one, and an old suggestion with it

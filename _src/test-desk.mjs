@@ -55,7 +55,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
     $: (sel, r) => (r ? (sel === '.meta' ? r.meta : null) : sel === '.content' ? content : sel === '.app' ? app : sel === '.tree' ? tree : sel.startsWith('.sheet-wrap') ? over : sel.startsWith('.menu-wrap') ? wrap : sel.startsWith('.content .row[data-fid=') ? { scrollIntoView: () => shown.push(/="(.*)"/.exec(sel)[1]) } : null), $$: () => [],
     api: { isOffline: () => cut, ops: async (ops) => { if (cut) throw new TypeError('Failed to fetch'); sent.push(copy(ops)); return { index: act(ops, copy(m.S.index)), results: ops.map(() => ({ ok: true })) }; } }, store: { get: async (s, k) => copy(kv.get(k)), put: async (s, k, v) => { kv.set(k, copy(v)); } },
     render: () => draw(), renderBg: () => draw(), toast: (t, ms, a) => said.push([t, a]), confirmBox: async (t, words) => { asked.push(words); return yes; }, promptBox: async (t, label, value) => { asked.push([t, value]); return yes === true ? '새 이름' : null; },
-    openFile: (id) => opened.push(id), nav() {}, noteScroll() {}, scrollBackTo() {}, uploadBox: () => opened.push('upload'), uiGet: (k, d) => notes[k] ?? d, uiSet: (k, v) => { notes[k] = v; }, mfOn: () => marks, markFilter: 'all', narrow: () => false, lit: (b, p) => p, getSelection: () => ({ removeAllRanges() { words = ''; } }),
+    openFile: (id) => opened.push(id), nav() {}, noteScroll() {}, scrollBackTo() {}, uploadBox: () => opened.push('upload'), newDoc: () => opened.push('newdoc'), uiGet: (k, d) => notes[k] ?? d, uiSet: (k, v) => { notes[k] = v; }, mfOn: () => marks, markFilter: 'all', narrow: () => false, lit: (b, p) => p, getSelection: () => ({ removeAllRanges() { words = ''; } }),
     menu: (rect, items) => new Promise((r) => { menus.push({ rect, items, words: items.map((x) => x[1] || x[0]).join(' | '), choose: r }); }), menuAt: (e) => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }), closeMenus: () => menus.at(-1).choose(null), titleText: (f) => f.name.replace(/\.pdf$/, ''), stem: (t) => t.replace(/\.pdf$/, ''), brief, shownName: (f) => f.name.replace(/\.pdf$/, ''), rid: (k) => k + '_new', MI: {}, wipFile: () => false, wipFolder: () => false,
   }, { expose: ['pickAll', 'step'] });
   Object.assign(m.S, { index: { updated: 1, folders, files, order: { top: { ids: folders.map((f) => f.id), at: 1, cells } } }, indexKnown: true, view: { kind: 'home', folder: null }, q: '', select: null }); draw(); m.paperDrag(content);
@@ -192,18 +192,18 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
   test(room + ' a right click where nothing stands: new, upload, by name if there is an order, the other view; each by the app\'s own way', async () => {
     const s = await shelf(room), right = (n = s.content, o = {}) => { s.fire('pointerdown', n, { pointerType: 'mouse', button: 2, buttons: 2, pointerId: 1, ...o }); return s.fire('contextmenu', n, { clientX: 400, clientY: 300 }); };
     const go = async (k) => { const e = right(); assert.equal(e.defaultPrevented, true); s.menus.at(-1).choose(k); await e.done; await wait(5); };
-    await go(null); assert.equal(s.menus[0].words, '새 폴더 | 파일 올리기 | - | 이름순으로 정렬 | 목록으로 보기'); assert.deepEqual(s.menus[0].rect, { left: 400, right: 400, top: 300, bottom: 300 });
-    await go('order'); assert.deepEqual([s.sent[0][0].op, s.sent[0][0].ids, s.said[0][0]], ['orderFolders', [], '순서를 바꿨습니다']); await go(null); assert.equal(s.menus.at(-1).words, '새 폴더 | 파일 올리기 | - | 목록으로 보기');
+    await go(null); assert.equal(s.menus[0].words, '새 폴더 | 파일 올리기 | 새 문서 | - | 이름순으로 정렬 | 목록으로 보기'); assert.deepEqual(s.menus[0].rect, { left: 400, right: 400, top: 300, bottom: 300 });
+    await go('order'); assert.deepEqual([s.sent[0][0].op, s.sent[0][0].ids, s.said[0][0]], ['orderFolders', [], '순서를 바꿨습니다']); await go(null); assert.equal(s.menus.at(-1).words, '새 폴더 | 파일 올리기 | 새 문서 | - | 목록으로 보기');
     await s.said[0][1].fn(); await wait(5); assert.equal(s.childFolders(null).map((f) => f.id).join(''), 'abcdefghijk'); assert.deepEqual(s.S.index.order.top.cells.c, [0, 3]);
-    await go('as-list'); await go('as-icon'); assert.equal(s.menus.at(-1).words.split(' | ').pop(), '아이콘으로 보기'); await go('upload'); assert.deepEqual(s.opened, ['upload']);
+    await go('as-list'); await go('as-icon'); assert.equal(s.menus.at(-1).words.split(' | ').pop(), '아이콘으로 보기'); await go('upload'); await go('newdoc'); assert.deepEqual(s.opened, ['upload', 'newdoc']);
     await go('newfolder'); assert.deepEqual([s.asked.at(-1)[0], s.sent.at(-1)[0].op, s.sent.at(-1)[0].folder.name, s.sent.at(-1)[0].folder.parent], ['새 폴더', 'addFolder', '새 이름', null]);
     assert.deepEqual(s.shown, [s.sent.at(-1)[0].folder.id], 'made where it cannot be seen, it is scrolled to');
     s.click('b', CTRL); await go(null); assert.equal(s.sel(), 'b'); s.S.select = null;   // (what is picked stays)
-    s.marks = true; await go(null); assert.equal(s.menus.at(-1).words, '새 폴더 | 파일 올리기'); s.marks = false;   // (only the papers with a mark: no folder is there to be put in order or seen another way)
+    s.marks = true; await go(null); assert.equal(s.menus.at(-1).words, '새 폴더 | 파일 올리기 | 새 문서'); s.marks = false;   // (only the papers with a mark: no folder is there to be put in order or seen another way)
     const n = s.menus.length, not = (e) => { assert.equal(e.defaultPrevented, false); assert.equal(s.menus.length, n); };
     not(right(s.node(['button'], s.content))); not(right(s.node(['summary'], s.content))); not(right(s.content, { pointerType: 'touch' })); not(right(s.content, { pointerType: 'pen' })); s.key('ContextMenu'); not(s.fire('contextmenu', s.content, {}));
     s.over = {}; not(right()); s.over = null; s.S.q = '선거'; not(right()); s.S.q = ''; s.S.view = { kind: 'trash' }; not(right());
-    const bare = await shelf(room, { at: '', papers: 2 }); bare.fire('pointerdown', bare.content, { pointerType: 'mouse' }); bare.fire('contextmenu', bare.content, {}); assert.equal(bare.menus[0].words, '새 폴더 | 파일 올리기');
+    const bare = await shelf(room, { at: '', papers: 2 }); bare.fire('pointerdown', bare.content, { pointerType: 'mouse' }); bare.fire('contextmenu', bare.content, {}); assert.equal(bare.menus[0].words, '새 폴더 | 파일 올리기 | 새 문서');
   });
   test(room + ' papers carried: the one pressed or all that are picked, to where something would move; anywhere else, nothing', async () => {
     const s = await shelf(room), goal = (folder) => { const n = s.node(['goal'], s.tree); n.dataset.folder = folder; return n; }, lit = (n) => n.has.has('into');

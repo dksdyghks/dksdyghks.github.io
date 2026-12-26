@@ -181,6 +181,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     ['a file refused, waiting for 다시 (one that cannot be taken at all is not)', { uploads: [{ status: 'error' }, { status: 'error', bad: true }] }, '올리지 못한 파일 1개'],
     ['a PDF shared to the app and not taken in', { inbox: ['https://home.invalid/x'] }, '올리지 못한 파일 1개'],
     ['a 한글 document not saved', { kv: { ['hwp:draft:' + FILE]: { at: 1 } } }, '저장 전 한글 문서 1개'],
+    ['a 한글 document never saved, and one whose file is off the shelf', { kv: { 'hwp:draft:new-0123456789': { at: 1 }, ['hwp:draft:' + FAR]: { at: 1 } } }, '저장 전 한글 문서 2개'],
     ['a memo being written', { local: { [`memo-draft:${memoKey}`]: '{"0":{}}' } }, '쓰던 메모가 있는 논문 1편'],
   ]) test(name('이 기기 초기화 stops for what is only here, and names it: ' + what), async () => {
     const m = await device({ answers: [true, true], ...given }), rows = () => [...m.base.disk.kv.keys()].sort();
@@ -197,15 +198,6 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     const m = await device({ answers: [true], inbox: null }), was = m.all();
     await m.mod.resetDevice();
     assert.deepEqual([m.said.at(-1), m.log.includes('logout'), m.log.includes('reload'), m.all() === was], ['초기화하지 못했습니다. 잠시 뒤 다시 해 주세요.', false, false, true]);
-  });
-  test(name('a 한글 document whose file is off the shelf has a question of its own, and stays on 취소'), async () => {
-    const kv = { ['hwp:draft:' + FAR]: { at: 1 } }, no = await device({ answers: [true, false], kv });
-    await no.mod.resetDevice();
-    assert.deepEqual([no.asked.length, no.asked[1][3], no.log.includes('logout'), 'hwp:draft:' + FAR in no.kvNow()], [2, true, false, true]);
-    assert.match(no.asked[1][1], /한글 문서 1개에 저장하지 않은 내용이 있습니다/);
-    const yes = await device({ answers: [true, true], kv });
-    await yes.mod.resetDevice();
-    assert.deepEqual([yes.log.at(-1), 'hwp:draft:' + FAR in yes.kvNow()], ['reload', false]);
   });
   test(name('with no word from the server, or with another window open, nothing is touched'), async () => {
     const gone = await device({ answers: [true], logout: () => { throw Object.assign(new Error('x'), { code: 'offline' }); } });

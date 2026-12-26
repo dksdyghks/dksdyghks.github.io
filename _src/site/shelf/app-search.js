@@ -55,11 +55,11 @@ let searchGen = 0;
 // 이름: every word asked, in any order, somewhere in what the shelf knows a paper by — its name, whole title, authors, journal
 // line and folders (more: all but the name). 3 the name has the question as it was typed, 2 the name has every word, 1 all of it does
 const wordsOf = (q) => q.split(/[^\p{L}\p{N}]+/u).filter(Boolean).map(findKey);
+const has = (text, keys) => {   // (as findForm compares, without its map: asked of every paper at each question)
+  const han = naming.HAS_HAN.test(text), flat = (han ? naming.searchForm(text) : text).replace(/\s+/g, '').toLowerCase();
+  return keys.every((k) => flat.includes(keyFor(k, { han })));
+};
 function nameRank(whole, words, name, more) {
-  const has = (text, keys) => {   // (as findForm compares, without its map: asked of every paper at each question)
-    const han = naming.HAS_HAN.test(text), flat = (han ? naming.searchForm(text) : text).replace(/\s+/g, '').toLowerCase();
-    return keys.every((k) => flat.includes(keyFor(k, { han })));
-  };
   return has(name, [whole]) ? 3 : !words.length ? 0 : has(name, words) ? 2 : more && has([name, ...more()].join('|'), words) ? 1 : 0;
 }
 const knownBy = (f) => { const i = infoOf(f) || {}; return [f.title, f.authors, i.journal, i.issue, i.society, i.date, ...folderPath(f.folder).map((x) => x.name)]; };
@@ -342,4 +342,4 @@ async function bundleFor(id) {
   }
 }
 
-export { findForm, findKey, keyFor, searchFor, endSearch, renderSearch, snipsHtml, pageHits, bundleTexts };
+export { findForm, findKey, keyFor, wordsOf, has as hasWords, searchFor, endSearch, renderSearch, snipsHtml, pageHits, bundleTexts };

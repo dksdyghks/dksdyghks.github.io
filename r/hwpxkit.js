@@ -58,11 +58,13 @@ export function hwpxParts(doc) {
     'Contents/content.hpf': fill(metadata,{title:doc.title || ''}),
     'Contents/header.xml': journalHeader(style, refs),
     'Contents/section0.xml': sectionXML(doc),
-    'Preview/PrvText.txt': plainText(doc).replace(/\n/g,'\r\n')
+    'Preview/PrvText.txt': plainText(doc).replace(/\n/g,'\r\n') || '\r\n'   // (한글 leaves it empty in none of its files)
   };
 }
 export const hwpxBytes = (doc) => pack(hwpxParts(doc));
 export const hwpx = doc => new Blob(hwpxBytes(doc),{type:'application/hwp+zip'});
+// 새 문서: one empty line, on the paper and in the type 한글's own new document begins with (A4, 함초롬바탕 10pt, 160%, notes 9pt 130%)
+export const blankHwpx = async (title = '') => new Uint8Array(await hwpx({title, paragraphs:[{kind:'body',runs:['']}], style:{indent:0}}).arrayBuffer());
 
 // 참고문헌's paragraph shape (id 22): 바탕글's (id 0) with the body's line spacing and a hanging indent of two notes' width
 const refPara = '<hh:paraPr id="22" tabPrIDRef="0" condense="0" fontLineHeight="0" snapToGrid="1" suppressLineNumbers="0" checked="0" textDir="LTR"><hh:align horizontal="JUSTIFY" vertical="BASELINE"/><hh:heading type="NONE" idRef="0" level="0"/><hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="BREAK_WORD" widowOrphan="0" keepWithNext="0" keepLines="0" pageBreakBefore="0" lineWrap="BREAK"/><hh:autoSpacing eAsianEng="0" eAsianNum="0"/><hp:switch><hp:case hp:required-namespace="http://www.hancom.co.kr/hwpml/2016/HwpUnitChar"><hh:margin><hc:intent value="@refHanging0@" unit="HWPUNIT"/><hc:left value="0" unit="HWPUNIT"/><hc:right value="0" unit="HWPUNIT"/><hc:prev value="0" unit="HWPUNIT"/><hc:next value="0" unit="HWPUNIT"/></hh:margin><hh:lineSpacing type="PERCENT" value="@refSpacing@" unit="HWPUNIT"/></hp:case><hp:default><hh:margin><hc:intent value="@refHanging1@" unit="HWPUNIT"/><hc:left value="0" unit="HWPUNIT"/><hc:right value="0" unit="HWPUNIT"/><hc:prev value="0" unit="HWPUNIT"/><hc:next value="0" unit="HWPUNIT"/></hh:margin><hh:lineSpacing type="PERCENT" value="@refSpacing@" unit="HWPUNIT"/></hp:default></hp:switch><hh:border borderFillIDRef="2" offsetLeft="0" offsetRight="0" offsetTop="0" offsetBottom="0" connect="0" ignoreMargin="0"/></hh:paraPr>';

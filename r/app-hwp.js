@@ -7,39 +7,48 @@
 // What is changed is kept on this device as it is typed; 저장 puts a new file on the shelf and the one before it in the trash.
 import * as api from './api.js';
 import * as store from './store.js';
-import { pdfkit, $, esc, el, noNet, noteGone, I, S, fileById } from './app.js';
-import { openHwp, edit, split, real, merge, cut, typed, shown, visible, lookAt, walk, notesOf, counted, OBJ, setChar, setPara, setBreak, removeAt, insertNote, insertTable, addRow, addCol, delRow, delCol, slice, paste, pages, margins } from './hwpfile.js';
+import { pdfkit, $, esc, el, noNet, unreached, noteGone, I, S, fileById } from './app.js';
+import { openHwp, edit, split, real, merge, cut, typed, shown, visible, lookAt, walk, notesOf, counted, OBJ, setChar, setPara, setBreak, removeAt, insertNote, insertTable, addRow, addCol, delRow, delCol, fitTable, textOf, allIn, slice, paste, pages, margins, restamp, splitSection, joinSection } from './hwpfile.js';
+import { FACES, LATIN, STAND, drawnBy, shownFace, spacing } from './hwpfaces.js';
+import { blankHwpx } from './hwpxkit.js';
 import { renderBg } from './app-draw.js';
 import { takeIndex } from './app-list.js';
 import { judged, caseName } from './app-paper-info.js';
 import { REST } from './app-places.js';
+import { uiGet, uiSet } from './app-prefs.js';
 import { getBytes } from './app-reading.js';
 import { isIOS } from './app-settings.js';
 import { saveFile } from './app-share.js';
-import { toast, confirmBox } from './app-ui.js';
+import { toast, confirmBox, menu } from './app-ui.js';
 import { wipCarry } from './app-wip.js';
 import { dayOf, judgmentOf } from './judgment.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
 const DRAFT = 'hwp:draft:', PLACE = 'hwp:place:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
 // what is not saved yet, on this device; where that has no room for it (or a private window takes none), here for as long as the page stands
-const spare = new Map(), draftOf = (id) => spare.get(id) || store.get('kv', DRAFT + id).catch(() => null), dropDraft = (id) => { spare.delete(id); return store.del('kv', DRAFT + id).catch(() => {}); };
+const spare = new Map(), draftOf = (id) => spare.get(id) || store.get('kv', DRAFT + id).catch(() => null), dropDraft = (id) => { spare.delete(id); S.written.delete(id); return store.del('kv', DRAFT + id).catch(() => {}); };
 addEventListener('beforeunload', (e) => { if (spare.size) e.preventDefault(); });
 let late = null;   // the last keeping of a document that was closed: what is opened next waits for it
 const MYEONG = /바탕|명조|궁서|순명|신명|Batang|Myung|Serif|Times/i;
 const named = (f) => `"${f.replace(/["\\;{}<>\u0000-\u001f]/g, '')}"`;
-const face = (f) => `${f ? named(f) + ',' : ''}${!f || MYEONG.test(f) ? 'var(--hw-serif)' : 'var(--f)'}`;
-// a font this device has not is drawn in one narrower than it (한글's own are a full em wide): the letters are set as far apart
-// as they would stand, so that a heading drawn together in the file does not run into itself here, and lines hold as much
+const FAMILY = { a: '"Lab Myeongjo A",var(--hw-serif)', b: '"Lab Myeongjo B",var(--hw-serif)', serif: 'var(--hw-serif)', sans: 'var(--hw-sans)' };   // (hwpfaces.js by; the first two: /fonts/hwp/)
+document.head?.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: '/fonts/hwp/hwp.css?v=ad80ce1121' }));   // (its own digest: test-hwpfile.mjs)
+const standing = (f) => drawnBy(f || '') || { by: !f || MYEONG.test(f) ? 'serif' : 'sans', w: 400, em: null };
+// a font this device has not is drawn in one near it, each letter as far from the next, and each blank as wide, as in 한글: a line
+// holds as much here as there, and a heading drawn together in the file does not run into itself
 const pen = document.createElement('canvas').getContext('2d'), met = new Map();
-const has = (f) => { if (!met.has(f)) { const w = (g) => { pen.font = `100px ${g}`; return pen.measureText('가나다 Wim.').width; }; met.set(f, ['monospace', 'serif'].some((g) => w(`${named(f)}, ${g}`) !== w(g))); } return met.get(f); };
-const spaced = (c) => { const sp = (c.sp || 0) / 100; if (!c.font || has(c.font)) return [sp, 0]; if (MYEONG.test(c.font)) return [sp, 0.034]; return [ /맑은|Malgun/i.test(c.font) ? sp + 0.018 : sp < 0 ? Math.min(0.03, sp + 0.12) : sp + 0.03, 0]; };
+const own = (f) => { if (!met.has(f)) { const w = (g, t = '가나다 Wim.') => { pen.font = `100px ${g}`; return pen.measureText(t).width; }; met.set(f, ['monospace', 'serif'].some((g) => w(`${named(f)}, ${g}`) !== w(g)) && [w(named(f), '가') / 100, w(named(f), ' ') / 100]); } return met.get(f); };   // [how wide its 한글 and its blank are], or false
+const face = (c) => `${c.latin && (/^Times/.test(c.latin) || own(c.latin)) ? named(c.latin) + ',' : ''}${c.font ? named(c.font) + ',' : ''}${FAMILY[standing(c.font).by]}`;
+const spaced = (c) => { const d = standing(c.font), had = c.font && own(c.font); return spacing(had ? had[0] : d.em ?? 0.97, had || STAND[d.by], (c.wide || 100) / 100, (c.sp || 0) / 100).map((n) => +n.toFixed(3)); };
 const NILS = /[\u200b\ufeff\r]/g;   // (letters that show nothing: a file's own stay in it, and here one holds the place of what is typed next)
 const stands = (p, k) => !!p.at[k] && p.at[k].k !== 'ch', some = (r) => r.cross || r.a.i !== r.z.i || !!r.z.all;
+const OVER = '.sheet-wrap, .ask, .menu-wrap';   // (what stands over the document)
 const LINE = '.hw-p:not(.hw-none)', elementOf = (n) => (n.nodeType === 1 ? n : n.parentNode), inLine = (n) => !!elementOf(n).closest('.hw-p');
 const unmeasured = (b) => { if (b) b._m = b._h = null; };   // (as tall as it was no more: to be measured again)
 const under = (p) => p.at.filter((a) => a && !shown(a) && a.k !== 'hid');
 const noteOf = (a) => a && a.k === 'note';
+const alike = (a, b) => a.start === b.start && a.hide === b.hide && a.num === b.num && ['heads', 'foots'].every((k) => a[k].length === b[k].length && a[k].every((x, i) => x.lists === b[k][i].lists));   // (what stands on every page)
+const once = (parts) => { const by = new Map(); for (const p of parts) { const q = by.get(p.l); if (q) q.after = p.after; else by.set(p.l, { ...p }); } return [...by.values()]; };   // (a list changed twice: as it was at first and as it is at last)
 const signed = (a) => `${a.pre || ''}${counted(a.no || 1, (a._f || {}).form)}${a.post || ''}`;   // a note's number as it is printed
 const isPhone = () => innerWidth < 700;
 const TYPES = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', svg: 'image/svg+xml', webp: 'image/webp' };
@@ -51,9 +60,9 @@ export class HwpView {
     this.zoom = z >= 0.7 && z <= 2 ? z : host.clientWidth >= 700 ? 1.3 : 1;   // (a page at its printed size is small type on a wide screen)
     host.innerHTML = `<header class="hw-top"><button type="button" class="ib hw-back" aria-label="책장으로">${I.back}</button><div class="hw-name"><b></b><span class="hw-state" role="status"></span></div>
       <div class="hw-acts"><button type="button" class="ib hw-seek" data-a="find" aria-label="검색" title="검색 (Ctrl+F)">${ICO.find}</button><button type="button" class="ib hw-size" data-a="less" aria-label="화면 작게" title="화면 작게">${ICO.less}</button><button type="button" class="ib hw-size" data-a="more" aria-label="화면 크게" title="화면 크게">${ICO.more}</button>
-      <button type="button" class="ib" data-a="out" aria-label="내려받기" title="내려받기">${ICO.out}</button><button type="button" class="btn small hw-main" data-a="edit">고치기</button></div></header>
+      <button type="button" class="ib hw-out" data-a="out" aria-label="내려받기" title="내려받기">${ICO.out}</button><button type="button" class="btn small hw-main" data-a="edit">고치기</button><button type="button" class="btn small primary hw-dn" data-a="as" aria-haspopup="menu" aria-label="저장 더 보기" title="저장 더 보기">${ICO.down}</button></div></header>
       <div class="hw-bar" role="toolbar" aria-label="고치기 도구"></div><div class="hw-scroll" tabindex="-1"><style></style></div>`;
-    $('.hw-name b', host).textContent = file.name.replace(/\.hwpx?$/i, '');
+    this.entitle();
     this.scroll = $('.hw-scroll', host); this.state = $('.hw-state', host); this.bar = $('.hw-bar', host);
     $('.hw-back', host).onclick = () => history.back();
     $('.hw-acts', host).onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.act(b.dataset.a); };
@@ -71,11 +80,12 @@ export class HwpView {
     this.watch = new ResizeObserver(() => { const w = this.scroll.clientWidth; if (w && w !== this.width && this.drawn) { const held = this.anchor(); this.size(); this.relay(true, held); if (this.editing) this.drawBar(); } }); this.watch.observe(this.scroll);
     this.arts = []; this.paint();
   }
+  entitle() { $('.hw-name b', this.host).textContent = this.file.name.replace(/\.hwpx?$/i, ''); }
   // where it is read, kept on this device: the paragraph at the top of the window and how far into it (a share of the whole
   // length is another line once a font has come or the window is turned)
   paras() { return [...this.scroll.querySelectorAll('.hw-body > .hw-b')].map((b) => b.getBoundingClientRect()); }
   keepPlace() {
-    if (!this.drawn || (this.rest && !this.scroll.scrollTop)) return;   // (at the first page after a rest: the place left stays)
+    if (!this.drawn || (this.file.fresh && this.saved) || (this.rest && !this.scroll.scrollTop)) return;   // (a new document left empty; at the first page after a rest: the place left stays)
     const top = this.scroll.getBoundingClientRect().top + 1, all = this.paras(), i = all.findLastIndex((r) => r.top < top), r = all[i];
     store.put('kv', PLACE + this.file.id, r ? { i, part: (top - r.top) / (r.height || 1), at: Date.now() } : null).catch(() => {});
   }
@@ -87,22 +97,24 @@ export class HwpView {
   }
   toPlace({ i, part }) { const r = this.paras()[i]; if (r) this.scroll.scrollTop += r.top + part * r.height - this.scroll.getBoundingClientRect().top - 1; }
   destroy() {
-    this.keepPlace(); this.flush(); if (!this.saved) noteGone(false, true); this.dead = true; clearTimeout(this.findT); late = this.keep().then(() => removeEventListener('beforeunload', this.onLeave));
+    if (this.win) this.win.close();
+    this.keepPlace(); this.flush(); if (!this.saved) noteGone(false, true); this.dead = true; clearTimeout(this.findT); late = (this.file.fresh && this.saved ? dropDraft(this.file.id) : this.keep()).then(() => removeEventListener('beforeunload', this.onLeave));
     removeEventListener('keydown', this.onKey); document.removeEventListener('visibilitychange', this.onHide); document.removeEventListener('selectionchange', this.onSel); document.removeEventListener('pointerdown', this.onDown, true); for (const k of ['pointerup', 'pointercancel']) document.removeEventListener(k, this.onUp);
     if (document.fonts) document.fonts.removeEventListener('loadingdone', this.onFonts); clearTimeout(this.fontT); this.watch.disconnect(); this.mark([]);
     this.urls.forEach((u) => URL.revokeObjectURL(u)); this.host.remove();
   }
   async act(a) {
-    if (a === 'edit') { this.flush(); if (this.editing && !this.saved) await this.save(); else this.setEditing(!this.editing); }
+    if (a === 'edit') { this.flush(); if (this.editing && !this.saved) await this.save(); else if (this.file.fresh) history.back(); else this.setEditing(!this.editing); }
     else if (a === 'find') this.openFind();
     else if (a === 'less' || a === 'more') this.setZoom(this.zoom + (a === 'more' ? 0.1 : -0.1));
     else if (a === 'out') this.out();
+    else if (a === 'as') { const k = await menu($('.hw-dn', this.host).getBoundingClientRect(), [['as', '다른 이름으로 저장'], ['save', '내려받기']]); if (k === 'as') this.saveAs(); else if (k) this.out(); }
   }
   setZoom(z) { const held = this.drawn && this.anchor(); this.zoom = Math.round(Math.min(2, Math.max(0.7, z)) * 10) / 10; try { localStorage.setItem(ZOOM, this.zoom); } catch (e) { /* this time only */ } if (this.drawn) { this.size(); this.relay(true, held); } }
   paint(word) {
     this.host.classList.toggle('is-editing', this.editing);
     const main = $('.hw-main', this.host);
-    main.textContent = this.editing ? (this.saved ? '마치기' : '저장') : '고치기'; main.classList.toggle('primary', this.editing); main.disabled = !!this.busy;
+    main.textContent = this.editing ? (this.saved ? '마치기' : '저장') : '고치기'; main.classList.toggle('primary', this.editing); for (const b of [main, $('.hw-dn', this.host)]) b.disabled = !!this.busy;
     for (const [k, l] of [['undo', this.undo], ['redo', this.redo]]) { const b = $(`[data-t=${k}]`, this.bar); if (b) b.disabled = !l.length; }
     this.state.textContent = word || (this.saved ? '' : spare.has(this.file.id) ? '이 기기에 남기지 못했습니다' : '저장 전');
   }
@@ -114,9 +126,9 @@ export class HwpView {
     this.seen.add(name);
     let r = '', number = '';
     if (kind !== 'p') {   // (e: a line's own, for its height and its number: how its last letter looks is not how the others do)
-      const c = this.doc.char(id), small = c.sup || c.sub ? 0.65 : 1, [sp, wide] = spaced(c);
-      r = `font-family:${face(c.font)};font-size:calc(var(--z)*${px((c.size || 10) * small)}px);${c.sup ? 'vertical-align:super;' : c.sub ? 'vertical-align:sub;' : ''}`;
-      const look = `${c.color && c.color !== '#000000' ? `color:${c.color};` : ''}${c.b ? 'font-weight:700;' : ''}${c.i ? 'font-style:italic;' : ''}${c.u || c.s ? `text-decoration:${c.u ? 'underline ' : ''}${c.s ? 'line-through' : ''};` : ''}${c.shade && c.shade !== '#ffffff' ? `background:${c.shade};` : ''}${sp || wide ? `letter-spacing:${wide ? `calc(${sp.toFixed(3)}em + var(--full)*${wide}em)` : sp.toFixed(3) + 'em'};` : ''}`;
+      const c = this.doc.char(id), small = c.sup || c.sub ? 0.65 : 1, [sp, blank] = spaced(c), w = c.b ? 700 : c.font && own(c.font) ? 400 : standing(c.font).w;
+      r = `font-family:${face(c)};font-size:calc(var(--z)*${px((c.size || 10) * small)}px);${c.sup ? 'vertical-align:super;' : c.sub ? 'vertical-align:sub;' : ''}`;
+      const look = `${c.color && c.color !== '#000000' ? `color:${c.color};` : ''}${w === 400 ? '' : `font-weight:${w};`}${c.i ? 'font-style:italic;' : ''}${c.u || c.s ? `text-decoration:${c.u ? 'underline ' : ''}${c.s ? 'line-through' : ''};` : ''}${c.shade && c.shade !== '#ffffff' ? `background:${c.shade};` : ''}${sp ? `letter-spacing:${sp}em;` : ''}${blank ? `word-spacing:${blank}em;` : ''}`;
       if (kind === 'c') r += look; else number = `.hw-host .${name}::before{${look}}`;
     } else {
       const p = this.doc.para(id), n = (v) => `calc(var(--z)*${px(v || 0)}px)`, ind = p.indent || 0, most = (v) => (v > 0 ? `min(${n(v)},var(--in,100%))` : '0px');   // (an indent made for a whole page may not push the text out of a cell or a phone)
@@ -193,32 +205,33 @@ export class HwpView {
     if (!d.childNodes.length && a.img === undefined) d.classList.add('hw-none');
     return d;
   }
+  article(s) {   // a section on the page, its paragraphs yet to come
+    const box = el('article', 'hw-doc', '<div class="hw-sheets"></div>'), art = el('div', 'hw-paper'), info = pages(s);
+    Object.assign(art, { _s: s, _set: s.set, _box: box, _sheets: box.firstChild, _body: el('div', 'hw-l hw-body'), _ends: el('div', 'hw-ends'), _foot: el('div', 'hw-foot'), _marks: el('div', 'hw-marks'), _fit: 1, _marg: margins(s), _st: new Map() });
+    if (info) s.list.paras.forEach((p, i) => { if (info[i]) art._st.set(p.k, { ...info[i], p }); });
+    art._body._l = s.list; art.append(art._body, art._ends, art._foot); box.append(art, art._marks); this.listen(art); return art;
+  }
   async render() {
-    let n = 0; const secs = this.doc.sections; this.count();
-    for (const s of secs) {
-      const box = el('article', 'hw-doc', '<div class="hw-sheets"></div>'), art = el('div', 'hw-paper'), info = pages(s), last = s === secs[secs.length - 1];
-      Object.assign(art, { _s: s, _box: box, _sheets: box.firstChild, _body: el('div', 'hw-l hw-body'), _ends: el('div', 'hw-ends'), _foot: el('div', 'hw-foot'), _last: last, _fit: 1, _marg: margins(s), _st: new Map() });
-      if (info) s.list.paras.forEach((p, i) => { if (info[i]) art._st.set(p.k, { ...info[i], p }); });
-      art._body._l = s.list; art.append(art._body, art._ends, art._foot); box.append(art); this.scroll.append(box); this.arts.push(art); this.listen(art);
+    let n = 0; this.count();
+    for (const s of this.doc.sections) {
+      const art = this.article(s); this.scroll.append(art._box); this.arts.push(art);
       if (this.arts.length === 1) this.size();
       for (const p of s.list.paras) { art._body.append(this.block(p)); if (++n % 150 === 0) { await new Promise((r) => setTimeout(r, 0)); if (this.dead) return; } }
     }
     this.drawn = true; this.renumber(); this.size(); this.relay(true); this.editable();
     if (!this.host.contains(document.activeElement)) this.scroll.focus({ preventScroll: true });   // (PageDown and Tab: in the document, not in the shelf under it)
-    if (this.query) this.find(this.query); else if (this.place) this.resume();
+    if (this.query) this.find(this.query); else if (this.place) this.resume(); else if (this.file.fresh) this.stand([this.doc.sections[0].list, 0, 0]);
+  }
+  arrange() {   // the sections as they now are: one that stays keeps its place on the page
+    const had = new Map(this.arts.map((x) => [x._s, x]));
+    this.arts = this.doc.sections.map((s) => { const at = had.get(s); had.delete(s); if (at) return at; const art = this.article(s); art._body.append(...s.list.paras.map((p) => this.block(p))); return art; });
+    for (const x of had.values()) x._box.remove(); let was = $('style', this.scroll); for (const x of this.arts) { if (was.nextElementSibling !== x._box) was.after(x._box); was = x._box; } this.editable();
   }
   renumber() { this.count(); for (const art of this.arts) { this.notes(art); this.number(art); } }
   // the notes numbered through the document as hwpfile.js numbers them on saving
   count() {
-    const run = { fn: 0, en: 0 };
-    this.doc.sections.forEach((s, i) => {
-      s.notes = [...notesOf(s.list)];
-      for (const k of ['fn', 'en']) {
-        const f = (s.note || {})[k] || {}, mine = s.notes.filter((a) => !!a.end === (k === 'en')); s.from = s.from || {};
-        if (s.from[k] === undefined) s.from[k] = mine.length && (!i || f.each === 'section' || mine[0].was !== run[k] + 1) ? mine[0].was || f.start || 1 : 0;   // (0: on from the section before)
-        let no = s.from[k] || run[k] + 1; for (const a of mine) { a.no = no++; a._f = f; } if (mine.length) run[k] = no - 1;
-      }
-    });
+    const from = this.doc.firsts();
+    this.doc.sections.forEach((s, i) => { s.notes = [...notesOf(s.list)]; const no = { ...from[i] }; for (const a of s.notes) { const k = a.end ? 'en' : 'fn'; a.no = no[k]++; a._f = s.note[k]; } });
   }
   notes(art) {   // each note's text once: footnotes for the foot of their page, endnotes after the text of the last section
     const put = (box, want) => {
@@ -227,7 +240,7 @@ export class HwpView {
       have.forEach((d) => d.remove());
     };
     put(art._foot, art._s.notes.filter((a) => a.lists && !a.end)); art._at = new Map([...art._foot.children].map((d) => [d._a, d]));
-    put(art._ends, art._last ? this.doc.sections.flatMap((s) => s.notes).filter((a) => a.lists && a.end) : []);
+    put(art._ends, art === this.arts[this.arts.length - 1] ? this.doc.sections.flatMap((s) => s.notes).filter((a) => a.lists && a.end) : []);
     this.signs(art);
   }
   signs(art) {   // the numbers as they now are, in the text and before the notes
@@ -241,11 +254,11 @@ export class HwpView {
   size() {   // the paper as wide as it is, or as the window lets it be; on a phone the text fills the width and its pages follow one another
     const W = this.width = this.scroll.clientWidth, flow = W < 640, page = (s) => { const g = s.page, turn = g.land && g.w < g.h; return { ...g, w: hu((turn ? g.h : g.w) || 59528) * CSS_PX, h: hu((turn ? g.w : g.h) || 84188) * CSS_PX }; };
     const wide = Math.max(...this.doc.sections.map((s) => page(s).w)), z = flow ? this.zoom : this.zoom * Math.min(1, (W - 32) / wide), u = (n) => hu(n || 0) * CSS_PX * z;
-    this.flow = flow; this.host.classList.toggle('is-flow', flow); this.scroll.style.setProperty('--z', z.toFixed(4)); this.scroll.style.setProperty('--full', flow ? 0 : 1);
+    this.flow = flow; this.host.classList.toggle('is-flow', flow); this.scroll.style.setProperty('--z', z.toFixed(4));
     for (const art of this.arts) {
-      const g = page(art._s), sheet = g.w * z, full = Math.max(120, sheet - u(g.l) - u(g.r)), pw = flow ? W : Math.min(sheet, W - 32), tw = flow ? W - 40 : Math.min(full, pw - 48), left = flow ? 20 : (pw - tw) * (full < sheet - 1 ? u(g.l) / (sheet - full) : 0.5);
-      const pt = u(g.t) + u(g.hd), pb = u(g.b) + u(g.ft), cap = Math.max(200, g.h * z - pt - pb);
-      art._g = { z, pw, left, tw, pt: flow ? 26 : pt, pb: flow ? 56 : pb, min: flow ? 0 : g.h * z, cap: flow ? cap * full / tw : cap, desk: flow ? 8 : 20, rule: 17 * z, sep: 26 * z, gap: 3 * z, top: u(g.t), foot: u(g.b), hd: u(g.hd), ft: u(g.ft) };
+      const g = page(art._s), sheet = g.w * z, bind = u(g.l) + u(g.gut), full = Math.max(120, sheet - bind - u(g.r)), pw = flow ? W : Math.min(sheet, W - 32), tw = flow ? W - 40 : Math.min(full, pw - 48), left = flow ? 20 : (pw - tw) * (full < sheet - 1 ? bind / (sheet - full) : 0.5);
+      const pt = u(g.t) + u(g.hd), pb = u(g.b) + u(g.ft), cap = Math.max(200, g.h * z - pt - pb), n = art._s.note.fn, over = n.rule > 0 ? u(n.rule) : { 0: 0, '-2': u(5669), '-3': tw / 3, '-4': tw }[n.rule] ?? u(14173);
+      art._g = { z, pw, left, tw, pt: flow ? 26 : pt, pb: flow ? 56 : pb, min: flow ? 0 : g.h * z, cap: flow ? cap * full / tw : cap, desk: flow ? 8 : 20, over: Math.min(tw, over), rule: u(n.above), sep: u(n.above) + u(n.below), gap: u(n.between), top: u(g.t), foot: u(g.b), hd: u(g.hd), ft: u(g.ft) };
       Object.assign(art._box.style, { width: pw + 'px' }); Object.assign(art.style, { padding: `${art._g.pt}px ${pw - tw - left}px 0 ${left}px` });
       Object.assign(art._foot.style, { left: left + 'px', width: tw + 'px' });
     }
@@ -338,25 +351,26 @@ export class HwpView {
     const g = art._g, st = art._st, had = st.size > 0, kids = [...art._body.children, ...art._ends.children], stale = kids.filter((b) => !b._m), feet = [...art._foot.children];
     stale.forEach((b) => this.unpart(b));
     for (const d of feet) if (!d._h) d._h = this.tall(d);
-    for (const b of stale) b._m = { h: this.tall(b), notes: b._p ? this.notesIn(b._p) : [] };
+    for (const b of stale) b._m = { h: this.tall(b), notes: b._p ? this.notesIn(b._p) : [], marks: b._p ? allIn([b._p]).filter((a) => a.hide || (a.start && a.start.of === 'page')) : [] };
     const foot = (l) => (l.length ? g.sep + l.reduce((s, a) => s + ((art._at.get(a) || {})._h || 0) + g.gap, 0) : 0);
-    const out = [], cuts = new Map(), most = g.cap * art._fit + 8 * g.z; let pg = { n: 0, notes: [], no: first, whole: had }, y = 0, cur = 0;
-    const cut = (b, u, at, whole, by = 1) => { out.push(pg); const c = cuts.get(b) || []; c.push([u, pg]); cuts.set(b, c); pg = { n: at, notes: [], no: pg.no + by, whole: whole && had }; };
+    const out = [], cuts = new Map(), most = g.cap * art._fit + 8 * g.z; let pg = { n: 0, notes: [], no: first, whole: had, hide: art._marg.hide }, y = 0, cur = 0;
+    const cut = (b, u, at, whole, by = 1) => { out.push(pg); const c = cuts.get(b) || []; c.push([u, pg]); cuts.set(b, c); pg = { n: at, notes: [], no: pg.no + by, whole: whole && had, brk: !u && b._p && b._p.brk ? b : null }; };
     const used = (to, more) => to - pg.n + foot(more ? pg.notes.concat(more) : pg.notes);
     kids.forEach((b, i) => {
       const m = b._m, p = b._p, o = p && st.get(p.k), same = o && o.p === p;
       if (i && p && p.brk) { cut(b, 0, y, true, same ? Math.max(1, o.start - cur) : 1); if (o) cur = o.start; }
       else if (same && i && o.start > cur) { if (pg.whole || used(y) >= g.cap / 2) cut(b, 0, y, true, Math.max(1, o.start - cur)); cur = o.start; }
       if (!same) pg.whole = false;
-      const no = pg.no, from = cur, runs = same && o.end > o.start;   // (한글 parted it)
-      if (!runs && (pg.whole || used(y + m.h, m.notes) <= most)) pg.notes.push(...m.notes);
+      const from = cur, runs = same && o.end > o.start;   // (한글 parted it)
+      let no = pg.no; const told = () => { for (const a of m.marks) { if (a.start) pg.no = no = a.start.no; if (a.hide) pg.hide |= a.hide; } };   // (새 번호, 감추기: of the page they stand on)
+      if (!runs && (pg.whole || used(y + m.h, m.notes) <= most)) { told(); pg.notes.push(...m.notes); }
       else {
         const us = this.units(b), stops = new Set(same ? o.breaks.map((k) => this.lineAt(b, k)) : []);
         us.forEach((u, j) => {
           const at = y + u.y0;
           if (j && stops.has(j)) { if (pg.whole || used(at) >= g.cap / 2) cut(b, j, at, true); }
           else if (at > pg.n + 1 && (!pg.whole || (runs && !stops.size)) && used(y + u.y1, u.notes) > most) cut(b, j, at, pg.whole);
-          pg.notes.push(...u.notes);
+          if (!j) told(); pg.notes.push(...u.notes);
         });
       }
       if (o) cur = Math.max(cur, o.end); if (same) pg.no = Math.max(pg.no, no + o.end - from);
@@ -366,7 +380,7 @@ export class HwpView {
     if ((art._s.note || {}).fn && art._s.note.fn.each === 'page') { for (const q of out) q.notes.forEach((a, i) => { a.no = (art._s.note.fn.start || 1) + i; }); this.signs(art); }
     let top = 0, most1 = 0;
     out.forEach((q, i) => {
-      const h = (out[i + 1] ? out[i + 1].n : y) - q.n, f = foot(q.notes); q.top = top; q.s = Math.max(g.min, g.pt + h + f + g.pb); q.gap = q.s + g.desk - h; q.rule = f ? q.s - g.pb - f + g.rule : 0; if (i < out.length - 1) most1 = Math.max(most1, (h + f) / g.cap);
+      const h = (out[i + 1] ? out[i + 1].n : y) - q.n, f = foot(q.notes); q.top = top; q.s = Math.max(this.flow && this.editing && art === this.arts.at(-1) && i === out.length - 1 ? this.scroll.clientHeight - 8 : g.min, g.pt + h + f + g.pb); q.gap = q.s + g.desk - h; q.rule = f ? q.s - g.pb - f + g.rule : 0; if (i < out.length - 1) most1 = Math.max(most1, (h + f) / g.cap);
       let t = top + q.s - g.pb - f + g.sep; for (const a of q.notes) { const d = art._at.get(a); if (!d) continue; const v = t.toFixed(1) + 'px'; if (d.style.top !== v) d.style.top = v; t += d._h + g.gap; }
       top += q.s + g.desk;
     });
@@ -378,25 +392,35 @@ export class HwpView {
       for (const b of anew) b._m.by = this.tall(b) - b._m.h - (b._out || 0) - b._by; moved = anew.length > 0;
     }
     const all = top - g.desk + 'px'; if (art.style.minHeight !== all) art.style.minHeight = all;
-    this.sheets(art, out); return pg.no;
+    this.sheets(art, out); this.marks(art, out); return pg.no;
   }
   sheets(art, out) {   // the paper itself, behind the text: its edge, the rule over the notes, and what stands on every page
     const g = art._g, m = art._marg, box = art._sheets, total = out[out.length - 1].no;
     while (box.children.length > out.length) box.lastChild.remove();
     out.forEach((q, i) => {
       let d = box.children[i]; if (!d) { d = el('section', 'hw-sheet'); box.append(d); }
-      const key = [q.top, q.s, q.rule, q.no, total, g.z, g.pw].join(); if (d._k === key) return; d._k = key;
+      const key = [q.top, q.s, q.rule, g.over, q.no, q.hide, total, g.z, g.pw].join(); if (d._k === key && d._m === m) return; d._m = m; d._k = key;
       Object.assign(d.style, { top: q.top + 'px', height: q.s + 'px' }); d.replaceChildren();
-      if (q.rule) { const r = el('i', 'hw-rule'); Object.assign(r.style, { top: q.rule + 'px', left: g.left + 'px', width: Math.min(g.tw * 0.34, 190 * g.z) + 'px' }); d.append(r); }
-      const n = m.num; if (n) { const s = n.side ? n.side + ' ' : '', t = el('span', 'hw-pn', esc(s + counted(q.no, n.form) + (n.side ? ' ' + n.side : ''))), up = /TOP/.test(n.pos), side = /LEFT|RIGHT|CENTER/.exec(n.pos)?.[0] || (/OUT/.test(n.pos) === (q.no % 2 === 1) ? 'RIGHT' : 'LEFT');
-        Object.assign(t.style, { textAlign: this.flow ? 'center' : side.toLowerCase(), left: g.left + 'px', width: g.tw + 'px', [up && !this.flow ? 'top' : 'bottom']: (this.flow ? 16 : up ? g.top + g.hd * 0.2 : g.foot + g.ft * 0.2) + 'px' }); d.append(t); }
+      if (q.rule && g.over) { const r = el('i', 'hw-rule'); Object.assign(r.style, { top: q.rule + 'px', left: g.left + 'px', width: g.over + 'px' }); d.append(r); }
+      const n = !(q.hide & 32) && m.num; if (n) { const s = n.side ? n.side + ' ' : '', t = el('span', 'hw-pn', esc(s + counted(q.no, n.form) + (n.side ? ' ' + n.side : ''))), up = /TOP/.test(n.pos), side = /LEFT|RIGHT|CENTER/.exec(n.pos)?.[0] || (/OUT/.test(n.pos) === (q.no % 2 === 1) ? 'RIGHT' : 'LEFT');
+        Object.assign(t.style, { textAlign: side.toLowerCase(), left: g.left + 'px', width: g.tw + 'px', [up && !this.flow ? 'top' : 'bottom']: (this.flow ? 16 : up ? g.top + g.hd * 0.2 : g.foot + g.ft * 0.2) + 'px' }); d.append(t); }
       if (this.flow) return;
       for (const [l, foot] of [[m.heads, false], [m.foots, true]]) {
+        if (q.hide & (foot ? 2 : 1)) continue;
         const h = l.find((x) => x.on === (q.no % 2 ? 'odd' : 'even')) || l.find((x) => x.on === 'both'); if (!h) continue;
         const b = el('div', 'hw-run'); Object.assign(b.style, { left: g.left + 'px', width: g.tw + 'px', [foot ? 'bottom' : 'top']: (foot ? g.foot : g.top) + 'px' }); for (const x of h.lists) b.append(this.list(x));
         for (const x of b.querySelectorAll('.hw-num')) { if (x.dataset.of === 'page') x.textContent = q.no; else if (x.dataset.of === 'pages') x.textContent = total; }
         d.append(b);
       }
+    });
+  }
+  // while it is written in: where a page or a section was begun by hand, over its first line, and the way to take that out. It takes no
+  // room and holds no caret
+  marks(art, out) {
+    const g = art._g, all = this.editing ? out.flatMap((q, i) => (i ? q.brk ? [[q, '쪽 나누기', q.brk]] : [] : art !== this.arts[0] ? [[q, '구역 나누기', null]] : [])) : [], box = art._marks; while (box.children.length > all.length) box.lastChild.remove();
+    all.forEach(([q, name, b], i) => {
+      let d = box.children[i]; if (!d) { d = el('div', 'hw-brk', '<button type="button"></button>'); d.onmousedown = this.hold; d.onclick = (e) => { if (e.target.closest('button')) this.unbreak(art, d._b); }; box.append(d); }
+      const x = d.firstChild; d._b = b; if (d._n !== name) { d._n = name; x.innerHTML = name + ICO.close; x.setAttribute('aria-label', name + ' 지우기'); x.title = name + ' 지우기'; } Object.assign(d.style, { top: q.top + g.pt - (this.flow ? 27 : 34) + 'px', left: g.left + 'px', width: g.tw + 'px' });
     });
   }
   number(art) {   // 문단 번호: counted afresh down the section, drawn before the line (never part of its text)
@@ -439,14 +463,18 @@ export class HwpView {
 
   /* ---------- editing ---------- */
   setEditing(on) {
-    if (!on) { this.flush(); this.lift(); }
+    if (!on) { this.flush(); this.lift(); } if (this.win) this.win.close();
     if (on && !('CompressionStream' in window)) { toast('이 브라우저에서는 고칠 수 없습니다'); return; }
     this.editing = on; this.uncard(); this.shut(); this.editable(); this.pend = null;
     if (!on) this.scroll.focus({ preventScroll: true });
     if (this.seek) this.openFind();
     this.paint(); this.drawBar(); this.relay(true);
+    if (on && this.drawn && !this.range() && matchMedia('(pointer: fine)').matches) {   // at the first line in sight (not by touch: the keyboard would come up over the page)
+      const v = this.scroll.getBoundingClientRect(), top = (x) => x.getBoundingClientRect().top; let b = this.first(v); if (b && top(b) < v.top) b = b.nextElementSibling;
+      if (b && top(b) < v.bottom - 40) this.caret(b, 0);
+    }
   }
-  editable() { for (const a of this.arts) { if (this.editing && this.drawn) { a.contentEditable = 'plaintext-only'; if (a.contentEditable !== 'plaintext-only') a.contentEditable = 'true'; a.spellcheck = false; } else a.removeAttribute('contenteditable'); } }
+  editable() { for (const a of this.arts) { if (this.editing && this.drawn && !this.win) { a.contentEditable = 'plaintext-only'; if (a.contentEditable !== 'plaintext-only') a.contentEditable = 'true'; a.spellcheck = false; } else a.removeAttribute('contenteditable'); } }
   listen(art) {
     art.addEventListener('beforeinput', (e) => this.before(e)); art.addEventListener('pointerdown', (e) => { this.press = [e.clientX, e.clientY]; this.down = e.pointerType === 'mouse'; });
     art.addEventListener('input', (e) => { const b = this.inBlock(); for (const x of [b, this.comp]) if (x) this.touched.add(x); this.composing = !!e.isComposing; this.comp = b; if (!e.isComposing) this.read(); this.grown(b && b.isConnected ? this.top(b) : this.inBlock() && this.top(this.inBlock())); this.mind(); });
@@ -542,13 +570,27 @@ export class HwpView {
   lift() {   // the caret has left it: gone again, unless something is on it
     if (!this.laid) return; for (const b of (this.box(this.laid.l) || {}).children || []) if (b._p === this.laid.q) this.touched.add(b); this.flush(); const x = this.laid; this.laid = null; if (!x || x.l.paras !== x.now) return; x.l.paras = x.before; x.b._p = x.p; this.draw([x.l]);
   }
-  unlaid(f) { const x = this.laid, on = x && x.l.paras === x.now; if (on) x.l.paras = x.before; try { return f(); } finally { if (on) x.l.paras = x.now; } }   // f done without a line that nothing is written on yet
+  unlaid(f) {   // f done without a line that nothing is written on yet, and without what a window only shows
+    const x = this.laid, on = x && x.l.paras === x.now, shown = this.trial || []; for (const p of shown) p.l.paras = p.before; if (on) x.l.paras = x.before;
+    try { return f(); } finally { if (on) x.l.paras = x.now; for (const p of shown) p.l.paras = p.after; }
+  }
+  // what a window sets is seen on the page at once: done anew, at each change, from what was there when it was opened (act: none, all
+  // as it was) → '' or the words why not
+  tried(act) {
+    const had = this.trial || []; for (const p of [...had].reverse()) p.l.paras = p.before; const got = act ? act() : [], no = typeof got === 'string'; this.trial = no ? null : got;
+    this.draw([...new Set([...had, ...(no ? [] : got)].map((p) => p.l))]); return no ? got : '';
+  }
+  settle(at, to = at) { const got = this.trial; this.trial = null; if (got && got.length) this.step(once(got), at, to); }   // … and is one step
+  where() {   // where the caret is: [its list, which paragraph, how far into it], its section, and in the text itself [which paragraph, at which place of its characters] (null at its very beginning)
+    const r = this.here(), b = r ? r.a.b : this.arts[0]._body.firstElementChild, art = b.closest('.hw-paper'), l = b.parentNode._l, i = l ? l.paras.indexOf(b._p) : -1;
+    return { at: r && i >= 0 ? [l, i, r.a.i] : null, sec: art._s, place: r && l === art._s.list && (i || r.a.i) ? [i, real(b._p, r.a.i)] : null };
+  }
   mind(far) {   // the caret in sight: above the keyboard and the tools on it, below what is over the page
-    const s = getSelection(); if (!s.rangeCount || !this.scroll.contains(s.focusNode)) return; const q = document.createRange(); q.setStart(s.focusNode, s.focusOffset);
+    const s = getSelection(); if (this.win || !s.rangeCount || !this.scroll.contains(s.focusNode)) return; const q = document.createRange(); q.setStart(s.focusNode, s.focusOffset);
     const r = q.getClientRects()[0] || elementOf(s.focusNode).getBoundingClientRect(), v = this.scroll.getBoundingClientRect(), low = this.low();
     if (r.top < v.top + 8 || r.bottom > low - 12) { const mid = far && (r.bottom < v.top || r.top > low); this.scroll.scrollTop += mid ? r.top - (v.top + low) / 2 : r.top < v.top + 8 ? r.top - v.top - 28 : r.bottom - low + 28; }
   }
-  low() { const v = this.scroll.getBoundingClientRect().bottom, bar = this.bar.getBoundingClientRect(), end = window.visualViewport ? visualViewport.height + visualViewport.offsetTop : v; return Math.min(v, end, isPhone() && this.editing && bar.height ? bar.top : v); }
+  low() { const v = this.scroll.getBoundingClientRect().bottom, bar = this.bar.getBoundingClientRect(), end = window.visualViewport ? visualViewport.height + visualViewport.offsetTop : v; return Math.min(v, end, isPhone() && this.editing && bar.height ? (this.popup || this.bar).getBoundingClientRect().top : v); }
   // what is on the page put into the model: every paragraph written in since, and the one the caret is in
   read() {
     if (this.composing || !this.editing || !this.drawn) return; this.gather(); const here = this.inBlock(), all = new Set(this.touched); this.touched.clear(); if (here) all.add(here);
@@ -587,9 +629,8 @@ export class HwpView {
   }
   note(l, before, from, to) { this.step([{ l, before, after: l.paras }], [l, ...from], [l, ...to]); }
   fold(n) {   // what was done since there were n steps, as one
-    if (this.undo.length <= n + 1) return; const all = this.undo.splice(n), parts = new Map();
-    for (const x of all) for (const p of x.parts) { const q = parts.get(p.l); if (q) q.after = p.after; else parts.set(p.l, { ...p }); }
-    this.undo.push({ parts: [...parts.values()], from: all[0].from, to: all[all.length - 1].to, typing: null, t: Date.now() });
+    if (this.undo.length <= n + 1) return; const all = this.undo.splice(n);
+    this.undo.push({ parts: once(all.flatMap((x) => x.parts)), from: all[0].from, to: all[all.length - 1].to, typing: null, t: Date.now() });
   }
   dirty() { this.saved = false; this.rev++; this.paint(); clearTimeout(this.keepT); const now = Date.now(); this.since ||= now; this.keepT = setTimeout(() => this.keep(), Math.max(0, Math.min(KEEP_MS, this.since + KEEP_MAX - now))); }
   back(again) {
@@ -600,15 +641,17 @@ export class HwpView {
   flush() { this.composing = false; this.read(); }   // (a word still being composed is read as it stands)
   box(l) { return [...this.scroll.querySelectorAll('.hw-paper .hw-l')].find((x) => x._l === l); }
   draw(lists, at) {   // lists as they now are: a paragraph that is the same keeps its place on the page
-    this.pend = null;
+    this.pend = null; let anew = lists.includes(this.doc.spine); if (anew) this.arrange();
+    const boxes = new Map([...this.scroll.querySelectorAll('.hw-paper .hw-l')].map((x) => [x._l, x]));
     for (const l of lists) {
-      const d = this.box(l); if (!d) continue;   // (in a table, or a note, that is drawn with what holds it, or is there no more)
+      const d = boxes.get(l); if (!d || !d.isConnected) continue;   // (in a table, or a note, that is drawn with what holds it, or is there no more)
       const have = new Map([...d.children].map((b) => [b._p, b])), gone = new Set(have.keys()); let was = d.firstElementChild; const clear = () => { while (was && !l.paras.includes(was._p)) { const x = was; was = was.nextElementSibling; x.remove(); } }; clear();
       l.paras.forEach((p) => { const b = have.get(p) || this.block(p); gone.delete(p); if (was === b) was = b.nextElementSibling; else d.insertBefore(b, was); clear(); });
       for (const p of gone) have.get(p).remove();
       const t = d.closest('.hw-note') || d.closest('.hw-b'); if (t) unmeasured(this.top(t));
     }
-    this.renumber(); this.relay(); if (at && this.editing) this.stand(at);
+    for (const x of this.arts) { if (lists.includes(x._s.list)) { const m = margins(x._s); if (!alike(m, x._marg)) x._marg = m; } if (x._set !== x._s.set) { x._set = x._s.set; anew = true; } }   // (another paper, or other notes)
+    if (anew) this.size(); this.renumber(); this.relay(anew); if (at && this.editing) this.stand(at);
   }
   stand([l, i, v, zl, zi, zv]) {   // the caret, or the selection, put back
     const d = this.box(l), b = d && d.children[i], z = zl && this.box(zl), zb = z && z.children[zi]; if (b) this.caret(b, v, zb, zv);
@@ -632,8 +675,8 @@ export class HwpView {
   }
   before(e) {
     if (!this.editing) { e.preventDefault(); return; }
-    const t = e.inputType;
-    if (t === 'historyUndo' || t === 'historyRedo') { e.preventDefault(); this.back(t === 'historyRedo'); return; }
+    const t = e.inputType; if (this.popup) this.shut();
+    if (t === 'historyUndo' || t === 'historyRedo') { e.preventDefault(); if (!this.win && !document.querySelector(OVER)) this.back(t === 'historyRedo'); return; }
     if (/^format/.test(t) || t === 'insertFromDrop' || t === 'deleteByDrag') { e.preventDefault(); return; }
     const moved = !this.composing && this.land(!/^delete/.test(t)), sr = !moved && e.getTargetRanges && e.getTargetRanges()[0], r = this.range(sr || undefined), here = this.range();
     if (!here || (moved && (/^delete/.test(t) || (this.laid && /^insert(Paragraph|LineBreak)/.test(t))))) { e.preventDefault(); return; }   // (beside a table: Enter only lays a line)
@@ -697,7 +740,7 @@ export class HwpView {
   }
   join(b, back) {   // Backspace at a paragraph's start, Delete at its end
     this.flush(); const l = b.parentNode._l; let j = l.paras.indexOf(b._p); const before = l.paras;
-    if (!back) j++; if (j < 1 || j >= l.paras.length) return; if (this.laid && this.laid.q === b._p) { getSelection().modify('move', back ? 'backward' : 'forward', 'character'); return; }   // (a line only laid goes by itself)
+    if (!back) j++; if (!j && back) { const n = this.doc.sections.findIndex((s) => s.list === l); if (n > 0) this.joinSec(n); return; } if (j < 1 || j >= l.paras.length) return; if (this.laid && this.laid.q === b._p) { getSelection().modify('move', back ? 'backward' : 'forward', 'character'); return; }   // (a line only laid goes by itself)
     const a = l.paras[j - 1], z = l.paras[j], n = visible(a).length, was = back ? [j, 0] : [j - 1, n];
     if (z.brk) { l.paras = before.map((p) => (p === z ? setBreak(p, false) : p)); this.note(l, before, was, was); this.draw([l], [l, ...was]); return; }   // (the page break first)
     if (under(a).length && visible(z).length) return;   // (a line is not drawn up into a table)
@@ -746,7 +789,7 @@ export class HwpView {
   char(set) {   // set: what is to change, or a function of what is there
     const r = this.here(); if (!r) return; const of = (id) => (typeof set === 'function' ? set(this.doc.char(id)) : set), none = !r.cross && r.a.i === r.z.i;
     if (none && visible(r.a.b._p).length) {   // nothing selected: the look of what is typed next, in a span of its own at the caret
-      const line = r.a.b.querySelector('.hw-p'), was = this.pend && this.pend.line === line && this.pend.i === r.a.i ? this.pend : null, base = this.shape(r.a.b._p, r.a.i), all = { ...(was ? was.set : {}), ...of(was ? this.doc.withChar(base, was.set) : base) };
+      if (!inLine(getSelection().focusNode)) this.caret(r.a.b, r.a.i); const line = r.a.b.querySelector('.hw-p'), was = this.pend && this.pend.line === line && this.pend.i === r.a.i ? this.pend : null, base = this.shape(r.a.b._p, r.a.i), all = { ...(was ? was.set : {}), ...of(was ? this.doc.withChar(base, was.set) : base) };
       const own = !was && [...line.classList].find((k) => k[0] === 'c'); if (own) { line.classList.replace(own, this.css('e', r.a.b._p.end.id)); this.rewrite(r.a.b, r.a.i); }   // (begun empty, in the look of its line)
       const x = was ? was.x : el('span'); x.className = this.css('c', this.doc.withChar(base, all));
       if (!was) {
@@ -775,13 +818,14 @@ export class HwpView {
     const spans = this.spans(r), none = !r.cross && r.a.i === r.z.i, ids = new Set(), pids = new Set(), b = r.a.b, cell = b.closest('td');
     for (const { b: x, from, to } of spans) { const p = x._p, at = visible(p); pids.add(p.pid); if (none) ids.add(this.pend ? this.doc.withChar(this.shape(p, from), this.pend.set) : this.shape(p, from)); else if (!at.length) ids.add(p.end.id); else for (const k of at.slice(from, to)) ids.add(p.ch[k].id); }
     const cs = [...ids].map((i) => this.doc.char(i)), ps = [...pids].map((i) => this.doc.para(i)), one = (l, k) => (l.length && l.every((x) => (x[k] || '') === (l[0][k] || '')) ? l[0][k] || '' : null), lh = one(ps.map((p) => ({ lh: typeof p.lh === 'object' ? +p.lh.pt.toFixed(1) + 'pt' : Math.round((p.lh || 1.6) * 100) + '%' })), 'lh');
-    return { ...Object.fromEntries(['b', 'i', 'u', 's', 'sup', 'sub', 'font', 'size', 'color', 'shade'].map((k) => [k, one(cs, k)])), align: one(ps, 'align'), lh, left: one(ps, 'left'), indent: one(ps, 'indent'), cell: cell && cell._c && b.closest('.hw-paper') ? cell : null, body: this.isBody(b), main: b.parentNode.classList.contains('hw-body'), brk: !!b._p.brk };
+    return { ...Object.fromEntries(['b', 'i', 'u', 's', 'sup', 'sub', 'font', 'latin', 'size', 'color', 'shade'].map((k) => [k, one(cs, k)])), align: one(ps, 'align'), lh, left: one(ps, 'left'), indent: one(ps, 'indent'), cell: cell && cell._c && b.closest('.hw-paper') ? cell : null, body: this.isBody(b), note: !!b.closest('.hw-foot'), main: b.parentNode.classList.contains('hw-body'), brk: !!b._p.brk };
   }
   showState(r) {
-    if (!r) return; const s = this.now = this.stateOf(r), on = { b: s.b, i: s.i, u: s.u, s: s.s, sup: s.sup, sub: s.sub, brk: s.main && s.brk && !r.a.i, table: !!s.cell }, pt = (n) => (n === null ? '' : +(+n || 0).toFixed(1) + 'pt');
-    const val = { font: s.font || '', size: s.size ? +(+s.size).toFixed(1) : '', lh: s.lh || '', left: pt(s.left), indent: pt(s.indent) };
+    if (!r) return; const s = this.now = this.stateOf(r), on = { sec: s.main && !r.a.i && this.arts.some((x, i) => i && x._body.firstElementChild === r.a.b), b: s.b, i: s.i, u: s.u, s: s.s, sup: s.sup, sub: s.sub, brk: s.main && s.brk && !r.a.i, table: !!s.cell }, pt = (n) => (n === null ? '' : +(+n || 0).toFixed(1) + 'pt');
+    const val = { font: shownFace(s.font || ''), latin: s.latin ?? null, size: s.size ? +(+s.size).toFixed(1) : '', lh: s.lh || '', left: pt(s.left), indent: pt(s.indent) };
     for (const box of [this.bar, this.popup]) if (box) {
-      for (const b of box.querySelectorAll('[data-t]')) { const t = b.dataset.t, v = b.dataset.v; if (t in on) { b.classList.toggle('is-on', !!on[t]); b.setAttribute('aria-pressed', !!on[t]); } else if (t === 'align') { const y = s.align === v; b.classList.toggle('is-on', y); b.setAttribute('aria-pressed', y); } else if (v !== undefined && t in val && b.classList.contains('hw-opt')) b.classList.toggle('is-on', String(val[t]) === v); if (t === 'note') b.disabled = !s.body; if (t === 'brk') b.disabled = !s.main; if (t === 'table') b.disabled = !s.body; }
+      for (const b of box.querySelectorAll('[data-t]')) { const t = b.dataset.t, v = b.dataset.v; if (t in on) { b.classList.toggle('is-on', !!on[t]); b.setAttribute('aria-pressed', !!on[t]); } else if (t === 'align') { const y = s.align === v; b.classList.toggle('is-on', y); b.setAttribute('aria-pressed', y); } else if (v !== undefined && t in val && b.classList.contains('hw-opt')) b.classList.toggle('is-on', String(val[t]) === v); if (t === 'note') { b.disabled = !s.body && !s.note; const w = s.note ? '각주 모양' : '각주 넣기'; if (b.title !== w) { b.title = w; b.setAttribute('aria-label', w); } } else if (t === 'brk' || t === 'sec') b.disabled = !s.main; }
+      const tb = box.querySelector('[data-pop=table]'); if (tb) tb.disabled = !s.body;
       for (const x of box.querySelectorAll('[data-val]')) { const v = String(val[x.dataset.val]); if (x.textContent !== v) x.textContent = v; }
       for (const x of box.querySelectorAll('[data-ink]')) x.style.background = s[x.dataset.ink] || (x.dataset.ink === 'color' ? '#000' : 'transparent');
       const al = box.querySelector('[data-pop=align]'); if (al) al.innerHTML = ICO[s.align || 'justify'];
@@ -789,7 +833,7 @@ export class HwpView {
   }
   drawBar() {   // one strip: whole where there is room, gathered where there is less, and on a phone sliding above the keyboard
     this.shut(); if (!this.editing) { this.bar.replaceChildren(); return; }
-    const W = this.host.clientWidth, mode = W < 640 ? 'phone' : W < 960 ? 'slide' : W < 1330 ? 'mid' : 'full'; this.bar.dataset.mode = mode;
+    const W = this.host.clientWidth, mode = W < 640 ? 'phone' : W < 1000 ? 'slide' : W < 1330 ? 'mid' : 'full'; this.bar.dataset.mode = mode;
     const t = (k, label, face, keys = '', x = '') => `<button type="button" class="hw-t" data-t="${k}" aria-label="${label}" title="${label}${keys ? ` (${keys})` : ''}"${x}>${face}</button>`, pop = (k, label, face, cls = '') => `<button type="button" class="hw-t ${cls}" data-t="pop" data-pop="${k}" aria-haspopup="true" aria-expanded="false" aria-label="${label}" title="${label}">${face}</button>`;
     const g = {
       undo: t('undo', '되돌리기', ICO.undo, 'Ctrl+Z') + t('redo', '다시 하기', ICO.redo, 'Ctrl+Y'),
@@ -798,9 +842,9 @@ export class HwpView {
       color: pop('color', '글자색', '<span class="hw-ink">가<i data-ink="color"></i></span>'), shade: pop('shade', '형광', '<span class="hw-ink hw-mark">가<i data-ink="shade"></i></span>'),
       sup: t('sup', '위 첨자', '가<sup>2</sup>', 'Alt+Shift+P'), sub: t('sub', '아래 첨자', '가<sub>2</sub>', 'Alt+Shift+S'),
       aligns: ALIGNS.map(([k, n]) => t('align', n, ICO[k], '', ` data-v="${k}"`)).join(''), align: pop('align', '정렬', ICO.justify), lh: pop('lh', '줄 간격', ICO.lh), out: t('left-', '내어쓰기', ICO.out1), in: t('left+', '들여쓰기', ICO.in1), first: pop('para', '첫 줄과 여백', ICO.first),
-      note: t('note', '각주 넣기', ICO.note), table: pop('table', '표', ICO.table), brk: t('brk', '쪽 나누기', ICO.brk, 'Ctrl+Enter'), sym: pop('sym', '특수문자', ICO.sym), find: t('find', '검색·바꾸기', ICO.find, 'Ctrl+F'), more: pop('more', '더 보기', ICO.dots),
+      note: t('note', '각주 넣기', ICO.note), table: pop('table', '표', ICO.table), page: pop('page', '쪽', ICO.brk), sym: pop('sym', '특수문자', ICO.sym), find: t('find', '검색·바꾸기', ICO.find, 'Ctrl+F'), more: pop('more', '더 보기', ICO.dots),
     };
-    const plan = { full: ['undo', 'font size', 'b i u s color shade sup sub', 'aligns', 'lh out in first', 'note table brk sym', 'find'], mid: ['undo', 'font size', 'b i u s color shade', 'align lh first', 'note table brk sym', 'find more'], slide: ['undo', 'b i u s color shade', 'size', 'note sym find', 'font', 'aligns', 'lh out in first', 'table brk', 'sup sub'], phone: ['undo', 'b u shade color', 'note sym', 'size', 'align', 'find'] }[mode];
+    const plan = { full: ['undo', 'font size', 'b i u s color shade sup sub', 'aligns', 'lh out in first', 'note table page sym', 'find'], mid: ['undo', 'font size', 'b i u s color shade', 'align lh first', 'note table page sym', 'find more'], slide: ['undo', 'b i u s color shade', 'size', 'note page sym find', 'font', 'align lh first', 'table out in', 'sup sub'], phone: ['undo', 'b u shade color', 'note sym', 'size', 'align'] }[mode];
     this.bar.innerHTML = `<div class="hw-strip">${plan.map((x) => `<div class="hw-g">${x.split(' ').map((k) => g[k]).join('')}</div>`).join('')}</div>${mode === 'phone' ? `<div class="hw-g hw-end">${g.more}</div>` : ''}`;
     this.paint(); this.showState(this.range());
   }
@@ -810,26 +854,33 @@ export class HwpView {
     const opt = (t, v, face, st = '') => `<button type="button" class="hw-opt" data-t="${t}" data-v="${esc(v)}"${st ? ` style="${st}"` : ''}>${face}</button>`, row = (label, x) => `<div class="hw-row"><span>${label}</span>${x}</div>`;
     const steps = (k) => `<div class="hw-step"><button type="button" data-t="${k}-" aria-label="줄이기">−</button><b data-val="${k}"></b><button type="button" data-t="${k}+" aria-label="늘리기">+</button></div>`, sq = (k, label, face) => `<button type="button" class="hw-t" data-t="${k}" aria-label="${label}" title="${label}">${face}</button>`;
     const aligns = () => `<div class="hw-seg">${ALIGNS.map(([k, n]) => `<button type="button" class="hw-t" data-t="align" data-v="${k}" aria-label="${n}" title="${n}">${ICO[k]}</button>`).join('')}</div>`, para = () => row('왼쪽 여백', steps('left')) + row('첫 줄', steps('indent')), scripts = sq('sup', '위 첨자', '가<sup>2</sup>') + sq('sub', '아래 첨자', '가<sub>2</sub>');
-    const fonts = [...new Set([...this.doc.fonts, '함초롬바탕', '함초롬돋움', '맑은 고딕'])], hue = (t, l) => `<div class="hw-hues">${l.map(([c, n]) => `<button type="button" class="hw-hue${c ? '' : ' is-none'}" data-t="${t}" data-v="${c}" aria-label="${n}" title="${n}"${c ? ` style="background:${c}"` : ''}></button>`).join('')}</div>`;
+    const head = (x, y = '') => `<div class="hw-h"><span>${x}</span><span>${y}</span></div>`, hue = (t, l) => `<div class="hw-hues">${l.map(([c, n]) => `<button type="button" class="hw-hue${c ? '' : ' is-none'}" data-t="${t}" data-v="${c}" aria-label="${n}" title="${n}"${c ? ` style="background:${c}"` : ''}></button>`).join('')}</div>`;
     const cell = this.now && this.now.cell, html = {
-      font: () => fonts.map((f) => opt('font', f, esc(f), `font-family:${esc(face(f)).replace(/&quot;/g, "'")}`)).join(''), size: () => SIZES.map((n) => opt('size', n, n)).join(''), lh: () => LEADS.map((n) => opt('lh', n + '%', n + '%')).join(''),
+      font: () => {
+        const at = (name, w, q = '') => opt('font', name, `<span>${esc(name)}</span>${q && `<span class="hw-q">${q}</span>`}`, `font-family:${esc(face({ font: name })).replace(/&quot;/g, "'")};font-weight:${w}`);
+        const own = this.faces(), all = FACES.filter((f) => !own.includes(f.name) && !(f.hwpx && this.doc.kind === 'hwp')), group = (g, y) => { const l = all.filter((f) => f.group === g); return l.length ? head(g, y) + l.map((f) => at(f.name, f.w || 400, f.install ? 'PC에 설치 필요' : f.used || '')).join('') : ''; };
+        return head('이 문서') + own.map((f) => at(f, standing(f).w)).join('') + group('명조', all.some((f) => f.group === '명조' && f.used && !f.install) ? '인쇄에 쓴 학술지' : '') + group('고딕') + group('제목') + head('영문 · 숫자') + opt('latin', '', '한글 글꼴과 같게') + LATIN.map((f) => opt('latin', f, f, `font-family:'${f}',serif`)).join('') + '<p class="hw-foot1">화면에는 비슷한 글꼴로 보이고, 한글에서는 고른 글꼴로 열립니다.</p>';
+      }, size: () => SIZES.map((n) => opt('size', n, n)).join(''), lh: () => LEADS.map((n) => opt('lh', n + '%', n + '%')).join(''),
       color: () => hue('color', INKS), shade: () => hue('shade', SHADES), align: aligns, para,
-      sym: () => `<div class="hw-syms">${SYMS.map((c) => `<button type="button" data-t="sym" data-v="${c}">${c}</button>`).join('')}</div>`,
+      sym: () => { const late = lately(), grid = (l, cls = '') => `<div class="hw-syms ${cls}">${l.map((c) => `<button type="button" data-t="sym" data-v="${c}">${c}</button>`).join('')}</div>`, on = Math.max(0, SYMS.findIndex(([, l]) => l.includes(uiGet(LATE, '')[0]))); return grid(late.slice(0, isPhone() ? 8 : 10), 'hw-late') + `<div class="hw-tabs" role="tablist">${SYMS.map(([name, l], i) => `<button type="button" role="tab" data-t="tab" data-v="${i}" aria-selected="${i === on}" aria-label="${name}" title="${name}">${l[0] === '「' ? '「」' : l[0]}</button>`).join('')}</div>` + SYMS.map(([, l], i) => grid([...l], i === on ? '' : 'is-off')).join(''); },
+      page: () => [['brk', '쪽 나누기', 'Ctrl+Enter'], ['sec', '구역 나누기', this.doc.kind === 'hwpx' ? 'Alt+Shift+Enter' : '.hwpx에서만'], null, ['num', '쪽 번호'], ['paper', '편집 용지', 'F7'], ['fn', '각주 모양']].map((x) => (x ? `<button type="button" class="hw-opt" data-t="${x[0]}">${x[1]}${x[2] ? `<span class="hw-q">${x[2]}</span>` : ''}</button>` : '<hr>')).join(''),
       table: () => (cell ? this.tableTools(cell).map(([k, n, f]) => `<button type="button" class="hw-opt" data-t="${k}"${f(true) ? '' : ' disabled'}>${n}</button>`).join('') : `<div class="hw-pick">${Array.from({ length: 48 }, (_, i) => `<button type="button" data-t="grid" data-v="${(i / 8 | 0) + 1},${i % 8 + 1}" aria-label="${(i / 8 | 0) + 1}줄 ${i % 8 + 1}칸"></button>`).join('')}</div><p class="hw-sum">줄 × 칸</p>`),
-      more: () => (this.bar.dataset.mode === 'phone' ? row('글꼴', `<button type="button" class="hw-field" data-t="pop" data-pop="font"><span data-val="font"></span></button>`) + row('글자', `<div class="hw-seg">${sq('i', '기울임', '<i>가</i>')}${sq('s', '취소선', '<s>가</s>')}${scripts}</div>`) + row('줄 간격', steps('lh')) + para() + `<div class="hw-two"><button type="button" class="hw-field" data-t="pop" data-pop="table">${ICO.table}표</button><button type="button" class="hw-field" data-t="brk">${ICO.brk}쪽 나누기</button></div>` : row('첨자', `<div class="hw-seg">${scripts}</div>`)),
+      more: () => (this.bar.dataset.mode === 'phone' ? row('글꼴', `<button type="button" class="hw-field" data-t="pop" data-pop="font"><span data-val="font"></span></button>`) + row('글자', `<div class="hw-seg">${sq('i', '기울임', '<i>가</i>')}${sq('s', '취소선', '<s>가</s>')}${scripts}</div>`) + row('줄 간격', steps('lh')) + para() + `<div class="hw-two"><button type="button" class="hw-field" data-t="pop" data-pop="table">${ICO.table}표</button>${[['brk', '쪽 나누기'], ['sec', '구역 나누기'], ['num', '쪽 번호'], ['paper', '편집 용지'], ['fn', '각주 모양'], ['find', '검색']].map(([k, w]) => `<button type="button" class="hw-field" data-t="${k}">${ICO[k]}${w}</button>`).join('')}</div>` : row('첨자', `<div class="hw-seg">${scripts}</div>`)),
     }[kind];
     const d = this.popup = el('div', `hw-pop hw-pop-${kind}`, html()); d._k = kind; d.addEventListener('mousedown', this.hold);
     d.onclick = (e) => { const b = e.target.closest('[data-t]'); if (b && !b.disabled) this.tool(b.dataset.t, b.dataset.v, b); };
     if (kind === 'table' && !cell) { const cells = [...d.querySelectorAll('.hw-pick button')], show = (b) => { const [r, c] = b.dataset.v.split(',').map(Number); cells.forEach((x, i) => x.classList.toggle('is-on', (i / 8 | 0) < r && i % 8 < c)); $('.hw-sum', d).textContent = `${r}줄 × ${c}칸`; }; d.addEventListener('pointerover', (e) => { const b = e.target.closest('.hw-pick button'); if (b) show(b); }); }
     this.host.append(d); const btn = by && this.bar.contains(by) ? by : null; if (btn) btn.setAttribute('aria-expanded', 'true');
     if (this.bar.dataset.mode !== 'phone') { const r = (btn || this.bar).getBoundingClientRect(); Object.assign(d.style, { top: r.bottom + 6 + 'px', left: Math.max(8, Math.min(innerWidth - d.offsetWidth - 8, r.left)) + 'px', maxHeight: Math.max(160, this.low() - r.bottom - 20) + 'px' }); }
-    else d.style.maxHeight = Math.max(150, this.bar.getBoundingClientRect().top - this.scroll.getBoundingClientRect().top - 12) + 'px';
+    else { const v = window.visualViewport; d.style.maxHeight = Math.max(150, Math.min((v ? v.height : innerHeight) * 0.56, this.bar.getBoundingClientRect().top - this.scroll.getBoundingClientRect().top - 12)) + 'px'; this.mind(); }
     this.showState(this.range()); const on = $('.hw-opt.is-on', d); if (on) d.scrollTop = on.offsetTop - d.clientHeight / 2 + 20;
   }
   tool(t, v, by) {   // a button of the strip or of a window under it (by), or a key
     if (t === 'pop') { this.open(by.dataset.pop, by); return; }
-    const stay = by && this.popup && this.popup.contains(by) && (/^(size|lh|left|indent)[+-]$/.test(t) || t === 'align' || SWITCHES.includes(t));
+    const stay = by && this.popup && this.popup.contains(by) && (/^(size|lh|left|indent)[+-]$/.test(t) || ['align', 'sym', 'tab'].includes(t) || SWITCHES.includes(t));
     if (!stay) this.shut();
+    if (t === 'tab') { [...this.popup.querySelectorAll('[role=tab]')].forEach((x, i) => { x.setAttribute('aria-selected', i === +v); x.parentNode.parentNode.querySelectorAll('.hw-syms:not(.hw-late)')[i].classList.toggle('is-off', i !== +v); }); return; }
+    if (!this.range() && !this.last && !/^(undo|redo|num|paper|fn)$/.test(t)) { toast('고칠 곳을 먼저 눌러 주세요'); return; }
     if (TOOLS[t]) TOOLS[t](this, v); else if (/^(row|col|tbl)/.test(t)) this.reshape(t);
   }
   addNote() {
@@ -845,8 +896,8 @@ export class HwpView {
   }
   tableAt(td) { const box = td.closest('.hw-tb'), b = box.parentNode, l = b.parentNode._l; return { l, b, p: b._p, i: b._p.at.indexOf(box._a), c: td._c }; }
   tableTools(td) {   // [what, its name, f: the table so changed, or with true only whether it can be]
-    const { p, i, c } = this.tableAt(td), d = this.doc, down = c.row + c.rs - 1, right = c.col + c.cs - 1;
-    return [['row-', '위에 줄 넣기', (ask) => addRow(d, p, i, c.row, false, ask)], ['row+', '아래에 줄 넣기', (ask) => addRow(d, p, i, down, true, ask)], ['col-', '왼쪽에 칸 넣기', (ask) => addCol(d, p, i, c.col, false, ask)], ['col+', '오른쪽에 칸 넣기', (ask) => addCol(d, p, i, right, true, ask)], ['rowx', '줄 지우기', (ask) => delRow(d, p, i, c.row, ask)], ['colx', '칸 지우기', (ask) => delCol(d, p, i, c.col, ask)], ['tblx', '표 지우기', () => removeAt(p, i)]];
+    const { l, p, i, c } = this.tableAt(td), d = this.doc, s = td.closest('.hw-paper')._s, down = c.row + c.rs - 1, right = c.col + c.cs - 1;
+    return [['row-', '위에 줄 넣기', (ask) => addRow(d, p, i, c.row, false, ask)], ['row+', '아래에 줄 넣기', (ask) => addRow(d, p, i, down, true, ask)], ['col-', '왼쪽에 칸 넣기', (ask) => addCol(d, p, i, c.col, false, ask)], ['col+', '오른쪽에 칸 넣기', (ask) => addCol(d, p, i, right, true, ask)], ['rowx', '줄 지우기', (ask) => delRow(d, p, i, c.row, ask)], ['colx', '칸 지우기', (ask) => delCol(d, p, i, c.col, ask)], ['tblw', '본문 너비에 맞추기', (ask) => l === s.list && !l.paras.some((q) => q.at.some((a) => a && a.cols > 1)) && fitTable(d, p, i, textOf(s.page).w - 566, ask)], ['tblx', '표 지우기', () => removeAt(p, i)]];   // (566: the room 한글 leaves at the two sides of a table of its own)
   }
   reshape(t) {
     const r = this.here(), td = r && r.a.b.closest('td'); if (!td || !td._c) return; const { l, p, i, c } = this.tableAt(td), got = this.tableTools(td).find((x) => x[0] === t)[2](); if (!got) return;
@@ -855,13 +906,33 @@ export class HwpView {
     const row = t === 'row+' ? c.row + c.rs : t === 'rowx' ? Math.max(0, c.row - (c.row >= got.at[i].table.rows.length ? 1 : 0)) : c.row, col = t === 'col+' ? c.col + c.cs : t === 'colx' ? Math.max(0, c.col - (c.col >= got.at[i].table.cols ? 1 : 0)) : c.col;
     const at = got.at[i].table.rows.flat().find((x) => x.row <= row && row < x.row + x.rs && x.col <= col && col < x.col + x.cs), to = at ? [at.list, 0, 0] : [l, k, 0]; this.step([{ l, before, after: l.paras }], from, to); this.draw([l], to);
   }
+  bodyAt() { const h = this.spotOut(true); return h && h.b.parentNode.classList.contains('hw-body') ? h : null; }
   pageBreak() {   // what follows the caret begins a page
-    const h = this.spotOut(true); if (!h || !h.b.parentNode.classList.contains('hw-body')) return; const { l, i, v, p } = h, before = l.paras;
-    if (!v && i) { l.paras = before.map((x) => (x === p ? setBreak(p, !p.brk) : x)); this.note(l, before, [i, 0], [i, 0]); this.draw([l], [l, i, 0]); return; }
+    const h = this.bodyAt(); if (!h) return; const { l, i, v, p } = h, before = l.paras;
+    if (!v && i) { this.turn(l, p, !p.brk); return; }
     split(l, i, h.at); l.paras = l.paras.map((x, k) => (k === i + 1 ? setBreak(x, true) : x)); this.note(l, before, [i, v], [i + 1, 0]); this.draw([l], [l, i + 1, 0]);
   }
+  turn(l, p, on) { const before = l.paras, i = before.indexOf(p); l.paras = before.map((x) => (x === p ? setBreak(p, on) : x)); this.note(l, before, [i, 0], [i, 0]); this.draw([l], [l, i, 0]); }
+  sectionBreak() {   // … or a section, which has a paper, notes and page numbers of its own → whether it does
+    const h = this.bodyAt(); if (!h) return false; const s = h.b.closest('.hw-paper')._s, n = this.doc.sections.indexOf(s), from = [h.l, h.i, h.v]; if (n > 0 && !h.i && !h.v) { this.joinSec(n); return false; }
+    const got = splitSection(this.doc, s, h.i, h.at); if (typeof got === 'string') { toast(got); return false; }
+    const to = [this.doc.sections[n + 1].list, 0, 0]; this.step(got, from, to); this.draw(got.map((p) => p.l), to); return true;
+  }
+  joinSec(n) {   // section n goes on from the one before it, on that one's paper
+    this.flush(); const [a, b] = [this.doc.sections[n - 1], this.doc.sections[n]], k = a.list.paras.length, got = joinSection(this.doc, n); if (typeof got === 'string') { toast(got); return; }
+    this.step(got, [b.list, 0, 0], [a.list, k, 0]); this.draw(got.map((p) => p.l), [a.list, k, 0]);
+  }
+  unbreak(art, b) { this.flush(); if (b) this.turn(art._s.list, b._p, false); else this.joinSec(this.arts.indexOf(art)); }
+  faces() {   // the document's own, the most used first, by the names 한글's menu has for them
+    const n = new Map(); for (const s of this.doc.sections) for (const p of walk(s.list)) for (const r of p.ch.length ? new Set(p.ch) : [p.end]) { const f = shownFace(this.doc.char(r.id).font || ''); if (f) n.set(f, (n.get(f) || 0) + (p.ch.length || 1)); }
+    return [...n].sort((a, b) => b[1] - a[1]).map(([f]) => f);
+  }
+  async window(kind) {   // 쪽 번호, 편집 용지, 각주 모양
+    this.flush(); this.lift(); this.uncard(); let m; try { m = await import('./app-hwp-win.js'); } catch (e) { toast(unreached('열 수 있습니다')); return; }
+    if (!this.dead && this.editing && !this.win) m.openWindow(this, kind);
+  }
   symbol(c) {   // a bracket or a quotation mark put round what is selected
-    const r = this.here(), pair = PAIRS.find((x) => x.includes(c)); if (!r) return;
+    const r = this.here(), pair = PAIRS.find((x) => x.includes(c)); if (!r) return; uiSet(LATE, [c, ...lately().filter((x) => x !== c)].slice(0, 10).join(''), true);
     if (!pair || r.cross || r.a.i === r.z.i) { this.put(c); return; }
     const pos = [r.a.b.parentNode._l, r.a.b.parentNode._l.paras.indexOf(r.a.b._p), r.z.i + 2]; this.change(r, (p, from, to) => edit(edit(p, real(p, to), 0, pair[1]), visible(p)[from], 0, pair[0])); this.undo[this.undo.length - 1].to = pos; this.stand(pos);
   }
@@ -916,7 +987,8 @@ export class HwpView {
     return q;
   }
   key(e) {
-    this.shift = e.shiftKey; this.press = null; if (this.dead || document.querySelector('.sheet-wrap, .ask')) return;
+    this.shift = e.shiftKey; this.press = null; if (this.dead || document.querySelector(OVER)) return;
+    if (this.win) { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); this.win.close(); } return; }
     const act = this.shortcut(e);
     if (act) { e.preventDefault(); act(); } else if (e.key === 'Escape' && !e.isComposing) this.escape();
   }
@@ -925,6 +997,8 @@ export class HwpView {
     if (cmd && k === 's') return () => { if (this.editing && !this.saved) this.save(); };
     if (cmd && !alt && !shift && (k === 'f' || (this.editing && (k === 'h' || k === 'f2')))) return () => this.openFind();
     if (k === 'f3' && this.seek) return () => this.go(shift ? -1 : 1);
+    if (this.editing && k === 'f7' && !cmd && !alt && !shift) return () => this.tool('paper');
+    if (this.editing && e.code === 'KeyV' && alt && !cmd && !shift) return () => this.saveAs();
     return this.editing && !(e.target.closest && e.target.closest('input')) ? this.writingKey(e, k, cmd, alt, shift) : null;
   }
   writingKey(e, k, cmd, alt, shift) {
@@ -965,8 +1039,9 @@ export class HwpView {
     clearTimeout(this.keepT); this.since = 0; if (!this.saved && this.keeping !== this.rev) this.due = this.stash(this.keeping = this.rev); await this.due;
   }
   async stash(rev) {
-    const { id } = this.file; let it;
-    try { const bytes = await this.unlaid(() => this.doc.save()); if (this.keeping === rev && !this.saved) { it = { bytes, at: Date.now() }; await store.put('kv', DRAFT + id, it); this.kept = rev; if (spare.delete(id) && !this.dead) this.paint(); } }
+    const { file: { id, fresh, folder, name }, doc: { kind } } = this, about = { pages: this.leaves(), name: fresh ? this.firstLine() : name.replace(/\.hwpx?$/i, ''), kind, folder: folder ?? null }; let it;
+    if (fresh && !about.name && !this.scroll.querySelector('td')) { await dropDraft(id); this.kept = rev; return; }   // (nothing in it: nothing of it is left)
+    try { const bytes = await this.unlaid(() => this.doc.save()); if (this.keeping === rev && !this.saved) { it = { bytes, at: Date.now(), ...about }; S.written.set(id, { at: it.at, ...about }); if (this.dead) renderBg(); await store.put('kv', DRAFT + id, it); this.kept = rev; if (spare.delete(id) && !this.dead) this.paint(); } }
     catch (e) { if (it) spare.set(id, it); if (this.keeping === rev) this.keeping = -1; if (!this.dead) this.paint('이 기기에 남기지 못했습니다'); }
   }
   async bytes() { this.flush(); return this.unlaid(() => (this.doc.changed() ? this.doc.save() : this.was)); }   // (all undone: as it was opened, whatever has been saved or kept since)
@@ -974,26 +1049,40 @@ export class HwpView {
     try { const b = await this.bytes(); if (saveFile(new Blob([b], { type: 'application/octet-stream' }), this.file.name)) toast('내려받았습니다'); }
     catch (e) { toast('파일을 만들지 못했습니다'); }
   }
+  leaves() { return this.arts.reduce((n, a) => n + a._sheets.children.length, 0); }
+  firstLine() { for (const s of this.doc.sections) for (const p of walk(s.list, false)) { const t = p.c.replace(/[\ufffc\u200b\ufeff\s]+/g, ' ').trim(); if (t) return t.slice(0, 40).trim(); } return ''; }
   async save() {
+    if (this.busy) return; this.flush(); if (this.file.fresh) { await this.saveAs(); return; }
+    if (noNet()) { await this.unsaved('인터넷에 연결되면 저장할 수 있습니다.'); return; }
+    const old = fileById(this.file.id) || this.file; await this.shelve(old.name, old.folder ?? null, old);
+  }
+  // beside the file it was opened from, which stays as it was last saved (a new document's first 저장: there is none)
+  async saveAs() {
     if (this.busy) return; this.flush(); if (noNet()) { await this.unsaved('인터넷에 연결되면 저장할 수 있습니다.'); return; }
-    this.busy = true; const rev = this.rev; this.paint('저장하는 중…');
+    let m; try { m = await import('./app-hwp-win.js'); } catch (e) { toast(unreached('저장할 수 있습니다')); return; } if (this.dead || this.win) return;
+    const { fresh } = this.file, old = fileById(this.file.id) || this.file, ext = '.' + this.doc.kind, used = new Set(S.index.files.map((f) => f.name));
+    const stem = fresh ? this.firstLine().replace(/[\\/:*?"<>|]/g, ' ').trim() || '새 문서' : old.name.replace(/\.hwpx?$/i, ''), nth = (n) => (n > 1 ? `${stem} (${n})` : stem); let n = fresh ? 1 : 2; while (used.has(nth(n) + ext)) n++;
+    m.askName({ title: fresh ? '저장' : '다른 이름으로 저장', name: nth(n), ext, folder: old.folder ?? null, ok: (name, folder) => this.shelve(name, folder), closed: () => { if (!this.dead && matchMedia('(pointer: fine)').matches) this.here(); } });   // (the caret where it was; under a finger the keyboard stays away)
+  }
+  async shelve(name, folder, old) {   // put on the shelf, and gone on with as that file (old: in the place of which) → whether it is there
+    if (this.busy) return false; this.flush(); this.busy = true; const { rev } = this, { id: was, fresh } = this.file; this.paint('저장하는 중…');
     try {
-      const old = fileById(this.file.id) || this.file, bytes = await this.bytes(), rec = await putHwp(bytes, old.name, old.folder ?? null, this.doc, null, old);
-      if (rec.id !== old.id) wipCarry(old.id, rec.id);
-      await dropDraft(old.id);
-      this.file = fileById(rec.id) || { ...old, id: rec.id }; if (!this.dead) { S.readerId = rec.id; history.replaceState({ r: rec.id }, '', '#r=' + rec.id); }
+      const made = await this.bytes(), bytes = old ? made : restamp(made), rec = await putHwp(bytes, name, folder, this.doc, { old, own: true, typed: !old, pages: this.leaves() });   // (restamp: the shelf knows a file by its bytes)
+      if (old && rec.id !== was) wipCarry(was, rec.id);
+      await dropDraft(was);
+      this.file = fileById(rec.id) || { ...(old || { name, folder }), id: rec.id }; if (!this.dead) { this.entitle(); S.readerId = rec.id; history.replaceState({ ...history.state, r: rec.id }, '', '#r=' + rec.id); }
       if (this.rev === rev) this.saved = true; else { this.keeping = this.kept = -1; this.keep(); }   // (written while this was on its way: kept by the new file's id)
-      this.busy = false; this.paint(); renderBg(); toast(rec.id === old.id ? '저장했습니다' : '저장했습니다. 고치기 전 파일은 7일 동안 휴지통에 있습니다.', 5000);
+      this.busy = false; this.paint(); renderBg(); toast(fresh ? '책장에 저장했습니다' : !old ? '새 파일로 저장했습니다. 처음 파일은 그대로 있습니다.' : rec.id === was ? '저장했습니다' : '저장했습니다. 고치기 전 파일은 7일 동안 휴지통에 있습니다.', 5000); return true;
     } catch (e) {
       this.busy = false; this.paint(); this.keeping = -1;
-      await this.unsaved(e && e.code === 'full' ? '저장 공간이 찼습니다.' : '저장하지 못했습니다.');
+      await this.unsaved(e && e.code === 'full' ? '저장 공간이 찼습니다.' : '저장하지 못했습니다.'); return false;
     }
   }
   async unsaved(why) { await this.keep(); toast(this.keeping < 0 ? why : why + ' 고친 내용은 이 기기에 남아 있습니다.', 6000); }   // (keeping -1: the device had no room either)
 }
 const ICO = Object.fromEntries(Object.entries({
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>', out: '<path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
-  find: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>', less: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3M8.3 11h5.4"/>', more: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3M8.3 11h5.4M11 8.3v5.4"/>',
+  find: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3"/>', sec: '<path d="M7 3v5h10V3M7 21v-5h10v5M3 11h18M3 13.6h18"/>', num: '<rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8.5 8h7M8.5 11.5h7M11 17h2"/>', paper: '<rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8.5 7.5h7v9h-7z"/>', fn: '<path d="M4 6h10M4 10h16M4 15h7M4 18.5h16M18 3.5v4"/>', less: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3M8.3 11h5.4"/>', more: '<circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.3-4.3M8.3 11h5.4M11 8.3v5.4"/>',
   justify: '<path d="M4 6h16M4 10h16M4 14h16M4 18h16"/>', left: '<path d="M4 6h16M4 10h10M4 14h16M4 18h10"/>', center: '<path d="M4 6h16M7 10h10M4 14h16M7 18h10"/>', right: '<path d="M4 6h16M10 10h10M4 14h16M10 18h10"/>',
   lh: '<path d="M11 6h9M11 12h9M11 18h9M5.5 5v14M3 7.5 5.5 5 8 7.5M3 16.5 5.5 19 8 16.5"/>', out1: '<path d="M4 5h16M11 10h9M11 14h9M4 19h16M7 9.5 4.5 12 7 14.5"/>', in1: '<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4.5 9.5 7 12l-2.5 2.5"/>', first: '<path d="M10 6h10M4 11h16M4 15h16M4 19h11M4 4l2.5 2L4 8"/>',
   note: '<path d="M4 6h11M4 10h8M4 19h7"/><path d="M4 15.5h16" stroke-opacity=".45"/><path d="M18 5.2 19.8 4v6"/>', table: '<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16M4 14.5h16M10.5 5v14"/>', brk: '<path d="M6 3v5.5h12V3M6 21v-5.5h12V21"/><path d="M3 12h2.5M8.5 12h2.5M14 12h2.5M19 12h2"/>',
@@ -1002,7 +1091,7 @@ const ICO = Object.fromEntries(Object.entries({
 const ALIGNS = [['justify', '양쪽 정렬'], ['left', '왼쪽 정렬'], ['center', '가운데 정렬'], ['right', '오른쪽 정렬']], SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32], LEADS = [100, 130, 150, 160, 170, 180, 200, 250];
 const INKS = [['#000000', '검정'], ['#595959', '회색'], ['#c00000', '빨강'], ['#c55a11', '주황'], ['#7f6000', '황토'], ['#2e7d32', '초록'], ['#0070c0', '파랑'], ['#1f3864', '남색'], ['#6a329f', '보라']];
 const SHADES = [['', '없음'], ['#fff2a8', '노랑'], ['#ffdcb8', '주황'], ['#d5efc8', '초록'], ['#cfe6ff', '파랑'], ['#ffd6de', '분홍'], ['#e6dbf7', '보라'], ['#e4e4e4', '회색']];
-const CTRL_KEYS = { KeyB: 'b', KeyI: 'i', KeyU: 'u', BracketLeft: 'size-', BracketRight: 'size+', Enter: 'brk' }, ALT_KEYS = { KeyE: 'size+', KeyR: 'size-', KeyP: 'sup', KeyS: 'sub', KeyA: 'lh-', KeyZ: 'lh+' };   // (Alt+Shift: 한글's own)
+const CTRL_KEYS = { KeyB: 'b', KeyI: 'i', KeyU: 'u', BracketLeft: 'size-', BracketRight: 'size+', Enter: 'brk' }, ALT_KEYS = { KeyE: 'size+', KeyR: 'size-', KeyP: 'sup', KeyS: 'sub', KeyA: 'lh-', KeyZ: 'lh+', Enter: 'sec' };   // (Alt+Shift: 한글's own)
 // what each button does: x the page (HwpView), v the button's value
 const SWITCHES = ['b', 'i', 'u', 's', 'sup', 'sub'], within = (n, lo, hi) => Math.min(hi, Math.max(lo, n));
 const sizeBy = (n) => (x) => x.char((c) => ({ size: within(Math.round((c.size || 10) + n), 4, 200) }));
@@ -1011,24 +1100,27 @@ const leftBy = (n) => (x) => x.para((p) => ({ left: within(Math.round((p.left ||
 const indentBy = (n) => (x) => x.para((p) => ({ indent: within(Math.round((p.indent || 0) + n), -200, 200) }));
 const TOOLS = {
   ...Object.fromEntries(SWITCHES.map((k) => [k, (x) => x.char({ [k]: !(x.now && x.now[k]) })])),
-  undo: (x) => x.back(false), redo: (x) => x.back(true), font: (x, v) => x.char({ font: v }), size: (x, v) => x.char({ size: +v }), color: (x, v) => x.char({ color: v }), shade: (x, v) => x.char({ shade: v }),
+  undo: (x) => x.back(false), redo: (x) => x.back(true), font: (x, v) => x.char({ font: v }), latin: (x, v) => x.char({ latin: v }), size: (x, v) => x.char({ size: +v }), color: (x, v) => x.char({ color: v }), shade: (x, v) => x.char({ shade: v }),
   align: (x, v) => x.para({ align: v }), lh: (x, v) => x.para({ lh: parseInt(v, 10) / 100 }), 'size+': sizeBy(1), 'size-': sizeBy(-1), 'lh+': lhBy(0.1), 'lh-': lhBy(-0.1), 'left+': leftBy(10), 'left-': leftBy(-10), 'indent+': indentBy(5), 'indent-': indentBy(-5),
-  note: (x) => x.addNote(), grid: (x, v) => x.addTable(...v.split(',').map(Number)), brk: (x) => x.pageBreak(), sym: (x, v) => x.symbol(v), find: (x) => x.openFind(true),
+  note: (x) => (x.now && x.now.note ? x.window('fn') : x.addNote()), sec: (x) => (x.doc.kind === 'hwpx' ? x.sectionBreak() : toast('구역은 .hwpx 문서에서만 나눌 수 있습니다')), num: (x) => x.window('num'), paper: (x) => x.window('paper'), fn: (x) => x.window('fn'), grid: (x, v) => x.addTable(...v.split(',').map(Number)), brk: (x) => x.pageBreak(), sym: (x, v) => x.symbol(v), find: (x) => x.openFind(true),
 };
-const SYMS = [...'「」『』〈〉“”‘’·§※→–—…'], PAIRS = ['「」', '『』', '〈〉', '“”', '‘’'];
+const run = (a, n) => String.fromCodePoint(...Array.from({ length: n }, (_, i) => a + i));
+const SYMS = [['동그라미 숫자', run(0x2460, 20) + run(0x3251, 15) + run(0x32b1, 15)], ['로마 숫자', run(0x2160, 10) + run(0x2170, 10)], ['동그라미 한글', run(0x3260, 28)], ['괄호 숫자와 한글', run(0x2474, 20) + run(0x3200, 14)], ['낫표와 괄호', '「」『』〈〉《》【】〔〕“”‘’'], ['기호', '§※†‡¶·ㆍ…∼～–—→←↔⇒×÷±≠≤≥°℃‰㎡№○●△▲□■◇◆☆★'], ['유럽 글자', 'äöüÄÖÜßéèêëàâçîïôûœæñ']];
+const LATE = 'hwp.sym', lately = () => [...new Set([...uiGet(LATE, ''), ...'「」『』§※·①②③'])], PAIRS = ['「」', '『』', '〈〉', '《》', '【】', '〔〕', '“”', '‘’'];   // (the signs last put in, in every device of the room)
 
 export function hwpWords(doc) {   // its words, in the shape of a paper's page texts
   const words = doc.text().map((t) => t.replace(/\s+/g, ' ').trim()).filter(Boolean).join('\n');
   return { v: 1, pages: [words], labels: { offset: null, confident: false }, outline: [], chars: words.length };
 }
 // a 한글 file put on the shelf: its bytes, its words for 찾기, and its row (a name no reading of a paper's first page changes).
-// old: the file it was saved from, put in the trash in the same word to the library, its stars handed on
-export async function putHwp(bytes, name, folder, doc, onProgress, old) {
+// old: the file it was saved from, put in the trash in the same word to the library, its stars handed on; own: written in this
+// room (문서 shows it); typed: named by hand, so that a judgment is not named by its case
+export async function putHwp(bytes, name, folder, doc, { onProgress, old, own = false, typed = false, pages = 0 } = {}) {
   const buf = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength), id = await pdfkit.sha256id(buf), blob = new Blob([buf], { type: 'application/octet-stream' });
   const orig = name, t = hwpWords(doc), lines = t.pages[0].split('\n'), is = judgmentOf(lines);
-  if (is) { is.day = dayOf(is, lines); if (!old) name = caseName(is, name) || name; }
+  if (is) { is.day = dayOf(is, lines); if (!old && !typed) name = caseName(is, name) || name; }
   const [text] = await Promise.all([pdfkit.gzipJSON(t).then((z) => api.putMeta(id, 'text', z, 'application/gzip')).then(() => true, () => false), api.uploadFile(id, blob, onProgress)]);   // (no text: mendTexts, later)
-  const add = (f) => ({ op: 'addFile', v: 2, file: { id, name, orig, folder: f, size: buf.byteLength, pages: 0, thumb: false, text } }), lock = { op: 'updateFile', v: 2, id, set: judged(is, name) };
+  const add = (f) => ({ op: 'addFile', v: 2, file: { id, name, orig, folder: f, size: buf.byteLength, pages, thumb: false, text, ...(own ? { own } : {}) } }), lock = { op: 'updateFile', v: 2, id, set: judged(is, name) };
   const from = old && old.id !== id ? [...(old.stars ? [{ op: 'updateFile', id, set: { stars: old.stars } }] : []), { op: 'trashFile', id: old.id }] : [], tell = (f) => api.opsTogether([add(f), lock, ...from]);
   let r = await tell(folder);
   if (!r.results[0].ok && r.results[0].error === 'no_folder') r = await tell(null);
@@ -1050,10 +1142,11 @@ async function earlier(f) {
 export async function openHwpFile(host, f, at = {}) {
   await late; const kept = await draftOf(f.id) || await earlier(f);
   let doc = null, draft = false, bytes; const all = async (b) => (bytes = new Uint8Array(await new Blob([b]).arrayBuffer()));
-  if (kept && kept.bytes) { try { doc = await openHwp(await all(kept.bytes)); draft = true; } catch (e) { /* the file itself */ } }
-  if (!doc) doc = await openHwp(await all(await getBytes(f, at.far)));
+  if (kept && kept.bytes) { try { doc = await openHwp(await all(kept.bytes)); draft = true; } catch (e) { if (f.fresh) throw e; /* else the file itself */ } }
+  if (!doc) doc = await openHwp(await all(f.fresh ? await blankHwpx() : await getBytes(f, at.far)));
   const own = draft && kept.of || f, v = new HwpView(host, own, doc, bytes, { draft, query: at.query }); v.place = await store.get('kv', PLACE + own.id).catch(() => null);
-  if (draft) { v.setEditing(true); toast('저장하지 않은 내용을 이어서 엽니다', 9000, { label: '원래 파일 열기', fn: async () => {
+  if (f.fresh) v.setEditing(true);
+  else if (draft) { v.setEditing(true); toast('저장하지 않은 내용을 이어서 엽니다', 9000, { label: '원래 파일 열기', fn: async () => {
     if (!await confirmBox('원래 파일 열기', '저장하지 않은 내용을 지우고 원래 파일을 엽니다. 되돌릴 수 없습니다.', '지우고 열기', true) || v.dead) return;
     await dropDraft(v.file.id); v.saved = true; at.again();
   } }); }

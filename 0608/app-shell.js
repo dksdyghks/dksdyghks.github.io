@@ -4,7 +4,8 @@ import { inSubtree } from './app-prefs.js';
 import { lastPointer } from './app-move.js';
 import { folderDrag, eatClick } from './app-folders.js';
 import { shelfMenu, paperDrag } from './app-desk.js';
-import { paint, setText, setAttr, narrow, render, strut, draftAway, labnext } from './app-draw.js';
+import { newDoc } from './app-docs.js';
+import { paint, setText, setAttr, narrow, render, strut, draftAway } from './app-draw.js';
 import { headOn, stopAsking, theBox } from './app-head.js';
 import { tabsPanel } from './app-shelf.js';
 import { endSearch } from './app-search.js';
@@ -28,9 +29,8 @@ function goTo(kind, folder = null) {
   render(); closeRail(); nav(); scrollBackTo(secScroll.get(secKey()) || 0);
 }
 // a menu pressed. 검색 opens at 전체, from its other tabs too, as 책장 does from a folder. The one that is on: up to its top (이전 comes back down), and at its top into its box — the shelf's by a mouse
-// alone, a finger would raise the keyboard. 원고, where there is one: a pane beside what is shown, not a screen (app-draw.js hasDrafts, draftStands)
+// alone, a finger would raise the keyboard.
 function onMenu(e) {
-  if (e.target.closest('[data-writing]')) { closeRail(); labnext('writing'); return; }
   const view = e.target.closest('[data-view]')?.dataset.view, src = view === 'find', kind = src ? 'all' : view, c = $('.content'); if (!view) return;
   closeRail(); draftAway();
   if (S.q || S.view.folder || kind !== S.view.kind) { goTo(kind); return; }
@@ -45,7 +45,7 @@ function renderShell() {
   <div class="app">
     <aside class="rail">
       <div class="brand"><span class="brand-mark"></span><b>${esc(APP_NAME)}</b><button type="button" class="ib rail-fold" aria-label="메뉴 접기" title="메뉴 접기">${FOLD_ICO}</button></div>
-      <button class="btn primary up-btn" title="파일 올리기">${I.up}<span>파일 올리기</span></button>
+      <button class="btn primary up-btn"></button>
       <nav class="views" aria-label="메뉴">${VIEWS.map(([k, ico, t]) => `
         <button data-view="${k}" title="${t}">${I[ico]}<span>${t}</span>${k === 'home' ? '<em class="nv-c" aria-hidden="true"></em>' : ''}</button>`).join('')}
       </nav>
@@ -83,7 +83,7 @@ function renderShell() {
   const app = $('.app');
   floatOn(app, $('.content')); strut($('.content'));
   renderUploads();   // (signed in again in the middle of an upload: its rows, with 다시)
-  $('.up-btn').onclick = () => uploadBox();
+  $('.up-btn').onclick = () => (S.view.kind === 'docs' ? newDoc() : uploadBox());
   $('.file-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); closeRail(); };
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF나 한글 파일이 없습니다'); closeRail(); };
   $('.views').onclick = $('.tabbar').onclick = onMenu;
@@ -116,7 +116,7 @@ function renderShell() {
   folderDrag($('.content'));   // (a folder's icon under a resting finger is lifted, to be dragged)
   paperDrag($('.content'));   // (papers are carried to a folder, by the mouse alone)
   let lp = null, rest = null, rested = false;   // a finger resting on a row picks it: after 550 ms, or once the browser asks for a menu (Android), which is not opened
-  $('.content').addEventListener('pointerdown', (e) => { rested = false; const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row || e.pointerType === 'mouse' || row.closest('.fgrid') && !S.select) return; rest = () => { clearTimeout(lp); lp = null; rested = true; startSelect(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); }; lp = setTimeout(rest, 550); });
+  $('.content').addEventListener('pointerdown', (e) => { rested = false; const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row || S.view.kind === 'docs' || e.pointerType === 'mouse' || row.closest('.fgrid') && !S.select) return; rest = () => { clearTimeout(lp); lp = null; rested = true; startSelect(row.dataset.file ? { file: row.dataset.file } : { folder: row.dataset.fid }); }; lp = setTimeout(rest, 550); });
   for (const t of ['pointerup', 'pointercancel', 'pointermove']) $('.content').addEventListener(t, (e) => { if (rested && t === 'pointerup') eatClick(); if (lp && (t !== 'pointermove' || Math.abs(e.movementY) > 3)) { clearTimeout(lp); lp = null; } });
   $('.content').addEventListener('contextmenu', (e) => { const row = e.target.closest('.row[data-file], .row[data-fid]'); if (!row) { shelfMenu(e); return; } e.preventDefault(); if (lp) rest(); if (rested) return; const at = menuAt(e, lastPointer === 'key'); row.dataset.file ? fileMenu(row.dataset.file, at) : folderMenu(row.dataset.fid, at); });
 }
