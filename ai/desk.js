@@ -1,3 +1,4 @@
+import {saveProgress,restoreProgress} from './resume.js?v=3';
 import {splitReply} from './compare.js?v=2';
 import {size,maximum,sections,review,combine,comparePart} from './manuscript.js?v=2';
 const $=id=>document.getElementById(id);
@@ -7,7 +8,7 @@ const field=$('source');
 const ticket=/^#pc=(\d{4,5})\.([a-zA-Z0-9_-]{43})$/.exec(location.hash);
 if(location.hash) history.replaceState(null,'',location.pathname);
 const base=ticket&&+ticket[1]>=1024&&+ticket[1]<=65535?'http://127.0.0.1:'+ticket[1]:'';
-let legacy=false,session='', mode='edit', job=null, controller=null, tab='final';
+let version=3,legacy=false,session='', mode='edit', job=null, controller=null, tab='final';
 const editing=()=>mode==='edit';
 const other=x=>x==='Claude'?'GPT':'Claude';
 const order=(j,i)=>i%2===0?j.first:other(j.first);
@@ -41,7 +42,9 @@ async function send(path, payload, key, signal){
  const data=await res.json();
  if(!res.ok){
   if(res.status===401){session='';connection('다시 연결');}
-  throw new Error(data.error||'PC 연결을 확인해 주세요.');
+  const error=new Error(data.error||'PC 연결을 확인해 주세요.');
+  error.raiseLimit=data.raiseLimit===true;
+  throw error;
  }
  return data;
 }
@@ -51,7 +54,7 @@ async function pair(){
  try{
   const data=await send('/connect',{},ticket[2],AbortSignal.timeout(60000));
   if(!/^[a-zA-Z0-9_-]{43}$/.test(data.session))throw new Error('연결 응답을 확인할 수 없습니다.');
-  session=data.session;legacy=data.version!==2;connection();options();count();
+  session=data.session;version=data.version||1;legacy=version<2;if(version<3&&$('total').value==='10')$('total').value='4';rounds();connection();options();count();
  }catch(err){connection('다시 연결');showLink(err instanceof TypeError||err.name==='TimeoutError'?'PC 프로그램이 켜져 있는지, 브라우저에서 이 PC와의 연결을 허용했는지 확인하세요.':err.message);}
  finally{$('begin').disabled=false;ticket[2]='';}
 }
@@ -59,13 +62,26 @@ function options(){
  const first=$('first').value, total=+$('total').value;
  const label=who=>$(who.toLowerCase()).selectedOptions[0].textContent;
  $('retention').hidden=$('claude').value!=='claude-fable-5-2';
- $('upgrade').hidden=!legacy;
+ $('upgrade').hidden=version>=3;
+ rounds();
  plan();
  $('models').replaceChildren(e('i',null,'dot '+(first==='GPT'?'g':'c')),label(first),e('span','→'),e('i',null,'dot '+(first==='GPT'?'c':'g')),label(other(first)));
  return {first,total,gpt:$('gpt').value,claude:$('claude').value};
 }
+let editRounds='10', debateRounds='4';
+function rounds(){
+ $('ten').disabled=$('ten').hidden=!editing()||version<3;
+ $('roundsInfo').hidden=!editing()||$('total').value!=='10';
+}
+$('total').addEventListener('change',rounds);
 function choose(m){
+ if(m!==mode){
+  if(editing())editRounds=$('total').value;
+  else debateRounds=$('total').value;
+  $('total').value=m==='edit'?(version>=3?editRounds:editRounds==='10'?'4':editRounds):debateRounds;
+ }
  mode=m;
+ rounds();
  for(const item of ['edit','debate'])$(item).setAttribute('aria-pressed',String(m===item));
  $('heading').textContent=editing()?'문체 다듬기':'자유 토론';
  document.title=$('heading').textContent+' · 0128';
@@ -73,13 +89,13 @@ function choose(m){
  field.placeholder=editing()?'다듬을 원고를 붙여 넣으세요.':'두 모델이 논의할 주제를 입력하세요.';
  $('note').placeholder=editing()?'예) 원문의 문단 구성을 유지하고 번역투만 고쳐 주세요.':'예) 반론을 먼저 다루고 필요한 자료를 끝에 정리해 주세요.';
  $('action').textContent=editing()?'다듬기 시작':'토론 시작';
- $('guidance').textContent=editing()?'공법학 논문 문체 적용':'입론 · 반론 · 재반론 · 정리';
  plan();
 }
 function plan(){
  const length=size(field.value),total=+$('total').value;
  const parts=length<=maximum?Math.max(1,sections(field.value,legacy?4000:8000).length):0;
  const calls=parts*total;
+ $('guidance').textContent=editing()?(total===10?'독립 초안 2편 · 교차 검토 · 최종 교정':'공법학 논문 문체 적용'):'입론 · 반론 · 재반론 · 정리';
  $('calls').textContent=calls?'총 '+calls+'회':'';
  $('count').textContent=length.toLocaleString('ko-KR')+' / 100,000';
  $('plan').hidden=parts<=1;
@@ -134,13 +150,14 @@ function view(name){
  }else a.textContent=name==='final'?job.draft:job.source;
  $('copy').textContent=name==='original'?'원문 복사':'수정문 복사';
 }
+const stages=['독립 초안 A','독립 초안 B','B안 법적 의미 검토','A안 논증 검토','두 안 통합','반론·논리 점검','논증 보완','문체 검토','인용·각주 대조와 재교정','최종 교정'];
 function present(){
  const j=job,edit=j.mode==='edit',n=j.replies.length,all=j.total*j.parts.length,finished=n===all;
- const label=i=>edit?i===0?'초안':i===j.total-1?'최종 교정':i%2?'비평':'재수정':i===0?'입론':i===j.total-1?'정리':i===1?'반론':'재반론';
+ const label=i=>edit&&j.total===10?stages[i]:edit?j.total===6&&i===1?'논증 검토':j.total===6&&i===3?'문체·누락 검토':i===0?'초안':i===j.total-1?'최종 교정':i%2?'비평':'재수정':i===0?'입론':i===j.total-1?'정리':i===1?'반론':'재반론';
  const title=edit?'문체 다듬기':'자유 토론';
  const section=i=>j.parts.length===1?'':(Math.floor(i/j.total)+1)+'/'+j.parts.length+'구간 · ';
  $('workTitle').textContent=j.sample?'결과 예시 · '+title:title;
- $('progress').textContent=j.sample?'직접 작성한 예시입니다. API를 사용하지 않았습니다.':finished?'총 '+n+'회 발언을 마쳤습니다.':section(n)+(n+1)+' / '+all+'　'+order(j,n)+' · '+label(n%j.total)+(controller?' 작성 중…':' 대기 중');
+ $('progress').textContent=j.sample?'4회 예시입니다. API를 사용하지 않았습니다.':finished?'총 '+n+'회 발언을 마쳤습니다.':section(n)+(n+1)+' / '+all+'　'+order(j,n)+' · '+label(n%j.total)+(controller?' 작성 중…':' 대기 중');
  const start=finished?all-j.total:n-n%j.total;
  $('track').replaceChildren(...Array.from({length:j.total},(_,k)=>{
   const i=start+k;
@@ -152,11 +169,16 @@ function present(){
  $('stop').hidden=!controller;$('retry').hidden=!!controller||finished;
  $('first').disabled=$('total').disabled=!j.sample;
  $('config').disabled=!!controller;
- $('download').disabled=!n;
+ $('download').textContent='기록 저장';
  const log=$('turns');
  if(j.displayed===undefined){
   j.displayed=0;
-  const a=e('article');a.append(e('h3',edit?'원문':'논제'),e('p',j.source));
+  const a=e('article');
+  if(size(j.source)>250){
+   const d=e('details',null,'source-fold');
+   d.append(e('summary',(edit?'원문':'논제')+' 보기 · '+size(j.source).toLocaleString('ko-KR')+'자'),e('p',j.source));
+   a.append(d);
+  }else a.append(e('h3',edit?'원문':'논제'),e('p',j.source));
   if(j.note)a.append(e('p','요청 사항　'+j.note));
   log.replaceChildren(a);
   $('record').textContent=edit?'교정 과정':'토론 내용';
@@ -181,6 +203,26 @@ function present(){
   $('discussion').open=false;
  }
 }
+// Poll only this PC. A progress check never initiates a provider request.
+async function requestTurn(payload,who,signal){
+ const clock=$('elapsed'),start=Date.now();
+ let received=-1,pending=false,done=false,lastCheck=0;
+ const tick=()=>{
+  const elapsed=Math.floor((Date.now()-start)/1000);
+  if(version>=3&&who==='Claude'&&!pending&&elapsed-lastCheck>=4){
+   pending=true;lastCheck=elapsed;
+   send('/status',{},session,AbortSignal.timeout(3500)).then(d=>{
+    if(!done&&d.busy&&Number.isInteger(d.received))received=d.received;
+   }).catch(()=>{}).finally(()=>{pending=false;});
+  }
+  const phase=received<0?'응답 대기 중':received===0?'응답 시작 · 본문 대기 중':'본문 '+received.toLocaleString('ko-KR')+'자 수신 중';
+  clock.textContent=Math.floor(elapsed/60)+'분 '+(elapsed%60)+'초 · '+phase;
+ };
+ clock.hidden=false;tick();
+ const timer=setInterval(tick,1000);
+ try{return await send('/turn',payload,session,signal);}
+ finally{done=true;clearInterval(timer);clock.hidden=true;clock.textContent='';}
+}
 async function proceed(){
  if(controller||!job||job.sample)return;
  if(!session){showLink();return;}
@@ -192,15 +234,21 @@ async function proceed(){
    const i=Math.floor(j.replies.length/j.total);
    const {source,before,after}=j.parts[i];
    const prior=j.replies.slice(i*j.total).map(r=>r.text);
-   const data=await send('/turn',{mode:j.mode,first:j.first,total:j.total,source,note:j.note,prior,
-    ...(!legacy&&j.parts.length>1?{before,after}:{}),gpt:$('gpt').value,claude:$('claude').value},session,active.signal);
+   const who=order(j,j.replies.length);
+   const raise=version>=3&&who==='Claude'&&j.raiseFor===$('claude').value;
+   const data=await requestTurn({mode:j.mode,first:j.first,total:j.total,source,note:j.note,prior,
+    ...(!legacy&&j.parts.length>1?{before,after}:{}),...(raise?{raiseLimit:true}:{}),
+    gpt:$('gpt').value,claude:$('claude').value},who,active.signal);
    if(active.signal.aborted)throw active.signal.reason;
    if(!data.text||data.who!==order(j,j.replies.length))throw new Error('발언 순서를 확인할 수 없어 멈췄습니다.');
-   j.replies.push(data);
+   j.raiseFor='';connection();j.replies.push(data);
    if(j.replies.length<j.parts.length*j.total)present();
   }
  }catch(err){
-  warn(active.signal.aborted?'중단했습니다. 이미 보낸 요청에는 비용이 들 수 있습니다.':err instanceof TypeError?'PC 연결이 끊겼습니다. 연결 프로그램과 브라우저의 로컬 네트워크 권한을 확인하세요.':err.message);
+  if(err.raiseLimit===true&&order(j,j.replies.length)==='Claude')j.raiseFor=$('claude').value;
+  if(err.raiseLimit===false&&j.raiseFor===$('claude').value)j.raiseFor='';
+  if(err instanceof TypeError&&!active.signal.aborted)checkLink();
+  warn(active.signal.aborted?'중단했습니다. 이미 보낸 요청에는 비용이 들 수 있습니다.':err instanceof TypeError?'PC가 응답하지 않습니다. 먼저 기록을 저장하세요. 새로 연결한 탭에서 ‘기록 불러오기’로 이어갈 수 있습니다.':err.message);
  }finally{controller=null;present();}
 }
 function start(sample){
@@ -212,8 +260,9 @@ function start(sample){
  if(!sample&&/sk-[a-zA-Z0-9_-]{16,}/.test(source+$('note').value)){$('inputError').textContent='API 키로 보이는 부분을 지운 뒤 다시 시도하세요.';return;}
  const setup=options();
  const parts=sections(source,legacy?4000:8000);
+ if(!sample&&setup.total===10&&(version<3||!editing())){showLink('10회 원고 교정에는 PC 프로그램 v3가 필요합니다.');return;}
  if(!sample&&legacy&&(setup.gpt==='gpt-6.3-astra'||setup.claude==='claude-fable-5-2'||parts.length*setup.total>40)){
-  showLink('이 작업은 PC 프로그램 v2가 필요합니다. 원고를 복사한 뒤 기존 프로그램을 닫고 새 버전으로 열어 주세요.');return;
+  showLink('이 작업은 PC 프로그램 v3가 필요합니다. 원고를 복사한 뒤 기존 프로그램을 닫고 새 버전으로 열어 주세요.');return;
  }
  job={...setup,mode,source,parts,note:sample?'':$('note').value.trim(),sample,replies:[]};
  if(sample){
@@ -234,7 +283,23 @@ function back(clear=false){
 click('add',()=>{extra($('note').hidden);if(!$('note').hidden)$('note').focus();});
 click('example',()=>{field.value=editing()?ex:issue;count();field.focus();});
 click('edit',()=>choose('edit'));click('debate',()=>choose('debate'));
-click('connect',()=>showLink());click('config',()=>$('settings').showModal());click('models',()=>$('settings').showModal());
+async function checkLink(show=false){
+ if(!session){if(show)showLink();return;}
+ try{
+  const info=await send('/status',{},session,AbortSignal.timeout(4500));
+  if(!info.ok)throw new Error();
+  connection();
+  if(show&&!$('link').open)showLink('PC 연결이 확인되었습니다. API 키는 발언을 요청할 때 확인합니다.');
+ }catch{
+  const msg=job&&!job.sample?'PC 연결을 확인할 수 없습니다. 먼저 ‘기록 저장’을 누르세요. 새로 연결한 탭에서 ‘기록 불러오기’로 이어갈 수 있습니다.':'PC 연결을 확인할 수 없습니다. 입력한 글을 복사해 두고 PC 프로그램에서 새 탭을 열어 주세요.';
+  $('state').textContent=session?'연결 확인 필요':'다시 연결';
+  $('connect').classList.toggle('linked',false);
+  if(show&&!$('link').open)showLink(msg);
+  if(job&&!job.sample&&!controller&&job.replies.length<job.total*job.parts.length)warn(msg);
+ }
+}
+window.addEventListener('focus',()=>{if(!controller&&!$('link').open)checkLink();});
+click('connect',()=>checkLink(true));click('config',()=>$('settings').showModal());click('models',()=>$('settings').showModal());
 for(const x of document.querySelectorAll('.close'))x.onclick=()=>x.closest('dialog').close();
 $('settings').onclose=options;
 click('begin',()=>start(false));click('preview',()=>start(true));
@@ -250,7 +315,42 @@ click('copy',async()=>{
   setTimeout(()=>{if(saved===job&&name===tab)$('copy').textContent=name==='original'?'원문 복사':'수정문 복사';},1300);
  }catch{warn('클립보드에 접근할 수 없습니다. 본문을 선택해 직접 복사하세요.');}
 });
+click('restore',()=>{
+ if(!session){showLink('PC 프로그램에서 토론실을 연 뒤 기록을 불러오세요.');return;}
+ if(version<3){showLink('기록을 복구하려면 PC 프로그램 v3를 사용하세요.');return;}
+ $('recordFile').click();
+});
+$('recordFile').addEventListener('change',async()=>{
+ const file=$('recordFile').files[0];$('recordFile').value='';
+ if(!file||job)return;
+ try{
+  if(file.size>24*1024*1024)throw new Error('파일 용량을 확인하세요.');
+  const raw=await file.text();
+  if(job||controller)return;
+  const values=id=>Array.from($(id).options,o=>o.value);
+  const saved=restoreProgress(raw,{...options(),note:$('note').value,models:{GPT:values('gpt'),Claude:values('claude')}});
+  if(field.value&&field.value!==saved.source&&!confirm('입력 중인 원문을 저장한 기록으로 교체할까요?'))return;
+  choose(saved.mode);
+  for(const id of ['gpt','claude','first','total'])$(id).value=String(saved[id]);
+  field.value=saved.source;$('note').value=saved.note;
+  extra(!!saved.note);options();count();
+  job=saved;
+  $('start').hidden=true;$('work').hidden=false;$('discussion').open=true;
+  $('workTitle').focus();window.scrollTo(0,0);present();
+  const done=saved.replies.length,remain=saved.total*saved.parts.length-done;
+  const legacyNote=saved.old?'이전 기록은 요청 사항과 원문이 구분되지 않습니다. 원문 끝을 확인하세요. 별도 요청이 있었다면 입력 화면에서 같은 요청 사항을 입력한 뒤 다시 불러오세요. 이전 토큰 수는 집계에서 제외됩니다.\n':'';
+  warn(legacyNote+'구간별 '+saved.total+'회 중 총 '+done+'회 복원 · 남은 요청 '+remain+'회. 기록을 확인하고 ‘이어서 진행’을 누르세요.');
+ }catch(err){$('inputError').textContent=err instanceof SyntaxError||err instanceof TypeError?'올바른 토론실 기록 파일을 선택하세요.':err.message;}
+});
 click('download',()=>{
+ if(!job.sample&&job.replies.length<job.parts.length*job.total){
+  const a=e('a');
+  const saved=saveProgress(job,$('gpt').value,$('claude').value);
+  a.href=URL.createObjectURL(new Blob([saved],{type:'application/json;charset=utf-8'}));
+  a.download='0128-이어쓰기.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+  $('download').textContent='다시 저장';
+  return;
+ }
  const lines=[$('workTitle').textContent,job.source,job.note,
   job.draft&&'[선택한 수정문]\n'+job.draft,job.draft&&$('checks').textContent,
   ...job.replies.map((r,i)=>(job.parts.length>1?'['+(Math.floor(i/job.total)+1)+'구간] ':'')+(i+1)+'. '+r.who+' · '+r.model+'\n'+r.text.replace('<<<수정문>>>','[수정문]'))];
@@ -267,6 +367,6 @@ for(const el of [field,$('note')])el.addEventListener('paste',event=>{
   $('inputError').textContent=isSource?'원문은 최대 100,000자까지 입력할 수 있습니다.':'요청 사항은 700자 이내로 입력하세요. 긴 원고는 위쪽 원문 칸에 넣어 주세요.';
  }
 });
-window.addEventListener('beforeunload',event=>{if(controller){event.preventDefault();event.returnValue=true;}});
+window.addEventListener('beforeunload',event=>{if(controller||job&&!job.sample&&job.replies.length<job.parts.length*job.total){event.preventDefault();event.returnValue=true;}});
 if(window.top!==window){document.body.replaceChildren('별도 탭에서 열어 주세요.');}
 else{count();choose('edit');options();pair();}

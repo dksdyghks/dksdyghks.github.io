@@ -127,3 +127,10 @@ dialog .small{overflow-wrap:anywhere}
  .controls .spacer{display:none}
  #plan{font-size:13px}#reading .choice{font-size:14px}
 }
+
+#elapsed{padding-top:6px;font-variant-numeric:tabular-nums;line-height:1.65;word-break:keep-all}
+#turns .source-fold{margin:0;padding:0;background:transparent;font-size:15px;color:var(--muted)}
+#turns .source-fold p{max-height:48vh;overflow:auto}
+#turns .source-fold summary{line-height:1.5;padding:4px 0}
+.meta{flex-wrap:wrap;column-gap:16px;row-gap:0}
+@media(max-width:540px){.meta #guidance{width:100%}.meta .spacer{display:none}.meta{justify-content:space-between}}

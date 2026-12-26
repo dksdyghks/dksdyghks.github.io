@@ -18,7 +18,7 @@ globalThis.window={scrollTo(){},addEventListener(){}}; window.top=window;
 globalThis.history={replaceState(){location.hash=''}};
 globalThis.location={hash:'#pc=50001.'+'a'.repeat(43),pathname:'/ai/'};
 globalThis.confirm=()=>true;
-let req=[],fault=false,echo=false,cap=Infinity;
+let truncate=false,req=[],fault=false,echo=false,cap=Infinity;
 for(const model of ['gpt','claude']){
  const option=html.split('id="'+model+'"')[1].match(/<option value="([^"]+)">([^<]+)/);
  $(model).value=option[1];$(model).selectedOptions=[{textContent:option[2]}];
@@ -27,11 +27,12 @@ assert.equal($('gpt').value,'gpt-6.3-astra');
 assert.equal($('claude').value,'claude-fable-5-2');
 $('first').value='Claude';$('total').value='4';
 globalThis.fetch=async (url,o)=>{
- if(url.endsWith('/connect'))return Response.json({version:2,session:'b'.repeat(43)});
+ if(url.endsWith('/connect'))return Response.json({version:3,session:'b'.repeat(43)});
  assert.equal(url,'http://127.0.0.1:50001/turn');assert.equal(o.headers.Authorization,'Bearer '+'b'.repeat(43));
  const p=JSON.parse(o.body);
  if(req.length>=cap)return Response.json({error:'40회 더 허용'},{status:429});
  req.push(p);
+ if(truncate&&p.prior.length===1){truncate=false;return Response.json({error:'max_tokens',raiseLimit:true},{status:502})}
  if(fault&&p.prior.length===2){fault=false;return Response.json({error:'test outage'},{status:502})}
  let who=p.prior.length%2?(p.first==='Claude'?'GPT':'Claude'):p.first;
  return Response.json({who, text:'reply '+p.prior.length+'\n<<<수정문>>>\n'+(echo?p.source.replace('표현','교정'):('최종안 '+p.prior.length)), model:'mock',input:100,output:20});
@@ -44,7 +45,7 @@ $('source').value='단락 1';$('begin').click();await next();
 assert.equal(req.length,4);assert.deepEqual(req.map(r=>r.prior.length),[0,1,2,3]);assert.equal($('reading').textContent,'최종안 3');
 $('diff').click();assert.equal($('reading').children.length,2);
 $('original').click();assert.equal($('reading').textContent,'단락 1');
-$('back').click();$('total').value='6';$('debate').click();fault=true;$('begin').click();await next();
+$('back').click();$('debate').click();$('total').value='6';fault=true;$('begin').click();await next();
 assert.equal($('notice').textContent,'test outage');assert.equal($('retry').hidden,false);
 await $('retry').click();assert.equal($('result').hidden,true);
 assert.deepEqual(req.slice(4).map(r=>r.prior.length),[0,1,2,2,3,4,5]);
@@ -93,3 +94,55 @@ $('reading').children[0].children.at(-1).click();
 $('final').click();assert.equal($('reading').textContent,full);
 $('back').click();$('preview').click();assert.equal(req.length,52);
 console.log('100k paste, 40-turn pause, neighboring context, selected text and free preview passed.');
+
+$('back').click();
+assert.match(html,/id="ten" value="10" selected/);
+$('total').value='10';
+$('debate').click();assert.equal($('total').value,'6');
+$('edit').click();assert.equal($('total').value,'10');
+req=[];truncate=true;
+assert.ok(paste('표현'+ '가'.repeat(8000)));
+assert.equal($('calls').textContent,'총 20회');
+$('begin').click();await next();
+assert.equal(req.length,2);
+assert.equal($('notice').textContent,'max_tokens');
+assert.equal($('elapsed').hidden,true);
+assert.ok(!$('retry').hidden);
+await $('retry').click();
+assert.equal(req.length,21);
+assert.equal(req[2].raiseLimit,true);
+assert.equal(req.filter(r=>r.raiseLimit).length,1);
+req.splice(1,1);
+assert.deepEqual(req.map(r=>r.prior.length),Array.from({length:20},(_,i)=>i%10));
+assert.equal($('reading').textContent,'교정'+'가'.repeat(8000));
+assert.equal($('retry').hidden,true);
+console.log('10-turn default, 2 sections, explicit max_tokens retry without duplicating completed turns passed.');
+
+// v2 saves text, v3 exports only the fields necessary to restore a job.
+// Loading a file must never send any text until explicitly resumed.
+const {saveProgress,restoreProgress}=await import('../ai/resume.js');
+const gpt='gpt-6.3-astra',claude='claude-fable-5-2';
+const settings={total:10,note:'',gpt,claude,models:{GPT:[gpt],Claude:[claude]}};
+$('gpt').options=[{value:gpt}];$('claude').options=[{value:claude}];
+const old='\uFEFF문체 다듬기\n\n원문\n\n1. GPT · '+gpt+'\n설명\n[수정문]\n초안';
+const recovered=restoreProgress(old,settings);
+assert.equal(recovered.total,4);
+assert.equal(recovered.replies[0].text,'설명\n<<<수정문>>>\n초안');
+assert.equal(restoreProgress(old.replace('원문','원문\n\n각주 유지'),{...settings,total:6,note:'각주 유지'}).source,'원문');
+const json=saveProgress({...recovered,total:10,session:'not-exported',token:'private-token'},gpt,claude);
+assert.ok(!json.includes('not-exported')&&!json.includes('private-token'));
+for(const invalid of ['{}',json.replace('gpt-6.3-astra','other'),json.replace('원문','sk-abcdefghijklmnopqrst'),json.replace('"who": "GPT"','"who": "Claude"')]){
+ assert.throws(()=>restoreProgress(invalid,settings));
+}
+for(const [content,total] of [[old,4],[json,10]]){
+ $('back').click();req=[];
+ $('recordFile').files=[{text:async()=>content,size:content.length}];
+ await $('recordFile').change();
+ assert.equal(req.length,0);
+ assert.match($('notice').textContent,/1회 복원/);
+ await $('retry').click();
+ assert.equal(req.length,total-1);
+ assert.equal(req[0].prior[0],recovered.replies[0].text);
+ assert.equal(req.at(-1).prior.length,total-1);
+}
+console.log('Old TXT and new JSON recovered without automatic calls or replay of completed turns.');

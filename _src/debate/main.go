@@ -32,6 +32,7 @@ type bridge struct {
 	launch, token string
 	pair          keys
 	busy          bool
+	received      int
 	used          int
 	client        *http.Client
 }
@@ -48,7 +49,7 @@ func (b *bridge) issue(k keys) string {
 	b.token = ""
 	b.pair = k
 	b.used = 0
-	return origin + "/ai/#pc=" + strings.Split(b.address, ":")[1] + "." + b.launch
+	return origin + "/ai/?v=3#pc=" + strings.Split(b.address, ":")[1] + "." + b.launch
 }
 
 // Only the native window may authorize another batch on the same connection.
@@ -74,8 +75,8 @@ func main() {
 		fatal("PC 연결 포트를 열지 못했습니다.")
 		return
 	}
-	b := &bridge{address: ln.Addr().String(), client: &http.Client{Timeout: 540 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
-	s := &http.Server{Handler: b, ReadTimeout: 10 * time.Second, ReadHeaderTimeout: 4 * time.Second, WriteTimeout: 555 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
+	b := &bridge{address: ln.Addr().String(), client: &http.Client{Timeout: 900 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}
+	s := &http.Server{Handler: b, ReadTimeout: 10 * time.Second, ReadHeaderTimeout: 4 * time.Second, WriteTimeout: 915 * time.Second, IdleTimeout: 30 * time.Second, MaxHeaderBytes: 8192}
 	go s.Serve(ln)
 	run(b)
 	b.forget()
@@ -92,6 +93,7 @@ type turn struct {
 	Prior         []string
 	Total         int
 	Before, After string
+	RaiseLimit    bool
 }
 
 func (t turn) speaker() string {
@@ -101,7 +103,10 @@ func (t turn) speaker() string {
 	return "Claude"
 }
 func (t turn) valid() bool {
-	if t.Mode != "edit" && t.Mode != "debate" || t.First != "GPT" && t.First != "Claude" || (t.Total != 4 && t.Total != 6) || len(t.Prior) >= t.Total {
+	if t.Mode != "edit" && t.Mode != "debate" || t.First != "GPT" && t.First != "Claude" || (t.Total != 4 && t.Total != 6 && !(t.Total == 10 && t.Mode == "edit")) || len(t.Prior) >= t.Total {
+		return false
+	}
+	if t.RaiseLimit && t.speaker() != "Claude" {
 		return false
 	}
 	if strings.TrimSpace(t.Source) == "" || utf8.RuneCountInString(t.Source) > 8000 || utf8.RuneCountInString(t.Note) > 700 ||
@@ -168,17 +173,19 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		b.launch = ""
 		s := b.token
 		b.mu.Unlock()
-		write(w, 200, obj{"session": s, "version": 2})
+		write(w, 200, obj{"session": s, "version": 3})
 		return
 	}
 	if !auth(r.Header.Get("Authorization"), b.token) || r.URL.Path == "/connect" {
 		b.mu.Unlock()
-		fail(w, 401, "PC 프로그램에서 ‘토론실 열기’를 다시 누르세요.")
+		fail(w, 401, "이 탭의 연결이 해제됐습니다. 작업 중이면 먼저 기록을 저장하세요. PC에서 연 새 탭의 ‘기록 불러오기’로 이어갈 수 있습니다.")
 		return
 	}
 	if r.URL.Path == "/status" {
+		received := b.received
+		busy := b.busy
 		b.mu.Unlock()
-		write(w, 200, obj{"ok": true})
+		write(w, 200, obj{"ok": true, "received": received, "busy": busy})
 		return
 	}
 	if b.busy {
@@ -192,10 +199,11 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	b.busy = true
+	b.received = -1
 	k := b.pair
 	b.mu.Unlock()
-	defer func() { b.mu.Lock(); b.busy = false; b.mu.Unlock() }()
-	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 650000))
+	defer func() { b.mu.Lock(); b.busy = false; b.received = -1; b.mu.Unlock() }()
+	d := json.NewDecoder(http.MaxBytesReader(w, r.Body, 970000))
 	d.DisallowUnknownFields()
 	var t turn
 	if d.Decode(&t) != nil || d.Decode(&struct{}{}) != io.EOF || !t.valid() {
@@ -212,7 +220,7 @@ func (b *bridge) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	b.mu.Unlock()
 	v, err := b.generate(r.Context(), k, t)
 	if err != nil {
-		fail(w, 502, err.Error())
+		write(w, 502, obj{"error": err.Error(), "raiseLimit": v != nil && v["raiseLimit"] == true})
 		return
 	}
 	write(w, 200, v)
@@ -227,18 +235,12 @@ func (t turn) prompt() (string, string) {
 	if t.Mode == "edit" {
 		sys += "공법학 학술지 원고의 문체 교정이다. 필자의 견해ㆍ법적 효과ㆍ논거의 범위ㆍ판단의 강도를 그대로 둔다. 가능을 의무로 바꾸거나 사실과 평가를 섞지 않는다. 인용문, 각주 표시와 내용, 수치, 고유명사, 조문과 사건번호, 문단 순서는 보존한다. 새 주장이나 근거를 보태지 않는다. 논지가 바뀔 제안은 본문에 반영하지 말고 검토 의견에서 저자에게 확인한다. 이미 좋은 표현은 유지한다.\n" +
 			"문장 안에서 행위 주체와 술어를 가깝게 두고 앞 문장의 핵심어를 받아 다음 근거를 설명한다. 이유와 결론이 이어지는 설명은 무리하게 쪼개지 말고 판례의 평가는 간명하게 한다. 문장의 장단과 어미를 자연스럽게 바꾼다. 법학계에서 통용되는 용어와 필자의 핵심 개념을 일관되게 유지한다. 논문 자체를 지칭할 때는 ‘본 연구’를 선호하고 필자의 견해는 필요한 경우 ‘연구자’로 밝힌다. 불필요한 대구, 번역투, 과장, 빈말, 비유와 기계적인 접속어를 걷어낸다. 요약문이나 목록으로 개작하지 않는다.\n"
-		switch {
-		case n == 0:
-			sys += "먼저 문맥과 논증을 읽고 손볼 필요가 큰 표현만 고쳐 첫 수정안을 낸다."
-		case n == t.Total-1:
-			sys += "최종 교정자다. 직전 수정안을 원문과 다시 대조한다. 다른 모델의 의견을 채택하거나 보류한 이유를 간명하게 밝힌다. 의미가 불명확하면 원문 표현을 살리고 설명에서만 ‘저자 확인’으로 표시한다. 원고 전체를 완성한다."
-		case n%2 == 1:
-			sys += "직전 수정안을 비판적으로 읽는다. 원문과 대조하여 어감, 법적 의미, 단정 강도, 빠진 내용과 각주를 확인한다. 바꿀 대목과 살릴 대목을 구체적인 대체 문구와 함께 600자 안에서 상대에게 설명한다. 문제가 없으면 억지로 만들지 않는다. 이번에는 수정문 전문이나 구분선을 출력하지 않는다."
-		default:
-			sys += "직전 비평에 답한다. 수용한 의견과 반영하지 않은 의견의 이유를 밝히고, 처음 원문으로 돌아가 더 나은 수정안을 작성한다."
-		}
-		if n%2 == 0 || n == t.Total-1 {
-			sys += "\n응답 형식은 반드시 첫 부분에 주요 변경의 ‘원문 → 수정문’과 그 이유를 1~3개, 400자 이내로 쓰고 다음 줄에 " + sep + " 를 한 번만 쓴다. 그 다음 줄부터 수정한 원고 전문만 빠짐없이 쓴다. 제목표시, 코드 펜스, 마크다운 강조, 끝인사를 덧붙이지 않는다. 변경이 없으면 원문 전체를 그대로 다시 쓴다."
+		sys += "법원의 판단, 학설의 내용, 필자의 평가와 입법 제안을 구분한다. 해석과 예측의 단정 강도, 반론의 취지와 예외를 보존한다. ‘그러나’로 앞 판단과 대립시키는지 ‘다만’으로 범위를 좁히는지 살핀다. 요청에 있는 문체 예시는 표현의 기준으로만 쓰고 고유 내용은 옮기지 않는다.\n"
+		sys += t.editInstruction()
+		if t.fullDraft() {
+			sys += "\n응답은 주요 변경 1~3개의 ‘원문 → 수정문’과 구체적인 이유, 필요시 저자 확인 사항을 합쳐 400자 이내로 쓴다. 변경이 없으면 그렇게 밝힌다. 다음 줄에 " + sep + " 를 한 번만 쓴다. 이어서 원고 전문을 빠짐없이 쓴다. 변경이 없더라도 전문을 쓴다. 문단 구분을 보존하고 제목표시, 코드 펜스, 강조, 끝인사는 덧붙이지 않는다."
+		} else {
+			sys += "\n600자 이내에서 문단 위치와 해당 표현을 짚고 필요한 교정, 문체상 권고, 저자 확인 사항을 구분한다. 새 주장을 제안하지 않는다. 문제가 없다면 억지로 만들지 않는다. 이 발언에서는 원고 전문이나 구분선을 출력하지 않는다."
 		}
 	} else {
 		sys += "논제를 놓고 독립적으로 논증한다. 목차를 나열하지 말고 700자 이내에서 구체적으로 쓴다. 근거와 추론을 구분한다. "
@@ -253,9 +255,12 @@ func (t turn) prompt() (string, string) {
 	}
 	history := []obj{}
 	for i, s := range t.Prior {
+		if !t.include(i) {
+			continue
+		}
 		p := t
 		p.Prior = t.Prior[:i]
-		history = append(history, obj{"speaker": p.speaker(), "text": s})
+		history = append(history, obj{"turn": i + 1, "speaker": p.speaker(), "text": s})
 	}
 	payload := obj{"source": t.Source, "request": t.Note, "previous": history}
 	if t.Before != "" || t.After != "" {
@@ -275,7 +280,7 @@ func (b *bridge) generate(ctx context.Context, k keys, t turn) (obj, error) {
 	if premium {
 		limit = 8000
 	}
-	if t.Mode == "edit" && (len(t.Prior)%2 == 0 || len(t.Prior) == t.Total-1) {
+	if t.fullDraft() {
 		limit = 9000
 		if utf8.RuneCountInString(t.Source) > 4000 {
 			limit = 18000
@@ -292,7 +297,19 @@ func (b *bridge) generate(ctx context.Context, k keys, t turn) (obj, error) {
 	}
 	if who == "Claude" {
 		url, model = claudeURL, t.Claude
-		body = obj{"model": model, "system": sys, "max_tokens": limit, "messages": []obj{{"role": "user", "content": in}}}
+		// Allow for adaptive thinking as well as the visible reply. An additional
+		// increase is only requested by a user retry after max_tokens.
+		limit = 16384
+		if t.fullDraft() {
+			limit = 24576
+			if utf8.RuneCountInString(t.Source) > 4000 {
+				limit = 32768
+			}
+		}
+		if t.RaiseLimit {
+			limit *= 2
+		}
+		body = obj{"model": model, "stream": true, "system": sys, "max_tokens": limit, "messages": []obj{{"role": "user", "content": in}}}
 	}
 	data, _ := json.Marshal(body)
 	req, _ := http.NewRequestWithContext(ctx, "POST", url, bytes.NewReader(data))
@@ -300,6 +317,7 @@ func (b *bridge) generate(ctx context.Context, k keys, t turn) (obj, error) {
 	if who == "GPT" {
 		req.Header.Set("Authorization", "Bearer "+k.GPT)
 	} else {
+		req.Header.Set("Accept", "text/event-stream")
 		req.Header.Set("x-api-key", k.Claude)
 		req.Header.Set("anthropic-version", "2026-10-21")
 	}
@@ -322,22 +340,21 @@ func (b *bridge) generate(ctx context.Context, k keys, t turn) (obj, error) {
 		}
 		return nil, fmt.Errorf("%s 요청 오류 (%d). %s", who, res.StatusCode, reason)
 	}
-	type block struct{ Type, Text string }
-	var v struct {
-		Status  string
-		Stop    string `json:"stop_reason"`
-		Output  []struct{ Content []block }
-		Content []block
-		Usage   struct {
-			Input  int `json:"input_tokens"`
-			Output int `json:"output_tokens"`
+	var v modelResponse
+	if who == "Claude" && strings.HasPrefix(strings.ToLower(res.Header.Get("Content-Type")), "text/event-stream") {
+		v, err = readClaude(res.Body, func(n int) { b.mu.Lock(); b.received = n; b.mu.Unlock() })
+		if err != nil {
+			return nil, err
 		}
-	}
-	if json.NewDecoder(io.LimitReader(res.Body, 3<<20)).Decode(&v) != nil {
+	} else if json.NewDecoder(io.LimitReader(res.Body, 3<<20)).Decode(&v) != nil {
 		return nil, fmt.Errorf("%s 응답을 읽지 못했습니다.", who)
 	}
-	if who == "GPT" && v.Status != "completed" || who == "Claude" && v.Stop != "end_turn" && v.Stop != "stop_sequence" {
-		return nil, fmt.Errorf("%s 답변이 끝나지 않았습니다. 이 발언을 다시 시도하거나 설정에서 모델을 바꿔 보세요.", who)
+	if who == "Claude" {
+		if err := claudeStop(v.Stop, limit, t.RaiseLimit); err != nil {
+			return obj{"raiseLimit": v.Stop == "max_tokens" && !t.RaiseLimit}, err
+		}
+	} else if v.Status != "completed" {
+		return nil, fmt.Errorf("GPT가 답변을 마치지 못했습니다. 완료된 발언은 유지됩니다.")
 	}
 	var result []string
 	if who == "GPT" {

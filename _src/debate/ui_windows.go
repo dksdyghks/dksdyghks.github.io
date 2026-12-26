@@ -112,6 +112,25 @@ func openURLInBrowser(url string) bool {
 	runtime.KeepAlive(u)
 	return r > 32
 }
+func canReplaceWindow(h uintptr, b *bridge) bool {
+	b.mu.Lock()
+	busy, paired := b.busy, b.token != "" || b.launch != ""
+	b.mu.Unlock()
+	if busy {
+		message(h, "지금 요청을 처리하고 있습니다. 현재 탭을 계속 사용하세요. 연결을 바꾸려면 먼저 웹에서 중단하고 기록을 저장하세요.")
+		return false
+	}
+	if !paired {
+		return true
+	}
+	warning, title := w("새 탭을 열면 기존 탭의 연결이 끊깁니다.\r\n작업을 이어가려면 먼저 웹에서 기록을 저장하세요.\r\n새 탭을 여시겠습니까?"), w("0128 · 연결 바꾸기")
+	// Yes/No, default No. Declining preserves the existing connection.
+	ok, _, _ := user.NewProc("MessageBoxW").Call(h, ptr(warning), ptr(title), 0x124)
+	runtime.KeepAlive(warning)
+	runtime.KeepAlive(title)
+	return ok == 6
+}
+
 func run(b *bridge) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
@@ -122,6 +141,9 @@ func run(b *bridge) {
 		k := keys{textOf(g), textOf(c)}
 		if !strings.HasPrefix(k.GPT, "sk-") || strings.HasPrefix(k.GPT, "sk-ant-") || !strings.HasPrefix(k.Claude, "sk-ant-") || strings.ContainsAny(k.GPT+k.Claude, " \r\n\t") || len(k.GPT) < 20 || len(k.Claude) < 20 {
 			message(h, "OpenAI와 Anthropic의 키를 각각 확인해 주세요. 두 칸의 순서도 확인하세요.")
+			return
+		}
+		if !canReplaceWindow(h, b) {
 			return
 		}
 		checked, _, _ := send.Call(remember, 0xf0, 0, 0)
@@ -189,7 +211,7 @@ func run(b *bridge) {
 		return
 	}
 	create := user.NewProc("CreateWindowExW")
-	title := w("0128.kr     문체 다듬기  ·  토론실  v2")
+	title := w("0128.kr     문체 다듬기  ·  토론실  v3")
 	width, _, _ := user.NewProc("GetSystemMetrics").Call(0)
 	height, _, _ := user.NewProc("GetSystemMetrics").Call(1)
 	h, _, _ := create.Call(0, ptr(wc.className), ptr(title), 0x00ca0000, (width-504)/2, (height-400)/2, 504, 400, 0, 0, instance, 0)

@@ -46,7 +46,7 @@ func TestBridge(t *testing.T) {
 	}
 	json.Unmarshal([]byte(web(t, b, origin, id, "/connect", "", 200)), &result)
 	tok := result.Session
-	if result.Version != 2 {
+	if result.Version != 3 {
 		t.Fatal("wrong version")
 	}
 	if tok == "" || tok == id {
