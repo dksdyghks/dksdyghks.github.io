@@ -1,6 +1,5 @@
 /* Three taps on the 0128. mark in the menu retain the existing shortcut. (12.24, the owner) the large 0128. at the foot
-   holds four doors, three presses each: 0 the Log's own tools, 12 the page where the owner makes and changes 연구실, 8 the search,
-   the dot 더에이아이. */
+   holds three doors, three presses each: 0 the Log's own tools, 12 the page where the owner makes and changes 연구실, 8 the search. */
 (function () {
   'use strict';
   // Every app owns its own access checks. Never put a PIN verifier on the landing page.
@@ -8,8 +7,7 @@
     songgong: { path: '/psat/' },
     log: { path: '/log/', mark: 'log:tools' },
     lab: { path: '/lab/', mark: 'lab:tools' },
-    find: { path: '/1502/#find' },
-    ai: { path: '/ai/' }
+    find: { path: '/1502/#find' }
   };
   var ORIGIN = 'https://0128.kr';
   var onSite = /(^|\.)0128\.kr$|github\.io$|^localhost$|^127\.0\.0\.1$/.test(location.hostname);
@@ -32,13 +30,13 @@
       if (times.length >= 3) { times = []; openApp(n); }
     });
   }
-  // the foot: the glyph under the press (the dot is small: its door reaches 48px to the right)
+  // the foot: the glyph under the press
   function footDoor(e, el) {
     var m = el.querySelector('.ft-wm'), b = m.getBoundingClientRect(), x = e.clientX, name = null;
     if (e.clientY < b.top || e.clientY > b.bottom) return null;
     Array.prototype.forEach.call(m.children, function (c) {
       var r = c.getBoundingClientRect();
-      if (x >= r.left && x < Math.max(r.right, r.left + 48)) name = c.getAttribute('data-door');
+      if (x >= r.left && x < r.right) name = c.getAttribute('data-door');
     });
     return name;
   }

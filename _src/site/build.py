@@ -897,7 +897,7 @@ def view(lang):
     # then writes to it
     w(f'<footer class="foot"><div class="foot-acts"><a class="mail-foot" data-mail="{MAIL}" href="mailto:{MAIL}" aria-label="Contact · {mail_lbl}">{MAIL_ICON}<span class="mf-t">Contact</span></a>'
       f'<button class="top-foot" type="button" aria-label="{"맨 위로" if ko else "Back to top"}">{UP_ICON}</button></div>'
-      f'<div class="scene"><div class="ft-wm" aria-hidden="true"><span data-door="log">0</span><span data-door="lab">12</span><span data-door="find">8</span><i data-door="ai">.</i></div></div></footer>')   # (12.19, the owner) the shelf's drawing gone: the mark alone
+      f'<div class="scene"><div class="ft-wm" aria-hidden="true"><span data-door="log">0</span><span data-door="lab">12</span><span data-door="find">8</span><i>.</i></div></div></footer>')   # (12.19, the owner) the shelf's drawing gone: the mark alone
     w('</div>')
     return '\n'.join(out)
 

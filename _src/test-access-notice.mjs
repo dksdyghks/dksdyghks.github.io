@@ -20,7 +20,7 @@ test('robots.txt: training may read the homepage and nothing else, search and th
   // (RFC 9309: the longest rule that fits holds)
   const may = (path) => rules.filter(([, r]) => (r.endsWith('$') ? path === r.slice(0, -1) : path.startsWith(r))).sort((a, b) => b[1].length - a[1].length)[0][0];
   for (const p of ['/', '/index.html', '/ko/', '/img/a.webp', '/logos/uq.svg']) assert.ok(may(p), p);
-  for (const p of ['/log/', '/log/posts/a.html', '/1502/', '/0608/app.js', '/0224/', '/ai/', '/psat/', '/_src/x', '/cv-ko.pdf']) assert.ok(!may(p), p);
+  for (const p of ['/log/', '/log/posts/a.html', '/1502/', '/0608/app.js', '/0224/', '/psat/', '/_src/x', '/cv-ko.pdf']) assert.ok(!may(p), p);
   assert.equal(groups[1], 'User-agent: *\nDisallow:');
   assert.equal(groups[2], 'Sitemap: https://0128.kr/sitemap.xml');
 });
