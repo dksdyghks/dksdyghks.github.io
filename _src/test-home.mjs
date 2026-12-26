@@ -1,7 +1,9 @@
-// Test the published inline script (after minification) without a network or a browser.
+// Test the published pages: their inline script without a browser, then the one scale of sizes in a browser (skipped where there is none). No network.
 import assert from 'node:assert/strict';
-import {test} from 'node:test';
-import {readFileSync} from 'node:fs';
+import {after,test} from 'node:test';
+import {existsSync,readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import path from 'node:path';
 const pages={en:readFileSync(new URL('../index.html',import.meta.url),'utf8'),ko:readFileSync(new URL('../ko/index.html',import.meta.url),'utf8')};
 for(const [lang,html] of Object.entries(pages)){
   const part=(a,b)=>{const i=html.indexOf(a),j=html.indexOf(b,i);assert.ok(i>0&&j>i,a);return html.slice(i,j)};
@@ -77,4 +79,76 @@ test('each language switch matches its direct URL, title, share images and descr
       assert.equal(data['twitter:image'],data['og:image']);
     }
   }
+});
+
+/* ---------- the one scale: what a reader gets on a phone, a tablet and a computer ---------- */
+const chromium=[import.meta.url,path.join(process.execPath,'../../lib/node_modules/')].map(from=>{try{return createRequire(from)('playwright').chromium}catch{return null}}).find(c=>c&&existsSync(c.executablePath()));
+const TYPES={html:'text/html',woff2:'font/woff2',webp:'image/webp',svg:'image/svg+xml',png:'image/png'};
+let browser;
+const skip=!chromium&&'no Playwright here';
+after(()=>browser?.close());
+async function open(lang,width,height=820,reducedMotion='reduce'){
+  browser||=await chromium.launch();
+  const finger=width<1000,page=await browser.newPage({viewport:{width,height},hasTouch:finger,isMobile:finger,reducedMotion}),wrong=[];
+  page.on('pageerror',e=>wrong.push(String(e)));
+  await page.route('**/*',r=>{const u=new URL(r.request().url()),f=new URL('..'+u.pathname.replace(/\/$/,'/index.html'),import.meta.url);
+    return u.hostname==='home.invalid'&&existsSync(f)?r.fulfill({body:readFileSync(f),contentType:TYPES[f.pathname.split('.').pop()]}):r.abort()});
+  await page.goto('https://home.invalid/'+(lang==='ko'?'ko/':''));
+  await page.evaluate(()=>document.fonts.ready.then(()=>new Promise(ok=>setTimeout(ok,300))));
+  return {page,wrong};
+}
+for(const lang of ['ko','en'])for(const width of [384,820,1536])test(`${lang} ${width}: five sizes, dates on their titles’ line, room for a finger, a line as long as its word`,{skip},async()=>{
+  const {page,wrong}=await open(lang,width);
+  const got=await page.evaluate(async()=>{
+    const v=[...document.querySelectorAll('.view')].find(x=>x.offsetHeight),all=s=>[...v.querySelectorAll(s)].filter(e=>e.getClientRects().length&&e.offsetWidth>1);
+    const size=e=>getComputedStyle(e).fontSize,sizes=s=>[...new Set(all(s).map(size))];
+    // (the first screen, the parts' names and the foot's great number are lettering, not text)
+    const odd=all('*').filter(e=>!e.closest('.hero, .h, .ft-wm')&&[...e.childNodes].some(n=>n.nodeType===3&&n.data.trim())&&!['13px','15px','17px','20px','24px'].includes(size(e))).map(e=>e.className+' '+size(e));
+    const round=all('*').filter(e=>!e.closest('.hero')).flatMap(e=>{const c=getComputedStyle(e),r=c.borderTopLeftRadius,q=parseFloat(r);return q>3&&q!==6&&q!==16&&!r.endsWith('%')&&q<Math.min(e.offsetWidth,e.offsetHeight)/2-1?[e.className+' '+r]:[]});
+    const foot=e=>{const s=document.createElement('span');s.style.cssText='display:inline-block;width:0;height:0;margin:0;padding:0;border:0';e.prepend(s);const y=s.getBoundingClientRect().bottom;s.remove();return y};
+    const off=innerWidth<721?[]:all('.rows:not(.car) > li').map(li=>[li.querySelector('.when'),li.querySelector('.ttl .tm, .ttl')]).filter(([a,b])=>a&&b&&Math.abs(foot(a)-foot(b))>.6).map(([a])=>a.textContent);
+    const small=innerWidth<1000?all('.links a, .lang-btn, .mail-foot, .top-foot, .inst-logo').filter(e=>e.offsetHeight<44||e.offsetWidth<44).map(e=>e.className||e.textContent):[];
+    const latest=v.querySelector('.lt-t'),lt=latest.getBoundingClientRect(),mid=(lt.top+lt.bottom)/2;
+    if(innerWidth<1000&&![-21,21].every(d=>document.elementFromPoint(lt.left+20,mid+d)===latest))small.push('latest paper');
+    all('.pubs')[0].scrollIntoView();await new Promise(ok=>setTimeout(ok,400));
+    const line=v.querySelector('.ind').getBoundingClientRect(),word=[...v.querySelectorAll('.links a')].map(a=>{const r=document.createRange();r.selectNodeContents(a);return r.getBoundingClientRect()}).sort((a,b)=>Math.abs(a.left-line.left)-Math.abs(b.left-line.left))[0];
+    return {odd,round,off,small,titles:sizes('.rows:not(.car) .ttl'),subs:sizes('.ttl .sub'),shrunk:all('[style*="font-size"]').length,wide:document.documentElement.scrollWidth-innerWidth,line:Math.max(Math.abs(line.left-word.left),Math.abs(line.right-word.right)),high:line.height};
+  });
+  assert.deepEqual(got.odd,[],'text outside the scale');assert.deepEqual(got.round,[],'corners outside the scale');
+  assert.equal(got.titles.length,1);assert.equal(got.subs.length,1);assert.equal(got.shrunk,0,'no letters are shrunk to fit');
+  assert.deepEqual(got.off,[],'dates off their line');assert.deepEqual(got.small,[],'too small for a finger');
+  assert.ok(got.wide<=0);assert.ok(got.line<2&&got.high<=1,`the menu’s line is ${got.line}px off its word`);
+  assert.deepEqual(wrong,[]);await page.close();
+});
+for(const lang of ['ko','en'])test(lang+' menu: every word whole in the narrowest bar, the last part marked when it is tapped, the line first seen under its word',{skip},async()=>{
+  const narrow=(await open(lang,721)).page;
+  assert.deepEqual(await narrow.evaluate(()=>{
+    const v=[...document.querySelectorAll('.view')].find(x=>x.offsetHeight),row=v.querySelector('.links'),r=document.createRange();r.selectNodeContents([...row.querySelectorAll('a')].pop());
+    return {over:row.scrollWidth-row.clientWidth,air:v.querySelector('.lang-btn').getBoundingClientRect().left-r.getBoundingClientRect().right>=16};
+  }),{over:0,air:true});
+  await narrow.close();
+  const tall=(await open(lang,402,874)).page,last=lang==='ko'?'수상':'Awards';
+  await tall.evaluate(()=>scrollTo(0,600));await tall.getByRole('link',{name:last,exact:true}).tap();await tall.waitForTimeout(300);
+  assert.equal(await tall.locator('.view:visible .links [aria-current]').textContent(),last);
+  await tall.close();
+  const moving=(await open(lang,1536,820,'no-preference')).page;
+  const off=await moving.evaluate(async()=>{
+    const v=[...document.querySelectorAll('.view')].find(x=>x.offsetHeight),line=v.querySelector('.ind');let far=0,shown=0;
+    scrollTo({top:v.querySelector('.pubs').getBoundingClientRect().top+scrollY-200,behavior:'instant'});
+    for(const t0=performance.now();performance.now()-t0<500;){
+      await new Promise(requestAnimationFrame);const a=v.querySelector('.links a.on');if(!a||getComputedStyle(line).opacity<.02)continue;
+      const r=document.createRange();r.selectNodeContents(a);shown++;far=Math.max(far,Math.abs(r.getBoundingClientRect().left-line.getBoundingClientRect().left));
+    }
+    return shown?far:'never seen';
+  });
+  assert.ok(off<2,`first seen ${off}px off its word`);await moving.close();
+});
+test('a keyboard sees where it is on a title with a subtitle, and nothing moves for it',{skip},async()=>{
+  const {page}=await open('ko',1536),row=page.locator('.view:visible .pubs > li:has(.ttl a .sub)').first(),title=row.locator('.ttl a');
+  await page.keyboard.press('Tab');await title.scrollIntoViewIfNeeded();await page.mouse.move(0,0);
+  const place=()=>row.evaluate(li=>[...li.querySelectorAll('.tm, .sub, .by')].map(e=>{const r=e.getBoundingClientRect();return [r.left,r.top]})),before=await place(),plain=await row.screenshot();
+  await title.focus();
+  assert.deepEqual(await place(),before);assert.ok(!plain.equals(await row.screenshot()),'no ring is drawn');
+  const [ring,under]=await row.evaluate(li=>{const a=li.querySelector('.ttl a'),c=getComputedStyle(a);return [a.getBoundingClientRect().bottom+parseFloat(c.outlineOffset),li.querySelector('.by').getBoundingClientRect().top]});
+  assert.ok(ring<=under,'the ring runs through the journal’s line');await page.close();
 });

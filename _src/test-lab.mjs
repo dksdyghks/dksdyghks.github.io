@@ -48,7 +48,7 @@ for (const file of ['_src/site/script.js', 'index.html', 'ko/index.html']) test(
     as.forEach((a, i) => { a.nextElementSibling = as[i + 1] || null; });
     const [, left, width] = row.at(-1), links = { clientWidth: 243, scrollWidth: left + width - 1, scrollLeft: 0, scrollTo(o) { this.scrollLeft = o.left; } };
     links.querySelector = (s) => (s === '.ind' ? { style: {} } : as[row.findIndex(([w]) => w === on)]);
-    Function('seen', 'ends', 'matchMedia', mark + '\nreturn mark;')(() => true, () => {}, () => ({ matches: false }))({ querySelector: () => links });
+    Function('seen', 'ends', 'matchMedia', 'getComputedStyle', mark + '\nreturn mark;')(() => true, () => {}, () => ({ matches: false }), () => ({ paddingLeft: '12px' }))({ querySelector: () => links });
     return [links.scrollLeft, links.scrollWidth - links.clientWidth];
   };
   assert.deepEqual(rest(ROW, '수상'), [184, 184]);

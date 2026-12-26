@@ -119,10 +119,11 @@
   // ---------- the menu: it draws in once the page has moved; a marker slides to the section in view ----------
   // (while the page moves nothing is measured: where each section begins is read once the page is laid, in stack(), and the
   // menu is touched only when the section in view changes)
-  var marks = [], spied = null;
+  var marks = [], spied = null, end = 0;
   function spy(v) {
     var y = window.pageYOffset + window.innerHeight * 0.35, cur = '';
     for (var i = 0; i < marks.length; i++) if (marks[i].y < y) cur = marks[i].id;
+    if (cur && window.pageYOffset + window.innerHeight > end - 4) cur = marks[marks.length - 1].id;   // (too short to climb to the line on a tall screen)
     if (cur === spied) return false;
     spied = cur;
     var links = v.querySelector('.links'); if (!links) return false;
@@ -139,7 +140,10 @@
     var links = v.querySelector('.links'), ind = links && links.querySelector('.ind'); if (!ind) return;
     var a = links.querySelector('a.on');
     if (!a || !seen(a)) { ind.style.opacity = 0; return; }
-    ind.style.opacity = 1; ind.style.width = a.offsetWidth + 'px'; ind.style.transform = 'translateX(' + a.offsetLeft + 'px)';
+    var pad = parseFloat(getComputedStyle(a).paddingLeft);   // (the line is as long as the word)
+    var to = 'translateX(' + (a.offsetLeft + pad) + 'px) scaleX(' + (a.offsetWidth - 2 * pad) + ')';
+    ind.style.transitionProperty = ind.style.opacity === '1' ? '' : 'opacity';   // (it slides from word to word; out of nothing it fades in at its own)
+    ind.style.transform = to; ind.style.opacity = 1;
     // (12.19, the owner) in a row that scrolls (a phone), the section's link comes to the row's middle when the section
     // changes (as scrollIntoView's inline: "center", without moving the page itself); with the last section's the row goes to
     // its end, so that LOG after it stands whole
@@ -199,6 +203,7 @@
   function where() {
     var y0 = window.pageYOffset;
     marks = all('.anchor', view()).map(function (a) { return { id: a.id, y: a.getBoundingClientRect().top + y0 }; });
+    end = root.scrollHeight;
   }
 
   // ---------- line fitting ----------
@@ -215,7 +220,7 @@
   //  - (12.18, the owner) a name in the lines under a title of a meeting or a sponsor (.sub-line) is held whole even where
   //    that costs a line; it breaks only where it is wider than the line.
   // Whatever was mended is undone before the block is set again (a new width, the fonts in).
-  var FIT = '.h, .ttl, .ttl .tm, .edu-ttl, .edu-school, .sub-line, .by .jv, .courses-when, .edu-label';
+  var FIT = '.h, .ttl, .ttl .tm, .ttl .sub, .edu-ttl, .edu-school, .sub-line, .by .jv, .edu-label';
   var rng = document.createRange ? document.createRange() : null;
   if (rng) root.classList.add('fx');
   // the words of a block as they are set, gathered into lines (a .vh part, read aloud only, is left out)
@@ -259,7 +264,6 @@
     var f = el._fx; if (!f) return;
     if (f.ls) el.style.letterSpacing = '';
     if (f.ws) el.style.wordSpacing = '';
-    if (f.fs) el.style.fontSize = '';
     for (var i = f.glue.length - 1; i >= 0; i--) f.glue[i].node.replaceData(f.glue[i].at, 1, ' ');
     for (i = 0; i < f.free.length; i++) f.free[i].classList.remove('u-free');
     el._fx = null;
@@ -270,7 +274,7 @@
     if (el.querySelector('.tm')) return;   // (a title with a subtitle: the title and the subtitle are each set on their own)
     var cs = getComputedStyle(el), padL = parseFloat(cs.paddingLeft), w = el.clientWidth - padL - parseFloat(cs.paddingRight);
     if (!(w > 40)) return;
-    var f = { ls: false, ws: false, fs: false, glue: [], free: [] }, units = el.querySelectorAll('.u'), held = [], i;
+    var f = { ls: false, ws: false, glue: [], free: [] }, units = el.querySelectorAll('.u'), held = [], i;
     el._fx = f;
     for (i = 0; i < units.length; i++) {
       if (units[i].getBoundingClientRect().width > w + 0.5) { units[i].classList.add('u-free'); f.free.push(units[i]); }
@@ -322,20 +326,6 @@
       if (lt.length === base && !poor(lt, left, w) && within(lt, right)) { f.ws = true; return; }
     }
     el.style.wordSpacing = '';
-    // then the block a hair smaller or larger (larger by at most 5%; smaller by at most 7%, 17px to 15.8px, and only where
-    // that takes the word up), each size first as set, then a hair tighter
-    var fs0 = el.style.fontSize;
-    for (d = 0.01; d < 0.071 && !el.matches('.ttl, .ttl .tm'); d += 0.01) {   // (never a title: every title keeps one size)
-      for (var sg = -1; sg <= (d < 0.051 ? 1 : -1); sg += 2) {
-        el.style.fontSize = (fs * (1 + sg * d)).toFixed(2) + 'px';
-        for (var t = 0; t <= 0.0061; t += 0.006) {
-          el.style.letterSpacing = t ? (ls0 - t * fs).toFixed(3) + 'px' : '';
-          lt = measure(el);
-          if ((sg < 0 ? (d < 0.051 ? lt.length <= base : lt.length < base) : lt.length === base) && !poor(lt, left, w) && within(lt, right)) { f.fs = true; f.ls = !!t; return; }
-        }
-      }
-    }
-    el.style.fontSize = fs0; el.style.letterSpacing = '';
     for (var k = 0; k < 4; k++) {   // the word before goes down with it (up to four, while no line is added)
       var g = spaceBefore(el, lines[lines.length - 1].first); if (!g) break;
       g.node.replaceData(g.at, 1, '\u00a0'); f.glue.push(g);
@@ -368,52 +358,17 @@
     var t0 = Date.now();
     while (fitQueue.length && Date.now() - t0 < 8) fitOne(fitQueue.shift());
     if (fitQueue.length) setTimeout(fitPump, 0);
-    else { fitBusy = false; justify(view()); dots(view()); stack(); mark(view()); }
-  }
-  // (12.18, the owner) every subtitle is one line, and all of a page's subtitles are one size: the largest at which the
-  // longest of them still fits its line (a step under the titles at most)
-  function subSize(v) {
-    v.style.removeProperty('--subk');
-    var subs = all('.ttl .sub', v).filter(function (s) { return s.clientWidth > 0; }), k = 1, r = document.createRange();
-    subs.forEach(function (s) { s.style.whiteSpace = 'nowrap'; });
-    subs.forEach(function (s) {
-      r.selectNodeContents(s);
-      // (a sheet may be mid-way through its rise, drawn scaled and tipped: read the text's width in the box's own units)
-      var box = s.getBoundingClientRect().width, nat = r.getBoundingClientRect().width * (box > 0 ? s.clientWidth / box : 1), cs = getComputedStyle(s);
-      var room = s.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      if (nat > 0 && room > 40) k = Math.min(k, (room - 1) / nat);
-    });
-    subs.forEach(function (s) { s.style.whiteSpace = ''; });
-    if (k < 1) v.style.setProperty('--subk', Math.max(k, 0.6).toFixed(4));
-  }
-  // (12.18, the owner) titles are set flush at both sides, unless that would open wide gaps between the words of a line:
-  // such a title stays flush left
-  function justify(v) {
-    all('.ttl', v).forEach(function (t) {
-      var el = t.querySelector('.tm') || t;
-      el.classList.remove('rag');
-      if (!el.clientWidth || t.classList.contains('jf')) return;
-      el.style.textAlign = 'left';
-      var lines = measure(el), cs = getComputedStyle(el), fs = parseFloat(cs.fontSize);
-      var right = el.getBoundingClientRect().left + el.clientLeft + el.clientWidth - parseFloat(cs.paddingRight);
-      el.style.textAlign = '';
-      for (var i = 0; i < lines.length - 1; i++) {
-        var g = lines[i].n - 1;
-        if (g < 1 || (right - lines[i].r) / g > 0.45 * fs) { el.classList.add('rag'); return; }
-      }
-    });
+    else { fitBusy = false; dots(view()); stack(); mark(view()); }
   }
   function fit(force) {
     if (!rng) return;
     var v = view(), lang = v === views.ko ? 'ko' : 'en', w = v.clientWidth;
     if (!force && fitW[lang] === w) return;
     fitW[lang] = w;
-    subSize(v);
     // what is on the screen first, then the rest in order, a few milliseconds at a time (the page answers in between)
     var els = all(FIT, v), vh = window.innerHeight, near = [], far = [];
     els.forEach(function (el) { var r = el.getBoundingClientRect(); (r.bottom > -200 && r.top < vh + 200 ? near : far).push(el); });
     near.forEach(fitOne);
-    justify(v);
     fitQueue = far;
     dots(v);
     if (!fitBusy && fitQueue.length) { fitBusy = true; setTimeout(fitPump, 0); }
