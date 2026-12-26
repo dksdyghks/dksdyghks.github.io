@@ -11,6 +11,7 @@
 | 주소 | 하는 일 | 고치는 곳 | 만들어지는 곳과 만드는 명령 |
 |---|---|---|---|
 | `/`, `/ko/` | 홈페이지 | 글은 `index.html`과 `ko/index.html`을 직접(두 언어의 글이 두 파일에 다 들어 있음). 모양과 동작은 `_src/site/style.css`, `script.js`, `doors.js` | 두 페이지 안의 사본: `python3 -B _src/site/make_home.py` |
+| `/ai/` | 문체 다듬기와 자유 토론 | `ai/` 직접 편집. PC 연결 프로그램은 `_src/debate/` | `ai/0128-Debate.zip` 교체 시 안내 창의 SHA-256도 갱신 |
 | `/log/` | 로그 | `_src/site/log/` | `log/`: `python3 -B _src/site/make_log.py` |
 | `/lab/` | 연구실 관리(소유자만) | `_src/site/lab/`, `_src/rooms.json` | `lab/`: `python3 -B _src/site/make_lab.py` |
 | `/1502/`, `/0608/`, `/0224/`, `/r/` | 연구실 앱. `/r/?0305`는 나중에 만든 모든 연구실이 함께 쓰는 하나의 앱 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 네 폴더: `python3 -B _src/sync-research.py --write` |
