@@ -8,7 +8,7 @@ const tick=()=>new Promise(fn=>setImmediate(fn));
 const make=(id,j,p,extra={})=>({id,j,p,t:'모의 공개 논문',a:['모의 저자'],...extra});
 const id='ART000000001',vol='ART000000002',attach='ART000000003',preview='ART000000004';
 const data={pdf:{},jams:{},official:{[id]:['knu','95','1'],[vol]:['cri','13','1']},kpla:{[attach]:'19671640'},kciPreview:{[attach]:'2026-12-14',[preview]:'2026-12-14'}};
-for(const room of ['1502','0608','_src/site/shelf']){
+for(const room of ['1502','_src/site/shelf']){
  const dir=new URL(room.startsWith('_src')?'./site/shelf/':'../'+room+'/',import.meta.url);
  // The paper sheet's sources (app-paper-sheet.js paperLinks, paperActions, with app-kci.js's kciJn) as shipped, each fixture with its own catalogue.
  async function fixture(catalogue=data,late=false,slots=()=>[]){

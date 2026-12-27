@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
 
-for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
+for (const room of ['./site/shelf/', '../1502/']) {
   const setup = async () => {
     const folders = [['a', null], ['b', 'a'], ['c', 'b'], ['d', null]].map(([id, parent]) => ({ id, parent, name: id.toUpperCase() }));
     const files = [{ id: 'f1', folder: null }, { id: 'f2', folder: 'a' }];

@@ -10,7 +10,7 @@ const fixture = Array.from({length:43},(_,n)=>({
   id:'ART'+String(100000001+n), t:'행정소송의 쟁점 '+n, a:['김연구'], j:n===1?'헌법학연구':'공법연구',
   p:'학회', y:'2026', m:'10', c:n, pub:1
 }));
-for (const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502','1502'],['../0608','0608']]) {
+for (const [dir,room] of [['site/shelf','1502'],['../1502','1502']]) {
   test(dir+' '+room+' explicit search, multiple pages, filters and return preserve hidden preferences',async()=>{
     const hidden=new Set([fixture[0].id,fixture[19].id,fixture[42].id]);
     const before=[...hidden];

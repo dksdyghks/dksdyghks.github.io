@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadPart, fakeBox } from './lib-module-harness.mjs';
 
-const DIRS = ['site/shelf', '../1502', '../0608'];
+const DIRS = ['site/shelf', '../1502'];
 const noop = () => {};
 const memStore = (m = new Map()) => ({ getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), clear: () => m.clear(), key: (i) => [...m.keys()][i] ?? null, get length() { return m.size; }, _m: m });
 const GIB = 1024 ** 3;

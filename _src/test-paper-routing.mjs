@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const file=name=>new URL(dir+'/'+name+'.js',import.meta.url);
   // each piece as shipped: app-papers-find.js (paperId, paperLinkText, exactDoi), app-paper-sheet.js (matchingFile,
   // paperShortcut), app-favs.js; their collaborators played by each test

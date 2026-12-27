@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
 
-for (const dir of ['../1502','../0608','site/shelf']) {
+for (const dir of ['../1502','site/shelf']) {
   const A=await import(new URL(dir+'/analyze.js',import.meta.url));
   const {Reader}=await import(new URL(dir+'/reader.js',import.meta.url));
   function volume(header,footer=()=>'') {

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-for(const dir of ['../1502','../0608','site/shelf']){
+for(const dir of ['../1502','site/shelf']){
   const {printedCitation:read}=await import(new URL(dir+'/cite.js',import.meta.url));
   const head='헌법학연구 제30권 제1호';
   const cited='김연구, 『공법연구』 제29권 제3호 2019. 2. pp. 8–29';

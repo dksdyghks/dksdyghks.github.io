@@ -77,7 +77,7 @@ test('a paper that has come to stand on the shelf leaves the list and its count;
   assert.deepEqual(f.ids(),['x1']);assert.equal(told.at(-1),1);assert.equal(f.FV.map.x2.on,true);
   f.files.length=0;f.paint();assert.deepEqual(f.ids(),['x1','x2']);assert.equal(told.at(-1),2);
 });
-test('shared template keeps the personal control out of 0608',async()=>{
-  const f=await setup('site/shelf','0608');f.add(0);f.show();
+test('shared template keeps the personal control out of another room',async()=>{
+  const f=await setup('site/shelf','0305');f.add(0);f.show();
   assert.doesNotMatch(f.sec.innerHTML,/pp-only|원문 있는 것만/);
 });

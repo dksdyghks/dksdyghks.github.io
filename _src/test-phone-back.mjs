@@ -18,7 +18,7 @@ function element(cls = '') {
   return e;
 }
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const here = new URL(dir, import.meta.url);
   const page = (coarse = true, more = {}) => {
     const wraps = [], S = { readerId: '', view: { kind: 'home' } };

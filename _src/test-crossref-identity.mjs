@@ -10,7 +10,7 @@ const a=item({name:'이상덕'},'10.1000/discussion-a','413-424');
 const b=item({family:'조',given:'순열'},'10.1000/discussion-b','403-411');
 const roman=item({family:'Cho',given:'Soon Yeol'},'10.1000/discussion-c','403-411');
 
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
   async function fixture(t,items){
     const fetch=t.mock.method(globalThis,'fetch',async url=>{
       const params=new URL(url).searchParams;

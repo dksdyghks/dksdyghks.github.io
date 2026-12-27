@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { readerWith, loadShelf, browserDefaults } from './lib-module-harness.mjs';
 
 const noop = () => {};
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const here = new URL(dir, import.meta.url);
   // a phone: the head and the search to 100, the tools from 700; the word 20 px high, `at` in the paper, its page laid after `late` looks
   async function phone({ at = 900, late = 0, view, height = 700, tools = 700, width = 402, paired = false, x = 40 } = {}) {

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
   const {articleQuery,settledAsk,scanArticles,scanArticlesAll,articleScope}=await import(new URL(dir+'/laws.js',import.meta.url));
   const spans=s=>scanArticles(s).map(a=>[a.art,a.sub,a.para,s.slice(a.i,a.i+a.len)]);
   test(dir+' pasted legal references keep article, sub-article, paragraph and item',()=>{

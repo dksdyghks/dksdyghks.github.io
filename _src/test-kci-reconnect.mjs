@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
  const at=new URL(dir,import.meta.url);
  const id='ART003172291',o='10679989',doi='10.17248/knulaw..88.202501.302';
  const reply=(token=o,art=id)=>'<OAI-PMH><GetRecord><record><header><identifier>oai:kci.go.kr:ARTI/'+token+'</identifier></header><metadata><articleInfo article-id="'+art+'"><abstract lang="original">연구</abstract><doi>http://dx.doi.org/'+doi+'</doi></articleInfo></metadata></record></GetRecord></OAI-PMH>';

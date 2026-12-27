@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const path=name=>new URL(dir+'/'+name+'.js', import.meta.url);
   const p=await import(path('pfind'));
   test(dir+' filter totals combine publishers within one answer, never across repeated sorts',()=>{

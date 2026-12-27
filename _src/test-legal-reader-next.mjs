@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const mod = name => import(new URL(dir+'/'+name+'.js',import.meta.url));
   const C = await mod('cases'), L = await mod('laws'), A = await mod('analyze'), {Reader} = await mod('reader');
   test(dir+' date formats identify the same constitutional decision and reporter',()=>{

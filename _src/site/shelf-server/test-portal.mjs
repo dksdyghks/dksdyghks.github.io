@@ -47,7 +47,7 @@ globalThis.fetch = async u => {
 test('KCI fallback: both rooms can parse the same record, no duplicate or key echo',async()=>{
   const xml = await (await kci('title=관습헌법')).text();
   assert(!xml.includes(env.DATA_GO_KR_KEY));
-  for(const room of ['0608','1502']) {
+  for(const room of ['r','1502']) {
     const r = parse(room)(xml);
     assert.equal(r.rows.length,1); assert.equal(r.rows[0].id,id);
     assert.equal(r.rows[0].t,'관습헌법 & 헌법');
@@ -76,7 +76,7 @@ test('a title of several words: asked word by word, the rarest read whole, only 
   const ids=[...xml.matchAll(/article-id="(ART\d+)"/g)].map(m=>m[1]);
   assert.deepEqual(ids,['ART100000000','ART100000050','ART100000100']);
   assert(!xml.includes(env.DATA_GO_KR_KEY));
-  for(const room of ['0608','1502']) assert.equal(parse(room)(xml).rows.length,3);
+  for(const room of ['r','1502']) assert.equal(parse(room)(xml).rows.length,3);
   assert.equal(calls-before,2);   // 선거운동 (the longest word) page 1 and page 2: the shorter words are not asked
   const p2=await (await kci('title='+encodeURIComponent('선거운동 기간 제한')+'&page=2&displayCount=2')).text();
   assert.deepEqual([...p2.matchAll(/article-id="(ART\d+)"/g)].map(m=>m[1]),['ART100000100']);

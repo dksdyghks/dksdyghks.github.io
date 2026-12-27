@@ -17,7 +17,7 @@ const element = (box = near(0, 0, 0, 0), x = {}) => {
   return e;
 };
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   // a paper open in a window of this width: its text ends at `text`; the right column open or not
   const open = async ({ width = 1536, text = 1000, column = false, mouse = width >= 1000, kept = { id: 'n1', fresh: true, words: '', most: 4000, issues: [], recent: ['선거제도'] } } = {}) => {
     const timers = [], log = [], now = { again: false }, doc = { activeElement: null, querySelector: () => null, body: element() }, wide = width >= 1000;

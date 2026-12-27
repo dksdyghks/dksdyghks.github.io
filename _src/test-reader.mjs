@@ -17,7 +17,7 @@ function source(path) {
 }
 const reader = source('site/shelf/reader.js');
 const whole = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   test(room + ' ships the current reader class', () => {
     assert.ok(source('../' + room + '/reader.js') === reader);
     // (and the parts of it kept in files of their own, whole)

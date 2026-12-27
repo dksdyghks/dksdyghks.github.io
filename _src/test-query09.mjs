@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 import { device, indexOf } from './lib-kciq.mjs';
 
-for (const room of ['1502','0608','_src/site/shelf']) {
+for (const room of ['1502','_src/site/shelf']) {
   const path = new URL('../'+room+'/kciq.js',import.meta.url);
   // (kciq.js as shipped; its store and the network are played)
   // The live catalogue rotates. Keep this test independent of its coverage.

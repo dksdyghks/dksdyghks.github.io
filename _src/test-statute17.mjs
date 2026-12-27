@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const L = await import(new URL(dir+'/laws.js',import.meta.url));
   const C = await import(new URL(dir+'/cases.js',import.meta.url));
   test(dir+' an explicit constitution does not change country in a continuation',()=>{

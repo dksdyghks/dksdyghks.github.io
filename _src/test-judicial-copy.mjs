@@ -37,7 +37,7 @@ function panel(t, Reader, decision) {
   return {copy,copies,notices,select,button,links:fold.children.slice(2).map(e=>e.children)};
 }
 
-const targets=['site/shelf','../1502','../0608'];
+const targets=['site/shelf','../1502'];
 const modules=await Promise.all(targets.map(dir=>import('./'+dir+'/reader.js')));
 for (const [i,dir] of targets.entries()) {
   const {Reader}=modules[i];

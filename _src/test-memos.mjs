@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
-const DIRS = ['site/shelf/', '../1502/', '../0608/'].filter((d) => existsSync(new URL(d + 'memos.js', import.meta.url)));
+const DIRS = ['site/shelf/', '../1502/'].filter((d) => existsSync(new URL(d + 'memos.js', import.meta.url)));
 const note = (id, quote, body, topics = [], more = {}) => ({ id, rev: 'r' + id, p: 2, end: 2, y: 0.3, rect: [0.1, 0.3, 0.4, 0.02], quote, body, category: '생각', topics, created: 1, updated: 10, ...more });
 const row = (issue, kind, identity, memo, more = {}) => ({ issue, kind, identity, memo, title: identity, cite: identity, url: '', file: '', page: 0, stage: 0, rev: 'v' + issue + identity, at: 5, ...more });
 const twin = (issue, id, memo, more) => row(issue, 'PDF', JSON.stringify(['p1', 2, 2, [0.1, 0.3, 0.4, 0.02], id]), memo, { file: 'p1', page: 2, ...more });

@@ -61,7 +61,7 @@ function lintAll(files, label) {
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 }
 
-const dirs = ['site/shelf', '../1502', '../0608'].filter((d) => fs.existsSync(new URL(d + '/docxkit.js', import.meta.url)));
+const dirs = ['site/shelf', '../1502'].filter((d) => fs.existsSync(new URL(d + '/docxkit.js', import.meta.url)));
 for (const dir of dirs) {
   const M = await import(new URL(dir + '/docmodel.js', import.meta.url));
   const DX = await import(new URL(dir + '/docxkit.js', import.meta.url));

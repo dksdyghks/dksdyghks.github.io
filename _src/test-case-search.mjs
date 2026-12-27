@@ -50,7 +50,7 @@ function watcher() {
   seen.near = async (k) => { for (const [io, x] of on.slice(0, k)) if (x.isConnected) io.f([{isIntersecting: true, target: x}]); await wait(20); };
   return seen;
 }
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const at = new URL(dir, import.meta.url);
   const [real, cases, terms, naming, kciq] = await Promise.all(['laws', 'cases', 'terms', 'naming', 'kciq'].map((k) => import(`./${dir}/${k}.js`)));
   const KNOWN = new Set(['가상진흥법', '가상안전에관한규칙']);
@@ -720,7 +720,7 @@ const PLAIN = path.join(hjDir, 'plain'); mkdirSync(path.join(hjDir, 'od2')); for
   ]],
 ]) writeFileSync(path.join(hjDir, 'od2', f + '.json'), answer(rows));
 execFileSync('python3', ['-B', path.join(TOOLS, 'hj_index.py'), path.join(hjDir, 'od2'), PLAIN]);
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const at = new URL(dir, import.meta.url), [real, terms] = await Promise.all([import(`./${dir}/laws.js`), import(`./${dir}/terms.js`)]);
   // (files: put in the place of the index's own; net.up: whether it can be reached; kept: this device's store)
   // (net.slow: ms before it answers; net.lost: what it cannot reach)

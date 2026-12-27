@@ -9,7 +9,7 @@ import * as naming from './site/shelf/naming.js';
 // (app-search-home.js), as shipped. The shelf, its folders, the bookmarks and the lists are played here; every name is invented.
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 const flat = (s) => String(s || '').replace(/[^0-9A-Za-z가-힣]/g, '');
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const at = new URL(dir, import.meta.url);
 
   /* ---------- the seeds ---------- */

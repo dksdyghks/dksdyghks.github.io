@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadShelf, browserDefaults } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const read = (n) => readFileSync(new URL(dir + '/' + n, import.meta.url), 'utf8');
   // (for the check that nothing is sent: the error log's code in app.js, and its view in 설정 (app-settings.js))
   const app = read('app.js'), settingsJs = read('app-settings.js');

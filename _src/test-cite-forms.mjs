@@ -1,7 +1,7 @@
 // 인용 복사 (papers.citeOf): the forms Korean law journals print, and no stray punctuation when a field is unknown
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   // citeOf as shipped (papers.js), with the journals' own units (naming.js: 공법연구 제…집, 행정법연구 제…호)
   const { citeOf } = await import(new URL(dir + '/papers.js', import.meta.url));
   const R = await import(new URL(dir + '/refs.js', import.meta.url));

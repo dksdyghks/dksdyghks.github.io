@@ -1,4 +1,4 @@
-// A room's service worker (1502/sw.js, 0608/sw.js) run in node against the room's real files: an in-memory Cache Storage
+// A room's service worker (1502/sw.js, r/sw.js) run in node against the room's real files: an in-memory Cache Storage
 // (exact and ignoreSearch matches, as the browser's), a network that serves the repository and can be changed or cut, and
 // the install / activate / fetch events. Used by test-offline*.mjs and test-module-update.mjs.
 import { readFileSync, existsSync, statSync } from 'node:fs';

@@ -12,7 +12,7 @@ const node = (cls = '') => {
     classList: { add: (x) => on.add(x), remove: (x) => on.delete(x), contains: (x) => on.has(x), toggle: (x, y) => (y ? on.add(x) : on.delete(x)) }, on, setAttribute() {}, removeAttribute() {}, append() {}, remove() {} };
 };
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const at = new URL(dir + '/', import.meta.url);
 
   // ---------- the row as it is drawn (app-papers-find.js ppRow) ----------

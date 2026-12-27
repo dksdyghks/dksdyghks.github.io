@@ -11,7 +11,7 @@ const code=section(load('site/shelf'));
 const reading=(dir,env={})=>loadShelf(new URL(dir,import.meta.url),'app-reading.js',
  {infoOf:f=>f.paper,stem:s=>s.replace(/\.pdf$/,''),...env},{expose:['relatedMatcher','relatedPapers']});
 const {relatedMatcher}=await reading('site/shelf');
-for(const room of ['0608','1502'])test(room+' keeps its own research-to-Log permission and matching logic',()=>{
+for(const room of ['1502'])test(room+' keeps its own research-to-Log permission and matching logic',()=>{
  const s=load('../'+room);
  assert.equal(section(s).split('function relatedPapers')[0],code.split('function relatedPapers')[0]);
  if(room==='1502')assert.equal(section(s),code);
@@ -33,7 +33,7 @@ test('Korean whitespace, journal and date, case number boundaries and empty sear
  for(const q of ['2020두123','2020 두 123'])assert.deepEqual((await find(q,files,marks,'a')).map(x=>x.f.id),['x']);
  assert.deepEqual(await find('  ',files,marks,'a'),[]);
 });
-for(const dir of ['site/shelf','../1502','../0608'])test(dir+' late API results respect ranking, default exclusions and the eight-paper limit',async()=>{
+for(const dir of ['site/shelf','../1502'])test(dir+' late API results respect ranking, default exclusions and the eight-paper limit',async()=>{
  const {relatedPapers}=await reading(dir,{ppHidden:r=>r.hidden,matchingFile:(shelf,r)=>shelf.get(r.t)});
  const pool=Array.from({length:10},(_,i)=>({t:String(i),rank:i+1})), shelf=new Map([['self',{id:'a'}]]);
  const v={keep:r=>!r.ignore,lv:r=>r.other?1:0,cmp:(a,b)=>a.rank-b.rank};
@@ -43,7 +43,7 @@ for(const dir of ['site/shelf','../1502','../0608'])test(dir+' late API results 
  assert.deepEqual(top(),['late','0','1','2','3','4','5','6']);
 });
 
-for(const [dir,room] of [['site/shelf','1502'],['site/shelf','0608'],['../1502','1502'],['../0608','0608']]){
+for(const [dir,room] of [['site/shelf','1502'],['../1502','1502']]){
  test(dir+' '+room+' reader submit and return follow explicit paper search without changing hidden preferences',async()=>{
   const app=load(dir),sheet=citeParts(app,'function relatedSheet(','async function openFile(');
   const code=citeParts(app,'const ppHidden =','function ppPick(')+section(app)+sheet.slice(sheet.indexOf('  const search = () => {'),sheet.lastIndexOf('}'));
@@ -111,7 +111,7 @@ function citeParts(s,start,end){
 const cites=s=>citeParts(s,'function citedPassage','// the shelf\'s own papers that name this case');
 const scan=s=>citeParts(s,'async function pageHits','/* A new device');
 const src=load('site/shelf');
-for(const room of ['0608','1502'])test(room+' ships the same citation scanner, comparison and style sheet',()=>{
+for(const room of ['1502'])test(room+' ships the same citation scanner, comparison and style sheet',()=>{
  const app=load('../'+room);
  assert.equal(cites(app),cites(src));assert.equal(scan(app),scan(src));
  assert.ok(app.includes('onCiting: (kind,no)'));
@@ -133,7 +133,7 @@ async function examples(h){
  await h.pageHits(['2022헌마12'],()=>true,(rs,done,all)=>{if(done===all)updates.push(rs)},null,true);
  assert.equal(updates.length,1);return updates[0];
 }
-for(const dir of ['site/shelf','../1502','../0608'])test(dir+' 관련 자료 lists the shelf by its titles when the marks cannot be read',async()=>{
+for(const dir of ['site/shelf','../1502'])test(dir+' 관련 자료 lists the shelf by its titles when the marks cannot be read',async()=>{
  const nodes={},part=k=>nodes[k]??={value:'',innerHTML:'',addEventListener(){},replaceChildren(){this.innerHTML=''},focus(){},blur(){}},reader={};
  const {relatedSheet}=await loadShelf(new URL(dir,import.meta.url),'app-reading.js',{S:{reader,readerId:'x'},sheet:()=>({classList:{add(){}},isConnected:true}),$:part,esc:String,document:{body:{}},MutationObserver:class{observe(){}disconnect(){}},
   allMarks:async()=>{throw new Error('unread')},liveFiles:()=>[{id:'a',name:'관습헌법의 성립.pdf'},{id:'b',name:'다른 글.pdf'}],infoOf:()=>null,stem:s=>s.replace(/\.pdf$/,''),shownName:f=>f.name,paperLine:()=>'',cases:{caseQuery:()=>null},laws:{courtQuery:()=>null,articleQuery:()=>null},citedCase:()=>null},{expose:['relatedSheet']});

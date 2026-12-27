@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {Reader}=await import(new URL(dir+'/reader.js',import.meta.url));
   const mark=(p,id)=>({p,id,t:1,kind:'hl',color:'#FFE461',rects:[[.1,.15,.3,.02]],text:id});
   test(dir+' redraws only edited layers, including empty ones after undo and page moves',async()=>{

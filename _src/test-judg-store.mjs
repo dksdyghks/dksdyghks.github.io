@@ -36,7 +36,7 @@ const made = ({ court = '대법원', day = '2031-06-25', no = '2030두101', nos 
   file: new Blob(['%PDF-1.7 ' + no], { type: 'application/pdf' }),
 });
 
-for (const [dir, room] of [['site/shelf', ''], ['../1502', ''], ['../0608', '/r/0608']]) {
+for (const [dir, room] of [['site/shelf', ''], ['../1502', ''], ['../r', '/r/0608']]) {
   const at = new URL(dir, import.meta.url), { gzipJSON, sha256id } = await import(new URL(at.href + '/pdfkit.js')), terms = await import(new URL(at.href + '/terms.js'));
   async function world(t, base = room) {
     const tmp = mkdtempSync(join(tmpdir(), 'judg-store-')), w = { asked: [], files: index() };

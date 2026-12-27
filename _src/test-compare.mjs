@@ -14,7 +14,7 @@ const compare = js => js.slice(js.indexOf('async function compareFile('),js.inde
 const action = compare(read('site/shelf/app-reading.js'));
 const tick = () => new Promise(resolve=>setImmediate(resolve));
 const col = (body,w) => ({body,W:600,H:840,odd:{l:70,r:w+70},even:{l:60,r:w+60},t:54,b:780});
-for(const room of ['0608','1502']){
+for(const room of ['1502']){
   test(room+' delivers the same split reader and matched halves',()=>{
     assert.equal(compare(read('../'+room+'/app-reading.js')),action);
     const css=read('../'+room+'/app.css');

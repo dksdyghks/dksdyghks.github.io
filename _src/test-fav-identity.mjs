@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const path=file=>new URL(dir+'/'+file,import.meta.url);
   const papers=await import(path('papers.js'));
   // The shipped bookmark identity and toggle (app-favs.js), each test with a module of its own: storage always succeeds.

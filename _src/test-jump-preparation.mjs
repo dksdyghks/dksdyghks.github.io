@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import { strict as assert } from 'node:assert';
 import { readerWith } from './lib-module-harness.mjs';
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const at=new URL(dir,import.meta.url);   // (the shipped Reader, reader.js)
   const flush=()=>new Promise(resolve=>setImmediate(resolve));
   async function fixture(comparison) {

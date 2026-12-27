@@ -4,7 +4,7 @@ own PIN) and nothing shared with 1502 on the device either:
 
   - config.js: the room's server address, its number and name, firstPin; and, before anything else on the page runs, every
     localStorage / sessionStorage key and IndexedDB database name of this page put under 'r<room>:' (the site is one origin:
-    /1502/ and /0608/ would otherwise share the sign-in, the papers kept offline, the settings)
+    /1502/ and /r/ would otherwise share the sign-in, the papers kept offline, the settings)
   - sw.js: its own cache names (shelf<room>-app-…, -vendor, -fonts), so neither app's worker ever reads or drops the other's;
     its scope is its own folder (/<room>/)
   - the indexes the site's workflows refresh in 1502/ (prec/, precq/, hjq/, kci/, kciq/, lawhist/, lead/, lawidx.json, rulesidx.json)

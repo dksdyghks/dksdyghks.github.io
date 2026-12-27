@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const part = (n) => import(new URL(dir + '/' + n, import.meta.url)), naming = await part('naming.js'), refs = await part('refs.js');
   const said = [], copied = [];
   const S = { info: {}, index: { files: [], folders: [] }, prefs: {} };

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
   const {Reader}=await import(new URL(dir+'/reader.js',import.meta.url));
   function fixture(title,text,confident) {
     const nodes=new Map(), notices=[];

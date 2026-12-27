@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   const {buildAnnotatedPdf} = await import('../'+room+'/annot.js');
   const {PDFDocument, PDFName, PDFHexString, degrees} =
     await import('../'+room+'/vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js');

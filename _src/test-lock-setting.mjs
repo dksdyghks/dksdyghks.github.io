@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { loadPart, fakeBox } from './lib-module-harness.mjs';
 
 const LOCK_OPTS = [['0', '바로'], ['1', '1분'], ['5', '5분'], ['30', '30분'], ['off', '묻지 않음']];
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   async function setup({ fail = null, net = true } = {}) {
     const toasts = [], locks = [];
     const { box, $, get } = fakeBox();

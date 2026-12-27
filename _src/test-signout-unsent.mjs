@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   // (signOutHere lives in app.js itself and reads and sets app.js's own notebook state — notebookState, notebookTimer… —
   // which the module keeps to itself: it is run here from its shipped text, with that state played)
   const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
@@ -140,11 +140,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
   test(dir + ' signing out also forgets the app\'s localStorage and sessionStorage keys, and only those', () => {
     const fake = (o) => ({ get length() { return Object.keys(o).length; }, key: (i) => Object.keys(o)[i] ?? null, removeItem: (k) => { delete o[k]; } });
-    const local = { 'shelf.src': 'cases', 'shelf:col2:abc': '{}', 'shelf:write:draft': 'x', 'shelf:api': 'http://dev', 'r0608:shelf.src': 'law', other: '1', shelfish: '1' };
+    const local = { 'shelf.src': 'cases', 'shelf:col2:abc': '{}', 'shelf:write:draft': 'x', 'shelf:api': 'http://dev', 'r0305:shelf.src': 'law', other: '1', shelfish: '1' };
     const session = { 'shelf:down': '{}', keep: '1' };
     assert.deepEqual(localKeys(fake(local)).sort(), ['shelf.src', 'shelf:col2:abc', 'shelf:write:draft']);
     assert.equal(wipeLocal([() => fake(local), () => fake(session), () => { throw new Error('blocked'); }, () => null]), 4);
-    assert.deepEqual(Object.keys(local).sort(), ['other', 'r0608:shelf.src', 'shelf:api', 'shelfish']);
+    assert.deepEqual(Object.keys(local).sort(), ['other', 'r0305:shelf.src', 'shelf:api', 'shelfish']);
     assert.deepEqual(Object.keys(session), ['keep']);
   });
 }

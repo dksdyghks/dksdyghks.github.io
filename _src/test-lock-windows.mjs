@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
 
 const noop = () => {}, tick = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' the lock comes down over a window: closed at once, shown again after the PIN with the caret where it was', async () => {
+for (const dir of ['site/shelf/', '../1502/']) test(dir + ' the lock comes down over a window: closed at once, shown again after the PIN with the caret where it was', async () => {
   const wins = [], body = { children: [], appendChild(x) { this.children.push(x); x.remove = () => { this.children = this.children.filter((y) => y !== x); }; } };
   const locked = () => body.children.find((x) => x.className === 'lock-wrap') || null;
   const node = () => { const parts = {}; return { classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, setAttribute: noop, removeAttribute: noop, addEventListener: noop, querySelector: (q) => parts[q] ||= node(), querySelectorAll: () => [] }; };
@@ -30,7 +30,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' the lock
 });
 
 // Back pressed before the PIN is in: on the first lock of a page read again, and on a lock the device was signed out under
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' Back pressed on the first lock: the shelf opens at the place the page stood at', async () => {
+for (const dir of ['site/shelf/', '../1502/']) test(dir + ' Back pressed on the first lock: the shelf opens at the place the page stood at', async () => {
   const past = [{ depth: 0 }, { depth: 1 }, { r: 'p', depth: 2 }]; let n = 2, ear, wrap, at; const history = { get state() { return past[n]; }, go(k) { n += k; ear(); } };
   const node = () => { const parts = {}; return { classList: { add: noop, remove: noop, toggle: noop, contains: () => false }, setAttribute: noop, removeAttribute: noop, addEventListener: noop, remove: noop, querySelector: (q) => parts[q] ||= node(), querySelectorAll: () => [] }; };
   const document = { documentElement: { ...node(), dataset: {} }, body: { children: [], appendChild(x) { wrap = x; } }, createElement: node, querySelector: () => null, querySelectorAll: () => [] };

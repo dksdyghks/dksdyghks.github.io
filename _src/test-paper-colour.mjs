@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadPart, READER_PARTS } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const at = (f) => new URL(dir + f, import.meta.url);
   test(dir + ' 종이색 is on by default and an old off is let go once', async () => {
     const { migratePrefs, PAPER } = await loadPart(at(''), ['reader.js', ...READER_PARTS], { localStorage: { length: 0 } });

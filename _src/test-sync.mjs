@@ -13,7 +13,7 @@ function moduleParts(dir) {
     section('function mergeMarks(a, b)',"/* ---------- every paper's marks kept");
 }
 const code = moduleParts('site/shelf');
-for (const room of ['0608','1502']) {
+for (const room of ['1502']) {
   test(room+' uses current sync functions and resolves versioned modules',()=>{
     assert.ok(moduleParts('../'+room)===code);
     const read=n=>readFileSync(new URL('../'+room+'/'+n,import.meta.url),'utf8');

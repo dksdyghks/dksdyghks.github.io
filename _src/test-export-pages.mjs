@@ -12,7 +12,7 @@ function device(gestures, touch, why = '') {
   return d;
 }
 const DOWNLOADS = [['a Galaxy', false, 5], ['Windows', false, 0], ['Windows with a touch screen', false, 10], ['a Mac', true, 0]], names = (l) => l.map((f) => f.name);
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const at = new URL(dir, import.meta.url), load = (d, files, more = {}, o = {}) => loadShelf(at, ['app-share.js', 'app-settings.js', ...files], { ...d.env, ...more }, o);
   test(dir + ' a file is a download, said by the one who saves it; on an iPhone or iPad it goes to the share sheet, with one more tap where the first was spent', async () => {
     for (const [name, gestures, touch] of DOWNLOADS) { const d = device(gestures, touch), { saveFile } = await load(d, []); assert.equal(saveFile(new Blob(['가']), '가.hwpx'), true, name); assert.deepEqual([names(d.saved), d.sent], [['가.hwpx'], []], name); }
@@ -56,7 +56,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
 }
 // exportAllMarks as shipped (app-marks.js); the marks it gathers (fetchAllMarks, allMarks) and the file it hands over are played here
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   test(dir+' HTML export distinguishes PDF locations from inferred print numbers without changing backup data',async()=>{
     let download, reads=0;
     const cases=[

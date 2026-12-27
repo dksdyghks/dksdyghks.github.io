@@ -30,7 +30,7 @@ async function memoDesk(dir) {
   return {open,kept,saved,said,notes,asks,memoStore,lock};
 }
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {Reader}=await import(new URL(dir+'/reader.js',import.meta.url));
   const proto=Reader.prototype;
   const read=name=>readFileSync(new URL(dir+'/'+name,import.meta.url));
@@ -41,7 +41,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       const rd=Object.assign(Object.create(proto),{o:{id:'abc'}});
       const first=rd.memoKey();
       rd.o.id='abcd'; assert.notEqual(rd.memoKey(),first);
-      rd.o.id='abc'; globalThis.SHELF_CONFIG.room='0608'; assert.notEqual(rd.memoKey(),first);
+      rd.o.id='abc'; globalThis.SHELF_CONFIG.room='0305'; assert.notEqual(rd.memoKey(),first);
       rd.o.comparison=true; assert.equal(rd.memoKey(),null);
     }finally{globalThis.SHELF_CONFIG=previous;}
   });

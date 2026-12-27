@@ -14,7 +14,7 @@ class Node {
   querySelectorAll() { return []; } querySelector() { return new Node(); } setAttribute(k, v) { this[k] = v; } removeAttribute(k) { delete this[k]; } focus() {} select() {}
 }
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const here = new URL(dir, import.meta.url);
   async function wide(width, { prefs = {}, outline = [{ title: 'I' }], env = {} } = {}) {
     const document = { activeElement: null, querySelector: () => null }, Reader = await readerWith(here, { innerWidth: width, document, getComputedStyle: () => ({ getPropertyValue: () => '315px' }), ...env });

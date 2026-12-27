@@ -117,7 +117,7 @@ def main():
     put('apple-touch-icon.png', deep('v2', 'site', full=True), 180)
     put('icon-192.png', deep('v2', 'site'), 192)
     put('.ico/favicon-48.png', deep('v2', 'site'), 48)
-    # 연구실 (the rooms are made from these: 1502/ and 0608/ carry the same icons)
+    # 연구실 (the rooms are made from these: 1502/ and r/ carry the same icons)
     sh = '_src/site/shelf/'
     put(sh + 'icon-512.png', deep('v3', 'lab'), 512)
     put(sh + 'icon-192.png', deep('v3', 'lab'), 192)

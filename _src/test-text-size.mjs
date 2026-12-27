@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { plainCss } from './plain-css.mjs';
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
-for (const room of ['1502', '0608']) test(room + ': every plain text size is multiplied once, and nothing else is changed', () => {
+for (const room of ['1502']) test(room + ': every plain text size is multiplied once, and nothing else is changed', () => {
   for (const f of ['app.css', 'labnext.css']) {
     const css = read('../' + room + '/' + f);
     assert.equal(plainCss(css), read('site/shelf/' + f));
@@ -29,7 +29,7 @@ test('the setting: four steps, 보통 leaves the page alone until another was ch
 
 /* ---------- 화면 모드: index.html answers the stylesheets' own question of the device ---------- */
 test('화면 모드: each question about light and dark is in a sheet the page opens with, in words it can answer', () => {
-  for (const room of ['1502', '0608']) for (const f of fs.readdirSync(new URL(`../${room}/`, import.meta.url)).filter((x) => /\.(js|css|html)$/.test(x) && x !== 'index.html')) {
+  for (const room of ['1502']) for (const f of fs.readdirSync(new URL(`../${room}/`, import.meta.url)).filter((x) => /\.(js|css|html)$/.test(x) && x !== 'index.html')) {
     const text = read(`../${room}/${f}`).replace(/\/\*[\s\S]*?\*\//g, ''), asked = text.match(/prefers-color-scheme/g) || [];
     if (!/^(app|labnext)\.css$/.test(f)) assert.deepEqual(asked, [], `${room}/${f} comes after the choice was put on`);
     else assert.equal(asked.length, (text.match(/@media [^{]*\(prefers-color-scheme: (?:light|dark)\)[^{]*\{/g) || []).length, `${room}/${f}`);
@@ -56,7 +56,7 @@ async function open(room, device) {
   await go();
   return { ctx, p, go, look, asks, wrong, scheme, turns, settings, chosen };
 }
-for (const room of ['1502', '0608']) test(room + ': 화면 모드 — a chosen mode is, before anything is seen, what a device of that mode shows; 기기 설정대로 is the page as it was; paper prints light', { skip }, async () => {
+for (const room of ['1502']) test(room + ': 화면 모드 — a chosen mode is, before anything is seen, what a device of that mode shows; 기기 설정대로 is the page as it was; paper prints light', { skip }, async () => {
   const day = await open(room, 'light'), night = await open(room, 'dark'), own = { light: await day.look(), dark: await night.look() }, words = await day.asks();
   assert.notEqual(own.light, own.dark); assert.match(words, /prefers-color-scheme: dark/);
   for (const [x, device, mode] of [[day, 'light', 'dark'], [night, 'dark', 'light']]) {
@@ -80,14 +80,4 @@ test('설정 › 화면 모드: acts at once, holds after 새로고침, and goes
   await x.ctx.addInitScript(() => { for (const k of ['getItem', 'setItem', 'removeItem']) Storage.prototype[k] = () => { throw new DOMException('blocked', 'SecurityError'); }; });
   await x.go(); await settings(); await p.click('.md-dark'); await settings(); assert.equal((await chosen())[1], '어둡게', 'where nothing can be kept, the choice shown is the one on the screen');
   await x.ctx.close();
-});
-for (const [room, other] of [['1502', '0608'], ['0608', '1502']]) test(room + ': 화면 모드 chosen in one window is on, and shown as chosen, in the other; not in another room', { skip }, async () => {
-  const a = await open(room, 'light'), b = await open(room, a), next = await open(other, a);
-  await a.settings(); await b.settings();
-  await a.p.click('.md-dark'); await b.turns('dark'); assert.equal((await b.chosen())[1], '어둡게');
-  await b.settings(); assert.equal((await b.chosen())[1], '어둡게');
-  await b.p.click('.md-light'); await a.turns('light'); assert.equal((await a.chosen())[1], '밝게');
-  await a.p.click('.md-dark'); await b.turns('dark'); assert.equal(await next.scheme(), 'light');
-  await b.p.click('.md-auto'); await a.turns('light'); assert.equal((await a.chosen())[1], '기기 설정대로');
-  assert.deepEqual([a.wrong, b.wrong, next.wrong], [[], [], []]); await a.ctx.close();
 });

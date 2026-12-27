@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 // Synthetic citation strings. Verify parsing and click targets, not applicability.
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const L = await import(new URL(dir+'/laws.js',import.meta.url));
   const C = await import(new URL(dir+'/cases.js',import.meta.url));
   test(dir+' express jurisdiction outranks an era, republic number or a present-day qualifier',()=>{

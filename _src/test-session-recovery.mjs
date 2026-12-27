@@ -11,7 +11,7 @@ function target() {
    emit(k,data){for(const f of handlers.get(k)||[])f({type:k,target:this,preventDefault(){},...data});},
    getBoundingClientRect(){return {left:0,right:100,top:0,bottom:30}}, querySelectorAll(){return []}};
 }
-for(const room of ['site/shelf','../1502','../0608']) {
+for(const room of ['site/shelf','../1502']) {
   const dir=new URL(room+'/',import.meta.url);
   test(room+': color mark navigation remains available after capture is lost',async()=>{
     const box=target(),el=target(),calls=[];
@@ -58,7 +58,7 @@ for(const room of ['site/shelf','../1502','../0608']) {
   });
 }
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   async function snapshotFixture(N) {
     let visible=0, id=0, deferred=[];
     const urls=new Set(), created={n:0}, revoked={n:0};

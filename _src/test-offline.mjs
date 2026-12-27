@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 const file = (p) => readFileSync(new URL('../' + p, import.meta.url)).toString();
 const SITE = 'https://shelf-1502.pages.dev';
 
-for (const room of ['1502', '0608', 'r']) {
+for (const room of ['1502', 'r']) {
   test(room + ': the page sends one on to shelf-1502.pages.dev first thing, keeping the search and the hash', () => {
     const html = file(room + '/index.html');
     const tag = `<script>location.replace('${SITE}/${room}/' + location.search + location.hash);</script>\n`;

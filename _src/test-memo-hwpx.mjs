@@ -27,7 +27,7 @@ function memos() {
 }
 const words = (c) => [c.quote && '“' + c.quote + '”', ...[c.body, c.apart].filter(Boolean).join('\n').split(/\r?\n/)].filter((x) => x && x.trim());
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const at = new URL(dir, import.meta.url);
   const made = async (groups, only, saved = true) => {   // (saved: false where the file goes to a share sheet, which tells nothing)
     const said = [], got = {}, { memoFile } = await loadPart(at, 'labnext.js', {});

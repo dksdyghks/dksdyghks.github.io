@@ -36,7 +36,7 @@ async function fixture(dir, files, phone = false, more = {}) {
     async search(q){S.q=q; render(c); await pending}};
 }
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   test(dir+' the names found stand under their heading alone: 정렬 is in the head, on a phone too',async()=>{
     for (const phone of [true,false]) {
       const h=await fixture(dir,[],phone); await h.search('선거'); const at=h.$('.name-h').html;
@@ -133,7 +133,7 @@ const ASKED=[
   ['공법연구 권한쟁의',[KANG,MUN]], ['행정법연구 제63호',[NAM]], ['강예시, “권한쟁의심판의 적법요건”',[KANG]], ['류예시 검열',[DO]], ['류예시',[DO,RYU]],
   ['헌법재판소',[MUN]], ['憲法裁判所',[MUN]], ['수사 기소',[RYU]], ['헌법재판',['헌법재판',MUN,RAW]], ['스캔 헌법재판',[RAW]], ['강예시 의견청취',[]], ['표현의 자유 2021',[]], ['백예시 표현',[DO]],
 ];
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   test(dir+' 이름 finds a paper by any of its words, in its name, whole title, journal line, year or folder, and loses nothing it found',async()=>{
     const naming=await import(new URL(dir+'/naming.js',import.meta.url)), h=await fixture(dir,SHELF(),false,{naming}); h.S.index.folders=FOLDERS;
     for (const [q,found] of ASKED) {

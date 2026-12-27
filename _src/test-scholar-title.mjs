@@ -1,7 +1,7 @@
 // Public and synthetic catalogue titles. Only inspect the generated link.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-for(const dir of ['site/shelf','../1502','../0608']) {
+for(const dir of ['site/shelf','../1502']) {
   const { elsewhere }=await import(new URL(dir+'/papers.js',import.meta.url));
   const query=title=>new URL(elsewhere({title}).find(([,u])=>u.startsWith('https://scholar.google.com/'))[1]).searchParams.get('q');
   test(dir+' quoted words preserve English boundaries while Korean particles remain attached',()=>{

@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { test } from 'node:test';
 const here = path.dirname(fileURLToPath(import.meta.url)), root = process.env.DATA_ROOT || path.join(here, '..');
 const real = JSON.parse(fs.readFileSync(path.join(root, '1502/lawhist/공직선거법/법률/25.json'), 'utf8')).arts['250'];
-const dirs = ['site/shelf', '../1502', '../0608'].filter((d) => fs.existsSync(new URL(d + '/lawtime.js', import.meta.url)));
+const dirs = ['site/shelf', '../1502'].filter((d) => fs.existsSync(new URL(d + '/lawtime.js', import.meta.url)));
 for (const dir of dirs) {
   const T = await import(new URL(dir + '/lawtime.js', import.meta.url));
   const OLD = ['① 누구든지 다음 각 호의 행위를 하여서는 아니 된다. <개정 2010. 1. 25.>', '1. 허위의 사실을 공표하는 행위', '2. 사실을 왜곡하여 공표하는 행위', '가. 방송을 이용하는 경우', '나. 신문을 이용하는 경우', '3. 그 밖에 대통령령으로 정하는 행위',

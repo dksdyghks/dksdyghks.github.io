@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const V=await import(new URL(dir+'/verify.js',import.meta.url));
   const C=await import(new URL(dir+'/cite.js',import.meta.url));
   const line={journal:'행정법연구',issue:'제4권 제5호',date:'2026-06'};

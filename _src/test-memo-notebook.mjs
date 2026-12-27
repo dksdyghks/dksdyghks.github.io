@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
   const s=await import(new URL(dir+'/store.js',import.meta.url));
   const note=(id,body='논점',topics=[],p=1)=>({id,rev:'r'+id,p,end:p,y:.3,rect:[.1,.3,.4,.02],quote:'원문',body,category:'비판·반론',topics,created:1,updated:2});
   const backup=(room,notes)=>({format:'0128-reading-memos',version:1,room,documents:[{fileId:'paper1',title:'헌법 연구',notes}]});
@@ -16,8 +16,8 @@ for(const dir of ['site/shelf','../1502','../0608']){
     assert.deepEqual(parsed[0].notes.map(m=>m.topics),[[],['논점 1']]);
     assert.equal(parsed[0].notes[0].category,old.category);
     assert.equal(parsed[0].notes[0].fileTitle,'헌법 연구');
-    assert.notEqual(s.readingMemoKey('1502','paper1'),s.readingMemoKey('0608','paper1'));
-    assert.throws(()=>s.parseMemoBackup(backup('0608',[old]),'1502'));
+    assert.notEqual(s.readingMemoKey('1502','paper1'),s.readingMemoKey('0305','paper1'));
+    assert.throws(()=>s.parseMemoBackup(backup('0305',[old]),'1502'));
     for(const bad of [{...old,body:'x'.repeat(4001)},{...old,p:-1},{...old,rect:[-1,0,1,1]},{...old,category:'<script>'},{...old,id:'../token'}]){
       assert.throws(()=>s.parseMemoBackup(backup('1502',[bad]),'1502'));
     }
@@ -39,7 +39,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
     assert.deepEqual([two.added,two.conflicts,two.skipped],[0,0,2]);assert.deepEqual(two.list,one.list);
   });
 }
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const s=await import(new URL(dir+'/store.js',import.meta.url));
   test(dir+' large Korean backups can be restored part by part without missing or repeating a note',async()=>{
     const notes=Array.from({length:950},(_,i)=>({id:'n'+i,rev:'m'+i,p:1,end:1,y:.3,category:'핵심',created:1,updated:1,body:'영장주의'.repeat(1000),quote:''}));

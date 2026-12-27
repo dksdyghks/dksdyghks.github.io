@@ -31,7 +31,7 @@ function database() {
 }
 
 let n = 0;
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const ev = await import(new URL(dir + '/evidence.js', import.meta.url));
   const memos = await import(new URL(dir + '/memos.js', import.meta.url));
   const storeJs = readFileSync(new URL(dir + '/store.js', import.meta.url), 'utf8');

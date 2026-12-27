@@ -4,7 +4,7 @@ import { readerWith } from './lib-module-harness.mjs';
 
 // Keep the delayed search correction under a deterministic clock, including
 // the case where a contact has already ended by the time the layer is ready.
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   async function setup(){
     const tasks=new Map(); let id=0;
     const document={addEventListener(){}},window={addEventListener(){}};

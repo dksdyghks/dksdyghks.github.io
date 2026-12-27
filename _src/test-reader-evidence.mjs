@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readerWith, loadShelf, browserDefaults } from './lib-module-harness.mjs';
 globalThis.matchMedia = browserDefaults().matchMedia;
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const url = (f) => new URL(dir + '/' + f, import.meta.url);
   const papers = await import(url('papers.js')), biblio = await import(url('biblio.js')), kci = await import(url('kci.js'));
   const naming = await import(url('naming.js')), refs = await import(url('refs.js')), M = await import(url('draftmodel.js')), ev = await import(url('evidence.js')), { placeOf, EVIDENCE_TEXT } = await import(url('store.js'));

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 import { device } from './lib-kciq.mjs';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const path = new URL(dir+'/kciq.js',import.meta.url);
   // (kciq.js as shipped; its store and the network are played, and its index lookups (heldBy) are counted)
   const meter = {count:0};

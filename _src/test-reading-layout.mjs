@@ -9,7 +9,7 @@ const noop = () => {}, tick = () => new Promise((ok) => setTimeout(ok, 0));
 const marks = (...names) => { const s = new Set(names); return { add: (...c) => c.forEach((x) => s.add(x)), remove: (...c) => c.forEach((x) => s.delete(x)), contains: (c) => s.has(c), toggle: (c, on = !s.has(c)) => (on ? s.add(c) : s.delete(c)) }; };
 const node = (more = {}) => ({ classList: marks(), querySelectorAll: () => [], style: { setProperty: noop }, hidden: false, textContent: '', offsetWidth: 90, clientWidth: 200, scrollWidth: 200, ...more });
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const here = new URL(dir, import.meta.url);
 
   test(dir + ' the tools and the panel stand by the width of the pages: 1000 and more, in the head and beside; less, at the foot and over them', async () => {

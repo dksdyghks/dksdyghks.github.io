@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {kciSame,confirm}=await import(new URL(dir+'/biblio.js',import.meta.url));
   const main='사적재생절차에서 다수결원리의 법제화';
   const article=main+' - 일본 조기사업재생법과 한국 기업구조조정촉진법의 비교와 과제 -';
@@ -45,7 +45,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
 }
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {kciSame}=await import(new URL(dir+'/biblio.js',import.meta.url));
   test(dir+' keep a title clipped at its second separator or before a quoted phrase',()=>{
     const base='행정법의 법리와 공공정책의 연구';

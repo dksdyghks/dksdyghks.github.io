@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const url=new URL(dir+'/reader.js',import.meta.url);
   const {Reader}=await import(url);
   const reader=(extra={})=>Object.assign(Object.create(Reader.prototype),{current:()=>({page:7,y:.4,o:200}),...extra});

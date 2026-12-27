@@ -2,7 +2,7 @@
 
 sync-research.py 는 모듈과 스타일 전부, config.js, sw.js, index.html, release.json 을 만듭니다. 그 밖의 파일이 손으로 고쳐졌거나
 한쪽 방에만 반영된 채 남아 있어도 알려 주지 않습니다. 이 도구는 원본 파일 전부를 각 방의 규칙
-(주소 표기, 608호의 1502 전용 구간 제거, 공용 색인 경로, 스타일의 글 크기 배율, manifest의 방 이름과 주소)에 따라 바꾼 결과와 배포 파일을 줄 단위로 견줍니다.
+(주소 표기, 방의 1502 전용 구간 제거, 공용 색인 경로, 스타일의 글 크기 배율, manifest의 방 이름과 주소)에 따라 바꾼 결과와 배포 파일을 줄 단위로 견줍니다.
 
     python3 -B _src/room-drift.py                 차이 확인. _src/room-drift.json 에 없는 차이가 있으면 rc 1
     python3 -B _src/room-drift.py --list          남은 차이를 원본(-)/배포본(+) 줄과 함께 출력
@@ -12,7 +12,7 @@ sync-research.py 는 모듈과 스타일 전부, config.js, sw.js, index.html, r
 
 차이 하나의 ID 는 양쪽 줄 내용의 해시라서 줄 번호가 밀려도 같습니다. room-drift.json 의
   visible    화면이나 동작이 달라지는 차이: 소유자가 정할 때까지 그대로 둠 (설명 포함)
-  reconciled 608호에서 결과가 같음을 확인하고 원본에 맞춘 차이: 병합 뒤 되살아나면 --take-source reconciled 로 다시 맞춤
+  reconciled 다른 방에서 결과가 같음을 확인하고 원본에 맞춘 차이: 병합 뒤 되살아나면 --take-source reconciled 로 다시 맞춤
 방마다 원래 다른 파일(config.js, index.html, sw.js)과 자동 갱신되는 색인(lawidx.json, rulesidx.json)은 견주지 않습니다.
 """
 import argparse, difflib, hashlib, json, re, sys

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const mod=name=>import(new URL(dir+'/'+name+'.js',import.meta.url));
   const C=await mod('cases'), L=await mod('laws'), A=await mod('analyze'), D=await mod('cite');
   test(dir+' paste a complete numbered note for a single case or provision without editing',()=>{

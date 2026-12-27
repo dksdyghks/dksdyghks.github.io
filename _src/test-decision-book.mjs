@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {caseQuery, citesIn, linkCases} = await import(new URL(dir+'/cases.js',import.meta.url));
   const lead='헌법재판소 2004. 10. 21. 선고 2004헌마554';
   const book={vs:'16-2',h:'하',p:1};

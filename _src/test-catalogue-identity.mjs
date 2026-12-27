@@ -1,7 +1,7 @@
 // Local provider fixtures only. A DOI is an identity, not the resolver's query.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-for(const room of ['site/shelf','../1502','../0608']){
+for(const room of ['site/shelf','../1502']){
   const {newPool,partOf,kciParse} = await import(new URL(room+'/pfind.js',import.meta.url));
   const {doiKey,catalogueName} = await import(new URL(room+'/papers.js',import.meta.url));
   const t='행정법상 행정심판과 재판',a=['김연구'],id='ART900000001',doi='10.1234/Case(2).';

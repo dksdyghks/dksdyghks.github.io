@@ -11,7 +11,7 @@ const sample = JSON.parse(officialSample);
 const law = { full:'지방자치법', dir:'지방자치법', file:'법률', key:'지방자치법', promulgated:'20261013' };
 const idx = { built:'2026-11-26', head:'a'.repeat(40), laws:{'지방자치법':['법률', 76, '1949-07-04', '2026-10-13', 220]} };
 
-for (const file of ['1502/laws.js','0608/laws.js','_src/site/shelf/laws.js']) {
+for (const file of ['1502/laws.js','_src/site/shelf/laws.js']) {
   // laws.js as shipped (loaded twice, each with its own collaborators played): the device's cache and the network are the test's
   const dir = pathToFileURL(path.dirname(path.join(root, file)) + '/');
   let kv = new Map(), requests = 0, offline = false, status = 200;

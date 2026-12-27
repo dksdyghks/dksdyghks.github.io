@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 
 const names = (s) => s.split(',').map((x) => x.replace(/\/\*[\s\S]*?\*\//g, '').trim()).filter(Boolean);
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' every imported name is exported', () => {
+for (const dir of ['site/shelf/', '../1502/']) test(dir + ' every imported name is exported', () => {
   const at = new URL(dir, import.meta.url), text = new Map(readdirSync(at).filter((f) => /\.m?js$/.test(f)).map((f) => [f, readFileSync(new URL(f, at), 'utf8')]));
   const gives = new Map(), missing = [];
   let taken = 0;

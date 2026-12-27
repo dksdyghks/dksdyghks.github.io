@@ -13,7 +13,7 @@ const page = (n, no, low, two) => ({ n, W: two ? 2 * W - 80 : W, H, items: [
 const quoted = (y, x = X + 20, w = CW - 40) => [line(QUOTE[0], x, y, 8.5, w), line(QUOTE[1], x, y + 12, 8.5, w), line(QUOTE[2], x, y + 24, 8.5, w * 0.6)];
 const flat = (t) => t.replace(/\s/g, '');
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const A = await import(new URL(dir + 'analyze.js', import.meta.url));
   const parts = (p, st) => A.pageText(p, st).split('\n\n').map(flat), q = flat(QUOTE.join(''));
 

@@ -11,7 +11,7 @@ const page = (up, notes, foot = '- 101 -') => [
   ...notes.map(([t, short], i) => row(0.42 + i * 0.016, t, { h: 0.011, x1: short ? 0.5 : 0.88 })), row(0.95, foot, { x0: 0.47, x1: 0.53 })];
 const NOTES = [['28) 한가상, 재산권의 사회적 기속과 그 한계', 1], ['29) 홍길동, 선거제도와 대표성에 관한 연구, 공법연구 제51집 제3호, 한국공'], ['법학회, 2023, 33면.', 1], ['30) 위의 글, 216면.', 1]];
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const at = (f) => new URL(dir + f, import.meta.url), A = await import(at('analyze.js')), { Reader } = await import(at('reader.js')), O = await import(at('ocr.js'));
   const nos = (lines) => A.scanFootnotes(lines).refs.map((r) => [r.no, Math.round(r.y * 1000)]);
 

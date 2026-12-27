@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadModule } from './lib-module-harness.mjs';
 
-for (const room of ['./site/shelf/', '../1502/', '../0608/']) await rules(room, await loadModule(new URL(room + 'arrange.js', import.meta.url)));
+for (const room of ['./site/shelf/', '../1502/']) await rules(room, await loadModule(new URL(room + 'arrange.js', import.meta.url)));
 async function rules(room, { cellOf, arranged, seen, same, record, pour, hold, aim, put }) {
 const lines = (s) => (s ? s.split('|').map((l) => [...l].flatMap((c, i) => (c === '.' ? [] : [[c, i]]))) : []);
 const text = (ls) => ls.map((l) => l.reduce((s, [id, k]) => s.padEnd(k, '.') + id, '')).join('|');

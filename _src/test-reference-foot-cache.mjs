@@ -18,7 +18,7 @@ async function fixture(room) {
   return { p,r,loads,opened,document,data,tap };
 }
 
-for (const room of ['site/shelf','../1502','../0608']) {
+for (const room of ['site/shelf','../1502']) {
   test(room+' shares a slow page read and opens only the latest tap',async()=>{
     const f=await fixture(room), {p,tap,loads,opened,data}=f;
     const taps=[0,1,2,3].map(tap);

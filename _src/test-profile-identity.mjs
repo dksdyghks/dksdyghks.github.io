@@ -11,7 +11,7 @@ const na = (title,id,fields={}) => ({lodID:'work-'+title+'-'+id,divFlag:'ARTICLE
 const ix = (t,i,fields={}) => ({id:'ART'+(300000000+i),a:[who],t,journal,publisher,y:'2026',m:'04',...fields});
 const rows = r => r.groups.flatMap(g => g.rows);
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const url = file => new URL(dir+'/'+file+'.js',import.meta.url);
   const naming = await import(url('naming'));
   // (papers.js and pfind.js as shipped, each fixture loading its own: the catalogue's answers and the KCI index are played)

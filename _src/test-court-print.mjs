@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {courtQuery,scanCourtCases}=await import(new URL(dir+'/laws.js',import.meta.url));
   const {linkCases,scanCases}=await import(new URL(dir+'/cases.js',import.meta.url));
   test(dir+' joined numbers without a space are two, a number with its thousands marked off is none',()=>{

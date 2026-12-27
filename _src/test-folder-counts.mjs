@@ -19,7 +19,7 @@ async function shelf(dir) {
   return { draw, index: S.index };
 }
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   test(dir + ' filtered rows retain the selected file, active filter and folder without a scan per result', async () => {
     let checks = 0;
     const files = Array.from({ length: 50 }, (_, i) => ({ id: String(i), name: '논문' + i, folder: 'law', stars: 1,
@@ -174,7 +174,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
 }
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' a paper\'s menu offers 표시 모두 지우기 unless this device knows there is none', async () => {
+for (const dir of ['site/shelf/', '../1502/']) test(dir + ' a paper\'s menu offers 표시 모두 지우기 unless this device knows there is none', async () => {
   let rec, rows = [];
   const no = () => false, { fileMenu } = await loadShelf(new URL(dir, import.meta.url), 'app-list.js', {
     fileById: (id) => ({ id, name: '홍길동_논문.pdf', stars: 0 }), citeReady: no, citeOf: no, offerOf: no, wipFile: no, isDoc: no, needsOcr: no, isScan: no, stem: (n) => n.replace('.pdf', ''), titleText: (f) => f.name, authorText: () => '', paperLineText: () => '',
@@ -186,7 +186,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' a paper\
   }
 });
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) test(dir + ' 학술지 정보 고치기 opens on what was read of a paper while it has no line yet, else on its line', async () => {
+for (const dir of ['site/shelf/', '../1502/']) test(dir + ' 학술지 정보 고치기 opens on what was read of a paper while it has no line yet, else on its line', async () => {
   const read = { journal: '공법연구', society: '한국공법학회', issue: '제54집 제2호', date: '2025-12' }, line = { ...read, issue: '제1집 제1호' }, no = () => false, S = { info: {} };
   const files = { none: {}, name: { suggest: { name: '홍길동_논문' } }, read: { suggest: { name: '홍길동_논문', paper: read } }, both: { paper: line, suggest: { paper: read } }, drop: { paper: line, suggest: { drop: true } } }, got = {};
   const { fileMenu } = await loadShelf(new URL(dir, import.meta.url), ['app-list.js', 'app-paper-info.js'], {
