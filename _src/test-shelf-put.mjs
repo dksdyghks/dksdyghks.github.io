@@ -16,12 +16,12 @@ for (const dir of ['site/shelf', '../1502']) {
   const at = new URL(dir + '/', import.meta.url);
 
   // ---------- the row as it is drawn (app-papers-find.js ppRow) ----------
-  const rowOf = async ({ mine = null, shortcut = () => '', jOf = () => null } = {}) => {
+  const rowOf = async ({ mine = null, shortcut = () => '', jOf = () => null, open = false } = {}) => {
     const papers = { mainTitle: (t) => t, norm: (s) => s, issueKey: () => '' };
-    const env = { esc, papers, kciq: { bare: (w) => w, issueKey: () => '' }, pfind: { gradeOf: () => '' }, matchingFile: () => mine, shelfTitles: () => new Map(),
+    const env = { esc, papers, OPEN: open, kciq: { bare: (w) => w, issueKey: () => '' }, pfind: { gradeOf: () => '' }, matchingFile: () => mine, shelfTitles: () => new Map(),
       paperShortcut: shortcut, favX: () => null, favOf: () => null, favKey: () => null, kciIssue: () => '제1호', kciWhen: () => '2026. 1.', kciHouse: () => '', byLine: (who, rest) => who + '|' + rest.filter(Boolean).join('·'),
       titleHtml: (t, marks) => t + (marks || ''), unbroken: (s) => s || '', narrowedTo: () => ({}), S: { pq: '제목' }, finePointer: () => true };
-    return loadShelf(at, 'app-papers-find.js', env, { expose: ['ppRow'], replace: { finePointer: () => true } });
+    return loadShelf(at, 'app-papers-find.js', env, { expose: ['ppRow', 'ppBarHtml'], replace: { finePointer: () => true } });
   };
   const PAPER = { n: 1, t: '가상의 제목', a: ['홍길동'], journal: '가상법학', kind: 'ARTICLE', y: '2026', ab: '가상의 초록', parts: {} };
 
@@ -56,7 +56,7 @@ for (const dir of ['site/shelf', '../1502']) {
   // ---------- ＋ 책장 pressed (app-paper-sheet.js shelfPut) and the link words in a row ----------
   const naming = await import(new URL('naming.js', at));
   const { journalPage } = await import(new URL('journal-pages.js', at));
-  async function fixture({ found = { blob: new Blob(['%PDF-1.7\n' + 'x'.repeat(2048)]), host: 'repo.example.org' }, rows = [], shelf = [], note = '학회 페이지' } = {}) {
+  async function fixture({ found = { blob: new Blob(['%PDF-1.7\n' + 'x'.repeat(2048)]), host: 'repo.example.org' }, rows = [], shelf = [], note = '학회 페이지', open = false } = {}) {
     const toasts = [], uploads = [], els = new Map();
     let noteEl = null;
     const link = { textContent: note };
@@ -64,7 +64,7 @@ for (const dir of ['site/shelf', '../1502']) {
     const btn = { dataset: {}, textContent: '＋ 책장', disabled: false, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, removeAttribute(k) { delete this.attrs[k]; }, closest: (sel) => (sel === '.kci-item' ? row : null) };
     const el = (tag, cls, text) => ({ tag, cls, textContent: text || '', setAttribute() {}, remove() {} });
     const api = { paperPdf: async () => found };
-    const ctx = { isDoc: () => false, journalPage, naming, api, el, $: (s) => { if (!els.has(s)) els.set(s, node()); return els.get(s); }, toast: (s) => toasts.push(s), upload: (fs, orig, known, how) => uploads.push({ names: fs.map((x) => x.name), orig, known, how }),
+    const ctx = { isDoc: () => false, journalPage, naming, api, el, OPEN: open, $: (s) => { if (!els.has(s)) els.set(s, node()); return els.get(s); }, toast: (s) => toasts.push(s), upload: (fs, orig, known, how) => uploads.push({ names: fs.map((x) => x.name), orig, known, how }),
       closeSheet() {}, document: { querySelectorAll: () => [], querySelector: () => null }, fetch: () => Promise.resolve({ ok: true, json: async () => ({ pdf: {}, jams: {} }) }),
       papers: { mainTitle: (t) => t, norm: (s) => s, catalogueDoi: () => '', tidyTitle: (t) => t }, unbidi: (s) => s, kci: { artiIdOf: (n) => (/KCI_FI(\d{9})/.test(n) ? 'ART' + /KCI_FI(\d{9})/.exec(n)[1] : '') },
       esc: (s) => s, safeHref: (s) => s, navigator: { onLine: true }, matchingFile: () => shelf[0] || null, liveFiles: () => shelf, stem: (s) => s.replace(/\.pdf$/, ''), hasAuthor: (s) => s.includes('_') };
@@ -163,6 +163,43 @@ for (const dir of ['site/shelf', '../1502']) {
     assert.equal(await f.thesisNl(p), '', 'not reached: no link, and no noise');
   });
 
+  // ---------- 0128.kr/search (OPEN): no personal 책장 behind the page ----------
+  test(dir + ' public search (OPEN): no ＋ 책장 and no 내 책장에 있는 것만; a private shelf keeps both', async () => {
+    const pub = await rowOf({ open: true, shortcut: () => '<span class="pp-direct"><a>학회 페이지</a></span>' });
+    const html = pub.ppRow(PAPER, new Map(), () => ['가상법학', '가상대학교'], 'ARTICLE', '제목');
+    assert.doesNotMatch(html, /pp-put|data-shelf-put|＋ 책장/);
+    const bar = pub.ppBarHtml('rel', false, 'ARTICLE');
+    assert.match(bar, /data-nk="open"/); assert.doesNotMatch(bar, /data-nk="mine"|내 책장/);
+    const priv = await rowOf({});
+    assert.match(priv.ppRow(PAPER, new Map(), () => ['가상법학', '가상대학교'], 'ARTICLE', '제목'), /data-shelf-put="1"/);
+    assert.match(priv.ppBarHtml('rel', false, 'ARTICLE'), /data-nk="mine"/);
+  });
+
+  test(dir + ' public search (OPEN): shelfPut asks nothing and says nothing', async () => {
+    const f = await fixture({ open: true });
+    let asked = 0; f.api.paperPdf = async () => { asked++; return null; };
+    assert.equal(await f.shelfPut(f.btn, X), false);
+    assert.deepEqual([asked, f.toasts.length, f.note(), f.btn.dataset.none], [0, 0, null, undefined]);
+  });
+
+  test(dir + ' ＋ 책장: a server with no address (no_server) is not said to have no open original', async () => {
+    const f = await fixture();
+    f.api.paperPdf = async () => { throw Object.assign(new Error('no_server'), { code: 'no_server', status: 0 }); };
+    assert.equal(await f.shelfPut(f.btn, X), false);
+    assert.deepEqual(f.toasts, ['연구실 서버에 연결되지 않아 책장에 담을 수 없습니다']);
+    assert.deepEqual([f.note(), f.btn.textContent, f.btn.dataset.none], [null, '＋ 책장', undefined]);
+  });
+
+  test(dir + ' ＋ 책장: a lookup that failed (503) is told apart from 공개 원문을 찾지 못했습니다 and can be tried again', async () => {
+    const f = await fixture();
+    f.api.paperPdf = async () => { throw Object.assign(new Error('http_503'), { code: 'http_503', status: 503 }); };
+    assert.equal(await f.shelfPut(f.btn, X), false);
+    assert.deepEqual(f.toasts, ['공개 원문을 조회하지 못했습니다']);
+    assert.equal(f.note().textContent, '공개 원문을 조회하지 못했습니다. 잠시 뒤 다시 해 주세요');
+    assert.doesNotMatch(f.note().textContent, /찾지 못했습니다/);
+    assert.deepEqual([f.btn.textContent, f.btn.dataset.none], ['＋ 책장', undefined], 'not marked as nothing open: a later press asks again');
+  });
+
   // (the style keeps the row's grid slots: ＋ 책장 and the link are placed by the sheet's own tokens, and a phone gives them a line)
   test(dir + ' the style places ＋ 책장 beside the link, and on a phone on a line of its own under the row', () => {
     const css = readFileSync(new URL('app.css', at), 'utf8');
@@ -172,5 +209,7 @@ for (const dir of ['site/shelf', '../1502']) {
     assert.match(css, /\.src-mode \.kci-item > \.lrow > \.lrow-end \{ padding-right: calc\(40px \+ var\(--o\) \+ var\(--x\) \+ var\(--putw\)\); \}/);
     assert.match(css, /@container hd \(max-width: 599px\) \{[^]*?\.src-mode \.kci-item:has\(> \.pp-put\) > :is\(\.pp-put, \.pp-direct, \.kci-x, \.pp-fav\) \{ grid-row: 2;/);
     assert.match(css, /\.src-mode \.pp-row > \.pp-go \{ display: block; width: 100%; text-align: left; \}/);
+    // (a narrow screen with both filters — 원문 있는 것만 · 내 책장에 있는 것만: the second row stays in flow and pushes the list down)
+    assert.match(css, /\.pp-res > \.pp-bar:has\(> \[data-nk="mine"\]\) \{ height: auto; \}/);
   });
 }

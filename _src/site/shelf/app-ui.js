@@ -138,7 +138,7 @@ function applyNav(st) {
   const n = st.nav;
   const c0 = $('.content'); if (c0 && !S.q) secScroll.set(secKey(), c0.scrollTop);   // (the menu left by going back: where it was, for its next visit)
   S.view = { kind: n.kind === 'trash' || isSrc(n.kind) || VIEWS.some(([kind]) => kind === n.kind) ? n.kind : 'home', folder: n.folder || null }; S.q = n.q || ''; S.select = null;
-  S.lq = n.lq || ''; S.cq = n.cq || ''; S.aq = n.aq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar || null;
+  S.lq = n.lq || ''; S.cq = n.cq || ''; S.aq = n.aq || ''; S.pq = n.pq || ''; if (n.pk !== undefined) S.pk = n.pk; if (n.ps !== undefined) S.ps = n.ps; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar ? (globalThis.SHELF_CONFIG && globalThis.SHELF_CONFIG.open ? { ...n.nar, mine: false } : n.nar) : null;   // (0128.kr/search: no 책장 — a '내 책장' filter kept in the history is not brought back)
   S.lold = n.lo || null;
   asLeft();
   closeRail(); paintSteps();

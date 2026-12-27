@@ -822,7 +822,7 @@ function openHash() {
         S.pq = v;
         // (the page read again: the same question in the order, kind, journal and years it was left in)
         const n = history.state && history.state.nav;
-        if (n && n.kind === 'papers' && (n.pq || '') === v) { S.pk = n.pk; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar || null; }
+        if (n && n.kind === 'papers' && (n.pq || '') === v) { S.pk = n.pk; S.pjv = n.pjv || ''; S.pj = n.pj || ''; S.ks = n.ks || ''; S.nar = n.nar ? (OPEN ? { ...n.nar, mine: false } : n.nar) : null; }   // (0128.kr/search: no 책장 — a '내 책장' filter kept in the history is not brought back)
       }
       else if (h[1] === 'cases') S.cq = v;
       else if (caseLike(v)) { S.view.kind = 'cases'; S.cq = v; }   // a link from when 판례 and 법령 were one screen: a case is 판례's

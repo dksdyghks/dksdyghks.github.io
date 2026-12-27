@@ -87,6 +87,8 @@ NAMED = "<script>document.querySelectorAll('.brand b, .brand-big').forEach(funct
 # The entry page keeps whatever followed the address (?0417, #i=…, #docs …) and goes there; its <a id="go"> does the same without a
 # script that runs. The old service worker lets go and takes its open windows there too (its saved copies stay: the new one, same
 # names, tidies them). The folder's modules and release.json stay as they are: 0128.kr/search reads 1502's modules.
+# (N01: 옛 기기의 0128.kr 출처에만 남은 미전송 자료(메모·한글 초안·공유 대기 파일)가 있을 수 있으므로 기기의 0128.kr 사이트 데이터를
+#  지우거나 초기화하라고 안내하지 않는다. 이 보내기 페이지와 해제 워커는 옛 저장소를 지우지 않는다 — 새 주소는 다른 출처다.)
 SITE = 'https://shelf-1502.pages.dev'
 
 

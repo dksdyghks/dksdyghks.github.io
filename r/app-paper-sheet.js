@@ -1119,6 +1119,7 @@ function putLine(btn,text) {
 }
 async function shelfPut(btn,x) {
   if (!btn || btn.dataset.busy || btn.dataset.none || !x) return false;
+  if (OPEN) return false;   // (0128.kr/search: no 책장 and no server behind it — nothing to ask, nothing to say)
   const was=btn.textContent, free=()=>{ delete btn.dataset.busy; btn.removeAttribute?.('aria-busy'); btn.disabled=false; };
   if (matchingFile(shelfTitles(),x)) { toast('이미 책장에 있습니다'); return false; }
   if (navigator.onLine===false) { toast('인터넷에 연결되면 받을 수 있습니다'); return false; }
@@ -1145,6 +1146,8 @@ async function shelfPut(btn,x) {
   } catch (e) {
     btn.textContent=was; free();
     if (e && e.code==='offline') toast('인터넷에 연결되면 받을 수 있습니다');
+    else if (e && e.code==='no_server') { putLine(btn,''); toast('연구실 서버에 연결되지 않아 책장에 담을 수 없습니다'); }   // (no server configured is not 'no open original found')
+    else if (e && (e.status >= 500 || e.code === 'timeout')) { putLine(btn,'공개 원문을 조회하지 못했습니다. 잠시 뒤 다시 해 주세요'); toast('공개 원문을 조회하지 못했습니다'); }   // (the lookup failed: not the same as no open original)
     else { putLine(btn,PUT_NO); toast(PUT_NO); }
     return false;
   }
@@ -1264,7 +1267,7 @@ function paperActions(box,x,mine) {
     return updateKci;
   }
   function probe() {
-    if (!live() || busy || ready) return;
+    if (!live() || busy || ready || OPEN) return;   // (0128.kr/search: no server to look for an open PDF with)
     const want=paperWant(x), key=want.doi||'title';
     if (tried===key) return;
     tried=key;
