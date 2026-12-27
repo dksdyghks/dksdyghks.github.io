@@ -225,7 +225,7 @@ function form(x) {
   const title = x ? num(x.no) + '호 호수·사용자 바꾸기' : '새 연구실 만들기', empties = x && !x.until, at = Date.now();
   const why = !x ? '' : `<p class="why">${empties ? `${num(x.no)}호를 비우고 새로 초대합니다. 지금 사용자는 바로 나가게 되므로 논문, 표시, 메모를 받아 두었는지 먼저 확인해 주세요. 비운 자료는 30일 뒤 삭제하며, 새 사용자가 비밀번호를 정하기 전까지 되돌릴 수 있습니다.` : '아직 아무도 들어오지 않은 연구실입니다. 앞에 만든 초대 링크는 쓸 수 없게 됩니다.'}</p>`;
   const d = dialog('win', `<form class="step wait on" novalidate><h2>${title}</h2><label class="plate"><span>호수</span><b aria-hidden="true"></b><input name="no" inputmode="numeric" maxlength="4" autocomplete="off" value="${x ? num(x.no) : ''}"><span class="rule"></span></label><p class="say" role="status"></p>${why}
-    <label class="tick"><input type="checkbox" name="own"><span>내가 쓰는 연구실<small>넣어 둔 판결문도 함께 봅니다</small></span></label>
+    ${x ? '<label class="tick"><input type="checkbox" name="own"><span>내가 쓰는 연구실<small>넣어 둔 판결문도 함께 봅니다</small></span></label>' : ''}
     <div class="btns"><button type="button" class="btn cancel">취소</button><button class="btn ${empties ? 'red' : 'main'}">${empties ? '비우고 바꾸기' : x ? '바꾸기' : '만들기'}</button></div></form>
     ${x ? pinStep(title) : ''}${linkStep('invite')}`, title);
   const f = $('form', d), line = $('.say', f), ok = $('.btns .btn:last-child', f);
@@ -261,7 +261,7 @@ function form(x) {
     e.preventDefault();
     if (ok.disabled || (empties && Date.now() - at < WAIT)) return;
     const no = f.no.value.padStart(4, '0'), id = x && x.id, held = lab.held[no];
-    want = { no, own: f.own.checked };
+    want = { no, own: x ? f.own.checked : false };
     if (f.no.value.length < 3 || no === '0000') return refuse(WORDS.bad_no);
     if (!unsure && (no === '1502' || lab.rooms.some((y) => y.no === no && y.id !== id))) return refuse(WORDS.taken);
     if (!unsure && held && held !== id) return refuse(WORDS.held);
