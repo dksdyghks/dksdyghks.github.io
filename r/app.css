@@ -1638,6 +1638,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
    first, and how many goes where there is no room for it */
 .hd-line { gap: 8px; padding-left: 10px; white-space: nowrap; }
 .hd-line > :is(.sec-h, .hint) { min-width: 0; margin: 0 auto 0 0; overflow: hidden; text-overflow: ellipsis; }
+.hd-line > .hd-read ~ .sec-h { flex: none; margin: 0 0 0 auto; }   /* (이어 읽기 필이 있어도 전체 N개는 필의 오른쪽에 남는다) */
 .hd-line > .hint { font-size: calc(13px * var(--fs, 1)); color: var(--n-mute); }
 .hd-line > .btn { flex: none; margin-right: -12px; }
 /* (이어 읽기: which paper and its page; behind it the sign of the two last read side by side) — a pill on the faint navy tint, the page in a lit badge */
@@ -2342,9 +2343,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .tree-h { margin: 12px 10px 4px; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; letter-spacing: .03em; color: var(--n-mute); white-space: nowrap; }
   .tree button { height: 34px; font-size: calc(13px * var(--fs, 1)); font-weight: 400; padding-left: calc(10px + var(--d, 0) * 14px); }
   .tree svg { width: 16px; height: 16px; opacity: .75; }
-  /* (kinds of folder told apart by a hairline above the first of a kind after another — collections, projects, people; the order and the data untouched) */
-  .tree button.gap { position: relative; margin-top: 6px; }
-  .tree button.gap::before { content: ""; position: absolute; left: 10px; right: 10px; top: -4px; height: 1px; background: var(--n-line); }
   .tree-empty { margin: 4px 10px; font-size: calc(12.5px * var(--fs, 1)); color: var(--n-mute); }
   .rail-foot { border-top: 1px solid var(--n-line); padding-top: 10px; gap: 4px; }
   .usage { margin: 0; padding: 0 10px 4px; font-size: max(12px, calc(12px * var(--fs, 1))); color: var(--n-ink2); }
@@ -2650,7 +2648,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .rd-pop.slim .pop-row button, .rd-tools > button { min-width: 40px; justify-content: center; }
     .opt { min-height: 40px; }
     .ck::after { inset: -14px -22px -14px -8px; }   /* (the list clips what reaches past its left edge: the reach goes right instead) */
-    .law-eg::after { content: ""; position: absolute; inset: -10px -4px; }
+    .law-eg::after { content: ""; position: absolute; inset: -12px -4px; }
   }
 
   @media (prefers-reduced-motion: no-preference) and (pointer: fine) {
@@ -3727,9 +3725,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .mm-r span { flex: 1; min-width: 0; overflow-wrap: anywhere; }
   .mm-r em, .mm-sec em { font: 500 calc(12.5px * var(--fs, 1))/1.5 var(--f); letter-spacing: 0; color: var(--n-mute); font-variant-numeric: tabular-nums; }
   .mm-r.on { background: var(--n-sf0); box-shadow: var(--n-e1); color: var(--n-ink); font-weight: 600; }
-  .mm-new { position: sticky; bottom: -2px; flex: none; margin-top: 17px; background: var(--n-bg); color: var(--n-ink); font-weight: 600; }   /* (always at the foot of the column, however many issues) */
-  .mm-new::before { content: ""; position: absolute; left: 0; right: 0; top: -9px; border-top: 1px solid var(--n-line); }
-  .mm-new svg { flex: none; width: 17px; height: 17px; margin-left: -2px; }
 
   .mm-sec { display: flex; align-items: center; gap: 8px; min-height: 44px; margin: 22px 0 0; font: 600 calc(18px * var(--fs, 1))/1.4 var(--n-head); letter-spacing: -.02em; color: var(--n-ink); }
   .mm-sec:first-child { margin-top: 0; }
@@ -3834,3 +3829,12 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .rd-slip.margin { position: absolute; z-index: 5; width: 264px; border-radius: 14px; box-shadow: var(--n-e2); }
 }
 @media print { .rd-slip { display: none; } }
+/* (a finger's target on the measurement at 390 px: the bar's line — 이어 읽기 pill, 휴지통 비우기·전체 선택·필터 끄기 — and the sheet's small button, 표지 이름, 분야별 법령 chips all 44 px; after every rule above so it holds) */
+@media (pointer: coarse) {
+  .hd-line > button.hd-read { height: 44px; }
+  .hd-line > .btn { height: 44px; }
+  .sheet .btn.small { height: 44px; }
+  .sec-act { min-height: 44px; }
+  .set-fold > summary { min-height: 44px; }
+  .lw-v button { min-height: 44px; min-width: 44px; }
+}

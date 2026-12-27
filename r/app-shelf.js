@@ -135,14 +135,10 @@ function closeAllTabs() {
   toast(`열린 문서 ${kept.length}개를 닫았습니다`, 6000, { label: '되돌리기', fn: () => { S.tabs = kept; saveTabs(); if (S.reader) S.reader.setTabs(tabInfo()); render(); } });
 }
 
-// the rail's folders gathered by kind for the eye alone (the data and the owner's order are not touched): collections in
-// another script and 원고 · the owner's own projects · the people one works with (… 교수님)
-const treeKind = (f) => /(?:교수|박사|선생)님\s*$/.test(f.name) ? 'who' : /^[\x20-\x7E]+$/.test(f.name) || /원고/.test(f.name) ? 'ref' : 'own';
 function renderTree() {
   const box = $('.tree'), up = $('.up-btn'), [icon, does] = S.view.kind === 'docs' ? [I.plus, '새 문서'] : S.view.kind === 'memos' ? [I.plus, '새 메모'] : [I.up, '파일 올리기'];
   paint(up, `${icon}<span>${does}</span>`); setAttr(up, 'title', does);   // (what the column at the left makes: a new document in 문서)
-  // (a hairline (.gap) above the first of a kind after another, among the folders of one level)
-  const walk = (parent, depth) => childFolders(parent).map((f, i, all) => `<button data-folder="${f.id}" class="${S.view.kind === 'home' && S.view.folder === f.id && !S.q ? 'on' : ''}${i && treeKind(f) !== treeKind(all[i - 1]) ? ' gap' : ''}" style="--d:${depth}" title="${esc(f.name)}">${I.folder}<span>${esc(f.name)}</span><i class="fd-dot" style="--c:${dotColor(f)}" aria-hidden="true"></i></button>` + (depth < 3 ? walk(f.id, depth + 1) : '')).join('');
+  const walk = (parent, depth) => childFolders(parent).map((f) => `<button data-folder="${f.id}" class="${S.view.kind === 'home' && S.view.folder === f.id && !S.q ? 'on' : ''}" style="--d:${depth}" title="${esc(f.name)}">${I.folder}<span>${esc(f.name)}</span><i class="fd-dot" style="--c:${dotColor(f)}" aria-hidden="true"></i></button>` + (depth < 3 ? walk(f.id, depth + 1) : '')).join('');
   const html = walk(null, 0);
   // (before the shelf is known — a new device's first moments — nothing is said: '폴더가 없습니다' would be a guess)
   paint(box, html || (S.indexKnown ? '<p class="tree-empty">폴더가 없습니다</p>' : ''));
@@ -179,8 +175,8 @@ function headChoice() {
   shelfHead({ name: `<b aria-live="polite">${n}개 선택</b>`,
     acts: `${narrow() ? pickBtn() : ''}<span class="sel-acts">${selBtn('move', MI.move, '옮기기', n)}${selBtn('save', MI.save, '내려받기', n)}${selBtn('cite', MI.cite, '인용 복사', cite)}${selBtn('trash', I.trash, '휴지통으로', n)}</span>${hdIcon('endsel', I.close, '선택 끝')}` });
 }
-// 휴지통: its word on when things go, and 비우기, in its line
-const binNote = () => `<span class="hint">7일 뒤 자동 삭제</span>${[...S.index.files, ...S.index.folders].some((f) => f.trashed) ? '<button class="btn ghost danger" data-t="empty">휴지통 비우기</button>' : ''}`;
+// 휴지통: its word on when things go, and 비우기, in its line — only while there is something in it
+const binNote = () => [...S.index.files, ...S.index.folders].some((f) => f.trashed) ? '<span class="hint">7일 뒤 자동 삭제</span><button class="btn ghost danger" data-t="empty">휴지통 비우기</button>' : '';
 function headTrash() {
   boxFor(null);
   headFor({ press: onTools, left: '<b>휴지통</b>', name: '<b class="hd-self">휴지통</b>', line: binNote() });
@@ -195,7 +191,7 @@ function renderHead() {
   else if (kind !== 'home') { boxFor(null); headFor({}); }
   else {
     boxFor({ id: 'home', hint: '책장 검색', words: S.q, wait: 200, typing: searchFor, ask: searchFor, clear: endSearch, undo: endSearch });
-    shelfHead({ acts: (narrow() ? '' : sortBtn()) + hdIcon('add', I.plus, '새 폴더 · 올리기') });
+    shelfHead({ acts: (narrow() ? '' : sortBtn()) + hdIcon('add', I.plus, '새로 만들기') });
   }
   paintSteps();
 }
@@ -280,7 +276,7 @@ function renderFolder(c, folder) {
   const fr = libFrame(c);
   // 책장 by mark (★ · △ · ✕): the papers with it from this folder down, one list, each with its folder's name
   const mf = mfOn();
-  const says = (count) => (folder ? pathHtml(folder, count) : !mf && readingLine() || told(count));
+  const says = (count) => (folder ? pathHtml(folder, count) : !mf && readingLine() ? readingLine() + told(count) : told(count));
   if (mf) {
     gridShow(fr, false);
     const hits = sorted(live.filter((f) => mf.test(f) && inSubtree(f.folder, folder)));
@@ -306,10 +302,10 @@ function gridShow(fr, on, list = true) {
 const boxes = () => !['trash', 'docs'].includes(S.view.kind);   // rows carry a checkbox here
 const allPicked = () => { const all = shownItems(); return !!S.select && all.files.length + all.folders.length > 0 && all.files.every((id) => S.select.files.has(id)) && all.folders.every((id) => S.select.folders.has(id)); };
 // the list's line, in the head: what it shows — the folder open, 이어 읽기, how many — and at its right the marks to see by and 전체 선택
-// (what this list shows); on a phone 정렬 alone, for which there is no room beside the box (and 모두 보기 while one mark is seen)
+// (what this list shows); on a phone 정렬 alone, for which there is no room beside the box (and 필터 끄기 while one mark is seen)
 const told = (count) => `<h2 class="sec-h">${esc(count)}</h2>`;
 function listLine(says, some = true) {
-  if (narrow()) return `${says}${some && mfOn() ? '<button type="button" class="sec-act" data-mf="">모두 보기</button>' : ''}${sortBtn()}`;
+  if (narrow()) return `${says}${some && mfOn() ? '<button type="button" class="sec-act" data-mf="">필터 끄기</button>' : ''}${sortBtn()}`;
   return says + (some ? `${S.indexKnown && anyMarked() ? mfHtml() : ''}${pickBtn()}` : '');
 }
 // the folders over it, its own name whole. Each takes what is dropped on it (app-desk.js INTO); a phone shows the one right over it alone
@@ -368,7 +364,7 @@ function subBits(f, where) {
   if (where) put('sub-cut', where);
   if (f.pending) put('sub-keep', '정리하는 중');
   // (a name or a line only one witness gave: a small word at the end, the date still in view — none for a confirmed paper)
-  if (chk) out.push(`<span class="sub-chk" data-chk="${f.id}" role="button" tabindex="0" title="정보 확인">확인 필요</span>`);
+  if (chk) out.push(`<span class="sub-chk" data-chk="${f.id}" role="button" tabindex="0" title="정보 확인">정보 확인</span>`);
   if (own) out.push(au || chk || f.stars === -3 ? `<span class="sub-jn own">${b.j}</span>` : `<span class="sub-jn">${out.length ? ' · ' : ''}${b.j}</span>`);
   return out.join('');
 }

@@ -56,9 +56,12 @@ async function docOf(id, far) {
    no '여는 중' card, no empty grey screen between the two. Only a first open that takes a while shows the card, after 250 ms
    (and the shelf stays under it until then). */
 let openSeq = 0;
+// (the reader's way back says where it goes: the screen it was opened from — 문서·메모·검색, else 책장)
+const backTo = () => ({ docs: ['문서', '문서로'], memos: ['메모', '메모로'], find: ['검색', '검색으로'] }[S.view?.kind] || ['책장', '책장으로']);
 // The card: the way back to the shelf (Escape too), the paper's name, and how much of it has come (far: 0 to 1)
 function waiting(f) {
-  const c = el('div', 'rd', `<header class="rd-top"><button type="button" class="ib rd-back" aria-label="책장으로">${I.back}<span>책장</span></button><div class="rd-title one"><b>${esc(lineName(f))}</b></div></header>
+  const back = backTo();
+  const c = el('div', 'rd', `<header class="rd-top"><button type="button" class="ib rd-back" aria-label="${back[1]}">${I.back}<span>${back[0]}</span></button><div class="rd-title one"><b>${esc(lineName(f))}</b></div></header>
     <div class="loading"><div class="spin"></div><p>여는 중…</p><div class="lbar"><i></i></div></div>`);
   c.tabIndex = -1;   // (a press on the card keeps the keys here)
   $('.rd-back', c).onclick = toShelf;
@@ -511,7 +514,7 @@ async function openFile(id, at = {}) {
       onTabMove: (ids) => moveTabs(ids),
       prefs: S.prefs,
       onMemos: () => queueNotebook(1),   // (another device's memos, while its list is looked at)
-      onClose: toShelf, backCloses,
+      onClose: toShelf, backCloses, back: backTo(),
       onNotebookChange:notifyNotebook, notebookInfo,
       onMarks: (list) => {
         // (no room on this device: straight to the server)

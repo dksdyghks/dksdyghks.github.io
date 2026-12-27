@@ -37,7 +37,7 @@ function renderDocs(c) {
 }
 function docsHead() {
   boxFor({ id: 'docs', hint: '문서 검색', words, wait: 80, typing: seek, ask: seek, clear: () => seek(''), undo: () => seek('') });
-  headFor({ press: onTools, left: '<b>문서</b>', name: '<b class="hd-self">문서</b>', acts: hdIcon('add', I.plus, '새 문서 · 올리기'), line: null });
+  headFor({ press: onTools, left: '<b>문서</b>', name: '<b class="hd-self">문서</b>', acts: hdIcon('add', I.plus, '새로 만들기'), line: null });
 }
 async function seek(q) {
   if (q === words) return;

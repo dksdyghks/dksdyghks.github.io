@@ -112,7 +112,7 @@ function column() {
   if (!data.cards.length) return '';
   const count = (x) => data.cards.filter((c) => inIssue(c, x)).length;
   const row = (x) => `<button type="button" class="mm-r${ui.only === x ? ' on' : ''}" data-only="${esc(x)}"${ui.only === x ? ' aria-current="true"' : ''}><span>${esc(x || '전체')}</span><em>${count(x)}</em></button>`;
-  return choices().map(row).join('') + `<button type="button" class="mm-r mm-new" data-mm="new">${I.plus}<span>새 메모</span></button>`;
+  return choices().map(row).join('');
 }
 // what is typed and not stored yet is ahead of what was last read, and stands on the screen though its card is not stored at all
 function wordsIn() {
@@ -297,11 +297,11 @@ async function moreMenu(b) {
 }
 const KINDS = `<div class="src-sw" role="group" aria-label="보는 방법">${WAYS.map(([k, t]) => `<button type="button" data-by="${k}">${t}</button>`).join('')}</div>`;
 const OFF = '<button type="button" class="btn ghost" data-mm="unused">안 쓴 것</button>';
-const NEW = `<button type="button" class="ib" data-mm="new" aria-label="새 메모" title="새 메모">${I.plus}</button>`, MORE = `<button type="button" class="ib" data-mm="more" aria-label="더 보기" title="더 보기">${I.more}</button>`;
+const NEW = `<button type="button" class="ib" data-mm="new" aria-label="새 메모" title="새 메모">${I.plus}</button>`, MORE = `<button type="button" class="ib" data-mm="more" aria-label="메모 메뉴" title="메뉴">${I.more}</button>`;
 function memoHead() {
   const seek = (query) => { if (query !== ui.query) look({ query }); };
   boxFor({ id: 'memos', hint: '메모 검색', words: ui.query, wait: 80, typing: seek, ask: seek, clear: () => seek(''), undo: () => seek('') });
-  headFor({ press: onHead, ...(wide() ? { kinds: KINDS, acts: (hasDrafts() ? OFF : '') + MORE } : narrow() ? { kinds: KINDS + MORE, acts: NEW } : { kinds: KINDS, acts: MORE + NEW }) });
+  headFor({ press: onHead, ...(wide() ? { kinds: KINDS, acts: (hasDrafts() ? OFF : '') + MORE } : narrow() ? { kinds: KINDS + MORE, acts: NEW } : { kinds: KINDS, acts: MORE }) });
   for (const b of document.querySelectorAll('.src-sw [data-by]')) { const on = b.dataset.by === ui.by; b.classList.toggle('on', on); setAttr(b, 'aria-pressed', String(on)); }
   setAttr($('.bar [data-mm="unused"]'), 'aria-pressed', String(ui.unused));
   over('find', !!ui.query, () => { stopAsking(); look({ query: '' }); });

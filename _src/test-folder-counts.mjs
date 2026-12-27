@@ -61,7 +61,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const S = { view: { kind: 'home' } }, seen = {}, { renderTree } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, I: {}, esc: (x) => x, $: (q) => q, childFolders: () => [], paint: (at, h) => { seen[at] = h.replace(/<[^>]*>|undefined/g, ''); }, setAttr: (at, k, v) => { seen[k] = v; } });
     for (const [kind, words] of [['home', '파일 올리기'], ['docs', '새 문서'], ['memos', '새 메모']]) { S.view = { kind }; renderTree(); assert.deepEqual([seen['.up-btn'], seen.title], [words, words]); }
   });
-  test(dir + ' the rail\u2019s folders keep their order and names, a hairline (.gap) only where the kind changes', async () => {
+  test(dir + ' the rail\u2019s folders keep their order and names, no hairline between kinds', async () => {
     const names = ['KCI PUBLICATIONS', 'TALKS', '원고', '중대범죄수사청', '기소유예', '유권해석을 위한 수권과 통제의 필요성', '2026_공법연구', '임지봉 교수님', '조원용 교수님', '김대인 교수님'];
     const S = { view: { kind: 'home', folder: null }, q: '' };
     let html = '';
@@ -69,9 +69,9 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       childFolders: (p) => p ? [] : names.map((n, i) => ({ id: 'p' + i, name: n })), paint: (at, h) => { html = h; }, setAttr: () => {} });
     const rows = () => [...html.matchAll(/<button data-folder="(\w+)" class="([^"]*)"[^>]*>.*?<span>(.*?)<\/span>(?:<i class="fd-dot"[^>]*><\/i>)?<\/button>/g)].map((m) => [m[3], m[2].trim()]);
     renderTree();
-    assert.deepEqual(rows(), names.map((n) => [n, ['중대범죄수사청', '임지봉 교수님'].includes(n) ? 'gap' : '']));   // (영문·원고 → 프로젝트 → 교수님)
+    assert.deepEqual(rows(), names.map((n) => [n, '']));   // (영문·원고 → 프로젝트 → 교수님)
     S.view.folder = 'p3'; renderTree();
-    assert.deepEqual(rows().filter(([, c]) => c), [['중대범죄수사청', 'on gap'], ['임지봉 교수님', 'gap']]);   // (the one open keeps its light, and its hairline)
+    assert.deepEqual(rows().filter(([, c]) => c), [['중대범죄수사청', 'on']]);   // (the one open keeps its light, and its hairline)
   });
   // the head as the shelf fills it: whose the box is, what stands in each place
   const headOf = async (S, phone = false) => {
@@ -85,7 +85,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.deepEqual([does(h.at.acts), does(phone().at.acts)], ['sort add', 'add']); assert.deepEqual([h.at.line, phone().at.line], [null, null]);   // (the line is the list's; a phone has 정렬 in it)
     S.view.folder = 'x'; assert.equal(head().box.id, h.box.id); S.q = '선거'; assert.equal(head().box.words, '선거'); assert.deepEqual([head().at.line, does(phone().at.line)], ['', 'sort']); S.q = '';
     S.select = { files: new Set(['a']), folders: new Set() }; h = head(); assert.equal(h.box, null); assert.equal(plain(h.at.name), '1개 선택'); assert.doesNotMatch(h.at.acts, /전체 선택/); assert.match(phone().at.acts, /^<button[^>]*data-t="selall">전체 선택/);
-    S.select = null; S.view = { kind: 'trash' }; h = head(); assert.equal(h.box, null); assert.deepEqual([h.at.left, h.at.name, h.at.line].map(plain), ['휴지통', '휴지통', '7일 뒤 자동 삭제']); assert.doesNotMatch(h.at.line, /data-t="empty"/);
+    S.select = null; S.view = { kind: 'trash' }; h = head(); assert.equal(h.box, null); assert.deepEqual([h.at.left, h.at.name, h.at.line].map(plain), ['휴지통', '휴지통', '']); assert.doesNotMatch(h.at.line, /data-t="empty"/);
     S.index.files.push({ id: 'a', trashed: 1 }); assert.match(head().at.line, /data-t="empty">휴지통 비우기/);
     // (drawn anew, as when a folder has gone to the trash: 이전 and 다음 are told)
     const n = head().told; assert.equal(head().told, n + 1);
@@ -108,11 +108,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.match(wide().words, /^전체 2개전체/); assert.equal(wide().does, 'mf selall');   // (as in a folder and on a phone)
     assert.match(wide('vote').words, /책장›공법›선거1개전체 선택$/); assert.deepEqual([wide('vote').goes, wide('law').goes], [',law', '']); assert.equal(phone('vote').words, '공법›선거1개', 'the one right over it, one press away'); assert.equal(phone('vote').goes, 'law');
     for (const at of [wide, phone]) { const l = at('none'); assert.match(l.html, /class="top" data-folder=""[^>]*>책장</); assert.match(l.words, /빈 폴더/); assert.match(l.empty, /이 폴더는 비어 있습니다/); assert.doesNotMatch(l.does, /selall/); assert.doesNotMatch(l.html, /class="up"/); }
-    const left = await lineOf({ index: law, left: true, phone: true }); assert.deepEqual([left().words, left().does, left('law').words], ['이어 읽기 가상의 논문', 'readon sort', '책장›공법1개']);
+    const left = await lineOf({ index: law, left: true, phone: true }); assert.deepEqual([left().words, left().does, left('law').words], ['이어 읽기 가상의 논문전체 2개', 'readon sort', '책장›공법1개']);
   });
   test(dir + ' the list\'s first line while one mark is seen: how many, and on a phone the way back to all of them', async () => {
     const wide = await lineOf({ index: law, mark: 'star' }), phone = await lineOf({ index: law, mark: 'star', phone: true });
-    assert.match(phone().words, /1개모두 보기/); assert.equal(phone().does, 'mf sort'); assert.match(wide().words, /1개/); assert.match(wide().does, /selall$/); assert.doesNotMatch(wide().words, /모두 보기/);
+    assert.match(phone().words, /1개필터 끄기/); assert.equal(phone().does, 'mf sort'); assert.match(wide().words, /1개/); assert.match(wide().does, /selall$/); assert.doesNotMatch(wide().words, /모두 보기/);
   });
   test(dir + ' a paper with places found is laid out for them', async () => {
     const { fileRow } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q: '', select: null, state: { files: {} }, cached: new Set() }, I: {}, MI: {}, esc: x => x, narrow: () => false, drawNow() {}, coverMark: () => '', readBar: () => '', isScan: () => false, isDoc: () => false, titleText: f => f.name, wipTag: () => '', subBits: () => '', boxes: () => false }, { expose: ['fileRow'], swapDeclared: true });
@@ -128,7 +128,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       const row = async (author, offer = null) => (await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q }, esc: (x) => x, isDoc: () => false, paperBits: () => ({ j: '가상법학 제3권 제2호', d: '2022. 3.', p: '' }), offerOf: () => offer, authorText: () => author, narrow: () => true }, { expose: ['subBits'] })).subBits({ id: 'a', name: 'a.pdf' }, '');
       const named = await row('김가온'), alone = await row('');
       assert.equal(named.replace(/<[^>]*>/g, '|'), '|김가온|| · 2022. 3.||가상법학 제3권 제2호|'); assert.match(named, /class="[^"]*\bown\b/);
-      assert.equal((await row('', {})).replace(/<[^>]*>/g, '|'), '|2022. 3.||확인 필요||가상법학 제3권 제2호|', 'no dot at the head of the journal\'s own line');
+      assert.equal((await row('', {})).replace(/<[^>]*>/g, '|'), '|2022. 3.||정보 확인||가상법학 제3권 제2호|', 'no dot at the head of the journal\'s own line');
       assert.equal(alone.replace(/<[^>]*>/g, ''), '2022. 3. · 가상법학 제3권 제2호'); assert.doesNotMatch(alone, /class="[^"]*\bown\b/);
     }
   });
