@@ -31,7 +31,7 @@ function renderDocs(c) {
   const lost = S.written.lost ? '저장 전 문서를 불러오지 못했습니다' : '';
   if (lost) loadWritten().then(() => { if (!S.written.lost) renderBg(); });
   lineFor(all.length ? told((words ? `${shown.length}개` : `전체 ${all.length}개`) + (lost && ' · ' + lost)) : '');
-  if (!shown.length) { paint(c, words ? '<p class="none">검색 결과가 없습니다</p>' : `<div class="empty-big">${I.doc}<p>${lost || '아직 문서가 없습니다'}</p><p class="sub"><button class="link" data-t="newdoc">새 문서</button> · <button class="link" data-t="upload">파일 올리기</button></p></div>`); return; }
+  if (!shown.length) { paint(c, words ? '<p class="none">검색 결과가 없습니다</p>' : `<div class="empty-big">${I.doc}<p>${lost || '아직 문서가 없습니다'}</p><p class="sub"><button class="link" data-t="newdoc">새 문서</button> · <button class="link" data-t="upload">파일 올리기</button> · <button class="link" data-t="newdraft">새 원고</button></p></div>`); return; }
   if (!c.querySelector(':scope > .dc-list')) { c.innerHTML = '<div class="list dc-list"></div>'; c._html = null; }
   patchList(c.firstElementChild, shown, (x) => (x.f || x.d).id, (x) => (x.d ? oldRow(x) : fileRow(x.f, '', false, `<span class="sub-cut">${subOf(x)}</span>`)));
 }

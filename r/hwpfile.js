@@ -1032,10 +1032,11 @@ function finish(d) {
     }
     return out;
   };
-  // the file with what was changed; read again and held against what is on screen before anyone is given it
-  d.save = async () => {
-    const want = says(d), out = await d.write(d.text().filter((t) => t.trim()).join('\n').slice(0, 1000).replace(/\n/g, '\r\n') || '\r\n', used(), renumber()), back = says(await openHwp(out));
-    if (back.length !== want.length || back.some((t, i) => t !== want[i])) fail('저장할 파일을 확인하지 못했습니다');
+  // the file with what was changed; read again and held against what is on screen before anyone is given it.
+  // { verify: false } skips that reading back: only the autosave on this device (app-hwp.js stash) takes it, never a 저장
+  d.save = async ({ verify = true } = {}) => {
+    const want = verify ? says(d) : null, out = await d.write(d.text().filter((t) => t.trim()).join('\n').slice(0, 1000).replace(/\n/g, '\r\n') || '\r\n', used(), renumber());
+    if (verify) { const back = says(await openHwp(out)); if (back.length !== want.length || back.some((t, i) => t !== want[i])) fail('저장할 파일을 확인하지 못했습니다'); }
     return out;
   };
   return d;

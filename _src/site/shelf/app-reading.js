@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { shared, pdfkit, A, Reader, cases, laws, moleg, rules, precq, pfind, papers, naming, $, esc, el, S, I, noteGone, liveFiles, fileById, freshOf, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
-import { render, hasDrafts, labnext } from './app-draw.js';
+import { render, labnext } from './app-draw.js';
 import { stopAsking } from './app-head.js';
 // LOG1502-BEGIN
 import { sendResearchDraft } from './app-memos.js';
@@ -542,7 +542,7 @@ async function openFile(id, at = {}) {
       try { old.reader.destroy(); } catch (e) { /* gone */ } if (old.reader.docRef) old.reader.docRef.destroy();
     }
     S.reader = rd; S.readerId = id; if (at.page == null ? S.state.files[id] !== s : at.resume && S.state.files[id] !== was) goOn(rd); shared.readerTabsSig = JSON.stringify(tabInfo());
-    if (hasDrafts()) labnext('reader', rd, { id, get title() { return citeStem(fileById(id) || f); } });   // LABNEXT-HOOK 4/4 (내 원고 창)
+    labnext('reader', rd, { id, get title() { return citeStem(fileById(id) || f); } });   // LABNEXT-HOOK 4/4 (내 원고 창: the first one too)
     host.classList.remove('rh-next'); host.style.visibility = ''; host._shown = true; host._reader = null;
     rd.focusPages();   // (only now: the reader's own focus at start fell on a hidden host)
     drop();

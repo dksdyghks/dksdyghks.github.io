@@ -167,13 +167,13 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.deepEqual(M.notes(again).map((n) => n.text), ['홍길동, "선거제도와 대표성 - 비례대표제를 중심으로 -", 『공법연구』 제51집 제3호, 한국공법학회, 2023.', '위의 글, 54면.']);
   });
 
-  test(dir + ' a paper opened: the left menu goes, its head shows the name, what is copied of it and the 원고 beside it get the whole title', async () => {
+  test(dir + ' a paper opened: the left menu goes, its head shows the name, what is copied of it get the whole title, and the 원고 beside it is offered even before any draft is written', async () => {
     reset(); const hooks = [], put = [], { document } = browserDefaults(); document.body.appendChild = () => {};
     class Reader { constructor(host, o) { this.o = o; } async start() {} focusPages() {} }
     const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js', 'app-paper-info.js', 'kci-match.js'], {
       S: { ...S, cached: new Set(), prefs: {} }, shared: {}, document, naming, papers, biblio, kci, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({}), noteGone() {}, noteScroll() {}, toast: (t) => put.push(t),
       el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 3 }) },
-      closeRail: () => put.push('menu'), passageDesk() {}, stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), hasDrafts: () => true, rested: () => false, labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
+      closeRail: () => put.push('menu'), passageDesk() {}, stem: (x) => x.replace(/\.pdf$/, ''), shownName: (f) => f.name.replace(/\.pdf$/, '').replace('_', ', '), hasDrafts: () => false, rested: () => false, labnext: (what, rd, o) => hooks.push(o), setTimeout: () => 0,
     });
     const { o } = await openFile('a'); assert.deepEqual([o.title, o.citeTitle(), hooks[0].title, put], ['홍길동, 선거제도와 대표성', '홍길동, 선거제도와 대표성', '홍길동_선거제도와 대표성', ['menu']]);
     file.title = WHOLE;   // (known only since it was opened)
@@ -186,7 +186,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const S3 = { ...S, cached: new Set(), prefs: {}, tabs: [], state: { files: { a: { page: 11, y: .3, at: 50, done: true } } } };
     const { openFile } = await loadShelf(new URL(dir + '/', import.meta.url), ['app-reading.js'], { AGAIN: 1, rested: () => false, goOn: () => went.push(S3.state.files.a.page), saveMarks: async () => { throw new Error('full'); }, api: { putMarks: async (id, list) => { sent.push([id, list]); } },
       S: S3, shared: {}, document, naming, Reader, fileById: (id) => S.index.files.find((f) => f.id === id), isDoc: () => false, tabInfo: () => [], addTab: () => ({ page: 4, y: .1, zoom: 1 }), noteGone() {}, noteScroll() {}, toast: (t) => said.push(t), shownName: (f) => f.name, closeRail() {},
-      el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {}, replaceState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 12, destroy() {} }) }, passageDesk() {}, hasDrafts: () => false, setTimeout: () => 0 });
+      el: () => ({ style: {}, classList: { remove() {} }, remove() {} }), history: { pushState() {}, replaceState() {} }, navigator: { onLine: false }, store: { get: async (k) => (k === 'files' ? new Blob(['x']) : null) }, pdfkit: { openBytes: async () => ({ numPages: 12, destroy() {} }) }, passageDesk() {}, hasDrafts: () => false, labnext: () => {}, setTimeout: () => 0 });
     const at = async (how) => { S3.reader = S3.readerId = null; const { o } = await openFile('a', how); return [o.at.page, o.at.y]; };
     assert.deepEqual(await at({ resume: true }), [11, .3]); assert.deepEqual(await at(), [undefined, undefined], 'opened from the shelf a paper read to its end begins again');
     S3.tabs = [{ id: 'a', at: 60 }]; assert.deepEqual(await at({ tab: true }), [4, .1]); S3.tabs = [{ id: 'a', at: 40 }]; assert.deepEqual(await at({ tab: true }), [11, .3]);

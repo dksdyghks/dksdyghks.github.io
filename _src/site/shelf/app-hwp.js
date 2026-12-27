@@ -24,7 +24,32 @@ import { wipCarry } from './app-wip.js';
 import { dayOf, judgmentOf } from './judgment.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
-const DRAFT = 'hwp:draft:', PLACE = 'hwp:place:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000;   // kept so long after the last stroke, and at the longest while the typing goes on
+const DRAFT = 'hwp:draft:', PLACE = 'hwp:place:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000, KEEP_BIG = 8;   // kept so long after the last stroke, and at the longest while the typing goes on
+// a large document pays more for a keeping: 500 문단 or 1 MB and up, in proportion, up to eight times as long
+const keepScale = (paras = 0, bytes = 0) => Math.min(KEEP_BIG, Math.max(1, paras / 500, bytes / (1024 * 1024)));
+export { keepScale };
+const CONFLICT = ' (충돌 사본)';   // (as drafts.js copyOf names a draft saved over another device's)
+// a name for a copy saved beside the file another device has saved meanwhile: the suffix before the extension, numbered if taken
+export function conflictName(name, taken = []) {
+  const m = /^(.*?)(\.hwpx?)$/i.exec(name || '') || [null, name || '문서', ''], stem = m[1] || '문서', ext = m[2] || '';
+  const base = stem.endsWith(CONFLICT) ? stem : stem + CONFLICT, has = new Set(taken); let out = base + ext, n = 2;
+  while (has.has(out)) out = `${base} ${n++}${ext}`;
+  return out;
+}
+// whether another device saved the file this one has open: the file it was opened from is in the trash, or a later file of the same name stands in its folder
+function clashing(old, name, folder) {
+  if (!old) return false; if (old.trashed) return true;
+  const here = folder ?? null, files = (S.index && S.index.files) || [];
+  return files.some((f) => f.id !== old.id && !f.trashed && f.name === name && (f.folder ?? null) === here && (f.added == null || old.added == null || f.added > old.added));
+}
+// what a paste from another program leaves behind: a table, shapes or a note the editor keeps as letters only
+const NOTE_MARK = /(?:\[\d{1,3}\]|\d{1,3}\))/;
+export function pasteLost(html = '', text = '') {
+  if (html && /<(?:table|thead|tbody|tr|td|th|sup|sub|img|ul|ol|li|h[1-6]|a|font)\b|<(?:b|strong|i|em|u|s|strike)\b|\bstyle\s*=\s*["'][^"']*:[^"']*["']/i.test(html)) return '서식·표·각주 없이 글자만 붙였습니다.';
+  const m = NOTE_MARK.exec(text || '');
+  if (m && text.indexOf(m[0], m.index + m[0].length) >= 0) return '서식·표·각주 없이 글자만 붙였습니다.';   // (a note's mark in the text, and its number again where the note stands)
+  return '';
+}
 // what is not saved yet, on this device; where that has no room for it (or a private window takes none), here for as long as the page stands
 const spare = new Map(), draftOf = (id) => spare.get(id) || store.get('kv', DRAFT + id).catch(() => null), dropDraft = (id) => { spare.delete(id); S.written.delete(id); return store.del('kv', DRAFT + id).catch(() => {}); };
 addEventListener('beforeunload', (e) => { if (spare.size) e.preventDefault(); });
@@ -58,12 +83,12 @@ export class HwpView {
     Object.assign(this, { host, file, doc, was: bytes, query, urls: [], pics: new Map(), touched: new Set(), undo: [], redo: [], editing: false, saved: !draft, rev: 0, kept: 0, fit: 1, clip: null });
     let z = 0; try { z = +localStorage.getItem(ZOOM); } catch (e) { /* this time only */ }
     this.zoom = z >= 0.7 && z <= 2 ? z : host.clientWidth >= 700 ? 1.3 : 1;   // (a page at its printed size is small type on a wide screen)
-    host.innerHTML = `<header class="hw-top"><button type="button" class="ib hw-back" aria-label="책장으로">${I.back}</button><div class="hw-name"><b></b><span class="hw-state" role="status"></span></div>
+    host.innerHTML = `<header class="hw-top"><button type="button" class="ib hw-back" aria-label="책장으로">${I.back}</button><div class="hw-name"><b></b><span class="hw-meta"><span class="hw-state" role="status"></span><span class="hw-count"></span></span></div>
       <div class="hw-acts"><button type="button" class="ib hw-seek" data-a="find" aria-label="검색" title="검색 (Ctrl+F)">${ICO.find}</button><button type="button" class="ib hw-size" data-a="less" aria-label="화면 작게" title="화면 작게">${ICO.less}</button><button type="button" class="ib hw-size" data-a="more" aria-label="화면 크게" title="화면 크게">${ICO.more}</button>
       <button type="button" class="ib hw-out" data-a="out" aria-label="내려받기" title="내려받기">${ICO.out}</button><button type="button" class="btn small hw-main" data-a="edit">고치기</button><button type="button" class="btn small primary hw-dn" data-a="as" aria-haspopup="menu" aria-label="저장 더 보기" title="저장 더 보기">${ICO.down}</button></div></header>
       <div class="hw-bar" role="toolbar" aria-label="고치기 도구"></div><div class="hw-scroll" tabindex="-1"><style></style></div>`;
     this.entitle();
-    this.scroll = $('.hw-scroll', host); this.state = $('.hw-state', host); this.bar = $('.hw-bar', host);
+    this.scroll = $('.hw-scroll', host); this.state = $('.hw-state', host); this.countEl = $('.hw-count', host); this.bar = $('.hw-bar', host);
     $('.hw-back', host).onclick = () => history.back();
     $('.hw-acts', host).onclick = (e) => { const b = e.target.closest('[data-a]'); if (b) this.act(b.dataset.a); };
     const hold = (e) => { if (!e.target.closest('input')) e.preventDefault(); };   // (a tool takes neither the caret nor the keyboard away)
@@ -117,6 +142,23 @@ export class HwpView {
     main.textContent = this.editing ? (this.saved ? '마치기' : '저장') : '고치기'; main.classList.toggle('primary', this.editing); for (const b of [main, $('.hw-dn', this.host)]) b.disabled = !!this.busy;
     for (const [k, l] of [['undo', this.undo], ['redo', this.redo]]) { const b = $(`[data-t=${k}]`, this.bar); if (b) b.disabled = !l.length; }
     this.state.textContent = word || (this.saved ? '' : spare.has(this.file.id) ? '이 기기에 남기지 못했습니다' : '저장 전');
+  }
+  // 글자 수(공백 포함) and the pages as they now stand; a selection adds its own count. Counted a moment after typing, not on every letter
+  countLater(ms = 160) {
+    if (!this.countEl) return; clearTimeout(this.countT);
+    this.countT = setTimeout(() => { this.countT = 0; if (!this.dead) this.showCount(); }, ms);
+  }
+  charCount() { return this.doc.text().reduce((n, t) => n + t.replace(/[\u200b\ufeff]/g, '').length, 0); }
+  selCount() {
+    const r = this.range(); if (!r || (!r.cross && r.a.i === r.z.i)) return 0;
+    let n = 0; for (const { b, from, to } of this.spans(r)) { const p = b._p, at = visible(p).slice(from, to); for (const k of at) if (!p.at[k] || p.at[k].k === 'ch') { const c = p.c[k]; if (c !== '\u200b' && c !== '\ufeff') n++; } }
+    return n;
+  }
+  showCount() {
+    if (!this.countEl) return;
+    const n = (x) => x.toLocaleString('ko-KR'), pages = this.drawn ? this.leaves() : 0, sel = this.selCount();
+    const text = `${pages ? pages + '쪽 · ' : ''}${n(this.charCount())}자${sel ? ` · 선택 ${n(sel)}자` : ''}`;
+    if (this.countEl.textContent !== text) this.countEl.textContent = text;
   }
 
   /* ---------- drawing ---------- */
@@ -218,7 +260,7 @@ export class HwpView {
       if (this.arts.length === 1) this.size();
       for (const p of s.list.paras) { art._body.append(this.block(p)); if (++n % 150 === 0) { await new Promise((r) => setTimeout(r, 0)); if (this.dead) return; } }
     }
-    this.drawn = true; this.renumber(); this.size(); this.relay(true); this.editable();
+    this.drawn = true; this.renumber(); this.size(); this.relay(true); this.editable(); this.showCount();
     if (!this.host.contains(document.activeElement)) this.scroll.focus({ preventScroll: true });   // (PageDown and Tab: in the document, not in the shelf under it)
     if (this.query) this.find(this.query); else if (this.place) this.resume(); else if (this.file.fresh) this.stand([this.doc.sections[0].list, 0, 0]);
   }
@@ -270,7 +312,7 @@ export class HwpView {
     if (all) for (const art of this.arts) for (const box of [art._body, art._ends, art._foot]) for (const b of box.children) unmeasured(b);
     let no = 0; for (const art of this.arts) no = this.layout(art, art._marg.start || no + 1);
     if (held) { const d = held.y() - held.at; if (Math.abs(d) > 0.5) this.scroll.scrollTop += d; }
-    if (this.seek) this.refind();
+    if (this.seek) this.refind(); this.countLater();
   }
   anchor() {
     const v = this.scroll.getBoundingClientRect(), inside = (r) => r && r.bottom > v.top && r.top < v.bottom; let y = null;
@@ -485,7 +527,12 @@ export class HwpView {
     });
     art.addEventListener('compositionend', () => { this.composing = false; setTimeout(() => this.read(), 0); });   // (what was composed is read where it was, wherever the caret has gone meanwhile)
     art.addEventListener('copy', (e) => this.copy(e)); art.addEventListener('cut', (e) => { if (!this.editing) return; this.copy(e); const r = this.range(); if (e.defaultPrevented && r) this.cut(r); });
-    art.addEventListener('paste', (e) => { if (!this.editing) return; e.preventDefault(); this.take(e.clipboardData.getData('text/plain')); });
+    art.addEventListener('paste', (e) => {
+      if (!this.editing) return; e.preventDefault();
+      const cd = e.clipboardData, text = cd.getData('text/plain') || '', html = cd.getData('text/html') || '', why = pasteLost(html, text);
+      if (why) toast(why, 4200);
+      this.take(text);
+    });
     art.addEventListener('drop', (e) => { if (this.editing) e.preventDefault(); });
     art.addEventListener('dragstart', (e) => { if (this.editing) e.preventDefault(); });
     art.addEventListener('click', (e) => {
@@ -632,7 +679,7 @@ export class HwpView {
     if (this.undo.length <= n + 1) return; const all = this.undo.splice(n);
     this.undo.push({ parts: once(all.flatMap((x) => x.parts)), from: all[0].from, to: all[all.length - 1].to, typing: null, t: Date.now() });
   }
-  dirty() { this.saved = false; this.rev++; this.paint(); clearTimeout(this.keepT); const now = Date.now(); this.since ||= now; this.keepT = setTimeout(() => this.keep(), Math.max(0, Math.min(KEEP_MS, this.since + KEEP_MAX - now))); }
+  dirty() { this.saved = false; this.rev++; this.paint(); this.countLater(); clearTimeout(this.keepT); const now = Date.now(); this.since ||= now; const scale = keepScale(this.doc.sections.reduce((n, s) => n + s.list.paras.length, 0), (this.was && this.was.byteLength) || 0); this.keepT = setTimeout(() => this.keep(), Math.max(0, Math.min(KEEP_MS * scale, this.since + KEEP_MAX * scale - now))); }
   back(again) {
     this.flush(); const from = again ? this.redo : this.undo, x = from.pop(); if (!x) return; this.lift();
     for (const p of x.parts) p.l.paras = again ? p.after : p.before;
@@ -651,7 +698,7 @@ export class HwpView {
       const t = d.closest('.hw-note') || d.closest('.hw-b'); if (t) unmeasured(this.top(t));
     }
     for (const x of this.arts) { if (lists.includes(x._s.list)) { const m = margins(x._s); if (!alike(m, x._marg)) x._marg = m; } if (x._set !== x._s.set) { x._set = x._s.set; anew = true; } }   // (another paper, or other notes)
-    if (anew) this.size(); this.renumber(); this.relay(anew); if (at && this.editing) this.stand(at);
+    if (anew) this.size(); this.renumber(); this.relay(anew); if (at && this.editing) this.stand(at); this.countLater();
   }
   stand([l, i, v, zl, zi, zv]) {   // the caret, or the selection, put back
     const d = this.box(l), b = d && d.children[i], z = zl && this.box(zl), zb = z && z.children[zi]; if (b) this.caret(b, v, zb, zv);
@@ -812,7 +859,7 @@ export class HwpView {
     if (this.bared && b !== this.bared) { const x = this.bared; this.bared = null; if (x.isConnected && under(x._p).length && !visible(x._p).length) { x.querySelector('.hw-p').classList.add('hw-none'); this.stale(x); } }   // (the line over a table, open only while the caret is in it)
     const r = this.range(); if (!r) return; this.last = getSelection().getRangeAt(0).cloneRange();
     if (this.pend && !(this.pend.line === r.a.b.querySelector('.hw-p') && this.pend.x.contains(getSelection().focusNode))) { const x = this.pend.x; this.pend = null; if (x.textContent === '\u200b') x.remove(); }
-    this.showState(r);
+    this.showState(r); this.countLater();
   }
   stateOf(r) {
     const spans = this.spans(r), none = !r.cross && r.a.i === r.z.i, ids = new Set(), pids = new Set(), b = r.a.b, cell = b.closest('td');
@@ -1041,7 +1088,7 @@ export class HwpView {
   async stash(rev) {
     const { file: { id, fresh, folder, name }, doc: { kind } } = this, about = { pages: this.leaves(), name: fresh ? this.firstLine() : name.replace(/\.hwpx?$/i, ''), kind, folder: folder ?? null }; let it;
     if (fresh && !about.name && !this.scroll.querySelector('td')) { await dropDraft(id); this.kept = rev; return; }   // (nothing in it: nothing of it is left)
-    try { const bytes = await this.unlaid(() => this.doc.save()); if (this.keeping === rev && !this.saved) { it = { bytes, at: Date.now(), ...about }; S.written.set(id, { at: it.at, ...about }); if (this.dead) renderBg(); await store.put('kv', DRAFT + id, it); this.kept = rev; if (spare.delete(id) && !this.dead) this.paint(); } }
+    try { const bytes = await this.unlaid(() => this.doc.save({ verify: false })); if (this.keeping === rev && !this.saved) { it = { bytes, at: Date.now(), ...about }; S.written.set(id, { at: it.at, ...about }); if (this.dead) renderBg(); await store.put('kv', DRAFT + id, it); this.kept = rev; if (spare.delete(id) && !this.dead) this.paint(); } }
     catch (e) { if (it) spare.set(id, it); if (this.keeping === rev) this.keeping = -1; if (!this.dead) this.paint('이 기기에 남기지 못했습니다'); }
   }
   async bytes() { this.flush(); return this.unlaid(() => (this.doc.changed() ? this.doc.save() : this.was)); }   // (all undone: as it was opened, whatever has been saved or kept since)
@@ -1065,14 +1112,22 @@ export class HwpView {
     m.askName({ title: fresh ? '저장' : '다른 이름으로 저장', name: nth(n), ext, folder: old.folder ?? null, ok: (name, folder) => this.shelve(name, folder), closed: () => { if (!this.dead && matchMedia('(pointer: fine)').matches) this.here(); } });   // (the caret where it was; under a finger the keyboard stays away)
   }
   async shelve(name, folder, old) {   // put on the shelf, and gone on with as that file (old: in the place of which) → whether it is there
-    if (this.busy) return false; this.flush(); this.busy = true; const { rev } = this, { id: was, fresh } = this.file; this.paint('저장하는 중…');
+    if (this.busy) return false; this.flush(); this.busy = true;
+    let put = old, copy = false;
+    if (clashing(old, name, folder)) {   // (another device saved it meanwhile: never put a second file of that name on the shelf without a word)
+      const alt = conflictName(name, ((S.index && S.index.files) || []).filter((f) => !f.trashed && (f.folder ?? null) === (folder ?? null)).map((f) => f.name));
+      const ok = await confirmBox('다른 기기에서 이 문서를 저장했습니다', `이 문서는 다른 기기에서 먼저 저장되어 이 기기의 파일이 바뀌었습니다. 내 내용을 ‘${alt}’ 파일로 따로 저장합니다.`, '충돌 사본으로 저장');
+      if (!ok) { this.busy = false; this.paint(); return false; }
+      name = alt; put = undefined; copy = true;
+    }
+    const { rev } = this, { id: was, fresh } = this.file; this.paint('저장하는 중…');
     try {
-      const made = await this.bytes(), bytes = old ? made : restamp(made), rec = await putHwp(bytes, name, folder, this.doc, { old, typed: !old, pages: this.leaves() });   // (restamp: the shelf knows a file by its bytes)
+      const made = await this.bytes(), bytes = put ? made : restamp(made), rec = await putHwp(bytes, name, folder, this.doc, { old: put, typed: !put, pages: this.leaves() });   // (restamp: the shelf knows a file by its bytes)
       if (old && rec.id !== was) wipCarry(was, rec.id);
       await dropDraft(was);
-      this.file = fileById(rec.id) || { ...(old || { name, folder }), id: rec.id }; if (!this.dead) { this.entitle(); S.readerId = rec.id; history.replaceState({ ...history.state, r: rec.id }, '', '#r=' + rec.id); }
+      this.file = fileById(rec.id) || { ...(put || old || { folder }), name, id: rec.id }; if (!this.dead) { this.entitle(); S.readerId = rec.id; history.replaceState({ ...history.state, r: rec.id }, '', '#r=' + rec.id); }
       if (this.rev === rev) this.saved = true; else { this.keeping = this.kept = -1; this.keep(); }   // (written while this was on its way: kept by the new file's id)
-      this.busy = false; this.paint(); renderBg(); toast(fresh ? '책장에 저장했습니다' : !old ? '새 파일로 저장했습니다. 처음 파일은 그대로 있습니다.' : rec.id === was ? '저장했습니다' : '저장했습니다. 고치기 전 파일은 7일 동안 휴지통에 있습니다.', 5000); return true;
+      this.busy = false; this.paint(); renderBg(); toast(copy ? '충돌 사본으로 저장했습니다. 다른 기기에서 저장한 파일은 그대로 있습니다.' : fresh ? '책장에 저장했습니다' : !old ? '새 파일로 저장했습니다. 처음 파일은 그대로 있습니다.' : rec.id === was ? '저장했습니다' : '저장했습니다. 고치기 전 파일은 7일 동안 휴지통에 있습니다.', 5000); return true;
     } catch (e) {
       this.busy = false; this.paint(); this.keeping = -1;
       await this.unsaved(e && e.code === 'full' ? '저장 공간이 찼습니다.' : '저장하지 못했습니다.'); return false;

@@ -2828,6 +2828,10 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .hw-name b { font-size: calc(15px * var(--fs, 1)); font-weight: 600; line-height: 1.35; letter-spacing: -.01em; color: var(--n-ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hw-state { font-size: max(12px, calc(12px * var(--fs, 1))); line-height: 1.35; color: var(--n-mute); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hw-state:empty { display: none; }
+.hw-meta { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: max(12px, calc(12px * var(--fs, 1))); line-height: 1.35; color: var(--n-mute); }
+.hw-meta .hw-state { flex: none; max-width: 60%; }
+.hw-count { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hw-count:empty { display: none; }
 .hw-acts { flex: none; display: flex; align-items: center; }
 .hw-top .hw-main { height: 40px; min-width: 64px; margin-left: 6px; padding: 0 14px; font-size: calc(14px * var(--fs, 1)); }
 .hw-top .hw-dn { width: 36px; height: 40px; min-width: 0; margin-left: 1px; padding: 0; border-radius: 0 var(--n-r2) var(--n-r2) 0; }

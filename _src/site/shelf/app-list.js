@@ -107,12 +107,13 @@ function onTools(e) { const b = e.target.closest('[data-t]'); if (b) toolDo(b.da
 async function toolDo(t, b) {
   if (t === 'upload') uploadBox();
   else if (t === 'newdoc') newDoc();
+  else if (t === 'newdraft') labnext('writing');   // (the first 원고 too: the writing pane opens with a blank one outside 문서's list)
   else if (t === 'newfolder') {
     const name = await promptBox('새 폴더', '폴더 이름', '', '만들기');
     const id = 'f_' + rid(10);
     if (name && await doOps([{ op: 'addFolder', folder: { id, name, parent: S.view.folder || null } }])) $(`.content .row[data-fid="${id}"]`)?.scrollIntoView({ block: 'nearest' });   // (made from far down the list: shown)
   } else if (t === 'add') {
-    const k = await lit(b, menu(b.getBoundingClientRect(), S.view.kind === 'docs' ? [['newdoc', '새 문서'], ['upload', '파일 올리기']] : [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ['newdoc', '새 문서'], ['saveall', '모두 내려받기'], ['-'], ['select', '여러 개 선택']], null));
+    const k = await lit(b, menu(b.getBoundingClientRect(), S.view.kind === 'docs' ? [['newdoc', '새 문서'], ['newdraft', '새 원고'], ['upload', '파일 올리기']] : [['newfolder', '새 폴더'], ['upload', '파일 올리기'], ['newdoc', '새 문서'], ['saveall', '모두 내려받기'], ['-'], ['select', '여러 개 선택']], null));
     if (k) toolDo(k, b);
   } else if (t === 'sort') {
     // (a phone: the marks to see by are here too — its list has no heading line to hold them)
