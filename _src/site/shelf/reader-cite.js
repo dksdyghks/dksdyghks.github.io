@@ -189,7 +189,7 @@ export class ReaderCite {
   }
   noteForward(to, link) {
     const n = this.$('.rd-note'), body = n.querySelector('.note-t'), v = this.noteView;
-    const ref = v.kind === 'footnote' ? { kind:v.kind, no:v.no, text:v.text, page:v.page, y:v.y, cut:v.cut, ...(v.rect ? {rect:v.rect} : {}) } :
+    const ref = v.kind === 'footnote' ? { kind:v.kind, no:v.no, text:v.text, page:v.page, y:v.y, cut:v.cut, fail:v.fail, ...(v.rect ? {rect:v.rect} : {}) } :
       { kind:v.kind, no:v.no, ref:v.ref, review:v.review, said:v.said };
     const entry = { ref };
     // Preserve form choices, expanded opinions and the exact scroll position.
@@ -240,7 +240,9 @@ export class ReaderCite {
     if (v.kind !== 'footnote' && !this.o.comparison && !this.endCompare && this.keep('card')) this.root.classList.add('legal-side');   // (as the last one was read)
     n.classList.add('case');
     n.classList.toggle('foot-view',v.kind==='footnote');
-    n.innerHTML = `<div class="note-h">${this.noteTrail.length ? `<button class="ib" data-act="back" aria-label="뒤로">${ICON.back}</button>` : ''}<b></b><button class="dock-btn" data-act="dock" aria-pressed="${this.root.classList.contains('legal-side')}">${this.root.classList.contains('legal-side') ? '띄우기' : '나란히'}</button><button class="ib" data-act="copy" aria-label="복사">${ICON.copy}</button><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div><div class="note-t"></div>`;
+    // (a footnote that may go on past what was read says so, apart from its words: the note text and what is copied do not carry it)
+    const cut = v.kind === 'footnote' ? this.footCutHtml(v) : '';
+    n.innerHTML = `<div class="note-h">${this.noteTrail.length ? `<button class="ib" data-act="back" aria-label="뒤로">${ICON.back}</button>` : ''}<b></b><button class="dock-btn" data-act="dock" aria-pressed="${this.root.classList.contains('legal-side')}">${this.root.classList.contains('legal-side') ? '띄우기' : '나란히'}</button><button class="ib" data-act="copy" aria-label="복사">${ICON.copy}</button><button class="ib" data-act="x" aria-label="닫기">${ICON.close}</button></div>${cut}<div class="note-t"></div>`;
     const head = n.querySelector('.note-h b'), body = n.querySelector('.note-t');
     if (v.kind === 'footnote') {
       head.textContent='각주 '+v.no;
@@ -295,11 +297,42 @@ export class ReaderCite {
         this.notePlace(); this.focusPages(); return;   // (beside it the paper is read on: the reading keys are the pages')
       }
       if (b.dataset.act === 'back') { this.noteBack(); return; }
+      if (b.dataset.act === 'again' && v.kind === 'footnote') { this.footAgain(v); return; }   // (the next column or page read once more)
       // (a decision's copy is its full form, read when tapped: its 판례집 book may have come since it was shown)
       if (b.dataset.act === 'copy') this.copy(typeof v.copy === 'function' ? v.copy() : v.copy, v.note ? v.note() : '');
       this.hideNote(b.dataset.act === 'x');
     };
     this.notePlace();
+  }
+  // (a note whose last line runs to the edge may go on in the next column or page. When what follows could not be read — or a
+  // scan has no word whether it goes on — the box says so in a line of its own, outside the footnote's words: copying the
+  // note, by its button or through what noteHtml gives, never includes it. 다시 읽기 only where reading it failed)
+  footCutHtml(v) {
+    if (!v || v.kind !== 'footnote' || !v.cut) return '';
+    return `<div class="note-cut" role="status"><span>${esc(`각주 ${v.no} · 이어지는 부분 확인 필요`)}</span>${v.fail ? '<button type="button" class="note-again" data-act="again">다시 읽기</button>' : ''}</div>`;
+  }
+  async footAgain(v) {
+    if (!v || v.kind !== 'footnote' || v.busy) return;
+    v.busy = true;
+    const btn = this.$('.rd-note [data-act="again"]');
+    if (btn) { btn.disabled = true; btn.textContent = '다시 읽는 중…'; }
+    try {
+      const q = v.page, pg = this.pages[q];
+      let p = pg, note = p?.items ? this.notesOf(p).notes.find((x) => x.no === v.no) : null;
+      if (!note && pg) {
+        const r = await pageItems(this.doc, q, pg.pdfPage);
+        p = { n: q, items: r.page, pdfPage: r.pdfPage };
+        note = this.notesOf(p).notes.find((x) => x.no === v.no);
+      }
+      if (!note) { if (this.noteView === v) { v.busy = false; btn && (btn.disabled = false, btn.textContent = '다시 읽기'); } return; }
+      note.whole = undefined;   // (a fresh reading of the columns and pages that follow)
+      const text = await this.wholeNote(p, note);
+      if (this.noteView !== v) return;
+      v.busy = false; v.text = text; v.cut = note.cut; v.fail = note.cutFail;
+      this.noteShow(v);   // (its links, words and this line made afresh; still outside the copied words)
+    } catch (e) {
+      if (this.noteView === v) { v.busy = false; if (btn) { btn.disabled = false; btn.textContent = '다시 읽기'; } this.o.toast?.('이어지는 부분을 다시 읽지 못했습니다', 3600); }
+    }
   }
   // (a judgment opened from a note's box: the note, and the page it is on)
   saidIn(v) {
@@ -398,7 +431,7 @@ export class ReaderCite {
       const met = notes.findLast(meant), his = met || !other && by.length && notes.findLast((n) => namesWork(n, { ...ask, any: true })), n = his?.of || his;
       if (n) {
         const { W, H } = p.items;
-        other = { kind: 'footnote', no: n.no, text: await this.wholeNote(p, n), cut: n.cut, page: q, y: n.y0 / H, rect: [n.x0 / W, n.y0 / H, (n.x1 - n.x0) / W] };
+        other = { kind: 'footnote', no: n.no, text: await this.wholeNote(p, n), cut: n.cut, fail: n.cutFail, page: q, y: n.y0 / H, rect: [n.x0 / W, n.y0 / H, (n.x1 - n.x0) / W] };
         if (met) return other;
       }
       if (all.length && !notes.length && q < v.page) return other;
@@ -789,7 +822,7 @@ export class ReaderCite {
     this.hideNote();
     this.lay('pop', true, () => { this.clearSel(); this.hidePop(); });
   }
-  hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.openMark = null; this.markPair = null; this.mainQuote = null; this.hideNote(); this.lay('pop', false); }
+  hidePop() { const pop = this.$('.rd-pop'); if (pop) { pop.hidden = true; pop.classList.remove('slim', 'in', 'below'); } this.popKind = null; this.openMark = null; this.markPair = null; this.mainQuote = null; this.hideNote(); this.lay('pop', false); const pen = this.$('.rd-pen'); if (pen && typeof pen.setAttribute === 'function') pen.setAttribute('aria-expanded', 'false'); }
   // note: what the copied text leaves unsaid, said with it ('판례집 상·하 권은 확인하지 못했습니다')
   // Unverified pagination stays explicitly PDF-relative.
   citationPage(first, last = first) {

@@ -265,7 +265,7 @@ export class ReaderRefs {
         this.hideNote(true);
         this.noteTrail=[]; this.noteFrom={x,y}; this.noteSide=null;
         const rect=Number.isFinite(n.x0) && n.x1>n.x0 ? [n.x0/p.items.W, n.y0/p.items.H, (n.x1-n.x0)/p.items.W] : null;
-        this.noteShow({kind:'footnote',no:n.no,text,cut:n.cut,page:p.n,y:n.y0/p.items.H,...(rect ? {rect} : {})});
+        this.noteShow({kind:'footnote',no:n.no,text,cut:n.cut,fail:n.cutFail,page:p.n,y:n.y0/p.items.H,...(rect ? {rect} : {})});
         return;
       }
       let to;
@@ -297,15 +297,21 @@ export class ReaderRefs {
   // (A note that ends in a full stop, or as a citation does, is probably whole: its rest must then stand right over the note
   // numbered next, at the lines' own distance.)
   async wholeNote(p,n) {
-    if (n.on && this.ocr?.[p.n+1] && !ENDED.test(n.text)) {   // (a scan: only what stands over the number that comes next)
-      const {inWord} = this.lineEnds(), {rest} = this.A.scanFootnotes(this.ocr[p.n+1],inWord);
-      if (rest?.next === n.no+1) { n.rests=[{page:p.n+1,...rest}]; return n.text+(inWord(n.text,rest.text) ? '' : ' ')+rest.text; }
+    if (n.on && !ENDED.test(n.text)) {   // (a scan: only what stands over the number that comes next)
+      if (this.ocr?.[p.n+1]) {
+        try {
+          const {inWord} = this.lineEnds(), {rest} = this.A.scanFootnotes(this.ocr[p.n+1],inWord);
+          if (rest?.next === n.no+1) { n.rests=[{page:p.n+1,...rest}]; n.cut = 0; return n.text+(inWord(n.text,rest.text) ? '' : ' ')+rest.text; }
+        } catch { /* the next page cannot be read: the note as far as this one has it */ }
+      }
+      n.cut = 1;   // (a scan reaching the margin: whether it goes on is not told — it is not taken for whole)
+      return n.whole || n.text;
     }
     if (n.whole || !n.run) return n.whole || n.text;
     const {inWord} = this.lineEnds?.() || {}, two = (q) => this.A.twoColumns(q,this.stats || undefined);
     let text = n.text, end = n.run.end, at = p, c = n.run.col, items = p.items;
     const rests = n.rests = [];
-    n.cut = +!!end;
+    n.cut = +!!end; n.cutFail = false;
     try {
       for (let k = 0; k < 3; k++) {
         if (c === 0 && two(items)) c = 1;
@@ -319,9 +325,9 @@ export class ReaderRefs {
         text += (inWord?.(text,rest.text) ? '' : ' ')+rest.text; end = rest.end; rests.push({page:at.n,...rest});
         if (!end) break;
       }
-      n.whole = text; n.cut = +!!end;
-    } catch { /* the next page cannot be read: the note as far as this one has it */ }
-    return n.whole || n.text;
+      n.whole = text; n.cut = +!!end; n.cutFail = false;
+    } catch { n.cutFail = +!!end; /* the next page cannot be read: the note as far as this one has it */ }
+    return n.whole || text;
   }
   // What the notes printed on page p name, as the box of a note links it (noteLinks): the titles of papers and the notes
   // before. → [{ kind:'cited', cited | note, no, page, i, at }]: at, its letters' places in casesFor's text of the page, where

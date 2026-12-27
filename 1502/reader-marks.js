@@ -1,7 +1,7 @@
 // The reader's marks (part of the Reader, reader.js): the closed paper at the end and its pen marks, 넘겨 보기 through the
 // marked passages, the marks drawn on the pages, the highlighter dots, 되돌리기 and 지우기, and marks added or changed.
 import { brief } from './naming.js';
-import { HL, HL_NAMES, ICON, LIGHT_HL, UL, UL_NAMES, clamp, covers, el, esc, gradeSVG, isMark, penDraw, readOrder } from './reader.js';
+import { HL, HL_NAMES, ICON, LIGHT_HL, LIGHT_NOTE, UL, UL_NAMES, clamp, covers, el, esc, gradeSVG, isMark, penDraw, readOrder } from './reader.js';
 
 export class ReaderMarks {
   // the end comes into view: the closed paper settles in, once; its small cover is made from the first page a little before
@@ -193,6 +193,42 @@ export class ReaderMarks {
     this.o.onMarks && this.o.onMarks(this.allMarks.slice());
   }
   markCount() { const n = this.listMarks().length, b = this.$('.rd-panel .seg [data-tab="marks"]'); if (b) b.textContent = n ? `표시 ${n}` : '표시'; const w = this.$('.rd-tools [data-walk]'); if (w) w.hidden = !n; this.cjBuild(); }
+  /* ---------------- the next pen mark: what the Pencil will draw, shown before its first stroke ---------------- */
+  // (a finger's underline, then the Pencil: the stroke goes on underlining. The chip says so, and in what colour — pressed,
+  // the same colours the selection bar offers; choosing one sets the next stroke alone and marks no text)
+  penName() {
+    const ul = this.lastMark === 'ul';
+    const list = ul ? UL : HL, i = list.indexOf(ul ? this.ulColor : this.hlColor);
+    const c = i < 0 ? '' : ul ? UL_NAMES[i] : i === HL.length - 1 ? '주황' : HL_NAMES[i];
+    return `${c ? c + ' ' : ''}${ul ? '밑줄' : '형광펜'}`;
+  }
+  penPaint() {
+    const b = this.$ && this.$('.rd-pen'); if (!b) return;
+    const ul = this.lastMark === 'ul', name = this.penName(), c = ul ? this.ulColor : this.hlColor;
+    b.innerHTML = `<i class="pen-sw ${ul ? 'ul' : 'hl'}" style="--c:${esc(c)}"></i><span class="pen-tx">펜 · ${esc(name)}</span>`;
+    if (b.setAttribute) {
+      b.setAttribute('aria-label', `펜 · ${name} · 색 고르기`);
+      b.title = `다음 펜 표시: ${name} · 누르면 색을 고릅니다`;
+    }
+  }
+  penPalette(btn) {
+    const b = btn && btn.getBoundingClientRect ? btn : this.$('.rd-pen'); if (!b) return;
+    const pop = this.$('.rd-pop'); if (!pop) return;
+    const ul = this.lastMark === 'ul';
+    pop.classList.add('slim');
+    pop.innerHTML = `<div class="pop-row pal">${HL.map((c, i) => `<button type="button" data-mk="hl" data-c="${c}" class="pd ${!ul && c === this.hlColor ? 'on' : ''}" style="--c:${c}" aria-label="형광펜 ${HL_NAMES[i]}" title="형광펜 ${HL_NAMES[i]}"${!ul && c === this.hlColor ? ' aria-pressed="true"' : ''}><i></i></button>`).join('')}<span class="sep"></span>${UL.map((c, i) => `<button type="button" data-mk="ul" data-c="${c}" class="pl ${ul && c === this.ulColor ? 'on' : ''}" style="--c:${c}" aria-label="밑줄 ${UL_NAMES[i]}" title="밑줄 ${UL_NAMES[i]}"${ul && c === this.ulColor ? ' aria-pressed="true"' : ''}><i></i></button>`).join('')}</div>${LIGHT_NOTE}`;
+    pop.onclick = (e) => {
+      const x = e.target && e.target.closest && e.target.closest('button[data-mk]'); if (!x) return;
+      const kind = x.dataset.mk, c = x.dataset.c;
+      if (kind === 'ul' ? !UL.includes(c) : kind === 'hl' ? !HL.includes(c) : true) return;
+      if (kind === 'ul') this.ulColor = c; else this.hlColor = c;
+      this.lastMark = kind;
+      this.o.onPrefs && this.o.onPrefs({ hl: this.hlColor, ul: this.ulColor, last: this.lastMark });
+      this.penPaint(); this.hidePop();
+    };
+    this.showPop('pen', b.getBoundingClientRect(), true);
+    if (b.setAttribute) b.setAttribute('aria-expanded', 'true');
+  }
   /* ---------------- a dot for each highlighter colour beside 넘겨 보기: pulled up or down, to its nearest highlight ---------------- */
   // One dot for each highlighter colour this paper has (in the palette's order; the light orange is no 표시 and has none,
   // underlines neither): pulled up, to the nearest of that colour above where the reading is; pulled down — or tapped — to
@@ -454,6 +490,7 @@ export class ReaderMarks {
     this.allMarks.push(...list);
     this.lastMark = list[0].kind;
     this.o.onPrefs && this.o.onPrefs({ hl: this.hlColor, ul: this.ulColor, last: this.lastMark });
+    this.penPaint();
     this.changed();
     if (duplicates.size) this.flash(duplicates);
   }

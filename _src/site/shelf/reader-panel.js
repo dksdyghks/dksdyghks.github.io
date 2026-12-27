@@ -52,7 +52,7 @@ export class ReaderPanel {
       <input type="range" min="0" max="${this.N - 1}" value="${cur}">
       ${this.o.onPrinted ? `<form class="jump-no"><b>논문에 찍힌 쪽 번호</b><label><em></em><input type="number" inputmode="numeric" min="1" max="99999" autocomplete="off" aria-label="논문에 찍힌 쪽 번호">쪽</label><button type="submit" disabled>저장</button></form>` : ''}
       ${up ? `<div class="jump-size"><span>크기</span><button type="button" class="ib" data-size="zout" aria-label="작게">${ICON.minus}</button><button type="button" class="jump-pct" title="처음 크기로"></button><button type="button" class="ib" data-size="zin" aria-label="크게">${ICON.plus}</button></div>` : ''}
-      ${up ? `<div class="jump-fit">${this.viewOpts()}</div>` : this.o.comparison ? '' : `<label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''} data-view="fit"><span>여백 맞춤</span></label>`}</div>`;
+      ${up ? `<div class="jump-fit">${this.viewOpts()}${this.o.comparison ? '' : '<button type="button" class="jump-peek" data-peek>이 쪽 전체 확인</button>'}</div>` : this.o.comparison ? '' : `<label class="opt jump-fit"><input type="checkbox"${this.fitOn() ? ' checked' : ''} data-view="fit"><span>여백 맞춤</span></label><button type="button" class="jump-peek" data-peek>이 쪽 전체 확인</button>`}</div>`;
     this.root.appendChild(box);
     if (up) {
       const r = from.getBoundingClientRect(), pct = box.querySelector('.jump-pct'), size = () => { pct.textContent = Math.round(this.zoom * 100) + '%'; };
@@ -99,6 +99,8 @@ export class ReaderPanel {
     num.addEventListener('input', () => { err.hidden = true; });
     const close = this.jumpEnd = () => { const had = box.contains(document.activeElement); this.jumpEnd = null; this.lay('jump', false); box.remove(); from.removeAttribute('aria-expanded'); if (had) this.focusPages(); };
     this.lay('jump', true, close);
+    const look = box.querySelector('[data-peek]');
+    if (look) look.onclick = () => { close(); this.peekStart(); };   // (the whole page for a glance, then the very place read)
     box.onkeydown = (e) => { if (e.key === 'Escape' && !e.isComposing) { e.preventDefault(); close(); } };
     if (matchMedia('(pointer: coarse)').matches) { num.onfocus = () => num.select(); rng.focus(); } else { num.focus(); num.select(); }   // (a phone: its keyboard would cover the slider — it comes when the number is pressed)
     rng.oninput = () => { num.value = Number(rng.value) + 1 + off; printAt(Number(rng.value)); sec(Number(rng.value)); go(Number(rng.value)); };
@@ -114,6 +116,87 @@ export class ReaderPanel {
     };
     num.onkeydown = (e) => { if (e.key === 'Enter') box.querySelector('.go').click(); };
     box.onclick = (e) => { if (e.target === box) close(); };
+  }
+
+  /* ---------------- 이 쪽 전체 확인: the whole page and where the reading is, for a glance, then back to the very place ---------------- */
+  // (the preview lies over the paper or stands in the empty room beside it; it reads the page small without touching 여백 맞춤,
+  // the zoom, this device's settings or the paper beside. 읽던 자리로 puts back the same scale and scroll position, or the
+  // same lines where the screen was turned meanwhile)
+  peekStart() {
+    if (this.dead || this.peek || this.o.comparison || !this.pages.length) return false;
+    if (this.drag || this.press || this.two) return false;
+    const s = this.scroller, page = this.current().page, p = this.pages[page];
+    if (!s || !p || !p.el || !p.el.getBoundingClientRect) return false;
+    const pr = p.el.getBoundingClientRect(), sr = s.getBoundingClientRect(), c0 = p.c0 || 0, c1 = p.c1 || 0;
+    if (!pr.width || !pr.height || !sr.width || !sr.height) return false;
+    const box = [
+      clamp((Math.max(sr.left, pr.left) - pr.left) / pr.width, 0, 1),
+      clamp((Math.max(sr.top, pr.top + c0) - pr.top) / pr.height, 0, 1),
+      clamp((Math.min(sr.right, pr.right) - pr.left) / pr.width, 0, 1),
+      clamp((Math.min(sr.bottom, pr.bottom - c1) - pr.top) / pr.height, 0, 1),
+    ];
+    if (box[2] - box[0] < 0.01) { box[0] = 0; box[2] = 1; }
+    if (box[3] - box[1] < 0.01) { box[1] = 0; box[3] = 1; }
+    const full = s.scrollWidth > s.clientWidth + 1;
+    const st = this.peek = { page, box, zoom: this.zoom, scale: this.scale, top: s.scrollTop, left: s.scrollLeft, w: s.clientWidth, at: this.readingAt(),
+      ...(full && p.cw ? { x: clamp((s.scrollLeft + s.clientWidth / 2 - this.pageLeft(p, s.scrollWidth)) / p.cw, 0, 1) } : {}) };
+    const ov = this.$('.rd-peek') || el('div', 'rd-peek');
+    ov.innerHTML = `<div class="peek-card" role="group" aria-label="이 쪽 전체 확인">
+      <div class="peek-h"><b>이 쪽 전체 확인</b><span>${esc(this.pageName(page))}</span></div>
+      <div class="peek-page" style="aspect-ratio:${p.w}/${p.h}"><canvas aria-hidden="true"></canvas><i class="peek-view" aria-hidden="true" style="left:${(box[0] * 100).toFixed(2)}%;top:${(box[1] * 100).toFixed(2)}%;width:${((box[2] - box[0]) * 100).toFixed(2)}%;height:${((box[3] - box[1]) * 100).toFixed(2)}%"></i></div>
+      <p class="peek-n">테두리 안이 지금 읽던 영역입니다</p>
+      <button type="button" class="btn primary peek-back" data-peek="back">읽던 자리로</button></div>`;
+    if (!ov.parentNode && this.root.appendChild) this.root.appendChild(ov);
+    // (a wide reader with room beside the page column: the card stands there, the paper left undimmed)
+    let side = '';
+    const geo = this.root.getBoundingClientRect ? this.root.getBoundingClientRect() : null, pages = this.pagesEl?.getBoundingClientRect?.();
+    if (geo && pages && geo.width >= 900 && pages.width) {
+      const right = geo.right - pages.right, left = pages.left - geo.left;
+      if (Math.max(left, right) >= 250) side = right >= left ? 'right' : 'left';
+    }
+    ov.classList.toggle('side', !!side); ov.classList.toggle('right', side === 'right'); ov.classList.toggle('left', side === 'left');
+    ov.onclick = (e) => { if (e.target === ov || (e.target && e.target.closest && e.target.closest('[data-peek="back"]'))) this.peekEnd(); };
+    this.lay('peek', true, () => this.peekEnd());
+    const back = ov.querySelector && ov.querySelector('[data-peek="back"]'); if (back && back.focus) back.focus({ preventScroll: true });
+    this.peekPaint(st);
+    return true;
+  }
+  async peekPaint(st) {
+    const ov = this.$('.rd-peek'), cv = ov && ov.querySelector && ov.querySelector('canvas'), p = this.pages[st.page];
+    if (!cv || !p) return;
+    try {
+      const pg = p.pdfPage || await this.doc.getPage(st.page + 1);
+      if (this.peek !== st || this.dead) return;
+      const base = pg.getViewport({ scale: 1 });
+      const ratio = Math.min(window.devicePixelRatio || 1, 2), k = Math.min(340 / base.width, 1);
+      const vp = pg.getViewport({ scale: k * ratio });
+      cv.width = Math.max(1, Math.round(vp.width)); cv.height = Math.max(1, Math.round(vp.height));
+      const ctx = cv.getContext('2d', { alpha: false }); if (!ctx) return;
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cv.width, cv.height);
+      const task = st.task = pg.render({ canvasContext: ctx, viewport: vp });
+      await task.promise;
+      if (this.peek !== st || this.dead) return;
+      st.task = null;
+      this.ink?.(ctx, cv.width, cv.height);
+    } catch (e) { /* the card stays, with the reading area marked on it */ }
+  }
+  peekEnd() {
+    const st = this.peek; if (!st) return false;
+    this.peek = null;
+    try { st.task?.cancel?.(); } catch (e) { /* already read */ }
+    const ov = this.$('.rd-peek'); if (ov) { ov.onclick = null; if (ov.remove) ov.remove(); }
+    this.lay('peek', false);
+    if (this.dead || !this.pages.length) return true;
+    const s = this.scroller, page = clamp(st.page, 0, this.N - 1);
+    if (this.scale === st.scale && this.zoom === st.zoom && s.clientWidth === st.w) {   // (nothing moved it meanwhile: the very place, to the pixel)
+      s.scrollTop = st.top; s.scrollLeft = st.left;
+    } else {   // (turned or resized while looking: the same lines, not their old pixels)
+      this.scrollToPage(page, st.at.f > 0 && st.at.f < 1 ? st.at.f : 0, false);
+      if (st.x != null) this.restoreColumn(page, st.x);
+    }
+    this.still();
+    this.focusPages();
+    return true;
   }
 
   /* ---------------- actions ---------------- */
@@ -148,6 +231,7 @@ export class ReaderPanel {
     if (a === 'panel') { this.setPanel(this.$('.rd-panel').hidden); return; }
     if (a === 'toc' || a === 'marks' || a === 'memos') { this.colToggle(a); return; }
     if (a === 'share') { this.o.onShare && this.o.onShare(b); return; }
+    if (a === 'pen') { this.penPalette(b); return; }   // (the pen's colours: the next stroke only, no mark laid)
     if (a === 'jump') { this.jump(); return; }
     if (a === 'top') { this.clearSel(); this.leave(); this.scrollToPage(0, 0, false); return; }
     if (a === 'zin') this.zoomBy(1.2);
@@ -319,7 +403,7 @@ export class ReaderPanel {
     this.lit();
     if (t === 'memos') { this.renderMemos(); this.loadMemos(); this.o.onMemos?.(); return; }
     if (t === 'toc') this.tocDraw(box, center);
-    else if (t === 'view') box.innerHTML = this.viewOpts(this.fitText && !this.col ? '이 문서는 본문 폭을 찾지 못해 쪽 전체로 봅니다' : '');
+    else if (t === 'view') box.innerHTML = this.viewOpts(this.fitText && !this.col ? '이 문서는 본문 폭을 찾지 못해 쪽 전체로 봅니다' : '') + (this.o.comparison ? '' : '<button type="button" class="jump-peek" data-peek>이 쪽 전체 확인</button>');
     else {
       const all = this.marks(), ms = this.listMarks().sort(readOrder), light = all.length - ms.length;
       const apart = light ? `<p class="mk-n">주황 형광펜 ${light}개는 목록에 넣지 않았습니다</p>` : '';
@@ -623,6 +707,7 @@ export class ReaderPanel {
   }
 
   panelClick(e) {
+    if (e.target.closest('[data-peek]')) { this.peekStart(); return; }
     const mb = e.target.closest('[data-memo]'); if (mb) { this.memoPanelClick(mb); return; }
     const er = e.target.closest('[data-er]'); if (er) { this.erase(er.dataset.er); return; }
     if (e.target.closest('[data-case-of]')) { this.o.onCase(); return; }

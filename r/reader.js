@@ -239,6 +239,7 @@ export class Reader {
           <button data-walk aria-label="표시한 곳만 넘겨 보기" title="표시한 곳만 넘겨 보기" hidden>${ICON.walk}<span>넘겨 보기</span></button>
           <div class="rd-cj" role="group" aria-label="형광펜 색별로 건너가기" hidden></div>
           <button type="button" class="cj-pal" data-cjpal aria-label="색 펼치기" title="색 펼치기"><i class="pal"></i></button>
+          <button type="button" class="rd-pen" data-a="pen" aria-haspopup="true" aria-expanded="false" aria-label="다음 펜 표시 · 색 고르기"></button>
           <button data-undo aria-label="되돌리기" title="되돌리기 (${/Mac|iP/.test(navigator.platform) ? '⌘Z' : 'Ctrl+Z'})" hidden>${ICON.undo}<span>되돌리기</span></button>
           <button data-a="top" aria-label="맨 위로" title="맨 위로">${ICON.top}</button>
           <button class="rd-zoom" data-a="zout" aria-label="작게" title="작게">${ICON.minus}</button>
@@ -347,6 +348,7 @@ export class Reader {
     this.$('.rd-scrim').onclick = () => this.setPanel(false);   // (a tap beside the panel, over the page, closes it)
     this.$('.rd-ret').onclick = (e) => { const b = e.target.closest('[data-ret]'); if (!b) return; if (b.dataset.ret === 'go') this.goBack(); else this.dropRet(); };
     this.cjFit(true);   // (the columns stand before the pages are first laid)
+    this.penPaint();    // (what the next Pencil stroke will draw, before the first stroke)
     this.wire();
   }
 
@@ -2999,6 +3001,7 @@ export class Reader {
       if (e.defaultPrevented || e.isComposing) return;
       if (this.host.classList.contains('rd-busy')) { this.o.onTab?.(this.o.id); return; }   // (another paper on its way: given up, this one stays)
       const side=ref ? peer : this;
+      if (this.peek && !ref) { this.peekEnd(); return; }   // (the whole-page glimpse, over the paper it belongs to)
       if (side.noteView || !side.$('.rd-note').hidden) {side.hideNote(true);return;}
       if (peer && (peer.noteView || this.noteView)) return;
       if (side.jumpEnd) { side.jumpEnd(); return; }
@@ -3007,6 +3010,7 @@ export class Reader {
       if (!field && side.$('.rd-find') && !side.$('.rd-find').hidden) { side.action('closefind'); return; }   // (its key goes the same way from the pages as from its words)
       if (this.endCompare) {this.endCompare();return;}
     }
+    if (this.peek && !ref) return;   // (until read past, or put away)
     if (ref) {
       if (e.target.closest('.rd-note') || !(e.ctrlKey || e.metaKey) || e.altKey) return;
       if (!['=','+','-','0'].includes(e.key)) return;
@@ -3076,6 +3080,7 @@ export class Reader {
     this.cancelTabDrag?.(); this.cancelColorDrag?.();
     clearTimeout(this.tabClickTimer);
     this.cancelFoot();
+    if (this.peek) { try { this.peek.task?.cancel?.(); } catch (e) { /* ignore */ } this.peek = null; this.lay('peek', false); }
     this.noteView = null; this.noteTrail = [];
     // Resolve a completed stroke before removing its PDF text layer. Do
     // not persist an unfinished preview when switching tabs mid-stroke.
