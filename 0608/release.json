@@ -54,8 +54,8 @@
   "app-ui.js?v=0d86d2054a": "0d86d2054a",
   "app-upload.js?v=cadf5715a8": "cadf5715a8",
   "app-wip.js?v=b3f749a82a": "b3f749a82a",
-  "app.css?v=4293d30945": "4293d30945",
-  "app.js?v=a29a36d983": "0acc5ee1ae",
+  "app.css?v=e096133cf0": "e096133cf0",
+  "app.js?v=101ae48d7e": "0acc5ee1ae",
   "apple-touch-icon.png": "3f9f32648f",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -113,15 +113,15 @@
   "pfind.js?v=37a2102f72": "37a2102f72",
   "precq.js?v=80cbab797e": "80cbab797e",
   "quoted.js?v=9b85089131": "9b85089131",
-  "reader-cite.js?v=609f140156": "609f140156",
+  "reader-cite.js?v=07099e70c5": "07099e70c5",
   "reader-find.js?v=430c16a717": "430c16a717",
   "reader-loupe.js?v=c4ebb067ac": "c4ebb067ac",
-  "reader-marks.js?v=285b5ad886": "285b5ad886",
-  "reader-panel.js?v=ad91826231": "ad91826231",
-  "reader-refs.js?v=b87edb69c5": "b87edb69c5",
+  "reader-marks.js?v=5df6db7f43": "5df6db7f43",
+  "reader-panel.js?v=b7a7caebab": "b7a7caebab",
+  "reader-refs.js?v=be485ba837": "be485ba837",
   "reader-select.js?v=474ce51baa": "474ce51baa",
   "reader-slip.js?v=bbad6e8798": "bbad6e8798",
-  "reader.js?v=1bc4c5af75": "1bc4c5af75",
+  "reader.js?v=87dd1da46e": "87dd1da46e",
   "recommend-law.js?v=37dfacc035": "37dfacc035",
   "recommend.js?v=f76bbe51fd": "f76bbe51fd",
   "refexport.js?v=4daed07df4": "4daed07df4",
@@ -135,5 +135,5 @@
   "verify.js?v=47ad5757f7": "47ad5757f7",
   "zipkit.js?v=c5847faeb2": "c5847faeb2"
  },
- "v": "a29a36d983"
+ "v": "101ae48d7e"
 }
