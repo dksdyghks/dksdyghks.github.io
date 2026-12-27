@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIRS = [path.join(ROOT, '_src/site/shelf'), ...['1502', '0608'].map((r) => path.join(ROOT, r))];
+const DIRS = [path.join(ROOT, '_src/site/shelf'), ...['1502'].map((r) => path.join(ROOT, r))];
 const back = (n) => new Date(Date.now() + 9 * 3600e3 - n * 864e5).toISOString().slice(0, 10), plain = (h) => h.replace(/<\/(?:b|p|span|div|button|small|li|h4)>/g, ' ').replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').trim();
 // the server, played: answers by op and params; what it was asked is kept
 function world(answers) {

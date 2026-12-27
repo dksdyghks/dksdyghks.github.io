@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 import { device } from './lib-kciq.mjs';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   test(dir+' KCI search reopens offline using only the stored files', async()=>{
     const {network,saved,requests,env}=device();
     // Recreate the module each time (kciq.js as shipped, loaded afresh). No promises or decoded shards survive.

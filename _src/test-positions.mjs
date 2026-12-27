@@ -6,7 +6,7 @@ import { loadShelf } from './lib-module-harness.mjs';
 const contents=(dir,f)=>readFileSync(new URL(dir+'/'+f,import.meta.url),'utf8').replace(/\?v=\w+/g,'');
 const code=dir=>contents(dir,'app-places.js');
 const src=code('site/shelf');
-for(const r of ['1502','0608'])test(r+' uses the tested reading-position handlers',()=>assert.ok(src===code('../'+r)));
+for(const r of ['1502'])test(r+' uses the tested reading-position handlers',()=>assert.ok(src===code('../'+r)));
 
 // the reading positions as shipped (app-places.js), each session a fresh load of the app
 async function session(db={}, online=true, more={}){

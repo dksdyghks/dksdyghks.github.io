@@ -9,7 +9,7 @@ const noop = () => {}, never = new Promise(noop), tick = (ms = 0) => new Promise
 const soon = (p, ms = 500) => Promise.race([p.then((v) => ['came', v], (e) => ['failed', e]), tick(ms).then(() => ['waits'])]);
 const slice = (src, a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j); };
 
-for (const room of ['site/shelf/', '../1502/', '../0608/']) {
+for (const room of ['site/shelf/', '../1502/']) {
   const dir = new URL(room, import.meta.url), text = (f) => readFileSync(new URL(f, dir), 'utf8');
 
   test(room + ' the bookmarks are read from this device alone: the shelf does not wait for the paper index, whose journals come later', async () => {
@@ -72,7 +72,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
   });
 
   test(room + ' 다시 불러오기 on a line that brings only some parts keeps this device\'s copies of the app', async () => {
-    const own = slice(text('index.html'), '  function fresh() {', '  function stuck() {'), at = 'https://example.invalid/1/', own1 = room.includes('0608') ? 'shelf0608-app-1' : 'shelf-app-1';
+    const own = slice(text('index.html'), '  function fresh() {', '  function stuck() {'), at = 'https://example.invalid/1/', own1 = 'shelf-app-1';
     for (const all of [false, true]) {
       const dropped = []; let read = 0; const caches = { keys: async () => [own1, 'shelf9999-app-1', 'other'], delete: async (k) => dropped.push(k) };
       Function('window', 'caches', 'location', 'navigator', 'performance', 'document', 'fetch', 'setTimeout', own + 'fresh();')({ caches }, caches, { href: at, reload: () => { read++; } }, {}, { getEntriesByType: () => [] },

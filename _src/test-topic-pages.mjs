@@ -103,8 +103,8 @@ for(const dir of ['site/shelf','../1502']) {
 }
 test('the room without local interests never loads a topic module',async()=>{
   const data=papers(30);data[5].pub=1;
-  for(const dir of ['site/shelf','../0608']){
-    const h=await open(dir,{'2026-11':data},{room:'0608'});
+  for(const dir of ['site/shelf']){
+    const h=await open(dir,{'2026-11':data},{room:'0305'});
     assert.deepEqual(h.ids(),[data[5].id]);assert.equal(h.settings.apply,undefined);
   }
 });

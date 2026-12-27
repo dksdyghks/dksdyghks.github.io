@@ -11,7 +11,7 @@ async function handler(room,name,env) {
   return parts[name];
 }
 
-for (const room of ['site/shelf','../1502','../0608']) {
+for (const room of ['site/shelf','../1502']) {
   const path=f=>new URL(room+'/'+f,import.meta.url);
   const {entry,sourceURL}=await import(path('evidence.js')), {datedArt}=await import(path('laws.js'));
   const {seal,unseal,isSealed,validateRows}=await import(path('evidence-backup.js'));

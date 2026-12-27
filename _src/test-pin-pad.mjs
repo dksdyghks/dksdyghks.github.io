@@ -16,7 +16,7 @@ const setUp = async (dir) => {
   const pad = { querySelector: (q) => keys[/"(.+)"/.exec(q)[1]] }, typed = app.wirePad(pad, (d) => got.push(d));
   return { pad, keys, got, typed, wirePad: app.wirePad, later: () => timers.splice(0).forEach((f) => f()), gap: { closest: () => null } };
 };
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   test(dir + ' a tap is one digit, though a click follows it; two thumbs that overlap are two', async () => {
     const { pad, keys, got, gap, later } = await setUp(dir);
     const down = (k, button = 0) => pad.onpointerdown({ target: k, button }), up = (k) => pad.onpointerup({ target: k }), click = (k) => pad.onclick({ target: k });

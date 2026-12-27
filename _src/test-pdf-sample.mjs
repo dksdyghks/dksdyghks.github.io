@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   const {pageItems}=await import('../'+room+'/pdfkit.js');
   function fixture(s) {
     let count=0;

@@ -40,7 +40,7 @@ async function profile(dir,initial) {
   return {tap,requests,buttons,visible,keys,select,opened,list,pages:()=>requests.map(x=>x.page)};
 }
 
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
   test(dir+' repeated taps during a pending profile request cannot skip page three',async()=>{
     const {tap,requests,pages,buttons,visible}=await profile(dir);
     tap(); tap();

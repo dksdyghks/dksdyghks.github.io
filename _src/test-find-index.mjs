@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { readerWith } from './lib-module-harness.mjs';
-for (const dir of ['site/shelf','../1502','../0608']){
+for (const dir of ['site/shelf','../1502']){
   // the shipped Reader (reader.js); PDF.js's page text (pdfkit's pageItems) is played by each fixture
   let pageItems;
   const Reader=await readerWith(new URL(dir,import.meta.url),{pageItems:(...a)=>pageItems(...a)});

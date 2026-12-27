@@ -32,10 +32,10 @@ const memory = (o) => ({ o, getItem: (k) => (k in o ? o[k] : null), setItem: (k,
 
 const LOOK = { 'shelf.mode': 'dark', 'shelf.railFold': '1', 'shelf.favs.open': '1', 'shelf.markFilter': 'star', 'shelf.paperView': 'list', 'shelf.citedYears': '3', 'shelf:cn-tab': 'main', 'shelf:ct-area': '민사', 'hwp:zoom': '1.4' };
 // what other rooms, the Log and the homepage keep in the same browser
-const OTHERS = { 'r0608:shelf.railFold': '1', 'r0608:shelf-owed': '[".",{}]', 'r0608:hwp:zoom': '2', 'log:list': '[1]', 'log:draft:1': '쓰던 글', 'log:token': 't', lang: 'ko', 'shelf:api': '' };
+const OTHERS = { 'r0305:shelf.railFold': '1', 'r0305:shelf-owed': '[".",{}]', 'r0305:hwp:zoom': '2', 'log:list': '[1]', 'log:draft:1': '쓰던 글', 'log:token': 't', lang: 'ko', 'shelf:api': '' };
 const ROW = ['쟁점', '판례', 'x'], ROWID = JSON.stringify(ROW);
 
-for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
+for (const [dir, room] of [['site/shelf', '1502']]) {
   const name = (s) => dir + ' ' + s;
   const FILE = 'a'.repeat(24), memoKey = `reading-memos:["${room}","${FILE}"]`, NEW = `evidence-sync:${room}:new`, evKey = `evidence:v1:["${room}",${ROWID}`, draftKey = `side-draft:v1:["${room}","d1"]`;
   const note = { id: 'm1', rev: 'v1', p: 0, end: 0, y: 0.5, category: '생각', body: '메모', quote: '', created: 1, updated: 1 };
@@ -55,7 +55,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
       files: new Map([[FILE, { size: 3 }]]), thumbs: new Map([[FILE, 1]]), texts: new Map([[FILE, 1]]), marks: new Map([[FILE, { marks: [{ id: 'k', t: 1 }], pending: !!stuck.marks }]]),
     });
     const localStorage = memory({ ...LOOK, ...OTHERS, ['sd-last:' + room]: 'd1', ['lab-draft-type:' + room]: 'paper', 'shelf:write:from': 'x', ...local }), sessionStorage = memory({ 'shelf:down': '{}', 'log:s': '1' });
-    const cached = new Map([[P + 'app-1', []], [P + 'app-2', []], [P + 'vendor', []], [P + 'fonts', []], ['shelf-inbox:' + here, inbox?.map((url) => ({ url }))], ...['shelf-app-9', 'shelf0608-app-9', 'shelf0505-vendor'].filter((n) => !n.startsWith(P)).map((n) => [n, []]), ['shelf-inbox:https://home.invalid/0505/', []], ['log-7', []]]);
+    const cached = new Map([[P + 'app-1', []], [P + 'app-2', []], [P + 'vendor', []], [P + 'fonts', []], ['shelf-inbox:' + here, inbox?.map((url) => ({ url }))], ...['shelf-app-9', 'shelf0305-app-9', 'shelf0505-vendor'].filter((n) => !n.startsWith(P)).map((n) => [n, []]), ['shelf-inbox:https://home.invalid/0505/', []], ['log-7', []]]);
     const caches = { keys: async () => [...cached.keys()], has: async (n) => cached.has(n), open: async (n) => ({ keys: async () => cached.get(n) || Promise.reject(new Error('blocked')), match: async () => new Response('%PDF-', { headers: { 'x-name': encodeURIComponent('받은 글.pdf') } }) }), delete: async (n) => { if (base.power.cut <= 0) throw new Error('no power'); return cached.delete(n); } };
     const workers = [here, 'https://home.invalid/log/', 'https://home.invalid/0505/'].map((scope) => ({ scope, on: true, unregister: async () => { base.power.cut > 0 && (workers.find((w) => w.scope === scope).on = false); } }));
     let bus; class BroadcastChannel { constructor(n) { this.n = n; if (n === 'shelf-reset-' + room) bus = this; } postMessage(m) { log.push('bus:' + m); if (m === 'who' && others) queueMicrotask(() => this.onmessage({ data: 'me' })); } }
@@ -97,7 +97,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
   const others = (m) => {
     for (const [k, v] of Object.entries(OTHERS)) assert.equal(m.local[k], v, k);
     assert.equal(m.session['log:s'], '1');
-    for (const n of ['shelf-inbox:https://home.invalid/0505/', 'log-7', 'shelf0505-vendor', room === '1502' ? 'shelf0608-app-9' : 'shelf-app-9']) assert.ok(m.cached.has(n), n);
+    for (const n of ['shelf-inbox:https://home.invalid/0505/', 'log-7', 'shelf0505-vendor', 'shelf0305-app-9']) assert.ok(m.cached.has(n), n);
     assert.deepEqual(m.workers.slice(1).map((w) => w.on), [true, true]); assert.deepEqual([...m.base.opened], ['bookshelf']);
   };
 

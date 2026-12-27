@@ -14,7 +14,7 @@
 | `/ai/` | 문체 다듬기와 자유 토론 | `ai/` 직접 편집. PC 연결 프로그램은 `_src/debate/` | `ai/0128-Debate-v5.zip` 교체 시 안내 창의 SHA-256도 갱신 |
 | `/log/` | 로그 | `_src/site/log/` | `log/`: `python3 -B _src/site/make_log.py` |
 | `/lab/` | 연구실 관리(소유자만) | `_src/site/lab/`, `_src/rooms.json` | `lab/`: `python3 -B _src/site/make_lab.py` |
-| `/1502/`, `/0608/`, `/r/` | 연구실 앱. `/r/?0305`는 나중에 만든 모든 연구실이 함께 쓰는 하나의 앱 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 세 폴더: `python3 -B _src/sync-research.py --write` |
+| `/1502/`, `/r/` | 연구실 앱. `/r/?0305`는 나중에 만든 모든 연구실이 함께 쓰는 하나의 앱 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 두 폴더: `python3 -B _src/sync-research.py --write` |
 | `/search/` | 로그인 없는 자료 검색 | `_src/site/search/` (나머지는 1502호의 파일을 그대로 부름) | `search/`: 위와 같은 명령 |
 | 서버 | 로그인, 동기화, PDF 보관, 로그, 바깥 자료 중계(Cloudflare Worker와 R2 `bookshelf`) | `_src/site/shelf-server/worker.js` | `deploy.py`가 바로 올림 |
 | `/psat/` | 송공 | `_src/site/psat/` | `psat/`: 만드는 명령 없음. 고친 파일을 복사하고, `index.html`의 `?v=__V__`에는 전부 같은 새 값을 손으로 넣음(파일이 하나라도 바뀌면 이 값도 바꿈: 기기에 남은 사본의 판 번호) |
@@ -30,7 +30,7 @@
 - 새 모듈은 `sync-research.py`의 `SEARCH`나 `ROOM_ONLY` 한쪽에 적습니다(빠지면 명령이 멈춤). 눌러야 비로소 쓰는 것이면 `app.js`의 `LATER`에도 적습니다.
 - `sync-research.py`는 모듈, 스타일, `config.js`, `sw.js`, 출시 목록 `release.json`, 그리고 `index.html`의 주소와 스크립트를 씁니다. `index.html`의 제목과 첫 화면, `manifest.webmanifest`, 아이콘은 방 폴더의 것이 원본입니다(`/r/`은 전부 만들어짐).
 - 파일 주소는 내용의 해시(`?v=`)라서 바뀐 파일만 다시 받습니다. `room-drift.py`는 방의 파일이 원본에서 벗어났는지, `check-release.mjs`는 해시가 맞는지 봅니다.
-- `vendor/`(pdf.js, pdf-lib, tesseract)는 받은 그대로 둡니다. `1502/`, `0608/`에 같은 것이 있고, `/r/`은 `1502/`의 것을 씁니다.
+- `vendor/`(pdf.js, pdf-lib, tesseract)는 받은 그대로 둡니다. `1502/`에 있고, `/r/`은 `1502/`의 것을 씁니다.
 
 ### 연구실 앱 문구 규칙
 
@@ -84,7 +84,7 @@ python3 -B _src/test-publications.py         # 도구와 인용 파일의 시험
 
 ## 하지 말 것
 
-- `1502/`, `0608/`, `r/`, `search/`, `lab/`, `log/`의 만들어진 파일과 색인을 손으로 고치지 않습니다. 다음에 만들 때 사라지거나 점검에서 걸립니다.
+- `1502/`, `r/`, `search/`, `lab/`, `log/`의 만들어진 파일과 색인을 손으로 고치지 않습니다. 다음에 만들 때 사라지거나 점검에서 걸립니다.
 - `_src/site/build.py`로 홈페이지를 다시 만들어 덮지 않습니다. 홈페이지를 처음부터 만들던 도구인데, 그 뒤의 수정이 절반 넘게 두 페이지에만 들어가 있어 다시 만들면 옛 모습으로 돌아갑니다. `make_home.py`가 이 파일의 `mini_js`를 빌려 쓰므로 지우지는 않습니다.
 - `deploy.py --first`와 `--log-pass`는 처음 세울 때와 로그 비밀번호를 바꿀 때만 씁니다. 비밀번호는 그 명령의 환경 변수로만 넘깁니다.
 - 바깥 사이트의 접근 제한을 피하지 않고, 소유자의 이름과 메일을 바깥 요청에 넣지 않습니다.

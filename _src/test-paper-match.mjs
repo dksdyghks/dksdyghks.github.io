@@ -5,7 +5,7 @@ import { loadShelf } from './lib-module-harness.mjs';
 // The catalogue row, the paper's sheet (app-paper-sheet.js) and the reader's related papers (app-reading.js) as shipped,
 // with the shelf's own stem (app-ui.js) and hasAuthor (app-paper-info.js);
 // the shelf's files are played here.
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const path=file=>new URL(dir+'/'+file,import.meta.url);
   const [papers,naming,kci]=await Promise.all(['papers','naming','kci'].map(name=>import(path(name+'.js'))));
   let files=[], body='';

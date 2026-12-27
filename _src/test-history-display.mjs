@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
 
-for (const room of ['../1502','../0608','./site/shelf']) {
+for (const room of ['../1502','./site/shelf']) {
   const laws={dateText:s=>s, histText:t=>String(t||'')};
   // histList as shipped (app-law-history.js, with app.js's own esc)
   const {histList}=await loadShelf(new URL(room,import.meta.url),'app-law-history.js',{laws},{expose:['histList']});

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
-for(const dir of ['./site/shelf','../1502','../0608']){
+for(const dir of ['./site/shelf','../1502']){
  const {mergeRestoredMarks}=await import(dir+'/store.js');
  const m=(id,t,del=false)=>({id,t,del});
  const start={marks:[m('a',1),m('b',1)],revision:1};

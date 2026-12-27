@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { roomPage, skip } from './lib-room-page.mjs';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const { Reader } = await import('./' + dir + '/reader.js');
   const reader = props => Object.assign(Object.create(Reader.prototype), props);
 

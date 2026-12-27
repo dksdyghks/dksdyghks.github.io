@@ -24,7 +24,7 @@ async function room(t, dir, { at = [], tall = 9000, coarse = true, narrow = true
   return { fab, list, went, opened, button, text: said, chosen, heard, on: () => cls.contains('on'), wait: (ms) => t.mock.timers.tick(ms), to(y) { box.scrollTop = y; heard.scroll(); } };
 }
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   test(dir + ' a long text without parts, where 맨 위로 is asked for: after two screens, and only to a hand going up; a list has none', async (t) => {
     const list = await room(t, dir); list.to(4000); list.to(3900); list.wait(500); assert.equal(list.on(), false);
     t.mock.timers.reset();

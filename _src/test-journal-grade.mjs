@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 // Public journal titles and publishers, with synthetic registration answers.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
   const load=key=>import(new URL(dir+'/pfind.js?grade='+key,import.meta.url));
   const row=(n,fields={})=>({id:'ART'+(300000000+n),t:'가상 논문 '+n,a:['김연구'],journal:'법학연구',publisher:'법학연구원',y:'2026',...fields});
   test(dir+' journal grades do not cross publishers, years or missing metadata',async()=>{
@@ -29,7 +29,7 @@ for(const dir of ['site/shelf','../1502','../0608']){
 
 // A second paper can change a journal's inferred grade without touching the
 // first paper's metadata. Repaint only if the displayed grade changed.
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
   test(dir+' late conflicting evidence removes an already displayed inferred grade',async()=>{
     const p=await import(new URL(dir+'/pfind.js?grade=late',import.meta.url));
     // (pieces of the 논문 검색 results' closure inside renderPapers, app-papers-find.js: not reachable from outside it)

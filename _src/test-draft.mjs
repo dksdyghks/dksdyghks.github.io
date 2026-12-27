@@ -7,7 +7,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dirs = ['site/shelf', '../1502', '../0608'].map((d) => path.join(here, d)).filter((d) => fs.existsSync(path.join(d, 'draftmodel.js')));
+const dirs = ['site/shelf', '../1502'].map((d) => path.join(here, d)).filter((d) => fs.existsSync(path.join(d, 'draftmodel.js')));
 const A = '김서연, "허위사실공표죄의 구성요건", 『형사법연구』 제37권 제2호, 한국형사법학회, 2025, 45-78면.';
 const B = '대법원 2021. 2. 25. 선고 2020도12927 판결';
 const LEGAL_PAPERS = [A,
@@ -284,7 +284,7 @@ for (const dir of dirs) {
     assert.deepEqual(back[0].blocks, d.blocks);
     assert.equal(back[0].rev, '', 'a revision token belongs to the device that wrote it');
     assert.deepEqual(back[0].blocks[1].links[0].from, { type: 'mark', file: 'f1', page: 3, ref: 'm9' });
-    assert.throws(() => m.parseFile(file, '0608'), /다른 연구실/);
+    assert.throws(() => m.parseFile(file, '0305'), /다른 연구실/);
     assert.throws(() => m.parseFile('{"format":"0128-reading-memos","version":1}', '1502'), /원고 백업 파일이 아닙니다/);
     assert.throws(() => m.parseFile('not json', '1502'), /원고 백업 파일이 아닙니다/);
     const bad = JSON.parse(file); bad.drafts[0].blocks[0].kind = 'script';
@@ -305,7 +305,7 @@ for (const dir of dirs) {
     assert.match(add[0].title, /\(가져옴\)$/);
     assert.deepEqual(m.merge([d, add[0]], [other], () => 'again'), [], 'and not a second copy of the copy');
     assert.equal(m.merge([], back).length, 1);
-    assert.notEqual(m.keyOf('1502', 'a'), m.keyOf('0608', 'a'));
+    assert.notEqual(m.keyOf('1502', 'a'), m.keyOf('0305', 'a'));
     assert.ok(m.keyOf('1502', 'a').startsWith(m.prefix('1502')));
     assert.ok(!m.keyOf('15021', 'a').startsWith(m.prefix('1502')));
   });
@@ -322,7 +322,7 @@ for (const dir of dirs) {
     await assert.rejects(sd.write(store, '1502', { ...d, title: '옛 창' }, 11), (e) => e.conflict === true && /다른 곳/.test(e.message));
     const second = await sd.write(store, '1502', { ...first, title: '나' }, 12);
     assert.notEqual(second.rev, first.rev);
-    await sd.write(store, '0608', m.create('다른 방'), 13);
+    await sd.write(store, '0305', m.create('다른 방'), 13);
     const all = await sd.readAll(store, '1502');
     assert.deepEqual(all.map((x) => x.title), ['나'], 'only this room, and only records of the right shape');
     assert.ok(kv.has(m.keyOf('1502', 'broken')), 'a damaged record is left as it is');

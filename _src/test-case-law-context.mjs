@@ -20,7 +20,7 @@ const fold=part=> {
   const p={dataset:{},innerHTML:''};
   return {node:{dataset:{part},open:false,querySelector:()=>p,addEventListener(type,fn){this[type]=fn;}},p};
 };
-const targets=['site/shelf','../1502','../0608'];
+const targets=['site/shelf','../1502'];
 for (const dir of targets) {
   const cases=await import('./'+dir+'/cases.js'), realLaws=await import('./'+dir+'/laws.js');
   // The app's exact DOM->navigation data conversion (app-bills.js, as shipped), without starting its account UI.

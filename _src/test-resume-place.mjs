@@ -12,7 +12,7 @@ async function shelf(dir, files = [{ id: 'a', name: '가상헌_선거구 획정.
     openFile: async (...args) => { opened.push(args); return S.reader = {}; }, compareFile: async (...args) => opened.push(args) }, { expose: ['readingLine'], swapDeclared: true });
   return { S, files, opened, a, b, readOn, hideResume, addTab, savePosition, line: () => readingLine(), words: () => readingLine().replace(/<\/(small|b)>/g, ' ').replace(/<[^>]*>/g, '') };
 }
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   test(dir+' 이어 읽기 names the paper last read and its page, and one press opens it there; the two last side by side open again both',async()=>{
     const t=await shelf(dir);
     t.savePosition('a',{page:26,y:.93,o:100},42);
@@ -49,7 +49,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
 
 // A paper not read for ten days opens at its first page, with the place it was left at to go back to (app-reading.js); a page
 // named by what was pressed is opened as named.
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   test(dir+' a paper left for ten days opens at its first page; one read since, or a page asked for, does not',async()=>{
     const day=864e5, files={}, S={state:{files},index:{files:[]},readerId:null,reader:null,tabs:[],cached:new Set(),prefs:{}}, asked=[], noop=()=>{};
     class Reader { constructor(host,o){asked.push(o.at);} async start(){ throw Error('enough'); } destroy(){} }

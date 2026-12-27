@@ -3,7 +3,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 process.env.TZ = 'Asia/Seoul';
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const { localDay } = await import(new URL(dir + '/store.js', import.meta.url));
   test(dir + ' the day in Korea between midnight and 9 a.m. is today, not yesterday', () => {
     assert.equal(localDay(new Date('2026-12-17T15:30:00Z')), '2026-12-18');   // 00:30 on the 18th in Korea

@@ -10,7 +10,7 @@ const root = process.env.ROOT || path.join(here, '..');
 const oldPdf = 'https://www.law.go.kr/old.pdf';
 const currentPdf = 'https://www.law.go.kr/current.pdf';
 
-for (const file of ['1502/laws.js', '0608/laws.js', '_src/site/shelf/laws.js']) {
+for (const file of ['1502/laws.js', '_src/site/shelf/laws.js']) {
   // byl as shipped (laws.js, loaded whole); the law's lookups it leans on — the law's name, its versions, the mirror — are
   // played here, each module with a cache of its own
   const make = async ({ hit = { dir:'시행규칙', file:'총리령', name:'표본 시행규칙' }, version = null, historic = null, current = null } = {}) => {

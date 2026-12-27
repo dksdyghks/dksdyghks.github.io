@@ -4,7 +4,7 @@ import { loadPart, loadShelf } from './lib-module-harness.mjs';
 import { device, indexOf } from './lib-kciq.mjs';
 
 // kciq.js as shipped, each open() a fresh module: the device's store, the connection and the KCI index files are played here
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const at=new URL(dir,import.meta.url);
   const ids=['A','A.','b(1)','Shared','shared','last.'];
   const files=indexOf(ids.map((s,i)=>['ART'+i,'',0,202601,1,1,1,2,0,0,'10.1234/'+s,'','Title','']),{block:3,base:6});
@@ -48,7 +48,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
   });
 }
 
-for(const dir of ['site/shelf','../1502','../0608']) {
+for(const dir of ['site/shelf','../1502']) {
   test(dir+' DOI resolver parameters cannot hide the next citation',async()=>{
     const {elsewhere}=await import(new URL(dir+'/papers.js',import.meta.url));
     const resolver=doi=>elsewhere({title:'행정법 연구',doi}).find(([label])=>label==='DOI')?.[1];

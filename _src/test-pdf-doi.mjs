@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {printedCitation,doisIn}=await import(new URL(dir+'/cite.js',import.meta.url));
   const head='법학연구 제12권 제1호 (2025. 1.)\n';
   test(dir+' keep balanced DOI suffixes and reject notes in first-page metadata',()=>{

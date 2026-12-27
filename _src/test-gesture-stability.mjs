@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readerWith } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   // the shipped Reader (reader.js); its timers are held by each fixture
   let jobs;
   const Reader = await readerWith(new URL(dir, import.meta.url), { GAP:14, FIT_GUTTER:10, FIT_PX:24, upright:()=>({}),

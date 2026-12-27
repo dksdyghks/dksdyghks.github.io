@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 
 // Run the shipped favorite handlers (app-favs.js, loaded as it is). Only the fold timer, DOM and storage are simulated.
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const load=(ctx)=>loadPart(new URL(dir,import.meta.url),'app-favs.js',ctx,{expose:['favSet']});
   async function setup(reduced=false) {
     const rows=new Map(), folds=[];
@@ -20,7 +20,7 @@ for (const dir of ['site/shelf','../1502','../0608']) {
       get innerHTML(){return this.html}
     };
     const ctx={
-      recSoon(){},ROOM:dir==='../0608'?'0608':'1502',LOCAL_KCI:dir!=='../0608',window:{addEventListener(){}},
+      recSoon(){},ROOM:'1502',LOCAL_KCI:true,window:{addEventListener(){}},
       document:{querySelector:()=>sec,querySelectorAll:()=>[]},
       matchMedia:()=>({matches:reduced}),publicLinks:{},I:{bookmark:'★'},
       papers:{mainTitle:s=>s,norm:s=>s},store:{updateFavorites:async()=>{}},

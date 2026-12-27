@@ -7,7 +7,7 @@ import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 const DEFERRED = ['pdfkit', 'A', 'Reader', 'gradeSVG', 'penDraw', 'readOrder', 'isMark', 'migratePrefs', 'naming', 'cases', 'laws', 'papers',
   'research', 'biblio', 'bills', 'kci', 'moleg', 'rules', 'precq', 'hjq', 'kciq', 'pfind', 'ccnews', 'verify', 'bulk'];
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
   test(dir + ' the lock screen needs only notebook-sync, api and store', () => {
     const statics = [...app.matchAll(/^import .* from '\.\/([\w-]+)\.js(?:\?v=\w+)?';$/gm)].map((m) => m[1]);
@@ -65,7 +65,7 @@ async function start(dir, { kv = {}, localStorage = new Map(), server = () => ne
 const json = (x, status = 200) => new Response(JSON.stringify(x), { status, headers: { 'content-type': 'application/json' } });
 const digest = async (pin) => { const salt = new Uint8Array(16).fill(7), k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveBits']);
   return { salt: [...salt], it: 1000, h: Buffer.from(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 1000 }, k, 256)).toString('hex'), miss: 0 }; };
-for (const at of ['site/shelf/', '../1502/', '../0608/']) {
+for (const at of ['site/shelf/', '../1502/']) {
   const dir = new URL(at, import.meta.url);
   test(at + ' the page read again in the middle of a search of the shelf: the folder with its search, as the history has it', async () => {
     const index = { folders: [{ id: 'f', name: '공법' }], files: [] }, history = { state: { nav: { kind: 'home', folder: 'f', q: '선거' }, depth: 2 }, replaceState: noop }, location = { hash: '#f=f', href: 'https://example.invalid/', origin: 'https://example.invalid', pathname: '/', search: '' };
@@ -160,7 +160,7 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     assert.throws(renderShell, /drawn/);
     const bar = (h) => { const x = h.slice(h.indexOf('class="bar"')); return ['menu-btn', 'find', 'hd-acts'].map((c) => [c, x.search(new RegExp(`class="(?:[^"]* )?${c}(?: [^"]*)?"`))]).sort((p, q) => p[1] - q[1]).map(([c, k]) => k > 0 && c); };
     assert.deepEqual(bar(body(dir)), ['menu-btn', 'find', 'hd-acts']); assert.deepEqual(bar(body(dir)), bar(page[0]));
-    const same = (h) => h.replace(/\d+호/g, '호'); for (const x of ['site/shelf/', '../1502/', '../0608/']) assert.equal(same(body(dir)), same(body(new URL(x, import.meta.url))));
+    const same = (h) => h.replace(/\d+호/g, '호'); for (const x of ['site/shelf/', '../1502/']) assert.equal(same(body(dir)), same(body(new URL(x, import.meta.url))));
   });
   test(at + ' a wrong PIN opens nothing: refused by the server, or by the digest alone with no answer; nor does any PIN over a digest that is broken or was dropped', async () => {
     const lockv = await digest('471902');
@@ -245,7 +245,7 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
 }
 
 /* ---------- the door of a 연구실: an invitation, a 기기 추가 링크, and what the server says its owner did with it ---------- */
-for (const at of ['site/shelf/', '../0608/', '../r/']) {
+for (const at of ['site/shelf/', '../r/']) {
   const dir = new URL(at, import.meta.url), own = { name: '가상 판결집', home: 'https://home.invalid/', case: 'https://home.invalid/{no}' };
   const R = { api: 'https://shelf.example/r/hqzkwmpt', room: 'hqzkwmpt', no: '0305', name: '연구실 305호', firstPin: true, server: 'https://shelf.example' };
   // (a page at an address: where it went, and what its address became)

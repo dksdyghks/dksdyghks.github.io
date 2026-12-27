@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {feed,view,partOf} = await import(new URL(dir+'/pfind.js',import.meta.url));
   function fixture(q, sort='rel') {
     const f=feed(q,'ARTICLE'), v=view(f,sort,'',[]), asked=[];

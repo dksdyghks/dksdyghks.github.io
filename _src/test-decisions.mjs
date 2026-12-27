@@ -5,7 +5,7 @@ import {loadPart} from './lib-module-harness.mjs';
 // 헌재 결정: how a decision of joined cases is cited, and the lists of decisions on an article. The court's service is
 // played: `answers` gives the rows of an operation by what is asked; every asking is counted. Invented decisions.
 const ok = (all, {pageNo = 1, numOfRows = 20} = {}) => { const rows = all.slice((pageNo - 1) * numOfRows, pageNo * numOfRows); return {header: {resultCode: '00'}, body: {totalCount: all.length, items: rows.length ? {item: rows} : ''}}; };
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const at = new URL(dir, import.meta.url);
   const [laws, terms] = await Promise.all([import(`./${dir}/laws.js`), import(`./${dir}/terms.js`)]);
   const court = async (answers, kv = {}, more = {}) => {

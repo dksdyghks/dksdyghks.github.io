@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const { Reader } = await import('./'+dir+'/reader.js');
   const { drawLoupeMarks } = await import('./'+dir+'/reader-loupe.js');
   function fixture(t){
@@ -156,7 +156,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
 }
 
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   test(room+' serves the same magnifier as the tested source module',()=>{
     const read = p => readFileSync(new URL(p,import.meta.url),'utf8');
     const path = '../'+room+'/';

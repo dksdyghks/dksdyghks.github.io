@@ -21,7 +21,7 @@ function node(document, o = {}) {
 const setAttr = (n, k, v) => (v == null ? n.removeAttribute(k) : n.setAttribute(k, v));
 const paint = (n, html) => { if (n.innerHTML === html) return false; n.innerHTML = html; n.drawn = (n.drawn || 0) + 1; return true; };
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const here = new URL(dir, import.meta.url);
   async function head(files = 'app-head.js', more = {}) {
     const document = { activeElement: null, addEventListener: noop, removeEventListener: noop, querySelector: () => null, querySelectorAll: (q) => (/ input/.test(q) ? [box] : []) }, time = clock();

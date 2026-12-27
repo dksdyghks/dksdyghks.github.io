@@ -25,7 +25,7 @@ const line = (row, y) => {
 };
 const row = (s, c, bad = {}) => [...s].map((t, i) => [t, bad[i] ?? c]);
 
-for (const [n, dir] of ['site/shelf/', '../1502/', '../0608/'].entries()) {
+for (const [n, dir] of ['site/shelf/', '../1502/'].entries()) {
   const here = new URL(dir, import.meta.url);
   const own = path.join(root, String(n)), tess = path.join(own, 'vendor/tesseract-7.0.0'); mkdirSync(tess, { recursive: true });
   copyFileSync(fileURLToPath(new URL('ocr.js', here)), path.join(own, 'ocr.js'));

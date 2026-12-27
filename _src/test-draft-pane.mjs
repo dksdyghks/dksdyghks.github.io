@@ -43,7 +43,7 @@ function paper(box, page) {
   return () => fields;
 }
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const { localDay } = await import(new URL(dir + 'store.js', import.meta.url)), D = await import(new URL(dir + 'drafts.js', import.meta.url)), M = await import(new URL(dir + 'draftmodel.js', import.meta.url)), room = '1502', memos = await import(new URL(dir + 'memos.js', import.meta.url));
   async function open(kept = [], sync, reading, cards) {   // (reading: the drafts are given only once it is done)
     const kv = new Map([...kept.map((d) => [D.keyOf(room, d.id), d]), ...(sync ? [[D.syncKey(room), sync]] : [])]), ls = new Map(), win = {}, asked = [], said = [], files = [], sure = { words: null, answer: () => true };

@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { readerWith } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   let jobs=[];
   // the shipped Reader (reader.js); its timers are held here and run by the test
   const Reader=await readerWith(new URL(dir,import.meta.url),{matchMedia:()=>({matches:true}),innerWidth:1200,

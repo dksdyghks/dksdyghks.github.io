@@ -22,7 +22,7 @@ async function harness(dir, doc=header, idx=index) {
   const {courtCase,courtNear}=await loadPart(new URL(dir+'/',import.meta.url),'laws.js',ctx);
   return {query:courtCase,near:courtNear,requests,ctx};
 }
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const laws=await import(new URL(dir+'/laws.js',import.meta.url));
   const cases=await import(new URL(dir+'/cases.js',import.meta.url));
   test(dir+' follow a joined docket to the lead decision, then reopen offline', async()=>{

@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   const {buildAnnotatedPdf} = await import('../'+room+'/annot.js');
   const {PDFDocument,PDFName,degrees} = await import('../'+room+'/vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js');
   const original = {id:'kept',p:0,kind:'hl',text:'기존 표시',rects:[[.3,.4,.3,.05]]};

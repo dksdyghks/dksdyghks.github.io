@@ -15,7 +15,7 @@ async function lookup(path, {idx=record, cache={}, online=true, header, day}={})
     fetch:async url=>{requests.push(String(url));return {ok:true,status:200,json:async()=>({[no]:idx}),text:async()=>''}}};
   return {query:(await loadPart(new URL(path,import.meta.url),'laws.js',env,{swapDeclared:true})).courtCase,requests};
 }
-for(const path of ['site/shelf','../1502','../0608']){
+for(const path of ['site/shelf','../1502']){
   const read=file=>readFileSync(new URL(path+'/'+file,import.meta.url),'utf8');
   const app=read('app-reading.js');
   const part=(src,a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)+1));

@@ -1,5 +1,5 @@
 """Make each room's published app from the shared sources (_src/site/shelf) and its settings (_src/rooms.json): every module
-and stylesheet whole (608호: the 1502-only blocks taken out, the shared indexes read from 1502/), config.js, sw.js, and the
+and stylesheet whole (another room: the 1502-only blocks taken out, the shared indexes read from 1502/), config.js, sw.js, and the
 release: release.json (each file of the app → the SHA-256 of its content, first 10 hex digits) and index.html's scripts and
 addresses (its title and first screen are each room's own).
 Without --write it only checks that the published files are what it would write (rc 1 when not).
@@ -88,7 +88,6 @@ NAMED = "<script>document.querySelectorAll('.brand b, .brand-big').forEach(funct
 # script that runs. The old service worker lets go and takes its open windows there too (its saved copies stay: the new one, same
 # names, tidies them). The folder's modules and release.json stay as they are: 0128.kr/search reads 1502's modules.
 SITE = 'https://shelf-1502.pages.dev'
-ROOM_TITLES = {'1502': '연구실 1502호', '0608': '연구실 608호', 'r': '연구실'}
 
 
 def redirect_tag(room):

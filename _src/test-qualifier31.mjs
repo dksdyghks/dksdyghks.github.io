@@ -3,7 +3,7 @@ import { device } from './lib-kciq.mjs';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const room of ['1502','0608','_src/site/shelf']) {
+for (const room of ['1502','_src/site/shelf']) {
   const file = new URL('../'+room+'/kciq.js',import.meta.url);
   // (kciq.js as shipped; its store and the network are played)
   const {search,paperFilter}=await loadPart(new URL('./',file),'kciq.js',device().env);

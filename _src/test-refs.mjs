@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
 import { risParse, bibtexParse } from './lib-refread.mjs';
-const dirs = ['site/shelf', '../1502', '../0608'].filter((d) => fs.existsSync(new URL(d + '/refs.js', import.meta.url)));
+const dirs = ['site/shelf', '../1502'].filter((d) => fs.existsSync(new URL(d + '/refs.js', import.meta.url)));
 for (const dir of dirs) {
   const R = await import(new URL(dir + '/refs.js', import.meta.url));
   const X = await import(new URL(dir + '/refexport.js', import.meta.url));

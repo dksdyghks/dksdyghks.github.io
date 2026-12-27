@@ -22,7 +22,7 @@ const note = (body, rev, id='n') => ({
 const docs = (...notes) => notes.length ? [{fileId,notes}] : [];
 const first = note('초안','r1'), second = note('수정본','r2');
 
-for(const room of ['1502','0608']) {
+for(const room of ['1502']) {
   test(room+' uses the canonical engine, store and verified offline module',()=>{
     const read = name => text('../'+room+'/'+name);
     const html = read('index.html');
@@ -163,7 +163,7 @@ for (const late of [0,1]) test('a server that has lost the notebook has deleted 
 
 test('invalid responses, changed consent and stale snapshots cannot overwrite local data',async t=>{
   const request=await server(t);
-  for (const mutate of [{room:'0608'},{version:5},{documents:null},{unchanged:true},{documents:[{fileId,notes:[]}]}]) {
+  for (const mutate of [{room:'0305'},{version:5},{documents:null},{unchanged:true},{documents:[{fileId,notes:[]}]}]) {
     const d=memoryDevice();
     await assert.rejects(d.run(async p=>({...await request(p),...mutate})));
     assert.deepEqual(d.data,docs(first));

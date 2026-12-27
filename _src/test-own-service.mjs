@@ -7,14 +7,14 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { loadShelf } from './lib-module-harness.mjs';
 
 const at = (p) => new URL(p, import.meta.url), read = (p) => readFileSync(at(p), 'utf8');
-const OWNER = ['1502'], ROOMS = ['1502', '0608'], { rooms } = JSON.parse(read('./rooms.json'));
+const OWNER = ['1502'], ROOMS = ['1502'], { rooms } = JSON.parse(read('./rooms.json'));
 const own = rooms[0].judgments, NAMED = /엘박스|\blbox\b/;
 
 test("only 1502's config.js has it, and no other page can be given it", () => {
   assert.deepEqual(rooms.filter((r) => r.judgments).map((r) => r.dir), OWNER);
   for (const r of rooms) assert.equal(NAMED.test(read(`../${r.dir}/config.js`)), OWNER.includes(r.dir), r.dir);
   const made = (entry) => execFileSync('python3', ['-B', '-c', 'import json, sys\nsys.path.insert(0, sys.argv[1])\nfrom make_rooms import room_config\nprint(room_config(json.loads(sys.argv[2])))', at('./site').pathname, JSON.stringify(entry)], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  for (const entry of [{ dir: '0608', room: '0608' }, { dir: 'r', any: true, room: '' }, { dir: 'search', room: '' }]) { assert.doesNotMatch(made(entry), NAMED); assert.throws(() => made({ ...entry, judgments: own }), entry.dir); }
+  for (const entry of [{ dir: 'r', any: true, room: '' }, { dir: 'search', room: '' }]) { assert.doesNotMatch(made(entry), NAMED); assert.throws(() => made({ ...entry, judgments: own }), entry.dir); }
 });
 
 test('no shared module, page or script names it, and the server to a signed-in device of the owner\'s alone (test-judg.mjs)', () => {

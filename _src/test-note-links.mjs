@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {loadPart} from './lib-module-harness.mjs';
 import {indexWith} from './lib-kci-index.mjs';
 
-const ROOMS = ['site/shelf', '../1502', '../0608'];
+const ROOMS = ['site/shelf', '../1502'];
 const papers = [   // [note, its links: [title, authors, year]]
   ['헌법학연구', '홍길동, “집회의 자유와 사전신고”, 『헌법학연구』 제20권 제3호, 한국헌법학회, 2014, 45면.', [['집회의 자유와 사전신고', '홍길동', '2014']]],
   ['공법연구', '홍길동, “집회의 자유와 사전신고”, 「공법연구」 제40집 제1호, 2011, 12면 이하.', [['집회의 자유와 사전신고', '홍길동', '2011']]],

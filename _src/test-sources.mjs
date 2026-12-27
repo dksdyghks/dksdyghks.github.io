@@ -10,7 +10,7 @@ const tick=()=>new Promise(r=>setImmediate(r));
 // A gathered row as it stands before KCI has said whether it opens the paper. The nightly gathering learns that answer sooner or
 // later, and what it learns must not decide these tests (nor hold up the night's index).
 const unanswered=({open,...x})=>x;
-for(const room of ['0608','1502']){
+for(const room of ['1502']){
  const dir=new URL('../'+room+'/',import.meta.url), src=read('../'+room+'/app-paper-sheet.js');
  const papers=await import(new URL('papers.js',dir)), kci=await import(new URL('kci.js',dir));
  // The paper sheet's sources and shelf matching (app-paper-sheet.js, with app-kci.js's kciJn) as shipped, each fixture with
@@ -62,7 +62,7 @@ for(const room of ['0608','1502']){
  });
  test(room+' official routes keep search, HWP, PDF and unconfirmed sources distinct',async()=>{
    const {publisherRoute:route,paperLinks,paperShortcut:action}=await fixture();
-   assert.ok(src.includes((room==='0608'?'../1502/':'./')+'kci/sources.json'));
+   assert.ok(src.includes('./kci/sources.json'));
    await paperLinks();
    assert.ok(entries.length>=23);
    assert.equal(new Set(entries.map(x=>route(x).url)).size,entries.length);

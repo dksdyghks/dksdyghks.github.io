@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readerWith } from './lib-module-harness.mjs';
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const at=new URL(dir,import.meta.url);   // (the shipped Reader, reader.js)
   const [cases,laws]=await Promise.all(['cases','laws'].map(f=>import(at+'/'+f+'.js')));
   const deferred=()=>{let resolve,reject;const promise=new Promise((a,b)=>{resolve=a;reject=b});return {promise,resolve,reject}};

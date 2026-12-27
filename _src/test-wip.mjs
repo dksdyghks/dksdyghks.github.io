@@ -14,7 +14,7 @@ async function shelfOf(dir) {
   const change = (f) => { S.index = { ...S.index }; f(S.index); };   // (a changed shelf is a new index object, as from the server)
   return { ...m, S, ui, toasts, change, file: (id) => S.index.files.find((f) => f.id === id) };
 }
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const shelf = () => shelfOf(dir);
   test(dir + ' a folder named 연구 중 is so with all inside; another name is not', async () => {
     const s = await shelf();
@@ -170,7 +170,7 @@ for (const dir of ['site/shelf', '../1502']) {
     assert.equal(server.ui.wip.at, at);
   });
 }
-for (const dir of ['site/shelf', '../1502', '../0608']) test(dir + ' a mark is called by its own sign until the owner names it', async () => {
+for (const dir of ['site/shelf', '../1502']) test(dir + ' a mark is called by its own sign until the owner names it', async () => {
   const kv = { uiPrefs: { v: {}, at: {}, q: {} } }, m = await loadPart(new URL(dir, import.meta.url), 'app-prefs.js', { S: {}, FV: { q: {} }, store: { get: async (s, k) => kv[k] } }, { expose: ['MFS'] });
   await m.uiLoad();
   assert.deepEqual([m.marksNamed(), ...m.MARKS.map(([g]) => m.markName(g))], [false, '★', '★★', '★★★', '✓', '△', '✕']);

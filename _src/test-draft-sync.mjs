@@ -9,7 +9,7 @@ import { createHash } from 'node:crypto';
 import { MockR2 } from './site/shelf-server/mock.mjs';
 import worker from './site/shelf-server/worker.js';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const D = await import(new URL(dir + '/drafts.js', import.meta.url)), room = '1502';
   async function setup(t) {
     const tmp = mkdtempSync(join(tmpdir(), 'draft-sync-'));
@@ -172,7 +172,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.deepEqual(await a.all(), [['초고', '|셋 넷']]);
     // changed by another window or device since; left while a pane is still saving it; another room's is not this one's
     now = await a.one('초고'); await a.save(edit(now, '다른 말'));
-    D.stash(room, edit(now, '여기 말'), [now.rev, '']); D.stash('0608', one, ['']);
+    D.stash(room, edit(now, '여기 말'), [now.rev, '']); D.stash('0305', one, ['']);
     await D.recover(a.store, room, () => true); assert.equal(ls.size, 2);
     assert.equal(await a.left(), 2, 'a sign-out counts them too');
     assert.deepEqual(await a.all(), [['초고', '|다른 말'], ['초고 (충돌 사본)', '|여기 말']]);
@@ -186,7 +186,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     D.stash(room, draft('못 넣은 글', '말'), ['']); D.stash(room, edit(await a.one('초고'), '다시'), []); a.store.swap = async () => { throw new Error('full'); };
     assert.equal(await a.left(), left + 1, 'a draft not sent yet is counted once'); a.store.swap = swap;
     await put(); assert.equal((await a.one('못 넣은 글')).blocks[1].text, '말');
-    assert.deepEqual([...ls.keys()].map((k) => k.startsWith('shelf.') && k.includes('0608')), [true]);   // (shelf.…: cleared at a sign-out)
+    assert.deepEqual([...ls.keys()].map((k) => k.startsWith('shelf.') && k.includes('0305')), [true]);   // (shelf.…: cleared at a sign-out)
   });
 
   test(dir + ' the first round of an empty device is known as such until all are here', async (t) => {
@@ -262,7 +262,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(await a.left(), 2);
     assert.deepEqual(a.kv.get(D.keyOf(room, 'odd')), { v: 9, id: 'odd', rev: 'x' });
     assert.equal((await ask('')).drafts.length, 1);
-    await assert.rejects(D.syncDrafts({ room: '0608', store: a.store, request: ask, active: () => true, pane: () => null }), /drafts-response/);
+    await assert.rejects(D.syncDrafts({ room: '0305', store: a.store, request: ask, active: () => true, pane: () => null }), /drafts-response/);
   });
 
   test(dir + ' a deleted draft brought back from a backup is a draft again, under its own title', async (t) => {

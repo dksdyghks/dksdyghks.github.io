@@ -30,7 +30,7 @@ test('the journal KCI took in last comes first, each in turn and in its page ord
   const list=[x('가상법학',1001,1),x('가상법학',1002,20),x('나중연구',2002,1),x('나중연구',2001,30),x('다른논총',1500,7)];
   assert.deepEqual(rows(list,false,()=>false).map(r=>r.t),['나중연구 1','다른논총 7','가상법학 1','나중연구 30','가상법학 20']);
 });
-for (const room of ['1502','0608']) test(room+' the first screen of 전체: the newest of the chosen fields, those already on the shelf left out, a month further back when one is short; not reached is not none',async()=>{
+for (const room of ['1502']) test(room+' the first screen of 전체: the newest of the chosen fields, those already on the shelf left out, a month further back when one is short; not reached is not none',async()=>{
   const x=(n,m,t)=>({id:'ART00000'+n,j:'가상법학',fp:String(n-1000),y:'2026',m:String(m),t}), files={
     '2026-12':[x(1201,12,'선거의 가상 원칙'),x(1202,12,'계약의 가상 원칙'),x(1203,12,'선거의 두 번째 글')],
     '2026-11':[x(1101,11,'선거의 지난 글'),x(1102,11,'선거의 또 다른 글')], '2026-10':[x(1001,10,'선거의 옛 글')] };
@@ -57,7 +57,7 @@ test('KCI XML preserves IDs, author and month and fails closed for invalid recor
  const data=parse(wrap(1,'<record><journalInfo><journal-name>행정법연구</journal-name><pub-year>2026</pub-year><pub-mon>11</pub-mon></journalInfo><articleInfo article-id="ART003414947"><title-group><article-title lang="original">연구</article-title></title-group><author-group><author>안동인(소속)</author></author-group></articleInfo></record>'));
  assert.equal(data.rows[0].id,'ART003414947');assert.deepEqual(data.rows[0].a,['안동인']);assert.equal(data.rows[0].m,'11');
 });
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   const load=()=>loadPart(new URL('../'+room,import.meta.url),['kciq.js','paperonly.js'],device().env);
   test(room+' uses the shipped index for every archive ID, including missing journals and search terms',async()=>{
     const {search,journals}=await load();
@@ -226,7 +226,7 @@ test('papers on a case may name a number decided with it: found, and which numbe
   assert.deepEqual([r.rows.length,r.no,asked.sort()],[1,'2012헌마2',['2012헌마1','2012헌마2','2012헌마3','kci 2012헌마1']]);
   assert.equal((await caseResults('2012헌마1')).no,'2012헌마1');
 });
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   test(room+' monthly archive survives offline reload and rejects corrupt or older snapshots',async()=>{
     const kv=new Map(),store={get:async(_,k)=>kv.get(k),put:async(_,k,v)=>kv.set(k,v)};
     const index=json('law/index'),month='2026-11';
@@ -264,7 +264,7 @@ import * as naming from './site/shelf/naming.js';
 import { appText } from './lib-app-source.mjs';
 import { aside } from './site/shelf/paperonly.js';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
-for(const room of ['1502','0608']){
+for(const room of ['1502']){
  const app=appText(new URL('../'+room+'/app.js',import.meta.url));
  // paperCaseText and the paper sheet's return path as shipped (app-paper-sheet.js, with app.js's own unbidi and esc)
  const sheetWith=env=>loadShelf(new URL('../'+room,import.meta.url),'app-paper-sheet.js',{cases,laws,...env},{expose:['paperCaseText','wirePaperCases']});

@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const { elsewhere, tidyTitle } = await import(new URL(dir + '/papers.js', import.meta.url));
   const link = p => elsewhere(p).find(([, url]) => new URL(url).hostname === 'scholar.google.com');
   const query = p => new URL(link(p)[1]).searchParams.get('q');
@@ -37,7 +37,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
 }
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const { elsewhere } = await import(new URL(dir + '/papers.js', import.meta.url));
   const links = doi => elsewhere({title:'행정법 연구', doi});
   const resolver = doi => links(doi).find(([label]) => label === 'DOI')?.[1];

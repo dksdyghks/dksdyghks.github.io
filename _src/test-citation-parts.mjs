@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-for(const dir of ['./site/shelf','../1502','../0608']){
+for(const dir of ['./site/shelf','../1502']){
   const l=await import(dir+'/laws.js'), {linkCases}=await import(dir+'/cases.js');
   test(dir+' court and valid day remain attached to the docket',()=>{
     for(const d of ['2024년 2월 29일','2024. 2. 29.','2024-02-29']){

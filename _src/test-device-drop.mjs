@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart, fakeBox } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   async function setup({ answer = true, fail = null, net = true } = {}) {
     const toasts = [], dropped = [], sheets = [], copied = [];
     let removed = false;

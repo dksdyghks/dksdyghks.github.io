@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   const kit=await import('../'+room+'/pdfkit.js');
   const A=await import('../'+room+'/analyze.js');
   const paper={numPages:26,async getPage(n){

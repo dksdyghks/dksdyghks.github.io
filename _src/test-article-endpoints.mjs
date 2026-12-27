@@ -1,7 +1,7 @@
 // Endpoint text taken from public law histories, with synthetic contrast cases.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
   const {scanArticles}=await import(new URL(dir+'/laws.js',import.meta.url));
   const {linkCases}=await import(new URL(dir+'/cases.js',import.meta.url));
   const refs=s=>scanArticles(s).map(a=>[a.art,a.sub,a.para]);

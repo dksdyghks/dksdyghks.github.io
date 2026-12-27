@@ -73,7 +73,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
 }
 const CTRL = { ctrlKey: true }, CMD = { metaKey: true }, SHIFT = { shiftKey: true }, D = 'ArrowDown', U = 'ArrowUp', L = 'ArrowLeft', R = 'ArrowRight';
 
-for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
+for (const room of ['./site/shelf/', '../1502/']) {
   test(room + ' the arrows, Home and End go from one to the next as they lie on the screen, over the gaps and into the papers', async () => {
     const s = await shelf(room);
     assert.equal(s.keys([D, R, R, R].join(' ')), 'a* b* c* c*');   // (nothing had the focus: the first; the end of a line: stays)
@@ -262,7 +262,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
     fire('dragstart'); fire('pointermove'); assert.equal(taken(), true);   // (its source drawn anew meanwhile)
   });
 }
-for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
+for (const room of ['./site/shelf/', '../1502/']) {
   test(room + ' 문서: even before any 원고 the add menu offers 새 원고, and it opens the writing pane', async () => {
     const s = await shelf(room); s.S.view = { kind: 'docs' };
     const p = s.toolDo('add', s.app); await wait(5); assert.equal(s.menus.at(-1).words, '새 문서 | 새 원고 | 파일 올리기');

@@ -6,7 +6,7 @@ import { loadShelf, loadPart, fakeBox } from './lib-module-harness.mjs';
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
 // A paper's sheets as shipped (app-paper-sheet.js) and papers.js's extra; the sheet, the KCI index and the outside
 // services are played here.
-for(const room of ['../1502','../0608','site/shelf']){
+for(const room of ['../1502','site/shelf']){
  const dir=new URL(room,import.meta.url);
  const papers=await import(new URL(room+'/papers.js',import.meta.url));
  const naming=await import(new URL(room+'/naming.js',import.meta.url));

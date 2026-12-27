@@ -6,7 +6,7 @@ import { loadPart, loadShelf } from './lib-module-harness.mjs';
 import { journalPage } from './site/shelf/journal-pages.js';
 import { device } from './lib-kciq.mjs';
 
-for (const room of ['1502','0608','_src/site/shelf']) {
+for (const room of ['1502','_src/site/shelf']) {
   const path=new URL('../'+room+'/kciq.js',import.meta.url);
   // (kciq.js as shipped; its store and the network are played)
   const p=await import(new URL('pfind.js',path));
@@ -480,7 +480,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
   });
 }
 
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   test(room+' refreshes the visible shelf shortcut without a new search or a false title match',async()=>{
     const dir=new URL('../'+room+'/',import.meta.url);
     const papers=await import(new URL('papers.js',dir)), kci=await import(new URL('kci.js',dir));

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 
 const wait = (ms = 5) => new Promise((r) => setTimeout(r, ms));
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const at = new URL(dir, import.meta.url), own = await import(new URL(at.href + '/laws.js'));
   const pdf = (name) => Object.assign(new Blob(['%PDF-']), { name }), rowOf = (no) => ({ court: '대법원', day: '2031-06-25', no, nos: [no], name: '가상처분취소', kind: '판결' });
   // (a file's name says what is in it: a number, or the reason it is none)

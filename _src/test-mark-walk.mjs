@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {Reader,HL}=await import(new URL(dir+'/reader.js',import.meta.url));
   const mark=(p,color=HL[0])=>({p,kind:'hl',color,id:'mk'+p,rects:[[.3,.2,.15,.02]],t:100});
   function fixture() {

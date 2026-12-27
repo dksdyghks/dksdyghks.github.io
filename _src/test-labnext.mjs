@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { appText } from './lib-app-source.mjs';
 import { loadPart } from './lib-module-harness.mjs';
 const here = path.dirname(fileURLToPath(import.meta.url));
-const dirs = ['site/shelf', '../1502', '../0608'].map((d) => path.join(here, d)).filter((d) => fs.existsSync(path.join(d, 'labnext.js')));
+const dirs = ['site/shelf', '../1502'].map((d) => path.join(here, d)).filter((d) => fs.existsSync(path.join(d, 'labnext.js')));
 for (const dir of dirs) {
   const name = path.relative(here, dir);
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');

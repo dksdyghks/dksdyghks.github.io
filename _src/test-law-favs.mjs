@@ -6,7 +6,7 @@ import { loadPart } from './lib-module-harness.mjs';
 // and what goes to a server that keeps them and to one from before them. DOM and storage are simulated; every case is invented.
 const EXPOSE = ['FV', 'favSet', 'favPush', 'queuesSent', 'namesOf', 'favMerge', 'favList', 'favSec', 'caseFav', 'artFav', 'headOf', 'NOW'];
 const wait = (ms = 0) => new Promise((r) => setTimeout(r, ms));
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const [laws, cases] = await Promise.all(['laws', 'cases'].map((f) => import(new URL(`${dir}/${f}.js`, import.meta.url))));
   const setup = async (ctx = {}) => {
     const heard = [], toasts = [], asked = [], kept = new Map();
@@ -131,14 +131,14 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
 }
 
 test('the index of recommendations: not reachable is none, never an error; every room has a way to it', async () => {
-  for (const d of ['site/shelf', '../1502', '../0608']) {
+  for (const d of ['site/shelf', '../1502']) {
     const { lead } = await loadPart(new URL(d, import.meta.url), 'lead.js', { openIndex: () => ({ version: async () => { throw new Error('off'); }, part: async () => { throw new Error('off'); } }) });
     assert.equal(await lead(), null, d);
   }
 });
 
 test('the list of what an index holds, not had: the next question asks for it again', async () => {
-  for (const d of ['site/shelf', '../1502', '../0608']) {
+  for (const d of ['site/shelf', '../1502']) {
     const asked = []; const { openIndex } = await loadPart(new URL(d, import.meta.url), 'precq.js', { store: { get: async () => null, put: async () => {}, keys: async () => [], del: async () => {} }, laws: {}, terms: {}, navigator: { onLine: true },
       AbortSignal, fetch: async (u) => { asked.push(String(u)); throw new Error('lost'); } });
     const { version } = openIndex(new URL('https://home.invalid/lead/'), 'ld', async () => {});

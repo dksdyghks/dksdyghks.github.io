@@ -459,12 +459,12 @@ test('a room whose PIN was taken away by hand is somebody\'s all the same', asyn
 const PICS = ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png', 'favicon-32.png'];
 const pics = (dir) => Object.fromEntries(PICS.map((n) => [n, readFileSync(new URL('../../../' + dir + '/' + n, import.meta.url)).toString('base64')]));
 test('the app of a room: the shelf\'s own manifest with this room\'s number and address, and the pictures sent with it', async (t) => {
-  const w = world(t), d = (await w.lab('', { no: '0305', icons: pics('0608') })).data, at = '/r/' + d.id + '/', app = (await w.get(at + 'app.webmanifest'));
+  const w = world(t), d = (await w.lab('', { no: '0305', icons: pics('r') })).data, at = '/r/' + d.id + '/', app = (await w.get(at + 'app.webmanifest'));
   assert.equal(app.res.headers.get('content-type'), 'application/manifest+json');
   const own = JSON.parse(readFileSync(new URL('../shelf/manifest.webmanifest', import.meta.url), 'utf8').replaceAll('1502호', '305호').replaceAll('"./share"', '"https://0128.kr/r/share?0305=' + d.id + '"').replaceAll('"./', '"https://0128.kr/r/?0305'));
   assert.deepEqual(app.data, { ...own, id: 'https://0128.kr/r/' + d.id, scope: 'https://0128.kr/r/' });
   const pic = async (id, n) => { const r = await worker.fetch(new Request('http://localhost/r/' + id + '/' + n), w.env, {}); return [r.status, r.headers.get('content-type'), Buffer.from(await r.arrayBuffer()).toString('base64')]; };
-  for (const n of PICS) assert.deepEqual(await pic(d.id, n), [200, 'image/png', pics('0608')[n]], n);
+  for (const n of PICS) assert.deepEqual(await pic(d.id, n), [200, 'image/png', pics('r')[n]], n);
   // changed before anyone came: the number everywhere, and new pictures, or the plain ones, never the old number's
   await w.user(d.id, { no: '0608', icons: pics('1502') }).then((r) => assert.equal(r.data.error, 'taken'));
   await w.user(d.id, { no: '0306', icons: pics('1502') });
@@ -473,14 +473,14 @@ test('the app of a room: the shelf\'s own manifest with this room\'s number and 
   await w.user(d.id, { no: '0307' });
   const plain = await w.get(at + 'favicon-32.png'); assert.deepEqual([plain.status, plain.res.headers.get('location')], [302, 'https://0128.kr/r/favicon-32.png']);
   // given up they are nobody's, and they go with the room
-  await w.user(d.id, { icons: pics('0608') }); await w.enter(d.id, codeOf((await w.lab('/' + d.id + '/invite')).data)); await w.user(d.id);
+  await w.user(d.id, { icons: pics('r') }); await w.enter(d.id, codeOf((await w.lab('/' + d.id + '/invite')).data)); await w.user(d.id);
   for (const n of ['app.webmanifest', 'icon-192.png']) assert.equal((await w.get(at + n)).data.error, 'given');
   assert.equal((await w.keys('lab/icon/' + d.id + '/')).length, 5); await w.drop(d.id); assert.deepEqual(await w.keys('lab/icon/' + d.id + '/'), []);
   for (const path of ['zzzzzzzz/app.webmanifest', '0608/app.webmanifest', '0608/icon-192.png', d.id + '/x.png']) assert.equal((await w.get('/r/' + path)).status, 404, path);
 });
 
 test('pictures that are none, of another size, cut off or too many bytes: refused, and nothing is made or changed', async (t) => {
-  const w = world(t), good = pics('0608'), none = await w.make('0306'), list = await w.json('lab/rooms.json');
+  const w = world(t), good = pics('r'), none = await w.make('0306'), list = await w.json('lab/rooms.json');
   const bad = [null, {}, [], 'x', { ...good, 'favicon-32.png': undefined }, { ...good, 'favicon-32.png': good['icon-192.png'] }, { ...good, 'icon-192.png': good['icon-192.png'].slice(0, -40) },
     { ...good, 'icon-512.png': Buffer.from('<svg onload="x">'.repeat(9)).toString('base64') }, { ...good, 'icon-512.png': '***' }, { ...good, 'icon-512.png': 7 }];
   for (const icons of bad) for (const go of [() => w.lab('', { no: '0305', icons }), () => w.user(none.id, { icons })]) assert.deepEqual(word(await go()), [400, 'bad_icons'], JSON.stringify(icons)?.slice(0, 40));

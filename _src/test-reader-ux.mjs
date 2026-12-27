@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readerWith } from './lib-module-harness.mjs';
 
-const DIRS = ['site/shelf', '../1502', '../0608'];
+const DIRS = ['site/shelf', '../1502'];
 const tick = () => new Promise((ok) => setImmediate(ok));
 
 // ---- #01: 펜 다음 동작 예고 ----

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { loadPart } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const at = (n) => new URL(dir + '/' + n, import.meta.url), [app, list] = ['app.js', 'app-list.js'].map((f) => readFileSync(at(f), 'utf8'));
   const part = (a, b, src = app) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i > 0 && j > i, a); return src.slice(i, j); };
   function setup(server, more = {}) {

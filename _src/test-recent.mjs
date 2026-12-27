@@ -6,7 +6,7 @@ import { loadPart } from './lib-module-harness.mjs';
 
 const noop = () => {}, copy = (x) => structuredClone(x), text = (html) => html.replace(/<svg[^]*?<\/svg>/g, '').replace(/<[^>]*>/g, '');
 const wait = (ms) => new Promise((r) => setTimeout(r, ms)), setAttr = (n, k, v) => (v == null ? n.removeAttribute(k) : n.setAttribute(k, v));
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   async function room({ kind = 'all', kv = {}, me = '', yes = true } = {}) {
     const ears = {}, did = [], said = [], S = { view: { kind } };
     const node = (o = {}) => { const heard = {}, attrs = {}; return { heard, attrs, hidden: true, innerHTML: '', style: { setProperty: noop }, classList: { toggle: noop }, dataset: {}, addEventListener: (t, f) => { heard[t] = f; }, setAttribute: (k, v) => { attrs[k] = v; }, removeAttribute: (k) => { delete attrs[k]; }, getBoundingClientRect: () => ({ top: 98 }), querySelector: () => null, ...o }; };

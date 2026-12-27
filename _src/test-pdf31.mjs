@@ -17,7 +17,7 @@ function paper(title, n=81, fail=-1) {
     };
   }};
 }
-for (const room of ['1502','0608']) {
+for (const room of ['1502']) {
   const kit=await import('../'+room+'/pdfkit.js');
   const A=await import('../'+room+'/analyze.js');
   test(room+' two long documents preserve page order, text, footnotes, printed folios and headings',async()=>{

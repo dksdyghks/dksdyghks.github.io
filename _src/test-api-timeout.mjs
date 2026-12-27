@@ -4,7 +4,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadModule, loadPart, shippedLoad } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   async function setup() {
     const kv = new Map([['token', 'T']]);
     const store = { get: async (_, k) => kv.get(k), put: async (_, k, v) => { kv.set(k, v); }, del: async (_, k) => { kv.delete(k); } };

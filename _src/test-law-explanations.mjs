@@ -12,7 +12,7 @@ const DRF = { ExpcService: {
   회답: '가상법 제5조의 “중요한 사항”은 예시된 것을 말합니다.', 이유: '첫째 문단입니다.<br/>둘째 문단입니다.\n셋째 문단입니다.',
 } };
 
-for (const d of ['site/shelf', '../1502', '../0608']) {
+for (const d of ['site/shelf', '../1502']) {
   const at = new URL(d + '/', new URL('./', import.meta.url));
 
   test(d + ' 법령해석례 본문: the DRF answer read as 질의요지 · 회답 · 이유, escaped, with the row’s 안건번호 and day kept', async () => {

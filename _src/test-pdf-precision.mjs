@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 const item=(s,x,y,w=210,h=12)=>({s,x,y,w,h,f:'fixture'});
 const stats={bodySize:12,lineGap:18};
 const makePage=items=>({n:0,W:600,H:800,items});
-for(const dir of ['site/shelf','../1502','../0608']){
+for(const dir of ['site/shelf','../1502']){
   const A=await import(new URL(dir+'/analyze.js',import.meta.url));
   function indexed(page) {
     const text=A.pageText(page,stats);

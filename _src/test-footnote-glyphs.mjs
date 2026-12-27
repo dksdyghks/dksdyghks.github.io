@@ -3,7 +3,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-const rooms = await Promise.all(['site/shelf','../1502','../0608'].map(async dir=>{
+const rooms = await Promise.all(['site/shelf','../1502'].map(async dir=>{
   const A = await import(new URL(dir+'/analyze.js',import.meta.url));
   const {Reader} = await import(new URL(dir+'/reader.js',import.meta.url));
   return {dir,A,Reader};

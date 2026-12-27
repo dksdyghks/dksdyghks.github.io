@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {scanCases,caseQuery,caseShape,citesIn,linkCases}=await import(new URL(dir+'/cases.js',import.meta.url));
   const hits=s=>scanCases(s).map(({i,len,no})=>[no,s.slice(i,i+len)]);
   test(dir+' copied Constitutional Court references preserve exact printed spans',()=>{

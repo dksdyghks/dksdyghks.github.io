@@ -13,7 +13,7 @@ import * as terms from './site/shelf/terms.js';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const dirUrl = (d) => new URL(String(d).replace(/\/?$/, '/'), import.meta.url);
 const shelf = dirUrl('site/shelf');
-const DIRS = ['site/shelf', '../1502', '../0608', '../r'].filter((d) => existsSync(new URL(d, import.meta.url)));
+const DIRS = ['site/shelf', '../1502', '../r'].filter((d) => existsSync(new URL(d, import.meta.url)));
 const quiet = { add() {}, remove() {}, toggle() {}, contains: () => false };
 
 for (const dir of DIRS) {

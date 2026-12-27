@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const L=await import(new URL(dir+'/laws.js',import.meta.url));
   const C=await import(new URL(dir+'/cases.js',import.meta.url));
   test(dir+' a foreign post-amendment article or explicit Australian federal constitution is not a Korean provision',()=>{

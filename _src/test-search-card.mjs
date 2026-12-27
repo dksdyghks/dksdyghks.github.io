@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import { loadShelf } from './lib-module-harness.mjs';
 
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const file = name => new URL(dir+'/'+name+'.js',import.meta.url);
   const {newPool,partOf} = await import(file('pfind'));
   // the researcher card as shipped (app-papers-find.js)

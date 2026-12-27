@@ -5,7 +5,7 @@ import {loadShelf, loadPart} from './lib-module-harness.mjs';
 // 자료 검색's 전체: which kind comes first, the five rows and the counts, one asking for two screens, the addresses,
 // the first screens. Invented rows; nothing is asked of any server.
 const tick = () => new Promise((r) => setTimeout(r, 5));
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   const at = new URL(dir, import.meta.url);
   const [laws, cases] = await Promise.all([import(`./${dir}/laws.js`), import(`./${dir}/cases.js`)]);
   const {kindsFor, blend, bestCases, casesCount, redraw} = await loadShelf(at, ['app-law-screens.js', 'app-find-all.js'], {laws, cases, el: (_, __, html) => ({firstElementChild: html})});

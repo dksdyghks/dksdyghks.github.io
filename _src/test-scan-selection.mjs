@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-for (const room of ['1502', '0608']) {
+for (const room of ['1502']) {
   const { picturePages, lib } = await import('../' + room + '/pdfkit.js');
   test(room + ' a mixed handout checks each successful sample once and preserves legible Japanese', async () => {
     const { OPS } = await lib();

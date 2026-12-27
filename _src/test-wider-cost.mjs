@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-for (const dir of ['site/shelf','../1502','../0608']) {
+for (const dir of ['site/shelf','../1502']) {
   const {widerQuestions}=await import(new URL(dir+'/pfind.js',import.meta.url));
   test(dir+' the library is asked a question it holds nothing on in three other ways at most', ()=>{
     assert.deepEqual(widerQuestions('선관위 독립성'),['선거관리위원회 독립성']);

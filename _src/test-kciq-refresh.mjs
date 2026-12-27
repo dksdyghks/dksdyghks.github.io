@@ -31,7 +31,7 @@ for i,docs in enumerate(json.load(sys.stdin)):
 const filesOf=day=>name=>{const f=path.join(root,String(day),name);return existsSync(f)?readFileSync(f):undefined;};
 const manifest=day=>JSON.parse(filesOf(day)('index.json'));
 
-for (const dir of ['site/shelf','../0608']) {
+for (const dir of ['site/shelf']) {
   const open=d=>loadPart(new URL(dir+'/',import.meta.url),['kciq.js','paperonly.js'],d.env);
   const asks=['','헌법','선거 운동','행정소송의 취소','국민 투표','정오','공법연구','2024헌마18','헌법 제16조','"재판" -선거','10.1234/p.52','10.1234/p.8'];
   const answers=async c=>{

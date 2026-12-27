@@ -15,7 +15,7 @@ const page = (n, nos, low, y = 560, over = []) => ({ n, W, H, items: [
   ...low.map(([s, w = CW], i) => line(s, /^\d+[).] ?[^\d]/.test(s) ? X : X + 12, y + i * 11, 8, w))] });
 const flat = (t) => t.replace(/[\s-]/g, '');
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const A = await import(new URL(dir + 'analyze.js', import.meta.url)), { Reader } = await import(new URL(dir + 'reader.js', import.meta.url));
   function reader(pages, o = {}) {
     const redrawn = [], all = pages.map((items) => ({ n: items.n, items, tl: {}, casesSrc: 'x', spans: items.items.map((t) => ({ firstChild: { data: t.s } })) }));

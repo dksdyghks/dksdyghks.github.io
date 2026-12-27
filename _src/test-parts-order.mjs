@@ -20,7 +20,7 @@ try { const m = await import(new URL(first, here).href); for (const n of taken.s
 process.exit(0);`;
 const run = (here, first, taken = '') => new Promise((ok) => execFile(process.execPath, ['--input-type=module', '-e', RUN, here.href, first, taken], { cwd: fileURLToPath(here), timeout: 60e3 }, (e, out, err) => ok(e ? String(err).slice(0, 400) : out)));
 
-for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
+for (const dir of ['site/shelf/', '../1502/']) {
   const here = new URL(dir, import.meta.url);
   test(dir + ' whichever part is the first to arrive, the app comes up, and finds in it what it takes of it', async () => {
     const app = readFileSync(new URL('app.js', here), 'utf8'), rest = app.slice(app.indexOf('function loadRest'), app.indexOf('return restP'));

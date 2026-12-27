@@ -51,7 +51,7 @@ async function room(dir, { rail = null, reader = false, cases = {}, paper = '', 
     place: () => ({ top: box().scrollTop, open: box().folds.filter((f) => f.open).map((f) => f.dataset.part || f.className) }) };
 }
 const read = async (r) => { await wait(140); r.box().folds.find((f) => f.dataset.part === 'reason').open = true; await wait(5); r.box().scrollTop = 22000; };
-for (const dir of ['site/shelf', '../1502', '../0608']) {
+for (const dir of ['site/shelf', '../1502']) {
   test(dir + ' back from a decision or an article cited in the reasons: the reasons open, at the line read', async () => {
     const r = await room(dir);
     r.bills.caseSheet('2090헌바1');

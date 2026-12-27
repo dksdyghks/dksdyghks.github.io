@@ -93,7 +93,7 @@ test('only 1502 ships the topic controls and the versioned comparison module',()
   assert.equal(read('../1502/kci-insights.js'),read('site/shelf/kci-insights.js'));
   assert.equal(plainCss(read('../1502/kci-view.css')),read('site/shelf/kci-view.css'));
   assert.equal(js.replace(/\?v=[a-z0-9]+/g,''),read('site/shelf/kci-view.js'));
-  for(const file of ['index.html','app.js','sw.js'])assert.doesNotMatch(read('../0608/'+file),/kci-insights|kci-view|kci:focus|숨김 분석/);
+  for(const file of ['index.html','app.js','sw.js'])assert.doesNotMatch(read('../r/'+file),/kci-insights|kci-view|kci:focus|숨김 분석/);
   const local=js.slice(0,js.indexOf('const journals='));
   assert.equal(local.match(/\bfetch\(/g)?.length,1);
   assert.ok(js.includes("fetch('./kci/law/'+key+'.json?rev='+check,{credentials:'omit',referrerPolicy:'no-referrer'"));
