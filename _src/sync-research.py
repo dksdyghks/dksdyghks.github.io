@@ -48,7 +48,7 @@ app-memo-store app-memo-view app-memos app-move app-ocr app-order app-paper-info
 app-search app-seeds app-settings app-share app-shelf app-shell app-upload app-wip arrange biblio bulksave docmodel docxkit draftmodel
 drafts evidence evidence-backup hwpfaces hwpfile hwpxkit judg judg-read judg-store judgment kci-insights kci-match kci-view memos nars ocr pdfkit
 reader reader-cite reader-find reader-loupe reader-marks reader-panel reader-refs reader-select reader-slip refexport refs sidedraft
-verify write zipkit'''.split())
+verify zipkit'''.split())
 
 
 def digest(data):
@@ -153,7 +153,7 @@ def outputs(room):
     files['release.json'] = json.dumps({'v': release, 'files': {k.replace(SPOT, release): v for k, v in manifest.items()}},
                                        indent=1, sort_keys=True) + '\n'
     for name, content in files.items():
-        if isinstance(content, str) and 'manuscript' in content.lower() and name != 'write.js':   # (write.js: the word in a comment on a rewrite's notes)
+        if isinstance(content, str) and 'manuscript' in content.lower():
             raise ValueError(f'Obsolete feature in {room}/{name}')
         yield folder/name, content
     if room == MAIN:

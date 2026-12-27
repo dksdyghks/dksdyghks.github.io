@@ -73,7 +73,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
 }
 const CTRL = { ctrlKey: true }, CMD = { metaKey: true }, SHIFT = { shiftKey: true }, D = 'ArrowDown', U = 'ArrowUp', L = 'ArrowLeft', R = 'ArrowRight';
 
-for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
+for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
   test(room + ' the arrows, Home and End go from one to the next as they lie on the screen, over the gaps and into the papers', async () => {
     const s = await shelf(room);
     assert.equal(s.keys([D, R, R, R].join(' ')), 'a* b* c* c*');   // (nothing had the focus: the first; the end of a line: stays)

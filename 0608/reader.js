@@ -3150,30 +3150,6 @@ export function citeWords(ctx, names = []) {
   return out;
 }
 
-// a passage sent to 다듬기: the page's lines run together again as the paragraphs they were. A line ends a paragraph when it
-// ends a sentence and falls short of the passage's full lines (a single line break is the page's, not the author's); an
-// empty line ends one too. Each paragraph is then joined as 복사 joins lines (Korean syllables meeting at a line's end are
-// one word, anything else meets across a space, a word broken at a hyphen is mended) — so what is polished is the prose,
-// paragraph by paragraph, not the page's layout.  lines: the visual lines; join(lines) → one paragraph's text
-export function polishText(lines, join = (ls) => ls.join(' ')) {
-  // (a line that ends in a space keeps it for the join: '선거 ' + '운동' is two words, as 복사 has them; the tests read it trimmed)
-  const ls = (lines || []).map((l) => String(l || '').replace(/[ \t\u00a0\u3000]+/g, ' ').replace(/^ /, ''));
-  const lens = ls.map((l) => l.trim()).filter(Boolean).map((l) => [...l].length).sort((x, y) => x - y);
-  const wide = lens.length >= 3 ? lens[Math.floor(lens.length * 0.75)] : 0;   // (a full line: the passage's longer lines)
-  const out = [];
-  let cur = [];
-  const flush = () => { if (cur.length) { const t = join(cur).trim(); if (t) out.push(t); cur = []; } };
-  for (let i = 0; i < ls.length; i++) {
-    const l = ls[i].trim();
-    if (!l) { flush(); continue; }
-    cur.push(ls[i]);
-    const ends = /(?:[.?!。．]|[.?!]["”’」』)\]])$/.test(l), short = wide && [...l].length < wide * 0.8;
-    if (ends && short) flush();
-  }
-  flush();
-  return out.join('\n\n');
-}
-
 let stuck = 0;   // (12.13) gestures the watchdog let go (wire(), onAllUp), for all readers of this page
 let ocrMeasure = null;
 // a page's words as analyze reads them, without text set across or up the page (a download stamp along the margin is no

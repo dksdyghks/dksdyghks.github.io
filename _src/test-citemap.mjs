@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { loadPart } from './lib-module-harness.mjs';
-for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
+for (const dir of ['site/shelf', '../1502', '../0608']) {
   const [M, L, C] = await Promise.all(['citemap.js', 'laws.js', 'cases.js'].map((f) => import(new URL(dir + '/' + f, import.meta.url))));
   const cites = (d) => M.citesOf(d, { scanCases: C.scanCases, citesIn: C.citesIn, scanCourtCases: L.scanCourtCases }), nos = (d) => cites(d).map((n) => n.no);
   const said = (list, kind = '결정') => M.citesHtml(list, kind).replace(/<\/(?:summary|button)>/g, '\n').replace(/<[^>]+>/g, '').trim().split('\n');

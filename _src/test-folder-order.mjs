@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart, loadShelf, loadModule } from './lib-module-harness.mjs';
 
-for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
+for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
   const { pour } = await loadModule(new URL(room + 'arrange.js', import.meta.url));
   const setup = async (server, slow = 0, Date = globalThis.Date, more = {}) => {   // (slow: how many turns the store takes for each word)
     const wait = async () => { for (let i = 0; i < slow; i++) await new Promise((r) => setImmediate(r)); };

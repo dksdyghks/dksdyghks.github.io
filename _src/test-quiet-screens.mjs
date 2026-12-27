@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { loadShelf } from './lib-module-harness.mjs';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const DIRS = [path.join(ROOT, '_src/site/shelf'), ...['1502', '0608', '0224'].map((r) => path.join(ROOT, r))];
+const DIRS = [path.join(ROOT, '_src/site/shelf'), ...['1502', '0608'].map((r) => path.join(ROOT, r))];
 const months = (html) => [...html.matchAll(/<span class="cn-mk">([^<]*)<\/span><div class="cn-mv"><div class="cn-days">(?:<span class="cn-none">([^<]*))?/g)].map((m) => [m[1], m[2] || '']);
 
 for (const dir of DIRS) {

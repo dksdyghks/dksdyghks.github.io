@@ -6,9 +6,8 @@ import * as api from './api.js';
 import * as store from './store.js';
 // The lock screen and the sign-in need only this file and the three above. The rest of the app's modules are fetched when
 // the PIN is typed (loadRest, at its first digit) and taken in before the shelf is drawn (startLibrary waits for them), so a
-// device that opens locked fetches and compiles far less before the PIN. 다듬기's module (write.js) comes only while 다듬기
-// is turned on (WRITE_ON): its saved drafts stay where they are either way.
-let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write;
+// device that opens locked fetches and compiles far less before the PIN.
+let pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, migratePrefs, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk;
 // the shelf's own parts (app-*.js) come with the rest: what this file calls of them is set once they are in (loadRest)
 let whenReaderIdle, takeMarks, keepWords, lateWords, UI, uiLoad, uiPull, watchSoon, renderShell, renderBg, render, tabInfo, renderUsage, noteLastN, caseLike, unhash, favLoad, queuesSent, hasDrafts, noteDrafts, courtSheet, caseSheet, readInbox, takeShared, takeOpened, goOnUploads, textOf, flushOps, takeIndex, doOps, openFile, closeReader, onPop, nav, navNow, syncMarksAll, needsOcr, ocrSoon, ocrData, seedPapers, fillPaperInfo, fetchAllMarks, stateDirty, restorePositions, mergeState, pushState, prefetch, toast, hideToast, sheet, closeSheet, confirmBox, rid, sameNav, reopenSheet, scrollBackTo, linkSheet;
 // what more than one of those parts sets (each kept here, read and written as shared.<name>)
@@ -36,7 +35,6 @@ function loadRest() {
     import('./ccnews.js').then((m) => { ccnews = m; }),
     import('./verify.js').then((m) => { verify = m; }),
     import('./bulksave.js').then((m) => { bulk = m; }),
-    WRITE_ON ? import('./write.js').then((m) => { write = m; }) : null,
     import('./app-prefs.js').then((m) => { ({ UI, uiLoad, uiPull, watchSoon } = m); }),
     import('./app-shell.js').then((m) => { ({ renderShell } = m); }),
     import('./app-draw.js').then((m) => { ({ renderBg, render, hasDrafts, noteDrafts } = m); }),
@@ -90,7 +88,7 @@ function warmRest() {
     try { map = JSON.parse(document.querySelector('script[type="importmap"]').textContent).imports || {}; } catch (e) { return; }
     const have = new Set([...document.querySelectorAll('link[rel="modulepreload"], script[type="module"][src]')].map((x) => x.href || x.src));
     for (const name of Object.keys(map)) {
-      if (!name.endsWith('.js') || LATER.test(name) || (name === './write.js' && !WRITE_ON)) continue;
+      if (!name.endsWith('.js') || LATER.test(name)) continue;
       const href = import.meta.resolve(name);
       if (have.has(href)) continue;
       const l = document.createElement('link');
@@ -182,14 +180,10 @@ const I = {
   bookmark: '<svg viewBox="0 0 24 24"><path d="M7 3.5h10a1 1 0 0 1 1 1v16l-6-4.3-6 4.3v-16a1 1 0 0 1 1-1z"/></svg>',
   eye: '<svg viewBox="0 0 24 24"><path d="M3 12s3.3-6 9-6 9 6 9 6-3.3 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.8"/></svg>',
   bell: '<svg viewBox="0 0 24 24"><path d="M6.5 16.5V11a5.5 5.5 0 0 1 11 0v5.5l1.5 1.5H5z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></svg>',
-  // 다듬기: a fountain pen's nib (its slit and breather hole) drawing a proofreader's wavy mark under a line — the owner's
-  // own text set right, not written for them (no sparkle); the pencil stays for 이름 바꾸기
   doc: '<svg viewBox="0 0 24 24"><path d="M13 3.5H6a1 1 0 0 0-1 1v15a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9.5L13 3.5zM9 16.8l.5-2.3 4.6-4.6 1.8 1.8-4.6 4.6z"/></svg>',   // one written here (문서)
-  polish: '<svg viewBox="0 0 24 24"><path d="M13.2 15.6L8.9 11.2l4.2-7.7 5.6 5.6z"/><path d="M13.2 15.6l2.6-3.6"/><circle cx="14.6" cy="10.3" r="1.25"/><path d="M3 20.4q1.6-1.7 3.2 0t3.2 0 3.2 0 3.2 0 3.2 0"/></svg>',
 };
 
-// (the menus, VIEWS below, stand in one order everywhere: the rail, the phone's bar at the foot. 다듬기's view is still 'write'
-// inside: saved state and #write links live on)
+// (the menus, VIEWS below, stand in one order everywhere: the rail, the phone's bar at the foot)
 // which 연구실 this is (config.js): what all it keeps is under; in a folder of its own that is its number too, in /r/ (config.no: the
 // number in the address) its number may change hands and this never does
 const CONFIG = globalThis.SHELF_CONFIG || {};
@@ -203,12 +197,9 @@ const FIRST_PIN = !!CONFIG.firstPin;   // (its first PIN is set by whom the owne
 // (kci: this room has 1502호's own KCI view — its topics, the full-text filter of 즐겨찾기, papers set aside still found by a
 // search)
 const LOCAL_KCI = !!CONFIG.kci;
-// 다듬기 is put away (the owner's word, 2026. 12. 8.): its tab, its #write link and the reader's '다듬기' button are gone; its code
-// and the history kept on the server stay, so WRITE_ON brings it all back
-const WRITE_ON = false;
 // 자료 검색: 논문 · 판례 · 법령 under one menu, each screen as it was, and 전체 (app-find-all.js), which asks the three at once. A
 // switch over the search box (전체 | 논문 | 판례 | 법령) takes what is typed along. The menu opens 전체.
-const VIEWS = [['home', 'home', '책장'], ['docs', 'doc', '문서'], ['memos', 'memo', '메모'], ['find', 'search', '검색'], ...(WRITE_ON ? [['write', 'polish', '다듬기']] : [])];
+const VIEWS = [['home', 'home', '책장'], ['docs', 'doc', '문서'], ['memos', 'memo', '메모'], ['find', 'search', '검색']];
 const SRC = [['all', '전체'], ['papers', '논문'], ['cases', '판례'], ['law', '법령']];
 const isSrc = (k) => SRC.some(([x]) => x === k);
 
@@ -257,11 +248,11 @@ async function waiting(queues = 0) {
       ['docs', docs.length, '저장 전 한글 문서 #개'], ['up', files((u) => ['wait', 'read', 'up'].includes(u.status)), '올리는 중인 파일 #개'], ['up', files((u) => u.status === 'error' && !u.bad) + held, '올리지 못한 파일 #개']]) };
   } catch (e) { return null; }
 }
-// signed out, and this device's copies away. all (이 기기 초기화): nothing is left here but words of the put-away 다듬기, and nothing is
+// signed out, and this device's copies away. all (이 기기 초기화): nothing is left here, and nothing is
 // touched until the server has let the device go: rows wiped under a sign-in that still held would be sent on as deletions
-const NOWHERE_ELSE = /^(?:shelf:)?write:/, WIPED = 'evidence-sync:' + ROOM + ':new';   // (WIPED: until the first whole round of the 근거함, evidence.js syncEvidence)
+const NOTHING_STAYS = /(?!)/, WIPED = 'evidence-sync:' + ROOM + ':new';   // (WIPED: until the first whole round of the 근거함, evidence.js syncEvidence)
 async function leaveDevice(all, inbox = true) {
-  const stay = all ? NOWHERE_ELSE : KEPT_AT_SIGNOUT;
+  const stay = all ? NOTHING_STAYS : KEPT_AT_SIGNOUT;
   await api.logout(all);
   clearTimeout(notebookTimer);notebookState=null;
   queueEvidence.stop(); draftsLater.stop();
@@ -839,7 +830,6 @@ function openHash() {
     }
     else if (f && folderById(f[1])) { S.view = { kind: 'home', folder: f[1] }; render(); }
     else if (/^#(?:docs|memos|trash)$/.test(location.hash)) { S.view = { kind: location.hash.slice(1), folder: null }; render(); }
-    else if (WRITE_ON && (location.hash === '#write' || location.hash === '#polish')) { S.view = { kind: 'write', folder: null }; render(); }   // (#polish: 다듬기 by its name)
     else if (S.q) render();
     // (the page read again with a sheet open: the sheet keeps its place — a second one would be an empty step back. One that cannot
     // be made again leaves its place)
@@ -1188,6 +1178,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { INBOX, CONFIG, NO, homeUrl, loadRest, loadWritten, readKept, waiting, showLock, goTo, gateCard, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, write, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, WRITE_ON, VIEWS, SRC, isSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, freshOf, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
+export { INBOX, CONFIG, NO, homeUrl, loadRest, loadWritten, readKept, waiting, showLock, goTo, gateCard, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, VIEWS, SRC, isSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, freshOf, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

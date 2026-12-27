@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { shippedLoad } from './lib-module-harness.mjs';
 import { worker, file, digest, release, bytes, saved, ORIGIN, UNSAVED } from './lib-sw-harness.mjs';
 
-// not saved: 다듬기 while it is turned off, and the icons only the system's installer reads
+// not saved: the icons only the system's installer reads
 for (const room of ['1502', '0608', 'r']) {
   const rel = release(room), kept = Object.keys(rel.files).filter((k) => !UNSAVED.includes(k.split('?')[0])), root = ORIGIN + '/' + room + '/';
   const html = file(room + '/index.html').toString(), peer = file((room === '1502' ? '0608' : '1502') + '/index.html').toString();
@@ -22,8 +22,6 @@ for (const room of ['1502', '0608', 'r']) {
     assert.deepEqual([...keys].sort(), [...want].sort());
     for (const k of kept) assert.equal(digest(await bytes(sw.app().match(root + k))), rel.files[k], k);
     assert.equal(kept.length, Object.keys(rel.files).length - UNSAVED.length);
-    // (다듬기 turned on again: its module must be saved with the rest)
-    assert.match(file(room + '/app.js').toString(), /^const WRITE_ON = false;$/m);
     // one request per file of the release (nothing twice), the list and the page once each
     const asked = sw.requests.map((r) => r.url).filter((u) => !u.includes('/vendor/'));
     assert.equal(asked.length, new Set(asked).size);
@@ -36,7 +34,7 @@ for (const room of ['1502', '0608', 'r']) {
     sw.requests.length = 0;
     for (const path of ['', 'index.html?ref=bookmark']) assert.equal((await (await sw.open(root + path, { mode: 'navigate' })).text()), html);
     const map = JSON.parse(/<script type="importmap">(.*?)<\/script>/.exec(html)[1]).imports;
-    const addresses = [...html.matchAll(/\b(?:src|href)="([\w.-]+\?v=[^"]+)"/g)].map((m) => m[1]).concat(Object.values(map).map((t) => t.slice(2)).filter((a) => !a.startsWith('write.js')));
+    const addresses = [...html.matchAll(/\b(?:src|href)="([\w.-]+\?v=[^"]+)"/g)].map((m) => m[1]).concat(Object.values(map).map((t) => t.slice(2)));
     assert.ok(addresses.length > 40);
     for (const a of addresses) assert.equal(digest(await bytes(sw.open(root + a))), rel.files[a], a);
     for (const lib of ['pdf.min.js', 'pdf.worker.min.js']) assert.ok((await sw.open(pdfjs + lib)).ok);

@@ -1,7 +1,7 @@
 // Turning a page puts a few elements into the document. A style rule that has the browser look over the whole page at each of
 // them (':has' on the body, or ':last-child' behind ':not(:has(…))') cost 40 ms a time on a phone: it stays out of app.css.
 import { test } from 'node:test'; import assert from 'node:assert/strict'; import fs from 'node:fs';
-for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
+for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   const read = (f) => fs.readFileSync(new URL(dir + f, import.meta.url), 'utf8');
   test(`${dir} 화면 규칙이 쪽을 넘길 때마다 앱 전체를 다시 계산하게 하지 않는다`, () => {
     const css = read('app.css').replace(/\/\*[\s\S]*?\*\//g, '');

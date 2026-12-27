@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 const noop = () => {}, tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
-for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
+for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   const here = new URL(dir, import.meta.url), SRC = ['all', 'papers', 'cases', 'law'];
   async function room(more = {}) {
     const did = [], head = {}, buttons = Object.fromEntries(['back', 'next', 'anew'].map((k) => [k, { dataset: { step: k }, disabled: false, set: new Set(), classList: { contains: (c) => buttons[k].set.has(c), add: (c) => buttons[k].set.add(c), remove: (c) => buttons[k].set.delete(c) } }]));

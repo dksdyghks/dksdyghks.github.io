@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 설정 — 점검 결과, 앱으로 설치, 기기, 오류 기록
 import * as api from './api.js';
 import * as store from './store.js';
-import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, homeUrl, WRITE_ON, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockOffSheet, liveFiles } from './app.js';
+import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, homeUrl, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockOffSheet, liveFiles } from './app.js';
 import { uiGet, uiSet, MARKS, ownName } from './app-prefs.js';
 import { render } from './app-draw.js';
 import { copyText } from './app-tables.js';
@@ -16,8 +16,7 @@ import { toast, sheet, closeSheet, confirmBox, shareKeySheet, size, ago } from '
 // a source counts as working that day when any check found it working, and as failing when it did not work two days in a
 // row. 설정 keeps the last 14 days in a fold; a screen whose source failed two days in a row says so in one quiet line under its box.
 const SRC_NAMES = { data: '헌재 판례정보', ccourt: '헌법재판소 소식', court: '대법원 판례속보', acrc: '행정심판 재결례', law: '국가법령정보센터 직접 연결', moleg: '법제처 해석례·규칙',
-  assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kciinfo: 'KCI 논문 정보', nanet: '국회도서관', nl: '국립중앙도서관',
-  ...(WRITE_ON ? { anthropic: '다듬기 (Claude)' } : {}) };
+  assembly: '국회 의안정보', nars: '국회입법조사처', kci: 'KCI 논문 수집', kciinfo: 'KCI 논문 정보', nanet: '국회도서관', nl: '국립중앙도서관' };
 const SCREEN_SRCS = { cases: ['data', 'ccourt', 'court', 'acrc', 'law', 'moleg'], law: ['law', 'moleg', 'assembly', 'nars'], papers: ['kci', 'kciinfo', 'nanet', 'nars'] };
 const kstDay = (ms) => new Date(ms + 9 * 3600e3).toISOString().slice(0, 10);
 const dayDot = (day, year) => { const [y, m, d] = day.split('-'); return `${year ? y + '. ' : ''}${+m}. ${+d}.`; };

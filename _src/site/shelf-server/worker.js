@@ -53,7 +53,7 @@
 //   judg/index.json                판결문: the judgments the owner had and no open source gives, one row each (judgRoute)
 //   judg/t/<id>.json.gz            a judgment's text, as the device that read the PDF made it; judg/f/<id>.pdf the PDF itself
 //                                  (<id>: of its court, day and number, judgId). One list for the owner's rooms, counted in 1502's space
-//   lab/rooms.json                 the list of 연구실: each one's id (its data hangs on it), number, state (labLoad); not there: 0608 and 0224
+//   lab/rooms.json                 the list of 연구실: each one's id (its data hangs on it), number, state (labLoad); not there: 0608
 //   lab/icon/<id>/<name>.png       a 연구실's number as its app's pictures (ICONS), drawn by the owner's page
 //   lab/space.json                 the bytes each 연구실 holds, as last measured; lab/space/<id>/<what>/<bytes>: what was let in since (spaceNow)
 //   lab/asked/<day>/<service>/<room>/…  one small object for each question a room put to a keyed service that day (keyed)
@@ -2128,7 +2128,7 @@ async function dropDevice(env, id, me) {
    the law mirror's copy, the daily check). 다듬기's day is counted twice for a room: its own (what it is shown) and into
    1502's, which holds the daily cap for all (writeCount).
    The Log is not reachable from a room at all.
-   A room is its id, never its number: eight letters, or '0608' and '0224', the ids of the first two. The number is a word in
+   A room is its id, never its number: eight letters, or '0608', the id of the first. The number is a word in
    the list (lab/rooms.json), looked up in one place alone (GET /api/lab/no/<number>).
    A room's PIN: set once, by whom the owner invited (POST /r/<id>/api/setup with the invitation's code: roomSetup); kept as
    rooms/<id>/auth/pin.json, a salted digest with the server's pepper (never the PIN). 1502's own PIN (env.PIN_HASH) opens no room, a room's opens nothing but that room (its
@@ -2187,7 +2187,7 @@ function weakPin(pin) {
 }
 async function roomRoute(req, env, ctx, url, p) {
   const m = req.method, rest = p.slice(2), alone = rest.length === 2 ? m + ' ' + rest[1] : '';
-  const face = m === 'GET' && rest.length === 1 && /^[a-z]/.test(p[1]) && (rest[0] === 'app.webmanifest' || rest[0] in ICONS);   // (0608 and 0224 have theirs in their folders)
+  const face = m === 'GET' && rest.length === 1 && /^[a-z]/.test(p[1]) && (rest[0] === 'app.webmanifest' || rest[0] in ICONS);   // (0608 has its in its folder)
   if ((rest[0] !== 'api' && !face) || !ROOM_ID.test(p[1])) return err('not_found', 404);
   const row = await roomRow(env, p[1]);
   // not a room's at all: the Log; the owner's own check of the outside sources (/api/diag: its keys' shape, the upstreams'
@@ -2279,7 +2279,7 @@ async function roomSetup(req, env) {
    A room can reach none of this: its keys all lie under rooms/<id>/. */
 const LAB = 'lab/rooms.json', LAB_COPY = 'lab/rooms-copy.json', LAB_MAX = 12, LAB_KEY = 'auth/lab/', LAB_KEY_TTL = 30 * 60e3;
 const ROOM_ID = /^(?:[a-z]{8}|\d{4})$/;
-const DAY = 86400e3, INVITE_DAYS = 7, LEFT_DAYS = 30, NO_DAYS = 90, FIRST = ['0608', '0224'];
+const DAY = 86400e3, INVITE_DAYS = 7, LEFT_DAYS = 30, NO_DAYS = 90, FIRST = ['0608'];
 const labFirst = () => ({ v: 1, rooms: FIRST.map((id) => ({ id, no: id, state: 'open' })), left: [] });
 const isOwn = (x) => !!x.own || FIRST.includes(x.id);
 async function labRead(env, key) {   // the list kept there, or null when there is none or it is spoilt; etag: of what is there

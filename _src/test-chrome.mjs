@@ -114,7 +114,7 @@ test('the room’s script: a file waits until the room is open, a page of anothe
 });
 test('it may see downloads and files and speak with the rooms, and its worker can reach no site',()=>{
   const dir=new URL('./chrome/',import.meta.url), m=JSON.parse(readFileSync(new URL('manifest.json',dir)));
-  assert.deepEqual([m.permissions,m.host_permissions,m.content_scripts.map(c=>c.matches)],[['downloads','storage'],['file:///*'],[['1502','0608','0224','r'].map(room=>`https://0128.kr/${room}/*`)]]);
+  assert.deepEqual([m.permissions,m.host_permissions,m.content_scripts.map(c=>c.matches)],[['downloads','storage'],['file:///*'],[['1502','0608','r'].map(room=>`https://0128.kr/${room}/*`)]]);
   assert.match(m.content_security_policy.extension_pages,/default-src 'none'.*connect-src file:$/);
   const has=readdirSync(dir);for(const f of [...Object.values(m.icons),m.background.service_worker,...m.content_scripts.flatMap(c=>c.js)]) assert.ok(has.includes(f),f);
 });

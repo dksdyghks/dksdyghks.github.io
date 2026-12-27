@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 
 // The folders as they look (app-folders.js): the colours given and taken in turn, two devices' words joined, the drawing
-for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
+for (const dir of ['site/shelf', '../1502', '../0608']) {
   const shelf = async (folders, ui = {}, src = 'server') => {
     const S = { indexSrc: src, view: { kind: 'home', folder: null }, index: { folders, files: [] } }, set = [];
     const m = await loadPart(new URL(dir, import.meta.url), ['app-folders.js'], { S, esc: (x) => x, uiGet: (k, d) => (k in ui ? ui[k] : d), uiSet: (k, v, quiet) => { ui[k] = v; set.push([k, quiet]); }, render() {} }, { expose: ['lookSave', 'shades', 'palette', 'glyphOf', 'GLYPH'] });

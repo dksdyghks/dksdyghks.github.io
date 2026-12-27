@@ -81,4 +81,4 @@ export function worker(room, { serve, tabs = [ORIGIN + '/' + room + '/'], versio
 export function saved(entries) { const c = new Cache(); for (const [k, v] of entries) c.m.set(k, v); return c; }
 export const bytes = async (r) => Buffer.from(await (await r).clone().arrayBuffer());
 // the files of a release its service worker leaves to the network (sw.js UNSAVED)
-export const UNSAVED = ['write.js', 'icon.svg', 'icon-512.png', 'icon-maskable-512.png'];
+export const UNSAVED = ['icon.svg', 'icon-512.png', 'icon-maskable-512.png'];

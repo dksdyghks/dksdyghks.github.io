@@ -1,6 +1,6 @@
 // The text chosen in the reader (part of the Reader, reader.js): a range turned into marks and into the letters copied, its
 // parts on each page, the tint and the handles over it, the bar over it, and the loupe that shows the letters under a finger.
-import { HL, HL_NAMES, LIGHT_NOTE, LINE_END, PAPER, SPAN, UL, UL_NAMES, clamp, el, joinLines, polishText, uid } from './reader.js';
+import { HL, HL_NAMES, LIGHT_NOTE, LINE_END, PAPER, SPAN, UL, UL_NAMES, clamp, el, joinLines, uid } from './reader.js';
 import { paintLoupe } from './reader-loupe.js';
 import { syllables } from './analyze.js';
 const SURE = '\u2060';   // (before a line's end: known to break inside a word)
@@ -31,12 +31,6 @@ export class ReaderSelect {
   }
   // what is copied of a range: the letters of its part on each page, read as one text (a word broken at the page's end
   // joined as at a line's end)
-  // (for 다듬기: the same letters, as paragraphs — polishText)
-  polishCopy(range) {
-    const raw = this.rangeParts(range).map((q) => this.rangeText(q.sub, q.keep, true)).join(LINE_END).replace(/\uE000[\s\uE000]*/g, LINE_END);
-    const t = polishText(raw.split(LINE_END), (ls) => this.clean(this.join(ls.join(LINE_END))));
-    return t || this.rangeCopy(range);
-  }
   // (bare: without the numbers of the notes that stand in it — for a paper of one's own; a memo's place is found by the letters as they stand)
   rangeCopy(range, bare = false) { return this.clean(this.join(this.rangeParts(range).map((q) => this.rangeText(q.sub, q.keep, true, bare && this.markSpans(q.p))).join(LINE_END))); }
   markSpans(p) { return p.spans && new Set(this.notesOf(p).refs.flatMap((r) => r.ks).map((k) => p.spans[k])); }
@@ -491,7 +485,7 @@ export class ReaderSelect {
     pop.classList.add('slim');
     pop.innerHTML = colours
       ? `<div class="pop-row pal">${HL.map((c, i) => `<button data-mk="hl" data-c="${c}" class="pd ${c === this.hlColor ? 'on' : ''}" style="--c:${c}" aria-label="형광펜 ${HL_NAMES[i]}" title="형광펜 ${HL_NAMES[i]}"><i></i></button>`).join('')}<span class="sep"></span>${UL.map((c, i) => `<button data-mk="ul" data-c="${c}" class="pl ${c === this.ulColor ? 'on' : ''}" style="--c:${c}" aria-label="밑줄 ${UL_NAMES[i]}" title="밑줄 ${UL_NAMES[i]}"><i></i></button>`).join('')}</div>${LIGHT_NOTE}`
-      : `<div class="pop-row acts"><button data-mk="hl" data-c="${this.hlColor}"><i class="sa-dot" style="--c:${this.hlColor}"></i><span>형광펜</span></button><span class="sep"></span><button data-mk="ul" data-c="${this.ulColor}"><i class="sa-line" style="--c:${this.ulColor}"></i><span>밑줄</span></button><span class="sep"></span><button data-act="memo"><span>메모</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button>${this.o.onPolish ? '<span class="sep"></span><button data-act="polish"><span>다듬기</span></button>' : ''}<span class="sep"></span><button data-act="pal" class="sa-more" aria-label="색 고르기" title="색 고르기"><i class="sa-pal"></i></button></div>`;
+      : `<div class="pop-row acts"><button data-mk="hl" data-c="${this.hlColor}"><i class="sa-dot" style="--c:${this.hlColor}"></i><span>형광펜</span></button><span class="sep"></span><button data-mk="ul" data-c="${this.ulColor}"><i class="sa-line" style="--c:${this.ulColor}"></i><span>밑줄</span></button><span class="sep"></span><button data-act="memo"><span>메모</span></button><span class="sep"></span><button data-act="copy"><span>복사</span></button><span class="sep"></span><button data-act="quote" aria-label="인용 문장과 출처 복사" title="문장과 출처 함께 복사"><span>인용</span></button><span class="sep"></span><button data-act="related" aria-label="관련 자료 검색"><span>자료</span></button><span class="sep"></span><button data-act="pal" class="sa-more" aria-label="색 고르기" title="색 고르기"><i class="sa-pal"></i></button></div>`;
     pop.onclick = (e) => {
       const b = e.target.closest('button'); if (!b || !this.sel) return;
       if (b.dataset.act === 'pal') { this.selPop(true); return; }
@@ -521,11 +515,6 @@ export class ReaderSelect {
       } else if (b.dataset.act === 'copy') {
         this.copy(this.rangeCopy(this.sel.range, true));
         this.clearSel(); this.hidePop();
-      } else if (b.dataset.act === 'polish' && this.o.onPolish) {   // (8차 계약: the passage to 다듬기, with the page it starts on)
-        const range = this.sel.range, text = this.polishCopy(range), first = this.rangeParts(range)[0];
-        const n = first ? first.p.n : this.current().page;
-        this.clearSel(); this.hidePop();
-        if (text.trim()) this.o.onPolish(text, { fileId: this.o.id, page: n, label: this.label(n), title: this.o.title || '' });
       }
     };
     this.showPop('sel', rect, true);

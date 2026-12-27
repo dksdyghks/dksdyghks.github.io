@@ -55,9 +55,9 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
       files: new Map([[FILE, { size: 3 }]]), thumbs: new Map([[FILE, 1]]), texts: new Map([[FILE, 1]]), marks: new Map([[FILE, { marks: [{ id: 'k', t: 1 }], pending: !!stuck.marks }]]),
     });
     const localStorage = memory({ ...LOOK, ...OTHERS, ['sd-last:' + room]: 'd1', ['lab-draft-type:' + room]: 'paper', 'shelf:write:from': 'x', ...local }), sessionStorage = memory({ 'shelf:down': '{}', 'log:s': '1' });
-    const cached = new Map([[P + 'app-1', []], [P + 'app-2', []], [P + 'vendor', []], [P + 'fonts', []], ['shelf-inbox:' + here, inbox?.map((url) => ({ url }))], ...['shelf-app-9', 'shelf0608-app-9', 'shelf0224-vendor'].filter((n) => !n.startsWith(P)).map((n) => [n, []]), ['shelf-inbox:https://home.invalid/0224/', []], ['log-7', []]]);
+    const cached = new Map([[P + 'app-1', []], [P + 'app-2', []], [P + 'vendor', []], [P + 'fonts', []], ['shelf-inbox:' + here, inbox?.map((url) => ({ url }))], ...['shelf-app-9', 'shelf0608-app-9', 'shelf0505-vendor'].filter((n) => !n.startsWith(P)).map((n) => [n, []]), ['shelf-inbox:https://home.invalid/0505/', []], ['log-7', []]]);
     const caches = { keys: async () => [...cached.keys()], has: async (n) => cached.has(n), open: async (n) => ({ keys: async () => cached.get(n) || Promise.reject(new Error('blocked')), match: async () => new Response('%PDF-', { headers: { 'x-name': encodeURIComponent('받은 글.pdf') } }) }), delete: async (n) => { if (base.power.cut <= 0) throw new Error('no power'); return cached.delete(n); } };
-    const workers = [here, 'https://home.invalid/log/', 'https://home.invalid/0224/'].map((scope) => ({ scope, on: true, unregister: async () => { base.power.cut > 0 && (workers.find((w) => w.scope === scope).on = false); } }));
+    const workers = [here, 'https://home.invalid/log/', 'https://home.invalid/0505/'].map((scope) => ({ scope, on: true, unregister: async () => { base.power.cut > 0 && (workers.find((w) => w.scope === scope).on = false); } }));
     let bus; class BroadcastChannel { constructor(n) { this.n = n; if (n === 'shelf-reset-' + room) bus = this; } postMessage(m) { log.push('bus:' + m); if (m === 'who' && others) queueMicrotask(() => this.onmessage({ data: 'me' })); } }
     globalThis.localStorage = localStorage;   // (drafts.js is taken in by itself)
     let signed = true;
@@ -97,7 +97,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
   const others = (m) => {
     for (const [k, v] of Object.entries(OTHERS)) assert.equal(m.local[k], v, k);
     assert.equal(m.session['log:s'], '1');
-    for (const n of ['shelf-inbox:https://home.invalid/0224/', 'log-7', 'shelf0224-vendor', room === '1502' ? 'shelf0608-app-9' : 'shelf-app-9']) assert.ok(m.cached.has(n), n);
+    for (const n of ['shelf-inbox:https://home.invalid/0505/', 'log-7', 'shelf0505-vendor', room === '1502' ? 'shelf0608-app-9' : 'shelf-app-9']) assert.ok(m.cached.has(n), n);
     assert.deepEqual(m.workers.slice(1).map((w) => w.on), [true, true]); assert.deepEqual([...m.base.opened], ['bookshelf']);
   };
 
@@ -156,9 +156,9 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     assert.deepEqual([m.asked.length, m.sheets.length, m.sure, m.log.at(-1)], [1, 0, true, 'reload']);
     for (const k of ['marks', 'places', 'ops', 'evidence', 'drafts', 'queues']) assert.ok(m.log.indexOf(k) >= 0 && m.log.indexOf(k) < m.log.indexOf('logout'), k);
     assert.ok(m.log.indexOf('logout') < m.log.indexOf('bus:gone'));
-    assert.deepEqual(m.kvNow(), { 'write:draft': '다듬던 글', [NEW]: 1 });   // (다듬기 is put away and has no way to the server from here: its words are left)
+    assert.deepEqual(m.kvNow(), { [NEW]: 1 });   // (nothing is left here but what the unfinished 근거함 round writes back)
     assert.deepEqual(['files', 'thumbs', 'texts', 'marks'].map((s) => m.base.disk[s].size), [0, 0, 0, 0]);
-    assert.deepEqual(Object.keys(m.local).sort(), [...Object.keys(OTHERS), 'shelf:write:from'].sort());
+    assert.deepEqual(Object.keys(m.local).sort(), Object.keys(OTHERS).sort());
     assert.deepEqual([Object.keys(m.session), m.cached.size, m.workers[0].on], [['log:s'], 4, false]);
     others(m);
   });
@@ -278,7 +278,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
   // the page after this one, over what it left: a store.js of its own, the same database, the same storage beside it
   const nextPage = (m) => loadPart(new URL(dir, import.meta.url), ['store.js'], { indexedDB: m.base.indexedDB, IDBRequest: Request, IDBKeyRange: Range, localStorage: memory(m.local) });
   const TROUBLE = { 'cannot tell what it holds': (p) => { p.blind = true; }, 'breaks off in the middle': (p) => { p.broken = 99; }, 'takes nothing any more': (p) => { p.cut = 0; } }, well = (p) => Object.assign(p, { cut: Infinity, blind: false, broken: 0 });
-  const MEMOS = [memoKey, evKey, 'notebook-sync:' + room, 'evidence-sync:' + room].sort(), WRITTEN = [NEW, 'write:draft'].sort();
+  const MEMOS = [memoKey, evKey, 'notebook-sync:' + room, 'evidence-sync:' + room].sort(), WRITTEN = [NEW];
   for (const [act, left] of [['signOutHere', MEMOS], ['resetDevice', WRITTEN]]) for (const [how, trouble] of Object.entries(TROUBLE)) test(name(`${act}, and the database ${how}: nothing that should stay is lost, and the rest is gone before the next page reads anything`), async () => {
     const whole = (m) => m.base.disk.files.size + m.base.disk.marks.size;
     for (const first of [(store) => store.get('kv', 'token'), (store) => store.put('kv', 'token', 'new')]) {   // (the start of the app; or a sign-in made before anything was read)
