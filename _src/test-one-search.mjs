@@ -76,6 +76,19 @@ for (const dir of ['site/shelf', '../1502']) {
     const open = (await loadShelf(at, 'app-papers-find.js', {navigator: {onLine: true}, OPEN: true, pfind, api: {isOffline: () => false}})).ppWhyNone;
     assert.deepEqual([open(of({nanet: ok, kci: ok, idx: err})), open(of({nanet: ok, kci: ok, ...idx}))], ['지금은 논문 자료에 닿지 않습니다', '']);
   });
+  test(dir + ' a personal-shelf filter carried by a history entry is dropped on the way back in the open search (OPEN), and kept in a room', async () => {
+    const prev = globalThis.SHELF_CONFIG, quiet = { $: () => null, render: () => {}, closeRail: () => {}, paintSteps: () => {} };
+    const nav = { kind: 'papers', folder: null, pq: '비례원칙', pk: 'ARTICLE', ps: '', pjv: '', pj: '', ks: 'rel', nar: { q: '비례원칙', years: '5', open: true, mine: true } };
+    try {
+      const { S, applyNav } = await loadShelf(at, 'app-ui.js', quiet);   // (loaded before SHELF_CONFIG is set: app.js takes it for its own boot)
+      globalThis.SHELF_CONFIG = { open: true };
+      S.pq = '비례원칙'; applyNav({ nav, scroll: 0 });
+      assert.deepEqual(S.nar, { q: '비례원칙', years: '5', open: true, mine: false });
+      globalThis.SHELF_CONFIG = {};
+      S.pq = '비례원칙'; applyNav({ nav, scroll: 0 });
+      assert.equal(S.nar.mine, true, 'a room keeps 내 책장에 있는 것만');
+    } finally { if (prev === undefined) delete globalThis.SHELF_CONFIG; else globalThis.SHELF_CONFIG = prev; }
+  });
   test(dir + ' every screen has its own address, told apart in the history', async () => {
     const {S, navNow, navHash, sameNav} = await loadShelf(at, 'app-ui.js');
     const seen = [];

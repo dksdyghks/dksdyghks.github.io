@@ -98,6 +98,9 @@ for (const [w, dark] of [[384, true], [820, false], [1536, false]]) test(`at ${w
   await p.fill('input[type=search]', '집회의 자유'); await p.keyboard.press('Enter');
   await sees('all', '.content', '모두 보기'); await p.waitForSelector('.content [data-pr]'); await p.waitForSelector('.content [data-court-open]'); assert.ok(await x.count('.content [data-case-open]')); await foot('all'); assert.equal(await x.place(), box, 'the box stays where it is over an answer');
   await x.go('#papers=집회의 자유'); await sees('papers', '.content', '편'); await p.waitForSelector('.content .lrow'); const n = await x.number('.pp-n'); assert.ok(n > 20 && await x.count('.content .lrow') === 20, `${n} told`);
+  // (N03: the open search has no personal 책장 — no ＋ 책장, no 내 책장에 있는 것만, and no filter lies over the first title)
+  assert.equal(await x.count('.content [data-shelf-put]'), 0, 'no ＋ 책장'); assert.equal(await x.count('.content [data-nk="mine"]'), 0, 'no 내 책장에 있는 것만');
+  assert.deepEqual(await p.evaluate(() => { const t = document.querySelector('.content .kci-item .pp-go b').getBoundingClientRect(), over = [...document.querySelectorAll('.content .pp-bar button, .content .pp-bar .pp-sort, .content .pp-fcs select, .content .pp-fcs button')].filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect()).filter((r) => Math.max(0, Math.min(r.right, t.right) - Math.max(r.left, t.left)) * Math.max(0, Math.min(r.bottom, t.bottom) - Math.max(r.top, t.top)) > 0).length; return over; }), 0, 'no filter over the first title');
   const title = (await p.locator('.content .lrow b').first().innerText()).slice(0, 12); await p.locator('.content .lrow').first().click(); await sees('a paper', '.sheet', title); await sees('a paper', '.sheet', '초록'); await sees('a paper', '.sheet', '인용 복사');
   // (the two indexes and no more: the other lists of a room are asked through its server, and would be said to hold nothing)
   for (const [q, named] of [['집시법 제10조', '이 조문을 참조한 법원 판결'], ['집회의 자유', '법원 판결']]) { await x.go('#cases=' + q); await sees('cases', '.content', named); assert.deepEqual(await p.evaluate(() => [...document.querySelectorAll('.content .law-sec')].map((s) => s.dataset.sec)), ['hj', 'court'], q); await sees('cases', '[data-sec="hj"] h2', '헌법재판소 판례정보'); await foot(q); assert.equal(await x.count('.cs-scope'), q === '집회의 자유' ? 1 : 0, q); }
@@ -162,6 +165,16 @@ test('a decision found by its number is cited with its day and 등; a citation w
   }
   await x.go('#papers=2004헌마554'); await p.waitForSelector('.content .lrow'); const n = await x.number('.pp-n');
   await x.go('#papers=헌재 2004. 10. 21. 2004헌마554등'); await p.waitForSelector('.content .lrow'); assert.equal(await x.number('.pp-n'), n);
+  assert.deepEqual(x.wrong, []); await x.ctx.close();
+});
+
+test('a personal-shelf filter kept in the history is not brought back in the open search', { skip }, async () => {
+  const x = await visit(384), { p } = x;
+  await x.go('#papers=집회의 자유'); await p.waitForSelector('.content .lrow'); const n = await x.number('.pp-n');
+  await p.evaluate(() => { const st = history.state || {}; history.replaceState({ ...st, nav: { ...st.nav, nar: { q: '집회의 자유', years: '', open: false, mine: true, words: [] } } }, '', location.href); });
+  await p.reload(); await p.waitForSelector('.content .lrow');
+  assert.equal(await x.number('.pp-n'), n, 'the same answer, not narrowed to an empty shelf');
+  assert.deepEqual([await x.count('.content [data-nk="mine"]'), await x.count('.content [data-shelf-put]')], [0, 0]);
   assert.deepEqual(x.wrong, []); await x.ctx.close();
 });
 

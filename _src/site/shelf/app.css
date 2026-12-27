@@ -3554,6 +3554,8 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .pp-n .sec-n > i.pp-miss, .pp-n .sec-n > i { display: block; font-size: 12px; line-height: 1.4; } .pp-n .sec-n > i > i { display: none; }
     .pp-word + .pp-scope { align-self: end; padding-bottom: 3px; font-size: 12px; line-height: 1.4; } .pp-n:has(~ .pp-scope > .pp-lateb) { padding-bottom: 17px; box-sizing: border-box; } .pp-n:has(~ .pp-scope > .pp-lateb) .sec-n > i { display: none; }
     .pp-res > .pp-bar { flex-direction: column; align-items: flex-end; height: 80px; margin-bottom: 0; pointer-events: none; } .pp-res > .pp-bar button { pointer-events: auto; }
+    /* (two filters — 원문 있는 것만 · 내 책장에 있는 것만: the second stands in the flow and pushes the list down instead of lying over its first title) */
+    .pp-res > .pp-bar:has(> [data-nk="mine"]) { height: auto; }
     .src-mode .pp-only i { display: none; }
     /* (a row with ＋ 책장 on a phone: what acts on the paper stands on a line of its own under it, so the title and the summary keep the whole width) */
     .src-mode .kci-item:has(> .pp-put) { align-items: center; }

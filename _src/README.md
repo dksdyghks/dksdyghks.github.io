@@ -14,13 +14,14 @@
 | `/ai/` | 문체 다듬기와 자유 토론 | `ai/` 직접 편집. PC 연결 프로그램은 `_src/debate/` | `ai/0128-Debate-v5.zip` 교체 시 안내 창의 SHA-256도 갱신 |
 | `/log/` | 로그 | `_src/site/log/` | `log/`: `python3 -B _src/site/make_log.py` |
 | `/lab/` | 연구실 관리(소유자만) | `_src/site/lab/`, `_src/rooms.json` | `lab/`: `python3 -B _src/site/make_lab.py` |
-| `/1502/`, `/r/` | 연구실 앱. `/r/?0305`는 나중에 만든 모든 연구실이 함께 쓰는 하나의 앱 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 두 폴더: `python3 -B _src/sync-research.py --write` |
+| `/1502/`, `/r/` | `https://shelf-1502.pages.dev` 의 연구실 앱으로 보내는 페이지만(앱은 비공개 저장소 `shelf-1502`). 두 폴더의 모듈·색인은 `0128.kr/search` 가 그대로 씀 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 두 폴더: `python3 -B _src/sync-research.py --write` |
 | `/search/` | 로그인 없는 자료 검색 | `_src/site/search/` (나머지는 1502호의 파일을 그대로 부름) | `search/`: 위와 같은 명령 |
 | 서버 | 로그인, 동기화, PDF 보관, 로그, 바깥 자료 중계(Cloudflare Worker와 R2 `bookshelf`) | `_src/site/shelf-server/worker.js` | `deploy.py`가 바로 올림 |
 | `/psat/` | 송공 | `_src/site/psat/` | `psat/`: 만드는 명령 없음. 고친 파일을 복사하고, `index.html`의 `?v=__V__`에는 전부 같은 새 값을 손으로 넣음(파일이 하나라도 바뀌면 이 값도 바꿈: 기기에 남은 사본의 판 번호) |
 
 - 손으로 고치는 것: `404.html`(`0128.kr/305`를 `/r/?305`로 보냄), `robots.txt`, `sitemap.xml`, `contact.vcf`, `cv-ko.pdf`, `cv-en.pdf`, 그리고 `publications.bib`·`.ris`·`.csl.json`(논문을 더하면 셋 다. `test-publications.py`가 홈페이지와 맞추어 봄).
 - 옛 주소를 위해 남긴 것: `shelf/`(→ `/1502/` 로 보내고, 옛 자리에 설치된 서비스 워커를 풀어 그 창을 새 주소로 옮김 — 지우면 옛 설치본의 워커가 풀리지 않아 유지), `yoai/sw.js`(닫은 앱의 사본을 기기에서 지움).
+- **기기 자료 보존 (감사 N01)**: 새 주소 `shelf-1502.pages.dev` 는 다른 출처라서, 옛 기기의 `0128.kr` 브라우저 저장소(IndexedDB·캐시)에만 남은 미전송 자료(메모·한글 초안·공유 대기 파일)가 새 화면에 자동으로 보이지 않습니다. 보내기 페이지와 해제 워커는 옛 저장소를 지우지 않습니다. **이전 기기의 `0128.kr` 사이트 데이터를 지우거나 초기화하라고 안내하지 않습니다** — 옛 출처에만 남은 자료를 잃을 수 있으므로, 복구는 읽기 전용 확인 → 내보내기 → 새 화면에서 대조 순서로만 안내합니다.
 - 홈페이지의 숨은 문(세 번 누름): 메뉴의 `0128.`은 송공, 맨 아래 큰 `0128.`의 `01`은 로그 관리, `28`은 연구실 관리. 비밀번호는 각 앱과 서버가 묻고 홈페이지에는 아무것도 두지 않습니다.
 - 글꼴은 쓰인 글자만 남긴 것입니다(`fonts/home/`, `_src/site/log/`, `_src/site/lab/`). 새 글자를 쓰면 `home_fonts.py`의 `_cut`으로 다시 자릅니다. 홈페이지의 빠진 한글은 `test-home-fonts.mjs`가 잡습니다. 자르기 전 글꼴은 저장소에 없습니다.
 

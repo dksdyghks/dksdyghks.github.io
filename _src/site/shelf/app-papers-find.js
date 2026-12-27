@@ -200,7 +200,8 @@ const ppArt = (kind) => kind === 'ARTICLE' || kind === '';
 const ppChoose = (nk, name, list, now, on) => `<select data-nk="${nk}" aria-label="${name}"${on ? ' class="on"' : ''}>${list.map(([k, t]) => `<option value="${k}"${k === now ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
 // over the list: its order, and only what can be read (or only what is on this shelf). Beside it (above it on a narrow screen),
 // what narrows it: the kind, the years, and the journals of the answer — and the way back out of them while none is found
-const ppBarHtml = (sort, cites, kind, none = false, n = narrowedTo()) => `<div class="pp-bar"${none && !n.open && !n.mine ? ' hidden' : ''}><div class="pp-sort" role="group" aria-label="순서"${none ? ' hidden' : ''}>${ppSortsHtml(sort, cites)}</div>${ppArt(kind) ? `<button type="button" data-nk="open" ${ppOn(!!n.open, 'pp-only')}><span>원문<i> 있는 것</i>만</span></button><button type="button" data-nk="mine" ${ppOn(!!n.mine, 'pp-only')} title="내 책장에 있는 논문만"><span>내 책장<i>에 있는 것</i>만</span></button>` : ''}</div>`;
+// (0128.kr/search — OPEN: no 책장 behind the page, so nothing is offered to narrow to it or put a paper on one)
+const ppBarHtml = (sort, cites, kind, none = false, n = narrowedTo()) => `<div class="pp-bar"${none && !n.open && !n.mine ? ' hidden' : ''}><div class="pp-sort" role="group" aria-label="순서"${none ? ' hidden' : ''}>${ppSortsHtml(sort, cites)}</div>${ppArt(kind) ? `<button type="button" data-nk="open" ${ppOn(!!n.open, 'pp-only')}><span>원문<i> 있는 것</i>만</span></button>${OPEN ? '' : `<button type="button" data-nk="mine" ${ppOn(!!n.mine, 'pp-only')} title="내 책장에 있는 논문만"><span>내 책장<i>에 있는 것</i>만</span></button>`}` : ''}</div>`;
 const ppNarHtml = (kind, journals = '', n = narrowedTo()) => `<div class="pp-fcs"><div class="pp-nar" role="group" aria-label="좁히기">${OPEN ? '' : ppChoose('kind', '자료 종류', papers.KINDS, kind, kind !== 'ARTICLE')}${ppChoose('years', '기간', [...PP_YEARS, ...(/-/.test(n.years) ? [[n.years, yearsText(n.years)]] : []), ['own', '직접 입력']], n.years || '', n.years)}</div>${journals}</div>`;
 // beside the list: how many, and the way back when something here, the order or the journal is not as it was at the start
 // ('1편 · 비슷한 논문 29편': on a phone one over the other; out: with none of those, the sources a phone's line of them cannot name)
@@ -226,7 +227,7 @@ function ppTell(told, html) {
 async function ppNarrowed(kind, n = narrowedTo()) {
   const [y0, y1] = String(n.years || '').split('-').map(Number), o = y1 ? { y0, y1 } : y0 ? { y0: new Date().getFullYear() - y0 + 1 } : {};
   if (n.open && ppArt(kind)) { await Promise.race([paperLinks(), new Promise((ok) => setTimeout(ok, 2000))]); o.open = openIds(); }
-  if (n.mine && ppArt(kind)) o.mine = mineIds();
+  if (!OPEN && n.mine && ppArt(kind)) o.mine = mineIds();   // (0128.kr/search: no personal 책장 to narrow to)
   if (n.words?.length) o.words = n.words.join(' ');
   return o;
 }
@@ -265,7 +266,7 @@ function ppPick(t, cIn) {
   if (nk) {
     const k = nk.dataset.nk, n = narrowedTo(), set = (x) => { S.nar = { ...n, q: (S.pq || '').trim(), ...x }; go(); };
     if (k === 'open') { nk.classList.toggle('on', !n.open); nk.setAttribute('aria-pressed', !n.open); set({ open: !n.open }); }
-    else if (k === 'mine') { nk.classList.toggle('on', !n.mine); nk.setAttribute('aria-pressed', !n.mine); set({ mine: !n.mine }); }
+    else if (k === 'mine') { if (OPEN) return true; nk.classList.toggle('on', !n.mine); nk.setAttribute('aria-pressed', !n.mine); set({ mine: !n.mine }); }
     else if (k === 'word') return true;
     else if (k === 'years') { if (nk.value === 'own') ownYears(nk, n.years || '', (years) => set({ years })); else if (nk.value !== (n.years || '')) set({ years: nk.value }); }
     else if (k === 'kind') { if (nk.value !== kind) { S.pk = nk.value; S.pj = ''; go(); } }
@@ -451,7 +452,7 @@ function inKeywords(r, q) {
 // (brief: a row of 전체 — of its abstract one line, and only where that says why it is here)
 // a paper not on this shelf yet: ＋ 책장 — one press looks for its openly posted PDF and puts it on the shelf (app-paper-sheet.js:
 // shelfPut). A paper on the shelf carries 내 책장 instead, and keeps only the way to open its file.
-const ppPutHtml = (r) => `<span class="pp-put"><button type="button" class="pp-putb" data-shelf-put="${r.n}" aria-label="책장에 담기${r.t ? ': ' + esc(papers.mainTitle(r.t)) : ''}">＋ 책장</button></span>`;
+const ppPutHtml = (r) => OPEN ? '' : `<span class="pp-put"><button type="button" class="pp-putb" data-shelf-put="${r.n}" aria-label="책장에 담기${r.t ? ': ' + esc(papers.mainTitle(r.t)) : ''}">＋ 책장</button></span>`;
 function ppRow(r, shelf, jOf, kind, q = ppAsked(S.pq), brief = false) {
   const mine = matchingFile(shelf,r);
   const who = r.a.length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : r.a.join('·');
