@@ -355,7 +355,13 @@ export async function lawNames(typed, limit = 8, prefer = []) {
   const mine = new Set(prefer.map((n) => (/^(대한민국)?헌법$/.test(dirOf(n)) ? '대한민국헌법' : dirOf(ABBR[dirOf(n)] || n))));
   const kindOf = (e) => { const fs = e[1] ? e[1].split(',') : ['법률']; return fs.includes('법률') || fs[0] === '헌법' ? '' : fs[0]; };
   const found = new Map();
-  for (const [k, v] of Object.entries(ABBR)) if (k.startsWith(t)) { const d = dirOf(v); if (idx[d]) found.set(d, { name: idx[d][0] || v, dir: d, also: k, kind: kindOf(idx[d]), abbr: true, pre: true }); }
+  for (const [k, v] of Object.entries(ABBR)) if (k.startsWith(t)) {
+    const d = dirOf(v); if (idx[d]) found.set(d, { name: idx[d][0] || v, dir: d, also: k, kind: kindOf(idx[d]), abbr: true, pre: true });
+    // (an abbreviation only begun — 선관위: the law it names, and the rules named after that law's own name, 선거관리위원회…)
+    const stem = /^(.+?)(?:법률|법)$/.exec(d)?.[1];
+    if (k.length > t.length && stem && stem.length >= 2) for (const [dd, ee] of Object.entries(idx))
+      if (!found.has(dd) && dd.includes(stem)) found.set(dd, { name: ee[0] || dd, dir: dd, kind: kindOf(ee), pre: true });
+  }
   for (const [d, e] of Object.entries(idx)) {
     if (found.has(d)) continue;
     const at = d.indexOf(t);
