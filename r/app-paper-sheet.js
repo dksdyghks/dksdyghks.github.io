@@ -1100,6 +1100,8 @@ function paperWant(x) {
   if (id && want.journal==='인권과 정의' && String(want.year)==='2026') {
     Object.assign(want,{fullTitle:papers.tidyTitle(x.t),i:String(x.i||''),fp:String(x.fp||''),lp:String(x.lp||'')});
   }
+  // (법학논고: the server's verified table matches the KCI title and pages — never a URL built from them)
+  if (id && want.journal==='법학논고') Object.assign(want,{fp:String(x.fp||''),lp:String(x.lp||'')});
   return want;
 }
 /* ---------- a list of papers: ＋ 책장 on a row ----------
@@ -1625,13 +1627,31 @@ function paperRow(x, shelf) {
   const meta = [who, x.kind === 'ARTICLE' ? x.journal : '', x.publisher, x.year, (S.pk ?? 'ARTICLE') === '' ? x.kindName : ''].filter(Boolean);
   return `<button type="button" class="lrow pp-row" data-paper="${esc(x.id + ':' + x.kind)}"><b>${titleHtml(x.title, mine ? ' <em class="pp-mine">내 책장</em>' : '')}</b>${x.reading ? `<span class="pp-read">${esc(x.reading)}</span>` : ''}<span>${meta.map(esc).join(' · ')}</span></button>`;
 }
+// 국립중앙도서관 소장자료 검색 (NL_KEY, through our server) for a thesis: its record says whether the digital text can be read
+// there — docYn (NL_VIEWER · LD_VIEWER · FILE · LINK; 'N' none) — and where: orgLink (a URL, sometimes '이용불가'), else its
+// own page at the library (detailLink). Only a record of this thesis (its title, and its author where the record names one) counts.
+async function thesisNl(p) {
+  const want = papers.norm(p.title), who = (p.authors || [])[0] || '';
+  if (!want || want.length < 6) return '';
+  let d = null;
+  try { d = await api.nlib('search', { apiType: 'json', srchTarget: 'title', kwd: papers.mainTitle(p.title).slice(0, 60), pageNum: '1', pageSize: '10' }); } catch (e) { return ''; }
+  const row = (d && Array.isArray(d.result) ? d.result : []).find((x) => x && papers.norm(x.titleInfo) === want && (!who || !x.authorInfo || papers.norm(x.authorInfo).includes(papers.norm(who))));
+  if (!row) return '';
+  const doc = String(row.docYn || '').trim().toUpperCase();
+  if (!doc || doc === 'N') return '';   // (no digital text at the library)
+  const link = String(row.orgLink || '').trim(), detail = String(row.detailLink || '').trim();
+  if (/^https?:\/\//i.test(link)) return `<a class="btn ghost small pp-nl" href="${esc(link)}" target="_blank" rel="noopener">국립중앙도서관 원문</a>`;
+  if (detail) { const u = /^https?:\/\//i.test(detail) ? detail : 'https://www.nl.go.kr' + (detail.startsWith('/') ? '' : '/') + detail;
+    return `<a class="btn ghost small pp-nl" href="${esc(u)}" target="_blank" rel="noopener">국립중앙도서관 원문 안내</a>`; }
+  return '';
+}
 function paperSheet(row, back, fx = favXn(row)) {
   // (즐겨찾기 by the title: the body is drawn again as the details come, the head is not)
   const fk = favOf(fx) || favKey(fx);
   const box = sheet(`<div class="cs-head">${back ? `<button class="ib cs-back" aria-label="뒤로">${I.back}</button>` : ''}<h2></h2></div><div class="cs-body"></div>${footHtml(fk, !!favOf(fx))}`, true);
   box.classList.add('case-sheet', 'paper-sheet');
   const h = $('h2', box), body = $('.cs-body', box);
-  let shown = row, so = null;
+  let shown = row, so = null, nlLink = '', nlTried = false;
   const draw = (p, wait) => {
     if (!box.isConnected) return;
     shown = p;
@@ -1655,11 +1675,17 @@ function paperSheet(row, back, fx = favXn(row)) {
       ${kwHtml(p.keywords)}
       ${cite ? `<div class="cs-sec pp-cite"><h4>인용</h4><p>${esc(cite)}</p>${co.partial && !wait ? '<p class="law-note pp-partial">권호 미상 · 원문에서 권·호를 확인한 뒤 쓰세요</p>' : ''}</div>` : ''}
       ${wait ? '<p class="cs-wait">자세한 정보를 불러오는 중…</p>' : ''}
-      <div class="cs-out pp-out">${societyButton({journal:p.journal,publisher:p.publisher})}${links.map(([t, u]) => `<a class="btn ghost small${t === '국회도서관' ? ' pp-full' : ''}" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}</div>
+      <div class="cs-out pp-out">${societyButton({journal:p.journal,publisher:p.publisher})}${links.map(([t, u]) => `<a class="btn ghost small${t === '국회도서관' ? ' pp-full' : ''}" href="${esc(u)}" target="_blank" rel="noopener">${esc(t)}</a>`).join('')}${nlLink}</div>
       ${p.uci || p.isbn ? `<p class="pp-id">${esc([p.uci ? 'UCI ' + p.uci : '', p.isbn ? 'ISBN ' + p.isbn : ''].filter(Boolean).join(' · '))}</p>` : ''}`;
     leadFoot(box);
   };
   draw(row, true);
+  const askNl = () => {   // (a thesis: whether 국립중앙도서관 has its digital text, one quiet link beside the other places)
+    if (nlTried || row.kind !== 'THESIS') return;
+    nlTried = true;
+    thesisNl(row).then((h) => { if (h && h !== nlLink && box.isConnected) { nlLink = h; draw(shown, false); } }, () => {});
+  };
+  askNl();
   papers.detail(row).then((d) => d || row, () => row).then((d) => {
     draw(d, d.kind === 'ARTICLE');
     if (d.kind !== 'ARTICLE') return;
@@ -1813,4 +1839,4 @@ function yearBars(years) {
   return `<div class="pp-years" role="img" aria-label="${from}년부터 ${to}년까지 해마다 쓴 글, 가장 많은 해는 ${top[0]}년 ${max}편">${all.map(([y, n]) => `<i style="height:${Math.max(n ? 6 : 1, Math.round(100 * n / max))}%" title="${y}년 ${n}편"></i>`).join('')}</div><div class="pp-axis"><span>${from}</span><span>${to}</span></div>`;
 }
 
-export { kciPg, openCheckedPdf, checkedPdf, campusSec, paperArt, publicLinks, publisherRoute, paperAccess, readable, readableMark, openIds, paperLinks, linksAnew, paperShortcut, paperWant, shelfPut, paperOrigins, keepOrigin, returnFromCitation, kciSheet, paperGo, elsewhereRow, savedKciId, matchingFile, shelfTitles, paperSheet, researcherSheet };
+export { kciPg, openCheckedPdf, checkedPdf, campusSec, paperArt, publicLinks, publisherRoute, paperAccess, readable, readableMark, openIds, paperLinks, linksAnew, paperShortcut, paperWant, shelfPut, paperOrigins, keepOrigin, returnFromCitation, kciSheet, paperGo, elsewhereRow, savedKciId, matchingFile, shelfTitles, paperSheet, researcherSheet, thesisNl };

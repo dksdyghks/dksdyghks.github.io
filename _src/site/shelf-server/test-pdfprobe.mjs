@@ -17,6 +17,7 @@ const ok = (c, m) => { if (!c) { failures++; console.log('FAIL', m); } else cons
 const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(60000, 32)]);
 const asked = [], urls = [];
 let sample = 'ok';
+let knuMode = 'ok';   // what www.knulaw.org answers for the verified 법학논고 paper (KNU_LJ): ok, ignore-range, range-wrong, html, redirect
 let where = 'pdf';   // what the candidate host answers: 'pdf', 'html', 'tiny', 'ignores-range'
 // OpenAlex's DOI answer's PDF url (null: none), its title-search results, and Semantic Scholar's answers
 let oaDoiPdf = 'https://repo.example.org/paper.pdf', oaTitleResults = [], s2ByDoi = {}, s2Search = [];
@@ -46,6 +47,21 @@ async function played(url, init) {
     return new Response(sample === 'short' ? data.subarray(0, 2048) : data, { headers: {
       'content-type': 'application/octet-stream; Charset=UTF-8', 'content-length': String(data.length) } });
   }
+  if (url.hostname === 'www.knulaw.org') {
+    // OPEN_GIVEN 법학논고 (KNU_LJ): ART003399675, vol 95, p.329 — size 810861, its own SHA-256 (not reproducible here)
+    if (url.href !== 'https://www.knulaw.org/journal/lj/lj-95-0/pdf/lj-95-0-329.pdf' || init.redirect !== 'manual') throw Error('unexpected destination');
+    if (knuMode === 'redirect') return new Response(null, { status: 302, headers: { location: 'https://wrong.example.org/' } });
+    const data = Buffer.alloc(810861);
+    data.write(knuMode === 'html' ? '<html>' : '%PDF-1.7');
+    if (knuMode === 'sha') data[200] = 0x41;   // a PDF of the right length, other bytes: the hash tells
+    if (h.get('range') && knuMode !== 'ignore-range') {
+      const total = knuMode === 'range-wrong' ? 810862 : 810861;
+      return new Response(data.subarray(0, 4096), { status: 206, headers: { 'content-type': 'application/pdf', 'content-range': 'bytes 0-4095/' + total } });
+    }
+    return new Response(data, { headers: { 'content-type': 'application/pdf', 'content-length': String(data.length) } });
+  }
+  if (url.hostname === 'jurpdf.kstudy.com') return new Response(PDF, { headers: { 'content-type': 'application/pdf', 'content-length': String(PDF.length) } });
+  if (url.hostname === 'journal.kstudy.com') return new Response('<html>논문 상세 (구독·결제)</html>', { headers: { 'content-type': 'text/html; charset=utf-8' } });
   if (url.hostname === 'api.core.ac.uk') {   // two papers by title search: only the one with the same title, year and author is taken
     if (/doi:/.test(url.searchParams.get('q') || '')) return new Response(JSON.stringify({ results: [] }), { headers: { 'content-type': 'application/json' } });
     return new Response(JSON.stringify({ results: [
@@ -208,6 +224,52 @@ for (sample of ['ok', 'short', 'range', 'html', 'redirect', 'missing-url', 'chan
   const result = await ask({ ...bar, probe: false });
   ok((await result.json()).found === false, 'no bytes returned for changed content or partial file: ' + sample);
 }
+
+// ---------- 2026-12-27: KISS (kstudy.com) is let in; Kyobo Scholar and the rest of PDF_SKIP stay unasked ----------
+// (a paper its publisher marked free on KISS: jurpdf.kstudy.com serves it without a login, robots allows it)
+oaDoiPdf = 'https://jurpdf.kstudy.com/File/JournalDown?keyn=0d601626&code=5195511722486162992'; asked.length = 0;
+d = await (await ask({ doi: '10.1234/kiss', title: 'k', probe: true })).json();
+ok(d.found === true && d.host === 'jurpdf.kstudy.com' && asked.includes('jurpdf.kstudy.com (range)'), 'KISS: a free paper at jurpdf.kstudy.com is fetched now: ' + JSON.stringify(d));
+// (a KISS paper with no free file: its view page is HTML, not a PDF → nothing offered)
+oaDoiPdf = 'https://journal.kstudy.com/service-journal/view.asp?PdfOK=False&detailKEYN=3739724'; asked.length = 0;
+d = await (await ask({ doi: '10.1234/kiss-paid', title: 'k', probe: true })).json();
+ok(d.found === false && asked.includes('journal.kstudy.com (range)'), "KISS: a paid paper's page (HTML) is fetched and turned away as not a PDF");
+// (Kyobo Scholar's /file/view returns even for-sale papers with no sign-in check → never asked; as are the other skipped hosts)
+for (const [label, bad] of [
+  ['Kyobo Scholar', 'https://scholar.kyobobook.co.kr/file/view?downOrView=pdf&schlrCmdtcode=4010025163037&artlNum=10276843&mmbrId=external&termlDvsnCode=P'],
+  ['KCI', 'https://www.kci.go.kr/a.pdf'], ['DBpia', 'https://www.dbpia.co.kr/journal/a.pdf'],
+  ['eArticle', 'https://www.earticle.net/a.pdf'], ['RISS', 'https://www.riss.kr/a.pdf'], ['S-Space', 'https://s-space.snu.ac.kr/bitstream/1/2.pdf'],
+  ['JAMS', 'https://kaiacl.jams.or.kr/co/download/popup/poDownload.kci?orteFileId=KCI_FI003380500'],
+]) {
+  oaDoiPdf = bad; asked.length = 0;
+  d = await (await ask({ doi: '10.1234/skip-' + label, title: 'skip ' + label, probe: true })).json();
+  const host = new URL(bad).hostname;
+  ok(d.found === false && !asked.some((h) => h.includes(host)), 'never asked by the server: ' + label + ' (' + asked.join(',') + ')');
+}
+oaDoiPdf = 'https://repo.example.org/paper.pdf';
+
+// ---------- 2026-12-27: OPEN_GIVEN — 경북대학교 「법학논고」 (KNU_LJ): a checked table; the file and its hash from the table alone ----------
+const knu = { art: 'ART003399675', journal: '법학논고', title: '법을 통한 제도 개혁의 가능성과 한계', fp: '329', lp: '361', probe: true };
+for (const change of [{ title: knu.title + '2' }, { fp: '330' }, { lp: '362' }, { journal: '헌법학연구' }, { fp: undefined }, { lp: undefined }]) {
+  asked.length = 0;
+  d = await (await ask({ ...knu, ...change })).json();
+  ok(d.found === false && asked.length === 0, 'knulaw: a citation that is not the table entry is refused before any fetch: ' + JSON.stringify(change));
+}
+for (const [mode, found] of [['ok', true], ['ignore-range', true], ['range-wrong', false], ['html', false], ['redirect', false]]) {
+  knuMode = mode; asked.length = 0;
+  d = await (await ask(knu)).json();
+  ok(d.found === found && (!found || d.host === 'www.knulaw.org'), 'knulaw probe: ' + mode + ' → ' + JSON.stringify(d));
+  if (found) ok(asked.includes('www.knulaw.org (range)') && !asked.includes('www.knulaw.org'), 'knulaw probe: only the start of the file was asked (a range)');
+}
+knuMode = 'ok'; asked.length = 0;
+r = await ask({ ...knu, probe: false });
+ok(/json/.test(r.headers.get('content-type') || '') && (await r.json()).found === false, 'knulaw: a file of the right length whose bytes are not the verified one (SHA-256 differs) is not handed on');
+knuMode = 'html';
+r = await ask({ ...knu, probe: false });
+ok((await r.json()).found === false, 'knulaw: a HTML answer is not a PDF');
+knuMode = 'redirect';
+r = await ask({ ...knu, probe: false });
+ok((await r.json()).found === false && !asked.some((h) => h.includes('wrong.example.org')), 'knulaw: a redirect is not followed (the file must answer at its own address)');
 
 server.close();
 console.log(failures ? `\n${failures} FAILED` : '\nall passed');

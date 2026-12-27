@@ -68,7 +68,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       closeSheet() {}, document: { querySelectorAll: () => [], querySelector: () => null }, fetch: () => Promise.resolve({ ok: true, json: async () => ({ pdf: {}, jams: {} }) }),
       papers: { mainTitle: (t) => t, norm: (s) => s, catalogueDoi: () => '', tidyTitle: (t) => t }, unbidi: (s) => s, kci: { artiIdOf: (n) => (/KCI_FI(\d{9})/.test(n) ? 'ART' + /KCI_FI(\d{9})/.exec(n)[1] : '') },
       esc: (s) => s, safeHref: (s) => s, navigator: { onLine: true }, matchingFile: () => shelf[0] || null, liveFiles: () => shelf, stem: (s) => s.replace(/\.pdf$/, ''), hasAuthor: (s) => s.includes('_') };
-    const m = await loadShelf(at, ['app-paper-sheet.js', 'app-kci.js'], ctx, { expose: ['shelfPut', 'paperWant', 'paperShortcut', 'paperLinks'] });
+    const m = await loadShelf(at, ['app-paper-sheet.js', 'app-kci.js'], ctx, { expose: ['shelfPut', 'paperWant', 'paperShortcut', 'paperLinks', 'thesisNl'] });
     return { ...m, toasts, uploads, btn, row, note: () => noteEl, api };
   }
   const X = { t: '가상의 공개 논문', a: ['모의 저자'], y: '2024' };
@@ -138,6 +138,29 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(want.art, 'ART000000001');
     assert.equal(want.title, '가상의 제목');
     assert.deepEqual([want.authors, want.year, want.journal, want.doi], [['홍길동'], '2024', '공법연구', '']);
+    // (법학논고: also the KCI pages, which the server's verified table checks; no URL is sent)
+    const knu = f.paperWant({ kci: 'ART003399675', t: '가상의 제목', a: ['홍길동'], journal: '법학논고', y: '2026', fp: '329', lp: '361' });
+    assert.deepEqual([knu.fp, knu.lp, knu.url], ['329', '361', undefined]);
+    assert.equal(knu.title, '가상의 제목', 'the main title as the table holds it');
+  });
+
+  test(dir + ' a thesis: 국립중앙도서관 says whether its digital text can be read there — one link beside the other places, only for this thesis', async () => {
+    const f = await fixture();
+    const p = { title: '가상의 학위논문 제목', authors: ['홍길동'], kind: 'THESIS' }, rows = (r) => ({ result: r });
+    let asked = null;
+    f.api.nlib = async (op, params) => { asked = [op, params]; return rows([{ titleInfo: p.title, authorInfo: '저작권자: 홍길동', docYn: 'N', orgLink: '' }]); };
+    assert.equal(await f.thesisNl(p), '', 'docYn N: no digital text, no link');
+    assert.deepEqual([asked[0], asked[1].srchTarget, asked[1].kwd], ['search', 'title', p.title]);
+    f.api.nlib = async () => rows([{ titleInfo: '다른 논문', authorInfo: '홍길동', docYn: 'FILE', orgLink: 'https://x.example/a.pdf' }]);
+    assert.equal(await f.thesisNl(p), '', 'another title: not this thesis');
+    f.api.nlib = async () => rows([{ titleInfo: p.title, authorInfo: '저작권자: 김철수', docYn: 'FILE', orgLink: 'https://x.example/a.pdf' }]);
+    assert.equal(await f.thesisNl(p), '', 'another author: not this thesis');
+    f.api.nlib = async () => rows([{ titleInfo: p.title, authorInfo: '저작권자: 홍길동', docYn: 'FILE', orgLink: 'https://x.example/a.pdf' }]);
+    assert.match(await f.thesisNl(p), /^<a class="btn ghost small pp-nl" href="https:\/\/x\.example\/a\.pdf" target="_blank" rel="noopener">국립중앙도서관 원문<\/a>$/);
+    f.api.nlib = async () => rows([{ titleInfo: p.title, authorInfo: '홍길동', docYn: 'NL_VIEWER', orgLink: '이용불가', detailLink: '/NL/contents/1.do' }]);
+    assert.match(await f.thesisNl(p), /href="https:\/\/www\.nl\.go\.kr\/NL\/contents\/1\.do"[^>]*>국립중앙도서관 원문 안내<\/a>$/);
+    f.api.nlib = async () => { throw new Error('no_key'); };
+    assert.equal(await f.thesisNl(p), '', 'not reached: no link, and no noise');
   });
 
   // (the style keeps the row's grid slots: ＋ 책장 and the link are placed by the sheet's own tokens, and a phone gives them a line)

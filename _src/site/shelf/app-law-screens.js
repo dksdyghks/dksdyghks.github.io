@@ -571,10 +571,12 @@ async function lawsView(box, q, live, commit = () => {}, early = null) {
   clearTimeout(wait);
   lawNamesSec(box, q, live).then(shown, shown);
 }
-// 법령 asked a law's name or words: the 행정규칙 (훈령·예규·고시 …) and 자치법규 (조례·규칙) whose names hold them, from
-// 법제처's lists. Quiet: a section shows only once it has rows (none, or 법제처 not answering, leaves nothing behind)
+// 법령 asked a law's name or words: 법제처's interpretations whose 안건명 holds the words or the law's name, the 행정규칙 (훈령·예규·고시 …)
+// and 자치법규 (조례·규칙) whose names hold them, from 법제처's lists. Quiet: a section shows only once it has rows (none, or
+// 법제처 not answering, leaves nothing behind)
 function ruleSecs(box, q, live) {
-  for (const [kind, title, ask] of [['admrul', '행정규칙', (pg) => moleg.rules(q, pg)],
+  for (const [kind, title, ask] of [['expc', '법령해석례 <small>법제처</small>', (pg) => moleg.interps(q, pg)],
+    ['admrul', '행정규칙', (pg) => moleg.rules(q, pg)],
     ['ordin', '자치법규', (pg) => moleg.ordins(q, pg)]]) {
     const sec = el('section', 'mo-sec', `<h2 class="sec-h">${title} <span class="sec-n"></span></h2><div class="list law-list"></div>`);
     sec.dataset.sec = kind; sec.hidden = true;

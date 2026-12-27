@@ -444,8 +444,13 @@ function ruleSheet(t, r) {
   $('.cs-copy', box).onclick = () => copyText(r.name);
   rules.open(t, r).then((rec) => {
     if (!box.isConnected) return;
-    body.innerHTML = rec ? rules.view({ ...r, ...rec }) : rules.missHtml(t, r);
-    if (rec && rec.page && /^https:\/\/www\.law\.go\.kr\//.test(rec.page)) { const a = $('.row-btns a', box); if (a) a.href = rec.page; }
+    if (rec || t !== 'expc' || !r.seq) { body.innerHTML = rec ? rules.view({ ...r, ...rec }) : rules.missHtml(t, r); if (rec && rec.page && /^https:\/\/www\.law\.go\.kr\//.test(rec.page)) { const a = $('.row-btns a', box); if (a) a.href = rec.page; } return; }
+    // (법령해석례 the mirror has no file for: 국가법령정보 공동활용의 본문 — the owner's LAW_OC key, through our server)
+    api.lawItem({ target: 'expc', ID: String(r.seq) }).then((d) => {
+      if (!box.isConnected) return;
+      const got = rules.expcService(d, r);
+      body.innerHTML = got ? rules.expcServiceView(got) : rules.missHtml(t, r);
+    }, () => { if (box.isConnected) body.innerHTML = rules.missHtml(t, r); });
   }, (e) => { if (box.isConnected) { body.innerHTML = rules.missHtml(t, r, e); cases.askAgain(body, () => ruleSheet(t, r)); } });
   sheetLinks(box, null, '', null);
 }
