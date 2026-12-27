@@ -3,7 +3,7 @@ import * as api from './api.js';
 import * as store from './store.js';
 import { shared, pdfkit, A, Reader, cases, laws, moleg, rules, precq, pfind, papers, naming, $, esc, el, S, I, noteGone, liveFiles, fileById, freshOf, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
-import { closeRail } from './app-shell.js';
+import { closeRail, goTo } from './app-shell.js';
 import { render, labnext } from './app-draw.js';
 import { stopAsking } from './app-head.js';
 // LOG1502-BEGIN
@@ -423,6 +423,8 @@ function relatedSheet(text, again = false, passage = null) {
 async function openFile(id, at = {}) {
   const f = fileById(id) || freshOf(id); if (!f) return;
   if (!S.reader && S.readerId === id && at.page == null && !at.mark && !at.replace) return;   // (tapped twice: it is on its way)
+  // (한글 문서는 문서의 것: 검색·올리기 어디서 열어도 문서 화면이 그 밑에 있다 — 뒤로 가기가 문서로 돌아온다)
+  if (isDoc(f) && S.view?.kind !== 'docs' && !at.replace && !S.readerId) goTo('docs');
   const my = ++openSeq;
   shared.fgUntil = Date.now() + 8000;   // the background waits while this paper's first pages come (released once drawn)
   // what is on screen now: the paper being read (a tab switch), kept until the next is drawn

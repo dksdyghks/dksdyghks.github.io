@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the stable-drawing contract, render(), and the one door to labnext.js
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, $, S, ROOM, isSrc, lockShown, liveFiles, folderPath, folderGone, queueDrafts } from './app.js';
+import { cases, laws, $, S, ROOM, isSrc, lockShown, liveFiles, shelfFiles, folderPath, folderGone, queueDrafts } from './app.js';
 import { showEvidence } from './app-memos.js';
 import { readMemos } from './app-memo-store.js';
 import { renderMemoView } from './app-memo-view.js';
@@ -127,7 +127,7 @@ function render() {
   }
   const app = $('.app');
   if (draftOver?.view !== S.view.kind) draftAway();
-  setText($('.views .nv-c'), String(liveFiles().length || ''));
+  setText($('.views .nv-c'), String(shelfFiles().length || ''));   // (책장의 수: PDF 참고 자료만)
   setAttr(app, 'data-view', S.view.kind);
   if (app.classList.contains('phone') !== narrow()) app.classList.toggle('phone', narrow());
   const tb = $('.trash-btn'), tOn = S.view.kind === 'trash';

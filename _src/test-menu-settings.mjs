@@ -142,8 +142,9 @@ for (const dir of DIRS) {
     assert.ok(!/details[^>]*open/.test(html), 'closed at first');
   });
 
-  test(dir + ' 한글 뷰어 뒤로 가기는 문서에서 열었으면 문서로', () => {
+  test(dir + ' 한글 뷰어 뒤로 가기는 어디서 열든 문서로 (책장에는 한글 문서가 없다)', () => {
     const js = readFileSync(new URL(dir + '/app-hwp.js', import.meta.url), 'utf8');
-    assert.ok(js.includes(`aria-label="\${S?.view?.kind === 'docs' ? '문서로' : '책장으로'}"`));
+    assert.ok(js.includes('class="ib hw-back" aria-label="문서로"'));
+    assert.ok(!/hw-back[^>]*책장/.test(js));
   });
 }

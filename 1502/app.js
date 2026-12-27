@@ -942,6 +942,8 @@ async function refresh(first) {
 }
 
 const liveFiles = () => S.index.files.filter((f) => !f.trashed && !folderTrashed(f.folder));
+// (책장 — PDF 참고 자료만 보여 준다: 한글 문서(HWP·HWPX)는 문서 탭에 그대로 있고, 파일·폴더 연결·서버의 자료는 하나도 건드리지 않는다)
+const shelfFiles = () => liveFiles().filter((f) => !/\.hwpx?$/i.test((f && f.name) || ''));
 function folderTrashed(id) {
   let f = folderById(id), guard = 0;
   while (f && guard++ < 100) { if (f.trashed) return true; f = folderById(f.parent); }
@@ -1179,6 +1181,6 @@ window.addEventListener('online',()=>{ if($('.app'))queueDrafts(2000); });
 let texted = new Set();         // the papers whose texts are kept on this device
 let citedY = {};
 let infoAsked = {};
-export { INBOX, CONFIG, NO, homeUrl, loadRest, loadWritten, readKept, waiting, showLock, goTo, gateCard, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, clearErrs, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, VIEWS, SRC, isSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, folderTrashed, folderGone, fileById, freshOf, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
+export { INBOX, CONFIG, NO, homeUrl, loadRest, loadWritten, readKept, waiting, showLock, goTo, gateCard, shared, pdfkit, A, Reader, gradeSVG, penDraw, readOrder, isMark, naming, cases, laws, papers, research, biblio, bills, kci, moleg, rules, precq, hjq, kciq, pfind, ccnews, verify, bulk, $, unbidi, unbroken, esc, safeHref, el, VERSION, ERR_MAX, errList, clearErrs, noNet, unreached, offline, S, I, ROOM, APP_NAME, LOCAL_KCI, VIEWS, SRC, isSrc, signOutHere, counted, sendWaiting, leaveDevice, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockShown, lockOffSheet, pulling, syncOn, pull, noteGone, readerSync, liveFiles, shelfFiles, folderTrashed, folderGone, fileById, freshOf, folderById, folderOrder, folderCells, childFolders, folderPath, notebookTimer, notebookBusy, notebookState, notebookInfo, notebookLabel, notifyNotebook, reloadNotebook, checkNotebook, queueNotebook, toggleNotebook, syncNotebook, texted, citedY, infoAsked, notebookReady, queueEvidence, syncEvidenceNow, queueDrafts };
 
 boot().catch(bootFail);

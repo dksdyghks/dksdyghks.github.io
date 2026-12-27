@@ -96,7 +96,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const lineOf = async (o = {}) => {
     const S = { index: { files: [], folders: [], ...o.index }, indexKnown: true, indexSrc: 'server', view: { kind: 'home', folder: null }, q: '', sort: 'added', select: null, state: { files: {} }, cached: new Set() }, c = { children: [] };
     let line = ''; const fr = { grid: { hidden: true }, list: { classList: { contains: () => false, add() {} } } };
-    const { renderFolder } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-prefs.js'], { S, narrow: () => !!o.phone, localStorage: { getItem: () => o.mark || null }, held: () => false, libFrame: () => fr, lineFor: (h) => { line = h; }, readingLine: () => (o.left ? '<button data-t="readon">이어 읽기 가상의 논문</button>' : ''), gridShow() {}, patchList() {}, keepColors() {}, spread() {}, asIcons: () => true, setAttr() {}, wipFile: () => false, wipFolder: () => false, I: new Proxy({}, { get: () => '' }), MI: {}, esc: (x) => x, paint: (at, h) => { at.html = h; } }, { swapDeclared: true });
+    const { renderFolder } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-prefs.js'], { S, narrow: () => !!o.phone, localStorage: { getItem: () => o.mark || null }, held: () => false, libFrame: () => fr, lineFor: (h) => { line = h; }, isDoc: (f) => /\.hwpx?$/i.test(f.name), readingLine: () => (o.left ? '<button data-t="readon">이어 읽기 가상의 논문</button>' : ''), gridShow() {}, patchList() {}, keepColors() {}, spread() {}, asIcons: () => true, setAttr() {}, wipFile: () => false, wipFolder: () => false, I: new Proxy({}, { get: () => '' }), MI: {}, esc: (x) => x, paint: (at, h) => { at.html = h; } }, { swapDeclared: true });
     return (folder = null) => { S.view.folder = folder; c.html = ''; renderFolder(c, folder); const html = line; return { empty: plain(c.html), html, words: plain(html), does: does(html), goes: [...html.matchAll(/data-folder="(\w*)"/g)].map((m) => m[1]).join() }; };
   };
   const law = { folders: [{ id: 'law', name: '공법' }, { id: 'vote', name: '선거', parent: 'law' }, { id: 'none', name: '빈 폴더' }], files: [{ id: 'a', name: 'a', stars: 1 }, { id: 'b', name: 'b', folder: 'vote' }] };
@@ -121,7 +121,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
   test(dir + ' the row of a 한글 file says which of the two kinds it is', async () => {
     const { subBits } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S: { view: { kind: 'home' }, q: '' }, esc: (x) => x, isDoc: (f) => /\.hwpx?$/i.test(f.name), paperBits: () => null, offerOf: () => null, authorText: () => '', narrow: () => false }, { expose: ['subBits'] });
-    assert.deepEqual(['초안.hwp', '초안.hwpx', '초안.HWPX', '초안.pdf'].map((name) => subBits({ id: 'a', name }, '').replace(/<[^>]*>/g, '')), ['HWP', 'HWPX', 'HWPX', '']);
+    assert.deepEqual(['초안.hwp', '초안.hwpx', '초안.HWPX', '초안.pdf'].map((name) => subBits({ id: 'a', name }, '').replace(/<[^>]*>/g, '')), ['HWP · 문서로 이동', 'HWPX · 문서로 이동', 'HWPX · 문서로 이동', '']);
   });
   test(dir + ' on a phone the journal has a line of its own, searched or not; after a date that stands alone it follows on', async () => {
     for (const q of ['', '가상']) {
