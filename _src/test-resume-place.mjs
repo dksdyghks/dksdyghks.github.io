@@ -66,7 +66,7 @@ test('pages turned on while the next paper is on its way are kept, in the place 
   Reader.prototype.leave=noop;
   const { document } = browserDefaults(); document.body.appendChild=noop;
   const { openFile, closeTab, mergeState, savePosition } = await loadShelf(new URL('site/shelf',import.meta.url),['app-reading.js','app-shelf.js','app-places.js'],{ S,Reader,document,shared:{},
-    fileById:id=>({id,name:id+'.pdf'}),isDoc:()=>false,noteScroll:noop,noteGone:noop,toast:noop,passageDesk:noop,shownName:f=>f.name,leaveBeside:noop,closeRail:noop,paintSteps:noop,hasDrafts:()=>false,
+    fileById:id=>({id,name:id+'.pdf'}),isDoc:()=>false,noteScroll:noop,noteGone:noop,toast:noop,passageDesk:noop,shownName:f=>f.name,leaveBeside:noop,closeRail:noop,paintSteps:noop,hasDrafts:()=>false,labnext:noop,
     el:()=>({style:{},classList:{add(){},remove(){}},remove(){}}),history:{pushState:noop,replaceState:noop},navigator:{onLine:false},store:{get:async k=>k==='files'?new Blob(['x']):null,put:async()=>{}},
     pdfkit:{openBytes:async()=>({numPages:50,destroy:noop})},api:{serverDown:()=>false},whenReaderIdle:(rd,fn)=>fn(),setTimeout:()=>0,clearTimeout:noop,window:{addEventListener:noop} },{ swapDeclared:true });
   const a=await openFile('a',{tab:true}); a.at={page:3,y:.2}; a.movedAt=Date.now();

@@ -240,7 +240,7 @@ async function room(bytes = hwpx(), more = {}) {
     store: { get: async (k, id) => kv.get(id), put: async (k, id, v) => { await slow.go; kv.set(id, v); }, del: async (k, id) => { kv.delete(id); } }, ...more }); Object.assign(win, m);
   const fresh = (id = 'new-1') => m.openHwpFile(page.el('div', 'hw-host'), { id, name: '새 문서.hwpx', folder: null, fresh: true });
   const open = (at) => m.openHwpFile(page.el('div', 'hw-host'), shelf.files.find((x) => x.id === 'f') || { id: 'f', name: '가상.hwpx' }, at), write = (v, t) => { const l = v.doc.sections[0].list; l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, t) : p)); v.dirty(); };
-  return { open, fresh, S, write, clock, slow, kv, files, shelf, gone, said, out, page, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
+  return { open, fresh, S, write, clock, slow, kv, files, shelf, gone, said, out, page, mod: m, tell: (k, e = {}) => { for (const f of ears[k] || []) f({ type: k, target: page.document.body, ...e }); }, leave: () => { let asked = false; for (const f of ears.beforeunload || []) f({ preventDefault() { asked = true; } }); return asked; }, says: (v) => texts(v.doc)[1] };
 }
 test('a 한글 file opens at the line it was left at, whatever the height of its paragraphs is by then; at a word looked for, there', async () => {
   const r = await room(), at = { top: 0, tall: 100 };
@@ -627,9 +627,98 @@ test('문서: every 한글 file, whether written here or put in, and those with 
   m.docsHead(); m.renderDocs(box); await settled(); assert.deepEqual(rows, [['given', '90전'], ['mended', '저장 전 · 50전 · 7쪽'], ['new-1', '저장 전 · 40전 · 이 기기에만 있음'], ['own', '30전 · 3쪽 · 초고'], ['x', '옛 글원고 · 어제']]); assert.equal(line, '전체 5개');
   assert.deepEqual([await look('선거'), await look('자유 평등선거'), await look('재외국민'), await look('자유 재외국민')], [['own'], ['own'], ['mended'], []]); assert.match(box.said, /검색 결과가 없습니다/); assert.equal((await look('')).length, 5);
   ui.sure = false; await m.freshMenu('new-1', {}); assert.deepEqual([gone, S.written.has('new-1')], [[], true]); ui.sure = true; await m.freshMenu('own', {}); assert.deepEqual(gone, [], 'one on the shelf has the shelf’s own'); await m.freshMenu('new-1', {}); assert.deepEqual([gone, rows.length], [['hwp:draft:new-1'], 4]);
-  files.length = 0; S.written.clear(); old = []; m.renderDocs(box); assert.match(box.said, /아직 문서가 없습니다.*새 문서.*파일 올리기/);
+  files.length = 0; S.written.clear(); old = []; m.renderDocs(box); assert.match(box.said, /아직 문서가 없습니다.*새 문서.*파일 올리기.*data-t="newdraft">새 원고/);
   // (what this device would not read is not said to be none, and is read again)
   ui.reads = false; S.written.lost = true; m.renderDocs(box); await settled(); assert.match(box.said, /저장 전 문서를 불러오지 못했습니다.*새 문서/);
   files.push(hwp('own', '선거와 자유', 30)); m.renderDocs(box); assert.equal(line, '전체 1개 · 저장 전 문서를 불러오지 못했습니다');
   ui.reads = true; m.renderDocs(box); await settled(); assert.deepEqual([line, rows.map((x) => x[0])], ['전체 2개', ['new-2', 'own']]);
+});
+
+/* ---------- Phase 1: data safety and what the screen says while writing ---------- */
+test('save({ verify: false }) writes the file without reading it back; save() reads it back and refuses what does not say the same', async () => {
+  const d = await openHwp(hwpx()), l = d.sections[0].list, real = d.write, words = texts(d);
+  l.paras = l.paras.map((p, k) => (k === 1 ? edit(p, 0, 0, '새 ') : p));
+  d.write = async (...a) => { const out = await real(...a), bad = out.slice(); bad[0] ^= 0xff; return bad; };
+  await assert.rejects(d.save(), /열 수 없는|확인하지/);
+  assert.ok((await d.save({ verify: false })).length > 0, 'kept without reading back');
+  d.write = real; const quick = texts(await openHwp(await d.save({ verify: false })));
+  assert.equal(quick[1], '새 ' + words[1]); assert.deepEqual(texts(await openHwp(await d.save())), quick);
+});
+async function conflictRoom({ allow = true, files = [] } = {}) {
+  const told = [], asks = [], uploaded = []; let r, n = 0;
+  r = await room(hwpx(), {
+    confirmBox: async (title, text, ok) => { asks.push([title, text, ok]); return allow; },
+    wipCarry: () => {}, renderBg: () => {}, history: { replaceState() {} }, takeIndex: async (i) => { r.S.index = i; },
+    pdfkit: { sha256id: async (b) => 'id' + (++n) + crc32(new Uint8Array(b)), gzipJSON: async () => new Blob([]) },
+    api: {
+      uploadFile: async (id, blob) => { uploaded.push([id, new Uint8Array(await blob.arrayBuffer())]); }, putMeta: async () => {},
+      opsTogether: async (o) => {
+        told.push(o); const next = { files: (r.S.index.files || []).map((x) => ({ ...x })) };
+        for (const x of o) {
+          if (x.op === 'addFile') { const rec = { ...x.file, added: 100 + next.files.length }; next.files.push(rec); r.files.set(rec.id, rec); }
+          if (x.op === 'trashFile') { const f = next.files.find((y) => y.id === x.id); if (f) f.trashed = 100; }
+        }
+        return { results: o.map(() => ({ ok: true })), index: next };
+      },
+    },
+  });
+  r.S.index.files = files.map((x) => ({ ...x }));
+  return { r, mod: r.mod, told, asks, uploaded };
+}
+test('another device saved the file: 저장 asks, and this device’s words go beside it as a 충돌 사본; the file there is left as it is', async () => {
+  const initial = [{ id: 'f', name: '가상.hwpx', folder: null, added: 10, trashed: 20 }, { id: 'g', name: '가상.hwpx', folder: null, added: 20 }];
+  const { r, told, asks, uploaded } = await conflictRoom({ files: initial }), v = await r.open(); r.write(v, '고친 내용');
+  await v.save();
+  assert.equal(asks.length, 1); assert.match(asks[0][0], /다른 기기에서 이 문서를 저장했습니다/); assert.match(asks[0][1], /충돌 사본/); assert.equal(asks[0][2], '충돌 사본으로 저장');
+  assert.deepEqual(told.map((o) => o.map((x) => x.op)), [['addFile', 'updateFile']]);
+  assert.deepEqual([told[0][0].file.name, told[0][0].file.orig, told[0][0].file.folder], ['가상 (충돌 사본).hwpx', '가상 (충돌 사본).hwpx', null]);
+  assert.deepEqual([v.file.name, v.file.id !== 'f', v.saved, r.said.at(-1)], ['가상 (충돌 사본).hwpx', true, true, '충돌 사본으로 저장했습니다. 다른 기기에서 저장한 파일은 그대로 있습니다.']);
+  assert.deepEqual(r.S.index.files.map((x) => [x.id === 'g' || x.id === 'f' ? x.id : 'copy', !!x.trashed]).sort(), [['copy', false], ['f', true], ['g', false]]);
+  assert.equal(uploaded.length, 1);
+});
+test('a 충돌 사본 asked and cancelled: nothing is sent, and the document stays unsaved', async () => {
+  const initial = [{ id: 'f', name: '가상.hwpx', folder: null, added: 10, trashed: 20 }, { id: 'g', name: '가상.hwpx', folder: null, added: 20 }];
+  const { r, told, asks, uploaded } = await conflictRoom({ files: initial, allow: false }), v = await r.open(); r.write(v, '고친 내용');
+  await v.save();
+  assert.equal(asks.length, 1); assert.deepEqual([told.length, uploaded.length, v.saved, v.file.id, r.said], [0, 0, false, 'f', []]);
+});
+test('a 충돌 사본 name keeps the extension, numbers a name already taken, and does not double the suffix', async () => {
+  const { r, mod } = await conflictRoom();
+  assert.equal(mod.conflictName('가상.hwpx'), '가상 (충돌 사본).hwpx');
+  assert.equal(mod.conflictName('가상.hwp', ['가상 (충돌 사본).hwp']), '가상 (충돌 사본) 2.hwp');
+  assert.equal(mod.conflictName('가상 (충돌 사본).hwpx'), '가상 (충돌 사본).hwpx');
+  assert.equal(mod.conflictName('메모 없는 문서'), '메모 없는 문서 (충돌 사본)');
+  assert.ok(r);
+});
+test('autosave is lighter: no reading back, and a large document is kept less often; a real 저장 reads it back', async () => {
+  const big = packed(hwpxParts(M.textDoc('큰 문서', Array.from({ length: 1000 }, (_, i) => ({ kind: 'body', parts: [`${i + 1}번째 문단입니다.`] }))))), r = await room(big), v = await r.open();
+  const paras = v.doc.sections.reduce((n, s) => n + s.list.paras.length, 0), scale = r.mod.keepScale(paras, v.was.byteLength);
+  assert.ok(paras >= 1000 && scale >= 2, `${paras} ${scale}`); r.write(v, 'ㄱ'); assert.equal(r.clock.wait, 2500 * scale);
+  const calls = [], save = v.doc.save; v.doc.save = async (o) => { calls.push(o); return save.call(v.doc, o); };
+  r.write(v, 'ㄴ'); await v.keep(); assert.deepEqual(calls, [{ verify: false }]);
+  await v.bytes(); assert.equal(calls.length, 2); assert.equal(calls[1], undefined);
+  assert.deepEqual([[0, 0], [500, 0], [1000, 0], [0, 1024 * 1024], [0, 2 * 1024 * 1024], [100000, 0]].map(([a, b]) => r.mod.keepScale(a, b)), [1, 1, 2, 1, 2, 8]);
+});
+test('the status line shows 글자 수(공백 포함), 쪽, and 선택 N자, counted a moment after typing', async () => {
+  const h = await opened(hwpx, (p) => p), n = (x) => x.toLocaleString('ko-KR');
+  h.v.countEl = { textContent: '' }; h.v.leaves = () => 3; h.v.showCount();
+  const chars = h.d.text().reduce((s, t) => s + t.replace(/[\u200b\ufeff]/g, '').length, 0);
+  assert.equal(h.v.countEl.textContent, `3쪽 · ${n(chars)}자`); assert.ok(chars > 0);
+  const line = h.art.querySelector('.hw-p'), len = visible(h.l.paras[0]).length;
+  h.sel.setBaseAndExtent(...h.v.point(line, 0), ...h.v.point(line, len)); h.v.selected(); h.v.showCount();
+  assert.equal(h.v.selCount(), len); assert.equal(h.v.countEl.textContent, `3쪽 · ${n(chars)}자 · 선택 ${n(len)}자`);
+  h.v.countEl.textContent = ''; h.v.charCount = () => 1234; h.v.leaves = () => 2; h.v.selCount = () => 0; h.v.countLater(); assert.equal(h.v.countEl.textContent, '');
+  await new Promise((ok) => setTimeout(ok, 240)); assert.equal(h.v.countEl.textContent, '2쪽 · 1,234자');
+});
+test('a paste from another program says what it leaves behind: shapes, a table or a note; plain text and notes of our own are silent', async () => {
+  const { mod } = await room(), say = '서식·표·각주 없이 글자만 붙였습니다.';
+  for (const [html, text, out] of [
+    ['<table><tr><td>칸</td></tr></table>', '칸', say], ['<p><span style="font-weight:700">굵게</span> 말</p>', '굵게 말', say], ['<sup>1</sup> 표시', '1 표시', say],
+    ['<span>그냥 글</span>', '그냥 글', ''], ['', '그냥 글', ''], ['', '본문 문장[1]입니다.\n[1] 김가상, 앞의 글, 3면.', say], ['', '1) 첫째\n2) 둘째', ''],
+  ]) assert.equal(mod.pasteLost(html, text), out, `${html} ${text}`);
+  const r = await room(), v = await r.open(), taken = [];
+  for (const k of ['relay', 'mind', 'grown']) v[k] = () => {}; await v.render(); v.setEditing(true); v.take = (t) => taken.push(t);
+  const art = v.arts[0], paste = (html, text) => art.fire('paste', { preventDefault() {}, clipboardData: { getData: (k) => (k === 'text/html' ? html : text) } });
+  paste('<table><tr><td>표</td></tr></table>', '표'); assert.deepEqual([taken.at(-1), r.said.at(-1)], ['표', say]);
+  r.said.length = 0; paste('<span>평문</span>', '평문'); assert.deepEqual([taken.at(-1), r.said], ['평문', []]);
 });

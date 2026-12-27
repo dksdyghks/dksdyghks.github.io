@@ -55,7 +55,7 @@ async function shelf(room, { at = 'ab.c/d..e/fghijk', papers = 3, platform = 'Wi
     $: (sel, r) => (r ? (sel === '.meta' ? r.meta : null) : sel === '.content' ? content : sel === '.app' ? app : sel === '.tree' ? tree : sel.startsWith('.sheet-wrap') ? over : sel.startsWith('.menu-wrap') ? wrap : sel.startsWith('.content .row[data-fid=') ? { scrollIntoView: () => shown.push(/="(.*)"/.exec(sel)[1]) } : null), $$: () => [],
     api: { isOffline: () => cut, ops: async (ops) => { if (cut) throw new TypeError('Failed to fetch'); sent.push(copy(ops)); return { index: act(ops, copy(m.S.index)), results: ops.map(() => ({ ok: true })) }; } }, store: { get: async (s, k) => copy(kv.get(k)), put: async (s, k, v) => { kv.set(k, copy(v)); } },
     render: () => draw(), renderBg: () => draw(), toast: (t, ms, a) => said.push([t, a]), confirmBox: async (t, words) => { asked.push(words); return yes; }, promptBox: async (t, label, value) => { asked.push([t, value]); return yes === true ? '새 이름' : null; },
-    openFile: (id) => opened.push(id), nav() {}, noteScroll() {}, scrollBackTo() {}, uploadBox: () => opened.push('upload'), newDoc: () => opened.push('newdoc'), uiGet: (k, d) => notes[k] ?? d, uiSet: (k, v) => { notes[k] = v; }, mfOn: () => marks, markFilter: 'all', narrow: () => false, lit: (b, p) => p, getSelection: () => ({ removeAllRanges() { words = ''; } }),
+    openFile: (id) => opened.push(id), nav() {}, noteScroll() {}, scrollBackTo() {}, uploadBox: () => opened.push('upload'), newDoc: () => opened.push('newdoc'), labnext: (fn) => opened.push('labnext:' + fn), uiGet: (k, d) => notes[k] ?? d, uiSet: (k, v) => { notes[k] = v; }, mfOn: () => marks, markFilter: 'all', narrow: () => false, lit: (b, p) => p, getSelection: () => ({ removeAllRanges() { words = ''; } }),
     menu: (rect, items) => new Promise((r) => { menus.push({ rect, items, words: items.map((x) => x[1] || x[0]).join(' | '), choose: r }); }), menuAt: (e) => ({ left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY }), closeMenus: () => menus.at(-1).choose(null), titleText: (f) => f.name.replace(/\.pdf$/, ''), stem: (t) => t.replace(/\.pdf$/, ''), brief, shownName: (f) => f.name.replace(/\.pdf$/, ''), rid: (k) => k + '_new', MI: {}, wipFile: () => false, wipFolder: () => false,
   }, { expose: ['pickAll', 'step'] });
   Object.assign(m.S, { index: { updated: 1, folders, files, order: { top: { ids: folders.map((f) => f.id), at: 1, cells } } }, indexKnown: true, view: { kind: 'home', folder: null }, q: '', select: null }); draw(); m.paperDrag(content);
@@ -260,5 +260,13 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
     assert.equal(taken(), true); fire('dragstart'); assert.equal(taken(), false); fire('dragend'); assert.equal(taken(), true);
     fire('dragstart', { defaultPrevented: true }); assert.equal(taken(), true);   // (words pulled in the 한글 editor, which lets no drag begin)
     fire('dragstart'); fire('pointermove'); assert.equal(taken(), true);   // (its source drawn anew meanwhile)
+  });
+}
+for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
+  test(room + ' 문서: even before any 원고 the add menu offers 새 원고, and it opens the writing pane', async () => {
+    const s = await shelf(room); s.S.view = { kind: 'docs' };
+    const p = s.toolDo('add', s.app); await wait(5); assert.equal(s.menus.at(-1).words, '새 문서 | 새 원고 | 파일 올리기');
+    s.menus.at(-1).choose('newdraft'); await p; await wait(5); assert.equal(s.opened.at(-1), 'labnext:writing');
+    await s.toolDo('newdraft'); assert.equal(s.opened.at(-1), 'labnext:writing');
   });
 }
