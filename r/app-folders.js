@@ -79,6 +79,7 @@ function folderArt(n, color, u, g = 'none') {   // n: how many are in it (none, 
     + `${g === 'none' ? '' : `<g class="fd-g" transform="translate(60 70) scale(1.3) translate(-12 -12)">${plain ? `<path stroke="#000000" stroke-opacity=".3" ${line(g, 3.5)}/>` : ''}<path stroke="${ink}" stroke-opacity="${plain ? 1 : .85}" ${line(g)}/></g>`}</svg>`;
 }
 const folderIcon = (f, n) => folderArt(n, colorOf(f), 'fd-' + f.id, glyphOf(f));
+const dotColor = (f) => { const c = colorOf(f); return c === 'glass' ? 'var(--fd-top)' : shades(c)[0]; };   // (a folder's own colour, as the rail's small dot shows it)
 
 /* ---------- as icons or as rows (the same on every device) ---------- */
 const asIcons = () => uiGet('folderView', 'icon') !== 'list';
@@ -294,4 +295,4 @@ function folderDrag(c) {   // c: .content, which scrolls
 // (a finger that holds a folder does not scroll the shelf: heard on the icons alone, so the rest scrolls untouched)
 const holdStill = (grid) => grid.addEventListener('touchmove', (e) => { if (held()) e.preventDefault(); }, { passive: false });
 
-export { colorJoin, colorOf, keepColors, folderIcon, folderArt, asIcons, setFolderView, colorSheet, held, spread, eatClick, folderDrag, cardsIn, holdStill };
+export { colorJoin, colorOf, dotColor, keepColors, folderIcon, folderArt, asIcons, setFolderView, colorSheet, held, spread, eatClick, folderDrag, cardsIn, holdStill };

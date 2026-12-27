@@ -157,11 +157,16 @@ summary::-webkit-details-marker { display: none; }
 .tree button { padding-left: calc(10px + var(--d, 0) * 16px); height: 36px; font-size: 14px; }
 .tree button span, .views button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tree svg { width: 18px; height: 18px; opacity: .8; }
+.tree .fd-dot { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--c); }   /* (a folder's colour, as its icon in the list has it) */
 .tree-h { margin: 14px 10px 4px; font-size: 12px; font-weight: 700; letter-spacing: .08em; }
 .tree { overflow-y: auto; min-height: 0; flex: 1; }
 .tree-empty { margin: 4px 10px; font-size: 13px; }
 .rail-foot { padding-top: 12px; display: flex; flex-direction: column; gap: 8px; }
 .settings-btn { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 10px; border-radius: 10px; }
+.set-dot { flex: none; width: 6px; height: 6px; margin-left: auto; border-radius: 50%; background: var(--n-gilt); }
+.set-dot[hidden] { display: none; }
+.rail-mini .settings-btn { position: relative; }
+.rail-mini .set-dot { position: absolute; top: 7px; right: 7px; margin: 0; }   /* (folded to its icon: a dot at the corner) */
 
 .main { min-width: 0; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
 .menu-btn { display: none; }
@@ -249,6 +254,10 @@ mark { color: inherit; border-radius: 3px; margin: 0 -1px; padding: 0 1px; }
 .attic .list { background: transparent; box-shadow: inset 0 0 0 1px var(--rule); }
 .attic .row { min-height: 56px; }
 .attic .row .meta b { font-weight: 600; color: var(--ink-2); -webkit-line-clamp: 1; }
+.attic summary { display: flex; align-items: center; gap: 8px; min-height: 40px; cursor: pointer; }
+.attic summary .sec-h { margin: 0; }
+.attic .attic-n { margin-left: auto; font-size: 12.5px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.attic details[open] > summary { margin-bottom: 8px; }
 
 /* uploads */
 .uploads { position: fixed; right: 18px; bottom: calc(var(--safe-b) + 18px); width: min(380px, calc(100vw - 36px)); max-height: 50vh; overflow: auto; z-index: 15;
@@ -321,6 +330,10 @@ mark { color: inherit; border-radius: 3px; margin: 0 -1px; padding: 0 1px; }
 @keyframes sh-pulse { 50% { opacity: .4; } }
 .kv { display: flex; justify-content: space-between; gap: 12px; margin: 6px 0; font-size: 14px; }
 .kv span { color: var(--muted); }
+.cap-bar { height: 6px; margin: 8px 0 4px; border-radius: 3px; background: var(--n-trk); overflow: hidden; }
+.cap-bar i { display: block; height: 100%; border-radius: 3px; background: var(--n-acc); }
+.cap-bar.warn i { background: var(--n-warn); }
+.bk-when { margin-top: 8px; }
 .opt { display: flex; align-items: center; gap: 10px; margin: 12px 0 6px; font-size: 14px; }
 .opt input { width: 20px; height: 20px; accent-color: var(--accent); }
 .bk-btns { display: flex; flex-wrap: wrap; gap: 8px; }   /* 백업: 파일로 받기 · 백업 파일에서 되살리기 */
@@ -984,7 +997,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 /* 화면 모드: the same letter on a light sheet, a dark one, and one that is half and half */
 .md span { display: grid; place-items: center; width: 34px; height: 26px; border-radius: 7px; background: var(--n-paper); box-shadow: 0 0 0 1px var(--n-edge); color: var(--n-dark); }
 .md-dark span { background: var(--n-dark); color: var(--n-dark-ink); }
-.md-auto span { background: linear-gradient(90deg, var(--n-dark) 50%, var(--n-dark-ink) 50%), linear-gradient(90deg, var(--n-paper) 50%, var(--n-dark) 50%); -webkit-background-clip: text, border-box; background-clip: text, border-box; color: transparent; }
+.md-auto span { background: none; box-shadow: none; }
+.md-auto span::before { content: ""; width: 16px; height: 16px; border-radius: 50%; background: linear-gradient(90deg, var(--n-paper) 50%, var(--n-dark) 50%); box-shadow: 0 0 0 1px var(--n-edge); }   /* (light half and dark half, no letter cut in two) */
 .signout { margin-left: -12px; }
 .sheet.set-sheet { --pt: 22px; --px: 22px; --x: 40px; --in: 12px; height: calc(100% - 20px); }   /* (one size from the start: the devices and the checks come in later) */
 .sheet.set-sheet > h2 { position: sticky; top: calc(0px - var(--pt)); z-index: 2; margin: calc(0px - var(--pt)) calc(0px - var(--px)) 0; padding: var(--in) var(--px) 8px; line-height: var(--x); background: var(--card); }
@@ -1509,6 +1523,8 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .set-fold h3 { margin: 0; }
 .set-fold .mk-name { display: grid; grid-template-columns: 52px minmax(0, 1fr); align-items: center; gap: 0; margin: 0; }
 .set-fold .mk-name + .mk-name { margin-top: 8px; }
+.mk-saved { margin-left: auto; font-size: 12px; font-weight: 500; color: var(--n-ok); opacity: 0; transition: opacity .3s; }
+.mk-saved.on { opacity: 1; }
 .rs-row { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; width: 100%; min-height: 52px; padding: 8px 4px 8px 0; border-bottom: 1px solid var(--rule); text-align: left; }
 .rs-row b { font-size: 14px; font-weight: 600; }
 .rs-row small { grid-row: 2; font-size: 12.5px; color: var(--muted); }
@@ -1518,7 +1534,13 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .dg-why li { margin: 2px 0; }
 .dg-why b { font-weight: 600; margin-right: 4px; }
 .dg-why .dg-bad b { color: var(--danger); }
-.dg-wrap { margin: 8px 0 4px; }
+.dg-wrap { position: relative; margin: 8px 0 4px; }
+@media (max-width: 560px) {
+  .dg-sc { overflow-x: auto; overscroll-behavior-x: contain; -webkit-overflow-scrolling: touch; }
+  .dg-sc .dg-t { min-width: 400px; }
+  .dg-wrap::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; width: 26px; border-radius: 0 4px 4px 0; pointer-events: none; background: linear-gradient(to left, var(--card) 10%, transparent); transition: opacity .15s; }
+  .dg-wrap.at-end::after { opacity: 0; }
+}
 .dg-t { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 2px; font-size: 12px; }
 .dg-t th { font-weight: 500; color: var(--faint); font-size: 11px; padding: 0; text-align: center; font-variant-numeric: tabular-nums; }
 .dg-t th.dg-c0 { width: 7.6em; text-align: left; }
@@ -2637,7 +2659,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .gate-note{ word-break: keep-all; text-wrap: balance; }
 
 /* (12.19) the small counts: even numerals, no tracking, in the room's sans */
-.views .nv-c, .usage, .tabs-btn, .hd-name, .sec-n, .rd-tabcount, .rd-find-n, .rd-pg, .toc em, .mlist em, .rm-loc { font-variant-numeric: tabular-nums; }
+.views .nv-c, .usage, .tabs-btn, .hd-name, .sec-n, .rd-tabcount, .rd-find-n, .rd-pg, .toc em, .mlist em, .rm-loc, .row .sub-keep, .mk-f small, .set-sheet .kv b, .set-sheet .devs small { font-variant-numeric: tabular-nums; }
 .sec-n, .rd-find-n { letter-spacing: 0; }
 /* (12.19) a folder's mark of choice stands in the same column as a document's: the folder tile sits in by its margin, so its
    mark reaches out by as much */
