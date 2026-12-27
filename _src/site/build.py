@@ -1162,9 +1162,9 @@ NOT_FOUND = f"""<!doctype html>
 """
 Path('/home/user/dksdyghks.github.io/404.html').write_text(NOT_FOUND)
 
-# the apps behind the doors (송공: psat/, 연구실 책장: shelf/) — each folder stands alone
+# the apps behind the doors (연구실 책장: shelf/) — each folder stands alone
 import hashlib, shutil
-try:  # 송공's passage face, cut to the letters 송공 shows: rebuilt only when those letters change
+try:  # the serif face, cut to the letters the site shows: rebuilt only when those letters change
     import serif_subset
     if serif_subset.build():
         print('rebuilt fonts/noto-serif-kr')
@@ -1217,7 +1217,7 @@ def stamp_imports(js, ver):
 
 
 # (연구실 1502호 is published at 0128.kr/1502/ — its sources stay in shelf/; the old address shelf/ only sends one on, below)
-for app, out in (('psat', 'psat'), ('shelf', '1502')):
+for app, out in (('shelf', '1502'),):
     src = Path('/home/user/yohan-ahn') / app
     if not src.exists():
         continue
@@ -1226,7 +1226,7 @@ for app, out in (('psat', 'psat'), ('shelf', '1502')):
         shutil.rmtree(dst)
     dst.mkdir(parents=True)
     files = sorted(p for p in src.iterdir() if p.is_file() and p.suffix in ('.js', '.css', '.html', '.svg', '.png', '.json', '.webmanifest', '.hwpx', '.txt'))
-    shared = [Path('/home/user/yohan-ahn/fonts/noto-serif-kr/noto-serif-kr.css')]  # the serif face both apps use is part of each
+    shared = [Path('/home/user/yohan-ahn/fonts/noto-serif-kr/noto-serif-kr.css')]  # the serif face the app uses is part of it
     ver = hashlib.sha256(b''.join(p.read_bytes() for p in files + [f for f in shared if f.exists()])).hexdigest()[:10]
     import re as _re
     for p in files:
@@ -1271,24 +1271,6 @@ self.addEventListener('activate', (event) => {
   })());
 });
 """)
-# YO아이 was closed (2026-11). Its old address keeps only a service worker that, on the next visit of a phone or computer
-# where YO아이 was installed, deletes YO아이's saved copies and unregisters itself, so the closed app no longer opens from cache.
-# (Records a visitor kept in their own browser storage are left as they are; nothing is read or sent.)
-ydst = Path('/home/user/dksdyghks.github.io/yoai')
-if ydst.exists():
-    shutil.rmtree(ydst)
-ydst.mkdir(parents=True)
-(ydst / 'sw.js').write_text("""/* YO아이 has been closed. This worker removes YO아이's saved copies and unregisters itself. */
-'use strict';
-self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (event) => {
-  event.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('yoai-')) await caches.delete(k);
-    await self.registration.unregister();
-    for (const c of await self.clients.matchAll({ type: 'window' })) c.navigate('/');
-  })());
-});
-""")
 print('built', len(artifact), len(page))
 
 # keep the sources beside the site, in _src/ (Jekyll does not publish folders starting with _), so a fresh workspace can
@@ -1303,7 +1285,7 @@ if (sdst / 'logos').exists():
 shutil.copytree(Path('/home/user/yohan-ahn/logos'), sdst / 'logos')
 if (sdst / 'yoai').exists():  # YO아이 was closed: its sources are no longer kept
     shutil.rmtree(sdst / 'yoai')
-for app in ('psat', 'shelf', 'shelf-server', 'shelf-icon', 'log', 'lab'):
+for app in ('shelf', 'shelf-server', 'shelf-icon', 'log', 'lab'):
     if (sdst / app).exists():
         shutil.rmtree(sdst / app)
     # 연구실 책장's third-party code (vendor/: pdf.js, pdf-lib) and its index of the courts' judgments (prec/, made by

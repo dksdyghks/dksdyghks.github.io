@@ -1311,7 +1311,6 @@ layout(true); resync();
 (function () {
 'use strict';
 var DOORS = {
-songgong: { path: '/psat/' },
 log: { path: '/log/', mark: 'log:tools' },
 lab: { path: '/lab/', mark: 'lab:tools' }
 };
@@ -1344,10 +1343,7 @@ if (x >= r.left && x < r.right) name = c.getAttribute('data-door');
 return name;
 }
 function wire() {
-Array.prototype.forEach.call(document.querySelectorAll('.profile-logo'), function (el) { door(el, 'songgong'); });
 Array.prototype.forEach.call(document.querySelectorAll('.view .scene'), function (el) { door(el, footDoor); });
-var h = location.hash.slice(1);
-if (h === 'songgong') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {   } openApp(h); }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 })();
