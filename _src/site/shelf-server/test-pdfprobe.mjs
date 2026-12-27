@@ -15,9 +15,11 @@ const ok = (c, m) => { if (!c) { failures++; console.log('FAIL', m); } else cons
 
 // the world outside, as this test plays it
 const PDF = Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(60000, 32)]);
-const asked = [];
+const asked = [], urls = [];
 let sample = 'ok';
 let where = 'pdf';   // what the candidate host answers: 'pdf', 'html', 'tiny', 'ignores-range'
+// OpenAlex's DOI answer's PDF url (null: none), its title-search results, and Semantic Scholar's answers
+let oaDoiPdf = 'https://repo.example.org/paper.pdf', oaTitleResults = [], s2ByDoi = {}, s2Search = [];
 const realFetch = globalThis.fetch;
 // (a Response made here has no url; a fetched one carries where it ended up, which the worker checks)
 globalThis.fetch = async (input, init = {}) => {
@@ -32,7 +34,7 @@ globalThis.fetch = async (input, init = {}) => {
 };
 async function played(url, init) {
   const h = new Headers(init.headers || {});
-  asked.push(url.hostname + (h.get('range') ? ' (range)' : ''));
+  asked.push(url.hostname + (h.get('range') ? ' (range)' : '')); urls.push(url.href);
   if (url.hostname === 'www.koreanbar.or.kr') {
     // The deployed Workers runtime rejects redirect: 'error' before making a request.
     if (url.href !== 'https://www.koreanbar.or.kr/pages/common/fileDown.asp?types=1&seq=15196' || init.redirect !== 'manual') throw Error('unexpected destination');
@@ -52,8 +54,21 @@ async function played(url, init) {
     ] }), { headers: { 'content-type': 'application/json' } });
   }
   if (/^(?:wrong\.example\.org|society\.jams\.or\.kr)$/.test(url.hostname)) return new Response(PDF, { headers: { 'content-type': 'application/pdf', 'content-length': String(PDF.length) } });
-  if (url.hostname === 'api.openalex.org') return new Response(JSON.stringify({ open_access: { is_oa: true }, best_oa_location: { pdf_url: /jams/.test(url.pathname) ? 'https://society.jams.or.kr/paper.pdf' : 'https://repo.example.org/paper.pdf' }, locations: [] }), { headers: { 'content-type': 'application/json' } });
+  if (url.hostname === 'api.openalex.org') {
+    if ((url.searchParams.get('filter') || '').startsWith('title.search:')) return new Response(JSON.stringify({ results: oaTitleResults }), { headers: { 'content-type': 'application/json' } });
+    return new Response(JSON.stringify({ open_access: { is_oa: true }, best_oa_location: { pdf_url: /jams/.test(url.pathname) ? 'https://society.jams.or.kr/paper.pdf' : oaDoiPdf }, locations: [] }), { headers: { 'content-type': 'application/json' } });
+  }
+  if (url.hostname === 'api.semanticscholar.org') {
+    const body = url.pathname.startsWith('/graph/v1/paper/DOI:') ? s2ByDoi : url.pathname === '/graph/v1/paper/search' ? { data: s2Search } : null;
+    return body ? new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } }) : new Response('not here', { status: 404 });
+  }
   if (url.hostname === 'repo.example.org') {
+    if (/^\/(?:summary|full6)\.pdf$/.test(url.pathname)) {   // (#11) a summary sheet of 2 pages, and a paper of 6
+      const pages = url.pathname === '/summary.pdf' ? 2 : 6;
+      const b = Buffer.concat([Buffer.from('%PDF-1.7\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count ' + pages + '/Kids[]>>endobj\n'
+        + Array.from({ length: pages }, (_, i) => `${i + 3} 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]>>endobj\n`).join('')), Buffer.alloc(60000, 32)]);
+      return new Response(b, { headers: { 'content-type': 'application/pdf', 'content-length': String(b.length) } });
+    }
     if (where === 'html') return new Response('<html>login</html>', { headers: { 'content-type': 'text/html' } });
     if (where === 'tiny') return new Response(PDF.subarray(0, 900), { status: 206, headers: { 'content-type': 'application/pdf', 'content-range': 'bytes 0-899/900' } });
     const range = h.get('range');
@@ -103,6 +118,80 @@ ok(d.found === true && !asked.includes('wrong.example.org (range)') && asked.inc
 asked.length = 0;
 d = await (await ask({ title: '아무도 쓰지 않은 제목', probe: true })).json();
 ok(d.found === false && !asked.some((h) => /example\.org/.test(h)), 'CORE by title: an unlike title takes nothing');
+
+// ---------- F2: OpenAlex by title (no DOI sent), and Semantic Scholar's openAccessPdf ----------
+const oaWork = (over = {}) => ({
+  display_name: '헌법재판소의 위헌결정 효력에 관한 연구', publication_year: 2024,
+  authorships: [{ author: { display_name: '안요환' } }],
+  best_oa_location: { pdf_url: 'https://repo.example.org/oa-title.pdf' }, locations: [], ...over,
+});
+const byTitle = (title, extra = {}) => ask({ title, year: 2024, authors: ['안요환'], probe: true, ...extra });
+
+// the very same title, year and author: taken (no DOI is needed)
+oaTitleResults = [oaWork()]; asked.length = 0; urls.length = 0; s2Search = [];
+d = await (await byTitle('헌법재판소의 위헌결정 효력에 관한 연구')).json();
+ok(d.found === true && d.host === 'repo.example.org' && asked.includes('repo.example.org (range)'), 'OpenAlex by title: the same paper is taken: ' + JSON.stringify(d));
+ok(urls.some((u) => /api\.openalex\.org\/works\?filter=title\.search%3A/.test(u) && !/\/works\/doi:/.test(u)), 'OpenAlex by title: asked as a title.search filter');
+// a year within one (print and online) is the same paper
+oaTitleResults = [oaWork({ display_name: '위헌결정의 장래효와 소급효에 관한 연구', publication_year: 2023 })]; asked.length = 0;
+d = await (await ask({ title: '위헌결정의 장래효와 소급효에 관한 연구', year: 2024, authors: ['안요환'], probe: true })).json();
+ok(d.found === true, 'OpenAlex by title: a year apart is taken');
+// another title (the same year and author): not taken
+oaTitleResults = [oaWork({ display_name: '도시재생사업의 공법적 쟁점에 관한 연구' })]; asked.length = 0;
+d = await (await byTitle('지방자치단체의 조례 제정권에 관한 연구')).json();
+ok(d.found === false && !asked.includes('repo.example.org (range)'), 'OpenAlex by title: another title is not taken (' + asked.join(',') + ')');
+// the same title, another year: not taken
+oaTitleResults = [oaWork({ display_name: '국가배상책임의 성립요건에 관한 연구', publication_year: 2019 })]; asked.length = 0;
+d = await (await byTitle('국가배상책임의 성립요건에 관한 연구')).json();
+ok(d.found === false && !asked.includes('repo.example.org (range)'), 'OpenAlex by title: another year is not taken');
+// the same title and year, another author: not taken
+oaTitleResults = [oaWork({ display_name: '행정처분의 하자와 취소소송에 관한 연구', authorships: [{ author: { display_name: '김철수' } }] })]; asked.length = 0;
+d = await (await byTitle('행정처분의 하자와 취소소송에 관한 연구')).json();
+ok(d.found === false && !asked.includes('repo.example.org (range)'), 'OpenAlex by title: another author is not taken');
+// the first author is the one checked: a later author of the question alone is not enough
+oaTitleResults = [oaWork({ display_name: '지방재정조정제도의 법적 과제에 관한 연구', authorships: [{ author: { display_name: '김철수' } }] })]; asked.length = 0;
+d = await (await ask({ title: '지방재정조정제도의 법적 과제에 관한 연구', year: 2024, authors: ['안요환', '김철수'], probe: true })).json();
+ok(d.found === false && !asked.includes('repo.example.org (range)'), 'OpenAlex by title: the first author is checked (a later author alone is not enough)');
+// the indexes never fetch what the server may not take (KCI, JAMS), whatever an index answers
+oaTitleResults = [oaWork({ display_name: '위헌법률심판의 청구인 적격에 관한 연구', best_oa_location: { pdf_url: 'https://society.jams.or.kr/paper.pdf' }, locations: [{ pdf_url: 'https://www.kci.go.kr/x.pdf' }] })]; asked.length = 0;
+d = await (await ask({ title: '위헌법률심판의 청구인 적격에 관한 연구', year: 2024, authors: ['안요환'], probe: true })).json();
+ok(d.found === false && !asked.some((h) => /jams|kci\.go/.test(h)), 'OpenAlex by title: a JAMS or KCI location is never fetched');
+oaTitleResults = [];
+// Semantic Scholar: by DOI, its openAccessPdf
+oaDoiPdf = null; s2ByDoi = { title: 'x', year: 2024, openAccessPdf: { url: 'https://repo.example.org/s2-doi.pdf' } }; asked.length = 0; urls.length = 0;
+d = await (await ask({ doi: '10.1234/s2-doi', title: 'S2 DOI paper', probe: true })).json();
+ok(d.found === true && d.host === 'repo.example.org' && asked.includes('repo.example.org (range)'), 'Semantic Scholar: openAccessPdf by DOI: ' + JSON.stringify(d));
+ok(urls.some((u) => /api\.semanticscholar\.org\/graph\/v1\/paper\/DOI:10\.1234\/s2-doi\?fields=/.test(u)), 'Semantic Scholar: asked by DOI');
+oaDoiPdf = 'https://repo.example.org/paper.pdf';
+// Semantic Scholar: by title, only the same paper's openAccessPdf
+s2ByDoi = {};
+s2Search = [
+  { title: '전혀 다른 논문의 제목', year: 2024, authors: [{ name: '안요환' }], openAccessPdf: { url: 'https://wrong.example.org/s2-other.pdf' } },
+  { title: '선거제도의 헌법적 한계에 관한 연구', year: 2024, authors: [{ name: '안요환' }], openAccessPdf: { url: 'https://repo.example.org/s2-title.pdf' } },
+]; asked.length = 0; urls.length = 0;
+d = await (await byTitle('선거제도의 헌법적 한계에 관한 연구')).json();
+ok(d.found === true && d.host === 'repo.example.org' && !asked.includes('wrong.example.org (range)'), 'Semantic Scholar by title: the same paper only (' + asked.join(',') + ')');
+ok(urls.some((u) => /api\.semanticscholar\.org\/graph\/v1\/paper\/search\?query=/.test(u)), 'Semantic Scholar by title: asked as a search');
+// Semantic Scholar by title: a year that differs, or a title that differs, takes nothing
+s2Search = [
+  { title: '권한쟁의심판의 적법요건에 관한 연구', year: 2019, authors: [{ name: '안요환' }], openAccessPdf: { url: 'https://wrong.example.org/s2-year.pdf' } },
+  { title: '권한쟁의심판의 적법요건에 관한 연구', year: 2024, authors: [{ name: '김철수' }], openAccessPdf: { url: 'https://wrong.example.org/s2-author.pdf' } },
+]; asked.length = 0;
+d = await (await byTitle('권한쟁의심판의 적법요건에 관한 연구')).json();
+ok(d.found === false && !asked.some((h) => /wrong\.example\.org/.test(h)), 'Semantic Scholar by title: another year or author takes nothing (' + asked.join(',') + ')');
+s2Search = [];
+
+// (#11) a sheet of a few pages (an abstract or a notice) is let go: the next candidate, the paper itself, is taken
+const SUMMARY_WANT = { title: '초록만 있는 요약본의 제목에 관한 연구', year: 2024, authors: ['안요환'] };
+oaTitleResults = [oaWork({ display_name: SUMMARY_WANT.title, best_oa_location: { pdf_url: 'https://repo.example.org/summary.pdf' }, locations: [{ pdf_url: 'https://repo.example.org/full6.pdf' }] })]; asked.length = 0;
+r = await ask(SUMMARY_WANT);
+ok(r.headers.get('content-type') === 'application/pdf' && r.headers.get('x-pdf-source') === 'repo.example.org', 'a 2-page summary sheet is skipped and the paper behind it is taken');
+ok(asked.includes('repo.example.org') && asked.filter((h) => h === 'repo.example.org').length === 2, 'both candidates were looked at');
+oaTitleResults = [oaWork({ display_name: SUMMARY_WANT.title, best_oa_location: { pdf_url: 'https://repo.example.org/summary.pdf' }, locations: [] })];
+r = await ask(SUMMARY_WANT);
+ok((await r.json()).found === false, 'only a summary sheet: nothing is offered');
+
+oaTitleResults = [];
 
 // KCI ID alone never authorizes a user-selected URL. A PDF signature alone cannot pass the download check.
 const bar = { art: 'ART003310162', year: '2026', journal: '인권과 정의',

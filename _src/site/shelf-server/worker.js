@@ -745,26 +745,88 @@ async function nanetApi(env, ctx, op, url) {
 const xmlText = (s) => String(s || '').replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
   .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&').replace(/\r/g, '').trim();
 // A paper's openly-posted PDF, found through open-access indexes and fetched here so the app can put it straight on the
-// shelf. Only openly-licensed copies are taken: the candidate URLs come from the indexes (OpenAlex, and Unpaywall/CORE when
-// their keys are set), never from the caller; KCI and JAMS are never fetched (they serve downloads only to a browser
-// session, which we do not imitate); and the bytes must really be a PDF. Where nothing open exists — most KCI law journals
-// live only on paid platforms — it answers { found: false } and the app shows the page links instead.
+// shelf. Only openly-licensed copies are taken: the candidate URLs come from the indexes (OpenAlex — by DOI, and by title
+// with the paper's title, year and author matched — Semantic Scholar's openAccessPdf, and Unpaywall/CORE when their keys are
+// set), never from the caller; KCI and JAMS are never fetched (they serve downloads only to a browser session, which we do
+// not imitate); and the bytes must really be a PDF. Where nothing open exists — most KCI law journals live only on paid
+// platforms — it answers { found: false } and the app shows the page links instead.
 const PDF_SKIP = /(?:^|\.)(?:kci\.go|jams\.or)\.kr$|dbpia\.co\.kr$|kyobobook|kstudy\.com$|earticle\.net$|riss\.kr$|s-space\.snu\.ac\.kr$/i;
+// a title as an index holds it: letters and digits only, lower case
+const oaFlat = (t) => String(t || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+// how alike two titles are: 1 for the same letters and digits, else twice their shared adjacent pairs over all of them, and 0
+// when either is too short for that number to mean anything (only the very same title then)
+function oaAlike(a, b) {
+  const x = oaFlat(a), y = oaFlat(b);
+  if (!x || !y) return 0;
+  if (x === y) return 1;
+  if (x.length < 8 || y.length < 8) return 0;
+  const pairs = new Map();
+  for (let i = 0; i < x.length - 1; i++) { const g = x.slice(i, i + 2); pairs.set(g, (pairs.get(g) || 0) + 1); }
+  let both = 0, nx = 0, ny = 0;
+  for (const n of pairs.values()) nx += n;
+  for (let i = 0; i < y.length - 1; i++) { const g = y.slice(i, i + 2); ny++; const k = pairs.get(g); if (k) { pairs.set(g, k - 1); both++; } }
+  return (2 * both) / (nx + ny);
+}
+const OA_TITLE = 0.9;   // (a title-search hit this alike, the same year and an author in common is taken for this paper)
+// Whether a title-search hit is this very paper: its title alike, its year within one (print and online), and its first
+// author in common. The first author is compared where the names are written alike (Hangul with Hangul, Latin with Latin),
+// as CORE's title search has long checked it: the same name, one holding the other, or the first letter at least. A name in
+// another script cannot be compared (a romanized name for a Hangul one): that passes only on the very same title and year.
+function oaSamePaper(want, hit) {
+  if (oaAlike(want.title, hit.title) < OA_TITLE) return false;
+  if (want.year && (!hit.year || Math.abs(Number(hit.year) - want.year) > 1)) return false;
+  const flat = (s) => String(s || '').normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+  const first = flat((want.authors || [])[0]), theirs = (hit.authors || []).map(flat).filter(Boolean);
+  if (first.length < 2 || !theirs.length) return true;
+  const script = (s) => (/[가-힣]/.test(s) ? 'k' : /[a-z]/.test(s) ? 'l' : '');
+  if (theirs.some((b) => script(first) !== '' && script(first) === script(b))) {
+    return theirs.some((b) => script(first) === script(b) && (b.includes(first) || first.includes(b) || b.includes(first[0])));
+  }
+  return oaFlat(want.title) === oaFlat(hit.title) && (!want.year || Number(hit.year) === want.year);
+}
 async function openPdfUrls(body, env) {
   const doi = String(body.doi || '').replace(/^https?:\/\/(?:dx\.)?doi\.org\//i, '').trim();
   const title = String(body.title || '').slice(0, 300);
   const doiPath = doi.split('/').map(encodeURIComponent).join('/');   // (the slashes of a DOI stay slashes)
   const squash = (t) => String(t || '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-  const year = Number(body.year) || 0, first = String((Array.isArray(body.authors) && body.authors[0]) || '').trim();
+  const year = Number(body.year) || 0, authors = (Array.isArray(body.authors) ? body.authors : []).map((a) => String(a || '').trim()).filter(Boolean);
+  const first = authors[0] || '';
   const out = [];
   const add = (u) => { if (u && /^https:\/\//i.test(u)) { try { if (!PDF_SKIP.test(new URL(u).hostname)) out.push(u); } catch (e) { /* skip */ } } };
   const grab = async (u, headers) => { try { const r = await fetch(u, { headers: { 'user-agent': UA, accept: 'application/json', ...headers }, signal: AbortSignal.timeout(12000) }); return r.ok ? await r.json() : null; } catch (e) { return null; } };
+  const mail = env.OA_MAILTO ? '&mailto=' + encodeURIComponent(env.OA_MAILTO) : '';
+  const named = title.trim().length >= 2;
   if (doi) {
-    const oa = await grab(`https://api.openalex.org/works/doi:${doiPath}?select=open_access,best_oa_location,locations${env.OA_MAILTO ? '&mailto=' + encodeURIComponent(env.OA_MAILTO) : ''}`);
+    const oa = await grab(`https://api.openalex.org/works/doi:${doiPath}?select=open_access,best_oa_location,locations${mail}`);
     if (oa) { add(oa.best_oa_location && oa.best_oa_location.pdf_url); for (const l of oa.locations || []) add(l.pdf_url); }
     if (env.UNPAYWALL_EMAIL) {
       const up = await grab(`https://api.unpaywall.org/v2/${doiPath}?email=${encodeURIComponent(env.UNPAYWALL_EMAIL)}`);
       if (up) { add(up.best_oa_location && up.best_oa_location.url_for_pdf); for (const l of up.oa_locations || []) add(l.url_for_pdf); }
+    }
+  } else if (named) {
+    // OpenAlex by title (a paper with no DOI sent): a title search answers look-alikes, so the hit must be the same paper
+    const q = title.replace(/["\\]/g, '').replace(/[,:|!]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 200);
+    if (q) {
+      const d = await grab(`https://api.openalex.org/works?filter=${encodeURIComponent('title.search:' + q)}&per-page=5&select=display_name,publication_year,authorships,best_oa_location,locations${mail}`);
+      for (const w of (d && d.results) || []) {
+        const names = (w.authorships || []).map((a) => (a && ((a.author && a.author.display_name) || a.raw_author_name)) || '');
+        if (!oaSamePaper({ title, year, authors }, { title: w.display_name || w.title || '', year: w.publication_year, authors: names })) continue;
+        add(w.best_oa_location && w.best_oa_location.pdf_url);
+        for (const l of w.locations || []) add(l && l.pdf_url);
+      }
+    }
+  }
+  // Semantic Scholar: this paper's openAccessPdf — by its DOI, or by title (the hit matched as above)
+  const S2 = 'https://api.semanticscholar.org/graph/v1/paper/';
+  if (doi) {
+    const p = await grab(`${S2}DOI:${doiPath}?fields=title,year,authors,openAccessPdf`);
+    add(p && p.openAccessPdf && p.openAccessPdf.url);
+  } else if (named) {
+    const d = await grab(`${S2}search?query=${encodeURIComponent(title.slice(0, 200))}&limit=5&fields=title,year,authors,openAccessPdf`);
+    for (const p of (d && d.data) || []) {
+      const names = (p.authors || []).map((a) => (a && a.name) || '');
+      if (!oaSamePaper({ title, year, authors }, { title: p.title || '', year: p.year, authors: names })) continue;
+      add(p.openAccessPdf && p.openAccessPdf.url);
     }
   }
   if (env.CORE_KEY && (doi || title)) {
@@ -899,6 +961,32 @@ async function verifiedBarPaper(body, entry, probe) {
 
 // probe: true asks only whether there is one — the start of each candidate is read (a range; a server that ignores it is
 // cut off after the first bytes) — so the app offers its button only for a paper whose original is really there
+// (#11) How many pages a PDF says it has, read from the objects that stand uncompressed in it (the page objects, else the page
+// tree's /Count). 0 when they cannot be read (packed in a compressed object stream), or the file is too large to scan: such a
+// file is not judged at all. A sheet of a few pages can be an abstract or a notice, not a paper's body (a 3-page English
+// abstract with references is what the review of 2026-12-27 found under a Korean paper's title): it is let go like a
+// candidate that was not a PDF.
+function pdfPages(buf) {
+  if (buf.byteLength > 20 * 1024 * 1024) return 0;
+  const s = new TextDecoder('latin1').decode(buf);
+  let n = 0;
+  for (const _ of s.matchAll(/\/Type\s*\/Page(?![a-zA-Z])/g)) n++;
+  if (n) return n;
+  let max = 0;
+  for (const m of s.matchAll(/\/Type\s*\/Pages\b[^]{0,300}?\/Count\s+(\d+)/g)) max = Math.max(max, Number(m[1]) || 0);
+  for (const m of s.matchAll(/\/Count\s+(\d+)[^]{0,100}?\/Type\s*\/Pages\b/g)) max = Math.max(max, Number(m[1]) || 0);
+  return max;
+}
+const PDF_LEAST_PAGES = 4;   // (fewer than four pages, openly posted by an index: a summary sheet, not a paper)
+// Openly given files of named journals, checked one by one. Some publishers give each paper's PDF to anyone who asks. Their
+// files are taken only from this list: the app names the paper (its KCI number, title, issue, pages, as the catalogues have
+// them) and the host, the file, its size and its SHA-256 come from the table alone — never from the caller. Every paper is
+// recorded after it was checked (title, issue, pages, size, hash: see _src/kci-harvest/). A journal to add is one entry:
+//   { journal, table, fetch(body, entry, probe) }   — fetch answers { found } or the PDF (probe: its first bytes only).
+// Candidates verified by hand only (no guessed URLs): e.g. 대한변호사협회 「인권과 정의」 (BAR_2026) is the first entry.
+const OPEN_GIVEN = [
+  { journal: '인권과 정의', table: BAR_2026, fetch: verifiedBarPaper },
+];
 // A 국회입법조사처 report (nars: its PDF_FILE_URL from /api/nars/reports) is fetched from that one host only (narsPdfUrls), and
 // a judgment's file (court: its address from /api/court/case) from the courts' homepage only.
 async function paperPdf(req, env, ctx) {
@@ -907,8 +995,8 @@ async function paperPdf(req, env, ctx) {
   const nars = body.nars ? narsPdfUrls(body.nars) : body.court ? [String(body.court)].filter((u) => courtFile(u) && u.endsWith('.pdf')) : null;   // (addresses of one named source)
   const home = body.nars ? NARS_HOST : /^www\.scourt\.go\.kr$/, least = body.nars || !nars ? 40 * 1024 : 8 * 1024;   // (a short judgment is a small file)
   if (nars && !nars.length) return err('bad_url', 400);
-  if (!env.ROOM && !nars && typeof body.art === 'string' && Object.hasOwn(BAR_2026, body.art)) {
-    return verifiedBarPaper(body, BAR_2026[body.art], probe);
+  if (!env.ROOM && !nars && typeof body.art === 'string') {
+    for (const g of OPEN_GIVEN) if (Object.hasOwn(g.table, body.art)) return g.fetch(body, g.table[body.art], probe);
   }
   const pkey = new Request('https://kept.bookshelf.invalid/pdfprobe/' + (await sha256hex(JSON.stringify([String(body.doi || ''), String(body.title || '').slice(0, 300), String(body.art || ''), ...(nars ? [nars[0]] : [])]))));
   if (probe) {
@@ -945,6 +1033,8 @@ async function paperPdf(req, env, ctx) {
       if (buf.byteLength < least || buf.byteLength > 40 * 1024 * 1024) continue;   // a reject/notice page is tiny
       const head = new Uint8Array(buf, 0, 5);
       if (!isPdf(head)) continue;
+      // (an openly posted file of only a few pages: an abstract or a notice (#11). A report or a judgment is short in itself)
+      if (!nars) { const pages = pdfPages(buf); if (pages && pages < PDF_LEAST_PAGES) continue; }
       return new Response(buf, { status: 200, headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-pdf-source': host.slice(0, 60) } });
     } catch (e) { /* try the next */ }
   }
