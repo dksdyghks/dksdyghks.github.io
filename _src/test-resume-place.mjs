@@ -6,11 +6,11 @@ import { browserDefaults, loadShelf } from './lib-module-harness.mjs';
 // 이어 읽기 on the shelf (app-shelf.js), over the places as they are written (app-places.js savePosition) and named (app-marks.js pageLabel)
 async function shelf(dir, files = [{ id: 'a', name: '가상헌_선거구 획정.pdf', pages: 42 }, { id: 'b', name: '비교법.pdf', pages: 30 }]) {
   const a = { id: 'a', page: 17, y: .12, zoom: 1.2, x: .61 }, b = { id: 'b', page: 6, y: .4, zoom: 1.5 };
-  const S = { index: { files: [] }, state: { files: {} }, lastPair: { a, b }, select: null, cached: new Set(['a']) }, opened = [];
-  const { readingLine, readOn, savePosition } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-marks.js', 'app-places.js'], {
-    S, liveFiles: () => files, fileById: (id) => files.find((f) => f.id === id), titleText: (f) => f.name.replace(/^.*_|\.pdf$/g, ''), esc: (x) => x, I: {}, store: { async put() {} }, setTimeout() {}, clearTimeout() {}, pushState() {},
+  const S = { index: { files: [] }, state: { files: {} }, lastPair: { a, b }, tabs: [{ id: 'a' }], select: null, cached: new Set(['a']) }, opened = [];
+  const { readingLine, readOn, hideResume, addTab, savePosition } = await loadShelf(new URL(dir, import.meta.url), ['app-shelf.js', 'app-marks.js', 'app-places.js'], {
+    S, liveFiles: () => files, fileById: (id) => files.find((f) => f.id === id), titleText: (f) => f.name.replace(/^.*_|\.pdf$/g, ''), esc: (x) => x, I: { close: '<svg></svg>', pair: '<svg></svg>' }, render: () => {}, store: { async put() {} }, setTimeout() {}, clearTimeout() {}, pushState() {},
     openFile: async (...args) => { opened.push(args); return S.reader = {}; }, compareFile: async (...args) => opened.push(args) }, { expose: ['readingLine'], swapDeclared: true });
-  return { S, files, opened, a, b, readOn, savePosition, line: () => readingLine(), words: () => readingLine().replace(/<\/(small|b)>/g, ' ').replace(/<[^>]*>/g, '') };
+  return { S, files, opened, a, b, readOn, hideResume, addTab, savePosition, line: () => readingLine(), words: () => readingLine().replace(/<\/(small|b)>/g, ' ').replace(/<[^>]*>/g, '') };
 }
 for (const dir of ['site/shelf','../1502','../0608']) {
   test(dir+' 이어 읽기 names the paper last read and its page, and one press opens it there; the two last side by side open again both',async()=>{
@@ -21,7 +21,17 @@ for (const dir of ['site/shelf','../1502','../0608']) {
     assert.deepEqual(t.opened,[['a',{page:26,y:.93,resume:true}],['a',{page:17,y:.12,zoom:1.2,x:.61,resume:true}],['b',6,t.b,t.a]]);
     await new Promise((r)=>setTimeout(r,5)); t.savePosition('b',{page:3,y:.5},30); assert.match(t.words(),/비교법 4쪽/,'the one read since'); assert.match(t.line(),/hd-read far"/,'its file is not on this device');
     t.savePosition('b',{page:29,y:.8},30); assert.match(t.words(),/선거구 획정/,'one read through is not read on');
-    t.S.select={}; assert.equal(t.line().match(/ disabled/g).length,2);
+    t.S.select={}; assert.equal(t.line().match(/ disabled/g).length,3);
+  });
+  test(dir+' 이어 읽기 is hidden while no paper is open; its × hides it for this reading, and the first paper opened again brings it back',async()=>{
+    const t=await shelf(dir);
+    t.savePosition('a',{page:26,y:.9},42);
+    assert.match(t.line(),/data-t="readon"[^]*<button type="button" class="hd-readx" data-t="readoff" aria-label="이어 읽기 숨기기" title="이어 읽기 숨기기"><svg><\/svg><\/button>/);
+    t.S.tabs=[]; assert.equal(t.line(),'','every window closed: no pill');
+    t.S.tabs=[{id:'a'}]; assert.match(t.line(),/data-t="readon"/,'a paper open: the pill shows');
+    t.hideResume(); assert.equal(t.line(),'','× folded it away');
+    t.addTab('b'); assert.equal(t.line(),'','still folded while a paper stays open');
+    t.S.tabs=[]; assert.equal(t.line(),''); t.addTab('a'); assert.match(t.line(),/data-t="readon"/,'opened again after all were closed: the pill returns');
   });
   test(dir+' 이어 읽기 without a pair on the shelf has no sign of two; with neither left there is no line',async()=>{
     const t=await shelf(dir); t.files.shift(); assert.equal(t.line(),'');
