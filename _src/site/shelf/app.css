@@ -84,10 +84,10 @@ html { -webkit-tap-highlight-color: transparent; }
 :where(button, a, summary, .case-ln, .pp-jn, .mm-c, .sub-chk, .kci-item, .row) { transition: box-shadow .16s ease-out; }
 :where(button, a, summary, select, label:has(> :is([type="radio"], [type="checkbox"], [type="file"])), [type="radio"], [type="checkbox"], .case-ln, .pp-jn, .mm-t, .sub-chk, .row:has(> .meta[role="button"])) { cursor: pointer; }   /* (weightless: a grip keeps its own hand) */
 @media (pointer: fine) {
-  :is(button, a, summary, select, .btn, label:has(> :is([type="radio"], [type="checkbox"])), .case-ln, .pp-jn, .sub-chk, .hw-fn, .hw-num):not(:disabled, .on, [aria-disabled="true"], [aria-pressed="true"], [aria-selected="true"], :has(> [type="radio"]:checked), .pad *, .fgrid *, .kci-item > .pp-row):hover, .list .row:not(.sel, .cur):has(> .meta[role="button"]):hover, .kci-item:has(> .pp-row:hover) { box-shadow: inset 0 0 0 99rem var(--over), calc(var(--bleed) * -1) 0 var(--over), var(--bleed) 0 var(--over); }
+  :is(button, a, summary, select, .btn, label:has(> :is([type="radio"], [type="checkbox"])), .case-ln, .pp-jn, .sub-chk, .hw-fn, .hw-num):not(:disabled, .on, [aria-disabled="true"], [aria-pressed="true"], [aria-selected="true"], :has(> [type="radio"]:checked), .pad *, .fgrid *, .kci-item > .pp-row, .pp-row > .pp-go):hover, .list .row:not(.sel, .cur):has(> .meta[role="button"]):hover, .kci-item:has(> .pp-row:hover) { box-shadow: inset 0 0 0 99rem var(--over), calc(var(--bleed) * -1) 0 var(--over), var(--bleed) 0 var(--over); }
   :is(.btn:not(.ghost), .pp-card, .cs-link, .sh-a, .sd-btn, .law-ex button, .cq-chips button, .ev-dialog button, .fab):not(:disabled, .pad *):hover { box-shadow: inset 0 0 0 99rem var(--over), var(--n-e1); }
 }
-:is(button, a, summary, select, .btn, label:has(> :is([type="radio"], [type="checkbox"])), .case-ln, .pp-jn, .sub-chk, .hw-fn, .hw-num):not(:disabled, [aria-disabled="true"], .pad *, .fgrid *, .kci-item > .pp-row):active:not(:has(:is(button, a, .pp-jn, .case-ln, .x):active)), .list .row:has(> .meta[role="button"]:active), .kci-item:has(> .pp-row:active):not(:has(.pp-jn:active)) { box-shadow: inset 0 0 0 99rem var(--press), calc(var(--bleed) * -1) 0 var(--press), var(--bleed) 0 var(--press) !important; transition-duration: 0s !important; }   /* (there at once, gone softly: a quick touch is seen too) */
+:is(button, a, summary, select, .btn, label:has(> :is([type="radio"], [type="checkbox"])), .case-ln, .pp-jn, .sub-chk, .hw-fn, .hw-num):not(:disabled, [aria-disabled="true"], .pad *, .fgrid *, .kci-item > .pp-row, .pp-row > .pp-go):active:not(:has(:is(button, a, .pp-jn, .case-ln, .x):active)), .list .row:has(> .meta[role="button"]:active), .kci-item:has(> .pp-row:active):not(:has(.pp-jn:active)) { box-shadow: inset 0 0 0 99rem var(--press), calc(var(--bleed) * -1) 0 var(--press), var(--bleed) 0 var(--press) !important; transition-duration: 0s !important; }   /* (there at once, gone softly: a quick touch is seen too) */
 :is(.btn, .ib, .hw-t, .hw-tx, .rd-tools > button, .pick, .mm-chip)[aria-expanded="true"]:not(.rail-fold, .on), .rd:has(.rd-find:not([hidden])) .rd-acts [data-a="search"] { box-shadow: inset 0 0 0 99rem var(--over); }   /* (its menu, panel or bar is open) */
 :is(button, input, select, textarea):disabled:not(.rd-find-n) { opacity: .4; cursor: default; }
 .cj-dot:active i { scale: .86; }   /* (a disc, which a tint does not reach; the drawn boxes of the map: labnext.css) */
@@ -1860,7 +1860,7 @@ button.bill-line:disabled { color: var(--muted); opacity: 1; } .bill-line:disabl
 .uploads li.up-dup .upbar b, .uploads li.dup .upbar b { background: var(--faint); }
 .uploads li.up-dup .s { color: var(--muted); }
 /* a row's headline: three lines at most (a long 판시사항 no longer stands six lines tall) */
-.lrow > b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.lrow > b, .lrow > .pp-go > b { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .pq-row > b { -webkit-line-clamp: 2; }
 /* 인용 복사 and the like: a secondary in a sheet; a link styled as a 판결/별표 link */
 a[data-byl] { color: var(--accent); font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; text-decoration-thickness: 1.5px; cursor: pointer; }
@@ -3285,18 +3285,30 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   /* a row, the same in every list and at every width: what it is called over the whole of it, who and where, a few lines of it,
      and at the end of its last line its original and its bookmark */
   .src-mode .kci-list { margin: 0; border: 0; border-radius: 0; background: none; box-shadow: none; overflow: visible; }
-  .src-mode .kci-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; align-items: end; border-top-color: var(--hair); overflow: visible; }
+  .src-mode .kci-item { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto auto; align-items: end; border-top-color: var(--hair); overflow: visible; }
   .src-mode .kci-item > .lrow { grid-area: 1 / 1 / 2 / -1; padding: 13px 0; }
-  .src-mode .kci-item > :is(.pp-direct, .kci-x, .pp-fav) { grid-row: 1; margin: 0 0 calc(5px - var(--tap)); }
-  .src-mode .kci-item > .pp-direct { grid-column: 2; padding: 0; }
+  .src-mode .kci-item > :is(.pp-put, .pp-direct, .kci-x, .pp-fav) { grid-row: 1; margin: 0 0 calc(5px - var(--tap)); }
+  /* ＋ 책장: one press, the paper on the shelf (app-paper-sheet.js shelfPut) — the row's own accent button, and the line it
+     says under itself when nothing is open */
+  .src-mode .kci-item > .pp-put { grid-column: 2; margin-right: 8px; }
+  .src-mode .kci-item > .pp-putb { display: inline-flex; align-items: center; justify-content: center; gap: 1px; height: calc(36px + var(--tap) * 2); padding: 0 9px; border-radius: 7px; background: var(--n-acc-w); color: var(--n-acc); font-size: 13px; font-weight: 600; white-space: nowrap; }
+  .src-mode .kci-item > .pp-putb:is(:disabled, [data-none]) { opacity: 1; color: var(--n-mute); background: none; box-shadow: inset 0 0 0 1px var(--n-line); }
+  .src-mode .kci-item > .pp-putb[data-none] { cursor: default; }
+  .src-mode .kci-item > .pp-putmsg { grid-column: 1 / -1; margin: 0 0 10px; font-size: 12.5px; line-height: 1.55; color: var(--n-warn); text-align: right; }
+  .src-mode .kci-item > .pp-direct { grid-column: 3; padding: 0; }
   .src-mode .kci-item > span.pp-direct { min-height: 0; }   /* (열기, itself the button, keeps its height) */
   .src-mode .kci-item > :is(.kci-x, .pp-fav) { width: 44px; height: calc(36px + var(--tap) * 2); }
-  .src-mode .kci-item > .kci-x { grid-column: 3; margin-left: 6px; margin-right: -6px; }
-  .src-mode .kci-item > .pp-fav { grid-column: 4; margin-right: -13px; }
-  .src-mode .kci-item { --o: 0px; --x: 0px; } .src-mode .kci-item:has(> .kci-x) { --x: 44px; }
+  .src-mode .kci-item > .kci-x { grid-column: 4; margin-left: 6px; margin-right: -6px; }
+  .src-mode .kci-item > .pp-fav { grid-column: 5; margin-right: -13px; }
+  .src-mode .kci-item { --o: 0px; --x: 0px; --putw: 0px; } .src-mode .kci-item:has(> .kci-x) { --x: 44px; }
+  .src-mode .kci-item:has(> .pp-put) { --putw: calc(var(--fs, 1) * 60px + 8px); }
   .src-mode .kci-item:has(> .pp-direct:not(:empty)) { --o: calc(var(--fs, 1) * 80px); } .src-mode .kci-item:has(> button.pp-direct, > .pp-direct > .to-file) { --o: calc(var(--fs, 1) * 54px); } .src-mode .kci-item:has(> .pp-direct > [data-find-title]) { --o: calc(var(--fs, 1) * 104px); }
-  .src-mode .kci-item > .lrow > .lrow-end { padding-right: calc(40px + var(--o) + var(--x)); }   /* (a class: ':last-child' behind ':has' had the whole page worked out again at every page turned) */
-  .src-mode .pp-row > b { display: block; font: 600 16px/1.5 var(--f); letter-spacing: -.018em; color: var(--n-ink); word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
+  .src-mode .kci-item:has(> .pp-direct[data-rowlink]) { --o: calc(var(--fs, 1) * 104px); }   /* (a row's own words: PDF 열기 · 학회 페이지 · KCI 원문) */
+  .src-mode .kci-item:has(> button.pp-direct[data-rowlink]) { --o: calc(var(--fs, 1) * 86px); }   /* (PDF 열기: the file on the shelf) */
+  .src-mode .kci-item:has(> .pp-direct[data-rowlink] > .to-file) { --o: calc(var(--fs, 1) * 84px); }
+  .src-mode .kci-item > .lrow > .lrow-end { padding-right: calc(40px + var(--o) + var(--x) + var(--putw)); }   /* (a class: ':last-child' behind ':has' had the whole page worked out again at every page turned) */
+  .src-mode .pp-row > .pp-go { display: block; width: 100%; text-align: left; }   /* (its own button: the title is never inside one with the links below it) */
+  .src-mode .pp-row > .pp-go > b { display: block; font: 600 16px/1.5 var(--f); letter-spacing: -.018em; color: var(--n-ink); word-break: keep-all; overflow-wrap: anywhere; text-wrap: pretty; }
   .pp-sub { font-style: normal; font-weight: 450; color: var(--n-ink2); }
   .src-mode .pp-row > span { margin-top: 3px; font-size: 13px; line-height: 1.6; color: var(--n-mute); }
   .src-mode .pp-when { font-variant-numeric: tabular-nums; }
@@ -3451,6 +3463,11 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .pp-word + .pp-scope { align-self: end; padding-bottom: 3px; font-size: 12px; line-height: 1.4; } .pp-n:has(~ .pp-scope > .pp-lateb) { padding-bottom: 17px; box-sizing: border-box; } .pp-n:has(~ .pp-scope > .pp-lateb) .sec-n > i { display: none; }
     .pp-res > .pp-bar { flex-direction: column; align-items: flex-end; height: 80px; margin-bottom: 0; pointer-events: none; } .pp-res > .pp-bar button { pointer-events: auto; }
     .src-mode .pp-only i { display: none; }
+    /* (a row with ＋ 책장 on a phone: what acts on the paper stands on a line of its own under it, so the title and the summary keep the whole width) */
+    .src-mode .kci-item:has(> .pp-put) { align-items: center; }
+    .src-mode .kci-item:has(> .pp-put) > :is(.pp-put, .pp-direct, .kci-x, .pp-fav) { grid-row: 2; margin-bottom: 4px; }
+    .src-mode .kci-item:has(> .pp-put) > .lrow { padding-bottom: 2px; }
+    .src-mode .kci-item:has(> .pp-put) > .lrow > .lrow-end { padding-right: 0; }
     .law-told .pp-fcs:has(> .pp-nar) { width: calc(100% + var(--side) - 78px); margin-right: 0; padding-right: 0; gap: 0 14px; } .pp-nar { gap: 0 14px; }
     .pp-fc[data-jpick], .pp-scope .pp-src { display: none; } .pp-lateb i { display: inline; }
     .pp-word label { width: 36px; height: 40px; background: none; } .pp-word svg { width: 17px; height: 17px; } .pp-word input { width: 0; opacity: 0; font-size: 16px; }
@@ -3497,7 +3514,7 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
     .src-mode .of-res > .slot { margin: 0; padding: 4px 22px 0; border-radius: var(--n-r3); background: var(--n-sf0); box-shadow: var(--n-e1); }
     .src-mode .of-res > .slot:is(.is-wait, .is-empty, .is-folded) { padding-bottom: 4px; background: none; box-shadow: 0 0 0 .5px var(--n-line); }
     .src-mode .of-res .slot-h { min-height: 50px; margin: 0; }
-    .src-mode .of-res .pp-row > b, .src-mode .law-res.of-res .law-list > .lrow > b { font-size: 15px; }
+    .src-mode .of-res .pp-row > .pp-go > b, .src-mode .law-res.of-res .law-list > .lrow > b { font-size: 15px; }
     /* the first screens: the whole width */
     .law-cols.at-home { display: block; }
   }

@@ -117,8 +117,18 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const rows = {paper: ppRow(p, new Map(), () => null, 'ARTICLE', '제목'), 'paper with its abstract': ppRow({...p, ab: '제목을 다룬다'}, new Map(), () => null, 'ARTICLE', '제목'), month: kciRow(k, {}), 'month with its abstract': kciRow(k, {}, {snip: true}),
       decision: lawRow.hj(hj), 'decision with its passage': lawRow.hj({...hj, says: {title: '가상', topic: '', text: '가상의 글', op: '', ophead: '', forms: ['가상']}}), judgment: lawRow.court({no: '2015다1', name: '가상 사건', date: '2015. 1. 2.', court: '대법원'}), article: defRow({law: '가상법', art: 3, sub: 0, sentence: '가상의 뜻'})};
     for (const [name, html] of Object.entries(rows)) {   // (the parts of the row one under another: the last of them, and no other)
-      let deep = 0; const lines = []; for (const [tag, end] of /<button[^>]*class="lrow[^>]*>(.*?)<\/button>/s.exec(html)[1].matchAll(/<(\/?)\w+[^>]*>/g)) if (end) deep--; else if (!deep++) lines.push(tag);
+      // (a paper's row is a .lrow of its own with the title button in it — HTML allows a button no focusable content)
+      const start = html.indexOf('class="lrow pp-row"');
+      const body = start >= 0 ? html.slice(html.indexOf('>', start) + 1, html.indexOf('</div>', start)) : /<button[^>]*class="lrow[^>]*>(.*?)<\/button>/s.exec(html)[1];
+      let deep = 0; const lines = []; for (const [tag, end] of body.matchAll(/<(\/?)\w+[^>]*>/g)) if (end) deep--; else if (!deep++) lines.push(tag);
       assert.deepEqual(lines.map((x) => x.includes('lrow-end')), lines.map((_, i) => i === lines.length - 1), name);
+    }
+    // (#08) the title is a button of its own: nothing pressable (tabindex, role, a link) stands inside it
+    for (const name of ['paper', 'paper with its abstract']) {
+      const html = rows[name], title = /<button[^>]*class="pp-go"[^>]*>(.*?)<\/button>/s.exec(html)?.[1] ?? '';
+      assert.match(title, /<b>/, name + ': the title button holds the title');
+      assert.doesNotMatch(title, /tabindex|role=|data-jn|<button|<a\b/i, name + ': nothing focusable inside the title button');
+      assert.doesNotMatch(html, /<button[^>]*class="lrow pp-row/s, name + ': no button wraps the journal link');
     }
   });
   test(dir + ' a title in two, however its subtitle is written; words with a dash of their own stay whole, and no letter is lost', async () => {

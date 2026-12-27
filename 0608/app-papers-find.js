@@ -5,7 +5,7 @@ import * as store from './store.js';
 import { shared, naming, cases, laws, papers, research, kci, kciq, pfind, $, I, unbroken, esc, el, unreached, S, LOCAL_KCI, liveFiles } from './app.js';
 import { KH, kciHiddenReady, kciHidden, kciIssue, kciWhen, kciHouse, titleHtml, byLine, kciRow, kciFav } from './app-kci.js';
 import { favKey, favX, favOf, favBtn, favPress } from './app-favs.js';
-import { openCheckedPdf, paperLinks, openIds, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet } from './app-paper-sheet.js';
+import { openCheckedPdf, paperLinks, openIds, paperShortcut, kciSheet, elsewhereRow, matchingFile, shelfTitles, paperSheet, shelfPut } from './app-paper-sheet.js';
 import { recRow } from './app-recs.js';
 import { searchHome } from './app-search-home.js';
 import { upload } from './app-upload.js';
@@ -449,6 +449,9 @@ function inKeywords(r, q) {
   return (r.kw || []).filter((k) => ws.some((w) => papers.norm(k).includes(w))).slice(0, 3);
 }
 // (brief: a row of 전체 — of its abstract one line, and only where that says why it is here)
+// a paper not on this shelf yet: ＋ 책장 — one press looks for its openly posted PDF and puts it on the shelf (app-paper-sheet.js:
+// shelfPut). A paper on the shelf carries 내 책장 instead, and keeps only the way to open its file.
+const ppPutHtml = (r) => `<span class="pp-put"><button type="button" class="pp-putb" data-shelf-put="${r.n}" aria-label="책장에 담기${r.t ? ': ' + esc(papers.mainTitle(r.t)) : ''}">＋ 책장</button></span>`;
 function ppRow(r, shelf, jOf, kind, q = ppAsked(S.pq), brief = false) {
   const mine = matchingFile(shelf,r);
   const who = r.a.length > 3 ? r.a.slice(0, 3).join('·') + ' 외' : r.a.join('·');
@@ -469,11 +472,15 @@ function ppRow(r, shelf, jOf, kind, q = ppAsked(S.pq), brief = false) {
   const ab = [kw && '주제어 ' + kw, /\p{L}/u.test(r.ab || '') && (!brief || why.length) && (brief ? paperExcerpt(r.ab, why.join(' '), kw ? 0 : 9, 0) : paperExcerpt(r.ab, q))].filter(Boolean).join('\u00a0· ');
   // (즐겨찾기 beside the row, worked out here: a row drawn again — repaint — keeps it as it stands)
   const fx = favX(r), fk = favOf(fx), key = fk || favKey(fx);
-  return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><button type="button" class="lrow pp-row" data-pr="${r.n}"><b>${titleHtml(r.t, badges)}</b>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span${ab ? '' : ' class="lrow-end"'}>${meta}</span>${ab && `<span class="pp-ab lrow-end">${ab}</span>`}</button>${paperShortcut(r,mine)}${key ? favBtn(key, !!fk, r.t) : ''}</div>`;
+  // (the title is a button of its own, and the journal and issue are links beside it: what can be pressed is never nested in
+  // a button that can be pressed — HTML allows a button no content that is itself focusable. The row body is one .lrow; its
+  // first data attribute stays the row's own number, which the beside panel and these keys go by.)
+  return `<div class="kci-item${key ? '' : ' no-x'}" data-row="${r.n}"><div class="lrow pp-row" data-pr="${r.n}" tabindex="-1"><button type="button" class="pp-go"><b>${titleHtml(r.t, badges)}</b></button>${r.reading ? `<span class="pp-read">${esc(r.reading)}</span>` : ''}<span${ab ? '' : ' class="lrow-end"'}>${meta}</span>${ab && `<span class="pp-ab lrow-end">${ab}</span>`}</div>${mine ? '' : ppPutHtml(r)}${paperShortcut(r,mine,true)}${key ? favBtn(key, !!fk, r.t) : ''}</div>`;
 }
 // a row pressed: its bookmark, or the paper (false: the press was for something else in the list)
 function ppPress(t, f) {
-  const fb = t.closest('[data-fav]'), pr = t.closest('[data-pr]');
+  const fb = t.closest('[data-fav]'), pr = t.closest('[data-pr]'), sb = t.closest('[data-shelf-put]');
+  if (sb) { const r = f.pool.recs[Number(sb.dataset.shelfPut)]; if (r) shelfPut(sb, ppKci(r)); return true; }   // (＋ 책장: the paper of this row)
   if (!fb && !pr) return false;
   const r = f.pool.recs[Number(fb ? fb.closest('[data-row]')?.dataset.row : pr.dataset.pr)];
   if (r && fb) favPress(fb, favX(r));   // (its row stays as it is)
@@ -496,8 +503,10 @@ function syncPaperShelf(list, records) {
     if (!mine) badge?.remove();
     const focused = old?.contains(document.activeElement);
     old?.remove();
-    button.insertAdjacentHTML('afterend', paperShortcut(r, mine));
-    if (focused) (row.querySelector('[data-open], .pp-direct a') || button).focus({preventScroll:true});
+    const put = row.querySelector(':scope > .pp-put');
+    if (mine) { put?.remove?.(); row.querySelector(':scope > .pp-putmsg')?.remove?.(); }   // (on the shelf now: ＋ 책장 and what it said go)
+    (mine ? button : put || button).insertAdjacentHTML('afterend', (!mine && !put ? ppPutHtml(r) : '') + paperShortcut(r, mine, true));
+    if (focused) (row.querySelector('[data-open], .pp-direct a, [data-shelf-put]') || button).focus({preventScroll:true});
   }
 }
 // Identify the partial archive independently of the title API, even
