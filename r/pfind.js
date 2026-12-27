@@ -758,7 +758,7 @@ async function nanetBy(o, page) {
   return { rows, kept: true, more, page: p, seen };
 }
 // a refusal (no key yet, the source says no) or a question it will not take: not asked again for this question
-const REFUSED = new Set(['no_key', 'kci_refused', 'auth', 'no_server', 'no_term', 'bad_service']);
+const REFUSED = new Set(['no_key', 'no_https', 'kci_refused', 'auth', 'no_server', 'no_term', 'bad_service']);
 export const refused = (e) => !!e && REFUSED.has(e.code);
 
 function canRestart(s) {

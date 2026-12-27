@@ -764,6 +764,45 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
     const ids = (await j(await call('/marks/' + nid, {}, T))).body.marks.filter((m) => !m.del).map((m) => m.id).sort().join(',');
     ok(ids === 'm1,m2,m3', 'the kept marks and the ones pushed meanwhile are merged, not one copy over the other (' + ids + ')');
   }
+  // a restore of marks gone from the shelf writes its first copy conditionally too: a device saving a mark just then keeps its own
+  {
+    const zp = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(3000)]), zid = hex(zp);
+    await put1(zid, zp, '한지우_복원 경합.pdf');
+    await call('/marks/' + zid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000)] }) }, T);
+    await ops([{ op: 'trashFile', id: zid }, { op: 'emptyTrash' }]); await wait();   // marks/<id>.json is gone; the attic holds m1
+    ok(!(await bucket.head('marks/' + zid + '.json')) && !!(await atHas(zid, 'marks.json')), 'restore race: marks gone from the shelf, kept in the attic');
+    const put0 = bucket.put.bind(bucket); let raced = false;
+    bucket.put = async (k, v, o) => {
+      if (!raced && k === 'marks/' + zid + '.json') {
+        raced = true;   // (another device stores its own mark just then)
+        await call('/marks/' + zid, { method: 'PUT', body: JSON.stringify({ marks: [mk(2, 2000)] }) }, T);
+      }
+      return put0(k, v, o);
+    };
+    const y2 = await back(zid);
+    bucket.put = put0;
+    const got = (await j(await call('/marks/' + zid, {}, T))).body.marks.filter((m) => !m.del).map((m) => m.id).sort().join(',');
+    ok(y2.status === 200 && raced && got === 'm1,m2', 'a mark saved by another device while the restore writes the kept marks back: both kept (' + got + ')');
+  }
+  // the marks that are there cannot be read while the restore merges into them: the restore stops (409) and they are left as they were
+  {
+    const yp = Buffer.concat([Buffer.from('%PDF-1.5\n'), crypto.randomBytes(3000)]), yid = hex(yp);
+    await put1(yid, yp, '임서윤_읽기 실패.pdf');
+    await call('/marks/' + yid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000), mk(4, 4000)] }) }, T);
+    await ops([{ op: 'trashFile', id: yid }, { op: 'emptyTrash' }]); await wait();   // the attic holds m1 and m4
+    await call('/marks/' + yid, { method: 'PUT', body: JSON.stringify({ marks: [mk(1, 1000), mk(5, 5000)] }) }, T);   // pushed meanwhile
+    const before5 = await (await bucket.get('marks/' + yid + '.json')).text();
+    const get1 = bucket.get.bind(bucket); let once = false;
+    bucket.get = async (k, ...r2) => {
+      const o = await get1(k, ...r2);
+      if (!once && k === 'marks/' + yid + '.json' && o) { once = true; return Object.assign(Object.create(o), { json: async () => { throw new Error('transient (test)'); } }); }
+      return o;
+    };
+    const y3 = await back(yid);
+    bucket.get = get1;
+    const after5 = await (await bucket.get('marks/' + yid + '.json')).text();
+    ok(once && y3.status === 409 && after5 === before5, 'the marks kept now cannot be read: the restore stops (409) and what is there is left untouched');
+  }
   // stopped moves are finished together: one move, not a library read per paper
   {
     const l = await (await bucket.get('attic/index.json')).json(), t = Date.now() - 3600e3;
@@ -1286,11 +1325,19 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   st = await cron(t0);
   ok(listAsks().length === before && !st.last.did.length, 'all gathered and fresh: a run asks nothing');
   t0 = KST('2026-11-27T09:30:00'); before = listAsks().length;
+  // (the 36-month index cannot be read at the very moment it is to be rewritten: that run gathers the months but the index stands as it was)
+  const getIx = bucket.get.bind(bucket); let ixLost = false;
+  bucket.get = async (k, ...r2) => { if (!ixLost && k === 'acrc/index.json') { ixLost = true; throw new Error('transient (test)'); } return getIx(k, ...r2); };
   st = await cron(t0);
+  bucket.get = getIx;
   la = listAsks().slice(before);
-  ok(st.last.did[0] === 'diag' && st.diag === '2026-11-27' && la.length === 4 && la.slice(0, 3).every((u) => /adjdcEndDe=20261127/.test(u)) && /20261001/.test(la[3]), 'a day later: the check, then this month (now to the 27th) and last month again');
+  x = await get('/acrc/index');
+  ok(ixLost && st.last.did[0] === 'diag' && st.diag === '2026-11-27' && la.length === 4 && la.slice(0, 3).every((u) => /adjdcEndDe=20261127/.test(u)) && /20261001/.test(la[3]) && /acrc/.test(st.last.err || '') && x.body.rows.length === ix.rows.length && Object.keys(x.body.months).length === 36,
+    'a day later: the check, then this month (now to the 27th) and last month again; the index could not be read once: the rewrite stops, the 36 months stand');
+  st = await cron(t0);   // (the run after reads the index again and writes it)
   as = await astate();
-  ok(as.months['2026-11'].n === inMonth('2026-11', 27), 'this month now has the 27th too');
+  x = await get('/acrc/index');
+  ok(as.months['2026-11'].n === inMonth('2026-11', 27) && x.body.rows.length === Object.values(as.months).reduce((s, m) => s + m.n, 0), 'the run after writes the index again; this month now has the 27th too');
   // a new month in Korea (00:30 on 1 December, 15:30 the day before in UTC): it comes first, the oldest one leaves
   counts['2026-12'] = 2;
   t0 = KST('2026-12-01T00:30:00'); before = listAsks().length;
@@ -1315,6 +1362,14 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   t0 += 86400e3; before = listAsks().length; st = await cron(t0);
   as = await astate();
   ok(listAsks().slice(before).some((u) => /20261201/.test(u)) && as.months['2026-12'].n === inMonth('2026-12', 3) && !as.skip, 'a day later asked again, and taken');
+  // a month that answers with fewer than it had (a cut-off answer): the month keeps what it had and is asked again, never written short
+  const dec3 = inMonth('2026-12', 3);   // (what the month has now)
+  counts['2026-12'] = 1;
+  t0 += 24 * 3600e3; before = listAsks().length;
+  st = await cron(t0);
+  as = await astate();
+  ok(dec3 === 3 && as.months['2026-12'].n === 3 && /2026-12: incomplete/.test(st.last.err || '') && as.part && as.part.ym === '2026-12', 'a short answer for a month: the old list stays as it was, the month is asked again');
+  counts['2026-12'] = 5;
   // a service that gives fewer a page than asked (50 of 100), seen on the first page: asked page by page at that size
   {
     const b2 = new MockR2(dir + '-acrc-cap'), env2 = { ...env, BUCKET: b2 };
@@ -1355,6 +1410,33 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   globalThis.fetch = realFetch;
 }
 
+{ // 국회도서관 (NANET_KEY): its API answers on plain HTTP only (asked 2026-12-27: every op over https:// → 404, http:// → 200 JSON),
+  // so the key is not sent over it unless the owner allows it (NANET_ALLOW_HTTP=1); the daily check says it was not sent
+  const realFetch = globalThis.fetch, asked = [];
+  globalThis.fetch = (input, init) => {
+    const u = String(typeof input === 'string' ? input : input.url);
+    if (u.startsWith('http://127.0.0.1')) return realFetch(input, init);
+    if (/losi-api\.nanet\.go\.kr/.test(u)) {
+      asked.push([u, String((init && init.body) || '')]);
+      if (u === 'http://losi-api.nanet.go.kr/searchTotal') return Promise.resolve(Response.json({ result: [{ totalCount: 1, searchList: [{ lodID: 'L1', title: '관습헌법' }] }] }));
+      return Promise.resolve(new Response('not found', { status: 404 }));
+    }
+    return Promise.resolve(new Response('offline in test', { status: 503 }));
+  };
+  env.NANET_KEY = 'nanet-test-key-0001';
+  let y = await j(await call('/nanet/search?searchTerm=' + encodeURIComponent('관습헌법'), {}, T));
+  ok(y.status === 503 && y.body.error === 'no_https' && asked.length === 0, '국회도서관 with a key but no HTTPS: not sent over plain HTTP (no_https), nothing asked');
+  y = await j(await call('/diag', {}, T));
+  ok(asked.length === 0 && y.body.results.nanet && y.body.results.nanet.status === 'no https', 'the daily check does not send it either: no https');
+  env.NANET_ALLOW_HTTP = '1';
+  y = await j(await call('/nanet/search?searchTerm=' + encodeURIComponent('관습헌법'), {}, T));
+  ok(y.status === 200 && y.body.result && asked.length === 1 && asked[0][0] === 'http://losi-api.nanet.go.kr/searchTotal' && /authKey=nanet-test-key-0001/.test(asked[0][1]), 'NANET_ALLOW_HTTP=1: the owner accepts plain HTTP, the official endpoint is asked');
+  y = await j(await call('/diag', {}, T));
+  ok(asked.length >= 2 && asked.some(([u, b]) => u === 'http://losi-api.nanet.go.kr/searchTotal' && /authKey=nanet-test-key-0001/.test(b)), 'and the daily check asks it too when allowed');
+  delete env.NANET_ALLOW_HTTP; delete env.NANET_KEY;
+  globalThis.fetch = realFetch;
+}
+
 // 열 때마다 비밀번호: lock mode, unlock, the server's own bound
 {
   let L = await j(await call('/login', { method: 'POST', body: JSON.stringify({ pin: PIN, device: '잠금 아이패드', lock: true }) }));
@@ -1384,6 +1466,22 @@ ok((await j(await call('/lib', {}, T))).body.files.every((f) => f.id !== id), 'f
   ok((await call('/lib', {}, TL)).status === 423, '…then locked');
   ok((await call('/logout', { method: 'POST' }, TL)).status === 200 && (await call('/me', {}, TL)).status === 401, 'a locked device can still sign itself out');
   Date.now = realNow;
+}
+
+{ // 잠금 켜기와 기기 삭제가 겹쳐도: 이미 지워진 기기 기록은 되살아나지 않는다 (written conditionally, as unlock is)
+  const L = await j(await call('/login', { method: 'POST', body: JSON.stringify({ pin: PIN, device: '잠금 경합' }) }));
+  const TL = L.body.token, key = 'auth/devices/' + crypto.createHash('sha256').update(TL).digest('hex');
+  ok(!!(await bucket.head(key)), 'lock race: the device record is there');
+  const head0 = bucket.head.bind(bucket), get0 = bucket.get.bind(bucket); let removed = false, inGet = false;
+  bucket.get = async (k, ...r2) => { if (k === key) inGet = true; try { return await get0(k, ...r2); } finally { inGet = false; } };
+  bucket.head = async (k, ...r2) => {
+    const h = await head0(k, ...r2);
+    if (!removed && !inGet && k === key) { removed = true; await bucket.delete(key); }   // (signed out just then)
+    return h;
+  };
+  const r = await call('/lock', { method: 'POST' }, TL);
+  bucket.head = head0; bucket.get = get0;
+  ok(removed && r.status === 401 && !(await bucket.head(key)), 'lock set as the device is deleted: 401, and the deleted record is not made again');
 }
 
 // a file the app of two witnesses (op.v 2) has added: an older app's automatic name or line (no version) is refused; the
