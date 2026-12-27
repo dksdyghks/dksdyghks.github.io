@@ -1,7 +1,7 @@
 // 책장 (app.js's part): 설정 — 점검 결과, 앱으로 설치, 기기, 오류 기록
 import * as api from './api.js';
 import * as store from './store.js';
-import { $, esc, el, VERSION, ERR_MAX, errList, unreached, offline, S, APP_NAME, homeUrl, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockOffSheet, liveFiles } from './app.js';
+import { $, esc, el, VERSION, ERR_MAX, errList, clearErrs, unreached, offline, S, APP_NAME, homeUrl, signOutHere, LOCK_OPTS, lockAfter, SIZE_OPTS, textSize, sizeText, lockOffSheet, liveFiles } from './app.js';
 import { uiGet, uiSet, MARKS, ownName } from './app-prefs.js';
 import { render } from './app-draw.js';
 import { copyText } from './app-tables.js';
@@ -56,6 +56,20 @@ function downRun(days, k) {
   }
   return n;
 }
+// 설정's quiet dot: an outside source that failed two days running (a fresh record only), or an error this device wrote down
+const anyDown = (d) => !!(d && d.days && d.days.length && d.failing && d.failing.length && d.days[d.days.length - 1].day >= kstDay(Date.now() - 864e5)
+  && d.failing.some((k) => SRC_NAMES[k] && downRun(d.days, k) >= 2));
+async function paintSettingsDot() {
+  let d = diagMem ? diagMem.d : null;
+  try { d = await diagLast(); } catch (e) { /* what was kept, if anything */ }
+  const b = $('.settings-btn'), dot = b && $('.set-dot', b); if (!dot) return;
+  const on = anyDown(d) || errList().length > 0;
+  dot.hidden = !on;
+  if (on) { b.setAttribute('aria-label', '설정 — 확인할 항목 있음'); b.title = '설정 — 확인할 항목 있음'; }
+  else { b.removeAttribute('aria-label'); b.title = '설정'; }
+}
+addEventListener('error', () => paintSettingsDot());
+addEventListener('unhandledrejection', () => paintSettingsDot());
 // the screen's note: '국회입법조사처에 이틀째 닿지 않습니다 …' (사흘째, 5일째; several sources down for different spans: 며칠째)
 function downText(d, screen) {
   const names = downFor(d, screen); if (!names.length) return '';
@@ -118,18 +132,27 @@ function diagHtml(d, keptAt) {
     + (stale ? `<p class="kv-note">${dayDot(lastDay)} 뒤로는 점검한 기록이 없습니다</p>` : '')
     + (now0.length ? `<ul class="dg-why">${now0.join('')}</ul>` : '')
     + (keptAt ? `<p class="kv-note">지금은 새 결과를 받지 못해 ${esc(keptAt)}에 받은 결과를 보여 드립니다</p>` : '')
-    + `<details class="set-fold"><summary>최근 14일</summary><div class="dg-wrap"><table class="dg-t"><caption class="vh">최근 14일 점검 결과</caption><thead><tr><th scope="col" class="dg-c0">${+cols[0].slice(5, 7) === +cols[13].slice(5, 7) ? +cols[0].slice(5, 7) : +cols[0].slice(5, 7) + '–' + +cols[13].slice(5, 7)}월</th>${head}</tr></thead><tbody>${rows}</tbody></table></div>
+    + `<details class="set-fold"><summary>최근 14일</summary><div class="dg-wrap"><div class="dg-sc"><table class="dg-t"><caption class="vh">최근 14일 점검 결과</caption><thead><tr><th scope="col" class="dg-c0">${+cols[0].slice(5, 7) === +cols[13].slice(5, 7) ? +cols[0].slice(5, 7) : +cols[0].slice(5, 7) + '–' + +cols[13].slice(5, 7)}월</th>${head}</tr></thead><tbody>${rows}</tbody></table></div></div>
       <p class="dg-key" aria-hidden="true"><i class="dg-ok"></i>됨 <i class="dg-x">✕</i>안 됨 <i class="dg-n"></i>점검 없음</p>`
     + (d.acrc && d.acrc.want ? `<p class="kv-note">행정심판 재결례 ${d.acrc.want}개월 가운데 ${Math.min(d.acrc.months || 0, d.acrc.want)}개월을 모았습니다</p>` : '')
     + '</details>';
 }
+// (the 14 days scroll sideways on a phone: the fade at its right edge goes once the last day is in view)
+function dgFade(body) {
+  const wrap = $('.dg-wrap', body), sc = $('.dg-sc', body); if (!sc) return;
+  const paint = () => wrap.classList.toggle('at-end', sc.scrollLeft + sc.clientWidth >= sc.scrollWidth - 2);
+  sc.addEventListener('scroll', paint, { passive: true });
+  const d = wrap.closest('details'); if (d) d.addEventListener('toggle', paint);
+  paint();
+}
 async function diagSection(body) {
-  try { const d = await diagLast(true); if (body.isConnected) body.innerHTML = diagHtml(d); }
+  try { const d = await diagLast(true); if (body.isConnected) { body.innerHTML = diagHtml(d); dgFade(body); } }
   catch (e) {
     if (!body.isConnected) return;
-    if (diagMem) { const t = new Date(diagMem.got + 9 * 3600e3); body.innerHTML = diagHtml(diagMem.d, `${t.getUTCMonth() + 1}. ${t.getUTCDate()}. ${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`); return; }
-    body.innerHTML = `<p class="kv-note">${e && e.code === 'offline' ? unreached('볼 수 있습니다', '열어 보세요') : e && e.code === 'server' ? '서버에 닿지 않습니다 · 잠시 뒤 다시 열어 보세요' : '지금은 점검 결과를 불러오지 못했습니다'}</p>`;
+    if (diagMem) { const t = new Date(diagMem.got + 9 * 3600e3); body.innerHTML = diagHtml(diagMem.d, `${t.getUTCMonth() + 1}. ${t.getUTCDate()}. ${String(t.getUTCHours()).padStart(2, '0')}:${String(t.getUTCMinutes()).padStart(2, '0')}`); dgFade(body); }
+    else body.innerHTML = `<p class="kv-note">${e && e.code === 'offline' ? unreached('볼 수 있습니다', '열어 보세요') : e && e.code === 'server' ? '서버에 닿지 않습니다 · 잠시 뒤 다시 열어 보세요' : '지금은 점검 결과를 불러오지 못했습니다'}</p>`;
   }
+  paintSettingsDot();   // (the rail's dot follows what was just read)
 }
 
 /* ---------- 앱으로 설치: where the browser offers it (Chrome, Edge, Android), its own install box; elsewhere (Safari on an
@@ -184,31 +207,39 @@ const errLine = (x) => [errWhen(x.t), x.k + (x.n > 1 ? ` ×${x.n}` : ''), x.at, 
 function errHtml() {
   const l = errList().reverse();
   if (!l.length) return '';
-  return `<section class="errs"><h3>오류 기록 <small>최근 ${ERR_MAX}건</small></h3><ol class="err-list">${l.map((x) => `<li><small>${esc(errLine(x))}</small><span>${esc(x.m)}</span></li>`).join('')}</ol><button class="btn ghost err-copy" type="button">복사</button></section>`;
+  return `<section class="errs"><h3>오류 기록 <small>최근 ${ERR_MAX}건</small></h3><ol class="err-list">${l.map((x) => `<li><small>${esc(errLine(x))}</small><span>${esc(x.m)}</span></li>`).join('')}</ol><button class="btn ghost err-copy" type="button">복사</button><button class="btn ghost err-clear" type="button">비우기</button></section>`;
 }
 const errText = () => errList().reverse().map((x) => errLine(x) + '\n' + x.m).join('\n\n');
+// 백업: when all marks were last saved to a file, kept on this device only
+const BK_AT = 'shelf.backupAt';
+const bkLine = () => {
+  let t = 0; try { t = Number(localStorage.getItem(BK_AT)) || 0; } catch (e) { /* blocked storage */ }
+  if (!t) return '아직 백업 기록 없음';
+  const d = new Date(t + 9 * 3600e3);
+  return `마지막 백업: ${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()}.${Date.now() - t > 30 * 864e5 ? ' · 한 달 넘게 지났습니다' : ''}`;
+};
 // 화면 모드: this device's own, put on by index.html
 const MODES = [['', '기기 설정대로'], ['light', '밝게'], ['dark', '어둡게']];
 async function settings() {
-  const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0);
+  const used = S.index.files.reduce((s, f) => s + (f.size || 0), 0), pct = Math.min(100, Math.round(used / CAP * 100));
   const local = await store.filesSize().catch(() => 0);
   const box = sheet(`<h2>설정</h2><div class="set-cols"><div class="set-col">
-    <section><h3>저장 공간</h3><p class="kv"><span>올린 파일</span><b>${size(used)} / ${size(CAP)}</b></p></section>
+    <section><h3>저장 공간</h3><p class="kv"><span>올린 파일</span><b>${size(used)} / ${size(CAP)}</b></p><div class="cap-bar${pct >= 80 ? ' warn' : ''}" role="progressbar" aria-label="저장 공간" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div><p class="kv-note">휴지통 포함</p></section>
     <section><h3>이 기기에 받아 두기</h3>
       <div class="opts keep" role="radiogroup" aria-label="이 기기에 받아 두기">${[['all', '모든 논문'], ['recent', '최근 30일'], ['opened', '열어 본 것만']].map(([k, t]) => `<label><input type="radio" name="keep" value="${k}" ${keepMode() === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div>
       <p class="kv kept"><span>받아 둔 파일</span><b>${liveFiles().filter((f) => S.cached.has(f.id)).length} / ${liveFiles().length}개${local ? ' · ' + size(local) : ''}</b>${S.cached.size ? '<button class="btn small ghost clear-local">비우기</button>' : ''}</p></section>
     <section class="tz"><h3>글 크기 <small>이 기기</small></h3>
       <div class="opts" role="radiogroup" aria-label="글 크기">${SIZE_OPTS.map(([k, t]) => `<label class="tz-${k}"><input type="radio" name="textsize" value="${k}" ${textSize() === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
     <section class="tz md"><h3>화면 모드 <small>이 기기</small></h3>
-      <div class="opts" role="radiogroup" aria-label="화면 모드">${MODES.map(([k, t]) => `<label class="md-${k || 'auto'}"><input type="radio" name="mode" value="${k}" ${(window.__shelfMode?.on || '') === k ? 'checked' : ''}><span aria-hidden="true">가</span><b>${t}</b></label>`).join('')}</div></section>
+      <div class="opts" role="radiogroup" aria-label="화면 모드">${MODES.map(([k, t]) => `<label class="md-${k || 'auto'}"><input type="radio" name="mode" value="${k}" ${(window.__shelfMode?.on || '') === k ? 'checked' : ''}><span aria-hidden="true">${k ? '가' : ''}</span><b>${t}</b></label>`).join('')}</div></section>
     <section class="lk"><h3>비밀번호 잠금 <small>이 기기</small></h3>
       <div class="opts" role="radiogroup" aria-label="돌아올 때 비밀번호 묻기">${LOCK_OPTS.map(([k, t]) => `<label><input type="radio" name="lockafter" value="${k}" ${lockAfter() === k ? 'checked' : ''}><span>${k === '0' || k === 'off' ? t : t + ' 뒤'}</span></label>`).join('')}</div></section>
     <section><h3>올리기</h3><label class="opt"><input type="checkbox" class="an" ${S.prefs.autoName === false ? '' : 'checked'}><span>이름을 ‘저자_제목’으로 정리</span></label></section>
-    <section class="mk-names"><details class="set-fold"><summary><h3>표지 이름</h3></summary>
+    <section class="mk-names"><details class="set-fold"><summary><h3>표지 이름</h3><span class="mk-saved" role="status"></span></summary>
       ${MARKS.map(([g, glyph]) => `<label class="field mk-name"><span>${glyph}</span><input type="text" data-mk="${g}" value="${esc(ownName(g))}" placeholder="${glyph}" maxlength="12" enterkeyhint="done"></label>`).join('')}</details></section>
     ${isApp() ? '' : '<section><h3>앱 <small>이 기기</small></h3><button class="btn ghost install-go">앱으로 설치</button></section>'}
     </div><div class="set-col">${isIOS() ? '<section><h3>공유로 넣기 <small>아이패드·아이폰</small></h3><button class="btn share-key">공유 키 만들기</button></section>' : ''}
-    <section><h3>백업</h3><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden></section>
+    <section><h3>백업</h3><div class="bk-btns"><button class="btn export-marks">모든 표시를 파일로 받기</button><button class="btn ghost import-marks">백업 파일에서 되살리기</button></div><input type="file" class="import-in" accept=".html,.htm,text/html" hidden><p class="kv-note bk-when">${bkLine()}</p></section>
     <section class="dg"><h3>점검 결과</h3><div class="dg-body"><p class="kv-note">불러오는 중…</p></div></section>
     ${errHtml()}
     <section><h3>로그인된 기기</h3><ul class="devs"><li class="none">불러오는 중…</li></ul><button class="btn ghost add-dev">기기 추가 링크</button></section>
@@ -235,18 +266,26 @@ async function settings() {
   };
   const ig = $('.install-go', box); if (ig) ig.onclick = () => installApp();
   diagSection($('.dg-body', box));
-  $('.export-marks', box).onclick = () => { closeSheet(); exportAllMarks(); };
+  $('.export-marks', box).onclick = () => { try { localStorage.setItem(BK_AT, String(Date.now())); } catch (e) { /* this time only */ } closeSheet(); exportAllMarks(); };
   $('.import-marks', box).onclick = () => $('.import-in', box).click();
   $('.import-in', box).onchange = (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ''; if (f) { closeSheet(); importMarks(f); } };
   $('.an', box).onchange = (e) => { S.prefs.autoName = e.target.checked; store.put('kv', 'prefs', S.prefs); };
   // (each name kept as it is typed, a moment after the last letter; an empty box: the mark's own sign)
-  let mkT = 0;
+  let mkT = 0, mkOff = 0, mkClr = 0;
+  const mkSaved = $('.mk-saved', box);
+  const saySaved = () => {
+    if (!mkSaved) return;
+    mkSaved.textContent = '저장됨'; mkSaved.classList.add('on');
+    clearTimeout(mkOff); clearTimeout(mkClr);
+    mkOff = setTimeout(() => mkSaved.classList.remove('on'), 1500);
+    mkClr = setTimeout(() => { mkSaved.textContent = ''; }, 1900);
+  };
   $('.mk-names', box).addEventListener('input', (e) => {
     if (!e.target.dataset.mk || e.isComposing) return;
     clearTimeout(mkT);
     mkT = setTimeout(() => {
       const v = {}; for (const i of box.querySelectorAll('[data-mk]')) { const t = i.value.trim(); if (t && t !== i.placeholder) v[i.dataset.mk] = t.slice(0, 12); }
-      if (JSON.stringify(v) !== JSON.stringify(uiGet('markNames', {}) || {})) uiSet('markNames', v);
+      if (JSON.stringify(v) !== JSON.stringify(uiGet('markNames', {}) || {})) { uiSet('markNames', v); saySaved(); }
     }, 500);
   });
   $('.mk-names', box).addEventListener('compositionend', (e) => { if (e.target.dataset.mk) e.target.dispatchEvent(new Event('input', { bubbles: true })); });
@@ -256,6 +295,10 @@ async function settings() {
     await store.clear('files'); S.cached = new Set(); render(); closeSheet(); toast('비웠습니다');
   };
   const ec = $('.err-copy', box); if (ec) ec.onclick = () => copyText(errText());
+  const elc = $('.err-clear', box); if (elc) elc.onclick = async () => {
+    if (!(await confirmBox('오류 기록 비우기', '이 기기에 남은 오류 기록을 지웁니다. 올린 파일과 표시는 그대로입니다.', '비우기', true))) return;
+    clearErrs(); const sec = elc.closest('.errs'); if (sec) sec.remove(); paintSettingsDot(); toast('오류 기록을 비웠습니다');
+  };
   resetSection(box);
   $('.add-dev', box).onclick = () => linkSheet();
   $('.signout', box).onclick = signOutHere;
@@ -274,4 +317,4 @@ async function settings() {
   } catch (e) { $('.devs', box).innerHTML = `<li class="none">${offline(e) ? unreached('볼 수 있습니다', '열어 보세요') : '지금은 기기 목록을 불러오지 못했습니다'}</li>`; }
 }
 
-export { downNote, isIOS, linkSheet, settings };
+export { downNote, isIOS, linkSheet, settings, paintSettingsDot };

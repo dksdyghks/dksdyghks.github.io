@@ -9,7 +9,7 @@ import { searchFor, endSearch } from './app-search.js';
 import { srcHead, paintSteps } from './app-steps.js';
 import { drawNow, lazyThumbs, onTools } from './app-list.js';
 import { wipTag } from './app-wip.js';
-import { keepColors, folderIcon, asIcons, held, spread, holdStill } from './app-folders.js';
+import { keepColors, folderIcon, asIcons, held, spread, holdStill, dotColor } from './app-folders.js';
 import { goTo } from './app-shell.js';
 import { compareFile, openFile } from './app-reading.js';
 import { pageLabel, printedOf } from './app-marks.js';
@@ -18,7 +18,7 @@ import { memoHead } from './app-memo-view.js';
 import { isScan, scanLine } from './app-ocr.js';
 import { caseOf, CC, dotted } from './judgment.js';
 import { infoOf, paperBits, offerOf, citeOf, citeReady } from './app-paper-info.js';
-import { pullDown, isDoc, backCloses, toShelf, toast, MI, placeMenu, size, date, keepLeft, pageOf, nameHtml, shownName, titleText, authorText } from './app-ui.js';
+import { pullDown, isDoc, backCloses, toShelf, toast, MI, placeMenu, size, keepLeft, pageOf, nameHtml, shownName, titleText, authorText } from './app-ui.js';
 function renderTabsBtn() {
   pruneTabs();
   const b = $('.tabs-btn'); if (!b) return;
@@ -138,10 +138,10 @@ function closeAllTabs() {
 // another script and 원고 · the owner's own projects · the people one works with (… 교수님)
 const treeKind = (f) => /(?:교수|박사|선생)님\s*$/.test(f.name) ? 'who' : /^[\x20-\x7E]+$/.test(f.name) || /원고/.test(f.name) ? 'ref' : 'own';
 function renderTree() {
-  const box = $('.tree'), up = $('.up-btn'), [icon, does] = S.view.kind === 'docs' ? [I.plus, '새 문서'] : [I.up, '파일 올리기'];
+  const box = $('.tree'), up = $('.up-btn'), [icon, does] = S.view.kind === 'docs' ? [I.plus, '새 문서'] : S.view.kind === 'memos' ? [I.plus, '새 메모'] : [I.up, '파일 올리기'];
   paint(up, `${icon}<span>${does}</span>`); setAttr(up, 'title', does);   // (what the column at the left makes: a new document in 문서)
   // (a hairline (.gap) above the first of a kind after another, among the folders of one level)
-  const walk = (parent, depth) => childFolders(parent).map((f, i, all) => `<button data-folder="${f.id}" class="${S.view.kind === 'home' && S.view.folder === f.id && !S.q ? 'on' : ''}${i && treeKind(f) !== treeKind(all[i - 1]) ? ' gap' : ''}" style="--d:${depth}">${I.folder}<span>${esc(f.name)}</span></button>` + (depth < 3 ? walk(f.id, depth + 1) : '')).join('');
+  const walk = (parent, depth) => childFolders(parent).map((f, i, all) => `<button data-folder="${f.id}" class="${S.view.kind === 'home' && S.view.folder === f.id && !S.q ? 'on' : ''}${i && treeKind(f) !== treeKind(all[i - 1]) ? ' gap' : ''}" style="--d:${depth}" title="${esc(f.name)}">${I.folder}<span>${esc(f.name)}</span><i class="fd-dot" style="--c:${dotColor(f)}" aria-hidden="true"></i></button>` + (depth < 3 ? walk(f.id, depth + 1) : '')).join('');
   const html = walk(null, 0);
   // (before the shelf is known — a new device's first moments — nothing is said: '폴더가 없습니다' would be a guess)
   paint(box, html || (S.indexKnown ? '<p class="tree-empty">폴더가 없습니다</p>' : ''));
@@ -381,13 +381,15 @@ function shownItems() {   // what the list in view shows (전체 선택 picks th
   if (S.view.kind === 'home') return { files: liveFiles().filter((f) => (f.folder ?? null) === (S.view.folder ?? null)).map((f) => f.id), folders: childFolders(S.view.folder).map((f) => f.id) };
   return { files: [], folders: [] };
 }
+// 휴지통: the day and the minute it went (two files of one name told apart by when they went)
+const binnedAt = (t) => { const d = new Date(t), n = new Date(), hm = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; return d.getFullYear() === n.getFullYear() ? `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm}` : `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}. ${hm}`; };
 function renderTrash(c) {
   const fs = S.index.folders.filter((f) => f.trashed), files = S.index.files.filter((f) => f.trashed || folderTrashed(f.folder));
   const topFiles = files.filter((f) => f.trashed && !folderTrashed(f.folder));
   if (!fs.length && !topFiles.length) { paint(c, `<div class="empty-big">${I.trash}<p>휴지통이 비어 있습니다</p></div>`); return; }
   paint(c, '<div class="list bin">' +
-    fs.map((f) => `<div class="row folder"><span class="ficon">${folderIcon(f, 1)}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${date(f.trashed)}에 버림</span></span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">지우기</button></div>`).join('') +
-    topFiles.map((f) => `<div class="row file"><span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}"></span><span class="meta"><b>${nameHtml(f)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${date(f.trashed)}에 버림 · ${size(f.size)}</span></span></span><button class="btn small" data-restore="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge="${f.id}">지우기</button></div>`).join('') + '</div>');
+    fs.map((f) => `<div class="row folder"><span class="ficon">${folderIcon(f, 1)}</span><span class="meta"><b>${esc(f.name)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${binnedAt(f.trashed)}에 버림</span></span></span><button class="btn small" data-restore-folder="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge-folder="${f.id}">지우기</button></div>`).join('') +
+    topFiles.map((f) => `<div class="row file"><span class="thumb${isDoc(f) ? ' th-doc' : ''}" data-thumb="${f.thumb ? f.id : ''}"></span><span class="meta"><b>${nameHtml(f)}</b><span class="sub"><span class="sub-keep">${keepLeft(f.trashed)}</span><span class="sub-cut sub-past"> · ${binnedAt(f.trashed)}에 버림 · ${size(f.size)}</span></span></span><button class="btn small" data-restore="${f.id}">되살리기</button><button class="btn small danger ghost" data-purge="${f.id}">지우기</button></div>`).join('') + '</div>');
 }
 
 /* ---------- 보관고: papers deleted for good wait 60 days on the server (under the trash, quietly; none: nothing at all) ----------
@@ -409,13 +411,15 @@ function atticLoad(force) {
   return atticP;
 }
 function atticLeft(exp) { const d = Math.ceil((exp - Date.now()) / 86400e3); return d > 1 ? `${d}일 남음` : '곧 지워짐'; }
-const atticRow = (x) => `<div class="row file attic-row"><span class="meta"><b>${nameHtml(x)}</b><span class="sub"><span class="sub-keep">${atticLeft(x.expires)}</span><span class="sub-cut sub-past"> · ${date(x.purgedAt)}에 지움 · ${size(x.size)}</span></span></span><button class="btn small ghost" data-attic-back="${x.id}">되살리기</button></div>`;
+const atticRow = (x) => `<div class="row file attic-row"><span class="meta"><b>${nameHtml(x)}</b><span class="sub"><span class="sub-keep">${atticLeft(x.expires)}</span><span class="sub-cut sub-past"> · ${binnedAt(x.purgedAt)}에 지움 · ${size(x.size)}</span></span></span><button class="btn small ghost" data-attic-back="${x.id}">되살리기</button></div>`;
 function atticPaint(c) {
   if (!c || S.view.kind !== 'trash' || S.q) return;
   let sec = c.querySelector(':scope > .attic');
   if (!attic || !attic.length) { if (sec) sec.remove(); return; }
   if (!sec) { sec = el('section', 'attic'); c.appendChild(sec); }
-  paint(sec, `<h2 class="sec-h">보관고 · 60일 <small>휴지통에서 지운 파일</small></h2><div class="list">${attic.map(atticRow).join('')}</div>`);
+  const open = !!sec.querySelector('details[open]');
+  paint(sec, `<details class="attic-fold"><summary><h2 class="sec-h">보관고 · 60일 <small>휴지통에서 지운 파일</small></h2><b class="attic-n">${attic.length}개</b></summary><div class="list">${attic.map(atticRow).join('')}</div></details>`);
+  const d = $('details', sec); if (d && open) d.open = true;
 }
 // one back onto the shelf (its old folder if it is still there): the shelf then comes as any change does (pull)
 const atticBusy = new Set();

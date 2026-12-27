@@ -408,4 +408,4 @@ function renderMemoView(c) {
   fetchAllMarks().then((changed) => { if (changed && root?.isConnected) load(); });
 }
 const shutCardLeft = () => { if (ui.mending) leavePassage(); closeWords(); ui.fresh = null; };   // (left with a card open: it is open on coming back)
-export { memoHead, renderMemoView };
+export { memoHead, renderMemoView, fresh };

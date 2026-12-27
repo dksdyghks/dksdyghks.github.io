@@ -5,6 +5,7 @@ import { lastPointer } from './app-move.js';
 import { folderDrag, eatClick } from './app-folders.js';
 import { shelfMenu, paperDrag } from './app-desk.js';
 import { newDoc } from './app-docs.js';
+import { fresh as freshMemo } from './app-memo-view.js';
 import { paint, setText, setAttr, narrow, render, strut, draftAway } from './app-draw.js';
 import { headOn, stopAsking, theBox } from './app-head.js';
 import { tabsPanel } from './app-shelf.js';
@@ -14,7 +15,7 @@ import { fgWait } from './app-tables.js';
 import { onContentClick, startSelect, fileMenu, folderMenu } from './app-list.js';
 import { fileKinds, takeDrops, uploadBox, upload, renderUploads } from './app-upload.js';
 import { saveFile } from './app-share.js';
-import { settings } from './app-settings.js';
+import { settings, paintSettingsDot } from './app-settings.js';
 import { namesOn } from './app-recent.js';
 import { floatOn } from './app-outline.js';
 import { toList, stepsHtml, onStep } from './app-steps.js';
@@ -53,7 +54,7 @@ function renderShell() {
       <div class="tree"></div>
       <div class="rail-foot">
         <p class="usage" hidden></p>
-        <div class="foot-row"><button class="settings-btn" title="설정">${I.gear}<span>설정</span></button><button class="trash-btn" aria-label="휴지통" title="휴지통">${I.trash}<span>휴지통</span></button></div>
+        <div class="foot-row"><button class="settings-btn" title="설정">${I.gear}<span>설정</span><i class="set-dot" hidden></i></button><button class="trash-btn" aria-label="휴지통" title="휴지통">${I.trash}<span>휴지통</span></button></div>
       </div>
     </aside>
     <div class="scrim"></div>
@@ -83,13 +84,14 @@ function renderShell() {
   const app = $('.app');
   floatOn(app, $('.content')); strut($('.content'));
   renderUploads();   // (signed in again in the middle of an upload: its rows, with 다시)
-  $('.up-btn').onclick = () => (S.view.kind === 'docs' ? newDoc() : uploadBox());
+  $('.up-btn').onclick = () => (S.view.kind === 'docs' ? newDoc() : S.view.kind === 'memos' ? freshMemo() : uploadBox());
   $('.file-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); closeRail(); };
   $('.dir-in').onchange = (e) => { const fs = [...e.target.files]; e.target.value = ''; if (fs.length) upload(fs); else toast('그 폴더에 PDF나 한글 파일이 없습니다'); closeRail(); };
   $('.views').onclick = $('.tabbar').onclick = onMenu;
   $('.tree').onclick = (e) => { const b = e.target.closest('[data-folder]'); if (b) goTo('home', b.dataset.folder); };
   $('.tree').addEventListener('contextmenu', (e) => { const b = e.target.closest('[data-folder]'); if (!b || !/mouse|key/.test(lastPointer)) return; e.preventDefault(); folderMenu(b.dataset.folder, menuAt(e, lastPointer === 'key')); });
   $('.settings-btn').onclick = () => { closeRail(); settings(); };
+  paintSettingsDot?.();
   $('.tabs-btn').onclick = (e) => tabsPanel(e.currentTarget);
   $('.trash-btn').onclick = () => goTo('trash');
   $('.hd-steps').onclick = onStep;
