@@ -61,6 +61,18 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const S = { view: { kind: 'home' } }, seen = {}, { renderTree } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, I: {}, esc: (x) => x, $: (q) => q, childFolders: () => [], paint: (at, h) => { seen[at] = h.replace(/<[^>]*>|undefined/g, ''); }, setAttr: (at, k, v) => { seen[k] = v; } });
     for (const [kind, words] of [['home', '파일 올리기'], ['docs', '새 문서'], ['memos', '파일 올리기']]) { S.view = { kind }; renderTree(); assert.deepEqual([seen['.up-btn'], seen.title], [words, words]); }
   });
+  test(dir + ' the rail\u2019s folders keep their order and names, a hairline (.gap) only where the kind changes', async () => {
+    const names = ['KCI PUBLICATIONS', 'TALKS', '원고', '중대범죄수사청', '기소유예', '유권해석을 위한 수권과 통제의 필요성', '2026_공법연구', '임지봉 교수님', '조원용 교수님', '김대인 교수님'];
+    const S = { view: { kind: 'home', folder: null }, q: '' };
+    let html = '';
+    const { renderTree } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, I: { folder: '' }, esc: (x) => x, $: (q) => q,
+      childFolders: (p) => p ? [] : names.map((n, i) => ({ id: 'p' + i, name: n })), paint: (at, h) => { html = h; }, setAttr: () => {} });
+    const rows = () => [...html.matchAll(/<button data-folder="(\w+)" class="([^"]*)"[^>]*>.*?<span>(.*?)<\/span><\/button>/g)].map((m) => [m[3], m[2].trim()]);
+    renderTree();
+    assert.deepEqual(rows(), names.map((n) => [n, ['중대범죄수사청', '임지봉 교수님'].includes(n) ? 'gap' : '']));   // (영문·원고 → 프로젝트 → 교수님)
+    S.view.folder = 'p3'; renderTree();
+    assert.deepEqual(rows().filter(([, c]) => c), [['중대범죄수사청', 'on gap'], ['임지봉 교수님', 'gap']]);   // (the one open keeps its light, and its hairline)
+  });
   // the head as the shelf fills it: whose the box is, what stands in each place
   const headOf = async (S, phone = false) => {
     const seen = {}, { renderHead } = await loadShelf(new URL(dir, import.meta.url), 'app-shelf.js', { S, narrow: () => phone, boxFor: (o) => { seen.box = o; }, headFor: (h) => { seen.at = h; }, I: {}, MI: {}, esc: (x) => x, liveFiles: () => [], mfOn: () => null, citeOf: () => null, citeReady() {}, searchFor() {}, endSearch() {}, paintSteps: () => { seen.told = (seen.told || 0) + 1; }, goTo: (...to) => seen.went = to, setMarkFilter: (k) => { seen.went = ['mark', k]; }, onTools: () => { seen.went = ['tool']; } });
