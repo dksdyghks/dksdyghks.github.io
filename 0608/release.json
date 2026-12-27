@@ -45,7 +45,7 @@
   "app-search-home.js?v=c096e71c28": "c096e71c28",
   "app-search.js?v=e05839c2b3": "e05839c2b3",
   "app-seeds.js?v=ddb87569c9": "ddb87569c9",
-  "app-settings.js?v=9063baa626": "9063baa626",
+  "app-settings.js?v=9c2a82dd06": "9c2a82dd06",
   "app-share.js?v=8f15c903eb": "8f15c903eb",
   "app-shelf.js?v=019e0afc42": "019e0afc42",
   "app-shell.js?v=aab294ea77": "aab294ea77",
@@ -55,7 +55,7 @@
   "app-upload.js?v=cadf5715a8": "cadf5715a8",
   "app-wip.js?v=b3f749a82a": "b3f749a82a",
   "app.css?v=83a7bbd42a": "83a7bbd42a",
-  "app.js?v=ced25e9725": "e9148ba8dc",
+  "app.js?v=c8db81aba5": "e9148ba8dc",
   "apple-touch-icon.png": "3f9f32648f",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -111,7 +111,7 @@
   "paperonly.js?v=c6fa1a28fe": "c6fa1a28fe",
   "papers.js?v=658b2a32d4": "658b2a32d4",
   "pdfkit.js?v=888247d3b6": "888247d3b6",
-  "pfind.js?v=b967190235": "b967190235",
+  "pfind.js?v=294ca9b71c": "294ca9b71c",
   "precq.js?v=80cbab797e": "80cbab797e",
   "quoted.js?v=9b85089131": "9b85089131",
   "reader-cite.js?v=07099e70c5": "07099e70c5",
@@ -136,5 +136,5 @@
   "verify.js?v=47ad5757f7": "47ad5757f7",
   "zipkit.js?v=c5847faeb2": "c5847faeb2"
  },
- "v": "ced25e9725"
+ "v": "c8db81aba5"
 }

@@ -256,7 +256,15 @@ async function settings() {
       return;
     }
     keep();
-    if (was === 'off') api.lockOn().catch(() => {});
+    if (was === 'off') api.lockOn().then(
+      () => { if (lockAfter() === v) toast('이 기기에서 잠금을 켰습니다'); },
+      (e2) => {   // (the server did not take it: this device must not stay locked as it says)
+        if (lockAfter() !== v) return;
+        S.prefs.lockAfter = was; store.put('kv', 'prefs', S.prefs);
+        const back = box.querySelector(`[name="lockafter"][value="${was}"]`); if (back) back.checked = true;
+        toast(offline(e2) ? unreached('잠금을 켤 수 있습니다') : '잠금 설정을 서버에 저장하지 못했습니다 · 다시 해 주세요', 4200);
+      },
+    );
   };
   $('.tz', box).onchange = (e) => { if (e.target.name !== 'textsize') return; S.prefs.textSize = e.target.value; store.put('kv', 'prefs', S.prefs); sizeText(); };
   $('.md', box).onchange = (e) => {

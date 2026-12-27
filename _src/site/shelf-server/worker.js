@@ -70,6 +70,7 @@
 //   /api/kci/search         KCI 논문 (제목으로, 또는 KCI 번호로): 공공데이터포털 한국연구재단 KCI 논문정보서비스, env.DATA_GO_KR_KEY
 //   /api/nl/<op>            국립중앙도서관 (소장자료·KOLIS-NET·ISBN 서지): env.NL_KEY
 //   /api/nanet/<op>          국회도서관 국가학술정보 클라우드 (통합검색·상세보기·연구자·주제어·연관 연구자/학술지/주제어·추이): env.NANET_KEY
+//                            (its API is plain HTTP only, so the key goes out only when env.NANET_ALLOW_HTTP=1 — see nanetApi)
 //   /api/foreign/<id>       비교법 원문: a few foreign election laws from their official sources, by name only (FOREIGN)
 //   /api/diag               which of these answer, asked from where the device is (Cloudflare runs us near it); kept in diag/last.json
 //   /api/write              다듬기 도우미: Anthropic's Messages API (Claude), the answer streamed on: env.ANTHROPIC_API_KEY
@@ -144,6 +145,8 @@ const fault = (code, status = 502) => Object.assign(new Error(code), { status })
 const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 // a kept JSON object; null when there is none, or it cannot be read
 const getJ = (env, key) => env.BUCKET.get(key).then((o) => (o ? o.json() : null)).catch(() => null);
+// the same, telling "there is none" (null) from "it could not be read" (throws): for what must never be taken for none
+const mustJ = (env, key) => env.BUCKET.get(key).then((o) => (o ? o.json() : null));
 const JSON_META = { contentType: 'application/json' };
 const putJ = (env, key, obj, more) => env.BUCKET.put(key, JSON.stringify(obj), { httpMetadata: JSON_META, ...more });
 // A stored object is written only over the version that was read; and one that was not there is only made if it still is not.
@@ -313,8 +316,27 @@ const LAW_PARAMS = new Set(['query', 'display', 'page', 'sort', 'search', 'secti
 // every outside request says plainly what is making it
 const UA = '0128-bookshelf/1.0 (+https://0128.kr/1502/)';
 const lawHeaders = (env) => ({ referer: env.LAW_DOMAIN || 'https://0128.kr/', 'user-agent': UA });
-// 국가법령정보 answers a refused or failed ask with 200 and {"result": "…실패…"}: such an answer is passed on, never kept
-const realLaw = (t) => /^\s*[{[]/.test(t) && !/^\s*\{\s*"result"\s*:/.test(t);   // JSON, and not its refusal ({"result": …})
+// 국가법령정보 answers a refused or failed ask with 200 and {"result": "…실패…"}: such an answer is passed on, never kept.
+// Kept only when the JSON is read whole (and, for a list, only when it holds the rows totalCnt says this page holds).
+const LAW_SEARCH = { law: ['LawSearch', 'law'], prec: ['PrecSearch', 'prec'], detc: ['DetcSearch', 'Detc'], expc: ['ExpcSearch', 'expc'], admrul: ['AdmrulSearch', 'admrul'] };
+const LAW_META = new Set(['totalCnt', 'page', 'numOfRows', 'target', '키워드', 'section', 'resultCode', 'resultMsg']);
+function realLaw(t) {   // (a whole JSON answer, and not its refusal {"result": …})
+  let d; try { d = JSON.parse(t); } catch (e) { return false; }
+  if (!d || typeof d !== 'object' || Array.isArray(d) || typeof d.result === 'string') return false;
+  return Object.values(d).some((v) => (v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0) || (Array.isArray(v) && v.length > 0));
+}
+function lawWhole(kind, target, t, page, display) {   // (what lawApi asked for, all of it there)
+  if (kind === 'item') return realLaw(t);
+  const want = LAW_SEARCH[target];
+  if (!want) return realLaw(t);
+  let d; try { d = JSON.parse(t); } catch (e) { return false; }
+  if (!d || typeof d !== 'object' || Array.isArray(d) || typeof d.result === 'string') return false;
+  const b = d[want[0]] ?? (target === 'admrul' ? d.AdmRulSearch : null);
+  if (!b || typeof b !== 'object' || Array.isArray(b) || !/^\d+$/.test(String(b.totalCnt ?? '').trim())) return false;
+  const total = Number(b.totalCnt), list = b[want[1]] ?? Object.entries(b).find(([k]) => !LAW_META.has(k))?.[1];
+  const rows = Array.isArray(list) ? list.length : list && typeof list === 'object' ? 1 : 0;
+  return rows === Math.min(display, Math.max(0, total - (page - 1) * display));
+}
 // Only plain title/ID and current-law name queries have equivalent portal parameters.
 const portalField = (xml, tag) => xmlText((new RegExp('<' + tag + '(?:\\s[^>]*)?>([\\s\\S]*?)</' + tag + '>').exec(xml)?.[1] || '').trim());
 const portalEscape = v => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -335,9 +357,16 @@ async function portalLaw(env, ctx, q) {
   const pageNo = q.get('page') || '1', numOfRows = q.get('display') || '20';
   if (!/^[1-9]\d{0,3}$/.test(pageNo) || !/^(?:[1-9]\d?|100)$/.test(numOfRows)) return null;
   const xml = await portalLookup(env, ctx, '1170000/law/lawSearchList.do', { target: 'law', query: q.get('query'), pageNo, numOfRows },
-    t => /<LawSearch\b/.test(t) && portalField(t, 'resultCode') === '00' && /^\d+$/.test(portalField(t, 'totalCnt')));
+    t => lawPortalRows(t, +pageNo, +numOfRows) !== null);
   if (!xml) return null;
-  const law = [];
+  const got = lawPortalRows(xml, +pageNo, +numOfRows);
+  if (!got) return null;
+  return json({ source: 'data.go.kr/1170000', LawSearch: { target: 'law', totalCnt: got.totalCnt, page: pageNo, numOfRows, law: got.law } });
+}
+// the portal's list of laws for one page: every row whole, and as many as totalCnt says this page holds (else null: never kept)
+function lawPortalRows(xml, pageNo, numOfRows) {
+  if (!/<LawSearch\b/.test(xml) || portalField(xml, 'resultCode') !== '00' || !/^\d+$/.test(portalField(xml, 'totalCnt'))) return null;
+  const totalCnt = portalField(xml, 'totalCnt'), law = [];
   for (const [block] of xml.matchAll(/<law\b[^>]*>[\s\S]*?<\/law>/g)) {
     const row = {};
     for (const field of ['법령일련번호','법령명한글','법령약칭명','현행연혁코드','법령ID','공포일자','공포번호','시행일자','제개정구분명','법령구분명','소관부처명']) row[field] = portalField(block,field);
@@ -345,12 +374,14 @@ async function portalLaw(env, ctx, q) {
     row.법령상세링크 = 'https://www.law.go.kr/법령/' + encodeURIComponent(row.법령명한글);
     law.push(row);
   }
-  const totalCnt = portalField(xml, 'totalCnt');
-  if (!law.length && +totalCnt > (+pageNo - 1) * +numOfRows) return null;
-  return json({ source: 'data.go.kr/1170000', LawSearch: { target: 'law', totalCnt, page: pageNo, numOfRows, law } });
+  if (law.length !== Math.max(0, Math.min(numOfRows, +totalCnt - (pageNo - 1) * numOfRows))) return null;
+  return { totalCnt, law };
 }
 const KCI_PATH = 'B552540/KCIOpenApi/artiInfo/openApiM310List';
 const kciOk = (t) => portalField(t,'resultCode') === '00' && /^\d+$/.test(portalField(t,'totalCount'));
+// the portal's answer for one page of KCI papers, all there: the success code, totalCount, and as many whole records as this
+// page should hold (a success code with the records left out is not an answer, and is never kept)
+const kciWhole = (t, pageNo, recordCnt, artiId) => kciOk(t) && kciPortalRows(t, pageNo, recordCnt, artiId) !== null;
 // one page of the portal's answer as our records ({id, title, xml}); null when it is not whole or not what was asked
 function kciPortalRows(xml, pageNo, recordCnt, artiId) {
   const total = Number(portalField(xml,'totalCount')), rows = [];
@@ -375,7 +406,7 @@ async function portalKci(env, ctx, q) {
   if (!artiId && (!artiNm || [...q.keys()].some(k => !['apiCode','key','title','displayCount','page'].includes(k)))) return null;
   const pageNo = q.get('page') || '1', recordCnt = q.get('displayCount') || '1';
   if (!artiId) { const words = kciTitleWords(artiNm); if (words.length >= 2) return portalKciWords(env, ctx, words, +pageNo, +recordCnt); }
-  const xml = await portalLookup(env, ctx, KCI_PATH, { pageNo, recordCnt, ...(artiId ? { artiId } : { artiNm }) }, kciOk);
+  const xml = await portalLookup(env, ctx, KCI_PATH, { pageNo, recordCnt, ...(artiId ? { artiId } : { artiNm }) }, t => kciWhole(t, +pageNo, +recordCnt, artiId));
   if (!xml) return null;
   const got = kciPortalRows(xml, pageNo, recordCnt, artiId);
   return got && kciPortalText(env, got.total, got.rows);
@@ -388,7 +419,7 @@ const kciNorm = (s) => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, 
 const kciTitleWords = (t) => [...new Set(String(t || '').split(/\s+/).map(kciNorm).filter((w) => w.length >= 2))].slice(0, 6);
 async function portalKciWords(env, ctx, words, pageNo, recordCnt) {
   const SIZE = 100, MAX = 5;
-  const ask = (w, p) => portalLookup(env, ctx, KCI_PATH, { pageNo: String(p), recordCnt: String(SIZE), artiNm: w }, kciOk).then((x) => (x ? kciPortalRows(x, p, SIZE) : null), () => null);
+  const ask = (w, p) => portalLookup(env, ctx, KCI_PATH, { pageNo: String(p), recordCnt: String(SIZE), artiNm: w }, t => kciWhole(t, p, SIZE, undefined)).then((x) => (x ? kciPortalRows(x, p, SIZE) : null), () => null);
   const asked = [...words].sort((a, b) => b.length - a.length).slice(0, 2);
   let w = '', first = null;
   for (const x of asked) {
@@ -414,9 +445,11 @@ async function lawApi(env, ctx, kind, url) {
   if (!LAW_TARGETS.has(target)) return err('bad_target', 400);
   const q = new URLSearchParams({ OC: env.LAW_OC, target, type: 'JSON' });
   for (const [k, v] of url.searchParams) if (LAW_PARAMS.has(k) && v.length <= 200) q.set(k, v);
+  const page = dataInt(q.get('page'), 1), display = Math.min(100, dataInt(q.get('display'), 20));
   const u = `https://www.law.go.kr/DRF/${kind === 'item' ? 'lawService' : 'lawSearch'}.do?${q}`;
-  const primary = kept(ctx, u, 21600, (signal) => keyed(env, u, { headers: lawHeaders(env), redirect: 'manual', signal }), realLaw, { env });
-  const given = primary.then((r) => (r.ok && realLaw(r.text) ? passOn(r, env.LAW_OC) : null));
+  const whole = (t) => lawWhole(kind, target, t, page, display);
+  const primary = kept(ctx, u, 21600, (signal) => keyed(env, u, { headers: lawHeaders(env), redirect: 'manual', signal }), whole, { env });
+  const given = primary.then((r) => (r.ok && whole(r.text) ? passOn(r, env.LAW_OC) : null));
   if (kind === 'search' && target === 'law') {
     // the same list by the other road (the portal's 1170000), asked beside when law.go.kr is silent for a while or refuses
     const quick = await Promise.race([given, pause(WAIT_OLD)]);
@@ -431,17 +464,39 @@ async function lawApi(env, ctx, kind, url) {
 const ASSEMBLY_SERVICE = /^[A-Za-z0-9]{6,40}$/;
 const ASM_TTL = { BPMBILLSUMMARY: 30 * 86400, VCONFBILLCONFLIST: 86400, BILLINFODETAIL: 6 * 3600 };   // others: an hour
 const asmGet = (env, u, signal = AbortSignal.timeout(12000)) => keyed(env, u, { headers: { 'user-agent': UA, accept: 'application/json' }, signal });
-// a real answer says INFO-000 (rows) or INFO-200 (none); ERROR-… (a missing value, the key, the day's limit: ERROR-337) is not kept
-const realAssembly = (t) => /"CODE"\s*:\s*"INFO-(?:000|200)"|<CODE>INFO-(?:000|200)<\/CODE>/.test(t.slice(0, 1200));
+// a real answer says INFO-000 (rows) or INFO-200 (none); ERROR-… (a missing value, the key, the day's limit: ERROR-337) is not kept.
+// Read whole before it is kept: INFO-000/200, list_total_count, and as many rows as this page holds (a cut-off JSON is no answer)
+function realAssembly(service, page = 1, per = 20) {
+  return (t) => {
+    let d; try { d = JSON.parse(t); } catch (e) { return false; }
+    if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+    if (d.RESULT) return d.RESULT.CODE === 'INFO-200' && d[service] === undefined;   // (none: an answer)
+    const top = d[service];
+    if (!Array.isArray(top)) return false;
+    const head = Array.isArray(top[0] && top[0].head) ? top[0].head : [];
+    const code = head[1] && head[1].RESULT && head[1].RESULT.CODE;
+    if (code !== 'INFO-000' && code !== 'INFO-200') return false;
+    if (!/^\d+$/.test(String((head[0] && head[0].list_total_count) ?? '').trim())) return false;
+    const total = Number(head[0].list_total_count), rows = Array.isArray(top[1] && top[1].row) ? top[1].row.length : 0;
+    return rows === Math.min(per, Math.max(0, total - (page - 1) * per));
+  };
+}
 // one bill's summary or meetings: kept only when there are rows (a bill just received has none yet, and soon will)
-const realRows = (t) => /"CODE"\s*:\s*"INFO-000"/.test(t.slice(0, 1200));
+function realRows(t) {
+  let d; try { d = JSON.parse(t); } catch (e) { return false; }
+  const top = d && Object.values(d).find((v) => Array.isArray(v));
+  const head = (top && top[0] && top[0].head) || [];
+  const code = head[1] && head[1].RESULT && head[1].RESULT.CODE;
+  return code === 'INFO-000' && Array.isArray(top && top[1] && top[1].row) && top[1].row.length > 0;
+}
 async function assemblyApi(env, ctx, service, url) {
   if (!env.ASSEMBLY_KEY) return err('no_key', 503);
   if (!ASSEMBLY_SERVICE.test(service || '')) return err('bad_service', 400);
   const q = new URLSearchParams({ KEY: env.ASSEMBLY_KEY, Type: 'json', pIndex: '1', pSize: '20' });
   for (const [k, v] of url.searchParams) if (/^[A-Za-z_]{2,30}$/.test(k) && !/^(KEY|Type)$/i.test(k) && v.length <= 200) q.set(k, v);
   const u = `https://open.assembly.go.kr/portal/openapi/${service}?${q}`;
-  return passOn(await kept(ctx, u, ASM_TTL[service] || 3600, (signal) => asmGet(env, u, signal), realAssembly, { env }), env.ASSEMBLY_KEY);
+  const page = dataInt(q.get('pIndex'), 1), per = dataInt(q.get('pSize'), 20);
+  return passOn(await kept(ctx, u, ASM_TTL[service] || 3600, (signal) => asmGet(env, u, signal), realAssembly(service, page, per), { env }), env.ASSEMBLY_KEY);
 }
 
 /* ---------------- 비교법 원문 ---------------- */
@@ -608,7 +663,7 @@ async function billList(env, law, age) {
   for (let page = 1; page <= 3; page++) {
     let d = null;
     const u = asmUrl(env, 'nwbqublzajtcqpdae', { AGE: String(age), BILL_NAME: billAsk(law), pIndex: String(page), pSize: '1000' });
-    const r = await askOut((signal) => asmGet(env, u, signal), { real: realAssembly, again: [4000, 9000], most: 18000 });   // (a thousand rows: longer in coming)
+    const r = await askOut((signal) => asmGet(env, u, signal), { real: realAssembly('nwbqublzajtcqpdae', page, 1000), again: [4000, 9000], most: 18000 });   // (a thousand rows: longer in coming)
     if (r.ok) d = asmRows(r.text, 'nwbqublzajtcqpdae');
     if (!d) return null;
     rows.push(...d.rows);
@@ -672,11 +727,46 @@ const notRegistered = (t) => /SERVICE_KEY_IS_NOT_REGISTERED|<returnReasonCode>\s
 // (an empty answer is not kept either: the portal gives an empty 200 when KCI's article list is asked past the first two hundred
 // or so of a journal, and that was being kept for an hour)
 const realData = (t) => !!t.trim() && !/OpenAPI_ServiceResponse|<errMsg>|<returnReasonCode>|SERVICE_KEY_IS|LIMITED_NUMBER|"resultCode"\s*:\s*"(?!0+")|<resultCode>(?!0+<)|<html|<!DOCTYPE/i.test(t.slice(0, 1500));
+const dataInt = (v, d) => (/^[1-9]\d{0,5}$/.test(String(v == null ? '' : v).trim()) ? Number(v) : d);
+// the portal's answer, read whole before it is kept: its success code, totalCount, and as many rows as this page holds. A JSON
+// cut short, or a success code with no rows where totalCount says there are some, is not an answer (the old kept copy stands).
+// XML: the portal's <response> (KCI: <item> rows) and 법제처's <LawSearch> list (<law> rows, totalCnt).
+function dataReal(params) {
+  const param = (name, dflt) => dataInt(params.find(([k]) => k.toLowerCase() === name.toLowerCase())?.[1], dflt);
+  const count = (n, total, page, per) => n === Math.min(per, Math.max(0, total - (page - 1) * per));
+  return (t) => {
+    const s = String(t || '').trim();
+    if (!realData(s)) return false;
+    if (s[0] === '{' || s[0] === '[') {
+      let d; try { d = JSON.parse(s); } catch (e) { return false; }
+      if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+      const wrap = d.response && typeof d.response === 'object' ? d.response : d, h = wrap.header, b = wrap.body;
+      if (!h || !/^0+$/.test(String(h.resultCode == null ? '' : h.resultCode).trim()) || !b || typeof b !== 'object') return false;
+      if (!/^\d+$/.test(String(b.totalCount == null ? '' : b.totalCount).trim())) return false;
+      const total = Number(b.totalCount), page = dataInt(b.pageNo, param('pageNo', 1)), per = dataInt(b.numOfRows, param('recordCnt', param('numOfRows', 10)));
+      const it = b.items && typeof b.items === 'object' ? b.items.item : undefined;
+      const n = it === undefined || it === null || it === '' ? 0 : Array.isArray(it) ? it.length : typeof it === 'object' ? 1 : 0;
+      return count(n, total, page, per);
+    }
+    if (s[0] === '<') {
+      if (!/^0+$/.test(portalField(s, 'resultCode').trim())) return false;
+      const tc = portalField(s, 'totalCount') || portalField(s, 'totalCnt');
+      if (!/^\d+$/.test(tc)) return false;
+      const total = Number(tc), page = dataInt(portalField(s, 'pageNo') || portalField(s, 'page'), param('pageNo', 1));
+      const per = dataInt(portalField(s, 'numOfRows'), param('recordCnt', param('numOfRows', 10)));
+      const n = /<LawSearch\b/.test(s) ? [...s.matchAll(/<(?:law|expc|admrul|lstrm|licbyl|ordin)\b[^>]*>[\s\S]*?<\/(?:law|expc|admrul|lstrm|licbyl|ordin)>/g)].length
+        : [...s.matchAll(/<item\b[^>]*>[\s\S]*?<\/item>/g)].length;
+      return count(n, total, page, per);
+    }
+    return false;
+  };
+}
 async function dataApi(env, ctx, segs, url) {
   const keys = dataKeys(env, segs);
   if (!keys.length) return err('no_key', 503);
   if (!segs.every((x) => DATA_SEG.test(x))) return err('bad_service', 400);
   const params = [...url.searchParams].filter(([k, v]) => /^[A-Za-z_][A-Za-z0-9_]{0,40}$/.test(k) && !/^servicekey$/i.test(k) && v.length <= 300);
+  const real = dataReal(params);
   let res;
   // KCI's article search by title (openApiM310List?artiNm=) reads its whole table, most of a minute: asked once, and waited for;
   // its other questions are asked again beside after a longer while than the rest
@@ -685,7 +775,7 @@ async function dataApi(env, ctx, segs, url) {
     const q = new URLSearchParams({ serviceKey: key });
     for (const [k, v] of params) q.set(k, v);
     const u = `https://apis.data.go.kr/${segs.join('/')}?${q}`;
-    res = await kept(ctx, u, kciSlow ? 86400 : 3600, (signal) => keyed(env, u, { headers: { 'user-agent': UA }, signal }), realData,
+    res = await kept(ctx, u, kciSlow ? 86400 : 3600, (signal) => keyed(env, u, { headers: { 'user-agent': UA }, signal }), real,
       { env, skip: notRegistered, ...(scan ? { again: [], most: 58000 } : kciSlow ? { again: [8000], most: 40000 } : {}) });
     if (!notRegistered(res.text)) break;
   }
@@ -699,7 +789,21 @@ const NL_OPS = {
   kolisnet: ['https://www.nl.go.kr/NL/search/openApi/searchKolisNet.do', 'key'],
   seoji: ['https://www.nl.go.kr/seoji/SearchApi.do', 'cert_key'],
 };
-const realNl = (t) => /^\s*[{[]/.test(t) && !/"error(?:Code)?"\s*:/i.test(t.slice(0, 400));   // (asked as JSON: a page is not an answer)
+// 국립중앙도서관 Open API (asked as JSON): 소장자료 검색 answers { total, result: [ … ] } — result is left out only when total
+// is 0, and one search reaches 500 records at most. An answer cut short, or one that says there are records and brings none,
+// is not an answer and is never kept. (KOLIS-NET and ISBN: a JSON object that is not their error envelope.)
+function realNl(op, url, t) {
+  const s = String(t || '').trim();
+  if (!s || s[0] === '<' || /"error(?:Code)?"\s*:|ERR_CODE"|"RESULT"\s*:\s*"ERROR"/i.test(s.slice(0, 400))) return false;
+  let d; try { d = JSON.parse(s); } catch (e) { return false; }
+  if (!d || typeof d !== 'object' || Array.isArray(d)) return false;
+  if (op !== 'search') return Object.keys(d).length > 0;
+  if (!/^\d+$/.test(String(d.total ?? '').trim())) return false;
+  const total = Number(d.total), page = dataInt(url.searchParams.get('pageNum'), 1), per = Math.min(500, dataInt(url.searchParams.get('pageSize'), 10));
+  const rows = Array.isArray(d.result) ? d.result.length : d.result && typeof d.result === 'object' ? 1 : d.result === undefined ? 0 : -1;
+  if (rows < 0) return false;
+  return rows === Math.min(per, Math.max(0, Math.min(total, 500) - (page - 1) * per));
+}
 async function nlApi(env, ctx, op, url) {
   if (!env.NL_KEY) return err('no_key', 503);
   const svc = NL_OPS[op];
@@ -707,11 +811,18 @@ async function nlApi(env, ctx, op, url) {
   const q = new URLSearchParams({ [svc[1]]: env.NL_KEY });
   for (const [k, v] of url.searchParams) if (/^[A-Za-z_]{2,30}$/.test(k) && !/^(key|cert_key)$/i.test(k) && v.length <= 300) q.set(k, v);
   const u = `${svc[0]}?${q}`;
-  return passOn(await kept(ctx, u, 86400, (signal) => keyed(env, u, { headers: { 'user-agent': UA }, signal }), realNl, { env, again: [4000], most: 14000 }), env.NL_KEY);
+  const real = (t) => realNl(op, url, t);
+  return passOn(await kept(ctx, u, 86400, (signal) => keyed(env, u, { headers: { 'user-agent': UA }, signal }), real, { env, again: [4000], most: 14000 }), env.NL_KEY);
 }
 
-// 국회도서관 국가학술정보 클라우드 Open API (losi-open.nanet.go.kr): 통합검색 (searchTotal) and 상세보기 (searchView), each asked
-// by POST with the owner's key (authKey = NANET_KEY); only the parameters each one takes are passed on
+// 국회도서관 국가학술정보 클라우드 Open API (losi-api.nanet.go.kr): 통합검색 (searchTotal) and 상세보기 (searchView), each asked
+// by POST with the owner's key (authKey = NANET_KEY); only the parameters each one takes are passed on.
+// Its API answers on plain HTTP only: asked 2026-12-27, every op over https:// gave 404 (https://losi-api.nanet.go.kr/searchTotal
+// → 404 HTML; http://losi-api.nanet.go.kr/searchTotal with a key → 200 JSON; the host serves only its site over https). A key
+// in an HTTP body is in the clear, so it is not sent unless the owner has agreed to it (NANET_ALLOW_HTTP=1, a plain-text
+// variable of the Worker set in the dashboard, which deploy.py keeps). When the library opens HTTPS, change NANET_HTTP and drop the guard.
+const NANET_HTTP = 'http://losi-api.nanet.go.kr/';
+const nanetHttp = (env) => /^(?:1|true|yes|on)$/i.test(String(env.NANET_ALLOW_HTTP || '').trim());
 const NANET_REL = new Set(['searchTerm', 'searchType', 'searchID', 'startYear', 'endYear']);
 const NANET_OPS = {
   search: ['searchTotal', new Set(['searchTerm', 'searchType', 'searchSort', 'sortType', 'startYear', 'endYear', 'pageNo', 'printRowCnt', 'searchRange'])],
@@ -721,16 +832,40 @@ const NANET_OPS = {
   relAuthor: ['relAuthor', NANET_REL], relJournal: ['relJournal', NANET_REL], relKeyword: ['relKeyword', NANET_REL],   // 연관 연구자·학술지·주제어
   trend: ['articleTrend', new Set(['searchTerm', 'searchType', 'searchID', 'searchRange'])],          // 학술정보 추이 (해마다 몇 편)
 };
-const nanetAsk = (env, path, params, signal = AbortSignal.timeout(12000)) => keyed(env, `http://losi-api.nanet.go.kr/${path}`, {
+const nanetAsk = (env, path, params, signal = AbortSignal.timeout(12000)) => keyed(env, `${NANET_HTTP}${path}`, {
   method: 'POST',
   headers: { 'content-type': 'application/x-www-form-urlencoded; charset=UTF-8', accept: 'application/json', 'user-agent': UA },
   body: new URLSearchParams({ authKey: env.NANET_KEY, ...params }).toString(),
   signal,
 });
-// a search is kept half a day, one record (상세·연구자·주제어) three days; the day's-limit answer ("트랙픽 양이 초과") is not kept
-const realNanet = (t) => /^\s*\{/.test(t) && !/"error"\s*:/.test(t.slice(0, 800));
+// a search is kept half a day, one record (상세·연구자·주제어) three days; the day's-limit answer ("트랙픽 양이 초과") is not kept.
+// Read whole: { result: [ … ] } — an error other than "결과값이 없습니다" (code 201) is not an answer, and neither is a result
+// whose list is missing or holds another number than totalCount says this page holds.
+const NANET_LIST = { search: 'searchList', view: 'searchView', trend: 'trendList', relAuthor: 'authorList', relJournal: 'journalList', relKeyword: 'keywordList' };
+function realNanet(op, params, t) {
+  let d; try { d = JSON.parse(t); } catch (e) { return false; }
+  const r = d && Array.isArray(d.result) ? d.result : null;
+  if (!r || !r.length) return false;
+  const failed = r.find((x) => x && x.error);
+  if (failed) {
+    const e = Array.isArray(failed.error) ? failed.error[0] : failed.error;
+    return String(e && e.code) === '201';   // (found nothing: an answer)
+  }
+  if (op === 'search') {
+    const one = r.find((x) => x && Array.isArray(x.searchList));
+    if (!one || !/^\d+$/.test(String(one.totalCount ?? ''))) return false;
+    const total = Number(one.totalCount), per = dataInt(params.printRowCnt, 0), page = dataInt(params.pageNo, 1);
+    if (!per) return one.searchList.length > 0 || total === 0;
+    return one.searchList.length === Math.min(per, Math.max(0, total - (page - 1) * per));
+  }
+  if (op === 'view') return r.some((x) => x && x.searchView && typeof x.searchView === 'object');
+  if (op === 'author') return r.flat().some((x) => x && typeof x === 'object' && (x.lodID || x.name_ko));
+  const key = NANET_LIST[op];
+  return key ? r.some((x) => x && Array.isArray(x[key])) : r.some((x) => x && typeof x === 'object');
+}
 async function nanetApi(env, ctx, op, url) {
   if (!env.NANET_KEY) return err('no_key', 503);
+  if (!nanetHttp(env)) return err('no_https', 503);   // (plain HTTP only: the key is not sent over it unless the owner allowed it)
   const svc = NANET_OPS[op];
   if (!svc) return err('bad_service', 400);
   const params = {};
@@ -739,7 +874,8 @@ async function nanetApi(env, ctx, op, url) {
   if (op === 'view' && !(params.lodID && params.divFlag)) return err('no_id', 400);
   if ((op === 'subject' && !params.lodID) || (op === 'author' && !params.lodID && !params.name_ko)) return err('no_id', 400);
   const ttl = ['view', 'author', 'subject'].includes(op) ? 3 * 86400 : 12 * 3600;
-  return passOn(await kept(ctx, 'nanet:' + svc[0] + ':' + JSON.stringify(Object.entries(params).sort()), ttl, (signal) => nanetAsk(env, svc[0], params, signal), realNanet, { env, again: [5000], most: 15000 }), env.NANET_KEY);
+  const real = (t) => realNanet(op, params, t);
+  return passOn(await kept(ctx, 'nanet:' + svc[0] + ':' + JSON.stringify(Object.entries(params).sort()), ttl, (signal) => nanetAsk(env, svc[0], params, signal), real, { env, again: [5000], most: 15000 }), env.NANET_KEY);
 }
 
 const xmlText = (s) => String(s || '').replace(/^<!\[CDATA\[([\s\S]*)\]\]>$/, '$1').replace(/&#x([0-9a-f]+);/gi, (m, h) => String.fromCodePoint(parseInt(h, 16))).replace(/&#(\d+);/g, (m, d) => String.fromCodePoint(+d))
@@ -1140,7 +1276,8 @@ async function diagRun(env, cf, from, now = Date.now()) {
   // the shape of each data.go.kr key (never its value): a 64-letter hex key is the portal's newer '일반 인증키'
   const shape = (k) => (k ? { len: k.length, hex: /^[0-9a-f]+$/i.test(k) } : null);
   const out = { at: now, from, colo: cf && cf.colo, country: cf && cf.country, keys: { DATA_GO_KR_KEY: shape(env.DATA_GO_KR_KEY), MOLEG_KEY: shape(env.MOLEG_KEY) }, results: {} };
-  tries.push(['nanet', env.NANET_KEY && ((signal) => nanetAsk(env, 'searchTotal', { searchTerm: '관습헌법', printRowCnt: '1' }, signal))]);
+  // (a key there but the official API is plain HTTP only and the owner has not allowed it: nothing is sent, and the check says so)
+  tries.push(['nanet', env.NANET_KEY && (nanetHttp(env) ? ((signal) => nanetAsk(env, 'searchTotal', { searchTerm: '관습헌법', printRowCnt: '1' }, signal)) : { notSent: 'no https' })]);
   // the owner's Claude key: taken or not, and which models it may use (a list, no tokens spent)
   tries.push(['anthropic', env.ANTHROPIC_API_KEY && ((signal) => fetch('https://api.anthropic.com/v1/models?limit=100', { headers: { 'x-api-key': env.ANTHROPIC_API_KEY.trim(), 'anthropic-version': '2023-06-01' }, signal }))]);
   // KCI 논문정보 (공공데이터포털, 한국연구재단): one paper by its number, as the app asks it (by title it does not answer in a minute)
@@ -1150,6 +1287,7 @@ async function diagRun(env, cf, from, now = Date.now()) {
   // Three at a time, each with two asks at the most: a request may hold six connections open, and eleven asked at once waited out
   // their time in the queue
   const check = async ([k, u, headers]) => {
+    if (u && u.notSent) { out.results[k] ||= { status: u.notSent }; return; }
     if (!u) { out.results[k] ||= { status: 'no key' }; return; }
     const r = await askOut((signal) => (typeof u === 'function' ? u(signal) : fetch(u, { headers: headers || {}, signal })), { again: [3000], most: 9000 });
     if (r === NO_ANSWER) { out.results[k] = { error: 'no answer within 9 s' }; return; }
@@ -1690,6 +1828,14 @@ async function acrcCollect(env, now, use) {
       else if (!page.items.length || page.items.length < rows || cur.items.length >= page.total) { finished = true; break; }
       cur.next++;
     }
+    const seen = new Set(), items = cur.items.filter((x) => !seen.has(x.no) && seen.add(x.no));
+    items.sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
+    // (a month that answers with fewer than it says, or fewer than it already had: kept as it was, asked again — never written short)
+    const had = finished ? await mustJ(env, `acrc/m/${ym}.json`) : null;   // (unreadable: throws, nothing written over it)
+    if (finished && (items.length < cur.total || (had && (cur.total < (had.total || 0) || items.length < (had.items || []).length)))) {
+      out.err = `${ym}: incomplete (${items.length}/${cur.total})`;
+      finished = false;
+    }
     if (!finished) {   // carried over to the next run (or after an error, asked again then: three times, then a day later)
       const fails = out.err ? ((st.part && st.part.ym === ym && st.part.fails) || 0) + 1 : 0;
       if (fails >= 3) {
@@ -1701,8 +1847,6 @@ async function acrcCollect(env, now, use) {
       }
       break;
     }
-    const seen = new Set(), items = cur.items.filter((x) => !seen.has(x.no) && seen.add(x.no));
-    items.sort((a, b) => b.date.localeCompare(a.date) || b.no.localeCompare(a.no));
     await putJ(env, `acrc/m/${ym}.json`, { v: 1, ym, at: now, total: cur.total, items });
     st.months[ym] = { at: now, n: items.length };
     done.set(ym, items); out.done.push(ym);
@@ -1721,7 +1865,10 @@ async function acrcCollect(env, now, use) {
 // the index: every 재결 of the months gathered, as rows of [no, date, 위원회, 피청구인, 사건명, 결과, [법령…], 분야], with the
 // 위원회, 결과, 법령 and 분야 given as numbers into its lists (cmts, results, laws, fields)
 async function acrcIndex(env, st, done, now) {
-  const old = (await getJ(env, 'acrc/index.json')) || { v: 1, cmts: [], results: [], laws: [], fields: [], rows: [] };
+  // (not made yet: null, and a first index is made; there but unreadable: throws — the old index stands and nothing is lost)
+  const was = await mustJ(env, 'acrc/index.json');
+  if (was && (!Array.isArray(was.rows) || !Array.isArray(was.cmts) || !Array.isArray(was.results) || !Array.isArray(was.laws) || !Array.isArray(was.fields))) throw fault('acrc_index_unreadable');
+  const old = was || { v: 1, cmts: [], results: [], laws: [], fields: [], rows: [] };
   const dict = (name) => { const list = old[name] || (old[name] = []); const at = new Map(list.map((x, i) => [x, i])); return (v) => { if (!at.has(v)) { at.set(v, list.length); list.push(v); } return at.get(v); }; };
   const cmt = dict('cmts'), res = dict('results'), law = dict('laws'), fld = dict('fields');
   const keep = new Set(acrcMonths(now)), redo = new Set(done.keys()), fresh = new Set();
@@ -1851,7 +1998,7 @@ async function cronRun(env, ctx, now) {
 const DIAG_DAYS = 14;
 const DIAG_BAD = /SERVICE_KEY_IS|LIMITED_NUMBER|<errMsg>|<returnReasonCode>|<html|<!DOCTYPE|"error(?:Code)?"\s*:|"result"\s*:\s*"[^"]*실패/i;
 function diagOk(k, r) {
-  if (!r || r.status === 'no key') return null;
+  if (!r || r.status === 'no key' || r.status === 'no https') return null;
   if (r.error || !(r.status >= 200 && r.status < 300)) return false;
   const h = String(r.head || '');
   if (k === 'acrc') return /<resultCode>\s*(?:200|0+)\s*</.test(h);
@@ -1948,8 +2095,9 @@ async function kept(ctx, id, ttl, ask, real, { env = null, skip = null, again, m
   const hit = await caches.default.match(key).catch(() => null);
   if (hit) return { ok: true, status: 200, type: hit.headers.get('content-type'), text: await hit.text() };
   const later = (w) => ctx.waitUntil(w.catch(() => {}));
-  const atEdge = (r, secs) => later(caches.default.put(key, new Response(r.text, { headers: { 'content-type': r.type || 'text/plain; charset=utf-8', 'cache-control': `public, max-age=${secs}` } })));
+  // (the keys are taken out of what is kept too, at the edge and in the bucket alike: an answer may echo the key in its links)
   const bare = (t) => [env && env.LAW_OC, env && env.DATA_GO_KR_KEY, env && env.MOLEG_KEY, env && env.ASSEMBLY_KEY, env && env.NL_KEY, env && env.NANET_KEY].reduce((s, k) => (k ? s.split(k).join('') : s), t);
+  const atEdge = (r, secs) => later(caches.default.put(key, new Response(bare(r.text), { headers: { 'content-type': r.type || 'text/plain; charset=utf-8', 'cache-control': `public, max-age=${secs}` } })));
   const good = (r) => r.ok && real(r.text), secs = (r) => (typeof ttl === 'function' ? ttl(r.text) : ttl);
   const old = store && store.get(ASKED + hash).then(async (o) => (o ? { ok: true, status: 200, type: (o.httpMetadata && o.httpMetadata.contentType) || null, text: await o.text(), at: new Date(o.uploaded).getTime() } : null)).catch(() => null);
   const young = (c) => c && Date.now() - c.at < secs(c) * 1000, never = new Promise(() => {});
@@ -2149,10 +2297,13 @@ async function unlock(req, env, ctx, dev) {
   return err('auth', 401);
 }
 async function setLock(env, dev) {
-  if (!(await env.BUCKET.head(dev.key))) return err('auth', 401);
   const now = Date.now();
-  await env.BUCKET.put(dev.key, JSON.stringify({ ...deviceSave(dev), seen: now, lock: true, unlocked: dev.lock ? (dev.unlocked || 0) : now }));
-  return json({ ok: true, lock: true });
+  const rec = { ...deviceSave(dev), seen: now, lock: true, unlocked: dev.lock ? (dev.unlocked || 0) : now };
+  // (like unlock: written over the record that is there, and never where one was — a device signed out meanwhile is not brought back)
+  for (let o = await env.BUCKET.head(dev.key); o; o = await env.BUCKET.head(dev.key)) {
+    if ((await env.BUCKET.put(dev.key, JSON.stringify(rec), { onlyIf: onlyOver(o.etag) })) !== null) return json({ ok: true, lock: true });
+  }
+  return err('auth', 401);
 }
 
 // Every request reads its device record afresh (no cache): a device signed out, or removed from the list, is out at once
@@ -2995,16 +3146,19 @@ async function atticPutBack(env, id, g, marks) {
 async function atticMarksBack(env, id, kept) {
   const k = await env.BUCKET.get(kept);
   if (!k) return;
-  const text = await k.text();
-  let old = null; try { old = JSON.parse(text); } catch {}
+  // (a kept copy that cannot be read throws here: the restore stops and nothing is written over the marks that are there)
+  const old = JSON.parse(await k.text());
+  if (!old || !Array.isArray(old.marks)) throw new Error('attic marks: not a list');
   const key = 'marks/' + id + '.json';
+  // (the first write too is swap's own conditional put: a device saving its marks meanwhile is merged with, never written over)
   await swap(env, key, async (o) => {
-    if (!o) { await env.BUCKET.put(key, text, { httpMetadata: JSON_META }); return null; }
-    const cur = await o.json().catch(() => ({ rev: 0, marks: [] }));
-    const byId = new Map((cur.marks || []).map((x) => [x.id, x]));
+    const cur = o ? await o.json() : { rev: 0, marks: [] };   // (unreadable marks throw: they are left as they are)
+    if (!Array.isArray(cur.marks)) throw new Error('marks: not a list');
+    const byId = new Map(cur.marks.map((x) => [x.id, x]));
     let n = 0;
-    for (const x of (old && old.marks) || []) { const y = byId.get(x.id); if (!y || newer(x, y)) { byId.set(x.id, x); n++; } }
-    return n ? { ...cur, rev: (cur.rev || 0) + 1, updated: Date.now(), marks: [...byId.values()].sort(markOrder) } : null;
+    for (const x of old.marks) { const y = byId.get(x.id); if (!y || newer(x, y)) { byId.set(x.id, x); n++; } }
+    if (o && !n) return null;
+    return { ...cur, rev: (cur.rev || 0) + 1, updated: Date.now(), marks: [...byId.values()].sort(markOrder) };
   }).catch((e) => { if (e.status !== 409) throw e; });   // (written over each time: left as they are)
 }
 // the kept papers the sweep lets go before their 60 days (the oldest first) while the shelf and the attic hold more than their room
@@ -5071,7 +5225,7 @@ async function labCap(env) {
   const r = (last && last.results) || {};
   const seen = (k, real) => (r[k] && r[k].status !== 'no key' ? r[k].status === 200 && (!real || real(String(r[k].head || ''))) : null);
   const sources = {
-    drf: { key: !!env.LAW_OC, ok: seen('law', realLaw) },                                   // www.law.go.kr/DRF
+    drf: { key: !!env.LAW_OC, ok: seen('law', (h) => /^\s*\{/.test(h) && !/^\s*\{\s*"result"\s*:/.test(h)) },   // www.law.go.kr/DRF (the head is cut short: its first bytes tell it is not a refusal)
     portalLaw: { key: !!(env.DATA_GO_KR_KEY || env.MOLEG_KEY), ok: seen('moleg') },         // apis.data.go.kr/1170000 (법령 목록)
     assembly: { key: !!env.ASSEMBLY_KEY, ok: seen('assembly') },
     ccourt: { key: !!env.DATA_GO_KR_KEY, ok: seen('ccourt') },
