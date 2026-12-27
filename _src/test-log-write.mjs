@@ -340,7 +340,7 @@ for(const dir of ['site/log','../log']){
   it('while words are being found the wordmark gives its place to what was found; a month alone keeps it',()=>{
     const none=()=>'',app={},shown=f=>{run({app,params:()=>({c:'',q:'',m:'',...f}),posts:[{id:'a',cat:'일상',title:'겨울 바다',date:'2026-12-21'}],searchWords:q=>q?[q]:[],hits:(x,t)=>!t[0]||x.title.includes(t[0]),seek(){},document:{},
       publishMeta(){},setBar(){},syncFind(){},history:{},STEP:{album:12},row:x=>x.title,leadTile:x=>x.title,mast:()=>'[LOG]',ymLabel:none,esc:x=>x,catKey:none,ICON:{},deep:{}},
-      'let cat="",view="album",reading,shownId,loaded=true;'+section('function listPage(','const selected')+'}','listPage').listPage();return [app.innerHTML.includes('[LOG]'),app.innerHTML.includes('class="wrap found"'),app.innerHTML.includes('겨울 바다')]};
+      'let cat="",view="album",reading,shownId,loaded=true,owner=false;'+section('function listPage(','const selected')+'}','listPage').listPage();return [app.innerHTML.includes('[LOG]'),app.innerHTML.includes('class="wrap found"'),app.innerHTML.includes('겨울 바다')]};
     assert.deepEqual(['바다','없는 말'].map(q=>shown({q})),[[false,true,true],[false,true,false]]);
     assert.deepEqual([shown({}),shown({m:'2026-12'}),shown({q:'바다',m:'2026-12'})],[[true,false,true],[true,false,true],[false,true,true]]);
   });

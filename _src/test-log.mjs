@@ -339,17 +339,17 @@ for (const path of ['site/log','../log']) {
 const chromium=[import.meta.url,join(process.execPath,'../../lib/node_modules/')].map(from=>{try{return createRequire(from)('playwright').chromium}catch{return null}}).find(c=>c&&existsSync(c.executablePath()));
 const LONG='아주 긴 제목이 목록에서는 몇 줄에서 멈추고 글을 열면 끝까지 보이는지 살피려고 일부러 길게 지어 낸 이름이며 이 뒤로도 조금 더 이어져서 넓은 화면에서도 두 줄로는 모자란 만큼 길다';
 const TWO='넓은 화면을 반으로 나누어도 두 줄이면 다 들어가도록 길이를 맞추어 지어 낸 제목이고 큰 글자로만 넘치며 끝까지 보여야 한다';
-const madePosts=['첫 글',LONG,'셋째 글',TWO].map((title,i)=>({id:'t'+i,rev:'r1',date:'2026-12-0'+(5-i),title,cat:['연구노트','강의','에세이','에세이'][i],excerpt:'가나다라 마바사 아자차카 타파하. '.repeat(12)}));
+const madePosts=['첫 글',LONG,'셋째 글',TWO,'다섯째 글','여섯째 글'].map((title,i)=>({id:'t'+i,rev:'r1',date:['2026-12-05','2026-12-04','2026-12-03','2026-12-02','2026-12-01','2026-11-30'][i],title,cat:['연구노트','강의','에세이','에세이','연구노트','강의'][i],excerpt:'가나다라 마바사 아자차카 타파하. '.repeat(12)}));
 const phone={viewport:{width:384,height:800},hasTouch:true,isMobile:true},pc={viewport:{width:1536,height:730}};
 let browser;after(()=>browser?.close());
-async function visit(device){
+async function visit(device,posts=madePosts){
   browser||=await chromium.launch();
   const types={js:'text/javascript',html:'text/html',woff2:'font/woff2'},json=(r,body,status=200)=>r.fulfill({status,contentType:'application/json',body:JSON.stringify(body)});
   const ctx=await browser.newContext({...device,serviceWorkers:'block'}),page=await ctx.newPage(),wrong=[];page.on('pageerror',e=>wrong.push(String(e)));
   await ctx.route('**/*',r=>{
     const u=new URL(r.request().url()),api=u.pathname.split('/api/log')[1];
     if(api==='/session'){const right=r.request().postDataJSON()?.password==='made up here';return right?json(r,{token:'t',ttl:9e5}):json(r,{left:7},401)}
-    if(api!==undefined)return json(r,api.startsWith('/p/')?{post:{...madePosts.find(p=>p.id===api.slice(3)),body:'## 하나\n\n글.\n\n## 둘\n\n글.\n\n## 셋\n\n글.'}}:{owner:false,posts:madePosts});
+    if(api!==undefined)return json(r,api.startsWith('/p/')?{post:{...posts.find(p=>p.id===api.slice(3)),body:'## 하나\n\n글.\n\n## 둘\n\n글.\n\n## 셋\n\n글.'}}:{owner:false,posts});
     const f=new URL('..'+u.pathname.replace(/\/$/,'/index.html'),import.meta.url);
     return u.hostname==='log.invalid'&&existsSync(f)?r.fulfill({contentType:types[f.pathname.split('.').pop()]||'application/octet-stream',body:readFileSync(f)}):r.abort();
   });
@@ -435,9 +435,24 @@ test('the chosen category keeps its word under the mouse; the ring of the keyboa
     return page.evaluate(q=>{const e=document.activeElement,s=getComputedStyle(e),g=parseFloat(s.outlineOffset)+parseFloat(s.outlineWidth),r=e.getBoundingClientRect();if(!e.matches(q)||s.outlineStyle==='none')return 'no ring';let out=0;
       for(let p=e.parentElement;p;p=p.parentElement)if(getComputedStyle(p).overflowY!=='visible'){const b=p.getBoundingClientRect();out=Math.max(out,b.top-r.top+g,r.bottom+g-b.bottom,b.left-r.left+g,r.right+g-b.right)}return Math.round(out)},sel)};
   await v.go();await page.hover('.tab[aria-pressed="true"]');await v.still();
-  assert.deepEqual(await page.evaluate(()=>{const s=getComputedStyle(document.querySelector('.tab[aria-pressed="true"]'));return [s.color,s.backgroundColor]}),['rgb(255, 255, 255)','rgb(20, 22, 28)']);
+  assert.deepEqual(await page.evaluate(()=>{const s=getComputedStyle(document.querySelector('.tab[aria-pressed="true"]'));return [s.color,s.backgroundColor]}),['rgb(255, 255, 255)','rgb(23, 26, 33)']);
   await page.mouse.move(0,0);assert.equal(await lost('.feat > a'),0);
   await v.go('?p=t1');assert.equal(await lost('.a-rail .toc-row a'),0);await v.go();
   await page.click('#new');await page.fill('#pw','made up here');await page.keyboard.press('Enter');await page.waitForSelector('.write .tools');await v.still();await page.focus('#f-photo');assert.equal(await lost('.tools [data-f="b"]'),0);
+  await v.ctx.close();
+});
+test('one private post (or one post): the newest card sits low with a line home, and the filters and the views wait for a sixth post',{skip:!chromium&&'no Playwright here'},async()=>{
+  const onePrivate=[{id:'t0',rev:'r1',date:'2026-12-22',title:'공법학 논문 작성법',cat:'연구노트',private:true,locked:true,cover:'',excerpt:''}];
+  for(const device of [phone,pc]){
+    const v=await visit({...device},onePrivate);
+    await v.page.goto('https://log.invalid/log/');await v.page.waitForSelector('.wrap .feat:not(.sk)');await v.still();
+    const s=await v.page.evaluate(()=>({quiet:!!document.querySelector('.wrap.quiet'),tools:!!document.querySelector('.mh-tools'),
+      note:document.querySelector('.lone-note')?.textContent||'',href:document.querySelector('.lone-home')?.getAttribute('href')||'',
+      card:document.querySelector('.feat').getBoundingClientRect().height}));
+    assert.equal(s.quiet,true);assert.equal(s.tools,false);assert.match(s.note,/연구노트와 짧은 기록을 차근차근 채우고 있어요/);assert.equal(s.href,'/ko/');
+    assert.ok(s.card<(device===phone?260:230),'the card stays low: '+s.card);assert.deepEqual(v.wrong,[]);await v.ctx.close();
+  }
+  const v=await visit(pc);await v.go();await v.still();
+  assert.deepEqual(await v.page.evaluate(()=>[!!document.querySelector('.wrap.quiet'),!!document.querySelector('.mh-tools'),!!document.querySelector('.lone-note')]),[false,true,false]);
   await v.ctx.close();
 });
