@@ -228,10 +228,11 @@ export class Reader {
 
   /* ---------------- frame ---------------- */
   build() {
-    const r = this.root = el('div', 'rd');
+    const r = this.root = el('div', 'rd'), back = this.o.back || ['책장', '책장으로'];   // (where it was opened from: 문서·메모·검색·책장)
+
     r.innerHTML = `
       <header class="rd-top">
-        <button class="ib rd-back" aria-label="책장으로">${ICON.back}<span>책장</span></button>
+        <button class="ib rd-back" aria-label="${esc(back[1])}">${ICON.back}<span>${esc(back[0])}</span></button>
         <button class="ib rd-side" data-a="toc" aria-label="목차" title="목차">${ICON.list}<span>목차</span></button>
         <div class="rd-title"><b></b></div>
         <div class="rd-tools" role="toolbar" aria-label="도구">
