@@ -47,8 +47,8 @@ for (const dir of DIRS) {
     assert.ok(Math.abs(at - Date.now()) < 5000);
     assert.deepEqual([near.state().closed, near.state().exported], [1, 1]);
     near.local.setItem('shelf.backupAt', String(Date.now() - 3 * 864e5));
-    const d = new Date(Date.now() - 3 * 864e5);
-    assert.equal(near.m.bkLine(), `마지막 백업: ${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`);
+    const d = new Date(Date.now() - 3 * 864e5 + 9 * 3600e3);   // (bkLine writes the day in Korean time — read it the same way, whatever time zone the runner is in)
+    assert.equal(near.m.bkLine(), `마지막 백업: ${d.getUTCFullYear()}. ${d.getUTCMonth() + 1}. ${d.getUTCDate()}.`);
     near.local.setItem('shelf.backupAt', String(Date.now() - 40 * 864e5));
     assert.match(near.m.bkLine(), /^마지막 백업: \d{4}\. \d{1,2}\. \d{1,2}\. · 한 달 넘게 지났습니다$/);
   });
