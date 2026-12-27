@@ -188,14 +188,14 @@ async function newInto(sec, live, on, calm, again) {
   const show = (html) => { paint(at, html); sec.hidden = !html; };
   const draw = () => show(rows.length ? `<div class="list law-list kci-list">${rows.slice(0, n).map((x) => N.row(x, shelf)).join('')}</div>` : '');
   $('.slot-more', sec).onclick = () => N.all(rows.find((r) => r.date)?.date);
-  at.onclick = (e) => { if (e.target.closest('[data-fav]')) kciFav(e); else { const b = e.target.closest('[data-due]'); if (b) N.all(b.dataset.due); } };
+  at.onclick = (e) => { if (e.target.closest('[data-again]')) { if (live() && sec.isConnected) newInto(sec, live, on, calm, true); return; } if (e.target.closest('[data-fav]')) kciFav(e); else { const b = e.target.closest('[data-due]'); if (b) N.all(b.dataset.due); } };
   if (kept && !again) { take(kept); draw(); } else at.innerHTML = grey(N.n);
   const got = await N.get().catch(() => null), was = at.innerHTML, room = at.offsetHeight;
   if (got) { NW = { ...NW, [id]: got }; store.put('kv', 'newest', NW).catch(() => {}); }
   if (!live() || !sec.isConnected || (kept && !again && (!got || !calm() || Date.now() > by || at.matches(':hover')))) return;
   if (!again) hold(at, room);
   if (!got && !kept) {
-    at.innerHTML = quiet(`지금은 ${N.what} 불러오지 못했습니다`);
+    at.innerHTML = quiet(`지금은 ${N.what} 불러오지 못했습니다 · <button type="button" class="law-eg" data-again>다시 시도</button>`);
     addEventListener('online', () => { if (live() && sec.isConnected) newInto(sec, live, on, calm, true); }, { once: true });
     return;
   }

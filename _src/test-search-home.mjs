@@ -185,10 +185,17 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   });
   test(`${dir} 전체: a source that does not answer is said in its own place, the others stand; with rows kept, those stay`, async () => {
     const news = { newest: null, hj: null, ct: few(CT, 8) }, w = await whole({ news }), line = (of) => w.part(of).at.innerHTML.replace(/<[^>]*>/g, '');
-    assert.deepEqual([line('newest'), line('hj'), w.rows('ct').length], ['지금은 최신 논문을 불러오지 못했습니다', '지금은 헌법재판소 소식을 불러오지 못했습니다', 2]);
+    assert.deepEqual([line('newest'), line('hj'), w.rows('ct').length], ['지금은 최신 논문을 불러오지 못했습니다 · 다시 시도', '지금은 헌법재판소 소식을 불러오지 못했습니다 · 다시 시도', 2]);
     Object.assign(w.news, NEWS()); w.online(); await wait(20); assert.deepEqual([w.rows('newest').length > 0, w.rows('hj').length > 0], [true, true], 'connected again, they come');
     const kv = {}; await whole({ kv }); const k = await whole({ kv, news }); assert.deepEqual([k.rows('newest').length, k.rows('hj').length], [6, 3]); assert.equal(k.kv.newest.hj.length, 9);
     assert.deepEqual((await whole({ news: { ...NEWS(), ct: [] } })).shown(), ['최신 논문', '헌법재판소'], 'a month with none: no empty part');
+  });
+  test(`${dir} 전체: a source that did not answer is asked again by 다시 시도 alone, its room held while it is under way`, async () => {
+    const news = { newest: null, hj: null, ct: few(CT, 8) }, w = await whole({ news }), at2 = w.part('newest').at, press = (q) => at2.onclick({ target: { closest: (x) => (x === q ? { dataset: {} } : null) } });
+    assert.match(at2.innerHTML, /<button type="button" class="law-eg" data-again>다시 시도<\/button>/);
+    w.news.newest = few(PP, 12); press('[data-again]'); assert.match(at2.innerHTML, /sk-list/, 'its room is held in grey while it is asked again');
+    await wait(20); assert.deepEqual([w.rows('newest').length, /data-again|hm-quiet/.test(at2.innerHTML), w.rows('hj').length], [6, false, 0], 'only that part is asked again');
+    press('[data-fav]'); assert.equal(w.seen.bookmarked, true, 'the rest of its press is as it was');
   });
   test(`${dir} 전체: offline, what is kept stands; with nothing kept one line says so, and the laws are there`, async () => {
     const kv = {}; await whole({ kv }); const news = { newest: null, hj: null, ct: null };

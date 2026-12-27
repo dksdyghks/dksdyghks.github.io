@@ -809,7 +809,7 @@ async function courtSnips(list, q, live, drop) {
   for (const x of list.querySelectorAll('.pq-snip[data-snip]:not([data-done])')) { x.dataset.done = '1'; io.observe(x); }
 }
 // a text with every two letters of a word somewhere and the word nowhere (one that lacks a piece is not the text the index read)
-const onlyPieces = (w, t) => !loose(w, 'i').test(t) && [...w].slice(1).every((c, i) => loose([...w][i] + c, 'i').test(t));
+const onlyPieces = (w, t) => !loose(w, 'i').test(t) && [...w].slice(1).every((c, i) => /\d/.test([...w][i] + c) || loose([...w][i] + c, 'i').test(t));   // (a piece with a digit is not kept in the index: precq.js piecesOf)
 // a word is found across the spaces and marks a judgment puts in it ('소의이익' in '소의 이익', '재량권일탈' in '재량권 일탈·남용'),
 // as the index of judgments by their words reads them
 const GAP = '[^0-9A-Za-z\\u3131-\\u318E\\uAC00-\\uD7A3\\u3400-\\u4DBF\\u4E00-\\u9FFF\\uF900-\\uFAFF]{0,3}';
