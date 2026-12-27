@@ -46,7 +46,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     const s = await setup({ fail: Object.assign(new Error('500'), { code: 'server' }) });
     await s.tap();
     assert.equal(s.removed(), false);
-    assert.deepEqual(s.toasts, ['그 기기를 로그아웃시키지 못했습니다. 다시 해 주세요.']);
+    assert.deepEqual(s.toasts, ['그 기기를 로그아웃시키지 못했습니다. 다시 해 주세요']);
   });
   test(`${dir}: 기기 추가 링크: the link as the server made it, copied by its button; none when the server cannot make one`, async () => {
     const s = await setup(); await s.press('.add-dev');

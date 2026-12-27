@@ -100,11 +100,11 @@ async function toShelf(btn) {
 }
 async function takeOut(id) {
   const x = await judg.rowOf(id);
-  if (!x || !await confirmBox('판결문 삭제', `‘${x.court} ${x.no}’ 판결문을 삭제합니다. 내 연구실 모두에서 없어지고 되돌릴 수 없습니다.`, '삭제', true)) return;
-  try { await judg.remove(id); } catch (e) { toast(offline(e) ? '인터넷에 연결되면 삭제할 수 있습니다' : '삭제하지 못했습니다'); return; }
+  if (!x || !await confirmBox('판결문 지우기', `‘${x.court} ${x.no}’ 판결문을 지웁니다. 내 연구실 모두에서 없어지고 되돌릴 수 없습니다.`, '지우기', true)) return;
+  try { await judg.remove(id); } catch (e) { toast(offline(e) ? '인터넷에 연결되면 지울 수 있습니다' : '지우지 못했습니다'); return; }
   closeSheet();
   for (const n of document.querySelectorAll('[data-court-open]')) { const at = asker(n); if (at) at._again(); else if (n.dataset.courtOpen === refOf(x)) dropRow(n); }
-  toast('삭제했습니다');
+  toast('지웠습니다');
 }
 let on = false;
 export function start() {

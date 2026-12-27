@@ -89,7 +89,7 @@ for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
     ['the marks there are, for older ones', '되살리기', '지금 표시 1개를', oldMarks],
     ['학술지 정보 typed in by hand', '다시 읽기', '직접 적은 학술지 정보를', journal],
     ['학술지 정보 typed and not saved', '버리기', '저장하지 않은 내용을', (q) => journal(q, true)],
-    ['a memo', '삭제', '‘심사강도를 비교할 것’ 메모를', on(memos, (w) => w.rd.memoPanelClick({ dataset: { memo: 'delete' }, closest: () => ({ dataset: { mid: 'n1' } }) }))],
+    ['a memo', '지우기', '‘심사강도를 비교할 것’ 메모를', on(memos, (w) => w.rd.memoPanelClick({ dataset: { memo: 'delete' }, closest: () => ({ dataset: { mid: 'n1' } }) }))],
     ['a source typed about and not kept', '버리기', '저장하지 않은 내용을', on(ledger, (w) => w.press('close'))],
     ['a device signed out', '로그아웃시키기', '‘가상 기기’ 기기는', (q) => settings(q, 'device')],
     ['the key of 공유', '끊기', '‘가상 기기’ 키로는', (q) => settings(q, 'inbox')],

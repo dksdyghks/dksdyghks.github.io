@@ -74,7 +74,7 @@ export async function readAll(store, room) {
 // refused and the caller keeps its words as a copy)
 export async function write(store, room, draft, now = Date.now(), rev = newRev()) {
   const next = { ...draft, rev, at: now };
-  if (!await store.swap('kv', keyOf(room, draft.id), draft.rev || '', next)) throw Object.assign(new Error('다른 곳에서 바뀐 글입니다.'), { conflict: true });
+  if (!await store.swap('kv', keyOf(room, draft.id), draft.rev || '', next)) throw Object.assign(new Error('다른 곳에서 바뀐 글입니다'), { conflict: true });
   return next;
 }
 // (a deletion is noted: only a draft deleted by the reader is deleted on the server — never one merely missing here, as after

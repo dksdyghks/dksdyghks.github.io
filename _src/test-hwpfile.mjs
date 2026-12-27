@@ -602,13 +602,13 @@ test('a new document: left empty, nothing of it is kept; with words in it, they 
   let v = await open(); assert.equal(v.editing, true); assert.ok(v.arts[0].contains(r.page.getSelection().focusNode), 'to be written in at once'); v.destroy(); await r.fresh(); assert.deepEqual([r.kv.size, r.S.written.size], [0, 0]);
   v = await open(); put(v, '지울 말'); await v.keep(); assert.equal(r.kv.size, 1); const l = v.doc.sections[0].list; l.paras = [edit(l.paras[0], 0, l.paras[0].c.length, '')]; v.dirty(); await v.keep(); assert.equal(r.kv.size, 0, 'taken out again: empty');
   put(v, '가상의 첫 줄'); await v.keep(); v.destroy(); assert.deepEqual([r.S.written.get('new-1').name, r.S.written.get('new-1').kind], ['가상의 첫 줄', 'hwpx']); v = await open(); assert.deepEqual([says(v.doc), v.saved], [[['가상의 첫 줄']], false]);
-  r.clock.off = true; await v.save(); assert.deepEqual([w.box(), r.said.at(-1)], [null, '인터넷에 연결되면 저장할 수 있습니다. 고친 내용은 이 기기에 남아 있습니다.']); r.clock.off = false;
+  r.clock.off = true; await v.save(); assert.deepEqual([w.box(), r.said.at(-1)], [null, '인터넷에 연결되면 저장할 수 있습니다 고친 내용은 이 기기에 남아 있습니다']); r.clock.off = false;
   await v.save(); assert.equal(w.box().querySelector('input').value, '가상의 첫 줄 (2)'); assert.deepEqual(name('가상의 첫 줄'), ['이 폴더에 같은 이름이 있습니다.', true]); assert.deepEqual(name(' '), ['', true]); assert.deepEqual(name('가상의 첫 줄', 'd'), ['', false]);
   await w.go(); assert.deepEqual(told, [['addFile', '가상의 첫 줄.hwpx', 'd']]); assert.deepEqual([w.box(), v.saved, r.kv.has('hwp:draft:new-1'), r.S.written.size, r.said.at(-1)], [null, true, false, 0, '책장에 저장했습니다']); assert.match(v.file.id, /^id/);
 });
 test('다른 이름으로 저장: the file it was opened from stays as it is, and the next 저장 is of the new one', async () => {
   const bytes = hwpx(), w = await writing([{ id: 'f', name: '가상.hwpx', folder: null, stars: [1] }], bytes), { r, told, put } = w, v = await r.open(); r.files.set('f', { id: 'f', name: '가상.hwpx', folder: null, stars: [1] }); await v.render(); v.setEditing(true);
-  await v.saveAs(); assert.equal(w.box().querySelector('input').value, '가상 (2)'); await w.go(); assert.deepEqual(told, [['addFile', '가상 (2).hwpx', null]], 'nothing is told of the first'); assert.equal(r.said.at(-1), '새 파일로 저장했습니다. 처음 파일은 그대로 있습니다.');
+  await v.saveAs(); assert.equal(w.box().querySelector('input').value, '가상 (2)'); await w.go(); assert.deepEqual(told, [['addFile', '가상 (2).hwpx', null]], 'nothing is told of the first'); assert.equal(r.said.at(-1), '새 파일로 저장했습니다. 처음 파일은 그대로 있습니다');
   const now = v.file.id; assert.notEqual(now, 'id' + crc32(bytes), 'nothing changed in it, and still another file to the shelf'); r.files.set(now, { id: now, name: '가상 (2).hwpx', folder: null }); put(v, '또 '); await v.save(); assert.deepEqual(told.slice(1), [['addFile', '가상 (2).hwpx', null], ['trashFile', now, undefined]]);
 });
 for (const [name, make] of SETS) test(name + ' ①②③ put in one after another from the window that stays open: three steps back', async () => {
@@ -672,7 +672,7 @@ test('another device saved the file: 저장 asks, and this device’s words go b
   assert.equal(asks.length, 1); assert.match(asks[0][0], /다른 기기에서 이 문서를 저장했습니다/); assert.match(asks[0][1], /충돌 사본/); assert.equal(asks[0][2], '충돌 사본으로 저장');
   assert.deepEqual(told.map((o) => o.map((x) => x.op)), [['addFile', 'updateFile']]);
   assert.deepEqual([told[0][0].file.name, told[0][0].file.orig, told[0][0].file.folder], ['가상 (충돌 사본).hwpx', '가상 (충돌 사본).hwpx', null]);
-  assert.deepEqual([v.file.name, v.file.id !== 'f', v.saved, r.said.at(-1)], ['가상 (충돌 사본).hwpx', true, true, '충돌 사본으로 저장했습니다. 다른 기기에서 저장한 파일은 그대로 있습니다.']);
+  assert.deepEqual([v.file.name, v.file.id !== 'f', v.saved, r.said.at(-1)], ['가상 (충돌 사본).hwpx', true, true, '충돌 사본으로 저장했습니다. 다른 기기에서 저장한 파일은 그대로 있습니다']);
   assert.deepEqual(r.S.index.files.map((x) => [x.id === 'g' || x.id === 'f' ? x.id : 'copy', !!x.trashed]).sort(), [['copy', false], ['f', true], ['g', false]]);
   assert.equal(uploaded.length, 1);
 });

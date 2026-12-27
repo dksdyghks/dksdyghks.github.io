@@ -263,7 +263,7 @@ async function kciNewSec(sec, live) {
       html += recRow(x, shelf, {x:!OPEN,jtap:true});
     }
     const through = /^\d{4}-\d\d-\d\d$/.test(idx?.through) ? unbroken(idx.through.split('-').map(Number).join('. ')+'.')+'까지 모은 논문' : '지금까지 모은 논문';
-    const status = failed ? (navigator.onLine?'발행월 목록을 불러오지 못했습니다.':'이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요.') :
+    const status = failed ? (navigator.onLine?'발행월 목록을 불러오지 못했습니다':'이 기기에 저장되지 않은 발행월입니다. 연결 후 다시 열어 주세요') :
       noTopics ? '관심 분야를 불러오지 못해 법학 전 분야를 표시합니다' : '';
     const lastKey = [...byMonth.keys()].at(-1);
     const noMatch = focused && lastKey && !byMonth.get(lastKey).length && loaded.get(lastKey)?.length;
@@ -271,7 +271,7 @@ async function kciNewSec(sec, live) {
     const empty = failed ? '목록을 불러오지 못했습니다' : noMatch ?
       monthName(lastKey)+(byMonth.size>1?'까지':'에')+' 표시할 관심 논문이 없습니다' :
       '이 기간에 표시할 수집 논문이 없습니다';
-    const moreLabel = failed || (!idx && !more) ? '목록 다시 불러오기' : older ? monthName(older)+' 더 보기' : '더 보기';
+    const moreLabel = failed || (!idx && !more) ? '다시 시도' : older ? monthName(older)+' 더 보기' : '더 보기';
     sec.hidden = false;
     sec.innerHTML = '<div class="kci-filter"><select aria-label="발행월"><option value="">최근 발행순</option>'+options+'</select>'+(OPEN?'':'<select aria-label="학술지 범위">'+options2+'</select>')+'</div>'+
       '<p class="kci-foot" role="status">'+esc((status || (idx?through:'KCI 논문 목록에 닿지 않습니다'))+note)+'</p>'+

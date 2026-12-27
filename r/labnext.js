@@ -76,7 +76,7 @@ async function openPane(env, rd, info, onClose) {
       sourceLine: () => rd.o?.sourceLine?.() || '', openFile: (id, page) => env.openFile?.(id, { page }), onClose });
     if (pane) paneNow = { rd, pane };
     return pane;
-  } catch (err) { env.toast?.('원고 창을 열지 못했습니다. 다시 해 주세요.'); return null; }
+  } catch (err) { env.toast?.('원고 창을 열지 못했습니다. 다시 해 주세요'); return null; }
 }
 // 원고 from the menu (pressed again, a PC's goes away), or at a footnote of a draft (at: { id, link })
 let standing = false;
@@ -166,7 +166,7 @@ async function exportRefs(env, what, { R, recs, cases, name, say, close }) {
       if (env.saveFile(K[what](D.listDoc('참고문헌', groups)), name + '.' + what)) say('내려받았습니다');
       else close();
     }
-  } catch (err) { say('만들지 못했습니다. 다시 해 주세요.'); }
+  } catch (err) { say('만들지 못했습니다. 다시 해 주세요'); }
 }
 export async function refsDialog(env, rows) {
   if ((env.live && !env.live()) || document.querySelector('.rx-dialog')) return true;

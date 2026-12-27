@@ -319,7 +319,7 @@ async function settings() {
       if (!(await (key ? confirmBox('공유 키 끊기', `‘${d.name}’ 키로는 더 이상 책장에 넣을 수 없습니다. 다시 쓰려면 새 키를 만들어야 합니다.`, '끊기', true)
         : confirmBox('기기 로그아웃', `‘${d.name}’ 기기는 다시 비밀번호를 넣어야 책장을 열 수 있습니다.`, '로그아웃시키기', true)))) return;
       try { await api.dropDevice(b.dataset.drop); }
-      catch (e) { toast(offline(e) ? unreached('로그아웃시킬 수 있습니다') : key ? '공유 키를 끊지 못했습니다. 다시 해 주세요.' : '그 기기를 로그아웃시키지 못했습니다. 다시 해 주세요.', 4200); return; }
+      catch (e) { toast(offline(e) ? unreached('로그아웃시킬 수 있습니다') : key ? '공유 키를 끊지 못했습니다. 다시 해 주세요' : '그 기기를 로그아웃시키지 못했습니다. 다시 해 주세요', 4200); return; }
       b.closest('li').remove(); toast(key ? '공유 키를 끊었습니다' : '로그아웃시켰습니다');
     };
   } catch (e) { $('.devs', box).innerHTML = `<li class="none">${offline(e) ? unreached('볼 수 있습니다', '열어 보세요') : '지금은 기기 목록을 불러오지 못했습니다'}</li>`; }

@@ -196,8 +196,8 @@ async function paint(sec, st) {
   } catch (e) {
     if (!live()) return;
     // nothing to show: one quiet line (and, offline, it tries again by itself once the device is back online)
-    // (not offline: a quiet 다시 불러오기 beside it — the court's service is often only slow for a moment)
-    card.innerHTML = `<p class="cn-quiet">${esc(whyNot(e, st.side === 'ct' ? '법원' : undefined))}${e && e.code === 'offline' ? '' : ' · <button type="button" class="law-eg" data-cn-retry>다시 불러오기</button>'}</p>`;
+    // (not offline: a quiet 다시 시도 beside it — the court's service is often only slow for a moment)
+    card.innerHTML = `<p class="cn-quiet">${esc(whyNot(e, st.side === 'ct' ? '법원' : undefined))}${e && e.code === 'offline' ? '' : ' · <button type="button" class="law-eg" data-cn-retry>다시 시도</button>'}</p>`;
     sec.classList.add('cn-off');
     if (e && e.code === 'offline') addEventListener('online', () => { if (live()) paint(sec, st); }, { once: true });
   }

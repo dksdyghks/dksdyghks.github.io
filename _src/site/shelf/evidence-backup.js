@@ -6,10 +6,10 @@ const magic=encoder.encode('0128-EV1\n');
 const limit=24*1024*1024;
 const maxRows=12000;
 const kindSet=new Set(['판결','헌재결정','법령','의안','논문','PDF','메모']);
-const invalid=()=>new Error('백업 파일의 형식이나 내용을 확인하세요.');
+const invalid=()=>new Error('백업 파일의 형식이나 내용을 확인하세요');
 
 async function fileKey(password,salt) {
-  if (!password) throw new Error('백업 암호를 입력하세요.');
+  if (!password) throw new Error('백업 암호를 입력하세요');
   const material=await crypto.subtle.importKey('raw',encoder.encode(password),'PBKDF2',false,['deriveKey']);
   return crypto.subtle.deriveKey({name:'PBKDF2',hash:'SHA-256',salt,iterations:600000},material,
     {name:'AES-GCM',length:256},false,['encrypt','decrypt']);
@@ -38,7 +38,7 @@ export async function seal(room,parts,password) {
   const salt=crypto.getRandomValues(new Uint8Array(16));
   const iv=crypto.getRandomValues(new Uint8Array(12));
   const bytes=encoder.encode(JSON.stringify({room,parts}));
-  if (bytes.length+magic.length+44>limit) throw new Error('백업 파일의 최대 크기는 24MB입니다.');
+  if (bytes.length+magic.length+44>limit) throw new Error('백업 파일의 최대 크기는 24MB입니다');
   const key=await fileKey(password,salt);
   const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:magic},key,bytes);
   return new Blob([magic,salt,iv,encrypted],{type:'application/octet-stream'});
@@ -60,7 +60,7 @@ export async function unseal(file,password) {
     const iv=bytes.subarray(p+16,p+28);
     const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv,additionalData:magic},key,bytes.subarray(p+28));
     data=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(plain));
-  } catch { throw new Error('암호가 다르거나 파일이 손상되었습니다.'); }
+  } catch { throw new Error('암호가 다르거나 파일이 손상되었습니다'); }
   const {room,parts,rows}=data;
   // (a file of the former 근거함: its rows alone)
   return {room,parts:parts || [{format:'0128-reading-memos',version:1,room,documents:[],evidence:rows}]};

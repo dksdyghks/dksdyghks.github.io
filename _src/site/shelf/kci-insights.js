@@ -81,7 +81,7 @@ export function chooseTopics(value,{sheet,esc,apply}) {
     if(!labels.length && !words.value.replace(/[,\s，]/g,'')) {status.textContent='주제나 추가 단어를 하나 이상 선택해 주세요';return;}
     save.disabled=true;
     try { await apply(preferences({labels,terms:words.value}),box); }
-    catch {status.textContent='저장하지 못했습니다. 저장 공간을 확인해 주세요.';save.disabled=false;}
+    catch {status.textContent='저장하지 못했습니다. 저장 공간을 확인해 주세요';save.disabled=false;}
   };
   return box;
 }
@@ -193,7 +193,7 @@ export function mount(root,{keys,today,load,hidden,esc,cached}) {
     }
     if(!live()) return;
     if(failed.length) {
-      out.innerHTML=`<p role="status">${failed.join(', ')} 자료가 없어 비교를 보류했습니다. 연결 후 다시 시도하거나 기간을 바꿔 주세요.</p><button type="button" class="btn">다시 확인</button>`;
+      out.innerHTML=`<p role="status">${failed.join(', ')} 자료가 없어 비교를 보류했습니다. 연결 후 다시 시도하거나 기간을 바꿔 주세요.</p><button type="button" class="btn">다시 시도</button>`;
       out.querySelector('button').onclick=refresh;
       return;
     }

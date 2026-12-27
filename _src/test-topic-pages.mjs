@@ -98,7 +98,7 @@ for(const dir of ['site/shelf','../1502']) {
     const h=await open(dir,{}, {fallback:papers(25)});
     assert.equal(h.ids().length,10);
     await h.more.onclick();assert.equal(h.ids().length,25);
-    assert.match(h.sec.innerHTML,/목록 다시 불러오기/);
+    assert.match(h.sec.innerHTML,/다시 시도/);
   });
 }
 test('the room without local interests never loads a topic module',async()=>{

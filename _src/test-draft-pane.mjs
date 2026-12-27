@@ -214,19 +214,19 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     const p = await open([draft('a', '긴 글', 1000)]), f = p.fields().at(-1), most = M.LIMITS.text;
     const paste = (n) => { f.focus(); f.value = '가'.repeat(Math.min(n, most)); f.selectionStart = f.selectionEnd = f.value.length; p.pane.querySelector('.sd-blocks').fire('input', { target: f }); };   // (the field's own maxlength cuts it)
     paste(most - 1); assert.deepEqual(p.said, []);
-    paste(most + 6000); assert.deepEqual(p.said.map((x) => x[0]), ['한 문단에는 20,000자까지 들어갑니다.']);
+    paste(most + 6000); assert.deepEqual(p.said.map((x) => x[0]), ['한 문단에는 20,000자까지 들어갑니다']);
   });
 
   onDesk('the backup file: named after the day here, with every draft there is, and it can be brought back', async () => {
     mock.timers.setTime(Date.parse('2026-12-23T16:30:00Z'));   // (01:30 on the 24th in Korea)
     const p = await open(Array.from({ length: 70 }, (_, i) => ({ ...draft('d' + i, '글 ' + i, 1000 + i), blocks: [M.block('body', i + '가'.repeat(19000)), M.block('body', '나'.repeat(19000))] })));
     await p.out('backup'); const [[name, file]] = p.files; assert.equal(name, '내원고-2026-12-24.json');
-    const q = await open(); await q.bring(await file.text()); assert.deepEqual(q.said, [['글 70편을 가져왔습니다.']]); assert.deepEqual(q.titles(), p.titles());
+    const q = await open(); await q.bring(await file.text()); assert.deepEqual(q.said, [['글 70편을 가져왔습니다']]); assert.deepEqual(q.titles(), p.titles());
   });
 
   onDesk('a Word or 한글 file of the 원고 is said to be made where it is a download; handed to a share sheet, nothing is claimed', async () => {
     const p = await open([{ ...draft('a', '글', 1), blocks: [M.block('body', '문단')] }]);
-    await p.out('docx'); assert.deepEqual([p.files.length, p.said.map((x) => x[0])], [1, ['Word 파일을 만들었습니다.']]);
+    await p.out('docx'); assert.deepEqual([p.files.length, p.said.map((x) => x[0])], [1, ['Word 파일을 만들었습니다']]);
     p.sure.shared = true; await p.out('docx'); await p.out('hwpx'); assert.deepEqual([p.files.length, p.said.length], [3, 1]);
   });
   onDesk('a backup taken while the device is full holds the words on the screen; one taken of an emptied draft, what is kept of it', async () => {

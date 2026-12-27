@@ -127,7 +127,7 @@ function favSet(k, on, x) {
     if (FV.map[k] === e) {
       if (slot.committed) FV.map[k] = slot.committed; else delete FV.map[k];
       favIndex(); favShow();
-      toast('즐겨찾기 변경을 저장하지 못했습니다. 저장 공간과 다른 탭의 변경 사항을 확인해 주세요.', 6000);
+      toast('즐겨찾기 변경을 저장하지 못했습니다. 저장 공간과 다른 탭의 변경 사항을 확인해 주세요', 6000);
     }
     return false;
   });
@@ -163,7 +163,7 @@ function favToggle(x, own = '') {
     return { on: false, key: ms[0], back: () => favSet(ms[0], true, was) };
   }
   const k = own || favKey(x); if (!k) return null;
-  if (FV.map[k]?.on) { toast('같은 제목의 다른 논문이 있어 추가하지 않았습니다.'); return null; }
+  if (FV.map[k]?.on) { toast('같은 제목의 다른 논문이 있어 추가하지 않았습니다'); return null; }
   const saved = favSet(k, true, x);
   if (x.kci && kciHidden(x.kci)) saved.then(ok => { if (ok) kciSetHidden([x.kci], false); });   // (a paper set aside as 관심 없음, bookmarked: no longer set aside)
   return { on: true, key: k, x, saved };

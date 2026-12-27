@@ -68,7 +68,7 @@ export async function fillDay(sec, st, live) {
   box.dataset.day = d.date;
   if (got.every((g) => g.e)) {   // (offline: read again by itself once the device is back online)
     const off = got[0].e.code === 'offline'; box.dataset.day = '';
-    box.innerHTML = head(0) + `<p class="cn-quiet">${esc(whyNot(got[0].e, '법원'))}${off ? '' : ' · <button type="button" class="law-eg" data-cn-retry>다시 불러오기</button>'}</p>`;
+    box.innerHTML = head(0) + `<p class="cn-quiet">${esc(whyNot(got[0].e, '법원'))}${off ? '' : ' · <button type="button" class="law-eg" data-cn-retry>다시 시도</button>'}</p>`;
     if (off) addEventListener('online', () => { if (live() && st.date === d.date) fillDay(sec, st, live); }, { once: true });
     return;
   }

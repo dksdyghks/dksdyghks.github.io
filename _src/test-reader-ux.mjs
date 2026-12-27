@@ -99,22 +99,22 @@ for (const dir of DIRS) {
     return { rd, A, note, p0, setFail: (v) => { failNext = v; }, calls: () => calls };
   }
 
-  test(dir + ' a footnote whose next page could not be read says the rest is unconfirmed, and only a confirmed failure offers 다시 읽기', async () => {
+  test(dir + ' a footnote whose next page could not be read says the rest is unconfirmed, and only a confirmed failure offers 다시 시도', async () => {
     const { rd, note } = await noteFixture();
     const text = await rd.wholeNote(rd.pages[0], note);
     assert.equal(text, '그 결정이 기준을 바꾼 논거를 충분히 대지');
     assert.equal(note.cut, 1); assert.equal(note.cutFail, 1);
     const bad = rd.footCutHtml({ kind: 'footnote', no: 1, cut: note.cut, fail: note.cutFail });
     assert.match(bad, /각주 1 · 이어지는 부분 확인 필요/);
-    assert.match(bad, /다시 읽기/);
+    assert.match(bad, /다시 시도/);
     // a cut that could be checked (not a failed read) says so without a retry
     assert.match(rd.footCutHtml({ kind: 'footnote', no: 1, cut: 1, fail: 0 }), /각주 1 · 이어지는 부분 확인 필요/);
-    assert.doesNotMatch(rd.footCutHtml({ kind: 'footnote', no: 1, cut: 1, fail: 0 }), /다시 읽기/);
+    assert.doesNotMatch(rd.footCutHtml({ kind: 'footnote', no: 1, cut: 1, fail: 0 }), /다시 시도/);
     assert.equal(rd.footCutHtml({ kind: 'footnote', no: 1, cut: 0 }), '');
     assert.equal(rd.footCutHtml({ kind: 'footnote', no: 1 }), '');
   });
 
-  test(dir + ' 다시 읽기 reads the following page again and the note becomes whole', async () => {
+  test(dir + ' 다시 시도 reads the following page again and the note becomes whole', async () => {
     const { rd, note, setFail } = await noteFixture();
     const part = await rd.wholeNote(rd.pages[0], note);
     assert.equal(note.cutFail, 1);
@@ -150,7 +150,7 @@ for (const dir of DIRS) {
     assert.equal(n.cut, 1, 'reaching the margin: the rest is unconfirmed');
     assert.ok(!n.cutFail, 'no failure was seen, so no retry is offered');
     assert.match(rd.footCutHtml({ kind: 'footnote', no: 7, cut: n.cut, fail: n.cutFail }), /각주 7 · 이어지는 부분 확인 필요/);
-    assert.doesNotMatch(rd.footCutHtml({ kind: 'footnote', no: 7, cut: n.cut, fail: n.cutFail }), /다시 읽기/);
+    assert.doesNotMatch(rd.footCutHtml({ kind: 'footnote', no: 7, cut: n.cut, fail: n.cutFail }), /다시 시도/);
     const short = { no: 8, text: '짧은 스캔 각주.' };
     await rd.wholeNote({ n: 0 }, short);
     assert.equal(short.cut, undefined, 'no cut flag is not taken for proof it is whole');

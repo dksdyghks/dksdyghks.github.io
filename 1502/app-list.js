@@ -354,7 +354,7 @@ async function doOps(ops, done, draw = (f) => f()) {   // (draw: how the list go
     else if (done) toast(done);
     return r;
   } catch (e) {
-    toast(offline(e) ? (noNet() ? unreached('할 수 있습니다') : '서버에 닿지 않아 하지 못했습니다 · 잠시 뒤 다시 해 주세요') : '처리하지 못했습니다. 다시 해 주세요.', 4200);
+    toast(offline(e) ? (noNet() ? unreached('할 수 있습니다') : '서버에 닿지 않아 하지 못했습니다 · 잠시 뒤 다시 해 주세요') : '처리하지 못했습니다. 다시 해 주세요', 4200);
     return false;
   }
 }

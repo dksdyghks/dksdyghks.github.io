@@ -160,7 +160,7 @@ export class ReaderFind {
     const scan = !k && n.textContent && !this.findRequest && this.o?.scan?.();   // (a scan not read yet has its words still to come: '없음' is not known)
     if (scan) n.textContent = scan.doing || '글자 읽기';
     n.disabled = k ? !this.panelOver() : !(scan && !scan.doing);
-    if (k && this.panelOver()) { n.setAttribute('aria-label', `검색 결과 ${this.hitsMore ? k + '곳 넘게' : k + '곳'} ${list.hidden ? '보기' : '닫기'}`); n.setAttribute('aria-expanded', String(!list.hidden)); }
+    if (k && this.panelOver()) { n.setAttribute('aria-label', `검색 결과 ${this.hitsMore ? k + '곳+' : k + '곳'} ${list.hidden ? '보기' : '닫기'}`); n.setAttribute('aria-expanded', String(!list.hidden)); }
     else { n.removeAttribute('aria-label'); n.removeAttribute('aria-expanded'); }
     this.findLay();
   }

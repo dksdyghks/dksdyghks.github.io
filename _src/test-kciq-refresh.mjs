@@ -118,5 +118,5 @@ test('a journal opened while the index cannot be opened says so and offers anoth
   await journalView(Object.assign(cols,{querySelectorAll:()=>[]}),c,()=>true);
   assert.equal(asked,'공법연구');   // (the journal's name stands where a question does)
   assert.match(list.innerHTML,/목록을 불러오지 못했습니다/);
-  assert.equal(list.last.textContent,'다시 불러오기');
+  assert.equal(list.last.textContent,'다시 시도');
 });

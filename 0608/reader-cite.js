@@ -306,10 +306,10 @@ export class ReaderCite {
   }
   // (a note whose last line runs to the edge may go on in the next column or page. When what follows could not be read — or a
   // scan has no word whether it goes on — the box says so in a line of its own, outside the footnote's words: copying the
-  // note, by its button or through what noteHtml gives, never includes it. 다시 읽기 only where reading it failed)
+  // note, by its button or through what noteHtml gives, never includes it. 다시 시도 only where reading it failed)
   footCutHtml(v) {
     if (!v || v.kind !== 'footnote' || !v.cut) return '';
-    return `<div class="note-cut" role="status"><span>${esc(`각주 ${v.no} · 이어지는 부분 확인 필요`)}</span>${v.fail ? '<button type="button" class="note-again" data-act="again">다시 읽기</button>' : ''}</div>`;
+    return `<div class="note-cut" role="status"><span>${esc(`각주 ${v.no} · 이어지는 부분 확인 필요`)}</span>${v.fail ? '<button type="button" class="note-again" data-act="again">다시 시도</button>' : ''}</div>`;
   }
   async footAgain(v) {
     if (!v || v.kind !== 'footnote' || v.busy) return;
@@ -324,14 +324,14 @@ export class ReaderCite {
         p = { n: q, items: r.page, pdfPage: r.pdfPage };
         note = this.notesOf(p).notes.find((x) => x.no === v.no);
       }
-      if (!note) { if (this.noteView === v) { v.busy = false; btn && (btn.disabled = false, btn.textContent = '다시 읽기'); } return; }
+      if (!note) { if (this.noteView === v) { v.busy = false; btn && (btn.disabled = false, btn.textContent = '다시 시도'); } return; }
       note.whole = undefined;   // (a fresh reading of the columns and pages that follow)
       const text = await this.wholeNote(p, note);
       if (this.noteView !== v) return;
       v.busy = false; v.text = text; v.cut = note.cut; v.fail = note.cutFail;
       this.noteShow(v);   // (its links, words and this line made afresh; still outside the copied words)
     } catch (e) {
-      if (this.noteView === v) { v.busy = false; if (btn) { btn.disabled = false; btn.textContent = '다시 읽기'; } this.o.toast?.('이어지는 부분을 다시 읽지 못했습니다', 3600); }
+      if (this.noteView === v) { v.busy = false; if (btn) { btn.disabled = false; btn.textContent = '다시 시도'; } this.o.toast?.('이어지는 부분을 다시 읽지 못했습니다', 3600); }
     }
   }
   // (a judgment opened from a note's box: the note, and the page it is on)

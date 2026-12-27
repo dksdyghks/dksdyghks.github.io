@@ -51,7 +51,7 @@ function sectionXML(doc) {
 
 // the parts of the package, by path and in the order they are stored (for the tests) — and the file
 export function hwpxParts(doc) {
-  if (!doc || !doc.paragraphs || !doc.paragraphs.length) throw new Error('내보낼 내용이 없습니다.');
+  if (!doc || !doc.paragraphs || !doc.paragraphs.length) throw new Error('내보낼 내용이 없습니다');
   const style = styleOf(doc.style || {}), refs = doc.paragraphs.some((p) => p.kind === 'ref');
   doc = { ...doc, notes: doc.notes || [], style };
   return {...parts,

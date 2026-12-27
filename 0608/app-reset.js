@@ -108,7 +108,7 @@ async function resetDevice() {
   app.inert = true;   // (nothing is written while it is counted and let go)
   try {
     toast('이 기기에만 있는 것을 서버에 올리는 중입니다…', 1e9);   // (until the act ends)
-    if (await otherWindow()) { toast('다른 창에도 연구실이 열려 있습니다. 그 창을 닫고 다시 해 주세요.', 6000); return; }
+    if (await otherWindow()) { toast('다른 창에도 연구실이 열려 있습니다. 그 창을 닫고 다시 해 주세요', 6000); return; }
     await api.me(8000);   // (a server that says nothing holds the screen no longer than this)
     const { rows, ways } = await sendAll();
     if (rows.length) { hideToast(); stopped(rows, ways); return; }
@@ -121,7 +121,7 @@ async function resetDevice() {
     location.reload();
   } catch (e) {
     if (!api.hasToken()) { location.reload(); return; }   // (let go by the server, and then stopped: the sign-in, over what is left)
-    toast(offline(e) ? unreached('초기화할 수 있습니다') : '초기화하지 못했습니다. 잠시 뒤 다시 해 주세요.', 6000);
+    toast(offline(e) ? unreached('초기화할 수 있습니다') : '초기화하지 못했습니다. 잠시 뒤 다시 해 주세요', 6000);
   } finally { busy = false; app.inert = false; }
 }
 
