@@ -647,11 +647,12 @@ function tagOf(set) {   // (a Set by what is in it, whatever order it was filled
   tags.set(set, { size: set.size, tag: set.size + '.' + h });
   return tags.get(set).tag;
 }
-const narrowKey = (o) => { const [a, b] = range(o); return (a || b < 9999 ? `|${a}-${b}` : '') + (o?.open ? `|open:${[o.open.also, o.open.not].map((x) => (x ? tagOf(x) : '')).join('/')}${o.open.journal ? '/j' : ''}` : '') + (o?.words ? `|with:${o.words}` : ''); };
+const narrowKey = (o) => { const [a, b] = range(o); return (a || b < 9999 ? `|${a}-${b}` : '') + (o?.open ? `|open:${[o.open.also, o.open.not].map((x) => (x ? tagOf(x) : '')).join('/')}${o.open.journal ? '/j' : ''}` : '') + (o?.mine ? `|mine:${o.mine.tag}` : '') + (o?.words ? `|with:${o.words}` : ''); };
 const inSet = (set, kci) => !!set && !!kci && (set.has(kci) || set.has(Number(String(kci).replace(/^ART/, ''))));
 function narrowed(o, r) {
   const [a, b] = range(o), y = Number(r.y) || 0;
   if ((a || b < 9999) && (y < a || y > b || !y)) return false;
+  if (o.mine && !o.mine.got(r)) return false;   // (내 책장에 있는 것만: got(r), from the shelf the screen keeps)
   if (o.words && !r.said?.has(o.words) && !holds(r, o.words)) return false;
   return !o.open || (!!r.kci && !!o.open.journal?.(r)) || ((r.open || r.free || inSet(o.open.also, r.kci)) && !inSet(o.open.not, r.kci));
 }
@@ -894,7 +895,7 @@ function nearTo([journal, ...ks]) {
 }
 class View {
   constructor(f, sort, journal, idxJournals, o = {}) {
-    this.o = { ...(o.y0 || o.y1 ? { y0: o.y0, y1: o.y1 } : {}), ...(o.open ? { open: o.open } : {}) };
+    this.o = { ...(o.y0 || o.y1 ? { y0: o.y0, y1: o.y1 } : {}), ...(o.open ? { open: o.open } : {}), ...(o.mine ? { mine: o.mine } : {}) };
     this.nk0 = narrowKey(this.o); this.o0 = this.o;
     if (o.words) this.o = { ...this.o, words: o.words };
     this.nk = narrowKey(this.o);
@@ -1318,11 +1319,13 @@ class View {
     const sim = this.f.pool.recs.filter((r) => this.keep(r) && !(hidden && hidden(r)) && this.lv(r) === 1).length;
     // The selected journal has one disjoint index query per name/publisher pair.
     // Other sources (and the unfiltered index sorted different ways) overlap.
-    const indexed = each ? got.reduce((n, s) => n + (s.base === 'idx' ? s.total : 0), 0) : 0;
+    // (내 책장에 있는 것만: what the sources counted is not of this answer — only what was kept here is)
+    const mineOnly = !!this.o.mine;
+    const indexed = each && !mineOnly ? got.reduce((n, s) => n + (s.base === 'idx' ? s.total : 0), 0) : 0;
     // An external catalogue reports its unfiltered total. Count only papers we can actually show, or the local filtered
     // catalogue count. (국회도서관 counts magazine pieces among its articles: that count is no count of papers)
     const mixed = this.f.kind === 'ARTICLE' || this.f.kind === '';
-    const trusted = this.f.strict || this.nk || (this.journalName && !this.j) ? got.filter((s) => s.base === 'idx') : got.filter((s) => !(mixed && s.base === 'nanet' && !s.opts.author));
+    const trusted = mineOnly ? [] : this.f.strict || this.nk || (this.journalName && !this.j) ? got.filter((s) => s.base === 'idx') : got.filter((s) => !(mixed && s.base === 'nanet' && !s.opts.author));
     const exact = Math.max(0, here - sim, indexed, ...trusted.map((s) => s.total));
     const several = !this.j && new Set(got.filter((s) => s.total > 0 && this.pageable(s)).map((s) => s.base)).size > 1;
     const unread = (mixed || this.nk || this.f.strict) && got.some((s) => s.base === 'nanet' && s.more && this.pageable(s));
@@ -1333,7 +1336,7 @@ class View {
   countLine(hidden) {
     const k = this.count(hidden);
     if (!k.n) return '';
-    return [`${k.exact.toLocaleString()}편${k.more ? ' 이상' : ''}`, k.sim ? `비슷한 논문 ${k.sim.toLocaleString()}편` : ''].filter(Boolean).join(' · ');
+    return [`${k.exact.toLocaleString()}편${k.more ? '+' : ''}`, k.sim ? `비슷한 논문 ${k.sim.toLocaleString()}편` : ''].filter(Boolean).join(' · ');   // ('70편+': at least this many — the same '+' 전체's laws count uses)
   }
   state(base) { const l = this.srcs.filter((s) => s.base === base && this.says(s)); return l.find((s) => s.state === 'ok') || l.find((s) => s.state === 'busy') || l[0] || null; }
   hasCites() { return this.f.pool.recs.some((r) => r.c != null && this.keep(r)); }

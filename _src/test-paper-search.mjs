@@ -1093,9 +1093,9 @@ test('the first rows are the same whichever order of the index answers first', a
   assert.deepEqual([all[0].length, all[1], all[2]], [5, all[0], all[0]]);
 });
 
-test('a count says 이상 while a source is still to answer', async () => {
+test('a count says + while a source is still to answer', async () => {
   let come; const { start } = await searching({ rows: [row(1, '저녁노을의 보호')], when: { nanet: new Promise((ok) => { come = ok; }) } }), { v } = start('저녁노을');
-  await until(() => v.srcs.filter((s) => s.base !== 'nanet').every((s) => s.state === 'ok')); assert.equal(v.countLine(), '1편 이상');
+  await until(() => v.srcs.filter((s) => s.base !== 'nanet').every((s) => s.state === 'ok')); assert.equal(v.countLine(), '1편+');
   come(); await until(() => !v.waiting); assert.equal(v.countLine(), '1편');
 });
 

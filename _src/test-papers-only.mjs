@@ -233,7 +233,7 @@ test('the list, its counts, its journals and 더 보기 hold papers only; a kind
   assert.deepEqual(new Set(shown.map((r) => v.label(v.g(r)))), new Set(['']));
   // (the library's own count holds magazine pieces: while it has pages left, what is here is a floor)
   v.srcs.find((s) => s.base === 'nanet').more = true;
-  assert.equal(v.countLine(), '3편 이상');
+  assert.equal(v.countLine(), '3편+');
   const book = made('BOOK', ROWS.slice(6));
   assert.deepEqual(book.v.next(20).map((r) => r.t), ['선거제도 단행본']);
   assert.equal(book.v.count().n, 700);

@@ -45,7 +45,7 @@ for (const room of ['1502','0608']) test(room+' the first screen of 전체: the 
 test('API zero, failure and partial local matches have distinct labels',async()=>{
   const v=state=>({state:k=>k==='kci'?{state,total:0}:k==='idx'?{state:'ok'}:null,srcs:[]});
   assert.match(scope(v('err'),new Set(['idx'])),/모아 둔 논문 · KCI 빠짐$/);
-  assert.match(scope(v('ok'),new Set()),/KCI 0건$/);
+  assert.equal(scope(v('ok'),new Set()),'모아 둔 논문');   // (a source that answered with none is left out of the line)
 });
 test('KCI XML preserves IDs, author and month and fails closed for invalid records',async()=>{
  const {kciParse:parse}=await import('./site/shelf/pfind.js');
@@ -367,5 +367,5 @@ test('a delayed KCI request is not a failed page, and its late answer remains us
   assert.equal(requests.length,3);
   requests[2].resolve('<MetaData><outputData><result><total>0</total></result></outputData></MetaData>');
   await retry;
-  assert.equal(other.label(),'모아 둔 논문 · KCI 0건');
+  assert.equal(other.label(),'모아 둔 논문');   // (KCI answered with none: left out of the line)
 });

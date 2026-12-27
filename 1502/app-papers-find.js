@@ -21,7 +21,7 @@ import { afterSheet, isDoc, isNarrow, isStep, narrowIn, nav, narrowedTo, navNow,
    Asked through the shelf's server (which holds the key). A paper already on this shelf is marked; a paper opens a sheet with its
    abstract, contents and keywords, and the ways to its full text (국회도서관) and to other catalogues (RISS, 구글 학술검색). */
 const ppRows = new Map();   // the papers on screen, for their sheets
-const paperKey = () => [(S.pq || '').trim(), S.pjv || '', S.pj || '', S.ks || 'rel', S.pk ?? 'ARTICLE', S.ps || '', narrowedTo().years || '', narrowedTo().open ? 'open' : '', ...(narrowedTo().words || []), narrowedTo().raw ? 'raw' : '', narrowedTo().near || ''].join('|');
+const paperKey = () => [(S.pq || '').trim(), S.pjv || '', S.pj || '', S.ks || 'rel', S.pk ?? 'ARTICLE', S.ps || '', narrowedTo().years || '', narrowedTo().open ? 'open' : '', narrowedTo().mine ? 'mine' : '', ...(narrowedTo().words || []), narrowedTo().raw ? 'raw' : '', narrowedTo().near || ''].join('|');
 // Treat only an exact article ID, KCI download filename or KCI URL as
 // an identifier. Never pass query strings from a pasted address to libraries.
 function paperId(input) {
@@ -198,9 +198,9 @@ function ppJournal(name) {
 const ppAsked = (q) => [q, ...(narrowedTo().words || [])].join(' ');   // (the question with the words looked for in its answer)
 const ppArt = (kind) => kind === 'ARTICLE' || kind === '';
 const ppChoose = (nk, name, list, now, on) => `<select data-nk="${nk}" aria-label="${name}"${on ? ' class="on"' : ''}>${list.map(([k, t]) => `<option value="${k}"${k === now ? ' selected' : ''}>${t}</option>`).join('')}</select>`;
-// over the list: its order, and only what can be read. Beside it (above it on a narrow screen), what narrows it: the kind,
-// the years, and the journals of the answer
-const ppBarHtml = (sort, cites, kind, none = false, n = narrowedTo()) => `<div class="pp-bar"${none && !n.open ? ' hidden' : ''}><div class="pp-sort" role="group" aria-label="순서"${none ? ' hidden' : ''}>${ppSortsHtml(sort, cites)}</div>${ppArt(kind) ? `<button type="button" data-nk="open" ${ppOn(!!n.open, 'pp-only')}><span>원문<i> 있는 것</i>만</span></button>` : ''}</div>`;
+// over the list: its order, and only what can be read (or only what is on this shelf). Beside it (above it on a narrow screen),
+// what narrows it: the kind, the years, and the journals of the answer — and the way back out of them while none is found
+const ppBarHtml = (sort, cites, kind, none = false, n = narrowedTo()) => `<div class="pp-bar"${none && !n.open && !n.mine ? ' hidden' : ''}><div class="pp-sort" role="group" aria-label="순서"${none ? ' hidden' : ''}>${ppSortsHtml(sort, cites)}</div>${ppArt(kind) ? `<button type="button" data-nk="open" ${ppOn(!!n.open, 'pp-only')}><span>원문<i> 있는 것</i>만</span></button><button type="button" data-nk="mine" ${ppOn(!!n.mine, 'pp-only')} title="내 책장에 있는 논문만"><span>내 책장<i>에 있는 것</i>만</span></button>` : ''}</div>`;
 const ppNarHtml = (kind, journals = '', n = narrowedTo()) => `<div class="pp-fcs"><div class="pp-nar" role="group" aria-label="좁히기">${OPEN ? '' : ppChoose('kind', '자료 종류', papers.KINDS, kind, kind !== 'ARTICLE')}${ppChoose('years', '기간', [...PP_YEARS, ...(/-/.test(n.years) ? [[n.years, yearsText(n.years)]] : []), ['own', '직접 입력']], n.years || '', n.years)}</div>${journals}</div>`;
 // beside the list: how many, and the way back when something here, the order or the journal is not as it was at the start
 // ('1편 · 비슷한 논문 29편': on a phone one over the other; out: with none of those, the sources a phone's line of them cannot name)
@@ -226,8 +226,19 @@ function ppTell(told, html) {
 async function ppNarrowed(kind, n = narrowedTo()) {
   const [y0, y1] = String(n.years || '').split('-').map(Number), o = y1 ? { y0, y1 } : y0 ? { y0: new Date().getFullYear() - y0 + 1 } : {};
   if (n.open && ppArt(kind)) { await Promise.race([paperLinks(), new Promise((ok) => setTimeout(ok, 2000))]); o.open = openIds(); }
+  if (n.mine && ppArt(kind)) o.mine = mineIds();
   if (n.words?.length) o.words = n.words.join(' ');
   return o;
+}
+// 내 책장에 있는 것만: the papers on this shelf as pfind.view's `mine` takes them — by KCI number or by title and author
+// (matchingFile, the same test that puts the 내 책장 badge on a row) — one set for the shelf as it stands, its tag in the
+// view's key so that the same question asked again with it is another answer
+let mineSets = null, mineSeq = 0;
+function mineIds() {
+  if (mineSets?.files === S.index.files) return mineSets.ids;
+  const shelf = shelfTitles(), tag = 'shelf' + (++mineSeq);
+  mineSets = { files: S.index.files, ids: { tag, got: (r) => !!matchingFile(shelf, r) } };
+  return mineSets.ids;
 }
 const ppHidden = (r) => !!(r.kci && kciHidden(r.kci));   // 관심 없음 (KCI papers set aside), on every device
 // An explicit search in 1502 includes papers set aside on the home feed.
@@ -254,10 +265,11 @@ function ppPick(t, cIn) {
   if (nk) {
     const k = nk.dataset.nk, n = narrowedTo(), set = (x) => { S.nar = { ...n, q: (S.pq || '').trim(), ...x }; go(); };
     if (k === 'open') { nk.classList.toggle('on', !n.open); nk.setAttribute('aria-pressed', !n.open); set({ open: !n.open }); }
+    else if (k === 'mine') { nk.classList.toggle('on', !n.mine); nk.setAttribute('aria-pressed', !n.mine); set({ mine: !n.mine }); }
     else if (k === 'word') return true;
     else if (k === 'years') { if (nk.value === 'own') ownYears(nk, n.years || '', (years) => set({ years })); else if (nk.value !== (n.years || '')) set({ years: nk.value }); }
     else if (k === 'kind') { if (nk.value !== kind) { S.pk = nk.value; S.pj = ''; go(); } }
-    else { if (k === 'reset') S.ks = 'rel'; if (k === 'reset' || !ppArt(kind)) S.pk = 'ARTICLE'; S.pj = ''; set({ years: '', open: false, words: [] }); }   // (초기화 · 조건 풀기)
+    else { if (k === 'reset') S.ks = 'rel'; if (k === 'reset' || !ppArt(kind)) S.pk = 'ARTICLE'; S.pj = ''; set({ years: '', open: false, mine: false, words: [] }); }   // (초기화 · 조건 풀기)
     return true;
   }
   const off = t.closest('[data-off]')?.dataset.off, jp = off?.[0] === 'j' ? off.slice(1) : t.closest('[data-jpick]')?.dataset.jpick;
@@ -493,13 +505,20 @@ function syncPaperShelf(list, records) {
 function ppScope(v, onScreen) {
   if (OPEN) return '';
   const ok = b => v.state(b)?.state === 'ok';
-  const a = ['nanet', 'idx'].filter(b => ok(b) && (!onScreen.size || onScreen.has(b))).map(b => pfind.NAMES[b]);
-  const k = v.state('kci'), wait = v.srcs.some(s=>s.state==='busy'), out = ppOutAll(v);
+  const zero = b => { const s = v.state(b); return !!s && s.state === 'ok' && s.total === 0; };   // (answered with none: left out of the line, named on its hover)
+  const a = ['nanet', 'idx'].filter(b => ok(b) && (!onScreen.size || onScreen.has(b)) && !zero(b)).map(b => pfind.NAMES[b]);
+  const wait = v.srcs.some(s=>s.state==='busy'), out = ppOutAll(v);
   if (v.srcs.some(s=>s.base==='kci' && s.state==='delayed')) a.push('KCI 늦어짐');
-  else if (ok('kci')) a.push(wait||k.total>0?'KCI':'KCI 0건');
+  else if (ok('kci') && !zero('kci')) a.push('KCI');
   if (out) a.push(navigator.onLine===false ? '오프라인' : out+' 빠짐');   // (why is said under the list: ppTrouble)
   if (wait) a.push('더 검색 중');
-  return a.join(' · ') || '자료원에 연결하지 못했습니다';
+  if (a.length) return a.join(' · ');
+  return ['nanet', 'idx', 'kci'].some(ok) || wait || out ? '' : '자료원에 연결하지 못했습니다';
+}
+// (every source heard from, with what it answered — the ones the line leaves out included: the line's hover)
+function ppScopeTitle(v) {
+  const parts = ['nanet', 'idx', 'kci'].filter((b) => v.state(b)?.state === 'ok').map((b) => `${pfind.NAMES[b]} ${Number(v.state(b).total || 0).toLocaleString()}편`);
+  return parts.length ? parts.join(' · ') : '';
 }
 // (this device's index, all there is to ask on 0128.kr/search, or a file of it that the question needed)
 const noIndex = (v) => !!v.f?.thin || v.srcs.some((s) => s.base === 'idx' && s.state === 'err');
@@ -645,7 +664,7 @@ function ppPaint(cIn, cols, c, q, got, live) {
   const facetHtml = () => `<button type="button" ${ppOn(!v.j, 'pp-fc')} data-jpick="">모든 학술지</button>${facet.map((j) => `<button type="button" ${ppOn(at(j), 'pp-fc')} data-jpick="${esc(j.name)}"><span>${esc(pfind.facetLabel(j.name))}</span>${j.n ? ` <em>${j.n}</em>` : ''}</button>`).join('')}`;
   const allText = () => { const n = allJournals().length; return `학술지${n ? ` ${n}종` : ''}`; };
   const none = !rows.length && !waiting();   // (nothing found: no orders to choose among)
-  const scopeHtml = () => (late ? `<span class="pp-src">${esc(late)}</span> <button type="button" class="pp-lateb" aria-label="${esc(late)} · 보기"><i>${lateN.toLocaleString()}편 더 </i>보기</button>` : `<span class="pp-src">${esc(ppScope(v, onScreen()))}</span>`);
+  const scopeHtml = () => (late ? `<span class="pp-src">${esc(late)}</span> <button type="button" class="pp-lateb" aria-label="${esc(late)} · 보기"><i>${lateN.toLocaleString()}편 더 </i>보기</button>` : `<span class="pp-src"${ppScopeTitle(v) ? ` title="${esc(ppScopeTitle(v))}"` : ''}>${esc(ppScope(v, onScreen()))}</span>`);
   const out = () => ppOutAll(v);
   ppTell(told, ppToldHtml(kind, countText(), scopeHtml(), facet.length || telling() ? `<div class="pp-js"><div class="pp-facet" role="group" aria-label="학술지">${facetHtml()}</div><button type="button" class="pp-fall" aria-haspopup="dialog" data-jall>${allText()}</button></div>` : '', out()));
   res.innerHTML = `${ppBarHtml(sort, v.hasCites(), kind, none)}
@@ -685,7 +704,7 @@ function ppPaint(cIn, cols, c, q, got, live) {
     const sg = $('.pp-sort', res);
     if (sg) {
       sg.hidden = !list.querySelector('.lrow') && !waiting();
-      sg.parentElement.hidden = sg.hidden && !narrowedTo().open;
+      sg.parentElement.hidden = sg.hidden && !narrowedTo().open && !narrowedTo().mine;
       if (v.hasCites() && !sg.querySelector('[data-ks="cited"]')) sg.insertAdjacentHTML('beforeend', `<button type="button" data-ks="cited" ${ppOn(false)}>피인용</button>`);   // (citation counts came late)
     }
     scope();

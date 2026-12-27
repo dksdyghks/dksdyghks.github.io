@@ -62,7 +62,7 @@ function renderShell() {
         <button class="ib menu-btn" aria-label="폴더 · 휴지통 · 설정">${I.menu}</button>
         <div class="hd-steps">${stepsHtml()}</div>
         <div class="hd-left"></div>
-        <label class="find"${finePointer() ? ' title="Ctrl+K"' : ''}>${I.search}<input type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"><button type="button" class="find-x" aria-label="지우기">${I.close}</button></label>
+        <label class="find"${finePointer() ? ' title="검색 · Ctrl+K · /"' : ''}>${I.search}<input type="search" enterkeyhint="search" autocomplete="off" spellcheck="false"><button type="button" class="find-x" aria-label="지우기">${I.close}</button></label>
         <div class="hd-name"></div>
         <button class="tabs-btn" hidden></button>
         <div class="hd-acts"></div>

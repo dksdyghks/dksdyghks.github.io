@@ -160,7 +160,7 @@ async function lawsInto(at, q, { live, named, said = '' }) {
   const found = names.length || defs.length ? [] : await officialLaws(q).catch((e) => { miss = e; return []; });
   const rows = found.length ? found : blend(defs.map(defRow), names.map(lawNameRow), 2), n = found.length || names.length + defs.length;
   at.innerHTML = (rows.length ? said : '') + rows.slice(0, FEW).join('');
-  return { n, label: names.length >= 30 ? '30개 넘게' : `${n}개`, note: !n && miss && secTrouble('expc', miss) };
+  return { n, label: names.length >= 30 ? '30개+' : `${n}개`, note: !n && miss && secTrouble('expc', miss) };   // (the same '+' the papers count and the laws' own screen use: a count known only up to here)
 }
 /* The sections stand in place from the start, one line each: the first in the wide column, the other two beside it (on a
    narrow screen all three in one). A section is drawn when it has answered and those above it in its column have too (or
@@ -174,6 +174,9 @@ async function allView(box, q, live, commit, early = null) {
   if (!live()) return;
   const into = { papers: papersInto, cases: casesInto, law: lawsInto }, c = $('.content');
   const one = !!oneCase(read);   // (a case by its number: over both columns, the papers on it under it in the wide one)
+  // (a case number or an article: 판례 or 법령 is what was asked — the papers on it are a side, asked on a tap: never a
+  //  '검색 중' left running under an answer that has come)
+  const exact = !!(one || articleAsk(read));
   box.classList.add('of-res'); box.classList.toggle('of-one', one);
   box.innerHTML = kindsFor(read, first).map((k) => lawSec(k, TITLE[k])).join('');
   box.addEventListener('click', (e) => { const b = e.target.closest('.of-all'); if (b) { if (b.dataset.of === 'papers') { S.pk = 'ARTICLE'; S.ks = 'rel'; S.nar = null; } srcGo(b.dataset.of, b.dataset.q || q); } });   // (논문: the kind and the order shown here, all years)
@@ -184,7 +187,6 @@ async function allView(box, q, live, commit, early = null) {
   const bare = new Set();   // (those with nothing to show, and nothing left unasked)
   // (meant: what 논문 read a misspelt question as, or null. unread: those with nothing for the words as typed, asked again when 논문 reads them only later)
   let none = '', meant = null, told; const unread = [];
-  let before = null;   // (the answer of the section above)
   secs.forEach((sec, i) => {
     const kind = sec.dataset.sec, at = $('.law-list', sec), count = (t) => { if (drawn.has(sec)) setText($('.sec-n', sec), t.replace(/ · /g, '\u00a0· ')); }, mine = cols[place[i]];
     const free = () => !secs.some((x, k) => k > i && place[k] === place[i] && drawn.has(x) && seen(x));
@@ -216,6 +218,7 @@ async function allView(box, q, live, commit, early = null) {
         if (r.n) { drawn.add(sec); count(r.label || ''); }
         slotState(sec, r.n, r.note || r.none || '없음');
         if (late) slotFold(sec, r.label || '');
+        const all = $('.of-all', sec); if (all) all.hidden = !(r.n > 1);   // (one result or none: the kind's own screen has nothing more to show)
         if (r.lost || (!r.n && r.note && r.note !== COMMON)) slotAgain(sec, again);
         if (r.none) none = r.none;
         if (r.n || r.note) bare.delete(sec); else bare.add(sec);
@@ -223,9 +226,13 @@ async function allView(box, q, live, commit, early = null) {
       });
       if (!i) commit();
     };
+    if (exact && kind === 'papers') {   // (asked when its 보기 is pressed; until then one quiet line, no '검색 중' over the answer)
+      bare.add(sec); slotState(sec, 1);
+      slotFold(sec, '', () => { if (!live() || !sec.isConnected) return; wanted = true; sec.classList.add('is-wait'); setText($('.slot-st', sec), '검색 중'); start().then(put); });
+      return;
+    }
     // (논문 about an article: more of their index is read for it than for words, so its cases go first; not 법제처's text, which may take long)
-    const got = kind === 'papers' && articleAsk(read) ? before.then(start) : start(), turn = Promise.race([mine.above, ...(mine.hold ? [mine.hold] : [])]);
-    before = got;
+    const got = start(), turn = Promise.race([mine.above, ...(mine.hold ? [mine.hold] : [])]);
     mine.above = Promise.all([mine.above, got]);
     if (mine.hold) got.then(mine.next);
     mine.hold ||= Promise.race([Promise.all([got, wait(HOLD)]), mine.other.then(() => wait(LEAD))]);
