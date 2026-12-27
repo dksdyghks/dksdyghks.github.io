@@ -266,3 +266,22 @@ export function missHtml(t, r, e) {
   const why = e && e.code === 'offline' ? '인터넷에 연결되면 볼 수 있습니다' : e ? '지금은 본문을 불러오지 못했습니다' : `${t === 'expc' ? '' : '이 규칙의 현행 '}본문을 공개 저장소에서 찾지 못했습니다. 국가법령정보센터에서 볼 수 있습니다.`;
   return `<div class="cs-meta">${esc((t === 'expc' ? metaOf(t, r) : [r.kind, t === 'admrul' ? r.dept : r.org, r.date ? `${r.date} ${t === 'admrul' ? '발령' : '공포'}` : '']).filter(Boolean).join(' · '))}</div><p class="cs-wait">${why}</p>`;
 }
+// 법령해석례 the mirror has no file for: 국가법령정보 공동활용 lawService.do?target=expc (through our server, /api/law/item —
+// the owner's OC key) gives 안건명 · 질의요지 · 회답 · 이유. d: that answer ({ ExpcService: {...} }) → a record for expcServiceView, or null
+const drfText = (v) => String(v == null ? '' : v).replace(/<br\s*\/?>/gi, '\n').replace(/<[^>]+>/g, '').replace(/\r/g, '').trim();
+const drfDay = (v) => { const m = /^(\d{4})[.\-]?(\d{2})[.\-]?(\d{2})$/.exec(String(v || '').trim()); return m ? `${m[1]}. ${Number(m[2])}. ${Number(m[3])}.` : ''; };
+export function expcService(d, r) {
+  const s = d && (d.ExpcService || d.expcService || d);
+  if (!s || typeof s !== 'object' || Array.isArray(s)) return null;
+  if (!drfText(s['질의요지']) && !drfText(s['회답']) && !drfText(s['이유'])) return null;
+  return { ...r, name: String(s['안건명'] || r.name || ''), no: String(s['안건번호'] || r.no || ''), asker: String(s['질의기관명'] || r.asker || ''),
+    date: drfDay(s['해석일자'] || s['회신일자']) || r.date || '', seq: String(s['법령해석례일련번호'] || r.seq || ''), drf: s };
+}
+export function expcServiceView(rec) {
+  const s = rec.drf, part = (t, v) => { const x = drfText(v); if (!x) return '';
+    const ps = x.split(/\n+/).map((l) => l.trim()).filter(Boolean).map((l) => `<p class="rl-p">${linkCases(esc(l))}</p>`).join('');
+    return `<section class="cs-sec rl-dpart"><h4>${t}</h4><div class="rl-body">${ps}</div></section>`; };
+  return `<div class="cs-meta">${esc(metaOf('expc', rec).join(' · '))}</div>`
+    + part('질의요지', s['질의요지']) + part('회답', s['회답']) + part('이유', s['이유'])
+    + `<p class="law-note faint rl-src">출처 국가법령정보 공동활용 (법제처)</p>`;
+}
