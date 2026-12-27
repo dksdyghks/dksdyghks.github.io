@@ -5,7 +5,7 @@ import { shared, bulk, $, noNet, unreached, offline, S, noteGone, readerSync, li
 import { markName, markFilter, mfHere, mfLabel, setMarkFilter } from './app-prefs.js';
 import { goTo } from './app-shell.js';
 import { renderBg, narrow, render, labnext } from './app-draw.js';
-import { renderUsage, SORTS, pickAll, pickedFiles, atticBack, readOn, VIEWS2 } from './app-shelf.js';
+import { renderUsage, SORTS, pickAll, pickedFiles, atticBack, readOn, hideResume, VIEWS2 } from './app-shelf.js';
 import { answerClick } from './app-answer-clicks.js';
 import { fgWait } from './app-tables.js';
 import { uploadBox } from './app-upload.js';
@@ -133,6 +133,7 @@ async function toolDo(t, b) {
   else if (t === 'endsel') { S.select = null; render(); }
   else if (t === 'selall') pickAll();
   else if (t === 'readon' || t === 'readpair') readOn(t === 'readpair');
+  else if (t === 'readoff') hideResume();
   else if (t === 'trash' && S.select) {
     const files = [...S.select.files], folders = [...S.select.folders];
     toTrash(files, folders, () => { S.select = null; });   // (picking ends once they go; Esc or 취소 on the question keeps it)

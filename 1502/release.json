@@ -23,7 +23,7 @@
   "app-law-favs.js?v=ceef496c9d": "ceef496c9d",
   "app-law-history.js?v=0577ad3abb": "0577ad3abb",
   "app-law-screens.js?v=be4926f0a4": "be4926f0a4",
-  "app-list.js?v=903037baf0": "903037baf0",
+  "app-list.js?v=9a2415e07e": "9a2415e07e",
   "app-marks.js?v=b0e619aaa4": "b0e619aaa4",
   "app-memo-files.js?v=4a55c78084": "4a55c78084",
   "app-memo-store.js?v=05dbdd92fa": "05dbdd92fa",
@@ -47,15 +47,15 @@
   "app-seeds.js?v=ddb87569c9": "ddb87569c9",
   "app-settings.js?v=9c2a82dd06": "9c2a82dd06",
   "app-share.js?v=8f15c903eb": "8f15c903eb",
-  "app-shelf.js?v=019e0afc42": "019e0afc42",
+  "app-shelf.js?v=7b1e5749e5": "7b1e5749e5",
   "app-shell.js?v=aab294ea77": "aab294ea77",
   "app-steps.js?v=28094139bf": "28094139bf",
   "app-tables.js?v=a97875ced4": "a97875ced4",
   "app-ui.js?v=8b9e4a3c2b": "8b9e4a3c2b",
   "app-upload.js?v=cadf5715a8": "cadf5715a8",
   "app-wip.js?v=b3f749a82a": "b3f749a82a",
-  "app.css?v=83a7bbd42a": "83a7bbd42a",
-  "app.js?v=ebe182c462": "e9148ba8dc",
+  "app.css?v=1d824cd23e": "1d824cd23e",
+  "app.js?v=924e7697e0": "e9148ba8dc",
   "apple-touch-icon.png": "b6491eddde",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -139,5 +139,5 @@
   "verify.js?v=47ad5757f7": "47ad5757f7",
   "zipkit.js?v=c5847faeb2": "c5847faeb2"
  },
- "v": "ebe182c462"
+ "v": "924e7697e0"
 }

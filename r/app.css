@@ -1646,9 +1646,13 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
 .hd-read > small { flex: none; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; letter-spacing: .02em; color: var(--n-acc-ink); }
 .hd-read > b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; color: var(--n-ink); }
 .hd-read > em { flex: none; padding: 2px 8px; border-radius: 999px; background: var(--n-sf0); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--n-acc) 14%, transparent); font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; font-style: normal; line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--n-acc-ink); }
+/* (its ×: a quiet circle hugging the pill's end — fold the pill for this reading; on a touch screen the whole finger's 44px) */
+.hd-readx { flex: none; display: grid; place-items: center; width: 30px; height: 30px; margin-left: -4px; border-radius: 50%; color: var(--n-mute); }
+.hd-readx svg { width: 14px; height: 14px; stroke-width: 2.1; }
+@media (pointer: coarse) { .hd-readx { width: 44px; height: 44px; margin-left: -6px; } }
 .hd-pair { flex: none; display: flex; align-items: center; justify-content: center; gap: 6px; min-width: 40px; height: 40px; padding: 0 10px; border-radius: 10px; font-size: calc(13px * var(--fs, 1)); color: var(--n-ink2); }
 .hd-pair svg { width: 19px; height: 19px; stroke-width: 1.7; }
-:is(.hd-read, .hd-pair) + .sec-act { margin-left: auto; }
+:is(.hd-read, .hd-readx, .hd-pair) + .sec-act { margin-left: auto; }
 .hd-path { display: flex; flex-wrap: wrap; flex: 1 1 0; min-width: 0; height: 44px; margin-left: -6px; overflow: hidden; font-size: calc(14px * var(--fs, 1)); line-height: 44px; color: var(--n-mute); }
 .hd-path > span { display: flex; min-width: 0; max-width: 100%; }
 .hd-path > span > * { flex: none; overflow: hidden; text-overflow: ellipsis; }
@@ -1691,6 +1695,7 @@ svg.pen { fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: r
   .hd-line { gap: 0; padding-right: 0; }
   .hd-line > .btn { margin: 0; }
   .hd-read { margin-left: -6px; padding-left: 10px; }
+  .hd-readx { margin-left: 0; }
   /* what is done with the choice: in the place of the menus' bar, each with its name */
   .picking > .tabbar { visibility: hidden; }
   .sel-acts { margin: 0; }

@@ -51,6 +51,7 @@ function rememberTab() {
 function addTab(id) {
   let t = S.tabs.find((x) => x.id === id);
   if (!t) {
+    if (!S.tabs.length) resumeAgain();   // (no paper was open: a new reading, the 이어 읽기 pill speaks again)
     t = { id, page: null, y: 0, zoom: 1, at: Date.now() };
     S.tabs.push(t);
     while (S.tabs.length > MAX_TABS) { const old = S.tabs.filter((x) => x.id !== id).sort((a, b) => a.at - b.at)[0]; S.tabs = S.tabs.filter((x) => x !== old); }
@@ -213,6 +214,15 @@ const lastN = () => { try { const n = Number(localStorage.getItem(LASTN)); retur
 function noteLastN() { try { localStorage.setItem(LASTN, String(liveFiles().filter((f) => !f.folder).length + childFolders(null).length)); } catch (e) { /* this time only */ } }
 // 이어 읽기, only on the root shelf, in the list's line: the paper last read and not read through, at its place with one press,
 // and after it, when two papers were last side by side, both again. Never papers that have been moved to the trash.
+// No paper open (every window closed): no pill. Its × hides it for this reading on this device (kept as shelf.resumeOff);
+// opening a paper when none is open starts a new reading and the pill speaks again.
+const RESUME_OFF = 'shelf.resumeOff';
+let resumeOff = false; try { resumeOff = localStorage.getItem(RESUME_OFF) === '1'; } catch (e) { /* this device keeps nothing */ }
+function hideResume() {
+  resumeOff = true; try { localStorage.setItem(RESUME_OFF, '1'); } catch (e) { /* this time only */ }
+  render();
+}
+function resumeAgain() { if (resumeOff) { resumeOff = false; try { localStorage.removeItem(RESUME_OFF); } catch (e) { /* none kept */ } } }
 function readingOn() {
   const files = new Map(liveFiles().map((f) => [f.id, f])), pos = S.state.files || {}, { a, b } = S.lastPair || {};
   const pair = a?.id && b?.id && a.id !== b.id && files.has(a.id) && files.has(b.id) ? [a, b] : null;
@@ -221,9 +231,10 @@ function readingOn() {
   return id ? { f: files.get(id), at: pos[id], pair } : pair && { f: files.get(a.id), at: a, pair };
 }
 function readingLine() {
-  const on = readingOn(); if (!on) return '';
+  const on = readingOn(); if (!on || !S.tabs?.length || resumeOff) return '';
   const name = esc(lineName(on.f, titleText)), off = S.select ? ' disabled' : '', pair = on.pair && esc(`나란히: ${on.pair.map((x) => lineName(fileById(x.id), titleText)).join(' · ')}`);
   return `<button type="button" class="hd-read${S.cached.has(on.f.id) ? '' : ' far'}" data-t="readon" title="${name}"${off}><small>이어 읽기</small><b>${name}</b><em>${esc(pageLabel(on.f.id, on.at.page || 0))}</em></button>`
+    + `<button type="button" class="hd-readx" data-t="readoff" aria-label="이어 읽기 숨기기" title="이어 읽기 숨기기"${off}>${I.close}</button>`
     + (on.pair ? `<button type="button" class="hd-pair" data-t="readpair" aria-label="${pair}" title="${pair}"${off}>${I.pair}<span>나란히</span></button>` : '');
 }
 async function readOn(both) {
@@ -440,4 +451,4 @@ async function atticBack(id) {
   } finally { atticBusy.delete(id); }
 }
 
-export { renderTabsBtn, CAP, lineName, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, readOn, pickAll, pickedFiles, patchShelfRows, fileRow, hdIcon, told, renderTrash, attic, atticLoad, atticPaint, atticBack };
+export { renderTabsBtn, CAP, lineName, tabInfo, rememberTab, addTab, moveTabs, switchTab, closeTab, tabsPanel, renderTree, renderUsage, renderHead, SORTS, VIEWS2, sorted, noteLastN, renderFolder, readOn, hideResume, pickAll, pickedFiles, patchShelfRows, fileRow, hdIcon, told, renderTrash, attic, atticLoad, atticPaint, atticBack };
