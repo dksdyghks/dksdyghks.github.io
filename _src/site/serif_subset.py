@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
-"""송공's passage face, Noto Serif KR (SIL Open Font License 1.1, (c) Adobe), served from this site.
+"""The serif face, Noto Serif KR (SIL Open Font License 1.1, (c) Adobe), served from this site.
 
-Why: the serif face sets 송공's passages and choices. Served from 0128.kr it needs no third-party request, and the
-offline worker (psat/sw.js) can keep every piece, so a passage looks the same with no connection.
+Why: the serif face is shared by the pages that use it (LOG and the shelf's documents). Served from 0128.kr it needs
+no third-party request.
 
-What goes in: every character in psat/*.js and psat/index.html (the curated items, the generators' word lists,
-the screens) and 요AI's screens, plus all 2,350 KS X 1001 Hangul syllables as a margin for memos and future items. Hangul is cut
-into slices ordered by how often 송공 uses each syllable, so a page downloads only the slices its text needs
+What goes in: plain ASCII and all 2,350 KS X 1001 Hangul syllables. Hangul is cut
+into slices, so a page downloads only the slices its text needs
 (unicode-range), the way Google Fonts serves Korean. File names carry a content hash, so a changed slice is
 never confused with an old one in any cache.
 
@@ -43,16 +42,8 @@ def fetch_sources():
 
 
 def charset():
-    """Characters 송공 can show, with how often each appears in the question banks and generators."""
+    """Characters the face covers: plain ASCII and all 2,350 KS X 1001 Hangul syllables."""
     freq = {}
-    files = sorted((ROOT / 'psat').glob('*')) + [ROOT / 'yoai' / n for n in ('app.js', 'ai.js', 'index.html')]  # 요AI's screens too
-    for f in files:
-        if f.suffix not in ('.js', '.html') or not f.exists():
-            continue
-        weight = 3 if f.name.startswith(('bank-', 'gen-')) else 1
-        for ch in f.read_text():
-            if ord(ch) >= 0x20:
-                freq[ch] = freq.get(ch, 0) + weight
     for ch in map(chr, range(0x20, 0x7F)):
         freq.setdefault(ch, 0)
     ks = [bytes([hi, lo]).decode('euc-kr') for hi in range(0xB0, 0xC9) for lo in range(0xA1, 0xFF)]
@@ -117,7 +108,7 @@ def build(force=False):
             faces.append(f'@font-face{{font-family:"Noto Serif KR";font-style:normal;font-weight:{w};font-display:swap;'
                          f'src:url({name}) format("woff2");unicode-range:{ranges(map(ord, chars))}}}')
     head = ('/* Noto Serif KR, (c) 2017-2024 Adobe, SIL Open Font License 1.1 (LICENSE.txt next to this file).\n'
-            '   Cut to the letters 송공 shows (plus all KS X 1001 Hangul) by serif_subset.py. */\n')
+            '   Cut to ASCII and all KS X 1001 Hangul by serif_subset.py. */\n')
     (OUT / 'noto-serif-kr.css').write_text(head + '\n'.join(faces) + '\n')
     lic = (ROOT / 'fonts' / 'pretendard' / 'LICENSE.txt').read_text()
     body = lic[lic.index('This Font Software is licensed'):]

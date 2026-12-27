@@ -6,9 +6,10 @@ import {createHash} from 'node:crypto';
 
 const read = path => readFileSync(new URL('../'+path, import.meta.url));
 const origin = 'https://0128.kr';
+const viewTitle = {en:'Yohan Ahn · Public Law — 0128', ko:'안요환 (Yohan Ahn) · 공법학 — 0128'};
 const pages = [
-  {path:'/', lang:'en', title:'0128', card:'Yohan Ahn · 0128'},
-  {path:'/ko/', lang:'ko', title:'0128', card:'안요환 · 0128'},
+  {path:'/', lang:'en', title:viewTitle.en, card:'Yohan Ahn · 0128'},
+  {path:'/ko/', lang:'ko', title:viewTitle.ko, card:'안요환 · 0128'},
   {path:'/log/', lang:'ko', title:'안요환의 LOG', card:'안요환의 LOG'},
 ];
 function imageSize(bytes) {
@@ -65,7 +66,7 @@ for (const {path,lang,title,card} of pages) {
     const views=[...html.matchAll(/<div class="view" id="view-(ko|en)" lang="(ko|en)" data-title="([^"]+)"( hidden)?>/g)];
     assert.equal(views.length,2);
     for(const [,id,declared,label,hidden] of views){
-      assert.equal(id,declared);assert.equal(label,title);assert.equal(Boolean(hidden),id!==lang);
+      assert.equal(id,declared);assert.equal(label,viewTitle[id]);assert.equal(Boolean(hidden),id!==lang);
     }
   });
 }

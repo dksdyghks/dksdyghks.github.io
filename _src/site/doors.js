@@ -1,10 +1,9 @@
-/* Three taps on the 0128. mark in the menu retain the existing shortcut. (12.24, the owner) the large 0128. at the foot
+/* (12.24, the owner) the large 0128. at the foot
    holds two doors, three presses each: 01 the Log's own tools, 28 the page where the owner makes and changes 연구실. */
 (function () {
   'use strict';
   // Every app owns its own access checks. Never put a PIN verifier on the landing page.
   var DOORS = {
-    songgong: { path: '/psat/' },
     log: { path: '/log/', mark: 'log:tools' },
     lab: { path: '/lab/', mark: 'lab:tools' }
   };
@@ -40,11 +39,7 @@
     return name;
   }
   function wire() {
-    Array.prototype.forEach.call(document.querySelectorAll('.profile-logo'), function (el) { door(el, 'songgong'); });
     Array.prototype.forEach.call(document.querySelectorAll('.view .scene'), function (el) { door(el, footDoor); });
-    var h = location.hash.slice(1);
-    // an older bookmark or home-screen icon that points at the app on this page (#songgong) still leads into the app
-    if (h === 'songgong') { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* ignore */ } openApp(h); }
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wire); else wire();
 })();

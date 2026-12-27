@@ -18,19 +18,17 @@ for(const file of ['index.html','ko/index.html','_src/site/doors.js']){
   test(file+' delegates to each app without storing or granting an authenticated session',()=>{
     assert.doesNotMatch(html,/\bsalt\s*:|\bsha256hex\b|askPin\(|door:songgong|\b[0-9a-f]{64}\b/i);
     const {moves,marks,handlers}=run();
-    const press=handlers['.profile-logo'],foot=handlers['.view .scene'];
-    press({});press({});assert.deepEqual(moves,[]);
-    press({});assert.deepEqual(moves,['/psat/']);assert.deepEqual(marks,[]);
+    assert.equal(handlers['.profile-logo'],undefined);   // the mark in the menu is no longer a door
+    const foot=handlers['.view .scene'];
     // The large mark at the foot is two doors, three presses on the same figures each. A press beside them (its dot too) starts the count again.
     const at=(clientX,clientY=40)=>foot({clientX,clientY});
-    at(20);at(80);at(20,200);at(20);at(80);at(120);assert.deepEqual(moves,['/psat/']);
-    at(20);at(80);at(20);assert.deepEqual(moves,['/psat/','/log/']);
+    at(20);at(80);at(20,200);at(20);at(80);at(120);assert.deepEqual(moves,[]);
+    at(20);at(80);at(20);assert.deepEqual(moves,['/log/']);
     at(100);at(180);at(100);assert.equal(moves.at(-1),'/lab/');
-    for(const x of [195,195,195,260,260,260])at(x);assert.equal(moves.length,3);
+    for(const x of [195,195,195,260,260,260])at(x);assert.equal(moves.length,2);
     assert.deepEqual(marks,[['log:tools','1'],['lab:tools','1']]);   // (the two pages that open as the owner's)
-    assert.deepEqual(run('#songgong').moves,['/psat/']);
     // An address opens none of the foot's doors.
-    for(const key of ['#shelf','#paper-near-space','#log','#lab','#find','#ai','#constructor','#toString']){
+    for(const key of ['#songgong','#shelf','#paper-near-space','#log','#lab','#find','#ai','#constructor','#toString']){
       const r=run(key);assert.deepEqual(r.moves,[]);assert.deepEqual(r.marks,[]);
     }
   });
