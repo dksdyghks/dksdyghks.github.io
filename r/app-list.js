@@ -141,7 +141,7 @@ async function toolDo(t, b) {
     moveMany(b, [...S.select.files], [...S.select.folders]);
   } else if (t === 'empty') {
     if (await askPurge({})) doOps([{ op: 'emptyTrash' }], '휴지통을 비웠습니다');
-  }
+  } else if (t === 'docs') goTo('docs');   // (한글 문서만 있는 폴더: 문서에서 보기)
 }
 
 async function fileMenu(id, at) {

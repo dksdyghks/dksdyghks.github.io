@@ -108,7 +108,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   test(dir + ' a paper that could not be opened leaves no empty place behind: the next Back leaves the folder it was tapped in', async () => {
     for (const doc of [false, true]) {
       const past = [{ nav: { kind: 'home', folder: null }, depth: 0 }, { nav: { kind: 'home', folder: 'f' }, depth: 1 }]; let n = 1, ui;
-      const env = page(true, { shared: { lastDepth: 1 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: doc ? 'a.hwp' : 'a.pdf' }), closeRail: noop, render: noop, narrow: () => true, addTab: () => ({}), unbidi: String, hasAuthor: () => false, navigator: { onLine: false }, setTimeout: () => 0, clearTimeout: noop,
+      const env = page(true, { shared: { lastDepth: 1 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: doc ? 'a.hwp' : 'a.pdf' }), closeRail: noop, goTo: noop, render: noop, narrow: () => true, addTab: () => ({}), unbidi: String, hasAuthor: () => false, navigator: { onLine: false }, setTimeout: () => 0, clearTimeout: noop,
         store: { get: async () => null }, api: { serverDown: () => false }, './app-hwp.js': { openHwpFile: async () => { throw new Error('gone'); } } });
       env.document.body.classList = marks(); env.S.cached = new Set(); env.S.tabs = []; env.S.state = { files: {} }; env.S.view = { kind: 'home', folder: 'f' }; env.el = (tag, cls) => ({ ...element(cls), remove: noop, appendChild: noop, replaceChildren: noop });
       env.location = { get hash() { return past[n].r ? '#r=' + past[n].r : ''; }, href: '', pathname: '/', search: '' };
@@ -125,7 +125,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   test(dir + ' a paper opened from another: back returns to that one, 책장 goes to the shelf, and a sheet over it goes first', async () => {
     const past = [{ nav: { kind: 'home', folder: null }, depth: 0 }]; let n = 0, ui, slow = null, ocr = 0; const hosts = [], beside = [], saved = [];
     class Reader { constructor(host, o) { this.o = o; } async start() { if (slow) await slow; } focusPages() {} place() { return { page: 1, y: 0 }; } localPlace() { return { page: 1, y: 0 }; } setTabs() {} findState() { return this.found || null; } destroy() {} }
-    const env = page(true, { window: {}, shared: { lastDepth: 0 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: id + '.pdf', ocr }), citeOf: (f) => `홍길동, "${f.id}"`, folderTrashed: () => false, closeRail: noop, narrow: () => true, render: noop, Reader, setTimeout: () => 0, clearTimeout: noop, navigator: { onLine: false },
+    const env = page(true, { window: {}, shared: { lastDepth: 0 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: id + '.pdf', ocr }), citeOf: (f) => `홍길동, "${f.id}"`, folderTrashed: () => false, closeRail: noop, goTo: noop, narrow: () => true, render: noop, Reader, setTimeout: () => 0, clearTimeout: noop, navigator: { onLine: false },
       store: { get: async (t) => (t === 'files' ? new Blob(['x']) : null), put: async () => {} }, pdfkit: { openBytes: async () => ({ numPages: 9, destroy: noop }) }, rested: () => false, savePosition: (id, at) => saved.push([id, at.y]), noteGone: noop, hasDrafts: () => false, labnext: noop, noteUp: noop, watchList: () => [], upSay: noop, infoOf: () => null, printedOf: () => null, unbidi: String, hasAuthor: () => false, naming: await import(new URL('naming.js', here)), api: { serverDown: () => false }, compareFile: (...a) => beside.push(a), passageDesk: noop, letSleep: noop });
     Object.assign(env.S, { tabs: [], cached: new Set(), prefs: {}, state: { files: {} }, view: { kind: 'home', folder: null } });
     env.document.body.classList = marks(); env.document.body.insertBefore = noop; const put = env.document.body.appendChild; env.document.body.appendChild = (w) => { if (!hosts.includes(w)) put(w); };
@@ -197,7 +197,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
       const past = [{ nav: { kind: 'home', folder: null }, depth: 0 }], timers = [], made = [], drawn = []; let n = 0, ui, far, come;
       const file = new Promise((ok) => { come = ok; }), asked = (f) => { far = f; return file; };
       class Reader { constructor() { drawn.push('pdf'); } async start() {} focusPages() {} place() { return { page: 0, y: 0 }; } setTabs() {} destroy() {} }
-      const env = page(true, { window: {}, shared: { lastDepth: 0 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: '홍길동_느린 논문.' + (doc ? 'hwp' : 'pdf') }), folderTrashed: () => false, closeRail: noop, narrow: () => true, render: noop, Reader, navigator: { onLine: true },
+      const env = page(true, { window: {}, shared: { lastDepth: 0 }, VIEWS: [['home']], isSrc: () => false, fileById: (id) => ({ id, name: '홍길동_느린 논문.' + (doc ? 'hwp' : 'pdf') }), folderTrashed: () => false, closeRail: noop, goTo: noop, narrow: () => true, render: noop, Reader, navigator: { onLine: true },
         setTimeout: (f, ms) => { timers.push([f, ms]); return timers.length; }, clearTimeout: (t) => { if (t) timers[t - 1] = null; }, store: { get: async () => null, put: async () => {} }, savePosition: noop, rested: () => false, noteGone: noop, hasDrafts: () => false, labnext: noop, noteUp: noop, watchList: () => [], upSay: noop, infoOf: () => null, printedOf: () => null, unbidi: String, esc: String, hasAuthor: () => false,
         naming: await import(new URL('naming.js', here)), api: { serverDown: () => false, getMarks: async () => null }, passageDesk: noop, letSleep: noop,
         pdfkit: { openComing: (load, part, f) => asked(f) }, './app-hwp.js': { openHwpFile: (host, f, at) => asked(at.far) } });
@@ -229,7 +229,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
     app.classList.add('rail-open'); rail.railSync(); app.classList.remove('rail-open'); rail.railSync(); assert.equal(open.length, 0, 'closed by a tap beside it');
 
     const S = { view: { kind: 'home' }, select: { files: new Set(['a']), folders: new Set() }, reader: null }, shell = { ...element(), classList: marks(), getAttribute: () => 'home' }, quiet = Object.fromEntries(['renderTree', 'renderUsage', 'renderHead', 'renderTabsBtn', 'syncFind', 'renderFolder', 'lazyThumbs'].map((k) => [k, noop]));
-    const draw = await loadPart(here, 'app-draw.js', { ...env, ...quiet, backCloses, S, isSrc: () => false, lawView: () => false, liveFiles: () => [], document: { ...env.document, createElement: () => element(), querySelectorAll: () => [] },
+    const draw = await loadPart(here, 'app-draw.js', { ...env, ...quiet, backCloses, S, isSrc: () => false, lawView: () => false, liveFiles: () => [], shelfFiles: () => [], document: { ...env.document, createElement: () => element(), querySelectorAll: () => [] },
       $: (q) => (q === '.app' ? shell : { ...element(), textContent: '' }) });
     draw.render(); draw.render(); assert.equal(open.length, 1); assert.equal(shell.classList.contains('picking'), true); back();
     assert.equal(S.select, null); assert.equal(shell.classList.contains('picking'), false); assert.equal(open.length, 0);

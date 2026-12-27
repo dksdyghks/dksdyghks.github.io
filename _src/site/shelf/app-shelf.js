@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the shelf — tabs, folders, the list's rows, the trash and 보관고
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, gradeSVG, penDraw, $, esc, el, noNet, unreached, offline, S, I, isSrc, pulling, syncOn, pull, liveFiles, folderTrashed, fileById, folderById, childFolders, folderPath } from './app.js';
+import { shared, gradeSVG, penDraw, $, esc, el, noNet, unreached, offline, S, I, isSrc, pulling, syncOn, pull, liveFiles, shelfFiles, folderTrashed, fileById, folderById, childFolders, folderPath } from './app.js';
 import { ownName, anyMarked, mfOn, mfLabel, inSubtree, mfHtml, setMarkFilter } from './app-prefs.js';
 import { paint, setText, setAttr, patchList, narrow, render } from './app-draw.js';
 import { boxFor, headFor, lineFor } from './app-head.js';
@@ -155,7 +155,7 @@ const SORTS = [['added', '최근 올린 순'], ['opened', '최근 읽은 순'], 
 const VIEWS2 = [['icon', '아이콘으로 보기', '<rect x="4" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.8"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.8"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.8"/>'], ['list', '목록으로 보기', '<path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/>']];
 const sortLabel = () => (SORTS.find((x) => x[0] === S.sort) || SORTS[0])[1];
 // the papers of the choice: those ticked, and those in a ticked folder
-const pickedFiles = () => liveFiles().filter((f) => S.select.files.has(f.id) || (f.folder && folderPath(f.folder).some((x) => S.select.folders.has(x.id))));
+const pickedFiles = () => shelfFiles().filter((f) => S.select.files.has(f.id) || (f.folder && folderPath(f.folder).some((x) => S.select.folders.has(x.id))));
 /* ---------- 책장's head (app-head.js) ---------- */
 const hdIcon = (t, ico, name) => `<button type="button" class="ib" data-t="${t}" aria-label="${name}" title="${name}">${ico}</button>`;
 const selBtn = (t, ico, name, on) => `<button class="btn" data-t="${t}" title="${name}" ${on ? '' : 'disabled'}>${ico}<span>${name}</span></button>`;
@@ -207,7 +207,7 @@ function sorted(files) {
 // shelf is not known yet shows grey rows where the papers will be (as many as last time), never '아직 올린 파일이 없습니다'
 const LASTN = 'shelf.lastN';
 const lastN = () => { try { const n = Number(localStorage.getItem(LASTN)); return n > 0 ? Math.min(n, 14) : 8; } catch (e) { return 8; } };
-function noteLastN() { try { localStorage.setItem(LASTN, String(liveFiles().filter((f) => !f.folder).length + childFolders(null).length)); } catch (e) { /* this time only */ } }
+function noteLastN() { try { localStorage.setItem(LASTN, String(shelfFiles().filter((f) => !f.folder).length + childFolders(null).length)); } catch (e) { /* this time only */ } }
 // 이어 읽기, only on the root shelf, in the list's line: the paper last read and not read through, at its place with one press,
 // and after it, when two papers were last side by side, both again. Never papers that have been moved to the trash.
 // No paper open (every window closed): no pill. Its × hides it for this reading on this device (kept as shelf.resumeOff);
@@ -220,7 +220,7 @@ function hideResume() {
 }
 function resumeAgain() { if (resumeOff) { resumeOff = false; try { localStorage.removeItem(RESUME_OFF); } catch (e) { /* none kept */ } } }
 function readingOn() {
-  const files = new Map(liveFiles().map((f) => [f.id, f])), pos = S.state.files || {}, { a, b } = S.lastPair || {};
+  const files = new Map(shelfFiles().map((f) => [f.id, f])), pos = S.state.files || {}, { a, b } = S.lastPair || {};
   const pair = a?.id && b?.id && a.id !== b.id && files.has(a.id) && files.has(b.id) ? [a, b] : null;
   let id;
   for (const k of files.keys()) if (pos[k]?.at && !pos[k].done && (!id || pos[k].at > pos[id].at)) id = k;
@@ -252,8 +252,8 @@ function libFrame(c) {
 }
 function renderFolder(c, folder) {
   if (held()) return;   // (a folder is being dragged: drawn when it is let go)
-  const folders = childFolders(folder), live = liveFiles();
-  const files = sorted(live.filter((f) => (f.folder ?? null) === (folder ?? null)));
+  const folders = childFolders(folder), live = shelfFiles();   // (책장은 PDF 참고 자료만: 한글 문서는 문서 탭에)
+  const docFiles = liveFiles().filter(isDoc), files = sorted(live.filter((f) => (f.folder ?? null) === (folder ?? null)));
   if (!folders.length && !files.length && !S.indexKnown && !folder) {   // (the shelf not known yet: its shape, in grey)
     const fr = libFrame(c);
     gridShow(fr, false);
@@ -269,8 +269,10 @@ function renderFolder(c, folder) {
     const binned = !folder && (S.index.files.some((f) => f.trashed) || S.index.folders.some((f) => f.trashed));   // (all of it put in the trash: said where it is)
     // (a shelf the server has not told of — no answer on a new device — is not called empty)
     const unknown = !folder && S.indexSrc !== 'server' && S.indexSrc !== 'store';
-    lineFor(folder ? listLine(pathHtml(folder, ''), false) : '');
-    const html = `<div class="empty-big">${I.pdf}<p>${folder ? '이 폴더는 비어 있습니다' : binned ? '책장이 비어 있습니다' : unknown ? '책장을 아직 불러오지 못했습니다' : '아직 올린 파일이 없습니다'}</p>${unknown ? '' : `${binned ? '<p class="sub"><button class="link" data-go-trash>휴지통 열기</button></p>' : ''}<p class="sub"><button class="link" data-t="upload">파일 올리기</button></p>`}</div>`;
+    // (한글 문서만 들어 있는 폴더 — 책장은 PDF 참고 자료만 보여 주니 그렇다고 말하고, 문서로 가는 길을 둔다)
+    const docs = docFiles.filter((f) => (folder ? inSubtree(f.folder, folder) : !f.folder)).length;
+    lineFor(folder ? listLine(pathHtml(folder, docs ? `문서 ${docs}개` : ''), false) : '');
+    const html = `<div class="empty-big">${I.pdf}<p>${docs ? (folder ? '이 폴더에는 한글 문서만 있습니다' : '한글 문서만 있습니다') : folder ? '이 폴더는 비어 있습니다' : binned ? '책장이 비어 있습니다' : unknown ? '책장을 아직 불러오지 못했습니다' : '아직 올린 파일이 없습니다'}</p>${unknown ? '' : docs ? '<p class="sub"><button class="link" data-t="docs">문서에서 보기</button></p>' : `${binned ? '<p class="sub"><button class="link" data-go-trash>휴지통 열기</button></p>' : ''}<p class="sub"><button class="link" data-t="upload">파일 올리기</button></p>`}</div>`;
     paint(c, html); return;
   }
   const fr = libFrame(c);
@@ -287,8 +289,8 @@ function renderFolder(c, folder) {
   lineFor(listLine(says(folder ? `${folders.length + files.length}개` : `전체 ${live.length}개`)));   // (전체: every paper, as the rail counts them)
   const icons = asIcons() && folders.length > 0;
   keepColors();
-  if (icons) patchShelfRows(fr.grid, folders, [], live);
-  patchShelfRows(fr.list, icons ? [] : folders, files, live);
+  if (icons) patchShelfRows(fr.grid, folders, [], live, docFiles);
+  patchShelfRows(fr.list, icons ? [] : folders, files, live, docFiles);
   gridShow(fr, icons, files.length > 0);
   if (icons) spread(fr.grid, folder ?? null);
 }
@@ -321,19 +323,20 @@ function pickAll(only) {   // everything in this list, or nothing if it already 
   render();
 }
 const ckBox = (on) => `<button type="button" class="ck" data-ck aria-label="선택" aria-pressed="${on ? 'true' : 'false'}">${I.check}</button>`;
-function patchShelfRows(list, folders, files, live) {
+function patchShelfRows(list, folders, files, live, docs = []) {
   // Count direct children once per draw. A search still shows the full size of each matching folder.
-  const counts = new Map();
+  const counts = new Map(), docsIn = new Map();
   if (folders.length) {
-    const add = id => counts.set(id, (counts.get(id) || 0) + 1);
-    for (const f of live) add(f.folder);
-    for (const d of S.index.folders) if (!d.trashed) add(d.parent);
+    const add = (m, id) => m.set(id, (m.get(id) || 0) + 1);
+    for (const f of live) add(counts, f.folder);
+    for (const f of docs) add(docsIn, f.folder);   // (한글 문서만 있는 폴더: 그 수를 말한다)
+    for (const d of S.index.folders) if (!d.trashed) add(counts, d.parent);
   }
-  patchList(list, [...folders.map((d) => ({ d })), ...files.map((f) => ({ f }))], (x) => (x.d ? 'd:' + x.d.id : 'f:' + x.f.id), (x) => (x.d ? folderRow(x.d, counts.get(x.d.id) || 0) : fileRow(x.f)));
+  patchList(list, [...folders.map((d) => ({ d })), ...files.map((f) => ({ f }))], (x) => (x.d ? 'd:' + x.d.id : 'f:' + x.f.id), (x) => (x.d ? folderRow(x.d, counts.get(x.d.id) || 0, docsIn.get(x.d.id) || 0) : fileRow(x.f)));
 }
-function folderRow(f, n) {
+function folderRow(f, n, d = 0) {
   const sel = S.select && S.select.folders.has(f.id);
-  return `<div class="row folder ${sel ? 'sel' : ''}" data-fid="${f.id}"><span class="ficon">${folderIcon(f, n)}${boxes() ? ckBox(sel) : ''}</span><span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(f.name)}</b><span class="sub">${wipTag(f, true)}${n ? n + '개' : '비어 있음'}</span></span>${S.select ? '' : `<button class="ib more" data-fmenu="${f.id}" aria-label="${esc(f.name)} 메뉴">${I.more}</button>`}</div>`;
+  return `<div class="row folder ${sel ? 'sel' : ''}" data-fid="${f.id}"><span class="ficon">${folderIcon(f, n || d)}${boxes() ? ckBox(sel) : ''}</span><span class="meta"${S.view.kind === 'trash' ? '' : ' role="button" tabindex="0"'}><b>${esc(f.name)}</b><span class="sub">${wipTag(f, true)}${n ? n + '개' : d ? `문서 ${d}개` : '비어 있음'}</span></span>${S.select ? '' : `<button class="ib more" data-fmenu="${f.id}" aria-label="${esc(f.name)} 메뉴">${I.more}</button>`}</div>`;
 }
 
 function fileRow(f, extra = '', showFolder = !!S.q, sub = '') {   // sub: its second line, in the place of the shelf's own
@@ -360,7 +363,7 @@ function subBits(f, where) {
   if (b && b.d) put('sub-keep', b.d + b.p);
   else if (b && b.p) out.push(`<span class="sub-keep">${b.p}</span>`);   // (' · 권호 확인 필요' carries its own dot)
   if (!(b && (b.j || b.d)) && f.pages) put('sub-keep', f.pages + '쪽');
-  if (isDoc(f)) put('sub-keep', /x$/i.test(f.name) ? 'HWPX' : 'HWP');
+  if (isDoc(f)) { put('sub-keep', /x$/i.test(f.name) ? 'HWPX' : 'HWP'); put('sub-cut', '문서로 이동'); }   // (한글 문서는 문서 탭에 — 누르면 문서로 가서 연다)
   if (where) put('sub-cut', where);
   if (f.pending) put('sub-keep', '정리하는 중');
   // (a name or a line only one witness gave: a small word at the end, the date still in view — none for a confirmed paper)
@@ -385,7 +388,7 @@ function shownItems() {   // what the list in view shows (전체 선택 picks th
   }
   const mf = mfOn();
   if (mf) return { files: liveFiles().filter((f) => mf.test(f) && inSubtree(f.folder, S.view.folder)).map((f) => f.id), folders: [] };
-  if (S.view.kind === 'home') return { files: liveFiles().filter((f) => (f.folder ?? null) === (S.view.folder ?? null)).map((f) => f.id), folders: childFolders(S.view.folder).map((f) => f.id) };
+  if (S.view.kind === 'home') return { files: shelfFiles().filter((f) => (f.folder ?? null) === (S.view.folder ?? null)).map((f) => f.id), folders: childFolders(S.view.folder).map((f) => f.id) };
   return { files: [], folders: [] };
 }
 // 휴지통: the day and the minute it went (two files of one name told apart by when they went)

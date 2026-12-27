@@ -84,7 +84,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   const files = [
     { id: 'j', name: '내가 붙인 이름.pdf', title: '대법원 2031. 6. 26. 선고 2030두101 판결 [가상허가취소처분취소]', nameLock: true, paperLock: true },
     { id: 'k', name: '서울행정법원 2032. 2. 6. 선고 2031구합123 판결.pdf' }, { id: 'p', name: '김가온_가상허가의 취소.pdf' }];
-  const shelf = async (parts, env = {}, opts = {}) => loadShelf(at, ['app-paper-info.js', ...parts], { laws, S: { index: { files }, info: {}, prefs: {}, view: {} }, liveFiles: () => files, fileById: (id) => files.find((f) => f.id === id), stem: (n) => n.replace(/\.pdf$/, ''), isDoc: () => false, needsOcr: () => false, ...env }, opts);
+  const shelf = async (parts, env = {}, opts = {}) => loadShelf(at, ['app-paper-info.js', ...parts], { laws, S: { index: { files }, info: {}, prefs: {}, view: {} }, liveFiles: () => files, shelfFiles: () => files, fileById: (id) => files.find((f) => f.id === id), stem: (n) => n.replace(/\.pdf$/, ''), isDoc: () => false, needsOcr: () => false, ...env }, opts);
 
   test(dir + ' in the list: what the case is called, or its citation under a name of the owner\'s; for a citation, itself', async () => {
     const { paperLineText, citeOf, fileOfCase } = await shelf([]);
@@ -167,7 +167,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' on a line that is cut short it begins with its number: a tab, the bar of a phone, 이어 읽기; a paper and a name of the owner\'s own as they are', async () => {
     const all = [{ id: 'c', name: '헌재 2099. 8. 23. 2098헌가27.pdf' }, ...files], read = {}, of = (n) => n.replace(/\.pdf$/, ''), title = '서울행정법원 2032. 2. 6. 선고 2031구합123 판결';
     const S = { index: { files: all }, tabs: all.map(({ id }) => ({ id })), state: { files: read }, cached: new Set() };
-    const m = await shelf(['app-shelf.js'], { S, I: {}, esc: String, liveFiles: () => all, fileById: (id) => all.find((f) => f.id === id), pageLabel: () => '3쪽', shownName: (f) => of(f.name).replace('_', ', '), titleText: (f) => of(f.name).split('_').at(-1) }, { expose: ['readingLine'] });
+    const m = await shelf(['app-shelf.js'], { S, I: {}, esc: String, liveFiles: () => all, shelfFiles: () => all, fileById: (id) => all.find((f) => f.id === id), pageLabel: () => '3쪽', shownName: (f) => of(f.name).replace('_', ', '), titleText: (f) => of(f.name).split('_').at(-1) }, { expose: ['readingLine'] });
     assert.deepEqual(m.tabInfo().map((t) => t.title), ['2098헌가27 헌재 2099. 8. 23.', '내가 붙인 이름', '2031구합123 서울행정법원 2032. 2. 6.', '김가온, 가상허가의 취소']);
     const { Reader } = await import(new URL('reader.js', at)), box = { classList: { add: noop, remove: noop } };
     const bar = (width, tabs) => { Reader.prototype.renderTabs.call({ $: () => box, root: { clientWidth: width, classList: { contains: () => false } }, tabs, o: { id: 'k', title, onTabList: noop } }); return /<b>(.*?)<\/b>/.exec(box.innerHTML)[1]; }, short = '2031구합123 서울행정법원 2032. 2. 6.';
