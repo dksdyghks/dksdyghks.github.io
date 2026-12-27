@@ -47,15 +47,15 @@
   "app-seeds.js?v=ddb87569c9": "ddb87569c9",
   "app-settings.js?v=581f5d53a7": "581f5d53a7",
   "app-share.js?v=8f15c903eb": "8f15c903eb",
-  "app-shelf.js?v=bbf40bd906": "bbf40bd906",
+  "app-shelf.js?v=db1af6ecd8": "db1af6ecd8",
   "app-shell.js?v=582c30a9bf": "582c30a9bf",
   "app-steps.js?v=28094139bf": "28094139bf",
   "app-tables.js?v=a97875ced4": "a97875ced4",
   "app-ui.js?v=8b9e4a3c2b": "8b9e4a3c2b",
   "app-upload.js?v=cadf5715a8": "cadf5715a8",
   "app-wip.js?v=b3f749a82a": "b3f749a82a",
-  "app.css?v=e096133cf0": "e096133cf0",
-  "app.js?v=db47d44b22": "0acc5ee1ae",
+  "app.css?v=dcf7bd1973": "dcf7bd1973",
+  "app.js?v=7bd5c9b481": "0acc5ee1ae",
   "apple-touch-icon.png": "b6491eddde",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -138,5 +138,5 @@
   "verify.js?v=47ad5757f7": "47ad5757f7",
   "zipkit.js?v=c5847faeb2": "c5847faeb2"
  },
- "v": "db47d44b22"
+ "v": "7bd5c9b481"
 }

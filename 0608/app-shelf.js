@@ -134,10 +134,14 @@ function closeAllTabs() {
   toast(`열린 문서 ${kept.length}개를 닫았습니다`, 6000, { label: '되돌리기', fn: () => { S.tabs = kept; saveTabs(); if (S.reader) S.reader.setTabs(tabInfo()); render(); } });
 }
 
+// the rail's folders gathered by kind for the eye alone (the data and the owner's order are not touched): collections in
+// another script and 원고 · the owner's own projects · the people one works with (… 교수님)
+const treeKind = (f) => /(?:교수|박사|선생)님\s*$/.test(f.name) ? 'who' : /^[\x20-\x7E]+$/.test(f.name) || /원고/.test(f.name) ? 'ref' : 'own';
 function renderTree() {
   const box = $('.tree'), up = $('.up-btn'), [icon, does] = S.view.kind === 'docs' ? [I.plus, '새 문서'] : [I.up, '파일 올리기'];
   paint(up, `${icon}<span>${does}</span>`); setAttr(up, 'title', does);   // (what the column at the left makes: a new document in 문서)
-  const walk = (parent, depth) => childFolders(parent).map((f) => `<button data-folder="${f.id}" class="${S.view.kind === 'home' && S.view.folder === f.id && !S.q ? 'on' : ''}" style="--d:${depth}">${I.folder}<span>${esc(f.name)}</span></button>` + (depth < 3 ? walk(f.id, depth + 1) : '')).join('');
+  // (a hairline (.gap) above the first of a kind after another, among the folders of one level)
+  const walk = (parent, depth) => childFolders(parent).map((f, i, all) => `<button data-folder="${f.id}" class="${S.view.kind === 'home' && S.view.folder === f.id && !S.q ? 'on' : ''}${i && treeKind(f) !== treeKind(all[i - 1]) ? ' gap' : ''}" style="--d:${depth}">${I.folder}<span>${esc(f.name)}</span></button>` + (depth < 3 ? walk(f.id, depth + 1) : '')).join('');
   const html = walk(null, 0);
   // (before the shelf is known — a new device's first moments — nothing is said: '폴더가 없습니다' would be a guess)
   paint(box, html || (S.indexKnown ? '<p class="tree-empty">폴더가 없습니다</p>' : ''));
