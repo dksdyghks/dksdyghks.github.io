@@ -109,7 +109,7 @@ test('/r/ every place the number stands follows it: the name, the page\'s own ad
 });
 test('/r/ holds no copy of the data or of the PDF engine: both are read from 1502\'s folder', () => {
   assert.deepEqual(readdirSync(new URL('../r/', import.meta.url), { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name), []);
-  assert.match(read('../r/pdfkit.js'), /'\.\.\/1502\/vendor\//); assert.match(read('../r/sw.js'), /\.\.\/1502\/vendor\//);
+  assert.match(read('../r/pdfkit.js'), /'\.\.\/1502\/vendor\//); assert.doesNotMatch(read('../r/sw.js'), /VENDOR_CORE/);   // (0128.kr 의 worker 는 이제 해제만 한다: 엔진을 여기 두지 않는다)
 });
 
 test('a number typed after 0128.kr/ goes to its 연구실 with the invitation behind it; any other missing address stays the page it is', () => {

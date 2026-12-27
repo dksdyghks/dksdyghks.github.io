@@ -83,6 +83,34 @@ def search_outputs(mapping, css):   # mapping: a module's name → its address i
 # number (config.js; this line, as soon as the screen is there)
 NAMED = "<script>document.querySelectorAll('.brand b, .brand-big').forEach(function (x) { x.textContent = SHELF_CONFIG.name; });</script>"
 
+# 0128.kr's room folders only send one on now: the app itself is at shelf-1502.pages.dev (비공개 저장소 shelf-1502, Cloudflare Pages).
+# The entry page keeps whatever followed the address (?0417, #i=…, #docs …) and goes there; its <a id="go"> does the same without a
+# script that runs. The old service worker lets go and takes its open windows there too (its saved copies stay: the new one, same
+# names, tidies them). The folder's modules and release.json stay as they are: 0128.kr/search reads 1502's modules.
+SITE = 'https://shelf-1502.pages.dev'
+ROOM_TITLES = {'1502': '연구실 1502호', '0608': '연구실 608호', 'r': '연구실'}
+
+
+def redirect_tag(room):
+    """The first thing the page does: on to shelf-1502.pages.dev with whatever followed the address (?0417, #i=…, #docs …)."""
+    return f"<script>location.replace('{SITE}/{room}/' + location.search + location.hash);</script>\n"
+
+
+def retire_worker(room):
+    base, to, n = '/' + room + '/', SITE + '/' + room + '/', len(room) + 2
+    return (f"/* {room}: the app moved to {to}. This worker unregisters the old one and takes its windows to the new address. */\n"
+            "'use strict';\n"
+            "self.addEventListener('install', () => self.skipWaiting());\n"
+            "self.addEventListener('activate', (event) => {\n"
+            "  event.waitUntil((async () => {\n"
+            "    await self.registration.unregister();\n"
+            "    for (const c of await self.clients.matchAll({ type: 'window' })) {\n"
+            "      const u = new URL(c.url);\n"
+            f"      c.navigate('{to}' + (u.pathname.startsWith('{base}') ? u.pathname.slice({n}) : '').replace(/^index[.]html$/, '') + u.search + u.hash).catch(() => {{}});\n"
+            "    }\n"
+            "  })());\n"
+            "});\n")
+
 
 def any_page():
     html = re.sub(r'<!-- LOCAL-KCI -->.*?<!-- END-LOCAL-KCI -->\n', '', (SOURCE / 'index.html').read_text(), flags=re.S)
@@ -147,11 +175,16 @@ def outputs(room):
     html = re.sub(r"register\('sw\.js\?v=' \+ encodeURIComponent\(v\)[^)]*\)", "register('sw.js?v=' + encodeURIComponent(v))", html)
     if "register('sw.js?v=' + encodeURIComponent(v))" not in html or "getAttribute('data-v') || 'dev'" not in html:
         raise ValueError('index.html of '+room+' registers its service worker in an unknown way')
+    # (0128.kr only sends one on: the page takes it before anything else — on to shelf-1502.pages.dev with whatever followed the
+    # address — and the old service worker lets go)
+    tag = redirect_tag(room)
+    if tag not in html: html = html.replace('<meta charset="utf-8">\n', '<meta charset="utf-8">\n' + tag, 1)
     manifest = {address(n): sums[n] for n in names}
     release = digest(json.dumps(manifest, sort_keys=True) + html)
     files['index.html'] = html.replace(SPOT, release)
     files['release.json'] = json.dumps({'v': release, 'files': {k.replace(SPOT, release): v for k, v in manifest.items()}},
                                        indent=1, sort_keys=True) + '\n'
+    files['sw.js'] = retire_worker(room)
     for name, content in files.items():
         if isinstance(content, str) and 'manuscript' in content.lower():
             raise ValueError(f'Obsolete feature in {room}/{name}')
