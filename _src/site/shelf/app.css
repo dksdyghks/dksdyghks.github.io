@@ -2819,7 +2819,10 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .th-doc::before { content: "한"; position: absolute; inset: 0; display: grid; place-items: center; font: 700 19px/1 var(--n-serif); color: var(--n-acc); }
 .th-doc::after { content: ""; position: absolute; left: 22%; right: 22%; bottom: 17%; height: 1.5px; border-radius: 1px; background: var(--n-acc); opacity: .35; }
 /* (Lab Marks: ①~㊿, ㉠~, Ⅰ~, 《》 …, which neither of the app's own faces has: fonts/hwp/hwp.css; --hw-pen: the app's colour on paper, light in both themes) */
-.hw-host { --hw-serif: "Noto Serif KR", "Lab Marks", "함초롬바탕", "HCR Batang", "Nanum Myeongjo", AppleMyungjo, Batang, serif; --hw-sans: Pretendard, "Lab Marks", var(--f); --hw-pen: #22365F; display: flex; flex-direction: column; background: var(--n-desk); }
+.hw-host { --hw-serif: "Noto Serif KR", "Lab Marks", "함초롬바탕", "HCR Batang", "Nanum Myeongjo", AppleMyungjo, Batang, serif; --hw-sans: Pretendard, "Lab Marks", var(--f); --hw-pen: #22365F; --hw-pw: clamp(300px, 33vw, 392px); display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto minmax(0, 1fr); background: var(--n-desk); }
+.hw-host > .hw-top { grid-column: 1; grid-row: 1; }
+.hw-host > .hw-bar { grid-column: 1; grid-row: 2; }
+.hw-host > .hw-scroll { grid-column: 1; grid-row: 3; min-width: 0; }
 .hw-top { flex: none; display: flex; align-items: center; gap: 6px; box-sizing: border-box; min-height: calc(var(--safe-t) + 48px); padding: calc(var(--safe-t) + 4px) 12px 4px 6px; background: var(--n-strip); box-shadow: inset 0 -1px 0 var(--n-line); z-index: 2; }
 .hw-top .ib { flex: none; width: 44px; }
 .hw-top .ib svg { width: 20px; height: 20px; }
@@ -3010,6 +3013,66 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
 .hw-bar[data-mode=phone] { position: absolute; left: 0; right: 0; bottom: var(--kb, 0px); z-index: 4; padding-bottom: max(0px, calc(var(--safe-b) - var(--kb, 0px))); box-shadow: inset 0 1px 0 var(--n-line); }
 .hw-end { padding: 0 6px 0 4px; box-shadow: inset 1px 0 0 var(--n-line); }
 @media (pointer: coarse) { .hw-host:not(.is-editing) .hw-fn::after { inset: -10px -9px -12px; } .hw-note .hw-num::after { inset: -2px -14px -2px -20px; } .hw-pick { grid-template-columns: repeat(8, 40px); } .hw-pick button { height: 40px; } }
+/* ---------- 문서 점검 (app-hwp.js · doccheck.js): the panel beside the paper (a sheet at the foot on a narrow screen) ---------- */
+.hw-pc-toggle { position: relative; flex: none; display: inline-flex; align-items: center; gap: 5px; height: 40px; padding: 0 10px; border: 0; border-radius: 9px; background: none; font: 500 13.5px/1 var(--f); color: var(--n-ink2); cursor: pointer; }
+.hw-pc-toggle svg { width: 19px; height: 19px; }
+.hw-pc-toggle:hover { background: var(--n-hov); }
+.hw-pc-toggle.is-on { background: var(--n-acc-w); color: var(--n-ink); }
+.hw-pc-n { display: inline-grid; place-items: center; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 999px; background: var(--n-red); color: var(--n-paper); font: 700 11px/1 var(--f); font-style: normal; }
+.hw-pc-n[hidden] { display: none; }
+.hw-panel { grid-column: 2; grid-row: 1 / 4; display: flex; flex-direction: column; box-sizing: border-box; width: var(--hw-pw); min-height: 0; background: var(--n-sf0); box-shadow: inset 1px 0 0 var(--n-line); color: var(--n-ink); font: 400 14px/1.45 var(--f); }
+.hw-panel[hidden] { display: none; }
+.hw-panel-h { position: relative; flex: none; display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: calc(var(--safe-t) + 14px) 8px 2px 18px; }
+.hw-panel-t { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.hw-panel-h h2 { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.3; letter-spacing: -.02em; }
+.hw-panel-x { flex: none; width: 36px; height: 36px; color: var(--n-mute); }
+.hw-panel-x svg { width: 18px; height: 18px; }
+.hw-panel-sub { flex: none; margin: 0; padding: 2px 18px 12px; font-size: 12.5px; line-height: 1.4; color: var(--n-mute); }
+.hw-pc-badge { display: inline-block; padding: 3px 10px; border-radius: 999px; background: var(--n-red-w); color: var(--n-red); font-size: 12px; font-weight: 700; line-height: 1.35; white-space: nowrap; }
+.hw-pc-badge.is-ok { background: var(--n-ok-w); color: var(--n-ok); }
+.hw-panel-b { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 14px 16px 16px; }
+.hw-pc-sec + .hw-pc-sec { margin-top: 20px; }
+.hw-pc-h { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 2px 6px; font-size: 16px; font-weight: 700; line-height: 1.35; letter-spacing: -.01em; }
+.hw-pc-h > span { flex: none; font-size: 12.5px; font-weight: 500; color: var(--n-mute); white-space: nowrap; }
+.hw-pc-h > span.is-warn { color: var(--n-red); font-weight: 700; }
+.hw-pc-h > span.is-ok { color: var(--n-ok); }
+.hw-pc-help { margin: 0 2px 10px; font-size: 12.5px; line-height: 1.45; color: var(--n-mute); }
+.hw-pc-list { margin: 0; padding: 0; list-style: none; border-radius: 14px; background: var(--n-paper); box-shadow: inset 0 0 0 1px var(--n-line); overflow: hidden; }
+.hw-pc-cite { display: flex; align-items: center; gap: 8px; padding: 10px 9px 10px 11px; }
+.hw-pc-cite + .hw-pc-cite { box-shadow: inset 0 1px 0 var(--n-line2); }
+.hw-pc-ico { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: var(--n-acc-w); color: var(--n-acc-ink); }
+.hw-pc-ico svg { width: 17px; height: 17px; }
+.hw-pc-ico.is-warn { background: var(--n-warn-w); color: var(--n-warn); }
+.hw-pc-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.hw-pc-t b { font-size: 14px; font-weight: 700; line-height: 1.4; letter-spacing: -.01em; overflow-wrap: anywhere; }
+.hw-pc-t > span { font-size: 12px; line-height: 1.45; color: var(--n-mute); overflow-wrap: anywhere; }
+.hw-pc-add, .hw-pc-src, .hw-pc-go { flex: none; height: 34px; padding: 0 10px; border: 0; border-radius: 9px; font: 600 13px/1 var(--f); white-space: nowrap; cursor: pointer; }
+.hw-pc-add { background: var(--n-acc-w); color: var(--n-acc-ink); }
+.hw-pc-add:hover { background: var(--n-hit); }
+.hw-pc-src, .hw-pc-go { background: none; box-shadow: inset 0 0 0 1px var(--n-line); color: var(--n-ink2); font-weight: 500; }
+.hw-pc-src:hover, .hw-pc-go:hover { background: var(--n-hov); }
+.hw-pc-issues { border-radius: 0; background: none; box-shadow: none; overflow: visible; }
+.hw-pc-iss { display: flex; align-items: flex-start; gap: 8px; padding: 9px 0; }
+.hw-pc-iss + .hw-pc-iss { box-shadow: inset 0 1px 0 var(--n-line2); }
+.hw-pc-iss .hw-pc-ico { width: 30px; height: 30px; margin-top: 1px; }
+.hw-pc-iss .hw-pc-ico svg { width: 15px; height: 15px; }
+.hw-pc-iss .hw-pc-go { margin-top: 4px; height: 32px; }
+.hw-pc-pass { display: flex; align-items: flex-start; gap: 5px; margin: 10px 2px 0; font-size: 12.5px; line-height: 1.45; color: var(--n-ok); }
+.hw-pc-pass svg { flex: none; width: 15px; height: 15px; margin-top: 1px; }
+.hw-pc-none { margin: 6px 2px; font-size: 12.5px; line-height: 1.5; color: var(--n-mute); }
+.hw-panel-f { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px calc(10px + var(--safe-b, 0px)) 18px; box-shadow: inset 0 1px 0 var(--n-line); font-size: 12.5px; color: var(--n-mute); }
+.hw-pc-report { flex: none; height: 36px; padding: 0 12px; border: 0; border-radius: 9px; background: none; box-shadow: inset 0 0 0 1px var(--n-line); font: 500 13px/1 var(--f); color: var(--n-ink2); white-space: nowrap; cursor: pointer; }
+.hw-pc-report:hover { background: var(--n-hov); }
+@media (min-width: 1000px) { .hw-host.has-check .hw-find { right: calc(var(--hw-pw) + 18px); } }
+@media (max-width: 999px) {
+  .hw-host { grid-template-columns: minmax(0, 1fr); }
+  .hw-panel { position: fixed; z-index: 7; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: min(64vh, 600px); border-radius: 16px 16px 0 0; box-shadow: var(--n-e3); }
+  .hw-panel-h { padding-top: 14px; }
+  .hw-panel-h::before { content: ""; position: absolute; top: 6px; left: 50%; width: 38px; height: 4px; margin-left: -19px; border-radius: 2px; background: var(--n-line); }
+  .hw-pc-toggle { width: 40px; padding: 0; justify-content: center; }
+  .hw-pc-toggle > span { display: none; }
+  .hw-pc-n { position: absolute; top: 2px; right: 0; margin: 0; min-width: 15px; height: 15px; padding: 0 3px; font-size: 10px; }
+}
 @media (max-width: 699px) {
   .hw-scroll { padding: 0 0 calc(var(--safe-b) + 24px); }
   .hw-doc { margin-bottom: 8px; }

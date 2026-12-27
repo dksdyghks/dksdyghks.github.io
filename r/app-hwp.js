@@ -19,12 +19,13 @@ import { uiGet, uiSet } from './app-prefs.js';
 import { getBytes } from './app-reading.js';
 import { isIOS } from './app-settings.js';
 import { saveFile } from './app-share.js';
-import { toast, confirmBox, menu } from './app-ui.js';
+import { toast, confirmBox, menu, sheet } from './app-ui.js';
 import { wipCarry } from './app-wip.js';
 import { dayOf, judgmentOf } from './judgment.js';
+import { extractCitations, checkNotes, citeText, citeMeta, reportText } from './doccheck.js';
 
 const CSS_PX = 96 / 72, px = (pt) => (pt * CSS_PX).toFixed(2), hu = (n) => n / 100;   // (한글's unit: 1/100 pt)
-const DRAFT = 'hwp:draft:', PLACE = 'hwp:place:', ZOOM = 'hwp:size', KEEP_MS = 2500, KEEP_MAX = 15000, KEEP_BIG = 8;   // kept so long after the last stroke, and at the longest while the typing goes on
+const DRAFT = 'hwp:draft:', PLACE = 'hwp:place:', ZOOM = 'hwp:size', CHECK = 'hwp.check', KEEP_MS = 2500, KEEP_MAX = 15000, KEEP_BIG = 8;   // kept so long after the last stroke, and at the longest while the typing goes on
 // a large document pays more for a keeping: 500 문단 or 1 MB and up, in proportion, up to eight times as long
 const keepScale = (paras = 0, bytes = 0) => Math.min(KEEP_BIG, Math.max(1, paras / 500, bytes / (1024 * 1024)));
 export { keepScale };
@@ -44,6 +45,7 @@ function clashing(old, name, folder) {
 }
 // what a paste from another program leaves behind: a table, shapes or a note the editor keeps as letters only
 const NOTE_MARK = /(?:\[\d{1,3}\]|\d{1,3}\))/;
+const noteTextOf = (a) => (a && a.lists || []).map((l) => [...walk(l)].map((p) => p.c.replace(/\uFFFC/g, '')).join('\n')).join('\n').trim();   // (a note's words, its number left out)
 export function pasteLost(html = '', text = '') {
   if (html && /<(?:table|thead|tbody|tr|td|th|sup|sub|img|ul|ol|li|h[1-6]|a|font)\b|<(?:b|strong|i|em|u|s|strike)\b|\bstyle\s*=\s*["'][^"']*:[^"']*["']/i.test(html)) return '서식·표·각주 없이 글자만 붙였습니다.';
   const m = NOTE_MARK.exec(text || '');
@@ -84,9 +86,9 @@ export class HwpView {
     let z = 0; try { z = +localStorage.getItem(ZOOM); } catch (e) { /* this time only */ }
     this.zoom = z >= 0.7 && z <= 2 ? z : host.clientWidth >= 700 ? 1.3 : 1;   // (a page at its printed size is small type on a wide screen)
     host.innerHTML = `<header class="hw-top"><button type="button" class="ib hw-back" aria-label="책장으로">${I.back}</button><div class="hw-name"><b></b><span class="hw-meta"><span class="hw-state" role="status"></span><span class="hw-count"></span></span></div>
-      <div class="hw-acts"><button type="button" class="ib hw-seek" data-a="find" aria-label="검색" title="검색 (Ctrl+F)">${ICO.find}</button><button type="button" class="ib hw-size" data-a="less" aria-label="화면 작게" title="화면 작게">${ICO.less}</button><button type="button" class="ib hw-size" data-a="more" aria-label="화면 크게" title="화면 크게">${ICO.more}</button>
+      <div class="hw-acts"><button type="button" class="hw-pc-toggle" data-a="check" aria-label="문서 점검" aria-pressed="false" title="문서 점검">${ICO.pc}<span>문서 점검</span><i class="hw-pc-n" hidden></i></button><button type="button" class="ib hw-seek" data-a="find" aria-label="검색" title="검색 (Ctrl+F)">${ICO.find}</button><button type="button" class="ib hw-size" data-a="less" aria-label="화면 작게" title="화면 작게">${ICO.less}</button><button type="button" class="ib hw-size" data-a="more" aria-label="화면 크게" title="화면 크게">${ICO.more}</button>
       <button type="button" class="ib hw-out" data-a="out" aria-label="내려받기" title="내려받기">${ICO.out}</button><button type="button" class="btn small hw-main" data-a="edit">고치기</button><button type="button" class="btn small primary hw-dn" data-a="as" aria-haspopup="menu" aria-label="저장 더 보기" title="저장 더 보기">${ICO.down}</button></div></header>
-      <div class="hw-bar" role="toolbar" aria-label="고치기 도구"></div><div class="hw-scroll" tabindex="-1"><style></style></div>`;
+      <div class="hw-bar" role="toolbar" aria-label="고치기 도구"></div><div class="hw-scroll" tabindex="-1"><style></style></div><aside class="hw-panel" hidden aria-label="문서 점검"></aside>`;
     this.entitle();
     this.scroll = $('.hw-scroll', host); this.state = $('.hw-state', host); this.countEl = $('.hw-count', host); this.bar = $('.hw-bar', host);
     $('.hw-back', host).onclick = () => history.back();
@@ -103,6 +105,13 @@ export class HwpView {
     this.onFonts = () => { clearTimeout(this.fontT); this.fontT = setTimeout(() => { met.clear(); this.relay(true); }, 120); }; if (document.fonts) document.fonts.addEventListener('loadingdone', this.onFonts);
     this.scroll.addEventListener('scroll', () => this.uncard(), { passive: true });
     this.watch = new ResizeObserver(() => { const w = this.scroll.clientWidth; if (w && w !== this.width && this.drawn) { const held = this.anchor(); this.size(); this.relay(true, held); if (this.editing) this.drawBar(); } }); this.watch.observe(this.scroll);
+    this.panel = $('.hw-panel', host); this.pcT = 0; this.checkData = null; this.checkOpen = false;
+    if (this.panel && this.panel.addEventListener) {
+      this.panel.addEventListener('click', (e) => this.onCheck(e));
+      this.panel.addEventListener('mousedown', (e) => { if (e.target && e.target.closest && e.target.closest('button')) this.hold(e); });   // (a button of the panel takes neither the caret nor the keyboard away)
+    }
+    let checkOn = false; try { checkOn = localStorage.getItem(CHECK) === '1'; } catch (e) { /* this time only */ }
+    this.setCheck(checkOn, false);
     this.arts = []; this.paint();
   }
   entitle() { $('.hw-name b', this.host).textContent = this.file.name.replace(/\.hwpx?$/i, ''); }
@@ -130,6 +139,7 @@ export class HwpView {
   }
   async act(a) {
     if (a === 'edit') { this.flush(); if (this.editing && !this.saved) await this.save(); else if (this.file.fresh) history.back(); else this.setEditing(!this.editing); }
+    else if (a === 'check') this.toggleCheck();
     else if (a === 'find') this.openFind();
     else if (a === 'less' || a === 'more') this.setZoom(this.zoom + (a === 'more' ? 0.1 : -0.1));
     else if (a === 'out') this.out();
@@ -159,6 +169,140 @@ export class HwpView {
     const n = (x) => x.toLocaleString('ko-KR'), pages = this.drawn ? this.leaves() : 0, sel = this.selCount();
     const text = `${pages ? pages + '쪽 · ' : ''}${n(this.charCount())}자${sel ? ` · 선택 ${n(sel)}자` : ''}`;
     if (this.countEl.textContent !== text) this.countEl.textContent = text;
+  }
+
+  /* ---------- 문서 점검: 인용 → 원문, ＋ 각주, 각주 검증 (doccheck.js) ---------- */
+  toggleCheck() { this.setCheck(!this.checkOpen); }
+  setCheck(on, keep = true) {
+    this.checkOpen = !!on;
+    if (this.panel) this.panel.hidden = !this.checkOpen;
+    if (this.host && this.host.classList) this.host.classList.toggle('has-check', this.checkOpen);
+    const b = $('.hw-pc-toggle', this.host);
+    if (b) {
+      if (typeof b.setAttribute === 'function') { b.setAttribute('aria-pressed', String(this.checkOpen)); b.title = this.checkOpen ? '문서 점검 닫기' : '문서 점검'; }
+      b.classList.toggle('is-on', this.checkOpen);
+    }
+    if (keep) { try { localStorage.setItem(CHECK, this.checkOpen ? '1' : '0'); } catch (e) { /* this time only */ } }
+    if (this.checkOpen) { if (this.drawn) this.refreshCheck(); else this.checkSoon(); }
+    if (this.drawn && this.scroll && this.scroll.clientWidth) { const held = this.anchor(); this.size(); this.relay(true, held); }   // (the paper takes the room the panel leaves)
+  }
+  checkSoon(ms = 180) {
+    if (!this.panel) return; clearTimeout(this.pcT);
+    this.pcT = setTimeout(() => { this.pcT = 0; if (!this.dead) this.refreshCheck(); }, ms);
+  }
+  refreshCheck() {
+    if (!this.panel || !this.drawn || this.dead) return;
+    const segs = [], notes = [], atoms = [];
+    for (const s of this.doc.sections) {
+      for (const p of walk(s.list, false)) segs.push({ part: 'body', text: p.c.replace(/\uFFFC/g, ' ') });
+      for (const a of s.notes || []) { notes.push({ no: a.no || 0, text: noteTextOf(a) }); atoms.push(a); }
+    }
+    const cites = extractCitations(segs), result = checkNotes(notes);
+    this.checkData = { cites, notes, atoms, result };
+    const n = $('.hw-pc-n', this.host);
+    if (n) { n.textContent = result.need ? String(result.need) : ''; n.hidden = !result.need; }
+    if (this.checkOpen) this.renderCheck();
+  }
+  renderCheck() {
+    const d = this.checkData; if (!this.panel || !d) return;
+    const { cites, notes, result } = d, need = result.need;
+    const badge = need ? `<span class="hw-pc-badge">확인 필요 ${need}</span>` : '<span class="hw-pc-badge is-ok">이상 없음</span>';
+    const citeRows = cites.map((c) => `<li class="hw-pc-cite" data-key="${esc(c.key)}"><span class="hw-pc-ico">${c.kind === 'law' ? ICO.law : ICO.case}</span><span class="hw-pc-t"><b>${esc(c.label)}</b><span>${esc(citeMeta(c))}</span></span><button type="button" class="hw-pc-add" data-add="${esc(c.key)}" aria-label="${esc(c.label)} 각주로 넣기">＋ 각주</button><button type="button" class="hw-pc-src" data-open="${esc(c.key)}" aria-label="${esc(c.label)} 원문 열기">원문</button></li>`).join('');
+    const issueRows = result.issues.map((it) => `<li class="hw-pc-iss" data-i="${it.i}"><span class="hw-pc-ico is-warn">${ICO.warn}</span><span class="hw-pc-t"><b>${esc(it.headline)}</b><span>${esc(it.detail)}</span></span><button type="button" class="hw-pc-go" data-go="${it.i}" aria-label="주 ${it.no}로 이동">이동</button></li>`).join('');
+    const pass = result.total
+      ? `<p class="hw-pc-pass">${ICO.ok}<span>${esc(result.pass || '점검할 참조가 없습니다')}</span></p>`
+      : '<p class="hw-pc-none">아직 각주가 없습니다. 각주를 넣으면 자동으로 검사합니다.</p>';
+    this.panel.innerHTML = `<div class="hw-panel-h"><div class="hw-panel-t"><h2>문서 점검</h2>${badge}</div><button type="button" class="ib hw-panel-x" data-pc="x" aria-label="문서 점검 닫기">${ICO.close}</button></div>
+      <p class="hw-panel-sub">쓰는 동안 자동 점검 · 각주 ${notes.length} · 인용 ${cites.length}</p>
+      <div class="hw-panel-b">
+        <section class="hw-pc-sec"><h3 class="hw-pc-h">원문 바로 확인 <span>인용 ${cites.length}</span></h3><p class="hw-pc-help">인용을 누르면 원문이 열리고, ＋ 각주로 바로 넣습니다.</p>${cites.length ? `<ul class="hw-pc-list">${citeRows}</ul>` : '<p class="hw-pc-none">본문과 각주에서 법령 조문·판례 사건번호를 찾지 못했습니다.</p>'}</section>
+        <section class="hw-pc-sec"><h3 class="hw-pc-h">각주·인용 자동 검증 <span class="${need ? 'is-warn' : 'is-ok'}">${need ? `확인 필요 ${need}` : '이상 없음'}</span></h3>${result.issues.length ? `<ul class="hw-pc-list hw-pc-issues">${issueRows}</ul>` : ''}${pass}</section>
+      </div>
+      <footer class="hw-panel-f"><span>총 ${notes.length}개 각주 · ${need ? `확인 필요 ${need}` : '이상 없음'}</span><button type="button" class="hw-pc-report" data-pc="report">점검 보고서 복사</button></footer>`;
+  }
+  onCheck(e) {
+    const t = e.target; if (!t || !t.closest) return;
+    const pc = t.closest('[data-pc]');
+    if (pc) { if (pc.dataset.pc === 'x') this.setCheck(false); else if (pc.dataset.pc === 'report') this.copyReport(); return; }
+    const add = t.closest('[data-add]'); if (add) { this.insertCiteFootnote(add.dataset.add); return; }
+    const src = t.closest('[data-open]'); if (src) { this.openCite(src.dataset.open); return; }
+    const go = t.closest('[data-go]'); if (go) { this.gotoNote(Number(go.dataset.go)); return; }
+  }
+  // where the footnote is put: the caret, or the end of the paragraph the selection ends in
+  citeSpot() {
+    this.flush(); const r = this.here(); if (!r) return null;
+    if (!r.cross && r.a.i === r.z.i) {
+      const b = r.a.b; if (!this.isBody(b)) return null; const l = b.parentNode._l, i = l ? l.paras.indexOf(b._p) : -1; if (i < 0) return null;
+      const v = Math.max(r.a.i, this.lead(b)); return { b, l, i, p: l.paras[i], v, at: real(l.paras[i], v) };
+    }
+    const sp = this.spans(r).filter((x) => this.isBody(x.b)), x = sp[sp.length - 1]; if (!x) return null;
+    const b = x.b, l = b.parentNode._l, i = l ? l.paras.indexOf(b._p) : -1; if (i < 0) return null;
+    const v = visible(l.paras[i]).length; return { b, l, i, p: l.paras[i], v, at: real(l.paras[i], v) };
+  }
+  insertCiteFootnote(key) {
+    const d = this.checkData, c = d && d.cites.find((x) => x.key === key);
+    if (!c) { toast('인용을 찾지 못했습니다'); return; }
+    if (!this.editing) this.setEditing(true);
+    this.flush(); const h = this.citeSpot();
+    if (!h) { toast('각주를 넣을 곳을 먼저 눌러 주세요'); return; }
+    const s = h.b.closest('.hw-paper')._s;
+    let q = insertNote(this.doc, s, h.p, h.at);
+    if (!q) { toast('여기에는 각주를 넣을 수 없습니다'); return; }
+    const a = q.at.find((x) => noteOf(x) && !h.p.at.includes(x));
+    let a2 = a;
+    if (a && a.lists && a.lists[0] && a.lists[0].paras && a.lists[0].paras[0]) {   // (the note is written with the citation as it is put in)
+      const inner = a.lists[0].paras[0], filled = edit(inner, inner.c.length, 0, citeText(c), inner.end);
+      a2 = { ...a, lists: [{ ...a.lists[0], paras: [filled, ...a.lists[0].paras.slice(1)] }, ...a.lists.slice(1)] };
+      q = { ...q, at: q.at.map((x) => (x === a ? a2 : x)) };
+    }
+    const before = h.l.paras;
+    h.l.paras = before.map((p) => (p === h.p ? q : p));
+    this.note(h.l, before, [h.i, h.v], [h.i, h.v + 1]);   // (one step: Ctrl+Z puts the whole note back)
+    this.draw([h.l], [h.l, h.i, h.v + 1]);
+    this.checkSoon();
+    toast(`각주를 넣었습니다 — ${c.label}`, 3200);
+  }
+  gotoNote(i) {
+    const d = this.checkData, a = d && d.atoms[i]; if (!a) return;
+    const box = [...this.scroll.querySelectorAll('.hw-paper .hw-note')].find((x) => x._a === a), ref = this.refOf(a);
+    for (const x of [box, ref]) if (x) { x.classList.add('hw-hit'); setTimeout(() => { if (x && x.classList) x.classList.remove('hw-hit'); }, 1700); }
+    if (this.editing) this.toNote(a);
+    if (box && typeof box.scrollIntoView === 'function') box.scrollIntoView({ block: 'center' });
+    if (box && !this.editing && typeof box.focus === 'function') { box.tabIndex = -1; box.focus({ preventScroll: true }); }
+  }
+  // the original text, through the room's own viewers: the decision · judgment sheet (app-bills.js), and the article card
+  // (app-law-screens.js) in a sheet — no new server call
+  async openCite(key) {
+    const d = this.checkData, c = d && d.cites.find((x) => x.key === key); if (!c) return;
+    this.flush();
+    try {
+      if (c.kind === 'law') {
+        const m = await import('./app-law-screens.js'), lawsMod = await import('./laws.js');
+        const a = (lawsMod.articleQuery && lawsMod.articleQuery(`${c.law} 제${c.art}조${c.sub ? '의' + c.sub : ''}${c.para ? ` 제${c.para}항` : ''}`)) || { law: c.law, art: c.art, sub: c.sub, para: c.para || 0 };
+        const box = sheet(`<div class="cs-head"><h2>${esc(c.label)}</h2></div><div class="cs-body"><div class="art-sec slot-art"></div></div>`);
+        if (!box) return;
+        box.classList.add('case-sheet', 'cs-tall', 'hw-src');
+        const art = $('.art-sec', box), live = () => box.isConnected;
+        const show = (x) => { if (!live() || !x) return; const h = $('h2', box); if (h) h.textContent = `${x.law} 제${x.art}조${x.sub ? '의' + x.sub : ''}`; m.articleCard(art, x, live); };
+        box.addEventListener('click', async (ev) => {
+          const ln = ev.target.closest && ev.target.closest('.case-ln, [data-lq], [data-art]'); if (!ln) return;
+          if (ln.dataset.case) { (await import('./app-bills.js')).caseSheet(ln.dataset.case); return; }
+          if (ln.dataset.court) { (await import('./app-bills.js')).courtSheet(ln.dataset.court); return; }
+          const q = ln.dataset.art || ln.dataset.lq; if (q && lawsMod.articleQuery) { const x = lawsMod.articleQuery(q); if (x) show(x); }
+        });
+        show(a);
+      } else {
+        const bills = await import('./app-bills.js');
+        if (c.kind === 'case') bills.caseSheet(c.no, [], {});
+        else bills.courtSheet(c.ref || c.no);
+      }
+    } catch (e) { toast(unreached('원문을 열 수 있습니다')); }
+  }
+  async copyReport() {
+    const d = this.checkData; if (!d) return;
+    const text = reportText(d.result, { title: this.file.name.replace(/\.hwpx?$/i, ''), cites: d.cites });
+    try { if (typeof navigator !== 'undefined' && navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(text); toast('점검 보고서를 복사했습니다'); return; } } catch (e) { /* the older way below */ }
+    try { const ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.append(ta); ta.select(); document.execCommand('copy'); ta.remove(); toast('점검 보고서를 복사했습니다'); } catch (e) { toast('점검 보고서를 복사하지 못했습니다'); }
   }
 
   /* ---------- drawing ---------- */
@@ -260,7 +404,7 @@ export class HwpView {
       if (this.arts.length === 1) this.size();
       for (const p of s.list.paras) { art._body.append(this.block(p)); if (++n % 150 === 0) { await new Promise((r) => setTimeout(r, 0)); if (this.dead) return; } }
     }
-    this.drawn = true; this.renumber(); this.size(); this.relay(true); this.editable(); this.showCount();
+    this.drawn = true; this.renumber(); this.size(); this.relay(true); this.editable(); this.showCount(); this.checkSoon(0);
     if (!this.host.contains(document.activeElement)) this.scroll.focus({ preventScroll: true });   // (PageDown and Tab: in the document, not in the shelf under it)
     if (this.query) this.find(this.query); else if (this.place) this.resume(); else if (this.file.fresh) this.stand([this.doc.sections[0].list, 0, 0]);
   }
@@ -679,7 +823,7 @@ export class HwpView {
     if (this.undo.length <= n + 1) return; const all = this.undo.splice(n);
     this.undo.push({ parts: once(all.flatMap((x) => x.parts)), from: all[0].from, to: all[all.length - 1].to, typing: null, t: Date.now() });
   }
-  dirty() { this.saved = false; this.rev++; this.paint(); this.countLater(); clearTimeout(this.keepT); const now = Date.now(); this.since ||= now; const scale = keepScale(this.doc.sections.reduce((n, s) => n + s.list.paras.length, 0), (this.was && this.was.byteLength) || 0); this.keepT = setTimeout(() => this.keep(), Math.max(0, Math.min(KEEP_MS * scale, this.since + KEEP_MAX * scale - now))); }
+  dirty() { this.saved = false; this.rev++; this.paint(); this.countLater(); this.checkSoon(); clearTimeout(this.keepT); const now = Date.now(); this.since ||= now; const scale = keepScale(this.doc.sections.reduce((n, s) => n + s.list.paras.length, 0), (this.was && this.was.byteLength) || 0); this.keepT = setTimeout(() => this.keep(), Math.max(0, Math.min(KEEP_MS * scale, this.since + KEEP_MAX * scale - now))); }
   back(again) {
     this.flush(); const from = again ? this.redo : this.undo, x = from.pop(); if (!x) return; this.lift();
     for (const p of x.parts) p.l.paras = again ? p.after : p.before;
@@ -698,7 +842,7 @@ export class HwpView {
       const t = d.closest('.hw-note') || d.closest('.hw-b'); if (t) unmeasured(this.top(t));
     }
     for (const x of this.arts) { if (lists.includes(x._s.list)) { const m = margins(x._s); if (!alike(m, x._marg)) x._marg = m; } if (x._set !== x._s.set) { x._set = x._s.set; anew = true; } }   // (another paper, or other notes)
-    if (anew) this.size(); this.renumber(); this.relay(anew); if (at && this.editing) this.stand(at); this.countLater();
+    if (anew) this.size(); this.renumber(); this.relay(anew); if (at && this.editing) this.stand(at); this.countLater(); this.checkSoon();
   }
   stand([l, i, v, zl, zi, zv]) {   // the caret, or the selection, put back
     const d = this.box(l), b = d && d.children[i], z = zl && this.box(zl), zb = z && z.children[zi]; if (b) this.caret(b, v, zb, zv);
@@ -1142,6 +1286,7 @@ const ICO = Object.fromEntries(Object.entries({
   lh: '<path d="M11 6h9M11 12h9M11 18h9M5.5 5v14M3 7.5 5.5 5 8 7.5M3 16.5 5.5 19 8 16.5"/>', out1: '<path d="M4 5h16M11 10h9M11 14h9M4 19h16M7 9.5 4.5 12 7 14.5"/>', in1: '<path d="M4 5h16M11 10h9M11 14h9M4 19h16M4.5 9.5 7 12l-2.5 2.5"/>', first: '<path d="M10 6h10M4 11h16M4 15h16M4 19h11M4 4l2.5 2L4 8"/>',
   note: '<path d="M4 6h11M4 10h8M4 19h7"/><path d="M4 15.5h16" stroke-opacity=".45"/><path d="M18 5.2 19.8 4v6"/>', table: '<rect x="4" y="5" width="16" height="14" rx="1.5"/><path d="M4 10h16M4 14.5h16M10.5 5v14"/>', brk: '<path d="M6 3v5.5h12V3M6 21v-5.5h12V21"/><path d="M3 12h2.5M8.5 12h2.5M14 12h2.5M19 12h2"/>',
   sym: '<path d="M12 4H7v10M12 20h5V10"/>', up: '<path d="m6 14.5 6-6 6 6"/>', down: '<path d="m6 9.5 6 6 6-6"/>', close: '<path d="m6 6 12 12M18 6 6 18"/>', dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>',
+  pc: '<rect x="4" y="3.5" width="16" height="17" rx="2.5"/><path d="m8 11.2 2.2 2.2L14.6 9M8 16.2h8"/>', law: '<path d="M6 3.5h8.5L19 8v12.5H6z"/><path d="M14.5 3.5V8H19M9.5 12h6M9.5 15.5h6"/>', case: '<path d="M12 4v15M8 19.5h8M5 7h14"/><path d="m5 7-2.4 5a2.4 2.4 0 0 0 4.8 0zM19 7l-2.4 5a2.4 2.4 0 0 0 4.8 0z"/>', warn: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5v5.6M12 16.3v.1"/>', ok: '<circle cx="12" cy="12" r="8.5"/><path d="m8 12.2 2.8 2.8 5.4-5.5"/>',
 }).map(([k, d]) => [k, `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`]));
 const ALIGNS = [['justify', '양쪽 정렬'], ['left', '왼쪽 정렬'], ['center', '가운데 정렬'], ['right', '오른쪽 정렬']], SIZES = [8, 9, 10, 11, 12, 13, 14, 16, 18, 20, 24, 28, 32], LEADS = [100, 130, 150, 160, 170, 180, 200, 250];
 const INKS = [['#000000', '검정'], ['#595959', '회색'], ['#c00000', '빨강'], ['#c55a11', '주황'], ['#7f6000', '황토'], ['#2e7d32', '초록'], ['#0070c0', '파랑'], ['#1f3864', '남색'], ['#6a329f', '보라']];
