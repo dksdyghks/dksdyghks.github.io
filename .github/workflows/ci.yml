@@ -1,0 +1,118 @@
+# 푸시·PR마다 배포 전 점검(predeploy.sh) 가운데 값싸고 안정적인 부분과 단위 시험을 돌립니다.
+# 기존 데이터 수집 워크플로(kci-back, kci-journals, kci-sweep, shelf-indexes)는 건드리지 않습니다.
+# 색인 데이터 봇이 올리는 푸시는 paths-ignore 로 건너뜁니다.
+name: 배포 전 점검과 시험
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '1502/kciq/**'
+      - '1502/precq/**'
+      - '1502/kci/**'
+      - '1502/lawhist/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: 정적 점검 · 도구 시험
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: 방 폴더가 없는 rooms.json 항목은 이 실행에서만 뺌 (0224 정리 중에도 동작)
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          p = pathlib.Path('_src/rooms.json')
+          data = json.loads(p.read_text(encoding='utf-8'))
+          keep, dropped = [], []
+          for r in data['rooms']:
+              (keep if pathlib.Path(r['dir']).is_dir() else dropped).append(r)
+          if dropped:
+              data['rooms'] = keep
+              p.write_text(json.dumps(data, ensure_ascii=False, indent=1) + '\n', encoding='utf-8')
+              print('폴더가 없어 이 실행에서 뺀 방: ' + ', '.join(r['dir'] for r in dropped))
+          else:
+              print('rooms.json 의 방 폴더가 모두 있습니다.')
+          PY
+      - name: 원본과 배포본 일치 (sync-research.py)
+        run: python3 -B _src/sync-research.py
+      - name: 방별 차이 (room-drift.py)
+        run: python3 -B _src/room-drift.py
+      - name: 출시 목록 (check-release.mjs)
+        run: node _src/check-release.mjs
+      - name: 기준 커밋과의 공백·병합 흔적 검사
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "기준 커밋이 없어 공백 검사를 건너뜁니다."
+            exit 0
+          fi
+          if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+            if ! git fetch --no-tags --depth=1 origin "$BASE"; then
+              echo "기준 커밋 $BASE 을 받지 못해 공백 검사를 건너뜁니다."
+              exit 0
+            fi
+          fi
+          git diff --check "$BASE" HEAD -- . ':!*.tsv'
+      - name: 도구 시험 (python3 -B _src/test-*.py)
+        run: |
+          for t in _src/test-*.py _src/site/shelf-server/test-*.py; do
+            echo "::group::$t"
+            python3 -B "$t"
+            echo "::endgroup::"
+          done
+
+  app-tests:
+    name: 앱 단위 시험 (node --test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: 앱 시험 (_src/test-*.mjs)
+        run: node --test --test-reporter=tap _src/test-*.mjs
+
+  server-tests:
+    name: 서버 시험 (shelf-server)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: 서버 시험 (_src/site/shelf-server/test*.mjs)
+        run: |
+          for t in _src/site/shelf-server/test*.mjs; do
+            echo "::group::$t"
+            node "$t"
+            echo "::endgroup::"
+          done
