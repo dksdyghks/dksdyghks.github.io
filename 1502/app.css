@@ -2343,9 +2343,6 @@ dialog:modal { top:var(--kt, 0px); bottom:var(--kb, 0px); }
   .tree-h { margin: 12px 10px 4px; font-size: max(12px, calc(12px * var(--fs, 1))); font-weight: 600; letter-spacing: .03em; color: var(--n-mute); white-space: nowrap; }
   .tree button { height: 34px; font-size: calc(13px * var(--fs, 1)); font-weight: 400; padding-left: calc(10px + var(--d, 0) * 14px); }
   .tree svg { width: 16px; height: 16px; opacity: .75; }
-  /* (kinds of folder told apart by a hairline above the first of a kind after another — collections, projects, people; the order and the data untouched) */
-  .tree button.gap { position: relative; margin-top: 6px; }
-  .tree button.gap::before { content: ""; position: absolute; left: 10px; right: 10px; top: -4px; height: 1px; background: var(--n-line); }
   .tree-empty { margin: 4px 10px; font-size: calc(12.5px * var(--fs, 1)); color: var(--n-mute); }
   .rail-foot { border-top: 1px solid var(--n-line); padding-top: 10px; gap: 4px; }
   .usage { margin: 0; padding: 0 10px 4px; font-size: max(12px, calc(12px * var(--fs, 1))); color: var(--n-ink2); }
