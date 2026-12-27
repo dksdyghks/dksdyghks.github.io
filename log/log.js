@@ -716,11 +716,15 @@ else feed =(spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(fi
 const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${deep.wait && !shown.length ? '' : shown.length + '편'}</span></h2>` +
 (deep.no ? '<p class="rh-note">본문은 검색하지 못했어요</p>' : '')+ `</div>` +
 `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '검색 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
-app.innerHTML = `<div class="wrap${f.q ? ' found' : ''}"><div class="mh">` +(f.q ? '' : mast())+
-`<div class="mh-tools">` +(cats.length ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['',...cats].map((c)=> `<button class="tab${c ? ' c-' + catKey(c): ''}" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? '<i class="dot" aria-hidden="true"></i>' + esc(c): '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '')+
-(none ? '' : `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m): '월별'}</span>${ICON.down}</button>` +
-`<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div>`)+ `</div>` +
-'</div>' + head + feed +
+const few = loaded && posts.length <= 5 && !filtered;
+const quiet = loaded && posts.length > 0 && !filtered && !cat &&(posts.length === 1 || posts.every((x)=> x.locked));
+const note = quiet && !owner ? `<p class="lone-note">연구노트와 짧은 기록을 차근차근 채우고 있어요. <a class="lone-home" href="/ko/" aria-label="안요환 홈페이지 0128.kr">0128.kr<span aria-hidden="true"> →</span></a></p>` : '';
+const tabs = cats.length &&(!few || cat)? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['',...cats].map((c)=> `<button class="tab${c ? ' c-' + catKey(c): ''}" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? '<i class="dot" aria-hidden="true"></i>' + esc(c): '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '';
+const tools = none || few ? '' : `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m): '월별'}</span>${ICON.down}</button>` +
+`<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div>`;
+app.innerHTML = `<div class="wrap${f.q ? ' found' : ''}${quiet ? ' quiet' : ''}"><div class="mh">` +(f.q ? '' : mast())+
+(tabs || tools ? `<div class="mh-tools">${tabs}${tools}</div>` : '')+
+'</div>' + head + feed + note +
 (shown.length > lim ? `<div class="more-wrap"><button class="btn more-btn" type="button" id="more">더 보기<span class="mn">${lim} / ${shown.length}</span></button></div>` : '')+
 `<div class="tail"><div class="tail-own">` +
 `<button class="binlink" type="button" id="trash">${ICON.bin}휴지통</button></div></div></div>`;
