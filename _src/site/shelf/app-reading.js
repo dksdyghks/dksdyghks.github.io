@@ -1,7 +1,7 @@
 // 책장 (app.js's part): reading — opening a paper over the shelf, related papers
 import * as api from './api.js';
 import * as store from './store.js';
-import { shared, pdfkit, A, Reader, cases, laws, moleg, rules, precq, pfind, papers, naming, write, $, esc, el, S, I, WRITE_ON, noteGone, liveFiles, fileById, freshOf, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
+import { shared, pdfkit, A, Reader, cases, laws, moleg, rules, precq, pfind, papers, naming, $, esc, el, S, I, noteGone, liveFiles, fileById, freshOf, notebookInfo, notifyNotebook, queueNotebook } from './app.js';
 import { marksNamed, markName, WATCH_DAY, watchList, watchSoon } from './app-prefs.js';
 import { closeRail } from './app-shell.js';
 import { render, hasDrafts, labnext } from './app-draw.js';
@@ -529,8 +529,6 @@ async function openFile(id, at = {}) {
       decision: (no, onRow) => cases.decision(no, onRow),
       article: (r) => laws.lawText(r.law).then((law) => ({ law, a: laws.findArt(law, r.art, r.sub) })),
       courtCase: (no) => laws.courtCase(no),
-      // 다듬기로 보내기: the passage chosen goes to 다듬기's box, with where it was read (going back returns to that page)
-      onPolish: WRITE_ON ? (text, at) => polishFrom(text, at || {}, id) : null,
       toast,
     });
     rd.docRef = doc; rd._host = host; host._reader = rd;
@@ -627,42 +625,6 @@ function nudgeAwake() { const t = Date.now(); if (S.reader && t - awakeAt > 20e3
 ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach((ev) => document.addEventListener(ev, nudgeAwake, { passive: true, capture: true }));
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S.reader) keepAwake(); });
 
-/* 다듬기로 보내기 (the reader's selection pop): the passage chosen is put in 다듬기's box — the draft there before it one tap
-   from coming back (되돌리기) — with the line '읽던 곳: <title> · 12쪽' above it. The paper closes as it would by going back
-   (its tab and page kept), and 다듬기 comes in its place in the history: Back returns to the paper at that page, and the
-   line's button (‹ 읽던 곳으로) opens it there too. */
-async function polishFrom(text, at, id) {
-  const t = String(text || '').trim(); if (!t) return;
-  const f = fileById(at.fileId || id) || fileById(id);
-  // (the draft there now: the box itself when it is drawn, else as write.js keeps it — localStorage first, then IndexedDB)
-  let prev = null, prevFrom = null;
-  const ta0 = document.querySelector('.wr-in');
-  try { prev = ta0 ? ta0.value : localStorage.getItem('shelf:write:draft'); prevFrom = JSON.parse(localStorage.getItem('shelf:write:from') || 'null'); } catch (e) { /* none kept here */ }
-  if (prev == null) prev = await store.get('kv', 'write:draft').catch(() => null);
-  if (!prevFrom) prevFrom = await store.get('kv', 'write:from').catch(() => null);
-  const from = { title: at.title || (f ? shownName(f) : ''), page: at.label != null && at.label !== '' ? at.label : (Number.isInteger(at.page) ? at.page + 1 : ''), fileId: (f && f.id) || id, at: Number.isInteger(at.page) ? at.page : undefined };
-  write.setDraft(t, { from });
-  const back = shared.lastDepth;
-  closeReader(true);   // (its place and tab kept: rememberTab, savePosition)
-  S.view = { kind: 'write', folder: null }; S.q = ''; S.select = null;
-  stopAsking(); render(); closeRail();
-  // (the reader's place in the history stays where it is: 다듬기 goes on top of it)
-  const n = navNow(), url = location.pathname + location.search + navHash(n);
-  history.pushState({ nav: n, depth: back + 1, typed: false, key: Math.random().toString(36).slice(2), from: 'reader', reader: from.fileId, page: from.at }, '', url);
-  shared.lastDepth = back + 1; paintSteps();
-  const c = $('.content'); if (c) c.scrollTop = 0;
-  if (prev && prev.trim() && prev.trim() !== t) toast('전에 있던 글 대신 넣었습니다', 7000, { label: '되돌리기', fn: () => write.setDraft(prev, { from: prevFrom }) });
-  else toast('다듬기 칸에 넣었습니다');
-  setTimeout(() => { const ta = document.querySelector('.wr-in'); if (ta && matchMedia('(pointer: fine)').matches) ta.focus({ preventScroll: true }); }, 60);
-}
-// '‹ 읽던 곳으로' above 다듬기's box: the paper at the page the passage came from (going back to the place in the history
-// it was left at, when it is the one right behind)
-function openFrom(f) {
-  if (!f || !f.fileId || !fileById(f.fileId)) { toast('그 논문이 책장에 없습니다'); return; }
-  const st = history.state;
-  if (st && st.from === 'reader' && !st.spots && st.reader === f.fileId && S.view.kind === 'write') { history.back(); return; }
-  openFile(f.fileId, Number.isInteger(f.at) ? { page: f.at } : { tab: true });
-}
 // a 한글 file: its own page over the shelf (app-hwp.js), in the reader's place in the history; no tab of its own
 async function openDoc(f, host, at, my) {
   const old = S.reader;
@@ -717,4 +679,4 @@ async function readAgain(rd, id, index) {
   if (open() && !rd.findQ) rd.setIndex(next);
 }
 
-export { getBytes, compareFile, openFile, openFrom, closeReader };
+export { getBytes, compareFile, openFile, closeReader };

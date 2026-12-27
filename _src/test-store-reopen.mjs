@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 // store.js: a connection the browser has dropped is opened again, once, and the read or write goes through
-for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) test(dir + ' a dropped connection is opened again and nothing is lost', async () => {
+for (const dir of ['site/shelf', '../1502', '../0608']) test(dir + ' a dropped connection is opened again and nothing is lost', async () => {
   const data = new Map(), src = readFileSync(new URL(dir + '/store.js', import.meta.url), 'utf8');
   let opened = 0, dead = false, allDead = false;
   const later = (r, result) => { r.result = result; queueMicrotask(() => r.onsuccess && r.onsuccess({ target: r })); return r; };
@@ -37,7 +37,7 @@ for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) test(dir + ' 
 
 // WebKit puts a page aside as it is left, and no answer reaches it any more: what it wrote last is on the device all the same,
 // and the next page is not kept waiting ("책장을 여는 데 시간이 오래 걸립니다") for a transaction that never ends
-for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) test(dir + ' what is written as the page is left lands, and holds up no one', async () => {
+for (const dir of ['site/shelf', '../1502', '../0608']) test(dir + ' what is written as the page is left lands, and holds up no one', async () => {
   const data = new Map([['old', 1], ['gone', 1]]), src = readFileSync(new URL(dir + '/store.js', import.meta.url), 'utf8'); let held = 0;
   globalThis.IDBRequest = class {};
   const db = { transaction() { const does = []; held++; return { objectStore: () => ({ put: (v, k) => { does.push(() => data.set(k, v)); }, delete: (k) => { does.push(() => data.delete(k)); } }), commit() { does.forEach((f) => f()); held--; } }; } };

@@ -8,7 +8,7 @@ import { brief } from './site/shelf/naming.js';
 
 const wait = (ms = 5) => new Promise((r) => setTimeout(r, ms)), copy = (x) => JSON.parse(JSON.stringify(x)), noop = () => {};
 
-for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
+for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
   const dir = new URL(room, import.meta.url);
   // a question that stands until the test answers it
   const asking = () => { const q = { n: 0, box: (...words) => { q.n++; q.words = words; return new Promise((r) => { q.answer = r; }); } }; return q; };

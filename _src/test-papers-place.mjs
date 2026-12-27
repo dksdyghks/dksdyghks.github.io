@@ -13,7 +13,7 @@ function browser(at) {
     pushState(state, _, url) { stack.splice(++i, stack.length, {state: structuredClone(state), url}); },
     replaceState(state, _, url) { stack[i] = {state: structuredClone(state), url: url || stack[i].url}; }};
 }
-for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
+for (const dir of ['site/shelf', '../1502', '../0608']) {
   const at = new URL(dir + '/', import.meta.url);
   test(dir + ' a list drawn anew under the line being read leaves it where it is, in a browser that lays it out in two steps (iPad, iPhone); one that grows shorter, also with nothing put in or taken out (the iPad turned, a chapter folded, smaller letters), still ends at its last line', async () => {
     for (const once of [false, true]) {

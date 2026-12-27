@@ -131,14 +131,14 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
 }
 
 test('the index of recommendations: not reachable is none, never an error; every room has a way to it', async () => {
-  for (const d of ['site/shelf', '../1502', '../0608', '../0224']) {
+  for (const d of ['site/shelf', '../1502', '../0608']) {
     const { lead } = await loadPart(new URL(d, import.meta.url), 'lead.js', { openIndex: () => ({ version: async () => { throw new Error('off'); }, part: async () => { throw new Error('off'); } }) });
     assert.equal(await lead(), null, d);
   }
 });
 
 test('the list of what an index holds, not had: the next question asks for it again', async () => {
-  for (const d of ['site/shelf', '../1502', '../0608', '../0224']) {
+  for (const d of ['site/shelf', '../1502', '../0608']) {
     const asked = []; const { openIndex } = await loadPart(new URL(d, import.meta.url), 'precq.js', { store: { get: async () => null, put: async () => {}, keys: async () => [], del: async () => {} }, laws: {}, terms: {}, navigator: { onLine: true },
       AbortSignal, fetch: async (u) => { asked.push(String(u)); throw new Error('lost'); } });
     const { version } = openIndex(new URL('https://home.invalid/lead/'), 'ld', async () => {});

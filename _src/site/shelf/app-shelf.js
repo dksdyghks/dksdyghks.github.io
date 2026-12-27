@@ -155,7 +155,7 @@ const VIEWS2 = [['icon', '아이콘으로 보기', '<rect x="4" y="4" width="6.5
 const sortLabel = () => (SORTS.find((x) => x[0] === S.sort) || SORTS[0])[1];
 // the papers of the choice: those ticked, and those in a ticked folder
 const pickedFiles = () => liveFiles().filter((f) => S.select.files.has(f.id) || (f.folder && folderPath(f.folder).some((x) => S.select.folders.has(x.id))));
-/* ---------- 책장's head, and the name of 다듬기 (app-head.js) ---------- */
+/* ---------- 책장's head (app-head.js) ---------- */
 const hdIcon = (t, ico, name) => `<button type="button" class="ib" data-t="${t}" aria-label="${name}" title="${name}">${ico}</button>`;
 const selBtn = (t, ico, name, on) => `<button class="btn" data-t="${t}" title="${name}" ${on ? '' : 'disabled'}>${ico}<span>${name}</span></button>`;
 const sortBtn = () => hdIcon('sort', I.sort, `정렬: ${sortLabel()}`);
@@ -187,7 +187,7 @@ function renderHead() {
   else if (isSrc(kind)) srcHead();
   else if (kind === 'memos') memoHead();
   else if (kind === 'docs') docsHead();
-  else if (kind !== 'home') { boxFor(null); headFor(kind === 'write' ? { left: '<b>다듬기</b>', name: '<b class="hd-self">다듬기</b>' } : {}); }
+  else if (kind !== 'home') { boxFor(null); headFor({}); }
   else {
     boxFor({ id: 'home', hint: '책장 검색', words: S.q, wait: 200, typing: searchFor, ask: searchFor, clear: endSearch, undo: endSearch });
     shelfHead({ acts: (narrow() ? '' : sortBtn()) + hdIcon('add', I.plus, '새 폴더 · 올리기') });

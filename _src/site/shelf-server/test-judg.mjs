@@ -95,11 +95,11 @@ test('nobody else reaches them: not signed in, a locked device, a share key, ano
 
 test('a room of the owner\'s given up for another: the judgments go along only when the owner says that the room is his', async (t) => {
   for (const own of [undefined, false, 'true', 1, true]) {
-    const w = world(t), main = await w.main(), old = await w.room('0224', '0224'), lab = (await w.raw('POST', '/api/lab/open', { pin: PIN })).data.key, his = own === true;
+    const w = world(t), main = await w.main(), old = await w.room('0608', '0608'), lab = (await w.raw('POST', '/api/lab/open', { pin: PIN })).data.key, his = own === true;
     await put(w, main);
-    const { id, link } = (await w.raw('POST', '/api/lab/rooms/0224/user', { pin: PIN, no: '0412', own, empty: true }, lab)).data, pre = '/r/' + id, open = JSON.stringify([await w.raw('GET', '/api/lab'), await w.raw('GET', '/api/lab/no/0412'), await w.raw('GET', pre + '/api/room'), await w.raw('GET', pre + '/app.webmanifest')].map((r) => r.data));
+    const { id, link } = (await w.raw('POST', '/api/lab/rooms/0608/user', { pin: PIN, no: '0412', own, empty: true }, lab)).data, pre = '/r/' + id, open = JSON.stringify([await w.raw('GET', '/api/lab'), await w.raw('GET', '/api/lab/no/0412'), await w.raw('GET', pre + '/api/room'), await w.raw('GET', pre + '/app.webmanifest')].map((r) => r.data));
     const first = (await w.raw('POST', pre + '/api/setup', { pin: ROOM_PIN, device: '기기', code: link.split('#i=')[1] })).data, next = first.token;
-    assert.deepEqual(word(await w.raw('GET', '/r/0224/api/judg', undefined, old.key)), [401, 'given']);
+    assert.deepEqual(word(await w.raw('GET', '/r/0608/api/judg', undefined, old.key)), [401, 'given']);
     assert.deepEqual(word(await w.raw('GET', pre + '/api/judg', undefined, next)), his ? [200, undefined] : [404, 'not_found'], String(own));
     if (his) assert.equal((await w.rows(next, pre)).rows.length, 1);
     // told to a signed-in device, at its sign-in and whenever it asks, and to the owner's page; in no answer that anyone can have

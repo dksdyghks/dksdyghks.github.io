@@ -2,11 +2,11 @@
 // 여는 순서: 책장은 잠금 아래에서 그려 두고, 비밀번호는 이 기기의 확인값이 먼저 보고, 서버에는 그 뒤에 묻는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { loadPart, loadShelf } from './lib-module-harness.mjs';
 
 const DEFERRED = ['pdfkit', 'A', 'Reader', 'gradeSVG', 'penDraw', 'readOrder', 'isMark', 'migratePrefs', 'naming', 'cases', 'laws', 'papers',
-  'research', 'biblio', 'bills', 'kci', 'moleg', 'rules', 'precq', 'hjq', 'kciq', 'pfind', 'ccnews', 'verify', 'bulk', 'write'];
+  'research', 'biblio', 'bills', 'kci', 'moleg', 'rules', 'precq', 'hjq', 'kciq', 'pfind', 'ccnews', 'verify', 'bulk'];
 for (const dir of ['site/shelf', '../1502', '../0608']) {
   const app = readFileSync(new URL(dir + '/app.js', import.meta.url), 'utf8');
   test(dir + ' the lock screen needs only notebook-sync, api and store', () => {
@@ -22,11 +22,9 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
       assert.ok(!DEFERRED.some((n) => new RegExp('[=(,\\s]' + n + '\\.').test(line)), line.slice(0, 80));
     }
   });
-  test(dir + ' 다듬기 (write.js) is fetched only while it is turned on, and its drafts are left as they are', () => {
-    assert.match(app, /^const WRITE_ON = false;$/m);
-    assert.match(app, /WRITE_ON \? import\('\.\/write\.js(?:\?v=\w+)?'\).* : null,$/m);
-    assert.equal(app.match(/import\('\.\/write\.js/g).length, 1);
-    assert.doesNotMatch(app.slice(app.indexOf('function loadRest()'), app.indexOf('/* ================= start')), /write:draft|shelf:write/);
+  test(dir + ' 다듬기 (write.js) is gone: no module of it is fetched or named', () => {
+    assert.doesNotMatch(app, /write\.js|WRITE_ON/);
+    assert.ok(!existsSync(new URL(dir + '/write.js', import.meta.url)));
   });
 }
 
@@ -162,7 +160,7 @@ for (const at of ['site/shelf/', '../1502/', '../0608/']) {
     assert.throws(renderShell, /drawn/);
     const bar = (h) => { const x = h.slice(h.indexOf('class="bar"')); return ['menu-btn', 'find', 'hd-acts'].map((c) => [c, x.search(new RegExp(`class="(?:[^"]* )?${c}(?: [^"]*)?"`))]).sort((p, q) => p[1] - q[1]).map(([c, k]) => k > 0 && c); };
     assert.deepEqual(bar(body(dir)), ['menu-btn', 'find', 'hd-acts']); assert.deepEqual(bar(body(dir)), bar(page[0]));
-    const same = (h) => h.replace(/\d+호/g, '호'); for (const x of ['site/shelf/', '../0224/']) assert.equal(same(body(dir)), same(body(new URL(x, import.meta.url))));
+    const same = (h) => h.replace(/\d+호/g, '호'); for (const x of ['site/shelf/', '../1502/', '../0608/']) assert.equal(same(body(dir)), same(body(new URL(x, import.meta.url))));
   });
   test(at + ' a wrong PIN opens nothing: refused by the server, or by the digest alone with no answer; nor does any PIN over a digest that is broken or was dropped', async () => {
     const lockv = await digest('471902');

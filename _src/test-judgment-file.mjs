@@ -8,7 +8,7 @@ import { loadPart, loadShelf } from './lib-module-harness.mjs';
 const noop = () => {};
 const COURT = ['서 울 행 정 법 원', '제 3 부', '판 결', '사 건 2031구합123 가상허가취소처분취소', '원 고 갑 주식회사', '피 고 가온시장', '변론종결 2032. 1. 9.', '판결선고 2032. 2. 6.', '주 문', '1. 이 사건 소를 각하한다.', '이 유', '1. 처분의 경위', '가상의 경위이다.', '2. 결 론', '그러므로 각하한다.'];
 const CC = ['헌 법 재 판 소', '결 정', '사 건 2030헌바22 가상법 제3조 위헌소원', '2030헌바24(병합) 가상법 제3조 위헌소원', '청 구 인 1. 갑', '2. 을', '주 문', '가상법 제3조는 헌법에 위반되지 아니한다.', '이 유', '1. 사건개요'];
-for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
+for (const dir of ['site/shelf', '../1502', '../0608']) {
   const at = new URL(dir + '/', import.meta.url), J = await import(new URL('judgment.js', at)), refs = await import(new URL('refs.js', at)), laws = await import(new URL('laws.js', at));
   const readerCite = () => import(new URL('reader.js', at)).then(() => import(new URL('reader-cite.js', at)));
 

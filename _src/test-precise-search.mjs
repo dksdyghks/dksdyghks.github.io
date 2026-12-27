@@ -480,7 +480,7 @@ for (const room of ['1502','0608','_src/site/shelf']) {
   });
 }
 
-for (const room of ['1502','0608','0224']) {
+for (const room of ['1502','0608']) {
   test(room+' refreshes the visible shelf shortcut without a new search or a false title match',async()=>{
     const dir=new URL('../'+room+'/',import.meta.url);
     const papers=await import(new URL('papers.js',dir)), kci=await import(new URL('kci.js',dir));

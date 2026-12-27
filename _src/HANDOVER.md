@@ -60,7 +60,7 @@
 - 연구실 코드는 `_src/site/shelf/*`만 고친다. 고친 뒤 다음 순서로 반영한다.
   1. `python3 -B _src/sync-research.py --write`
   2. `python3 -B _src/sync-research.py` (옵션 없이 다시 실행해 종료 코드 0 확인)
-- `1502/`, `0608/`, `0224/`, `r/` 아래 사본은 손으로 고치지 않는다.
+- `1502/`, `0608/`, `r/` 아래 사본은 손으로 고치지 않는다.
 - 다음 옛 전체 빌드는 실행하지 않는다. 저장소 파일 수백 개를 바꾸고 KCI 자료를 지운다.
   - `_src/site/build.py`를 저장소에 대고 실행하기
   - `deploy_shelf.sh`

@@ -120,15 +120,15 @@ test('a number typed after 0128.kr/ goes to its 연구실 with the invitation be
 });
 
 /* ---------- a room given to someone else: its copies here go only on the server's own word, 'given' ---------- */
-const DAY = 86400000, mine = { 'r0224:shelf.src': 'law', 'r0224:shelf:own': '{}' }, others = { 'shelf.src': 'x', 'r0608:shelf.src': 'x', 'log:s': '1' };
-const next = async (day, answer, more = {}) => {   // (the next room opened on the device after 0224 wrote down that it may go)
-  const p = page(ANY, { address: '/r/?0305', data: met({ ...mine, ...others, 'left:0224': String(day), ...more }), answer: async () => { if (answer === 'cut') throw new TypeError('no line'); return answer; } }); await settled(); return p;
+const DAY = 86400000, mine = { 'r0608:shelf.src': 'law', 'r0608:shelf:own': '{}' }, others = { 'shelf.src': 'x', 'log:s': '1' };
+const next = async (day, answer, more = {}) => {   // (the next room opened on the device after 0608 wrote down that it may go)
+  const p = page(ANY, { address: '/r/?0305', data: met({ ...mine, ...others, 'left:0608': String(day), ...more }), answer: async () => { if (answer === 'cut') throw new TypeError('no line'); return answer; } }); await settled(); return p;
 };
-const here = (p) => ({ copies: [...p.data.keys()].filter((k) => k.startsWith('r0224:')).length, note: p.data.get('left:0224') ?? null, bases: p.opened, inbox: p.emptied });
+const here = (p) => ({ copies: [...p.data.keys()].filter((k) => k.startsWith('r0608:')).length, note: p.data.get('left:0608') ?? null, bases: p.opened, inbox: p.emptied });
 test('given to someone else, and nothing left to keep: the next room opened here asks the server once more, and that room\'s copies are gone — and no other\'s', async () => {
   const p = await next(0, [401, { error: 'given', until: Date.now() + 30 * DAY }]);
-  assert.deepEqual(p.asked, [API + '/r/0224/api/room']);
-  assert.deepEqual(here(p), { copies: 0, note: null, bases: ['-r0224:bookshelf'], inbox: ['shelf-inbox:https://0128.kr/0224/'] });
+  assert.deepEqual(p.asked, [API + '/r/0608/api/room']);
+  assert.deepEqual(here(p), { copies: 0, note: null, bases: ['-r0608:bookshelf'], inbox: ['shelf-inbox:https://0128.kr/0608/'] });
   for (const k of Object.keys(others)) assert.equal(p.data.get(k), others[k], k);
   const q = await next(0, [401, { error: 'given', until: 1 }], { ['r' + 'x'.repeat(8) + ':a']: '1', ['left:' + 'x'.repeat(8)]: '0' }); assert.ok(q.emptied.includes('shelf-inbox:https://0128.kr/r/xxxxxxxx'));
 });
@@ -141,10 +141,10 @@ test('what may still come back or was not sent stays until the server\'s day for
   const p = await next(until, [401, { error: 'given', until }]); assert.deepEqual([p.asked, here(p).copies], [[], 2]);
   const q = await next(Date.now() - DAY, [401, { error: 'given', until }]); assert.deepEqual(here(q), { copies: 2, note: String(until), bases: [], inbox: [] });
   assert.equal(here(await next(Date.now() - DAY, [401, { error: 'given', until: Date.now() - DAY }])).copies, 0);
-  assert.deepEqual((await next(0, [401, { error: 'given', until: 1 }], { ['left:' + ID]: '0' })).asked, [API + '/r/0224/api/room'], 'the room that is open is never swept under itself');
+  assert.deepEqual((await next(0, [401, { error: 'given', until: 1 }], { ['left:' + ID]: '0' })).asked, [API + '/r/0608/api/room'], 'the room that is open is never swept under itself');
 });
 test('a room writes down that it may go, and a number no longer met; 1502 has no such way at all, and /search/ neither', () => {
-  const p = page(read('../0224/config.js'), { address: '/0224/' }); p.ctx.SHELF_CONFIG.leave(0); assert.deepEqual([...p.data], [['left:0224', '0']]);
+  const p = page(read('../0608/config.js'), { address: '/0608/' }); p.ctx.SHELF_CONFIG.leave(0); assert.deepEqual([...p.data], [['left:0608', '0']]);
   const q = page(ANY, { address: '/r/?0305', data: met() }); q.ctx.SHELF_CONFIG.leave(5); assert.deepEqual([...q.data], [['left:' + ID, '5']]);
   const m = page(ANY, { address: '/r/?0305' }); m.ctx.SHELF_CONFIG.met(ID); assert.deepEqual([...m.data], [['room:0305', ID]]);
   for (const f of ['../1502/config.js', '../search/index.html']) assert.doesNotMatch(read(f), /'left:'/, f);

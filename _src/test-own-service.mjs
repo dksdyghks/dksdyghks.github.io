@@ -7,7 +7,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { loadShelf } from './lib-module-harness.mjs';
 
 const at = (p) => new URL(p, import.meta.url), read = (p) => readFileSync(at(p), 'utf8');
-const OWNER = ['1502'], ROOMS = ['1502', '0608', '0224'], { rooms } = JSON.parse(read('./rooms.json'));
+const OWNER = ['1502'], ROOMS = ['1502', '0608'], { rooms } = JSON.parse(read('./rooms.json'));
 const own = rooms[0].judgments, NAMED = /엘박스|\blbox\b/;
 
 test("only 1502's config.js has it, and no other page can be given it", () => {

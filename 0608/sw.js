@@ -24,9 +24,8 @@ const ROOT = new URL('./', self.location.href).href;
 const DATA = ["prec/", "precq/", "hjq/", "kci/", "kciq/", "lawhist/", "lead/", "lawidx.json", "rulesidx.json"].map((p) => new URL('../1502/' + p, self.location.href).href);
 // the name indexes refreshed every week outside the release: saved when valid, never required
 const INDEXES = ['../1502/lawidx.json', '../1502/rulesidx.json'];
-// what a page never asks for offline: 다듬기 while it is turned off (app.js WRITE_ON), and the icons the system takes
-// through the manifest as it installs the app
-const UNSAVED = /^(?:write\.js\?|icon(?!-192)[\w-]*\.)/;
+// what a page never asks for offline: the icons the system takes through the manifest as it installs the app
+const UNSAVED = /^icon(?!-192)[\w-]*\./;
 const saves = (files) => Object.entries(files).filter(([path]) => !UNSAVED.test(path));
 const VENDOR_CORE = ['vendor/pdfjs-4.10.38/pdf.min.js', 'vendor/pdfjs-4.10.38/pdf.worker.min.js', 'vendor/pdf-lib-1.17.1/pdf-lib.esm.min.js'];
 // A single altered mapping can silently change the digits in a legal citation. The common Korean maps are warmed first;

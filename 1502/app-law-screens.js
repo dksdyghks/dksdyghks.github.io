@@ -96,12 +96,12 @@ function askLaw(typed, how) {
   noteScroll(); $('.content').scrollTop = 0; setLawQ(q); srcHead(); renderLaw($('.content'), how === 'push'); nav(how);
   return ref || undefined;
 }
-// 검색's own measures (.src-mode) and those it shares with 메모 and 다듬기 (.law-mode): on once the screen that has them is put in
+// 검색's own measures (.src-mode) and those it shares with 메모 (.law-mode): on once the screen that has them is put in
 function syncFind() {
   const main = $('.main'), c = $('.content'); if (!main || c?._staged) return;
   const src = isSrc(S.view.kind);
   if (lawView() && c?.children.length && !c.querySelector(':scope > .law-cols:not([hidden], .is-stale)')) return;   // (not on screen yet: swap sets it)
-  main.classList.toggle('src-mode', src); main.classList.toggle('law-mode', src || S.view.kind === 'write');
+  main.classList.toggle('src-mode', src); main.classList.toggle('law-mode', src);
 }
 /* The one frame of 자료 검색, for 전체 · 논문 · 판례 · 법령, under the box in the head: what was asked and what is told of the
    answer (.law-side: the question, its numbers) beside the answer itself (.law-body) — on a narrow screen, above it. */

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadPart } from './lib-module-harness.mjs';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
-for (const dir of ['site/shelf/', '../1502/', '../0608/', '../0224/']) {
+for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   // a list of eight papers, 100 px each, under a bar of 68; the narrower list a panel leaves makes each row 40 px taller
   async function room({ width = 1536, kind = 'papers', end = false } = {}) {
     const did = [], heard = {}, rows = [], wide = { room: width };

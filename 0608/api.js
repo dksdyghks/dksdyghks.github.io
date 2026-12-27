@@ -244,19 +244,6 @@ export async function paperPdf(body) {
   const d = await r.json().catch(() => null);
   return d && d.found ? { host: String(d.host || '') } : null;
 }
-// 다듬기 도우미 (Claude, through the server, which holds the owner's Anthropic key): what the screen needs (key set?, the
-// models, limits, today's count, when the style was learned), the style itself, and one request — its answer streamed
-export const writeInfo = () => call('/write');
-export const writeStyle = () => call('/write/style');
-export const writePrinciples = () => call('/write/principles');
-export const putWritePrinciples = (text) => call('/write/principles', { method: 'PUT', body: { text } });
-// 본보기 글: the paragraphs, verbatim, sent with every 다듬기 — what is kept ({ at, ownN, modelN, … }) and keeping new ones
-export const writeExemplar = () => call('/write/exemplar');
-export const putWriteExemplar = (body) => call('/write/exemplar', { method: 'PUT', body });
-export const writeAsk = (body, signal) => call('/write', { method: 'POST', body, raw: 'stream', signal });
-// the latest answer as the server kept it (for an app that lost the connection), and 멈추기 told to the server
-export const writeLast = (id) => call('/write/last?id=' + encodeURIComponent(id));
-export const writeStop = (id) => call('/write/stop', { method: 'POST', body: { id } });
 export const bills = (law) => call('/bills?' + new URLSearchParams({ law }), { timeout: 120000 });   // 국회 계류 법안 of a law (the server reads more on each call)
 export const bill = (no, id) => call('/bills/one?' + new URLSearchParams({ no, id }));   // one bill: 제안이유 및 주요내용, 회의록
 // (v: 2 on each paper's add and update: this app writes a name or a line only where two witnesses bear it out, and the server
@@ -495,25 +482,3 @@ export const judgDrop = (id) => call('/judg/' + id, { method: 'DELETE' });
 // GitHub commits list (sha, commit.message, commit.author.date … as laws.js reads them); null when the server lacks it
 export const lawGitCommits = (path, until = '') => orNull(call('/lawgit/commits?' + new URLSearchParams({ path, ...(until ? { until } : {}) }))
   .then((d) => (Array.isArray(d) ? d : d && Array.isArray(d.commits) ? d.commits : [])));
-// 다듬은 기록 kept with the server (the last 20, merged by id): writeHistory() / writeHistory.get() → [{ id, act, at, input,
-// out, model, … }] or null when the server lacks it; writeHistory.put(list) → the list as the server keeps it now, or null.
-// An entry { id, del: true } in the list deletes that answer on every device (the server remembers it, so another device's
-// older list never brings it back). Each answer is kept with its input cut to 4,000 letters (inputCut: true when cut).
-// (the list is an array as before; its ids deleted on another device ride along on it, not enumerated: list.gone — a
-// device drops those from its own copy, so an answer deleted elsewhere does not live on here)
-const withGone = (d) => { const list = Array.isArray(d) ? d : (d && Array.isArray(d.list) ? d.list : []); Object.defineProperty(list, 'gone', { value: d && Array.isArray(d.gone) ? d.gone : [], enumerable: false }); return list; };
-const histGet = () => orNull(call('/write/history').then(withGone));
-// (sent in parts of < 180 KB — the server takes 200 KB a call — so twenty long answers still go up; the last answer is the list)
-const histPut = (list) => orNull((async () => {
-  const xs = list || [], all = [...xs.filter((x) => x && !x.del).slice(0, 20), ...xs.filter((x) => x && x.del).slice(0, 50)];
-  const parts = [[]]; let size = 0;
-  for (const e of all) {
-    const n = new Blob([JSON.stringify(e)]).size + 1;
-    if (parts[parts.length - 1].length && size + n > 180 * 1024) { parts.push([]); size = 0; }
-    parts[parts.length - 1].push(e); size += n;
-  }
-  let d = null;
-  for (const part of parts) d = await call('/write/history', { method: 'PUT', body: { list: part } });
-  return withGone(d);
-})());
-export const writeHistory = Object.assign(() => histGet(), { get: histGet, put: histPut });

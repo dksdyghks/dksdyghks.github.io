@@ -60,9 +60,9 @@ function world(t, more = {}) {
 const codeOf = (d) => d.link.split('#i=')[1];
 const signIn = async (w, id, pin = ROOM_PIN) => (await w.post('/r/' + id + '/api/login', { pin, device: '기기' })).data.token;
 
-test('without a list, 0608 and 0224 are as they were and there is no other room', async (t) => {
+test('without a list, 0608 is as it was and there is no other room', async (t) => {
   const w = world(t);
-  for (const id of ['0608', '0224']) {
+  for (const id of ['0608']) {
     const url = '/r/' + id + '/api/';
     assert.deepEqual((await w.get(url + 'room')).data, { pin: false, no: id });
     assert.equal((await w.post(url + 'login', { pin: ROOM_PIN })).data.error, 'no_pin');
@@ -79,7 +79,7 @@ test('without a list, 0608 and 0224 are as they were and there is no other room'
   await w.cron();
   assert.equal(await w.bucket.head('lab/rooms.json'), null);   // (the hourly run makes no list of its own)
   assert.equal((await w.get('/r/0608/api/lib', old)).status, 200);
-  for (const no of ['0305', '1502', 'abcdefgh']) assert.deepEqual([(await w.get('/r/' + no + '/api/room')).status, (await w.get('/r/' + no + '/api/lib', 'x'.repeat(43))).data.error], [404, 'unknown'], no);
+  for (const no of ['0224', '0305', '1502', 'abcdefgh']) assert.deepEqual([(await w.get('/r/' + no + '/api/room')).status, (await w.get('/r/' + no + '/api/lib', 'x'.repeat(43))).data.error], [404, 'unknown'], no);
   for (const no of ['608', '0608%2F']) assert.equal((await w.get('/r/' + no + '/api/room')).status, 404, no);
   for (const no of ['0305', '1502']) assert.equal((await w.get('/api/lab/no/' + no)).status, 404, no);
   for (const path of ['', '/', '/no', '/rooms']) assert.ok([401, 404].includes((await w.get('/api/lab' + path)).status), path);   // (which rooms there are: told to nobody)
@@ -132,7 +132,7 @@ test('numbers: one room each, three or four digits, twelve rooms at most', async
   assert.equal(two.find((r) => r.status === 409).data.error, 'taken');
   for (const no of ['1502', '0608']) assert.equal((await w.lab('', { no })).data.error, 'taken');
   for (const no of ['', '12', '12345', '0000', '000', '12a4', null, undefined, '../1']) assert.equal((await w.lab('', { no })).data.error, 'bad_no', String(no));
-  for (let i = 1; i <= 8; i++) assert.equal((await w.lab('', { no: 400 + i })).status, 200);
+  for (let i = 1; i <= 9; i++) assert.equal((await w.lab('', { no: 400 + i })).status, 200);
   assert.equal((await w.lab('', { no: '0500' })).data.error, 'too_many');
   assert.equal((await w.rows()).rooms.length, 11);
 });
@@ -271,7 +271,7 @@ test('a room nobody has entered is changed as it stands, stands in the way of no
   assert.ok(!(await w.rows()).rooms.some((x) => x.id === c.id));
   assert.deepEqual(word(await w.post('/r/' + c.id + '/api/setup', { pin: ROOM_PIN, code: codeOf(c) })), [401, 'given']);
   assert.equal((await w.lab('/' + a.id + '/back')).status, 200);
-  for (const id of [a.id, '0608', '0224']) assert.deepEqual(word(await w.drop(id)), [409, 'in_use'], id);
+  for (const id of [a.id, '0608']) assert.deepEqual(word(await w.drop(id)), [409, 'in_use'], id);
   assert.equal((await w.get('/r/' + a.id + '/api/lib', a.key)).status, 200);
   // an invitation left lying: the room is there until the owner takes it away
   w.late = 200 * DAY; await w.cron(); w.key = null;
@@ -304,17 +304,19 @@ test('0608 given to someone else: the old address is never told that a PIN is to
   for (const [m, path, body] of [['GET', 'room'], ['GET', 'lib'], ['POST', 'login', { pin: ROOM_PIN }], ['POST', 'setup', { pin: NEW_PIN, code: codeOf(d) }]]) assert.equal((await w.raw(m, '/r/0608/api/' + path, body, key)).data.error, 'given', path);
   assert.deepEqual((await w.get('/api/lab/no/0608')).data, { id: d.id });
   await w.enter(d.id, codeOf(d));
-  const e = (await w.user('0224', { no: '0412' })).data;   // (never entered, but its id is an address: a new one all the same)
-  assert.match(e.id, /^[a-z]{8}$/); assert.equal((await w.get('/r/0224/api/room')).data.error, 'given');
-  assert.equal((await w.lab('/0224/back')).status, 200);
-  assert.deepEqual((await w.get('/api/lab/no/0224')).data, { id: '0224', at: '/0224/' });
+  // (a room whose id is an address, never entered: changed for another number, a new id all the same)
+  const list = await w.json('lab/rooms.json'); list.rooms.push({ id: '0909', no: '0909', state: 'open' }); await w.put('lab/rooms.json', list);
+  const e = (await w.user('0909', { no: '0412' })).data;
+  assert.match(e.id, /^[a-z]{8}$/); assert.equal((await w.get('/r/0909/api/room')).data.error, 'given');
+  assert.equal((await w.lab('/0909/back')).status, 200);
+  assert.deepEqual((await w.get('/api/lab/no/0909')).data, { id: '0909', at: '/0909/' });
 });
 
 test('two at once: one change of a room, one of a claim and a change, one of a claim and 되돌리기', async (t) => {
   const w = world(t), a = await w.room('0305'); await w.owner();
   const two = await Promise.all([w.user(a.id, { no: '0411' }), w.user(a.id, { no: '0412' })]);
   assert.deepEqual(two.map((r) => r.status).sort(), [200, 404]);
-  assert.equal((await w.rows()).rooms.length, 3); assert.equal((await w.rows()).left.length, 1);
+  assert.equal((await w.rows()).rooms.length, 2); assert.equal((await w.rows()).left.length, 1);
   // the PIN is being set while the owner changes the room: he hears so; pressed again, that person's room is shut like any other
   const b = two.find((r) => r.status === 200).data; let key;
   w.before('put', (k) => k === 'lab/rooms.json', async () => { key = await w.enter(b.id, codeOf(b)); });
@@ -354,7 +356,7 @@ test('nobody is let into a room that holds someone\'s work, whatever fails or co
 });
 
 test('deletion for good: after thirty days or at the owner\'s word, never past its own prefix, never a room in use', async (t) => {
-  const w = world(t), old = await w.room('0305'), near = 'rooms/' + old.id + 'x/files/1.pdf', others = [near, 'rooms/0608/files/1.pdf', 'rooms/0224/files/1.pdf', 'files/1.pdf', 'rooms/' + old.id];
+  const w = world(t), old = await w.room('0305'), near = 'rooms/' + old.id + 'x/files/1.pdf', others = [near, 'rooms/0608/files/1.pdf', 'rooms/0306/files/1.pdf', 'files/1.pdf', 'rooms/' + old.id];
   for (let i = 0; i < 1000; i++) await w.put(`rooms/${old.id}/marks/${i}.json`, '{}');
   for (const k of others) await w.put(k, 'x');
   const kept = async () => { for (const k of others) assert.ok(await w.bucket.head(k), k); };
@@ -384,7 +386,7 @@ test('deletion for good: after thirty days or at the owner\'s word, never past i
   assert.equal((await w.drop(b.id)).status, 404);
   // a list that says both (written by hand, or by a mistake): the room in use wins
   const l = await w.json('lab/rooms.json');
-  l.left.push({ id: '0608', no: '0608', given: 1, until: 1 }, { id: '../0224', no: '0224', given: 1, until: 1 }, { id: '', no: '', given: 1, until: 1 }, { id: '0608/files', no: '', given: 1, until: 1 });
+  l.left.push({ id: '0608', no: '0608', given: 1, until: 1 }, { id: '../0608', no: '0608', given: 1, until: 1 }, { id: '', no: '', given: 1, until: 1 }, { id: '0608/files', no: '', given: 1, until: 1 });
   await w.put('lab/rooms.json', l); await w.cron(); await kept();
 });
 
@@ -464,10 +466,10 @@ test('the app of a room: the shelf\'s own manifest with this room\'s number and 
   const pic = async (id, n) => { const r = await worker.fetch(new Request('http://localhost/r/' + id + '/' + n), w.env, {}); return [r.status, r.headers.get('content-type'), Buffer.from(await r.arrayBuffer()).toString('base64')]; };
   for (const n of PICS) assert.deepEqual(await pic(d.id, n), [200, 'image/png', pics('0608')[n]], n);
   // changed before anyone came: the number everywhere, and new pictures, or the plain ones, never the old number's
-  await w.user(d.id, { no: '0224', icons: pics('0224') }).then((r) => assert.equal(r.data.error, 'taken'));
-  await w.user(d.id, { no: '0306', icons: pics('0224') });
+  await w.user(d.id, { no: '0608', icons: pics('1502') }).then((r) => assert.equal(r.data.error, 'taken'));
+  await w.user(d.id, { no: '0306', icons: pics('1502') });
   assert.equal((await w.get(at + 'app.webmanifest')).data.name, '연구실 306호');
-  assert.equal((await pic(d.id, 'icon-192.png'))[2], pics('0224')['icon-192.png']);
+  assert.equal((await pic(d.id, 'icon-192.png'))[2], pics('1502')['icon-192.png']);
   await w.user(d.id, { no: '0307' });
   const plain = await w.get(at + 'favicon-32.png'); assert.deepEqual([plain.status, plain.res.headers.get('location')], [302, 'https://0128.kr/r/favicon-32.png']);
   // given up they are nobody's, and they go with the room
@@ -491,7 +493,7 @@ test('pictures that are none, of another size, cut off or too many bytes: refuse
 });
 
 test('a list lost or spoilt is read from its copy, and written again within the hour', async (t) => {
-  const w = world(t), was = (await w.user('0224', { no: '0305', empty: true })).data, room = await w.room('0411'), rows = async () => (await w.rows()).rooms.map((x) => x.no);
+  const w = world(t), was = (await w.user('0608', { no: '0305', empty: true })).data, room = await w.room('0411'), rows = async () => (await w.rows()).rooms.map((x) => x.no);
   const list = await w.json('lab/rooms.json'), all = await rows(), fresh = () => { w.env.BUCKET = Object.create(w.bucket); w.env.BUCKET.get = w.bucket.get.bind(w.bucket); for (const f of ['head', 'put', 'list', 'delete']) w.env.BUCKET[f] = w.bucket[f].bind(w.bucket); };   // (a machine just started)
   assert.deepEqual(await w.json('lab/rooms-copy.json'), list);
   for (const lose of [() => w.bucket.delete('lab/rooms.json'), () => w.bucket.put('lab/rooms.json', '{broken')]) {
@@ -664,7 +666,7 @@ test('a 연구실 that cannot be measured holds up no other, and the hourly run 
   const w = world(t), a = await w.room('0305'); await w.put('rooms/' + a.id + '/attic/index.json', '{broken');
   await w.cron();
   const { of } = await w.json('lab/space.json'), { last } = await w.json('cron/state.json');
-  assert.ok(of['1502'] && of['0608'] && of['0224'] && !of[a.id]);
+  assert.ok(of['1502'] && of['0608'] && !of[a.id]);
   assert.match(last.err, new RegExp('space ' + a.id));
 });
 
@@ -715,7 +717,7 @@ test('a room\'s questions of the day end, 1502\'s do not, and what is kept is st
   // another room, until all the rooms together have had theirs
   const b = await w.room('0306'), other = '/r/' + b.id + '/api/law/search?target=prec&query=';
   assert.equal((await w.get(other + 'd', b.key)).status, 200);
-  for (let i = 1; i < 200; i++) await w.put(law + '0224/' + i, '1');
+  for (let i = 1; i < 200; i++) await w.put(law + '0608/' + i, '1');
   assert.equal((await w.get(other + 'e', b.key)).data.error, 'busy');
   assert.equal((await w.get('/api/law/search?target=prec&query=f', mine)).status, 200);
   w.late = DAY; await w.cron();
@@ -792,7 +794,7 @@ test('기기 추가 링크: past the strangers\' limit, never past the PIN; one 
   assert.equal((await w.post('/r/' + a.id + '/api/login', { pin: PIN, link: code(d) }, null, '10.1.1.9')).status, 401);
   assert.equal((await w.post('/r/' + a.id + '/api/login', { pin: ROOM_PIN, link: code(d) }, null, '10.1.1.9')).status, 200);
   assert.equal((await w.lab('/1502/link')).status, 404);
-  assert.equal((await w.lab('/0224/link')).data.error, 'no_pin');
+  assert.equal((await w.lab('/0608/link')).data.error, 'no_pin');
 });
 
 test('strangers at the owner\'s own address do not hold up his page; a refused try writes nothing', async (t) => {

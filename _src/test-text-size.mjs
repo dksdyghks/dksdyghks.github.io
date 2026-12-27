@@ -6,7 +6,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { plainCss } from './plain-css.mjs';
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
-for (const room of ['1502', '0608', '0224']) test(room + ': every plain text size is multiplied once, and nothing else is changed', () => {
+for (const room of ['1502', '0608']) test(room + ': every plain text size is multiplied once, and nothing else is changed', () => {
   for (const f of ['app.css', 'labnext.css']) {
     const css = read('../' + room + '/' + f);
     assert.equal(plainCss(css), read('site/shelf/' + f));
@@ -29,7 +29,7 @@ test('the setting: four steps, 보통 leaves the page alone until another was ch
 
 /* ---------- 화면 모드: index.html answers the stylesheets' own question of the device ---------- */
 test('화면 모드: each question about light and dark is in a sheet the page opens with, in words it can answer', () => {
-  for (const room of ['1502', '0608', '0224']) for (const f of fs.readdirSync(new URL(`../${room}/`, import.meta.url)).filter((x) => /\.(js|css|html)$/.test(x) && x !== 'index.html')) {
+  for (const room of ['1502', '0608']) for (const f of fs.readdirSync(new URL(`../${room}/`, import.meta.url)).filter((x) => /\.(js|css|html)$/.test(x) && x !== 'index.html')) {
     const text = read(`../${room}/${f}`).replace(/\/\*[\s\S]*?\*\//g, ''), asked = text.match(/prefers-color-scheme/g) || [];
     if (!/^(app|labnext)\.css$/.test(f)) assert.deepEqual(asked, [], `${room}/${f} comes after the choice was put on`);
     else assert.equal(asked.length, (text.match(/@media [^{]*\(prefers-color-scheme: (?:light|dark)\)[^{]*\{/g) || []).length, `${room}/${f}`);
@@ -56,7 +56,7 @@ async function open(room, device) {
   await go();
   return { ctx, p, go, look, asks, wrong, scheme, turns, settings, chosen };
 }
-for (const room of ['1502', '0608', '0224']) test(room + ': 화면 모드 — a chosen mode is, before anything is seen, what a device of that mode shows; 기기 설정대로 is the page as it was; paper prints light', { skip }, async () => {
+for (const room of ['1502', '0608']) test(room + ': 화면 모드 — a chosen mode is, before anything is seen, what a device of that mode shows; 기기 설정대로 is the page as it was; paper prints light', { skip }, async () => {
   const day = await open(room, 'light'), night = await open(room, 'dark'), own = { light: await day.look(), dark: await night.look() }, words = await day.asks();
   assert.notEqual(own.light, own.dark); assert.match(words, /prefers-color-scheme: dark/);
   for (const [x, device, mode] of [[day, 'light', 'dark'], [night, 'dark', 'light']]) {

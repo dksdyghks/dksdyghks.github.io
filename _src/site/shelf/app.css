@@ -844,91 +844,6 @@ a.lrow { color: inherit; text-decoration: none; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
 
-/* ---------- 다듬기: the text box, five requests, the answer with its changes marked (as tracked changes are), the style ---------- */
-.wr { max-width: 860px; padding-top: 4px; }
-.wr .sp { flex: 1; }
-.wr-edit { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); }
-.wr-edit:focus-within { box-shadow: 0 0 0 2px var(--accent), var(--shadow); }
-.wr-in { display: block; width: 100%; height: clamp(220px, 36vh, 480px); min-height: 160px; resize: vertical; border: 0; outline: 0; background: none; color: var(--ink);
-  font: inherit; font-size: 16px; line-height: 1.8; padding: 16px 18px 6px; border-radius: 16px; word-break: keep-all; overflow-wrap: anywhere; }
-.wr-foot { display: flex; align-items: center; gap: 8px; padding: 2px 10px 8px 18px; font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
-.wr-n.over { color: var(--danger); font-weight: 650; }
-.wr-clear { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 5px 9px; border-radius: 8px; }
-.wr-privacy { margin: 9px 4px 14px; font-size: 12.5px; line-height: 1.55; color: var(--faint); }
-.wr-acts { display: flex; flex-wrap: wrap; gap: 8px; }
-.wr-acts .btn { height: 42px; padding: 0 16px; font-size: 14.5px; }
-.wr-acts .btn small { font-size: 12px; font-weight: 500; color: var(--muted); margin-left: 1px; }
-.wr-status { margin: 10px 4px 0; min-height: 18px; font-size: 12.5px; color: var(--faint); }
-.wr-status.warn { padding: 10px 14px; border-radius: 10px; background: var(--n-warn-w); color: var(--n-warn); font-size: 13.5px; line-height: 1.55; }
-.wr-card { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 14px 18px 12px; }
-.wr-res .wr-card { margin-top: 18px; }
-.wr-rh { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-height: 32px; }
-.wr-rh b { font-size: 15px; font-weight: 700; }
-.wr-tag { font-size: 12px; font-weight: 650; color: var(--accent); padding: 2px 9px; border-radius: 10px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, transparent); white-space: nowrap; }
-.wr-st { font-size: 12.5px; color: var(--faint); font-variant-numeric: tabular-nums; white-space: nowrap; }
-.wr-msg { margin: 8px 0 0; font-size: 13.5px; line-height: 1.55; color: var(--muted); }
-.wr-msg.err { color: var(--danger); font-weight: 600; }
-.wr-out { margin-top: 10px; font-size: 15.5px; line-height: 1.85; color: var(--ink); white-space: pre-wrap; word-break: keep-all; overflow-wrap: anywhere; }
-.wr-out[lang="en"] { word-break: normal; }
-.wr-out ins { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--accent) 70%, transparent); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
-  color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, transparent); border-radius: 3px; }
-.wr-out del { color: var(--danger); text-decoration: line-through; text-decoration-thickness: 1.5px; opacity: .8; }
-.wr-need { background: var(--n-warn-w); color: var(--n-warn); border-radius: 3px; padding: 0 2px; font-weight: 600; }
-.wr-think { display: flex; align-items: center; gap: 6px; padding: 16px 0 8px; color: var(--muted); font-size: 13.5px; }
-.wr-think i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); opacity: .25; animation: wr-dot 1.2s ease-in-out infinite; }
-.wr-think i:nth-child(2) { animation-delay: .2s; } .wr-think i:nth-child(3) { animation-delay: .4s; margin-right: 6px; }
-@keyframes wr-dot { 40% { opacity: .9; transform: translateY(-2px); } }
-@media (prefers-reduced-motion: reduce) { .wr-think i { animation: none; opacity: .6; } }
-.wr-rf { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; border-top: 1px solid var(--rule); margin-top: 12px; padding-top: 10px; }
-.wr-tog { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 600; color: var(--ink-2); cursor: pointer; }
-.wr-tog input { width: 16px; height: 16px; accent-color: var(--accent); margin: 0; }
-.wr-cnt { font-size: 12.5px; color: var(--faint); }
-.wr-why { margin: 8px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--muted); text-align: right; }
-.wr-why[hidden] { display: none; }
-.wr-sty { margin-top: 8px; }
-.wr-sty .list-h { justify-content: flex-start; gap: 10px; margin-top: 22px; }
-.wr-sm { font-size: 12.5px; color: var(--faint); }
-.wr-p { margin: 2px 0 0; font-size: 14px; line-height: 1.7; color: var(--ink-2); }
-.wr-sa { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-.wr-rules { margin-top: 8px; }
-.wr-rules .sec-h { margin-top: 24px; }
-.wr-rc { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); padding: 14px 18px; }
-.wr-rules-st { margin: 0; font-size: 13.5px; line-height: 1.6; color: var(--muted); }
-.wr-rules-view { margin-top: 8px; border-top: 1px solid var(--rule); }
-.wr-rules-view summary { padding: 10px 0; font-size: 13.5px; font-weight: 600; color: var(--accent); }
-.wr-rules-text { white-space: pre-wrap; font-size: 13.5px; line-height: 1.75; color: var(--ink-2); max-height: 420px; overflow: auto; word-break: keep-all; overflow-wrap: anywhere; padding-bottom: 6px; }
-.wr-rules-in { width: 100%; min-height: 320px; box-sizing: border-box; resize: vertical; border: 1px solid var(--rule); border-radius: 12px; padding: 12px 14px; font: inherit; font-size: 14px; line-height: 1.7; color: var(--ink); background: var(--bg); }
-.wr-rules-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 10px; }
-.wr-hist { margin-top: 8px; }
-.wr-hist .sec-h { margin-top: 24px; }
-.wr-hl { background: var(--card); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
-/* a row: the answer (the whole row but its ×) and its × (on a phone always there, faint; with a mouse, on the row the mouse
-   is over or the key's focus), as KCI's 관심 없음 */
-.wr-hr { display: flex; align-items: stretch; border-top: 1px solid var(--rule); }
-.wr-hr:first-child { border-top: 0; }
-.wr-hl [data-h] { flex: 1; min-width: 0; display: grid; gap: 3px; text-align: left; padding: 11px 4px 11px 18px; }
-.wr-hl b { font-size: 14px; font-weight: 650; }
-.wr-hl b span { font-size: 12px; font-weight: 500; color: var(--faint); margin-left: 8px; }
-.wr-hl em { font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.wr-hx { flex: none; width: 44px; display: grid; place-items: center; font-size: 19px; line-height: 1; color: color-mix(in srgb, var(--ink) 26%, transparent); }
-.wr-hb { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 2px 12px; }
-/* (on a narrow screen the heading has its own line and the switch and 모두 지우기 share the next, at its two ends) */
-@media (max-width: 699px) { .wr-hh { flex-wrap: wrap; row-gap: 0; } .wr-hh .sec-h { flex: 1 1 100%; } .wr-hb { flex: 1 1 100%; justify-content: space-between; flex-wrap: nowrap; margin-left: -2px; } }
-.wr-hxa { font-size: 12.5px; font-weight: 600; color: var(--muted); padding: 5px 9px; border-radius: 8px; }
-@media (pointer: fine) {
-  .wr-hx { opacity: 0; transition: opacity .15s ease, color .15s ease; }
-  .wr-hr:hover .wr-hx, .wr-hx:focus-visible { opacity: 1; }
-}
-@media (max-width: 699px) {
-  .wr-in { height: clamp(200px, 34vh, 360px); padding: 14px 14px 6px; }
-  .wr-foot { padding-left: 14px; }
-  .wr-acts { display: grid; grid-template-columns: 1fr 1fr; }
-  .wr-acts .btn { justify-content: center; padding: 0 10px; }
-  .wr-acts [data-act="polish"] { grid-column: 1 / -1; }
-  .wr-card { padding: 12px 14px 10px; }
-  .wr-out { font-size: 15px; }
-}
-
 /* ---------- toasts with an action (되돌리기) ---------- */
 .toast.has-act { pointer-events: auto; display: flex; align-items: center; gap: 0; padding: 6px 6px 6px 16px; white-space: nowrap; }
 .toast.has-act .toast-m { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -1942,30 +1857,6 @@ a[data-byl] { color: var(--accent); font-weight: 600; text-decoration: underline
 :root:not(.boot-first) .gate.boot > .gate-card:has(.gate-retry) { position: fixed; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); box-shadow: var(--n-e3); }
 :root:not(.boot-first) .gate.boot:has(.gate-retry)::after { content: ""; position: fixed; inset: 0; z-index: 4; background: var(--n-dim); }
 
-/* ---------- B9 · 다듬기 ---------- */
-/* the note on where the text goes: one quiet line, opened on a tap */
-details.wr-privacy { margin: 9px 4px 14px; font-size: 12.5px; line-height: 1.55; color: var(--faint); }
-details.wr-privacy > summary { display: flex; align-items: center; gap: 6px; min-height: 32px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-details.wr-privacy > summary > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-details.wr-privacy > :not(summary) { margin: 4px 0 0; white-space: normal; }
-@media (pointer: coarse) { details.wr-privacy > summary { min-height: 44px; } }
-/* the source line above the box (write.setDraft: '읽던 곳: … · 12쪽', a button back to it when it can go there) */
-.wr-from { display: flex; align-items: center; gap: 6px; margin: 0 2px 8px; font-size: 13px; color: var(--muted); min-height: 24px; }
-.wr-from > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wr-from-go { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; padding: 4px 10px 4px 8px; border-radius: 9px; background: var(--chip); color: var(--accent); font-size: 13px; font-weight: 600;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wr-from-go::before { content: "‹"; font-size: 16px; line-height: 1; margin-top: -1px; }
-/* the actions: rewrites, then the checks, then — set apart — 옮기기 (영어 초록으로) */
-.wr-acts { align-items: center; }
-.wr-acts [data-act="english"] { margin-left: 13px; position: relative; }
-.wr-acts [data-act="english"]::before { content: ""; position: absolute; left: -11px; top: 9px; bottom: 9px; width: 1px; background: var(--rule); }
-.wr-acts [data-act="cite"] { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 38%, var(--rule)); }
-.wr-res .wr-card:first-child { margin-top: 14px; }
-.wr-res { scroll-margin-top: 16px; }
-@media (max-width: 699px) {
-  .wr-acts [data-act="english"] { grid-column: 1 / -1; margin: 10px 0 0; }
-  .wr-acts [data-act="english"]::before { left: 0; right: 0; top: -6px; bottom: auto; width: auto; height: 1px; }
-}
 /* 헌법재판소 or 법원 when it cannot be shown: the same room as while it loads (its tabs stay — a tap asks again — and its card keeps
    its padding), so the screen under it does not move up when the quiet line replaces '불러오는 중…' */
 .cn-side.on.cn-off .cn-tabs { display: flex; }

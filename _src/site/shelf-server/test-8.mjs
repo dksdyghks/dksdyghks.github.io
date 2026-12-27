@@ -210,7 +210,6 @@ async function run(label, opts = {}) {
 {
   let r = await jcall('/write/history');
   ok(r.status === 200 && Array.isArray(r.body.list) && r.body.list.length === 0, 'empty at first');
-  ok(Array.isArray(await api.writeHistory.get()), 'api.writeHistory.get(): a list');
   const ent = (i, extra = {}) => ({ id: 'h' + String(i).padStart(3, '0'), at: 1_800_000_000_000 + i * 1000, act: 'polish', input: '다듬을 글 ' + i, out: '다듬은 글 ' + i, model: { id: 'claude-x', name: 'Claude' }, stop: 'end_turn', usage: { input_tokens: 10, output_tokens: 20 }, note: '', junk: 'dropped', ...extra });
   r = await jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: Array.from({ length: 12 }, (_, i) => ent(i)) }) });
   ok(r.status === 200 && r.body.list.length === 12 && r.body.list[0].id === 'h011', `12 kept, newest first (${r.status})`);
@@ -220,8 +219,8 @@ async function run(label, opts = {}) {
   const ids = r.body.list.map((e) => e.id);
   ok(r.body.list.length === 20 && ids[0] === 'h022' && ids[19] === 'h003' && new Set(ids).size === 20, `merged by id, 20 newest kept (${ids[0]} … ${ids[19]})`);
   ok(r.body.list.find((e) => e.id === 'h008').out === 'newer copy', 'the same id again: the copy sent replaces the kept one');
-  const viaApi = await api.writeHistory.put([ent(30)]);
-  ok(Array.isArray(viaApi) && viaApi[0].id === 'h030' && viaApi.length === 20, 'api.writeHistory.put → the list kept now');
+  r = await jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: [ent(30)] }) });
+  ok(r.body.list.length === 20 && r.body.list[0].id === 'h030', 'one more, the list kept now (20)');
   // deleted on one device: gone everywhere, and not brought back by another device's older list
   r = await jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: [{ id: 'h030', del: true }] }) });
   ok(!r.body.list.some((e) => e.id === 'h030') && r.body.gone.includes('h030'), 'an entry deleted ({id, del: true})');
@@ -233,10 +232,11 @@ async function run(label, opts = {}) {
   ok(e40 && [...e40.input].length === 4000 && e40.inputCut === true, `input cut to 4,000 letters, marked (${e40 && [...e40.input].length})`);
   r = await jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: [ent(41, { out: 'x'.repeat(210 * 1024) })] }) });
   ok(r.status === 413, `a body over 200 KB: 413 (${r.status})`);
-  // twenty long answers through api.js: sent in parts under the limit, all kept
+  // twenty long answers, sent in parts under the limit, all kept
   const long = Array.from({ length: 20 }, (_, i) => ent(200 + i, { out: '다듬은 글 '.repeat(2500) }));
-  const kept = await api.writeHistory.put(long);
-  ok(Array.isArray(kept) && kept.length === 20 && kept[0].id === 'h219' && kept.every((e) => e.out.length > 10000), `api.writeHistory.put: 20 long answers (~${Math.round(JSON.stringify(long).length / 1024)} KB) sent in parts, all kept`);
+  let kept = null;
+  for (let i = 0; i < long.length; i += 2) kept = (await jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: long.slice(i, i + 2) }) })).body.list;
+  ok(Array.isArray(kept) && kept.length === 20 && kept[0].id === 'h219' && kept.every((e) => e.out.length > 10000), `20 long answers (~${Math.round(JSON.stringify(long).length / 1024)} KB) sent in parts, all kept`);
   r = await jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: 'no' }) });
   ok(r.status === 400, 'not a list: 400');
   r = await jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: [{ id: '../x', at: 1 }, { id: 'ok1', at: 'never' }] }) });
@@ -247,7 +247,7 @@ async function run(label, opts = {}) {
   await Promise.all([jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: [ent(300)] }) }), jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: [ent(301)] }) })]);
   r = await jcall('/write/history');
   ok(r.body.list.some((e) => e.id === 'h300') && r.body.list.some((e) => e.id === 'h301') && r.body.list.length === 20, 'two devices at once: both kept');
-  // deletes as write.js sends them (× on a row, 모두 지우기)
+  // deletes (× on a row, 모두 지우기)
   const put = (list) => jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list }) });
   r = await put([ent(400), { id: 'h300', del: true }]);
   ok(r.status === 200 && r.body.list[0].id === 'h400' && !r.body.list.some((e) => e.id === 'h300') && r.body.gone.includes('h300'), 'one body with a new answer and a delete: both applied');
@@ -258,10 +258,10 @@ async function run(label, opts = {}) {
   ok(r.status === 200 && r.body.gone.includes('never1'), 'an id the server never had: kept as gone all the same (a device offline meanwhile)');
   r = await put([{ ...ent(402), id: 'never1' }]);
   ok(!r.body.list.some((e) => e.id === 'never1'), 'and that answer sent later is not taken');
-  const g = await api.writeHistory.get();
-  ok(Array.isArray(g) && Array.isArray(g.gone) && g.gone.includes('h030') && !Object.keys(g).includes('gone'), 'api.writeHistory.get(): list.gone, not enumerated');
-  const viaDel = await api.writeHistory.put([{ id: 'h401', del: true }]);
-  ok(Array.isArray(viaDel) && !viaDel.some((e) => e.id === 'h401') && viaDel.gone.includes('h401'), 'api.writeHistory.put with deletes alone → the list kept now');
+  r = await jcall('/write/history');
+  ok(Array.isArray(r.body.list) && Array.isArray(r.body.gone) && r.body.gone.includes('h030'), 'the list and the gone ids: h030 stays gone');
+  r = await jcall('/write/history', { method: 'PUT', body: JSON.stringify({ list: [{ id: 'h401', del: true }] }) });
+  ok(!r.body.list.some((e) => e.id === 'h401') && r.body.gone.includes('h401'), 'a delete alone → the list kept now');
   // 모두 지우기: every id deleted in one body
   const all = (await jcall('/write/history')).body.list.map((e) => e.id);
   r = await put(all.map((id) => ({ id, del: true })));

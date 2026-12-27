@@ -6,7 +6,7 @@ import {loadShelf, loadPart} from './lib-module-harness.mjs';
 // An article of a law wholly revised under its own name: which 헌재 decisions and judgments are on today's and which on the old
 // one of the number, how the lists part and count them, and '구 …법 제N조' as a question. Invented law, cases and index.
 const DAYS = {days: ['2021-01-12', '2007-05-11'], ends: ['2022-01-13', '2007-05-11'], by: ['2022-01-13', '2008-05-11']}, NEW = '2021. 1. 12. 전부개정 전 ', OLD = '2007. 5. 11. 전부개정 전 ';
-for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
+for (const dir of ['site/shelf', '../1502', '../0608']) {
   const at = new URL(dir, import.meta.url);
   const [real, terms, cases] = await Promise.all([import(`./${dir}/laws.js`), import(`./${dir}/terms.js`), import(`./${dir}/cases.js`)]);
 

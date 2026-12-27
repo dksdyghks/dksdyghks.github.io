@@ -1,7 +1,7 @@
 // 책장 (app.js's part): the stable-drawing contract, render(), and the one door to labnext.js
 import * as api from './api.js';
 import * as store from './store.js';
-import { cases, laws, write, $, S, ROOM, isSrc, lockShown, liveFiles, folderPath, folderGone, queueDrafts } from './app.js';
+import { cases, laws, $, S, ROOM, isSrc, lockShown, liveFiles, folderPath, folderGone, queueDrafts } from './app.js';
 import { showEvidence } from './app-memos.js';
 import { readMemos } from './app-memo-store.js';
 import { renderMemoView } from './app-memo-view.js';
@@ -10,9 +10,9 @@ import { renderTabsBtn, renderTree, renderUsage, renderHead, renderFolder, rende
 import { renderSearch } from './app-search.js';
 import { paperKey, renderPapers } from './app-papers-find.js';
 import { lawView, lawDrawn, syncFind, renderLaw } from './app-law-screens.js';
-import { copyText, textOf } from './app-tables.js';
+import { copyText } from './app-tables.js';
 import { lazyThumbs } from './app-list.js';
-import { openFile, openFrom } from './app-reading.js';
+import { openFile } from './app-reading.js';
 import { saveFile } from './app-share.js';
 import { backCloses, confirmBox, navNow, toast } from './app-ui.js';
 /* ---------- the stable-drawing contract ----------
@@ -155,7 +155,6 @@ function render() {
     else b.querySelector(':scope > .pp-res')?._refreshShelf?.();
     return;
   }
-  if (S.view.kind === 'write') { write.show(c, { files: liveFiles, textOf, toast, openFrom }); return; }   // (drawn once: kept as typed while the app redraws)
   if (S.view.kind === 'trash') { renderTrash(c); atticPaint(c); atticLoad(); }
   else renderFolder(c, S.view.folder);
   lazyThumbs();

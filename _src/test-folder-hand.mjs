@@ -56,7 +56,7 @@ async function rows(room) {
   return { did, fire, wait: (ms) => new Promise((r) => setTimeout(r, ms)), sel: () => [...(S.select?.files || [])].sort().join(''), tap: (id) => { fire('pointerdown', id); fire('pointerup', id); fire('click', id); } };
 }
 
-for (const room of ['./site/shelf/', '../1502/', '../0608/', '../0224/']) {
+for (const room of ['./site/shelf/', '../1502/', '../0608/']) {
   test(room + ' a folder carried to another cell is kept there; let go where it was, nothing is', async () => {
     const s = await hand(room); s.down('a'); s.move(4, 0); assert.equal(s.held(), false); s.move(10, 0); assert.equal(s.held(), true); s.move(300, 0); s.up(); assert.deepEqual([s.kept, s.held()], [['bacd'], false]);
     s.down('c'); s.move(20, 0); s.move(-20, 0); s.up(); assert.equal(s.kept.length, 1);

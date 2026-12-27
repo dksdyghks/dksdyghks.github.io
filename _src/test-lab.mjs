@@ -136,7 +136,7 @@ web('the owner enters with 1502\'s PIN and sees how full each room is; 1502 has 
   const p = await visit(t, w); await p.waitForSelector('dialog.gate'); assert.equal(await p.locator('li:visible').count(), 0);
   await p.type('111111'); await p.waitForSelector('.say.err'); assert.match(await p.textContent('.say'), /^비밀번호가 다릅니다 · \d번 남음$/);
   await p.enter();
-  assert.deepEqual(await p.$$eval('.ours ol li:not(.new)', (all) => all.map((l) => [l.textContent.replace(/\s/g, ' '), !!l.querySelector('.more')])), [['1502호2GB / 5GB', false], ['608호0MB / 5GB', true], ['224호0MB / 5GB', true], ['305호1.5GB / 5GB', true]]);
+  assert.deepEqual(await p.$$eval('.ours ol li:not(.new)', (all) => all.map((l) => [l.textContent.replace(/\s/g, ' '), !!l.querySelector('.more')])), [['1502호2GB / 5GB', false], ['608호0MB / 5GB', true], ['305호1.5GB / 5GB', true]]);
   assert.deepEqual(await p.evaluate(async () => (await indexedDB.databases()).map((d) => d.name)), []);
   // the key lives in the page alone, and ends
   await w.bucket.delete((await w.bucket.list({ prefix: 'auth/lab/' })).objects.map((o) => o.key));
@@ -152,24 +152,24 @@ web('a device signed in to 1502 says so with the PIN, so that a stranger\'s wron
   assert.equal(await asked.headerValue('authorization'), 'Bearer ' + token); assert.equal(await store(), token);
 });
 
-web('224호 becomes the owner\'s 412호: asked first, with the PIN, never at the first touch; its icons are of its number; and it can be taken back', async (t) => {
+web('608호 becomes the owner\'s 412호: asked first, with the PIN, never at the first touch; its icons are of its number; and it can be taken back', async (t) => {
   const w = await lab(t); await w.room('0305'); const p = await visit(t, w); await p.enter();
-  assert.deepEqual(await p.menu(224), ['기기 추가 링크', '호수·사용자 바꾸기', '연구실 닫기']);
+  assert.deepEqual(await p.menu(608), ['기기 추가 링크', '호수·사용자 바꾸기', '연구실 닫기']);
   await p.getByRole('menuitem', { name: '바꾸기' }).click(); const ok = p.getByRole('button', { name: '비우고 바꾸기' }), pad = p.locator('.pin .pad');
   await ok.click(); assert.ok(!(await pad.isVisible()));   // (within its first second)
   await p.waitForTimeout(1000);
   for (const [no, says] of [['60', '숫자 3~4자리로 적어 주세요'], ['305', '이미 있는 호수입니다'], ['1502', '이미 있는 호수입니다']]) { await p.fill('[name=no]', no); await ok.click(); assert.equal(await p.textContent('form .say'), says); }
   await p.getByText('내가 쓰는 연구실').click(); const size = () => p.locator('dialog').boundingBox(), first = await size();
   await p.click('[name=no]'); await p.type('412'); await ok.click(); await pad.waitFor();   // (typed over the old number, wherever the field was touched)
-  assert.equal(await p.textContent('.pin h2'), '224호 → 412호');
-  await p.type('000000'); await p.waitForSelector('.pin .say.err'); assert.deepEqual(await w.numbers(), ['0608', '0224', '0305']);
+  assert.equal(await p.textContent('.pin h2'), '608호 → 412호');
+  await p.type('000000'); await p.waitForSelector('.pin .say.err'); assert.deepEqual(await w.numbers(), ['0608', '0305']);
   await p.type(PIN); assert.match(await p.link(), /^https:\/\/0128\.kr\/r\/\?0412#i=[\w-]+$/); assert.deepEqual(await p.$$eval('.step.on .main', (all) => all.map((b) => b.textContent)), ['열기']); assert.deepEqual(await size(), first);
-  const now = await w.own('GET', ''), row = now.rooms.find((x) => x.no === '0412'); assert.deepEqual([row.own, row.state, now.left[0].no], [true, 'invited', '0224']);
+  const now = await w.own('GET', ''), row = now.rooms.find((x) => x.no === '0412'); assert.deepEqual([row.own, row.state, now.left[0].no], [true, 'invited', '0608']);
   const icon = async (name) => (await w.bucket.get(`lab/icon/${row.id}/${name}`)).arrayBuffer().then(Buffer.from);
   for (const [name, side] of [['icon-192.png', 192], ['icon-512.png', 512], ['icon-maskable-512.png', 512], ['apple-touch-icon.png', 180], ['favicon-32.png', 32]]) assert.equal((await icon(name)).readUInt32BE(16), side);
   await p.getByRole('button', { name: '닫기', exact: true }).click(); await p.waitForFunction(() => document.querySelector('.ours').textContent.includes('비운 연구실'));
-  await p.menu(224, '되돌리기'); await p.waitForTimeout(1050); await p.getByRole('button', { name: '되돌리기' }).click();
-  await p.waitForSelector('.ours section', { state: 'detached' }); assert.deepEqual((await w.numbers()).sort(), ['0224', '0305', '0608']);
+  await p.menu(608, '되돌리기'); await p.waitForTimeout(1050); await p.getByRole('button', { name: '되돌리기' }).click();
+  await p.waitForSelector('.ours section', { state: 'detached' }); assert.deepEqual((await w.numbers()).sort(), ['0305', '0608']);
 });
 
 web('바꾸기 on a page grown old: a room someone has entered meanwhile is not emptied with "nobody has"; said, and asked anew', async (t) => {
@@ -178,19 +178,19 @@ web('바꾸기 on a page grown old: a room someone has entered meanwhile is not 
   await w.ask('POST', `/r/${id}/api/setup`, { pin: '482957', device: '기기', code: link.split('#i=')[1] });
   await p.click('[name=no]'); await p.type('412'); await p.keyboard.press('Enter'); assert.equal(await p.textContent('.pin h2'), '305호 → 412호 · 새 사용자'); await p.type(PIN);
   await p.waitForSelector('.toast'); assert.equal(await p.textContent('.toast'), '그사이 사용자가 들어온 연구실입니다'); assert.equal(await p.locator('dialog').count(), 0);
-  assert.deepEqual(await w.numbers(), ['0608', '0224', '0305']); await p.waitForFunction(() => !document.querySelector('.ours').textContent.includes('초대 중'));
+  assert.deepEqual(await w.numbers(), ['0608', '0305']); await p.waitForFunction(() => !document.querySelector('.ours').textContent.includes('초대 중'));
   await p.menu(305, '바꾸기'); assert.match(await p.textContent('form .why'), /305호를 비우고/);
 });
 
 web('a new link says that the one before is dead, and the way in stands ready from the start; a room given up says when there is no way back', async (t) => {
-  const w = await lab(t); await w.own('POST', '', { no: '0305', own: true }); const next = await w.own('POST', '/0224/user', { pin: PIN, no: '0412', empty: true });
+  const w = await lab(t); await w.own('POST', '', { no: '0305', own: true }); const next = await w.own('POST', '/0608/user', { pin: PIN, no: '0412', empty: true });
   const p = await visit(t, w); await p.enter(); const gone = () => p.textContent('.ours section li p').then((s) => s.replace(/\s/g, ' '));
   assert.equal(await gone(), '0MB · 30일 뒤 삭제');
   await p.menu(305, '새 초대 링크'); const go = await p.locator('.step.on .go').isVisible(); await p.link();
   assert.match(await p.textContent('.why'), /앞에 만든 링크는 이제 쓸 수 없습니다\.$/); assert.deepEqual([go, await p.$$eval('.step.on .main', (all) => all.map((b) => b.textContent))], [true, ['열기']]);
   await p.keyboard.press('Escape'); await w.ask('POST', `/r/${next.id}/api/setup`, { pin: '482957', device: '기기', code: next.link.split('#i=')[1] });
   await p.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); await p.waitForFunction(() => document.querySelector('.ours section').textContent.includes('없음'));
-  assert.equal(await gone(), '0MB · 30일 뒤 삭제 · 되돌릴 수 없음'); assert.deepEqual(await p.menu(224), ['지금 삭제']);
+  assert.equal(await gone(), '0MB · 30일 뒤 삭제 · 되돌릴 수 없음'); assert.deepEqual(await p.menu(608), ['지금 삭제']);
   // a new room: the window keeps its size from the number to the link, and the plate the number was written on its place
   await p.keyboard.press('Escape'); await p.getByRole('button', { name: '새 연구실 만들기' }).click();
   const size = () => p.locator('dialog').boundingBox(), plate = () => p.locator('.step.on .plate').boundingBox(), first = [await size(), await plate()];
@@ -295,12 +295,12 @@ web('새 연구실 만들기: when the answer is lost the list tells; a room tha
   lose('after'); await make('305'); const link = await p.link(); assert.match(link, /\?0305#i=/); assert.ok(!(await p.locator('.step.on .go').isVisible()));
   const { id } = await w.ask('GET', '/api/lab/no/0305'); assert.ok((await w.ask('POST', `/r/${id}/api/setup`, { pin: '482957', device: '기기', code: link.split('#i=')[1] })).token);
   // (made, and the list not to be had either; then: not made)
-  for (const [no, how, then] of [['711', 'after', ['0608', '0224', '0305', '0711']], ['831', 'before', ['0608', '0224', '0305', '0711']]]) {
+  for (const [no, how, then] of [['711', 'after', ['0608', '0305', '0711']], ['831', 'before', ['0608', '0305', '0711']]]) {
     await p.keyboard.press('Escape'); lose(how, how === 'after' ? 1 : 0); await make(no);
     await p.waitForSelector('form .say.err'); assert.match(await p.textContent('form .say'), /^서버에 닿지 않습니다/); assert.deepEqual(await w.numbers(), then);
     await p.keyboard.press('Enter'); assert.match(await p.link(), new RegExp(`\\?0${no}#i=`));
   }
-  assert.deepEqual(await w.numbers(), ['0608', '0224', '0305', '0711', '0831']);
+  assert.deepEqual(await w.numbers(), ['0608', '0305', '0711', '0831']);
 });
 
 const back = (p) => Promise.all([p.waitForRequest(/\/api\/lab\/rooms$/), p.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')); })]);   // (the owner comes back to the tab)
@@ -361,7 +361,7 @@ web('an answer that breaks off is no answer: the last list stays and its menus w
   half('POST', /rooms$/); await p.getByRole('button', { name: '새 연구실 만들기' }).click(); await p.fill('[name=no]', '711'); await p.keyboard.press('Enter'); assert.match(await p.link(), /\?0711#i=/); await p.keyboard.press('Escape');
   half('POST', /user$/); await p.menu(711, '바꾸기'); await p.fill('[name=no]', '712'); await p.keyboard.press('Enter'); await p.type(PIN); assert.match(await p.link(), /\?0712#i=/); await p.keyboard.press('Escape');
   half('DELETE', /./); await p.menu(831, '삭제'); await p.type(PIN); await p.waitForFunction(() => !document.querySelector('dialog') && !document.querySelector('.ours').textContent.includes('831'));
-  assert.deepEqual([await w.numbers(), wrong], [['0608', '0224', '0305', '0712'], []]);
+  assert.deepEqual([await w.numbers(), wrong], [['0608', '0305', '0712'], []]);
 });
 
 web('닫기, 다시 열기 and 삭제: a closed room says so, and an invitation nobody took goes with the PIN', async (t) => {
@@ -370,6 +370,6 @@ web('닫기, 다시 열기 and 삭제: a closed room says so, and an invitation 
   await p.waitForSelector('.shut'); assert.match(await p.textContent('.shut'), /^305호.*닫힘$/); assert.deepEqual(await p.menu(305), ['다시 열기', '호수·사용자 바꾸기']);
   await p.getByRole('menuitem', { name: '다시 열기' }).click(); await p.waitForSelector('.shut', { state: 'detached' });
   assert.deepEqual(await p.menu(831), ['새 초대 링크', '호수·사용자 바꾸기', '삭제']); await p.getByRole('menuitem', { name: '삭제' }).click();
-  await p.waitForSelector('.pad'); assert.match(await p.textContent('dialog[open]'), /831호와 그 초대 링크를 삭제합니다\..*비밀번호 6자리를 넣으면 삭제합니다/); await p.type('000000'); await p.waitForSelector('.say.err'); assert.equal((await w.numbers()).length, 4); await p.type(PIN);
-  await p.waitForFunction(() => !document.querySelector('.ours').textContent.includes('831')); assert.deepEqual(await w.numbers(), ['0608', '0224', '0305']);
+  await p.waitForSelector('.pad'); assert.match(await p.textContent('dialog[open]'), /831호와 그 초대 링크를 삭제합니다\..*비밀번호 6자리를 넣으면 삭제합니다/); await p.type('000000'); await p.waitForSelector('.say.err'); assert.equal((await w.numbers()).length, 3); await p.type(PIN);
+  await p.waitForFunction(() => !document.querySelector('.ours').textContent.includes('831')); assert.deepEqual(await w.numbers(), ['0608', '0305']);
 });

@@ -8,7 +8,7 @@ const node = (cls = '') => {
   return {textContent: '', hidden: false, innerHTML: '', onclick: 1, onchange: 1, kids: {}, get className() { return [...on].join(' '); }, set className(c) { on.clear(); for (const x of c.split(' ')) on.add(x); },
     classList: {add: (x) => on.add(x), remove: (x) => on.delete(x), contains: (x) => on.has(x), toggle: (x, y) => (y ? on.add(x) : on.delete(x))}, on};
 };
-for (const dir of ['site/shelf', '../1502', '../0608', '../0224']) {
+for (const dir of ['site/shelf', '../1502', '../0608']) {
   const at = new URL(dir + '/', import.meta.url), read = (f) => readFileSync(new URL(f, at), 'utf8');
   test(dir + ' one frame for the four kinds: the question, what is told of it, its answer; no box of its own', async () => {
     const {frameHtml} = await loadShelf(at, 'app-law-screens.js', {}, {expose: ['frameHtml']});
