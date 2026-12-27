@@ -48,7 +48,7 @@ app-memo-store app-memo-view app-memos app-move app-ocr app-order app-paper-info
 app-search app-seeds app-settings app-share app-shelf app-shell app-upload app-wip arrange biblio bulksave docmodel docxkit draftmodel
 drafts evidence evidence-backup hwpfaces hwpfile hwpxkit judg judg-read judg-store judgment kci-insights kci-match kci-view memos nars ocr pdfkit
 reader reader-cite reader-find reader-loupe reader-marks reader-panel reader-refs reader-select reader-slip refexport refs sidedraft
-verify zipkit'''.split())
+verify zipkit doccheck'''.split())
 
 
 def digest(data):

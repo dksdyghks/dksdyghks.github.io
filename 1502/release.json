@@ -17,7 +17,7 @@
   "app-given.js?v=2b67f373f5": "2b67f373f5",
   "app-head.js?v=b2ff793d8a": "b2ff793d8a",
   "app-hwp-win.js?v=f18b5b97c9": "f18b5b97c9",
-  "app-hwp.js?v=3a73f892ef": "3a73f892ef",
+  "app-hwp.js?v=572e7b9a08": "572e7b9a08",
   "app-judg.js?v=a91e85ddc0": "a91e85ddc0",
   "app-kci.js?v=11bb8a2aa0": "11bb8a2aa0",
   "app-law-favs.js?v=ceef496c9d": "ceef496c9d",
@@ -54,8 +54,8 @@
   "app-ui.js?v=8b9e4a3c2b": "8b9e4a3c2b",
   "app-upload.js?v=cadf5715a8": "cadf5715a8",
   "app-wip.js?v=b3f749a82a": "b3f749a82a",
-  "app.css?v=54320d7a9a": "54320d7a9a",
-  "app.js?v=dabd5e2234": "0acc5ee1ae",
+  "app.css?v=3775a5dfdc": "3775a5dfdc",
+  "app.js?v=f38c9fca29": "e2fe01c344",
   "apple-touch-icon.png": "b6491eddde",
   "arrange.js?v=6b7ad311e7": "6b7ad311e7",
   "biblio.js?v=ed9517ce06": "ed9517ce06",
@@ -67,6 +67,7 @@
   "citemap.js?v=784c16cf18": "784c16cf18",
   "config.js?v=6a8f576b19": "6a8f576b19",
   "court.js?v=14dca91a91": "14dca91a91",
+  "doccheck.js?v=90f330adb0": "90f330adb0",
   "docmodel.js?v=4ebab2f5d1": "4ebab2f5d1",
   "docxkit.js?v=7cb531a427": "7cb531a427",
   "draftmodel.js?v=32b5b8efc2": "32b5b8efc2",
@@ -138,5 +139,5 @@
   "verify.js?v=47ad5757f7": "47ad5757f7",
   "zipkit.js?v=c5847faeb2": "c5847faeb2"
  },
- "v": "dabd5e2234"
+ "v": "f38c9fca29"
 }
