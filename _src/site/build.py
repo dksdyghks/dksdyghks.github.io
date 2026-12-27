@@ -1285,7 +1285,7 @@ if (sdst / 'logos').exists():
 shutil.copytree(Path('/home/user/yohan-ahn/logos'), sdst / 'logos')
 if (sdst / 'yoai').exists():  # YO아이 was closed: its sources are no longer kept
     shutil.rmtree(sdst / 'yoai')
-for app in ('shelf', 'shelf-server', 'shelf-icon', 'log', 'lab'):
+for app in ('shelf', 'shelf-server', 'shelf-icon', 'log'):   # (lab/ 소유자 화면은 비공개 저장소 shelf-1502 로 옮겼다 — 여기에는 보내는 페이지만)
     if (sdst / app).exists():
         shutil.rmtree(sdst / app)
     # 연구실 책장's third-party code (vendor/: pdf.js, pdf-lib) and its index of the courts' judgments (prec/, made by
