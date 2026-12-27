@@ -564,13 +564,13 @@ export async function replaceEvidence(room,changes,more=[]) {
     putRows(kv,room,changes,row=>{ stale=row; t.abort(); });
     for (const [key,value] of more) kv.put(value,key);
     t.oncomplete=()=>resolve();
-    t.onabort=()=>stale ? resolve(stale) : reject(new Error('저장 공간을 확인하고 다시 해 주세요.'));
+    t.onabort=()=>stale ? resolve(stale) : reject(new Error('저장 공간을 확인하고 다시 해 주세요'));
   });
 }
 // Rows put and rows gone in one save, under one rev. Revision tokens also detect a delete followed by recreation in a second tab.
 export async function saveEvidence(room,put,gone=[]) {
   const stamp={rev:crypto.randomUUID(),at:Date.now()}, saved=put.map(row=>({...row,...stamp}));
   const stale=await replaceEvidence(room,[...gone.map(row=>[row,null]),...put.map((row,i)=>[row,saved[i]])]);
-  if (stale) throw new Error(stale.rev ? '다른 창에서 바뀐 자료입니다. 다시 열어 주세요.' : EVIDENCE_HELD);
+  if (stale) throw new Error(stale.rev ? '다른 창에서 바뀐 자료입니다. 다시 열어 주세요' : EVIDENCE_HELD);
   return saved;
 }

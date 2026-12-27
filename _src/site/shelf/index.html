@@ -96,7 +96,7 @@ try { if (localStorage.getItem('shelf.lock') !== 'off') document.documentElement
     var card = document.querySelector('.gate-card'), p = document.querySelector('.gate-s');
     if (!card || !p) return;
     shown = true;
-    p.textContent = '책장을 여는 데 시간이 오래 걸립니다. 새 버전을 다시 받아 열어 보세요.';
+    p.textContent = '책장을 여는 데 시간이 오래 걸립니다. 새 버전을 다시 받아 열어 보세요';
     var b = document.createElement('button');
     b.type = 'button'; b.className = 'btn primary gate-retry'; b.textContent = '다시 불러오기';
     b.onclick = function () { b.disabled = true; p.textContent = '다시 불러오는 중…'; fresh(); };

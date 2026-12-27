@@ -240,7 +240,7 @@ function citedPanel(sec,results,term) {
       next.onclick = () => { pair.turn(side,1); refresh(); };
       source.onclick = () => {
         const {r,s} = pair.current(side);
-        if (!fileById(r.f.id)) return toast('책장에서 이 논문을 찾을 수 없습니다.');
+        if (!fileById(r.f.id)) return toast('책장에서 이 논문을 찾을 수 없습니다');
         leaveSheet(); openFile(r.f.id,{page:s.page,query:term,nth:s.nth});
       };
       grid.append(pane);
@@ -249,7 +249,7 @@ function citedPanel(sec,results,term) {
     panes.forEach(p => p.refresh());
     both.onclick = async () => {
       const [a,b] = [pair.current(0),pair.current(1)];
-      if (![a,b].every(x => fileById(x.r.f.id))) return toast('책장에서 논문을 찾을 수 없습니다.');
+      if (![a,b].every(x => fileById(x.r.f.id))) return toast('책장에서 논문을 찾을 수 없습니다');
       leaveSheet();
       const rd = await openFile(a.r.f.id,{page:a.s.page,query:term,nth:a.s.nth});
       if (rd && S.reader === rd && !rd.dead) compareFile(b.r.f.id,b.s.page);
@@ -363,7 +363,7 @@ function courtSheet(no, trail = [], said = null) {
     if (typeof labnext === 'function') labnext('caseSheet', box, d);   // LABNEXT-HOOK 2/4 (what it cites)
     linkByl(body, '', d.date || '');
     if (file) $('[data-judg-shelf]', body)?.remove();
-    if (d.own) ($('.cs-out', body) || body.appendChild(el('p', 'cs-out'))).insertAdjacentHTML('beforeend', `<button type="button" class="btn ghost small danger" data-judg-del="${esc(d.own)}">삭제</button>`);
+    if (d.own) ($('.cs-out', body) || body.appendChild(el('p', 'cs-out'))).insertAdjacentHTML('beforeend', `<button type="button" class="btn ghost small danger" data-judg-del="${esc(d.own)}">지우기</button>`);
     cp.hidden = false; cp.onclick = () => copyText(laws.courtCite(d), d.date ? '' : '선고일 없음'); caseSheetFav(box, d);
     const add=$('.ev-add',box);
     add.hidden=false;
@@ -394,7 +394,7 @@ function newsJudgment(box, x) {
     const put = $('.ct-put', body); if (put) put.onclick = () => putJudgment(put, pdf.url, cite, x.kind + '문');
   }, (e) => {
     const at = $('.ct-more', body); if (!box.isConnected || !at) return;
-    at.innerHTML = `<p class="cs-wait">${e && e.code === 'offline' ? `인터넷에 연결되면 법리와 ${x.kind}문을 볼 수 있습니다` : `지금은 법리와 ${x.kind}문을 불러오지 못했습니다 · <button type="button" class="law-eg">다시 불러오기</button>`}</p>`;
+    at.innerHTML = `<p class="cs-wait">${e && e.code === 'offline' ? `인터넷에 연결되면 법리와 ${x.kind}문을 볼 수 있습니다` : `지금은 법리와 ${x.kind}문을 불러오지 못했습니다 · <button type="button" class="law-eg">다시 시도</button>`}</p>`;
     const b = $('button', at); if (b) b.onclick = () => { at.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; rest(); };
   });
   rest();
@@ -428,7 +428,7 @@ function courtPost(ref) {
     add.onclick = () => showEvidence({ kind: c.kind, title: c.name || x.title, cite, url: ccnews.lowerPage(x) }, box);
   }, (e) => {
     if (!box.isConnected) return;
-    body.innerHTML = `<p class="cs-wait">${e && e.code === 'offline' ? '인터넷에 연결되면 볼 수 있습니다' : '지금은 불러오지 못했습니다 · <button type="button" class="law-eg">다시 불러오기</button>'}</p>`;
+    body.innerHTML = `<p class="cs-wait">${e && e.code === 'offline' ? '인터넷에 연결되면 볼 수 있습니다' : '지금은 불러오지 못했습니다 · <button type="button" class="law-eg">다시 시도</button>'}</p>`;
     const b = $('button', body); if (b) b.onclick = () => { body.innerHTML = '<p class="cs-wait">불러오는 중…</p>'; read(); };
   });
   read();

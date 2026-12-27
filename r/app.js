@@ -286,7 +286,7 @@ async function signOutHere() {
 const booted = () => { try { if (window.__shelfUp) window.__shelfUp(); } catch (e) { /* no watchdog */ } };
 // a newer release than this page's is being saved on this device (index.html): said once it is
 let saved = false;
-const tellSaved = () => { if (saved && syncOn) { saved = false; toast('새 버전을 받았습니다', 10000, { label: '다시 열기', fn: () => location.reload() }); } };
+const tellSaved = () => { if (saved && syncOn) { saved = false; toast('새 버전을 받았습니다', 10000, { label: '다시 불러오기', fn: () => location.reload() }); } };
 navigator.serviceWorker?.addEventListener('message', ({ data }) => {
   if (data?.release) navigator.serviceWorker.addEventListener('controllerchange', () => { saved = true; tellSaved(); }, { once: true });
 });
@@ -319,10 +319,10 @@ async function meet() {
   showSetup();
   try {
     const d = await api.roomOf(NO);
-    if (!d) gateCard('없는 연구실입니다.', '홈으로', () => location.assign('/ko/'));
+    if (!d) gateCard('없는 연구실입니다', '홈으로', () => location.assign('/ko/'));
     else if (d.at) goTo(d.at);
     else { try { CONFIG.met(d.id); } catch (e) { gateCard('저장 공간을 확인하고 다시 해 주세요'); return; } goTo(); }
-  } catch (e) { gateCard(navigator.onLine ? '서버에 닿지 않습니다. 잠시 뒤 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다', '다시 불러오기', () => goTo()); }
+  } catch (e) { gateCard(navigator.onLine ? '서버에 닿지 않습니다. 잠시 뒤 다시 해 주세요' : '인터넷에 연결되어 있지 않습니다', '다시 불러오기', () => goTo()); }
 }
 // met while nobody was in it, and its number changed since: this number means another 연구실 now, or none
 function moved(d) {
@@ -335,7 +335,7 @@ async function fated(what, until) {
   if (what === 'given') { (await import('./app-given.js')).given(until); return; }
   if (lockClose) lockClose();
   if (S.readerId) closeReader(true, true);
-  if (what === 'closed') gateCard('닫힌 연구실입니다.', '다시 불러오기', () => location.reload());
+  if (what === 'closed') gateCard('닫힌 연구실입니다', '다시 불러오기', () => location.reload());
   else if (CONFIG.no) { CONFIG.met(''); goTo(); }   // (the number may have come to mean another)
   else goTo('/r/?' + ROOM);
 }
@@ -354,7 +354,7 @@ async function boot() {
   await api.loadToken();
   api.setFateHandler((...what) => fated(...what).catch(bootFail));
   let spent = '';   // (once a day)
-  api.setSpentHandler(() => { if (spent !== store.localDay()) { spent = store.localDay(); toast('오늘 검색할 수 있는 양을 다 썼습니다.', 5000); } });
+  api.setSpentHandler(() => { if (spent !== store.localDay()) { spent = store.localDay(); toast('오늘 검색할 수 있는 양을 다 썼습니다', 5000); } });
   if (!api.base()) { if (!ROOM) throw new Error('config.js did not come'); showSetup(); return; }
   if (FIRST_PIN) CONFIG.judgments = JSON.parse(ownKept() || 'null');
   if (!api.hasToken()) { if (FIRST_PIN) await firstGate(); else showLogin(); return; }
@@ -411,11 +411,11 @@ async function firstGate() {
   try { d = await api.roomStatus(); } catch (e) { if (api.isFate(e)) return; /* no answer: the PIN screen, as usual */ }
   if (moved(d)) return;
   if (d.pin !== false) showLogin();
-  else if (!codeFor('i')) gateCard((history.state?.given ? '사용자가 바뀐 연구실입니다. ' : '') + '초대 링크로 열어 주세요.');
+  else if (!codeFor('i')) gateCard((history.state?.given ? '사용자가 바뀐 연구실입니다 · ' : '') + '초대 링크로 열어 주세요');
   else if (await api.deadInvite(codeFor('i'))) gateCard(DEAD_INVITE);
   else showPinSetup();
 }
-const DEAD_INVITE = '쓸 수 없는 초대 링크입니다. 새 링크를 받아 주세요.';
+const DEAD_INVITE = '쓸 수 없는 초대 링크입니다. 새 링크를 받아 주세요';
 // the owner's own 연구실: where he reads a judgment that is not published. The server says so, to a signed-in device alone; kept
 // here for the next start, which may have no line. (1502's own config.js has it)
 const OWN = 'shelf:own', ownKept = () => { try { return localStorage.getItem(OWN); } catch (e) { return null; } };
@@ -522,8 +522,8 @@ function showLogin(message) {
       else if (e.code === 'locked') msg.textContent = `여러 번 틀렸습니다 · ${wait()} 뒤 다시 넣어 주세요`;
       else if (e.code === 'no_pin' && FIRST_PIN) { firstGate(); return; }   // (none is set yet)
       else if (e.status === undefined) msg.textContent = '저장 공간을 확인하고 다시 해 주세요';   // (not the server's word: this device would not keep the sign-in)
-      else if (api.isOffline(e)) msg.textContent = navigator.onLine ? '서버에 닿지 않습니다. 잠시 뒤 다시 해 주세요.' : '인터넷에 연결되어 있지 않습니다';
-      else msg.textContent = '지금은 로그인할 수 없습니다. 잠시 뒤 다시 해 주세요.';
+      else if (api.isOffline(e)) msg.textContent = navigator.onLine ? '서버에 닿지 않습니다. 잠시 뒤 다시 해 주세요' : '인터넷에 연결되어 있지 않습니다';
+      else msg.textContent = '지금은 로그인할 수 없습니다. 잠시 뒤 다시 해 주세요';
     }
   };
   document.onkeydown = wirePad($('.pad'), press);
@@ -728,7 +728,7 @@ async function startLibrary(opened) {   // (opened: the lock stands, and is told
   document.onkeydown = null;
   // (the PIN is in, the shelf not drawn, and nothing more of it has come for 12 s: said, with the page read again as the way on; it may yet come)
   let drawn = false;
-  const slow = () => window.__shelfQuiet?.(() => { if (drawn) return; if (lockShown) slow(); else if (api.hasToken()) bootCard('책장을 여는 데 시간이 오래 걸립니다. 새 버전을 다시 받아 열어 보세요.'); });
+  const slow = () => window.__shelfQuiet?.(() => { if (drawn) return; if (lockShown) slow(); else if (api.hasToken()) bootCard('책장을 여는 데 시간이 오래 걸립니다. 새 버전을 다시 받아 열어 보세요'); });
   Promise.resolve(opened).then(slow);
   try { await openLibrary(opened, () => { drawn = true; }); } finally { drawn = true; }
 }
@@ -934,7 +934,7 @@ async function refresh(first) {
     if (S.reader) { renderUsage(); readerSync(); } else if (!was) render(); else renderBg();
     setTimeout(prefetch, 1500); setTimeout(() => readInbox(had), 600);
   } catch (e) {
-    if (first && !api.isOffline(e) && e.code !== 'auth' && e.code !== 'app_locked') toast('책장을 불러오지 못했습니다. 잠시 뒤 다시 불러옵니다.');
+    if (first && !api.isOffline(e) && e.code !== 'auth' && e.code !== 'app_locked') toast('책장을 불러오지 못했습니다. 잠시 뒤 다시 불러옵니다');
     // (no answer on a device that had no shelf yet: the grey rows give way to a line that says so — not to '비어 있습니다')
     if (!S.indexKnown) { S.indexKnown = true; if (!S.reader) render(); }
   }

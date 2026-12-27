@@ -51,7 +51,7 @@ function openHtml(c, up, down) {
   return `${ui.mending ? `<textarea class="mm-q-in" aria-label="대목" maxlength="${maxPassage(c)}">${esc(c.quote)}</textarea>` : ''}
     <textarea class="mm-w-in" aria-label="내 말" ${c.quote || sourced(c) && !c.body ? 'placeholder="내 말" ' : ''}maxlength="${maxWords(c)}">${esc(wordsOf(c))}</textarea>${apart ? `<p class="mm-w mm-beside">${esc(apart)}</p>` : ''}`
     + `<!--source--><div class="mm-chips">${c.issues.map(chip).join('')}${c.issues.length < MOST ? `<button type="button" class="mm-chip add" data-mm="issue" data-from="">${c.issues.length ? I.plus + '쟁점' : '쟁점' + DOWN}</button>` : ''}</div>
-    <div class="mm-do"><button type="button" class="btn" data-mm="copy">복사</button>${sourced(c) ? '<button type="button" class="btn" data-mm="cite">출처 복사</button>' : ''}${c.quote && !ui.mending ? '<button type="button" class="btn" data-mm="mend">대목 고치기</button>' : ''}${steps}<button type="button" class="btn r" data-mm="drop">삭제</button></div>`;
+    <div class="mm-do"><button type="button" class="btn" data-mm="copy">복사</button>${sourced(c) ? '<button type="button" class="btn" data-mm="cite">출처 복사</button>' : ''}${c.quote && !ui.mending ? '<button type="button" class="btn" data-mm="mend">대목 고치기</button>' : ''}${steps}<button type="button" class="btn r" data-mm="drop">지우기</button></div>`;
 }
 function cardHtml(c, is, first, last) {
   const open = ui.open === c.id && ui.at === is, terms = termsOf(ui.query), lines = sourceLine(c, open, terms) + usedLines(c);
@@ -240,7 +240,7 @@ async function drop(id) {
   const c = cardOf(id), words = (c.quote || wordsOf(c) || (sourced(c) ? c.cite : '')).replace(/\s+/g, ' ').trim();
   if (c.fresh && !words) { shutCard(); return paint(); }
   if (!await askDrop(words)) return;
-  act(() => remove(cardOf(id)), '메모를 삭제했습니다', (done) => { if (ui.open === id) { ui.open = ''; forgetWords(); } return again(done); });
+  act(() => remove(cardOf(id)), '메모를 지웠습니다', (done) => { if (ui.open === id) { ui.open = ''; forgetWords(); } return again(done); });
 }
 async function renameIssue(x) {
   const v = await promptBox('쟁점 이름 바꾸기', '쟁점 이름', x, '바꾸기', '', 80), to = v && nameNow(v, data.cards);
@@ -273,7 +273,7 @@ function copyList(key) {
 async function hwpxList(key) {
   const groups = sections(key), one = key ? groups[0]?.name : ui.only !== NONE && ui.only;
   if (!groups.length) toast('메모가 없습니다');
-  else if (!await labnext('memoFile', groups, one || '')) toast('만들지 못했습니다. 다시 해 주세요.');
+  else if (!await labnext('memoFile', groups, one || '')) toast('만들지 못했습니다. 다시 해 주세요');
 }
 
 /* ---------- the head (app-head.js): the box, the ways of looking, the menu */
@@ -290,7 +290,7 @@ async function moreMenu(b) {
   const k = await lit(b, menu(b.getBoundingClientRect(), [...(data.cards.length ? [['copy', '목록 복사'], ['hwpx', '한글 파일로'], ['refs', '참고문헌'], ['backup', '백업']] : []), ['import', '가져오기'], ...(notebookReady || notebookState?.enabled ? [['sync', notebookState?.enabled ? '동기화 끄기' : '동기화 켜기']] : [])]));
   if (k === 'copy') copyList();
   if (k === 'hwpx') hwpxList();
-  if (k === 'refs') { await keepWords(); if (!await labnext('refsDialog', data.cards.filter(sourced).flatMap((c) => (c.issues.length ? c.issues : [NONE]).map((issue) => ({ issue, ...workOf(c) }))))) toast('만들지 못했습니다. 다시 해 주세요.'); }
+  if (k === 'refs') { await keepWords(); if (!await labnext('refsDialog', data.cards.filter(sourced).flatMap((c) => (c.issues.length ? c.issues : [NONE]).map((issue) => ({ issue, ...workOf(c) }))))) toast('만들지 못했습니다. 다시 해 주세요'); }
   if (k === 'backup') { await keepWords(); backupSheet(); }
   if (k === 'import') $('.mm-file', root).click();
   if (k === 'sync') toggleNotebook();

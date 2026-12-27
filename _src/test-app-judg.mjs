@@ -101,11 +101,11 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
   test(dir + ' 삭제 asks first and says what goes; then the judgment is gone from the server and its row from the screen', async () => {
     const row = { dataset: { courtOpen: own.courtRef({ court: '대법원', date: '2031-06-25', no: '2030두101' }) } }, other = { dataset: { courtOpen: '대법원 2030두102' } };
     let w = await world({ sure: false }); w.start(); await w.press({ judgDel: 'x1' });
-    assert.deepEqual([w.gone, w.said], [[], ['판결문 삭제 / ‘대법원 2030두101’ 판결문을 삭제합니다. 내 연구실 모두에서 없어지고 되돌릴 수 없습니다. / 삭제 / true']]);
+    assert.deepEqual([w.gone, w.said], [[], ['판결문 지우기 / ‘대법원 2030두101’ 판결문을 지웁니다. 내 연구실 모두에서 없어지고 되돌릴 수 없습니다. / 지우기 / true']]);
     w = await world(); w.start(); w.page.all['[data-court-open]'] = [row, other]; await w.press({ judgDel: 'x1' });
-    assert.deepEqual([w.gone, w.said.slice(1)], [['x1', row], ['closed', '삭제했습니다']]);
+    assert.deepEqual([w.gone, w.said.slice(1)], [['x1', row], ['closed', '지웠습니다']]);
     w = await world(); w.line = false; w.start(); await w.press({ judgDel: 'x1' });
-    assert.deepEqual([w.gone, w.said.at(-1)], [[], '인터넷에 연결되면 삭제할 수 있습니다']);
+    assert.deepEqual([w.gone, w.said.at(-1)], [[], '인터넷에 연결되면 지울 수 있습니다']);
   });
 
   test(dir + ' PDF 내려받기: the file under the judgment\'s own name; without a line it says so', async () => {

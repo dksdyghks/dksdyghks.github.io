@@ -17,7 +17,7 @@ async function showEvidence(source, box) {   // (box: the sheet or the article i
     const {openEvidence}=await import('./evidence.js');
     await openEvidence({store,room:ROOM,live,toast,source,confirm:confirmBox});
   } catch {
-    toast('메모를 열지 못했습니다. 연결과 저장 공간을 확인해 주세요.');
+    toast('메모를 열지 못했습니다. 연결과 저장 공간을 확인해 주세요');
   }
 }
 

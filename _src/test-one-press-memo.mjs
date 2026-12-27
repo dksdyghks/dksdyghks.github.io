@@ -49,14 +49,14 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   test(dir + ' 한 줄짜리 알림은 두면 스스로 사라지고, 쓰는 중이면 남는다. 쓴 말은 치는 대로 넘어가고 단추는 삭제가 된다', async () => {
     let d = await open({ width: 384, text: 380 }); await d.press(); assert.equal(d.timers.at(-1).ms, 7000); d.timers.at(-1).f(); assert.deepEqual([d.box.hidden, d.log.at(-1)], [true, 'closed']);
     d = await open({ width: 384, text: 380 }); await d.press(); await d.tap('write'); assert.equal(d.words.focused, 1); assert.equal(d.timers.filter((t) => t.ms === 7000).length, 0);
-    d.type('내'); d.type('내 말'); assert.deepEqual(d.log.filter((x) => x[0] === 'write').map((x) => x[1]), ['내', '내 말']); assert.equal(d.drop(), '삭제');
+    d.type('내'); d.type('내 말'); assert.deepEqual(d.log.filter((x) => x[0] === 'write').map((x) => x[1]), ['내', '내 말']); assert.equal(d.drop(), '지우기');
     d.r.panelOver = () => false; d.r.scroller.clientWidth = 1536; d.r.slipFit(); assert.deepEqual([d.box.hidden, d.words.value, d.box.classList.contains('open')], [false, '내 말', true]);   // (the iPad turned)
     d.r.slipShut(); assert.deepEqual([d.box.hidden, d.log.at(-2), d.log.at(-1)], [true, 'closed', 'pages']);
   });
   test(dir + ' 되돌리기와 쟁점은 한 번이다. 전에 담은 대목이면 담았다고 하지 않고 그 메모와 쓴 말을 연다', async () => {
     let d = await open(); await d.press(); await d.tap('issue'); assert.deepEqual(d.log.at(-1), ['issue', '선거제도']); assert.match(d.r.$('.sl-is').innerHTML, /aria-pressed="true">선거제도/);
     await d.tap('drop'); assert.ok(d.log.some((x) => x[0] === 'drop' && x[1] === true)); assert.equal(d.box.hidden, true); assert.deepEqual(d.r.undoStack, []);
-    d = await open({ width: 384, text: 380, kept: { id: 'n0', fresh: false, words: '전에 쓴 말', most: 4000, issues: [], recent: [] } }); await d.press(); assert.deepEqual([d.title(), d.words.value, d.drop(), d.box.classList.contains('open')], ['메모', '전에 쓴 말', '삭제', true]);
+    d = await open({ width: 384, text: 380, kept: { id: 'n0', fresh: false, words: '전에 쓴 말', most: 4000, issues: [], recent: [] } }); await d.press(); assert.deepEqual([d.title(), d.words.value, d.drop(), d.box.classList.contains('open')], ['메모', '전에 쓴 말', '지우기', true]);
   });
   test(dir + ' 저장하지 못했으면 고른 대목과 막대가 남고, 글이 없는 스캔에서는 전처럼 쓰는 창이 열린다', async () => {
     let d = await open({ kept: null }), shown = 0; d.r.showPop = () => shown++; await d.press(); assert.ok(d.r.sel); assert.equal(shown, 2); assert.equal(d.title(), '');
@@ -104,7 +104,7 @@ for (const dir of ['site/shelf/', '../1502/', '../0608/']) {
   });
   test(dir + ' 되돌리지 못했으면 알림과 쓰던 칸이 남는다. 다른 기기가 고친 말은 알림에 나타나고, 지웠으면 알림도 사라진다', async () => {
     const d = await open(); await d.press(); d.now.stuck = true; await d.tap('drop'); assert.equal(d.box.hidden, false); d.type('말'); assert.deepEqual(d.log.at(-1), ['write', '말']);
-    d.now.again = { words: '폰에서 쓴 말', issues: ['가'] }; await d.r.slipAgain(); assert.deepEqual([d.words.value, d.drop()], ['폰에서 쓴 말', '삭제']); assert.match(d.r.$('.sl-is').innerHTML, /aria-pressed="true">가</);
+    d.now.again = { words: '폰에서 쓴 말', issues: ['가'] }; await d.r.slipAgain(); assert.deepEqual([d.words.value, d.drop()], ['폰에서 쓴 말', '지우기']); assert.match(d.r.$('.sl-is').innerHTML, /aria-pressed="true">가</);
     d.now.again = null; await d.r.slipAgain(); assert.equal(d.box.hidden, true);
   });
   test(dir + ' 쟁점 단추는 눌러도 자리를 바꾸지 않고, 고른 새 쟁점은 끝에 붙는다. 한 줄 알림에는 단추가 셋뿐이라 이미 담긴 쟁점으로 읽히지 않는다', async () => {

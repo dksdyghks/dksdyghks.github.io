@@ -421,7 +421,7 @@ function atticLoad(force) {
   })().finally(() => { atticP = null; });
   return atticP;
 }
-function atticLeft(exp) { const d = Math.ceil((exp - Date.now()) / 86400e3); return d > 1 ? `${d}일 남음` : '곧 지워짐'; }
+function atticLeft(exp) { const d = Math.ceil((exp - Date.now()) / 86400e3); return d > 1 ? `${d}일 뒤 삭제` : '곧 삭제'; }   // (휴지통 keepLeft와 같은 말)
 const atticRow = (x) => `<div class="row file attic-row"><span class="meta"><b>${nameHtml(x)}</b><span class="sub"><span class="sub-keep">${atticLeft(x.expires)}</span><span class="sub-cut sub-past"> · ${binnedAt(x.purgedAt)}에 지움 · ${size(x.size)}</span></span></span><button class="btn small ghost" data-attic-back="${x.id}">되살리기</button></div>`;
 function atticPaint(c) {
   if (!c || S.view.kind !== 'trash' || S.q) return;
@@ -447,7 +447,7 @@ async function atticBack(id) {
   } catch (e) {
     if (e && e.code === 'exists') toast('같은 파일이 책장이나 휴지통에 있어 되살리지 않았습니다', 5000);
     else if (e && e.code === 'not_found') { toast('이미 되살렸거나 보관 기간이 지났습니다', 4000); atticLoad(true); }
-    else toast(offline(e) ? unreached('할 수 있습니다') : '되살리지 못했습니다. 다시 해 주세요.', 4200);
+    else toast(offline(e) ? unreached('할 수 있습니다') : '되살리지 못했습니다. 다시 해 주세요', 4200);
   } finally { atticBusy.delete(id); }
 }
 

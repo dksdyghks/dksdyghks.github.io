@@ -80,7 +80,7 @@ async function exactPaper(c,id,live) {
   const msg=failed ? 'KCI에서 논문 정보를 확인하지 못했습니다.' : '해당 번호로 등록된 논문을 찾지 못했습니다.';
   box.innerHTML='<div class="list-h"><h2 class="sec-h">KCI · '+esc(id)+'</h2></div><div class="list law-list">'+
     (row ? kciRow(row,shelfTitles(),{snip:true,jtap:true,exactId:true}) : '<p class="none" role="status">'+msg+'</p>'+
-      (failed ? '<button type="button" class="more">다시 조회</button>' : '') +
+      (failed ? '<button type="button" class="more">다시 시도</button>' : '') +
       '<a class="more" href="https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId='+encodeURIComponent(id)+'" target="_blank" rel="noopener">KCI에서 확인 ↗</a>')+'</div>';
   const retry=$('button.more',box);
   if (retry) retry.onclick=()=>{ if (current()) exactPaper(c,id,live); };
@@ -95,17 +95,17 @@ async function exactDoi(c,doi,live) {
   try { row=await kciq.doiArticle(doi); }
   catch (e) { ambiguous=e.code==='ambiguous'; changed=e.changed; failed=!ambiguous && !changed; }
   if (!current()) return;
-  const msg=changed ? `색인이 갱신됐습니다. ${OPEN ? '새로고침해' : '연구실을 다시 열어'} 주세요.`
-    : failed ? '논문 색인을 불러오지 못했습니다. 연결 상태를 확인해 주세요.'
-    : ambiguous ? '같은 DOI가 여러 논문에 등록되어 있습니다. 제목으로 검색해 주세요.'
-    : '공개 색인에 없는 DOI입니다. 발행처에서 확인하거나 제목으로 검색해 주세요.';
+  const msg=changed ? `색인이 갱신됐습니다. ${OPEN ? '새로고침해' : '연구실을 다시 열어'} 주세요`
+    : failed ? '논문 색인을 불러오지 못했습니다. 연결 상태를 확인해 주세요'
+    : ambiguous ? '같은 DOI가 여러 논문에 등록되어 있습니다. 제목으로 검색해 주세요'
+    : '공개 색인에 없는 DOI입니다. 발행처에서 확인하거나 제목으로 검색해 주세요';
   const hint=!row && /[.,;:。]$/.test(doi) ? ' 링크가 열리지 않으면 끝의 문장부호를 확인해 주세요.' : '';
   // Use the matched identifier (a trailing citation mark may have been
   // removed) and keep the publisher one tap away even on a preview hit.
   const url='https://doi.org/'+(row?.doi || doi).split('/').map(encodeURIComponent).join('/');
   box.innerHTML='<div class="list-h"><h2 class="sec-h">DOI · '+esc(row?.doi || doi)+'</h2></div><div class="list law-list">'+
     (row ? kciRow(row,shelfTitles(),{snip:true,jtap:true,exactId:true}) : '<p class="none" role="status">'+msg+hint+'</p>'+
-      (failed ? '<button type="button" class="more">다시 조회</button>' : ''))+
+      (failed ? '<button type="button" class="more">다시 시도</button>' : ''))+
     '<a class="more" href="'+esc(url)+'" target="_blank" rel="noopener noreferrer">DOI 페이지에서 확인 ↗</a></div>';
   const retry=$('button.more',box);
   if (retry) retry.onclick=()=>{ if (current()) exactDoi(c,doi,live); };
@@ -647,13 +647,13 @@ function ppPaint(cIn, cols, c, q, got, live) {
     }).join('');
   };
   // ('1편 · 비슷한 논문 29편': the question's own papers and the widened ones, said apart — v.countLine)
-  const countText = () => { const k = v.count(ppSearchHidden); return k.n ? (typeof v.countLine === 'function' ? v.countLine(ppSearchHidden) : `${k.n.toLocaleString()}편${k.more ? ' 이상' : ''}`) : waiting() || delayed() || v.srcs.some(s=>s.state==='err') || k.more ? '' : '0편'; };   // (why there is none is said in the list and the line above it)
+  const countText = () => { const k = v.count(ppSearchHidden); return k.n ? (typeof v.countLine === 'function' ? v.countLine(ppSearchHidden) : `${k.n.toLocaleString()}편${k.more ? '+' : ''}`) : waiting() || delayed() || v.srcs.some(s=>s.state==='err') || k.more ? '' : '0편'; };   // (why there is none is said in the list and the line above it)
   // (nothing as typed, asked again as it was meant: '‘헌법재판소’로 찾았습니다')
   const fixLine = () => (v.fixed ? `<p class="pp-split pp-fix" role="status">${esc(v.fixed.text)} · <button type="button" class="law-eg" data-raw>입력한 대로 검색</button></p>` : '');
   const nameLine = () => { const nn = typeof v.nameNote === 'function' ? v.nameNote() : null; return nn ? `<p class="pp-split pp-nn">${esc(nn.text)} · <button type="button" class="law-eg" data-unsplit>${esc(nn.again)}</button></p>` : ''; };
   // (a person's papers are read newest first, a few pages at a time: while there are older ones, nothing found is not 'none')
   const LATE = 'KCI 응답이 늦어지고 있습니다';
-  const empty = () => (trouble?.offline ? (answered(v, 'idx') ? nothing() + ' · ' : '') + trouble.text : delayed() ? LATE : !answered(v) && !waiting() ? '조회하지 못했습니다. 검색을 눌러 다시 시도하세요.' : nothing() + (trouble ? ` · ${trouble.text}` : ''));
+  const empty = () => (trouble?.offline ? (answered(v, 'idx') ? nothing() + ' · ' : '') + trouble.text : delayed() ? LATE : !answered(v) && !waiting() ? '조회하지 못했습니다 · 검색을 눌러 다시 해 주세요' : nothing() + (trouble ? ` · ${trouble.text}` : ''));
   const nothing = () => (unmet() ? (v.hasMore(ppSearchHidden) ? '고른 조건에 맞는 논문을 아직 찾지 못했습니다' : '고른 조건에 맞는 논문이 없습니다') : v.who && v.topic ? (v.hasMore(ppSearchHidden) ? `${v.who}의 최근 글 가운데에는 ‘${v.topic}’에 관한 글이 없습니다 · 예전 글은 아래에서 더 검색해 보세요`
     : `${v.who}의 글 가운데 ‘${v.topic}’에 관한 글을 찾지 못했습니다`)
     : ppCommon(v) ? '너무 흔한 낱말입니다' : '검색 결과가 없습니다');
@@ -1021,7 +1021,7 @@ async function journalView(cols, c, live) {
       if (!append) { list.innerHTML = '<p class="none">목록을 불러오지 못했습니다</p>'; cov.innerHTML=link(); }
       let retry=list.querySelector('button.more');
       if (!retry) { retry=el('button','more'); retry.type='button'; list.appendChild(retry); }
-      retry.textContent='다시 불러오기';
+      retry.textContent='다시 시도';
       retry.onclick=async()=>{ if(busy || !live())return; busy=true;try{ await draw(append); }finally{busy=false;} };
       return;
     }

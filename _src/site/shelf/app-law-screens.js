@@ -654,7 +654,7 @@ async function lawNamesSec(box, q, live, close) {
   const sec = el('section', 'law-sec names-sec');
   const defsHtml = defs && defs.length ? `<h2 class="sec-h">‘${esc(q)}’의 뜻을 정한 조문 <span class="sec-n">${defs.length}개</span></h2><div class="list law-list def-list">${defs.map(defRow).join('')}</div>` : '';
   sec.innerHTML = defsHtml + (names.length
-    ? `<h2 class="sec-h">${close ? '비슷한 이름의 법령' : '법령'} <span class="sec-n">${names.length >= 30 ? '30개 넘게' : names.length + '개'}</span></h2><div class="list law-list">${names.map(lawNameRow).join('')}</div>`
+    ? `<h2 class="sec-h">${close ? '비슷한 이름의 법령' : '법령'} <span class="sec-n">${names.length >= 30 ? '30개+' : names.length + '개'}</span></h2><div class="list law-list">${names.map(lawNameRow).join('')}</div>`
     : close ? '' : `<p class="none">${navigator.onLine === false ? unreached('검색할 수 있습니다', '검색해 보세요') : `법령 이름에 ‘${esc(q)}’ 검색 결과가 없습니다`}</p>`)
     + `<p class="law-note x-also"><button type="button" class="law-eg" data-cq="${esc(q)}">판례에서 ‘${esc(q)}’ 검색</button></p>`;
   box.appendChild(sec);
@@ -683,8 +683,8 @@ async function lawNamesSec(box, q, live, close) {
 const exactOnly = (r) => (r && r.exact != null ? { ...r, rows: r.rows.filter((x) => !x.near), total: r.exact } : r);
 // how many a kind of case holds, said beside the others: '3건', and of an article whose law was wholly revised since '3건(전부개정 전
 // 59건)' (those on another article of the number: cases.byLawAll, precq.citingAll); and what of them was not reached (their miss).
-// Older ones not all told apart: '전부개정 전 59건 이상' where some were, else a word that some may be among them
-const older = (r) => (!r.cut && r.now < r.total ? `전부개정 전 ${(r.total - r.now).toLocaleString()}건${r.miss && r.miss !== 'part' ? ' 이상' : ''}` : '');
+// Older ones not all told apart: '전부개정 전 59건+' where some were, else a word that some may be among them
+const older = (r) => (!r.cut && r.now < r.total ? `전부개정 전 ${(r.total - r.now).toLocaleString()}건${r.miss && r.miss !== 'part' ? '+' : ''}` : '');
 const missed = (r) => (!r.miss ? '' : r.miss === 'part' || !r.total ? '일부 미확인' : older(r) ? '' : '전부개정 전 것 포함 가능');
 // (cut: not all read — how many is not known)
 const countOf = (r) => { const more = [older(r), missed(r)].filter(Boolean); return (r.cut ? '있음' : `${Number(r.now ?? r.exact ?? r.total ?? 0).toLocaleString()}건`) + (more.length ? `(${more.join(' · ')})` : ''); };

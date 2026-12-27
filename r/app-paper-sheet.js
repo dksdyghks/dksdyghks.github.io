@@ -1108,7 +1108,7 @@ function paperWant(x) {
    One press looks for a paper's openly posted PDF (the lookup the sheet's probe makes) and takes the file straight into the
    shelf (shelvePaper: its name, its line). Nothing open: the row says so, with the link it already holds — the society's page,
    KCI's original. A row on the shelf carries 내 책장 instead, and no button. */
-const PUT_YES='책장에 담았습니다.', PUT_NO='공개 원문을 찾지 못했습니다.';
+const PUT_YES='책장에 담았습니다', PUT_NO='공개 원문을 찾지 못했습니다';
 // the line a row says under itself (a row of the grid of its own: the title and the summary keep their whole width)
 function putLine(btn,text) {
   const row=btn.closest?.('.kci-item'); if (!row) return null;
@@ -1129,7 +1129,7 @@ async function shelfPut(btn,x) {
     if (!got || !got.blob) {
       free(); btn.textContent='원문 없음'; btn.dataset.none='1';
       const a=btn.closest?.('.kci-item')?.querySelector(':scope > .pp-direct a'), on=a && String(a.textContent || '').trim();
-      putLine(btn,PUT_NO+(on ? ` ‘${on}’으로 확인해 보세요.` : ''));
+      putLine(btn,PUT_NO+(on ? ` ‘${on}’으로 확인해 보세요` : ''));
       toast(PUT_NO);
       return false;
     }
@@ -1139,7 +1139,7 @@ async function shelfPut(btn,x) {
     await shelvePaper(x,got.blob,{tell:false,done:(there)=>{
       free(); btn.textContent=was;
       if (there) { putLine(btn,''); toast(PUT_YES,4000); }
-      else putLine(btn,'PDF를 책장에 담지 못했습니다. 다시 시도해 주세요.');
+      else putLine(btn,'PDF를 책장에 담지 못했습니다. 다시 해 주세요');
     }});
     return true;
   } catch (e) {
@@ -1284,14 +1284,14 @@ function paperActions(box,x,mine) {
           const result=r.blob?r:await api.paperPdf(want);
           if (result?.blob) await take(result.blob,b.dataset.pdf==='save');
           else if (live()) toast('지금은 PDF를 받지 못했습니다. 다른 원문 경로를 이용해 주세요.');
-        } catch {if(live())toast('원문을 받지 못했습니다. 다시 시도해 주세요.');}
+        } catch {if(live())toast('원문을 받지 못했습니다. 다시 해 주세요');}
         finally {busy=false;b.disabled=false;b.textContent=before;}
       };
     },()=>{
       if (!live() || ticket!==generation) return;
       if (placed()) {status.textContent='';return;}
       status.textContent='공개 PDF 조회 실패 · ';
-      const retry=el('button','link','다시 확인');retry.type='button';
+      const retry=el('button','link','다시 시도');retry.type='button';
       retry.onclick=()=>{tried='';probe();};status.append(retry);
     });
   }

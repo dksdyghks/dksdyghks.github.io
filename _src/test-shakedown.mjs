@@ -91,7 +91,7 @@ for (const room of ['site/shelf/', '../1502/', '../0608/']) {
 
   test(room + ' 참고문헌 whose part did not come says so', async () => {
     const run = async (part) => { const said = []; await Function('k', 'keepWords', 'labnext', 'data', 'sourced', 'NONE', 'toast', `return (async () => { ${slice(text('app-memo-view.js'), "if (k === 'refs')", "\n  if (k === 'backup')")} })()`)('refs', async () => {}, part, { cards: [] }, () => true, '', (t) => said.push(t)); return said; };
-    assert.deepEqual(await run(async () => undefined), ['만들지 못했습니다. 다시 해 주세요.']); assert.deepEqual(await run(async () => true), []);
+    assert.deepEqual(await run(async () => undefined), ['만들지 못했습니다. 다시 해 주세요']); assert.deepEqual(await run(async () => true), []);
     const { refsDialog } = await import(new URL('labnext.js', dir).href); assert.equal(await refsDialog({ live: () => false }, []), true);   // (nothing to say of it)
   });
 

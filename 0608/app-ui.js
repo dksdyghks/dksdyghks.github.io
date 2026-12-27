@@ -253,6 +253,7 @@ function clearOf(t) {
   for (const b of bars.sort((a, c) => c.bottom - a.bottom)) if (b.left < mid + half && b.right > mid - half && innerHeight - b.bottom < foot + h + 8 && innerHeight - b.top > foot - 8) foot = innerHeight - b.top + 10;
   if (foot > was) t.style.bottom = foot + 'px';
 }
+// 문구 규칙: _src/README.md ‘연구실 앱 문구 규칙’
 function toast(msg, ms = 2600, action) {
   const t = $('.toast') || (() => { const x = el('div', 'toast'); document.body.appendChild(x); return x; })();
   t.textContent = ''; t.style.bottom = '';

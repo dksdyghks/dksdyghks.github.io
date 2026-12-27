@@ -1244,12 +1244,12 @@ export class HwpView {
   firstLine() { for (const s of this.doc.sections) for (const p of walk(s.list, false)) { const t = p.c.replace(/[\ufffc\u200b\ufeff\s]+/g, ' ').trim(); if (t) return t.slice(0, 40).trim(); } return ''; }
   async save() {
     if (this.busy) return; this.flush(); if (this.file.fresh) { await this.saveAs(); return; }
-    if (noNet()) { await this.unsaved('인터넷에 연결되면 저장할 수 있습니다.'); return; }
+    if (noNet()) { await this.unsaved('인터넷에 연결되면 저장할 수 있습니다'); return; }
     const old = fileById(this.file.id) || this.file; await this.shelve(old.name, old.folder ?? null, old);
   }
   // beside the file it was opened from, which stays as it was last saved (a new document's first 저장: there is none)
   async saveAs() {
-    if (this.busy) return; this.flush(); if (noNet()) { await this.unsaved('인터넷에 연결되면 저장할 수 있습니다.'); return; }
+    if (this.busy) return; this.flush(); if (noNet()) { await this.unsaved('인터넷에 연결되면 저장할 수 있습니다'); return; }
     let m; try { m = await import('./app-hwp-win.js'); } catch (e) { toast(unreached('저장할 수 있습니다')); return; } if (this.dead || this.win) return;
     const { fresh } = this.file, old = fileById(this.file.id) || this.file, ext = '.' + this.doc.kind, used = new Set(S.index.files.map((f) => f.name));
     const stem = fresh ? this.firstLine().replace(/[\\/:*?"<>|]/g, ' ').trim() || '새 문서' : old.name.replace(/\.hwpx?$/i, ''), nth = (n) => (n > 1 ? `${stem} (${n})` : stem); let n = fresh ? 1 : 2; while (used.has(nth(n) + ext)) n++;
@@ -1271,13 +1271,13 @@ export class HwpView {
       await dropDraft(was);
       this.file = fileById(rec.id) || { ...(put || old || { folder }), name, id: rec.id }; if (!this.dead) { this.entitle(); S.readerId = rec.id; history.replaceState({ ...history.state, r: rec.id }, '', '#r=' + rec.id); }
       if (this.rev === rev) this.saved = true; else { this.keeping = this.kept = -1; this.keep(); }   // (written while this was on its way: kept by the new file's id)
-      this.busy = false; this.paint(); renderBg(); toast(copy ? '충돌 사본으로 저장했습니다. 다른 기기에서 저장한 파일은 그대로 있습니다.' : fresh ? '책장에 저장했습니다' : !old ? '새 파일로 저장했습니다. 처음 파일은 그대로 있습니다.' : rec.id === was ? '저장했습니다' : '저장했습니다. 고치기 전 파일은 7일 동안 휴지통에 있습니다.', 5000); return true;
+      this.busy = false; this.paint(); renderBg(); toast(copy ? '충돌 사본으로 저장했습니다. 다른 기기에서 저장한 파일은 그대로 있습니다' : fresh ? '책장에 저장했습니다' : !old ? '새 파일로 저장했습니다. 처음 파일은 그대로 있습니다' : rec.id === was ? '저장했습니다' : '저장했습니다. 고치기 전 파일은 7일 동안 휴지통에 있습니다', 5000); return true;
     } catch (e) {
       this.busy = false; this.paint(); this.keeping = -1;
-      await this.unsaved(e && e.code === 'full' ? '저장 공간이 찼습니다.' : '저장하지 못했습니다.'); return false;
+      await this.unsaved(e && e.code === 'full' ? '저장 공간이 찼습니다' : '저장하지 못했습니다'); return false;
     }
   }
-  async unsaved(why) { await this.keep(); toast(this.keeping < 0 ? why : why + ' 고친 내용은 이 기기에 남아 있습니다.', 6000); }   // (keeping -1: the device had no room either)
+  async unsaved(why) { await this.keep(); toast(this.keeping < 0 ? why : why + ' 고친 내용은 이 기기에 남아 있습니다', 6000); }   // (keeping -1: the device had no room either)
 }
 const ICO = Object.fromEntries(Object.entries({
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>', redo: '<path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/>', out: '<path d="M12 15V3"/><path d="m7 10 5 5 5-5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',

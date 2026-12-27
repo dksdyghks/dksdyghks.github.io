@@ -43,7 +43,7 @@ function saveFile(blob, name = blob.name) {
 async function shareSheet(f, print) {   // (print: 인쇄 pressed at once, Ctrl+P)
   if (isDoc(f)) {   // a 한글 file: as it is
     try { if (saveFile(new Blob([await getBytes(f)], { type: 'application/octet-stream' }), f.name)) toast('내려받았습니다'); }
-    catch (e) { toast(offline(e) ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다.' : '파일을 만들지 못했습니다'); }
+    catch (e) { toast(offline(e) ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다' : '파일을 만들지 못했습니다'); }
     return;
   }
   const marks = (await loadMarks(f.id).catch(() => [])).filter((m) => !m.del).length;
@@ -79,7 +79,7 @@ async function shareSheet(f, print) {   // (print: 인쇄 pressed at once, Ctrl+
     } catch (err) {
       if (win) win.close();
       delete made[v];
-      toast(offline(err) ? (noNet() ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다.' : '이 파일은 아직 이 기기에 없고, 서버에 닿지 않습니다 · 잠시 뒤 다시 해 주세요') : 'PDF를 만들지 못했습니다');
+      toast(offline(err) ? (noNet() ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 할 수 있습니다' : '이 파일은 아직 이 기기에 없고, 서버에 닿지 않습니다 · 잠시 뒤 다시 해 주세요') : 'PDF를 만들지 못했습니다');
       return;
     } finally { delete box.dataset.busy; b.classList.remove('busy'); }
     const { file, note } = got;

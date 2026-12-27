@@ -608,7 +608,7 @@ export class ReaderPanel {
         ${m.conflict?'<span class="rm-tags">다른 기기에서 고친 사본</span>':''}${m.body?`<div class="rm-body">${esc(m.body)}</div>`:''}
         ${m.topics?.length ? '<div class="rm-tags">'+m.topics.map(x=>'<span>'+esc(x)+'</span>').join('')+'</div>' : ''}
         ${m.quote ? `<blockquote class="rm-quote">${esc(m.quote)}</blockquote>` : ''}
-        <div class="rm-actions"><button data-memo="edit">고치기</button><button data-memo="copy">복사</button><button data-memo="delete">삭제</button></div></article>`).join('')}</div>
+        <div class="rm-actions"><button data-memo="edit">고치기</button><button data-memo="copy">복사</button><button data-memo="delete">지우기</button></div></article>`).join('')}</div>
         <div class="rm-foot"><button class="btn ghost" data-memo="copyall">모두 복사</button></div>` : '<p class="empty">아직 메모가 없습니다</p>'}`;
   }
   async memoPanelClick(b) {
@@ -696,7 +696,7 @@ export class ReaderPanel {
         this.refreshMemos();
       } catch(e) {
         if(e?.message==='memo-conflict'){this.memoReady=false;this.loadMemos();if(old){asCopy=true;save.textContent='사본으로 저장';}}
-        error.textContent=e?.message==='memo-conflict'?'원래 메모가 바뀌었거나 삭제되었습니다. 쓰던 내용은 사본으로 저장할 수 있습니다.':'저장하지 못했습니다. 쓰던 내용은 그대로입니다. 다시 해 주세요.';
+        error.textContent=e?.message==='memo-conflict'?'원래 메모가 바뀌었거나 지워졌습니다. 쓰던 내용은 사본으로 저장할 수 있습니다':'저장하지 못했습니다. 쓰던 내용은 그대로입니다. 다시 해 주세요';
         error.hidden=false; save.disabled=false;
       }
     };

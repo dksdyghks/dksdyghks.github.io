@@ -211,7 +211,7 @@ async function restoreMarksTo(f, ts, offerUndo) {
     // it over a failed upload or replace edits made during the request.
     const start=await store.get('marks',f.id);
     if (start?.pending) {
-      toast('이 기기에만 있는 표시가 있습니다. 먼저 동기화해 주세요.',8000,
+      toast('이 기기에만 있는 표시가 있습니다. 먼저 동기화해 주세요',8000,
         {label:'동기화',fn:()=>pushMarks(f.id)});
       return;
     }
@@ -220,7 +220,7 @@ async function restoreMarksTo(f, ts, offerUndo) {
     const r=await api.restoreMarks(f.id,ts);
     if (lockShown || !api.hasToken()) return;
     const result=await store.updateMarks(f.id,now=>store.mergeRestoredMarks(start,now,r));
-    if (!result) {toast('되살리는 사이 표시가 바뀌었습니다. 표시를 확인해 주세요.');return;}
+    if (!result) {toast('되살리는 사이 표시가 바뀌었습니다. 표시를 확인해 주세요');return;}
     marksCache=null;
     if (result.pending) scheduleMarks(f.id,100);
     if (S.reader && S.readerId===f.id) S.reader.setRemoteMarks(result.marks);
@@ -248,7 +248,7 @@ function exportMarkPage(f, p, offset) {
 async function exportAllMarks() {
   toast('모으는 중…', 30000);
   const came = await fetchAllMarks(true), file = await marksFile().catch(() => 0);
-  if (!file) { toast(file === 0 || came === null ? '표시를 읽지 못했습니다. 다시 해 주세요.' : noNet() ? unreached('할 수 있습니다') : '아직 표시가 없습니다'); return; }
+  if (!file) { toast(file === 0 || came === null ? '표시를 읽지 못했습니다. 다시 해 주세요' : noNet() ? unreached('할 수 있습니다') : '아직 표시가 없습니다'); return; }
   hideToast();
   if (saveFile(file)) toast('내려받았습니다');
 }

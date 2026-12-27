@@ -179,13 +179,13 @@ export function exportFile(drafts, room, now = Date.now()) {
 }
 /* returns the drafts of a backup file, or throws with words for the reader */
 export function parseFile(text, room) {
-  if (typeof text !== 'string' || text.length > LIMITS.bytes) throw new Error('파일이 너무 큽니다.');
+  if (typeof text !== 'string' || text.length > LIMITS.bytes) throw new Error('파일이 너무 큽니다');
   let data;
-  try { data = JSON.parse(text.replace(/^\ufeff/, '')); } catch (e) { throw new Error('원고 백업 파일이 아닙니다.'); }
-  if (!data || data.format !== FORMAT || data.version !== VERSION || !Array.isArray(data.drafts)) throw new Error('원고 백업 파일이 아닙니다.');
-  if (String(data.room) !== String(room)) throw new Error('다른 연구실에서 만든 백업입니다.');
+  try { data = JSON.parse(text.replace(/^\ufeff/, '')); } catch (e) { throw new Error('원고 백업 파일이 아닙니다'); }
+  if (!data || data.format !== FORMAT || data.version !== VERSION || !Array.isArray(data.drafts)) throw new Error('원고 백업 파일이 아닙니다');
+  if (String(data.room) !== String(room)) throw new Error('다른 연구실에서 만든 백업입니다');
   const out = data.drafts.map(check);
-  if (out.some((d) => !d)) throw new Error('읽을 수 없는 원고가 들어 있습니다. 가져오지 않았습니다.');
+  if (out.some((d) => !d)) throw new Error('읽을 수 없는 원고가 들어 있습니다. 가져오지 않았습니다');
   return out;
 }
 /* a backup never overwrites: a draft whose id is already here with other words comes in as a copy */

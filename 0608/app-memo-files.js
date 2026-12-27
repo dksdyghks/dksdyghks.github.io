@@ -11,7 +11,7 @@ const plain = (parts, i) => give(parts[i], (parts.length > 1 ? `-${i + 1}of${par
 // 백업: one file, or several where there is much; with a password written in, one encrypted file
 async function backupSheet() {
   let parts;
-  try { parts = await backupParts(); } catch (e) { return toast('백업 파일을 만들지 못했습니다. 다시 해 주세요.', 5500); }
+  try { parts = await backupParts(); } catch (e) { return toast('백업 파일을 만들지 못했습니다. 다시 해 주세요', 5500); }
   if (!parts.length) return toast('백업할 메모가 없습니다');
   const box = sheet(`<h2>메모 백업</h2><form class="mm-form"><label class="field"><span>암호 (비워 두면 암호 없이 받습니다)</span><input type="password" name="secret" autocomplete="new-password" maxlength="200"></label>
     <label class="field"><span>암호 확인</span><input type="password" name="again" autocomplete="new-password" maxlength="200"></label><p class="sheet-p">암호를 잊으면 열 수 없습니다.</p>

@@ -88,7 +88,7 @@ function readerPrecedents(body,law,a) {
         status.textContent=(q ? '전체 판결에서 ‘'+q+'’' : '이 조문 인용 · 옛 조문 포함')+' · '+(data.total||0)+'건'+(data.total>rows.length?' 중 '+rows.length+'건 표시':'');
         list.innerHTML=rows.map(lawRow.court).join('');
         list.querySelectorAll('[data-court-open]').forEach(b=>{ b.dataset.court=b.dataset.courtOpen; b.removeAttribute('data-court-open'); });
-      } catch { if(key===turn)status.textContent='판결 색인을 불러오지 못했습니다. 다시 검색해 주세요.'; }
+      } catch { if(key===turn)status.textContent='판결 색인을 불러오지 못했습니다 · 다시 검색해 주세요'; }
     };
     $('form',fold).onsubmit=e=>{e.preventDefault();input.blur();run();};
     run();
@@ -225,7 +225,7 @@ async function compareFile(id, start, restore, primaryAt) {
   } catch {
     if (gone) return;
     clear();
-    toast('옆에 놓을 논문을 열지 못했습니다. 연결을 확인해 주세요.');
+    toast('옆에 놓을 논문을 열지 못했습니다. 연결을 확인해 주세요');
   }
 }
 
@@ -559,8 +559,8 @@ async function openFile(id, at = {}) {
     } else {
       S.reader = null; S.readerId = null; reading(false); unplace(at); toRow(id);
     }
-    toast(e.engine ? 'PDF 보기를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요.' : e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
-      : (e.code === 'timeout' || api.serverDown()) && !S.cached.has(id) ? '서버에 닿지 않아 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다.' : '파일을 열지 못했습니다');
+    toast(e.engine ? 'PDF 보기를 불러오지 못했습니다. 연결을 확인하고 다시 열어 주세요' : e.code === 'offline' ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다' : e.name === 'PasswordException' ? '암호가 걸린 PDF입니다'
+      : (e.code === 'timeout' || api.serverDown()) && !S.cached.has(id) ? '서버에 닿지 않아 열지 못했습니다. 이 기기에 받아 둔 논문은 열 수 있습니다' : '파일을 열지 못했습니다');
   }
 }
 // (Tab and a screen reader stay in the paper, off the shelf under it; a note lies over both)
@@ -630,7 +630,7 @@ async function openDoc(f, host, at, my) {
   } catch (e) {
     if (my !== openSeq) return;
     host.remove(); S.hwp = null; S.readerId = null; reading(false); unplace(at);
-    render(); toRow(f.id); toast(e.hwp ? e.message : e.code === 'offline' || !navigator.onLine ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다.' : '파일을 열지 못했습니다');
+    render(); toRow(f.id); toast(e.hwp ? e.message : e.code === 'offline' || !navigator.onLine ? '이 파일은 아직 이 기기에 없습니다. 인터넷에 연결되면 열 수 있습니다' : '파일을 열지 못했습니다');
   }
 }
 // the shelf again, after a paper or one that did not open: Tab and PageDown go on from its row

@@ -44,11 +44,11 @@ export async function copyBoth(text, html) {
   if (globalThis.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);
-      return '서식과 각주 목록을 복사했습니다. 한글에서 원본 서식을 유지해 붙여 넣으세요.';
+      return '서식과 각주 목록을 복사했습니다. 한글에서 원본 서식을 유지해 붙여 넣으세요';
     } catch (e) { /* the plain lines below */ }
   }
-  try { await navigator.clipboard.writeText(text); } catch (e) { throw new Error('복사가 막혔습니다. 한글 파일(.hwpx)을 내려받아 주세요.'); }
-  return '글과 각주 목록을 복사했습니다.';
+  try { await navigator.clipboard.writeText(text); } catch (e) { throw new Error('복사가 막혔습니다. 한글 파일(.hwpx)을 내려받아 주세요'); }
+  return '글과 각주 목록을 복사했습니다';
 }
 const fileName = (d, ext) => (d.title || '원고').replace(/[\\/:*?"<>|\s]+/g, '_').slice(0, 60) + '.' + ext;
 
@@ -157,7 +157,7 @@ export async function open(ctx) {
     drafts = all;
     const now = first || all.find((x) => x.id === d.id);
     if (dirty || saving || composing || (now ? now.rev : '') === d.rev) { list(); return; }
-    if (!now) toast('다른 곳에서 지운 글입니다.');
+    if (!now) toast('다른 곳에서 지운 글입니다');
     closeSheet(); show(now || all[0] || M.create(''), !!now && !first);
   }
   function list() {
@@ -284,7 +284,7 @@ export async function open(ctx) {
     if (reading) { reading = false; render(); }
     closeSheet();
     const row = blocksBox.querySelector(`[data-link="${CSS.escape(link)}"]`), box = $('.sd-body');
-    if (!row) return toast('글에서 지운 각주입니다.');
+    if (!row) return toast('글에서 지운 각주입니다');
     const p = row.closest('.sd-b');
     box.scrollTop += p.getBoundingClientRect().top - box.getBoundingClientRect().top - 24;
     p.classList.add('sd-here'); setTimeout(() => p.classList.remove('sd-here'), 2400);
@@ -335,11 +335,11 @@ export async function open(ctx) {
     const put = (source) => {
       const cur = blockOf(id);
       if (!cur) return closeSheet();
-      if (cur.links.length >= M.LIMITS.links) { toast('한 문단에 넣을 수 있는 각주 수를 넘었습니다.'); return; }
+      if (cur.links.length >= M.LIMITS.links) { toast('한 문단에 넣을 수 있는 각주 수를 넘었습니다'); return; }
       const next = M.addLink(cur, source, at);
       if (next === cur) return;
       closeSheet(); change(swapped(next), { id, at });
-      if (source.quote) toast('각주를 넣었습니다.');
+      if (source.quote) toast('각주를 넣었습니다');
     };
     sheet.onclick = (e) => {
       const t = e.target.closest('button');
@@ -372,9 +372,9 @@ export async function open(ctx) {
     const input = sheet.querySelector('input[type=file]');
     sheet.querySelector('[data-sd="type"]').onchange = (e) => { type = PRESETS[e.target.value] ? e.target.value : 'basic'; try { localStorage.setItem('lab-draft-type:' + room, type); } catch (err) { /* private mode */ } };
     const file = async (what) => {
-      if (M.isEmpty(d)) return toast('내보낼 글이 없습니다.');
+      if (M.isEmpty(d)) return toast('내보낼 글이 없습니다');
       const kit = await (what === 'docx' ? import('./docxkit.js') : import('./hwpxkit.js'));   // (each a literal: the build stamps them)
-      if (ctx.saveFile(kit[what](M.toDoc(d, { type })), fileName(d, what))) toast(what === 'docx' ? 'Word 파일을 만들었습니다.' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요.', 4200);
+      if (ctx.saveFile(kit[what](M.toDoc(d, { type })), fileName(d, what))) toast(what === 'docx' ? 'Word 파일을 만들었습니다' : '한글 파일을 만들었습니다. 한글에서 열어 확인해 주세요', 4200);
     };
     const refsFile = (what) => saveRefs(ctx, what, M.works(d), fileName(d, what));
     input.onchange = async () => {   // 백업 파일 가져오기
@@ -382,17 +382,17 @@ export async function open(ctx) {
       input.value = '';
       if (!f) return;
       try {
-        if (f.size > M.LIMITS.bytes) throw new Error('파일이 너무 큽니다.');
+        if (f.size > M.LIMITS.bytes) throw new Error('파일이 너무 큽니다');
         await flush();
         const mine = await readAll(store, room), add = M.merge(mine, M.parseFile(await f.text(), room));
         for (const x of add) await write(store, room, x);
         drafts = await readAll(store, room); list(); closeSheet(); sync(300, true);
-        toast(add.length ? `글 ${add.length}편을 가져왔습니다.` : '이미 모두 있는 글입니다.');
-      } catch (err) { toast(err && err.name === 'Error' ? err.message : '가져오지 못했습니다. 저장 공간을 확인해 주세요.', 5200); }
+        toast(add.length ? `글 ${add.length}편을 가져왔습니다` : '이미 모두 있는 글입니다');
+      } catch (err) { toast(err && err.name === 'Error' ? err.message : '가져오지 못했습니다. 저장 공간을 확인해 주세요', 5200); }
     };
     const outs = { docx: file, hwpx: file, ris: refsFile, bib: refsFile, restore: () => input.click(), delete: deleteDraft,
       async txt() {
-        if (M.isEmpty(d)) return toast('복사할 글이 없습니다.');
+        if (M.isEmpty(d)) return toast('복사할 글이 없습니다');
         toast(await copyBoth(M.toText(d, { type }), M.toHtml(d, { type })), 5200);
       },
       async backup() {
@@ -407,7 +407,7 @@ export async function open(ctx) {
       if (t.dataset.sd === 'sheet-x') return closeSheet();
       const what = t.dataset.out;
       try { await outs[what]?.(what); }
-      catch (err) { toast(err && err.name === 'Error' ? err.message : '만들지 못했습니다. 다시 시도해 주세요.', 5200); }
+      catch (err) { toast(err && err.name === 'Error' ? err.message : '만들지 못했습니다. 다시 해 주세요', 5200); }
     };
     sheet.querySelector('button')?.focus({ preventScroll: true });
   }
@@ -417,7 +417,7 @@ export async function open(ctx) {
     clearTimeout(timer); dirty = false; since = 0; if (saving) await saving;
     late();
     const was = d;
-    if (!await remove(store, room, was)) { await refresh(); throw new Error('다른 곳에서 바뀐 글입니다. 다시 확인해 주세요.'); }
+    if (!await remove(store, room, was)) { await refresh(); throw new Error('다른 곳에서 바뀐 글입니다. 다시 확인해 주세요'); }
     drafts = drafts.filter((x) => x.id !== was.id); closeSheet();
     if (d.id === was.id) show(drafts[0] || M.create('')); else list(); sync(300, true);
     toast('글을 지웠습니다', 8000, { label: '되돌리기', fn: () => giveBack(was) });
@@ -430,7 +430,7 @@ export async function open(ctx) {
     const b = blockOf(box.dataset.id);
     if (!b) return;
     if (t.matches('textarea')) {
-      if (t.value.length >= M.LIMITS.text) toast('한 문단에는 20,000자까지 들어갑니다.', 6000);
+      if (t.value.length >= M.LIMITS.text) toast('한 문단에는 20,000자까지 들어갑니다', 6000);
       const at = M.oneLine(t.value.slice(0, t.selectionEnd)).length, next = M.setText(b, t.value, at);
       if (next.text !== t.value) { t.value = next.text; t.setSelectionRange(at, at); }   // (pasted line breaks and control characters)
       typed(e, { id: b.id, at }, b.text, next.text);
@@ -473,7 +473,7 @@ export async function open(ctx) {
   /* ---------- the buttons (data-sd) */
   const sure = async (b, ...words) => await ask(...words) && blockOf(b.id);   // (the paragraph as it is after the answer)
   const append = (kind) => {
-    if (d.blocks.length >= M.LIMITS.blocks) return toast('문단이 너무 많습니다.');
+    if (d.blocks.length >= M.LIMITS.blocks) return toast('문단이 너무 많습니다');
     const b = M.block(kind), last = d.blocks[d.blocks.length - 1];
     change([...d.blocks, b], focus && blockOf(focus.id) ? focus : standing(last), { id: b.id, at: 0 });
   };
@@ -497,7 +497,7 @@ export async function open(ctx) {
       const l = b.links.find((x) => x.id === t.closest('[data-link]').dataset.link);
       if (l && l.from.file === ctx.fileId && rd.goTo) rd.goTo(l.from.page);
       else if (l && ctx.openFile) { await flush(); ctx.openFile(l.from.file, l.from.page); }
-      else toast('지금 열린 문헌의 자리가 아닙니다.');
+      else toast('지금 열린 문헌의 자리가 아닙니다');
     },
     async kind(b) {
       if (b.kind === 'body' && b.links.length && !(b = await sure(b, '소제목으로', `소제목에는 각주를 둘 수 없어 이 문단의 각주 ${b.links.length}개를 지웁니다.${SOON}`, '지우고 바꾸기'))) return;

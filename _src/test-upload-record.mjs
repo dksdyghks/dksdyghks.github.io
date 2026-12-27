@@ -349,7 +349,7 @@ test('the same paper on the shelf in another file: the panel says so and leads t
   assert.deepEqual([s.S.index.files.map(f=>f.suggest),p.rows.filter(r=>r.includes('같은 제목 있음')).length],[[undefined,undefined],1]);
 });
 test('no room for a file: this 연구실\'s own share says what to clear; the whole server full, that nothing here would help',async()=>{
-  for(const [all,says,not] of [[undefined,/휴지통을 비우거나/,/서버 전체/],[true,/서버 전체의 저장 공간이 찼습니다\./,/휴지통/]]){
+  for(const [all,says,not] of [[undefined,/휴지통을 비우거나/,/서버 전체/],[true,/서버 전체의 저장 공간이 찼습니다/,/휴지통/]]){
     const p=panel(), {m,S,env}=await shelf({files:[],more:{...p.more,paint:(x,html)=>{x.html=html}}}); env.api.uploadFile=async()=>{throw Object.assign(new Error('full'),{code:'full',status:507,all})};
     await m.upload([new File(['%PDF-1.7 x'],'가상의 글.pdf',{type:'application/pdf'})]); await until(()=>S.uploads.every(u=>u.status==='error')&&/up-note/.test(p.box._up.top.html));
     assert.match(p.box._up.top.html,says); assert.doesNotMatch(p.box._up.top.html,not);
@@ -385,10 +385,10 @@ test('shared files that could not be kept are told of, once the shelf is open; s
   const share=async(names,search,hash)=>{for(const n of names)box.set(at+n,new Response(PDFS[n],{headers:{'content-type':'application/pdf','x-name':encodeURIComponent(n+'.pdf')}}));
     Object.assign(location,{search,hash});said.length=went.length=0;S.uploads=[];await m.takeShared();await until(()=>S.uploads.every(u=>['done','dup','error'].includes(u.status)));await new Promise(r=>setTimeout(r,0));
     return [box.size,S.index.files.map(f=>f.name).join(),S.uploads.map(u=>u.status).join(),...said,...went.map(([s,to])=>s.depth+to)]};
-  assert.deepEqual(await share(['하나','둘'],'?shared=1','#unshared=1'),[0,'하나.pdf,둘.pdf','done,done','공유한 파일 1개를 받지 못했습니다. 다시 공유해 주세요.','1/1/']);
+  assert.deepEqual(await share(['하나','둘'],'?shared=1','#unshared=1'),[0,'하나.pdf,둘.pdf','done,done','공유한 파일 1개를 받지 못했습니다. 다시 공유해 주세요','1/1/']);
   assert.deepEqual(await share(['하나','둘','셋'],'?shared=1',''),[0,'하나.pdf,둘.pdf,셋.pdf','dup,dup,done','1/1/']);
-  assert.deepEqual(await share([],'?0305','#unshared=2'),[0,'하나.pdf,둘.pdf,셋.pdf','','공유한 파일 2개를 받지 못했습니다. 다시 공유해 주세요.','1/1/?0305'],'a room of /r/, and nothing in its inbox');
-  assert.deepEqual((await share([],'?shared=1','#unshared=')).slice(3),['공유한 파일을 받지 못했습니다. 다시 공유해 주세요.','1/1/']);
+  assert.deepEqual(await share([],'?0305','#unshared=2'),[0,'하나.pdf,둘.pdf,셋.pdf','','공유한 파일 2개를 받지 못했습니다. 다시 공유해 주세요','1/1/?0305'],'a room of /r/, and nothing in its inbox');
+  assert.deepEqual((await share([],'?shared=1','#unshared=')).slice(3),['공유한 파일을 받지 못했습니다. 다시 공유해 주세요','1/1/']);
   assert.deepEqual((await share([],'?shared=1','#cases=2099헌마1')).slice(3),['1/1/#cases=2099헌마1']);
   box.set(at+'0',{clone:()=>({headers:new Headers(),blob:async()=>{throw new Error('unread')}})}); PDFS['넷']='%PDF-1.7 dddd';
   assert.deepEqual((await share(['넷'],'?shared=1','')).slice(0,3),[1,'하나.pdf,둘.pdf,셋.pdf,넷.pdf','done'],'one that cannot be read keeps none of the others out');
@@ -561,7 +561,7 @@ test('put in while a paper is read: one toast says it is in, as soon as it is on
 test('one that did not go in is said, with 다시: that puts in the one copy; the heading counts it, not among those that are in',async()=>{
   const t=reading(), {m,S,env}=await shelf({more:t.more}), up=env.api.uploadFile;env.api.uploadFile=async()=>{throw Error('lost')};
   await m.upload([aPdf('download')],'',null,{tell:true});await ended(S);await until(()=>t.heads.at(-1)!=='올리는 중 0/1');
-  assert.deepEqual([t.words(),t.heads],[['올리지 못했습니다 · 다시'],['올리는 중 0/1','올리지 못함 1편']]);
+  assert.deepEqual([t.words(),t.heads],[['올리지 못했습니다 · 다시'],['올리는 중 0/1','올리지 못함 1개']]);
   env.api.uploadFile=up;t.said[0][2]();assert.ok(await until(()=>S.uploads[0].status==='done'));await until(()=>t.heads.at(-1)==='올리기 끝');
   assert.deepEqual([t.words()[1],t.heads.at(-1),S.index.files.length],['책장에 넣었습니다 · 열기','올리기 끝',1]);
 });

@@ -197,7 +197,7 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
   test(name('이 기기 초기화 with files shared to the app that cannot be counted: nothing is touched'), async () => {
     const m = await device({ answers: [true], inbox: null }), was = m.all();
     await m.mod.resetDevice();
-    assert.deepEqual([m.said.at(-1), m.log.includes('logout'), m.log.includes('reload'), m.all() === was], ['초기화하지 못했습니다. 잠시 뒤 다시 해 주세요.', false, false, true]);
+    assert.deepEqual([m.said.at(-1), m.log.includes('logout'), m.log.includes('reload'), m.all() === was], ['초기화하지 못했습니다. 잠시 뒤 다시 해 주세요', false, false, true]);
   });
   test(name('with no word from the server, or with another window open, nothing is touched'), async () => {
     const gone = await device({ answers: [true], logout: () => { throw Object.assign(new Error('x'), { code: 'offline' }); } });
@@ -210,10 +210,10 @@ for (const [dir, room] of [['site/shelf', '1502'], ['../0608', '0608']]) {
     assert.deepEqual([silent.said.at(-1), silent.all() === as, silent.log.slice(1)], ['서버에 닿지 않습니다 · 잠시 뒤 다시 해 주세요', true, ['me']], 'asked once, with a short limit, before anything long');
     const refused = await device({ answers: [true], logout: () => { throw Object.assign(new Error('x'), { code: 'http_500', status: 500 }); } });
     await refused.mod.resetDevice();
-    assert.deepEqual([refused.said.at(-1), refused.log.includes('reload')], ['초기화하지 못했습니다. 잠시 뒤 다시 해 주세요.', false]);
+    assert.deepEqual([refused.said.at(-1), refused.log.includes('reload')], ['초기화하지 못했습니다. 잠시 뒤 다시 해 주세요', false]);
     const two = await device({ answers: [true], others: true }), was = two.all();
     await two.mod.resetDevice();
-    assert.deepEqual([two.said.at(-1), two.all() === was, two.log], ['다른 창에도 연구실이 열려 있습니다. 그 창을 닫고 다시 해 주세요.', true, ['bus:who']]);
+    assert.deepEqual([two.said.at(-1), two.all() === was, two.log], ['다른 창에도 연구실이 열려 있습니다. 그 창을 닫고 다시 해 주세요', true, ['bus:who']]);
   });
   test(name('a round of the 근거함 that ends after the wipe, in this window or another, deletes nothing on the server at the next sign-in'), async () => {
     const { syncEvidence } = await import(new URL(dir + '/evidence.js', import.meta.url));

@@ -173,7 +173,7 @@ async function takeShared() {
     const yes = await confirmBox('받은 PDF를 책장에 넣을까요?', unsure.map((x) => x.file.name).join(', ').slice(0, 200), '넣기');
     if (yes) unsure.forEach(take); else if (yes === false) for (const x of unsure) await c.delete(x.req);   // (closed without an answer: asked again at the next start)
   } catch (e) { /* left in the inbox: taken in the next time the shelf opens */ } finally {
-    if (lost) toast(`공유한 파일${lost[1] ? ` ${lost[1]}개를` : '을'} 받지 못했습니다. 다시 공유해 주세요.`, 10000);
+    if (lost) toast(`공유한 파일${lost[1] ? ` ${lost[1]}개를` : '을'} 받지 못했습니다. 다시 공유해 주세요`, 10000);
   }
 }
 // (a phone puts the app away without a word: what was chosen there waits in the same inbox until it is in. A very big one would fill it)
@@ -247,7 +247,7 @@ function settled(u) {
   if (!all.length || all.some((x) => !shelved(x) && !failed(x))) return;   // (one word for all of them, at the last)
   for (const x of all) x.said = true;
   if (!behind(u)) return;
-  if (not.length) { toast(all.length > 1 ? `올리지 못함 ${not.length}편` : u.msg, 6000, again.length ? { label: '다시', fn: () => retry(again) } : undefined); return; }
+  if (not.length) { toast(all.length > 1 ? `올리지 못함 ${not.length}개` : u.msg, 6000, again.length ? { label: '다시', fn: () => retry(again) } : undefined); return; }
   const one = all.find((x) => x.note) || u, id = onShelf(one);   // (of several, the one there is something to say of)
   toast(one.note || (one.status === 'dup' ? '이미 책장에 있습니다' : '책장에 넣었습니다'), 6000, id ? { label: '열기', fn: () => { closeSheet(); openFile(id); } } : undefined);
 }
@@ -575,9 +575,9 @@ function renderUploads() {
   if (!box._up || box._up.top.parentNode !== box || box._up.ul.parentNode !== box) { box.innerHTML = '<div class="up-top"></div><ul></ul>'; box._html = null; box._up = { top: box.firstElementChild, ul: box.lastElementChild }; }
   const chk = (u) => u.status === 'done' && u.id && !upNew.has(u.id) && !!offerOf(fileById(u.id));   // (once looked up: upCheck)
   const nFail = S.uploads.filter(failed).length, nChk = active ? 0 : S.uploads.filter(chk).length, twin = (u) => (u.twin && fileById(u.twin) ? u.twin : '');
-  paint(box._up.top, `<div class="up-h"><b>${active ? `올리는 중 ${S.uploads.filter(shelved).length}/${S.uploads.length}` : (nFail ? `올리지 못함 ${nFail}편` : '올리기 끝') + (nChk ? ` · ${nChk}편 확인 필요` : '')}</b><button class="ib" data-x aria-label="닫기">${I.close}</button></div>
-    ${S.uploads.some((u) => u.status === 'error' && u.full) ? `<p class="up-note">${S.uploads.some((u) => u.status === 'error' && u.all) ? '서버 전체의 저장 공간이 찼습니다.' : `저장 공간(${size(CAP)})이 찼습니다. 휴지통을 비우거나 논문을 지운 뒤 <b>다시</b>를 누르세요.`}</p>` : ''}
-    ${S.uploads.length > 30 ? `<p class="up-sum">${S.uploads.filter((u) => u.status === 'done').length}편 완료${S.uploads.filter((u) => u.status === 'dup').length ? ` · 이미 있던 ${S.uploads.filter((u) => u.status === 'dup').length}편` : ''}${S.uploads.filter((u) => u.status === 'error').length ? ` · 실패 ${S.uploads.filter((u) => u.status === 'error').length}편` : ''}${active ? ` · 남은 ${active}편` : ''}</p>` : ''}`);
+  paint(box._up.top, `<div class="up-h"><b>${active ? `올리는 중 ${S.uploads.filter(shelved).length}/${S.uploads.length}` : (nFail ? `올리지 못함 ${nFail}개` : '올리기 끝') + (nChk ? ` · ${nChk}개 확인 필요` : '')}</b><button class="ib" data-x aria-label="닫기">${I.close}</button></div>
+    ${S.uploads.some((u) => u.status === 'error' && u.full) ? `<p class="up-note">${S.uploads.some((u) => u.status === 'error' && u.all) ? '서버 전체의 저장 공간이 찼습니다' : `저장 공간(${size(CAP)})이 찼습니다. 휴지통을 비우거나 논문을 지운 뒤 <b>다시</b>를 누르세요`}</p>` : ''}
+    ${S.uploads.length > 30 ? `<p class="up-sum">${S.uploads.filter((u) => u.status === 'done').length}개 완료${S.uploads.filter((u) => u.status === 'dup').length ? ` · 이미 있던 ${S.uploads.filter((u) => u.status === 'dup').length}개` : ''}${S.uploads.filter((u) => u.status === 'error').length ? ` · 실패 ${S.uploads.filter((u) => u.status === 'error').length}개` : ''}${active ? ` · 남은 ${active}개` : ''}</p>` : ''}`);
   patchList(box._up.ul, (S.uploads.length > 30 ? S.uploads.filter((u) => !['done', 'dup', 'wait'].includes(u.status) || twin(u)).concat(S.uploads.filter((u) => u.status === 'wait').slice(0, 3)) : [...S.uploads.filter(failed), ...S.uploads.filter((u) => !failed(u))]), (u) => u.key, (u) => `<li class="${u.status}${u.status === 'dup' ? ' up-dup' : ''}${twin(u) || u.note ? ' up-twin' : ''}"><span class="n">${esc(shownName((u.status !== 'dup' && shelved(u) && fileById(u.id)) || { name: u.name }))}</span><span class="s">${u.msg ? esc(u.msg) : twin(u) ? '완료 · 같은 제목 있음' : label[u.status]}${u.status === 'up' || u.status === 'index' ? ' ' + Math.round(u.p * 100) + '%' : ''}</span>${u.status === 'error' ? (u.bad ? `<button class="btn small ghost" data-up-drop="${u.key}">닫기</button>` : `<button class="btn small" data-retry="${u.key}">다시</button>`) : u.status === 'dup' && u.have && fileById(u.have) ? `<button class="btn small ghost" data-up-open="${u.have}">열기</button>` : chk(u) ? `<button class="btn small ghost" data-up-chk="${u.id}">확인</button>` : shelved(u) && u.id && fileById(u.id) ? `<button class="btn small ghost" data-up-open="${twin(u) || u.id}">${twin(u) ? '기존 파일 ' : ''}열기</button>` : ''}<i class="upbar"><b style="width:${u.status === 'done' || u.status === 'dup' ? 100 : Math.round((u.status === 'up' ? u.p * 0.9 : u.status === 'index' ? 0.9 + u.p * 0.1 : 0) * 100)}%"></b></i></li>`);
   // (a file already on the shelf is a finished one too — its row grey, with the way to it: the panel goes by itself 5 s after
   // the last one is done; one that failed keeps it, for 다시)

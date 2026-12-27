@@ -152,7 +152,7 @@ function readZip(b) {
   let p = u32(b, end + 16);
   for (let k = 0; k < n && p + 46 <= b.length && u32(b, p) === 0x02014b50; k++) {
     const nl = u16(b, p + 28), at = u32(b, p + 42), size = u32(b, p + 20);
-    if (u16(b, p + 8) & 1) fail('암호가 걸린 한글 파일입니다. 한글에서 암호를 푼 뒤 올리세요.');
+    if (u16(b, p + 8) & 1) fail('암호가 걸린 한글 파일입니다. 한글에서 암호를 푼 뒤 올리세요');
     const raw = b.subarray(p + 46, p + 46 + nl), from = at + 30 + u16(b, at + 26) + u16(b, at + 28);
     out.push({ name: utf8.decode(raw), raw, method: u16(b, p + 10), time: u32(b, p + 12), crc: u32(b, p + 16), full: u32(b, p + 24), data: b.subarray(from, from + size) });
     p += 46 + nl + u16(b, p + 30) + u16(b, p + 32);
@@ -353,7 +353,7 @@ async function openHwpx(bytes) {
   const zip = readZip(bytes), byName = new Map(zip.map((e) => [e.name, e]));
   const text = async (n) => (byName.has(n) ? utf8.decode(await unpack(byName.get(n))) : '');
   const manifest = await text('META-INF/manifest.xml');
-  if (/encryption-data/.test(manifest)) fail('암호가 걸린 한글 파일입니다. 한글에서 암호를 푼 뒤 올리세요.');
+  if (/encryption-data/.test(manifest)) fail('암호가 걸린 한글 파일입니다. 한글에서 암호를 푼 뒤 올리세요');
   const names = zip.map((e) => e.name).filter((n) => /^Contents\/section\d+\.xml$/i.test(n)).sort((a, b) => a.match(/\d+/)[0] - b.match(/\d+/)[0]);
   if (!names.length) fail('본문이 없는 한글 파일입니다');
   const refs = new Map(), fresh = noShapes(), base = [];

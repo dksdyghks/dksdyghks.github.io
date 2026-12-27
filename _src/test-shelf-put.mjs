@@ -85,7 +85,7 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(await f.shelfPut(f.btn, X), false, 'a second press while it is on its way asks nothing');
     assert.equal(f.uploads.length, 1);
     f.uploads[0].how.done(true);
-    assert.deepEqual(f.toasts, ['책장에 담았습니다.']);
+    assert.deepEqual(f.toasts, ['책장에 담았습니다']);
     assert.equal(f.btn.textContent, '＋ 책장');
     assert.equal(f.btn.dataset.busy, undefined);
   });
@@ -97,8 +97,8 @@ for (const dir of ['site/shelf', '../1502', '../0608']) {
     assert.equal(f.uploads.length, 0);
     assert.equal(f.btn.textContent, '원문 없음');
     assert.equal(f.btn.dataset.none, '1');
-    assert.deepEqual(f.toasts, ['공개 원문을 찾지 못했습니다.']);
-    assert.match(f.note().textContent, /^공개 원문을 찾지 못했습니다\. ‘학회 페이지’으로 확인해 보세요\.$/);
+    assert.deepEqual(f.toasts, ['공개 원문을 찾지 못했습니다']);
+    assert.match(f.note().textContent, /^공개 원문을 찾지 못했습니다 ‘학회 페이지’으로 확인해 보세요$/);
     assert.equal(await f.shelfPut(f.btn, X), false, 'nothing open: the same indexes are not asked again on this visit');
     assert.equal(f.toasts.length, 1);
   });

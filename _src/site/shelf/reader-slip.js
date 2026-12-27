@@ -36,7 +36,7 @@ export class ReaderSlip {
   }
   slipDraw() {
     const x = this.slip; x.names = [...new Set([...x.names, ...x.issues, ...x.recent])];   // (each stays where it was first shown)
-    this.$('.rd-slip [data-sl="drop"]').textContent = x.fresh && !x.words.trim() ? '되돌리기' : '삭제';
+    this.$('.rd-slip [data-sl="drop"]').textContent = x.fresh && !x.words.trim() ? '되돌리기' : '지우기';
     this.$('.sl-is').innerHTML = x.names.map((t) => `<button type="button" class="mm-chip" data-sl="issue" aria-pressed="${x.issues.includes(t)}">${esc(t)}</button>`).join('')
       + `<button type="button" class="mm-chip" data-sl="more" aria-label="쟁점 고르기">쟁점${ICON.down}</button>`;
   }

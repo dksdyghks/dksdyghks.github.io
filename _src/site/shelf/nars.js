@@ -172,7 +172,7 @@ export async function mount(sec, q, ui = {}) {
   const next = async () => { const n = await search(words, { page: page + 1 }); page++; return n; };   // (a failed ask is asked again)
   const total = many ? 0 : r.total;
   sec.hidden = false;
-  paint(sec, (st) => `<h2 class="sec-h">국회입법조사처 <small>보고서 · 제목에서</small> <span class="sec-n">${total ? `${total.toLocaleString()}건` : `${st.items.length}건${st.more ? ' 이상' : ''}`}</span></h2>`,
+  paint(sec, (st) => `<h2 class="sec-h">국회입법조사처 <small>보고서 · 제목에서</small> <span class="sec-n">${total ? `${total.toLocaleString()}건` : `${st.items.length}건${st.more ? '+' : ''}`}</span></h2>`,
     { items: r.items, total }, ui, r.more ? next : null);
   return r.items.length;
 }
@@ -187,6 +187,6 @@ export async function lawSection(sec, name, ui = {}) {
   try { r = await forLaw(name, { aliases: ui.aliases || [] }); } catch (e) { return 0; }
   if (!live() || !r.items.length) return 0;
   sec.hidden = false;
-  paint(sec, (st) => `<h2 class="sec-h">국회입법조사처 보고서 <small>제목에 이 법령</small> <span class="sec-n">${st.items.length}건${st.more ? ' 이상' : ''}</span></h2>`, { items: r.items, total: 0 }, ui, r.more ? r.next : null);
+  paint(sec, (st) => `<h2 class="sec-h">국회입법조사처 보고서 <small>제목에 이 법령</small> <span class="sec-n">${st.items.length}건${st.more ? '+' : ''}</span></h2>`, { items: r.items, total: 0 }, ui, r.more ? r.next : null);
   return r.items.length;
 }

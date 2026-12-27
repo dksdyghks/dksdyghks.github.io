@@ -59,11 +59,11 @@ async function commit(changes) {
   }
   throw new Error('memo-busy');
 }
-const failed = () => { toast('메모를 저장하지 못했습니다. 저장 공간을 확인해 주세요.', 6000); };
+const failed = () => { toast('메모를 저장하지 못했습니다. 저장 공간을 확인해 주세요', 6000); };
 let chain = Promise.resolve();   // (one save after another)
 const inTurn = (fn) => (chain = chain.then(fn).catch(failed));
 const commitAct = async (changes) => { const r = await commit(changes); for (const j of new Set([job, ...slips, ...unsaved])) if (j) j.card = follow(j.card, r.done); return r; };
-const MISSED = '그사이 바뀐 메모가 있어 삭제하지 않았습니다';
+const MISSED = '그사이 바뀐 메모가 있어 지우지 않았습니다';
 // a memo deleted while the last words typed on it could not be stored: the way back brings those words too
 const withWords = (done) => done.map((d) => {
   const says = d.after ? [] : [...unsaved].filter((j) => j.dirty && !j.card.fresh).flatMap((j) => setWords(j.card, j.text));
@@ -146,13 +146,13 @@ async function keepPassage() {
   settled(j);
   return ok;
 }
-// the box is closed. What was cleared of all its words is as it was before (삭제 is what deletes), but a new memo is none
+// the box is closed. What was cleared of all its words is as it was before (지우기 is what deletes), but a new memo is none
 function closeWords() {
   const j = job; job = null;
   if (!j) return;
   if (empty(j) && unsaved.has(j)) {
     if (j.was) j.text = j.was;
-    else { forgetWords(j); if (!j.card.fresh) act(() => remove(j.card), '메모를 삭제했습니다', redraw); return; }
+    else { forgetWords(j); if (!j.card.fresh) act(() => remove(j.card), '메모를 지웠습니다', redraw); return; }
   }
   keepWords(j);
 }
@@ -195,7 +195,7 @@ async function askIssue(b, cards, have, out) {
   const v = k === 'new' ? await promptBox('새 쟁점', '쟁점 이름', '', '넣기', '', 80) : k && names[k.slice(1)];
   return v && nameNow(v, cards);
 }
-const askDrop = (words) => confirmBox('메모 삭제', `${words ? `‘${words.length > 24 ? words.slice(0, 24).trim() + '…' : words}’` : '이'} 메모를 삭제합니다. 삭제한 직후에만 되돌릴 수 있습니다.`, '삭제', true);
+const askDrop = (words) => confirmBox('메모 지우기', `${words ? `‘${words.length > 24 ? words.slice(0, 24).trim() + '…' : words}’` : '이'} 메모를 지웁니다. 지운 직후에만 되돌릴 수 있습니다.`, '지우기', true);
 
 /* ---------- 메모 pressed in a paper (reader-slip.js): the passage kept at once, a memo like the others. mine: the box of its slip */
 function passageDesk(file) {
@@ -242,14 +242,14 @@ function passageDesk(file) {
       j.card.issues = now.find((c) => isIt(c, j.card))?.issues || [];
       return j === mine ? shown(now) : null;
     },
-    // the passage just kept (fresh), and nothing written on it: gone as it came. Else 삭제, asked and with its own way back. id: that
+    // the passage just kept (fresh), and nothing written on it: gone as it came. Else 지우기, asked and with its own way back. id: that
     // memo, its slip gone since. stored(undo): it is gone, and is said next; until then the box is as it was
     async drop(fresh, stored, id) {
       const c = id && (await all()).find((x) => x.file === file && x.note?.id === id), j = c ? boxOf(c) : mine;
-      if (id && !c) { toast('이미 삭제된 메모입니다'); stored(); reloadNotebook(); return; }
+      if (id && !c) { toast('이미 지운 메모입니다'); stored(); reloadNotebook(); return; }
       if (!j) return;
       const words = j.text.trim(), bare = fresh && !words, gone = (undo) => { forget(j); stored(undo); };
-      if (!bare) { if (await askDrop((j.card.quote || words).replace(/\s+/g, ' ')) && (c || j === mine)) await act(() => remove(j.card), '메모를 삭제했습니다', redraw, gone); return; }
+      if (!bare) { if (await askDrop((j.card.quote || words).replace(/\s+/g, ' ')) && (c || j === mine)) await act(() => remove(j.card), '메모를 지웠습니다', redraw, gone); return; }
       keepWords(j);
       const r = await inTurn(() => commitAct(remove(j.card)));
       if (r?.missed) toast(MISSED, 5000);
