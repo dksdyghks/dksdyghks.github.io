@@ -1,5 +1,6 @@
 // 책장 (app.js's part): 검색 on a wide screen — the paper pressed in a list is read beside it, the list alive (app-ui.js's own
-// sheet, set in .main) — and the keys of a PC: ↑ ↓ and Enter in the list, '/' and Ctrl+K to the search box
+// sheet, set in .main) — and the keys of a PC: ↑ ↓ and Enter in the list (법령's too), '/' and Ctrl+K to the search box, and
+// Esc on an answer to let the question go (as × does: the first screen of the kind again)
 import { $, S, lockShown } from './app.js';
 import { theBox } from './app-head.js';
 import { closeSheet } from './app-ui.js';
@@ -125,11 +126,23 @@ function toBox(e) {
   }
   e.preventDefault();
 }
+// Esc on an answer: the question let go, as × does — the kind's first screen again. In the search box Esc still takes back the
+// typing (app-head.js), and a sheet over the list takes its own (app-ui.js, heard in the capture phase, before this); nothing
+// when nothing was asked
+function escapeSearch(e) {
+  const kind = S.view.kind;
+  if (S.readerId || S.select || e.target.matches?.('select') || beside()?._page || !['papers', 'all', 'cases', 'law'].includes(kind)) return;
+  const q = kind === 'papers' ? (S.pjv ? '' : S.pq || '') : (kind === 'cases' ? S.cq : kind === 'all' ? S.aq : S.lq) || '';
+  if (!q.trim()) return;
+  e.preventDefault();
+  $('.bar .find-x')?.click();
+}
 addEventListener('keydown', (e) => {
   if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.shiftKey || lockShown || typing(e.target) || $('body > .sheet-wrap, .menu-wrap, dialog[open], .app.rail-open')) return;
   const cmd = e.ctrlKey || e.metaKey;   // (code: the same key while the keyboard is on 한글)
   if (cmd ? e.code === 'KeyK' : e.key === '/' || e.code === 'Slash') toBox(e);
-  else if (cmd || e.target.matches?.('select') || S.readerId || !['papers', 'all', 'cases'].includes(S.view.kind) || beside()?._page) return;
+  else if (e.key === 'Escape') escapeSearch(e);
+  else if (cmd || e.target.matches?.('select') || S.readerId || !['papers', 'all', 'cases', 'law'].includes(S.view.kind) || beside()?._page) return;
   else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') step(e);
   else if (e.key === 'Enter') open(e);
 });

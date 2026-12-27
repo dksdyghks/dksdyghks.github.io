@@ -266,15 +266,21 @@ async function withIndex(read) {
 // for an unrelated article number in its abstract.
 // ('民法 第103條 第2項' is asked as 민법 제103조 제2항)
 const lawful = (t) => (/第\s*\d+\s*[條項號]|[法律令則例]\s*\d+\s*條/.test(t) ? t.replace(/(第)?(\s*\d+\s*)([條項號])/g, (_, no, n, unit) => (no ? '제' : '') + n + { 條: '조', 項: '항', 號: '호' }[unit]).replace(/[一-鿿豈-﫿]+(?=\s*제?\s*\d+\s*조)/g, (w) => hangul(w)) : t);
+// (a law by a name lawyers shorten or write long: 국배법 · 형소법 · 집시법 … ask the whole name too, and the whole name its short one)
+const lawTight = (s) => String(s || '').replace(/\s+/g, '');
+const lawAlias = new Map();
+for (const [short, name] of terms.SHORT || []) if (lawTight(short)) { if (!lawAlias.has(lawTight(short))) lawAlias.set(lawTight(short), new Set()); lawAlias.get(lawTight(short)).add(lawTight(name)); if (!lawAlias.has(lawTight(name))) lawAlias.set(lawTight(name), new Set()); lawAlias.get(lawTight(name)).add(lawTight(short)); }
+const lawForms = (law) => [...new Set([lawTight(law), ...(lawAlias.get(lawTight(law)) || [])])].filter(Boolean);
+// ('제5조' and '5조' alike: the article of the law named, or article 5 wherever it is cited when no law is named)
 function provision(q) {
   const text = lawful(String(q || '').normalize('NFKC')).trim();
   if (text.length > 140 || !/\d\s*조/.test(text)) return null;
   const clean = text.replace(/[「」『』]/g, '').replace(/\s+/g,'').replace(/[.。]$/, '');
   const m = /^([가-힣]{1,55}(?:법률|법|시행령|시행규칙|조례|규칙))?제?(\d{1,4})조(?:의(\d{1,3}))?(?:제?(\d{1,3})항)?(?:제?(\d{1,3})호)?$/.exec(clean);
-  if (!m || (!m[1] && !clean.startsWith('제'))) return null;
+  if (!m) return null;
   const [,law,article,branch,para,item] = m;
-  const prefix = law ? '(?:^|[^가-힣])(?:구|현행|개정|신|대한민국)?' + [...law].join('\\s*') + '\\s*[」』)]?\\s*[(]?\\s*' : '(?:^|[^0-9])';
-  const number = (law ? '제?' : '제') + '\\s*' + article + '\\s*조';
+  const prefix = law ? '(?:^|[^가-힣])(?:구|현행|개정|신|대한민국)?(?:' + lawForms(law).map((n) => [...n].join('\\s*')).join('|') + ')\\s*[」』)]?\\s*[(]?\\s*' : '(?:^|[^0-9])';
+  const number = '제?' + '\\s*' + article + '\\s*조';
   const tail = (branch ? '\\s*의\\s*'+branch+'(?!\\d)' : '(?!\\s*의\\s*\\d)') +
     (para ? '\\s*제?\\s*'+para+'\\s*항' : '') +
     (item ? '\\s*제?\\s*'+item+'\\s*호(?!\\s*의\\s*\\d)' : '');

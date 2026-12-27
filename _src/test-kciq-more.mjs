@@ -246,7 +246,7 @@ test('only open texts: the library, which does not say which are, is not read on
 test('theses of the years chosen: the first screen reads on, and the count says there may be more', async () => {
   const theses = (every) => pages(10, (n) => papersRow('기본권의 연구 ' + n, { kind: 'THESIS', year: n % every ? '2001' : '2021' }));
   let r = await find('기본권', { search: theses(10), kind: 'THESIS', o: { y0: 2020 } });
-  assert.deepEqual([r.asked.length, r.rows.length, r.v.countLine()], [3, 6, '6편 이상']);
+  assert.deepEqual([r.asked.length, r.rows.length, r.v.countLine()], [3, 6, '6편+']);
   r = await find('기본권', { search: theses(1), kind: 'THESIS', o: { y0: 2020 } });
   assert.deepEqual([r.asked.length, r.rows.length], [1, 20]);
   r = await find('기본권', { search: theses(10), kind: 'THESIS' });
