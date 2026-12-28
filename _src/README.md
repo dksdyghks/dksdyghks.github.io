@@ -16,7 +16,7 @@
 | `/lab/` | 연구실 관리(소유자만) | `_src/site/lab/`, `_src/rooms.json` | `lab/`: `python3 -B _src/site/make_lab.py` |
 | `/1502/`, `/r/` | `https://shelf-1502.pages.dev` 의 연구실 앱으로 보내는 페이지만(앱은 비공개 저장소 `shelf-1502`). 두 폴더의 모듈·색인은 `0128.kr/search` 가 그대로 씀 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 두 폴더: `python3 -B _src/sync-research.py --write` |
 | `/search/` | 로그인 없는 자료 검색 | `_src/site/search/` (나머지는 1502호의 파일을 그대로 부름) | `search/`: 위와 같은 명령 |
-| 서버 | 로그인, 동기화, PDF 보관, 로그, 바깥 자료 중계(Cloudflare Worker와 R2 `bookshelf`) | `_src/site/shelf-server/worker.js` | `deploy.py`가 바로 올림 |
+| 서버 | 로그인, 동기화, PDF 보관, 로그, 바깥 자료 중계(Cloudflare Worker와 R2 `bookshelf`) | 비공개 저장소 `dksdyghks/shelf-1502`의 `_src/site/shelf-server/worker.js` (이 공개 저장소의 옛 사본은 2026-12-28 정리로 삭제) | `shelf-1502`에서 `deploy.py`가 바로 올림 |
 | `/psat/` | 송공 | `_src/site/psat/` | `psat/`: 만드는 명령 없음. 고친 파일을 복사하고, `index.html`의 `?v=__V__`에는 전부 같은 새 값을 손으로 넣음(파일이 하나라도 바뀌면 이 값도 바꿈: 기기에 남은 사본의 판 번호) |
 
 - 손으로 고치는 것: `404.html`(`0128.kr/305`를 `/r/?305`로 보냄), `robots.txt`, `sitemap.xml`, `contact.vcf`, `cv-ko.pdf`, `cv-en.pdf`, 그리고 `publications.bib`·`.ris`·`.csl.json`(논문을 더하면 셋 다. `test-publications.py`가 홈페이지와 맞추어 봄).
@@ -67,7 +67,7 @@ node --test _src/test-lab.mjs                # 하나만
 python3 -B _src/test-publications.py         # 도구와 인용 파일의 시험은 파이썬
 ```
 
-- 배포 점검이 보는 것: 원본과 사본이 같은지, 방별 차이, 출시 목록, 공백과 병합 흔적, `_src/`의 `test-*.mjs`와 `test-*.py`, 서버의 `test*.mjs`와 `test-deploy.py`.
+- 배포 점검이 보는 것: 원본과 사본이 같은지, 방별 차이, 출시 목록, 공백과 병합 흔적, `_src/`의 `test-*.mjs`와 `test-*.py`. (서버 시험은 비공개 저장소 `shelf-1502`에만 있습니다.)
 - 비교할 커밋(기본 `origin/main`)이 없으면 비교하지 못했다고 말하고 실패로 끝납니다.
 - 브라우저 시험은 Playwright의 Chromium이 있으면 함께 돌고 없으면 건너뜁니다. `test-publications.py`는 lxml이 없으면 건너뜁니다. 화면을 고쳤다면 건너뛰지 않은 결과를 봅니다.
 - `_src/lib-*.mjs`, `plain-css.mjs`, `qa-long-reader.js`, `fixtures/`는 시험이 함께 쓰는 것입니다.
@@ -77,7 +77,7 @@ python3 -B _src/test-publications.py         # 도구와 인용 파일의 시험
 
 1. 원본을 고치고 위 표의 명령으로 사본을 만듭니다.
 2. `git fetch origin` 뒤 `sh _src/predeploy.sh`. 하나라도 실패하면 내보내지 않습니다.
-3. 서버도 고쳤다면 **서버를 먼저** 올립니다: `python3 -B _src/site/shelf-server/deploy.py` (`--check`는 연결만 확인. 끝에 `worker: True []`). 새 서버는 아직 열려 있는 옛 화면의 요청도 그대로 받아야 합니다.
+3. 서버도 고쳤다면 비공개 저장소 `shelf-1502`에서 **서버를 먼저** 올립니다: `python3 -B _src/site/shelf-server/deploy.py` (`--check`는 연결만 확인. 끝에 `worker: True []`). 새 서버는 아직 열려 있는 옛 화면의 요청도 그대로 받아야 합니다.
 4. 커밋한 뒤 `git fetch origin && git rebase origin/main && git push origin HEAD:main`. 색인 작업이 수시로 `main`에 커밋하므로 rebase가 필요하고, 강제 푸시는 하지 않습니다. 그사이 앱이나 색인이 바뀌었으면 2번을 다시 합니다.
 5. 실서비스에서 봅니다. 연구실에 들어갔다면 로그아웃합니다.
 
