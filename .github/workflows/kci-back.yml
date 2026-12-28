@@ -36,11 +36,17 @@ jobs:
         env:
           KCI_BUDGET: '2640'   # (44 minutes: a last page KCI does not answer takes 5 more, and a step cut short loses the night's days)
         run: python3 _src/site/shelf/_tools/kci_oai.py 1502/kci --back
+      # The next four steps depend on outside services — the precedent-kr mirror, data.go.kr, and the indexes made
+      # from them. When one of those does not answer for a night, that step may fail, and the night's KCI index build,
+      # verification and publish must still go on. So they continue on error, but the last step collects their outcomes:
+      # it lists any failures in the run summary and exits 1, so a failed step is never reported as a green run.
       - name: The courts' new judgments (precedent-kr)
+        id: court
         continue-on-error: true
         timeout-minutes: 10
         run: bash _src/kci-harvest/court-index.sh
       - name: 헌법재판소's new decisions (two calls)
+        id: hjq
         continue-on-error: true
         timeout-minutes: 6
         env:
@@ -51,12 +57,14 @@ jobs:
           python3 _src/site/shelf/_tools/kci_backfill_pub.py 1502/kci
           python3 _src/site/shelf/_tools/kci_index.py 1502/kci 1502/kciq
       - name: What the papers call the judgments, and what each weighs (not made, those before stay)
+        id: prec_papers
         continue-on-error: true
         run: python3 -B _src/site/shelf/_tools/prec_papers.py 1502
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
       - name: 추천 판례·법령 (made of all the above; not made, the one before stays)
+        id: lead
         continue-on-error: true
         timeout-minutes: 10
         run: bash _src/kci-harvest/lead-index.sh
@@ -69,3 +77,38 @@ jobs:
           CHECKED_TREE: ${{ steps.checks.outputs.tree }}
           GH_TOKEN: ${{ github.token }}
         run: bash _src/kci-harvest/publish-index.sh "매일 갱신 · KCI 학술지와 법학 논문, 새 판결·헌재 결정"
+      - name: Report failed optional steps (never a silent green run)
+        if: always()
+        env:
+          COURT: ${{ steps.court.outcome }}
+          HJQ: ${{ steps.hjq.outcome }}
+          PREC_PAPERS: ${{ steps.prec_papers.outcome }}
+          LEAD: ${{ steps.lead.outcome }}
+        run: |
+          failed=0
+          other=0
+          lines=''
+          if [ "$COURT" = failure ]; then failed=1; lines="$lines- ❌ 새 판결 수집 (precedent-kr 거울)\n"; elif [ "$COURT" != success ]; then other=1; fi
+          if [ "$HJQ" = failure ]; then failed=1; lines="$lines- ❌ 헌재 새 결정 수집 (data.go.kr)\n"; elif [ "$HJQ" != success ]; then other=1; fi
+          if [ "$PREC_PAPERS" = failure ]; then failed=1; lines="$lines- ❌ 판례·논문 연결 색인 (이전 색인 유지)\n"; elif [ "$PREC_PAPERS" != success ]; then other=1; fi
+          if [ "$LEAD" = failure ]; then failed=1; lines="$lines- ❌ 추천 판례·법령 색인 (이전 색인 유지)\n"; elif [ "$LEAD" != success ]; then other=1; fi
+          summary="${GITHUB_STEP_SUMMARY:-/dev/null}"
+          {
+            echo '## 밤 수집 결과'
+            echo
+            if [ "$failed" = 1 ]; then
+              echo '### ❌ 보조 수집 단계 실패 — 이전 자료는 그대로 유지'
+              echo
+              printf '%b' "$lines"
+              echo
+              echo 'KCI 색인 빌드·검증·배포는 계속 진행했습니다. 이 실행은 실패로 표시됩니다.'
+            elif [ "$other" = 1 ]; then
+              echo '### ⏹ 보조 수집 단계가 실행되지 않음 (앞 단계 실패 또는 취소)'
+            else
+              echo '### ✅ 보조 수집 단계 모두 성공'
+            fi
+          } >> "$summary"
+          if [ "$failed" = 1 ]; then
+            echo '::error::보조 수집 단계 실패 — 실행 요약의 실패 목록을 확인하세요 (이전 자료는 유지).'
+            exit 1
+          fi
