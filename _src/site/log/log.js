@@ -2089,6 +2089,24 @@ async function researchImport() {
   finally { channel.close(); }
 }
 
+// (12.28, D04) #new=private: a way into a new private post from another page of 0128.kr (1502호의 인용 → LOG).
+// The fragment says only this — no passage and no password ever travels in the address. The owner's password is asked here
+// as for 글쓰기, and only once it is answered does the writing window open, 비공개 already on (its draft kept in this tab).
+let entering = false;
+async function privateEntry() {
+  if (entering || location.hash !== '#new=private' || document.querySelector('.sheet')) return false;
+  entering = true;
+  history.replaceState(history.state, '', location.pathname + location.search);
+  try {
+    if (!await askPass('글쓰기')) return false;
+    document.documentElement.classList.add('own');
+    try { sessionStorage.setItem('log:tools', '1'); } catch (e) { /* ignore */ }
+    await editor(null, '', null, true);
+    return true;
+  } catch (e) { toast('글쓰기를 열지 못했어요. 잠시 뒤 다시 시도해 주세요.'); return false; }
+  finally { entering = false; }
+}
+
 // where each run of words stands, known by its first letters; and how far the first in sight has moved, the like ones told by their order
 function wordsAt(box) {
   const w = document.createTreeWalker(box, NodeFilter.SHOW_TEXT), r = document.createRange(), out = [];
@@ -2103,7 +2121,7 @@ function moved(was, now, edge) {
   return 0;
 }
 
-async function editor(post, researchKey = '', incoming = null) {
+async function editor(post, researchKey = '', incoming = null, startPrivate = false) {
   const held = await draftsHeld(), isNew = !post, cats = [...new Set([...posts.map((x) => x.cat).filter(Boolean), '강의', '서평', '에세이', '연구노트', '일상'])];
   let did = researchKey || draftSlot(post && post.id), free = draftHold(did);
   // (12.18) which save of the post this editor opened, or the owner said to write over (the server's rev): sent with 저장, so a
@@ -2111,6 +2129,7 @@ async function editor(post, researchKey = '', incoming = null) {
   // answer — it may be up all the same
   let rev = (post && post.rev) || '', lost = null;
   const base = { date: post ? post.date : today(), title: post ? post.title : '', cat: post ? post.cat || '' : cat, body: post ? post.body || '' : '', private: !!(post && post.private) };
+  if (!post && startPrivate) base.private = true;   // (12.28, D04: 새 글을 비공개로 시작)
   base.cover = coverOf(base.body, post ? post.cover : '');
   const same = (d) => ['date', 'title', 'cat', 'body'].every((k) => (d[k] || '') === (base[k] || '')) && !!d.private === base.private && (d.cover || '') === base.cover;
   const worth = (d) => !!d && !same(d) && !!((d.title || '').trim() || (d.body || '').trim());
@@ -2160,6 +2179,7 @@ async function editor(post, researchKey = '', incoming = null) {
   `, 'write');
   const $ = (id) => s.el.querySelector('#' + id);
   const ed = $('f-body'), note = $('f-note'), view = $('f-view');
+  if (startPrivate) note.textContent = '비공개 글이에요. 쓰던 초안은 이 탭에만 남아요.';
   let done = false, saveT = 0, saving = false;
   const snap = () => ({ ...(sent && { id }), ...(researchKey && { note: researchKey }), date: $('f-date').value, title: $('f-title').value, cat: $('f-cat').value, body: text(), private: $('f-priv').checked, cover: curCover(), rev, saved: Date.now() });
   const status = $('f-status');
@@ -2733,7 +2753,7 @@ async function editor(post, researchKey = '', incoming = null) {
     m.querySelector('.ed-re').hidden = !!(e && e.unreadable);   // (one that cannot be opened: no use trying again; its × takes it out)
     m.querySelector('.ed-fail-t').textContent = e && e.unreadable ? '이 사진은 열 수 없어요' : e && e.status === 413 ? '사진이 너무 커요' : e && e.status === 401 ? '비밀번호 시간이 지났어요' : '올리지 못했어요';
   }
-  s.el.querySelectorAll('.sh-body > .row2 input, #f-title, #f-priv').forEach((i) => { i.addEventListener('input', dirty); i.addEventListener('change', dirty); });
+  s.el.querySelectorAll('.sh-body > .row2 input, #f-title').forEach((i) => { i.addEventListener('input', dirty); i.addEventListener('change', dirty); });
   // (words pasted come in as plain words; pictures pasted or dropped go up and come in where they are put)
   const elOf = (n) => (n && n.nodeType !== 1 ? n.parentElement : n);
   ed.addEventListener('paste', (ev) => {
@@ -2828,10 +2848,20 @@ async function editor(post, researchKey = '', incoming = null) {
   };
   const vis = () => { if (document.visibilityState === 'hidden' && s.el.dataset.dirty) keep(); };
   const checkpoint = () => { if (!done && s.el.dataset.dirty) keep(); };
+  let stopFit = () => {};   // (the phone's viewport watch, let go as the window closes: 12.28, D07)
   window.addEventListener('pagehide', checkpoint);
-  $('f-priv').addEventListener('change', checkpoint);
+  // (12.28, D04) an already private writing turned public is confirmed once more before anything is kept as public; 취소 puts
+  // 비공개 back as it was. (a note from 1502 is asked about again at 올리기, as it ever was)
+  $('f-priv').addEventListener('change', async () => {
+    if (!$('f-priv').checked && !researchKey) {
+      const yes = await ask('공개로 바꾸기', '비공개로 쓰던 글을 누구나 볼 수 있게 공개로 바꿔요.', '공개로 바꾸기', true);
+      if (!yes || done) { if (!done) $('f-priv').checked = true; return; }
+    }
+    dirty(); checkpoint();
+  });
   document.addEventListener('visibilitychange', vis);
   s.onclose = () => {
+    stopFit();
     if (s.el.dataset.dirty) keep(); else clearTimeout(saveT);
     done = true; free();   // (a field's change, as it goes, keeps nothing more)
     document.querySelector('.toast button')?.parentNode.classList.remove('on');   // (되돌리기 goes with the window)
@@ -2960,7 +2990,8 @@ async function editor(post, researchKey = '', incoming = null) {
   // (on a phone the screen is the part the keyboard leaves: the bar and the tools stay in sight over it)
   const vv = window.visualViewport;
   if (vv && matchMedia('(pointer: coarse)').matches) {
-    const fit = () => { if (!s.el.isConnected) { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); return; } s.el.style.height = vv.height + 'px'; s.el.style.top = vv.offsetTop + 'px'; };
+    const fit = () => { if (!s.el.isConnected) { stopFit(); return; } s.el.style.height = vv.height + 'px'; s.el.style.top = vv.offsetTop + 'px'; };
+    stopFit = () => { vv.removeEventListener('resize', fit); vv.removeEventListener('scroll', fit); };
     vv.addEventListener('resize', fit); vv.addEventListener('scroll', fit); fit();
   }
   $('f-save').addEventListener('click', async function save() {
@@ -3045,6 +3076,7 @@ function toast(msg, label, act) {   // (act: what its one button does)
   t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), act ? 6000 : 2200);
 }
 
+window.addEventListener('hashchange', privateEntry);   // (#new=private typed or linked to while the Log is already open)
 let stayAt = -1, tries = 0;   // (a step being taken back again: the place it goes to)
 window.addEventListener('popstate', () => {
   went = 0;
@@ -3059,7 +3091,7 @@ window.addEventListener('popstate', () => {
 });
 (async () => {
   loadToken(); draftSweep();
-  researchImport();
+  researchImport(); privateEntry();
   // what was seen last time comes up at once (and a post linked to straight away, as soon as it comes, the list not waited
   // for), while the list is asked for again; then only what changed is drawn again, where it stands
   const c = keptList();
