@@ -1,5 +1,14 @@
-const API =((()=>{try{return localStorage.getItem('shelf:api');}catch(e){return null;}})()||
-'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/,'')+ '/api';
+const DEFAULT_API = 'https://bookshelf.yhahn0128.workers.dev';
+const allowedApi =(value)=>{
+try{
+const u = new URL(String(value || '').trim());
+if(u.username || u.password)return '';
+if(u.protocol === 'https:' && u.hostname === 'bookshelf.yhahn0128.workers.dev' && !u.port)return u.origin;
+if(u.protocol === 'http:' &&(u.hostname === 'localhost' || u.hostname === '127.0.0.1'))return u.origin;
+}catch(e){}
+return '';
+};
+const API =(allowedApi((()=>{try{return localStorage.getItem('shelf:api');}catch(e){return null;}})())|| DEFAULT_API)+ '/api';
 const app = document.getElementById('app');
 const sayEl = document.getElementById('say')||(()=>{const p = document.createElement('p');p.className = 'vh';p.id = 'say';p.setAttribute('role','status');p.setAttribute('aria-live','polite');p.setAttribute('aria-atomic','true');document.body.append(p);return p;})();
 let sayT = 0;

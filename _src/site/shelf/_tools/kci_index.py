@@ -31,7 +31,6 @@ more, base moves to the end:
                           can put first the papers whose title says what was asked)
   shelf/kciq/x/           what p/ cannot answer: hanja read in Hangul, words across a space, Latin words by three letters, DOIs,
                           article numbers, short names, spellings (kci_words.py). One more set of files: p/ does not know it
-  (shelf/kciq/fast/       the layout before 2026-12-22, left as it was for an app not opened since; nothing here reads it)
 
 A piece is two letters next to each other within a word (letters: Hangul, Latin, digits, Hanja); a word of one letter has
 none, nor does a piece with a digit in it. The pieces nearly every paper has are left out (STOP of them) and listed in

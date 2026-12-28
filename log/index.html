@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-v="0256f39dab" lang="ko">
+<html data-v="39f5095460" lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -29,7 +29,9 @@
 <link rel="preconnect" href="https://bookshelf.yhahn0128.workers.dev">
 <script>/* the list (and, on a link to a post, that post) is asked for at once, before the type and the page's code come in (log.js takes it up) */
 (function () { var a = null, h = {}, q = /[?&]p=([a-z0-9]{10})(?:&|$)/.exec(location.search); try { a = localStorage.getItem('shelf:api'); var t = sessionStorage.getItem('log:token'); if (t) h.authorization = 'Bearer ' + t; } catch (e) {}
-  a = (a || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '');
+  /* (only our own Worker or a local developer server may be named by shelf:api; any other host is ignored — log.js does the same) */
+  var ok = null; try { var u = new URL(String(a || '').trim()); if (!u.username && !u.password) { if (u.protocol === 'https:' && u.hostname === 'bookshelf.yhahn0128.workers.dev' && !u.port) ok = u.origin; else if (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) ok = u.origin; } } catch (e) {}
+  a = (ok || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '');
   /* (each ends by itself: one that hangs is a failure the page shows, with 다시 시도) */
   var j = function (u) { var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function () { c.abort(); }, 8000);
     return fetch(a + u, { headers: h, cache: 'no-store', signal: c ? c.signal : undefined }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) { if (t) clearTimeout(t); return d; }); };
@@ -60,7 +62,7 @@
     var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = a + '/api/log/img/' + encodeURIComponent(m[1]); l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); } catch (e) {} });
   /* the owner's tools show only when the Log was opened by its door (the trees at the foot of the homepage); this tab only */
   try { if (sessionStorage.getItem('log:tools') === '1') document.documentElement.classList.add('own'); } catch (e) {} })();</script>
-<script type="module" src="log.js?v=0c6a8c2ebb"></script>
+<script type="module" src="log.js?v=b9513c7379"></script>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-0.86ee16c1.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-1.cd03b758.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-2.8f29413d.woff2" crossorigin>

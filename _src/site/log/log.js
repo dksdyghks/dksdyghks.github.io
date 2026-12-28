@@ -1,8 +1,19 @@
 // 로그 (0128.kr/log/): anyone reads; the owner writes. 글쓰기, 수정 and 삭제 each ask the Log's own password, every time
 // (12.11, the owner); the session it opens is kept only while this tab is open, and lapses on the server by itself. A post's date is the one the owner puts on it; no time
 // is shown anywhere. Pictures are made smaller here before they go up.
-const API = ((() => { try { return localStorage.getItem('shelf:api'); } catch (e) { return null; } })() ||
-  'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '') + '/api';
+// Our own Worker, or a local developer server (http://localhost, http://127.0.0.1 — any port).
+// Any other host named by shelf:api is ignored, so a stray value cannot send requests or the owner's token elsewhere.
+const DEFAULT_API = 'https://bookshelf.yhahn0128.workers.dev';
+const allowedApi = (value) => {
+  try {
+    const u = new URL(String(value || '').trim());
+    if (u.username || u.password) return '';
+    if (u.protocol === 'https:' && u.hostname === 'bookshelf.yhahn0128.workers.dev' && !u.port) return u.origin;
+    if (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) return u.origin;
+  } catch (e) { /* not a URL: ignored */ }
+  return '';
+};
+const API = (allowedApi((() => { try { return localStorage.getItem('shelf:api'); } catch (e) { return null; } })()) || DEFAULT_API) + '/api';
 const app = document.getElementById('app');
 // what a screen reader is told when the list changes under it (a category, a month, words found, 더 보기): only that, in a
 // small live region of its own — the page itself is not live, so a new page is not read out whole (a post: its title is focused)
