@@ -1,5 +1,5 @@
 'use strict';
-const ROOT = new URL('./',self.location.href).href,RELEASE = 'log-ac02c2f2d9';
+const ROOT = new URL('./',self.location.href).href,RELEASE = 'log-fb3049fc59';
 async function keep(url,hash){
 const r = await fetch(url),sum = hash && await crypto.subtle.digest('SHA-256',await r.clone().arrayBuffer());
 if(!r.ok ||(hash && !Array.from(new Uint8Array(sum),(b)=> b.toString(16).padStart(2,'0')).join('').startsWith(hash)))throw new Error(url);
@@ -8,7 +8,7 @@ return(await caches.open(RELEASE)).put(url,r);
 const release = async(r)=>{const html = await r.clone().text();return(r.ok && /<\/html>\s*$/.test(html)&& /<html data-v="(\w+)"/.exec(html)?.[1])|| null;};
 self.addEventListener('install',(event)=> event.waitUntil((async()=>{
 const page = await fetch(ROOT,{cache: 'no-cache'});
-if(await release(page)!== 'ac02c2f2d9')throw new Error('another release');
+if(await release(page)!== 'fb3049fc59')throw new Error('another release');
 await Promise.all(Array.from((await page.clone().text()).matchAll(/(?:src|href)="([^"]+\.(?:js|woff2)(?:\?v=(\w+))?)"/g),([,file,hash])=> keep(new URL(file,ROOT).href,hash)));
 await(await caches.open(RELEASE)).put(ROOT,page);
 await self.skipWaiting();

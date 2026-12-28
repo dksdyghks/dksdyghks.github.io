@@ -1845,6 +1845,20 @@ channel.postMessage('received');
 }catch{toast('초안을 열지 못했어요. 연구실에서 다시 시도해 주세요.');}
 finally{channel.close();}
 }
+let entering = false;
+async function privateEntry(){
+if(entering || location.hash !== '#new=private' || document.querySelector('.sheet'))return false;
+entering = true;
+history.replaceState(history.state,'',location.pathname + location.search);
+try{
+if(!await askPass('글쓰기'))return false;
+document.documentElement.classList.add('own');
+try{sessionStorage.setItem('log:tools','1');}catch(e){}
+await editor(null,'',null,true);
+return true;
+}catch(e){toast('글쓰기를 열지 못했어요. 잠시 뒤 다시 시도해 주세요.');return false;}
+finally{entering = false;}
+}
 function wordsAt(box){
 const w = document.createTreeWalker(box,NodeFilter.SHOW_TEXT),r = document.createRange(),out =[];
 while(w.nextNode()){const k = w.currentNode.data.replace(/[\s\u2060]/g,'').slice(0,16);if(k){r.selectNodeContents(w.currentNode);out.push([k,r.getBoundingClientRect().top]);}}
@@ -1857,11 +1871,12 @@ if(to)return to[1]- was[i][1];
 }
 return 0;
 }
-async function editor(post,researchKey = '',incoming = null){
+async function editor(post,researchKey = '',incoming = null,startPrivate = false){
 const held = await draftsHeld(),isNew = !post,cats =[...new Set([...posts.map((x)=> x.cat).filter(Boolean),'강의','서평','에세이','연구노트','일상'])];
 let did = researchKey || draftSlot(post && post.id),free = draftHold(did);
 let rev =(post && post.rev)|| '',lost = null;
 const base ={date: post ? post.date : today(),title: post ? post.title : '',cat: post ? post.cat || '' : cat,body: post ? post.body || '' : '',private: !!(post && post.private)};
+if(!post && startPrivate)base.private = true;
 base.cover = coverOf(base.body,post ? post.cover : '');
 const same =(d)=>['date','title','cat','body'].every((k)=>(d[k]|| '')===(base[k]|| ''))&& !!d.private === base.private &&(d.cover || '')=== base.cover;
 const worth =(d)=> !!d && !same(d)&& !!((d.title || '').trim()||(d.body || '').trim());
@@ -1904,6 +1919,7 @@ const s = sheet(`<div class="sh-head wr-top"><button class="btn wr-x" type="butt
   `,'write');
 const $ =(id)=> s.el.querySelector('#' + id);
 const ed = $('f-body'),note = $('f-note'),view = $('f-view');
+if(startPrivate)note.textContent = '비공개 글이에요. 쓰던 초안은 이 탭에만 남아요.';
 let done = false,saveT = 0,saving = false;
 const snap =()=>({...(sent &&{id}),...(researchKey &&{note: researchKey}),date: $('f-date').value,title: $('f-title').value,cat: $('f-cat').value,body: text(),private: $('f-priv').checked,cover: curCover(),rev,saved: Date.now()});
 const status = $('f-status');
@@ -2433,7 +2449,7 @@ throw e2;
 m.querySelector('.ed-re').hidden = !!(e && e.unreadable);
 m.querySelector('.ed-fail-t').textContent = e && e.unreadable ? '이 사진은 열 수 없어요' : e && e.status === 413 ? '사진이 너무 커요' : e && e.status === 401 ? '비밀번호 시간이 지났어요' : '올리지 못했어요';
 }
-s.el.querySelectorAll('.sh-body > .row2 input, #f-title, #f-priv').forEach((i)=>{i.addEventListener('input',dirty);i.addEventListener('change',dirty);});
+s.el.querySelectorAll('.sh-body > .row2 input, #f-title').forEach((i)=>{i.addEventListener('input',dirty);i.addEventListener('change',dirty);});
 const elOf =(n)=>(n && n.nodeType !== 1 ? n.parentElement : n);
 ed.addEventListener('paste',(ev)=>{
 const cd = ev.clipboardData,files =[...(cd ? cd.files :[])];
@@ -2522,10 +2538,18 @@ if(await(words && !kept ? ask('글쓰기 닫기','임시저장에 실패했어�
 };
 const vis =()=>{if(document.visibilityState === 'hidden' && s.el.dataset.dirty)keep();};
 const checkpoint =()=>{if(!done && s.el.dataset.dirty)keep();};
+let stopFit =()=>{};
 window.addEventListener('pagehide',checkpoint);
-$('f-priv').addEventListener('change',checkpoint);
+$('f-priv').addEventListener('change',async()=>{
+if(!$('f-priv').checked && !researchKey){
+const yes = await ask('공개로 바꾸기','비공개로 쓰던 글을 누구나 볼 수 있게 공개로 바꿔요.','공개로 바꾸기',true);
+if(!yes || done){if(!done)$('f-priv').checked = true;return;}
+}
+dirty();checkpoint();
+});
 document.addEventListener('visibilitychange',vis);
 s.onclose =()=>{
+stopFit();
 if(s.el.dataset.dirty)keep();else clearTimeout(saveT);
 done = true;free();
 document.querySelector('.toast button')?.parentNode.classList.remove('on');
@@ -2645,7 +2669,8 @@ caretIn(nx,false);dirty();onSel();inSight();
 });
 const vv = window.visualViewport;
 if(vv && matchMedia('(pointer: coarse)').matches){
-const fit =()=>{if(!s.el.isConnected){vv.removeEventListener('resize',fit);vv.removeEventListener('scroll',fit);return;}s.el.style.height = vv.height + 'px';s.el.style.top = vv.offsetTop + 'px';};
+const fit =()=>{if(!s.el.isConnected){stopFit();return;}s.el.style.height = vv.height + 'px';s.el.style.top = vv.offsetTop + 'px';};
+stopFit =()=>{vv.removeEventListener('resize',fit);vv.removeEventListener('scroll',fit);};
 vv.addEventListener('resize',fit);vv.addEventListener('scroll',fit);fit();
 }
 $('f-save').addEventListener('click',async function save(){
@@ -2719,6 +2744,7 @@ t.textContent = msg;
 if(act){const b = el('button','',label);b.type = 'button';b.onclick =()=>{t.classList.remove('on');act();};t.append(b);}
 t.classList.add('on');clearTimeout(tt);tt = setTimeout(()=> t.classList.remove('on'),act ? 6000 : 2200);
 }
+window.addEventListener('hashchange',privateEntry);
 let stayAt = -1,tries = 0;
 window.addEventListener('popstate',()=>{
 went = 0;
@@ -2733,7 +2759,7 @@ returning = true;route();
 });
 (async()=>{
 loadToken();draftSweep();
-researchImport();
+researchImport();privateEntry();
 const c = keptList();
 if(c){posts = c;loaded = true;}
 const first = params().p,drawn = !!(c || first);

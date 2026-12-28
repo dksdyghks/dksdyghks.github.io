@@ -107,6 +107,60 @@ for(const dir of ['site/log','../log']){
     assert.deepEqual([...await held(async()=>({held:[{name:'a'}]}))],['a']);assert.equal((await held(()=>new Promise(()=>{}))).size,0);
   });
 
+  it('D04 #new=private asks the owner password, strips the fragment, then opens a new composer private from the start; a cancelled or other visitor stays on public /log/',async()=>{
+    const entry=cut(js,'let entering = false','async function editor(');
+    const open=async(yes,hash='#new=private')=>{const got={own:[],step:{},store:{},editor:[],said:[]};
+      const f=run({location:{hash,pathname:'/log/',search:''},history:{replaceState:(s,a,u)=>{got.replaced=u}},askPass:async(w)=>{got.ask=w;return yes},
+        document:{documentElement:{classList:{add:(c)=>got.own.push(c)}},querySelector:()=>null},sessionStorage:{setItem:(k,v)=>{got.store[k]=v}},editor:async(...a)=>{got.editor.push(a)},toast:m=>got.said.push(m)},
+        entry,'privateEntry');
+      got.result=await f.privateEntry();return got;};
+    const a=await open(true);
+    assert.deepEqual([a.result,a.replaced,a.ask,a.own,a.store['log:tools'],a.editor], [true,'/log/','글쓰기',['own'],'1',[[null,'',null,true]]]);
+    const b=await open(false);
+    assert.deepEqual([b.result,b.replaced,b.ask,b.own,b.editor], [false,'/log/','글쓰기',[],[]]);assert.equal(b.store['log:tools'],undefined);   // (취소: nothing opened, no author tools)
+    const c=await open(true,'#part-xyz');
+    assert.deepEqual([c.result,c.replaced,c.ask,c.editor], [false,undefined,undefined,[]]);   // (any other fragment: not this way in)
+    assert.match(js,/window\.addEventListener\('hashchange',\s*privateEntry\)/);assert.match(js,/researchImport\(\);\s*privateEntry\(\);/);
+  });
+
+  it('D04 switching an already private writing to public asks once more and 취소 puts 비공개 back; a 1502 note keeps its own question at 올리기',async()=>{
+    const i=js.indexOf("$('f-priv').addEventListener('change'");assert.ok(i>=0);
+    const m=/document\.addEventListener\('visibilitychange',\s*vis\);/.exec(js.slice(i));assert.ok(m);
+    const src=js.slice(i,i+m.index);
+    const toggle=async(rk,checked,yes)=>{const priv={checked,asked:[],dirty:0,checkpoint:0,addEventListener(t,f){this.fn=f}};
+      run({$:(id)=>id==='f-priv'?priv:{},ask:async(...a)=>{priv.asked.push(a);return yes},dirty(){priv.dirty++},checkpoint(){priv.checkpoint++}},
+        `let researchKey=${JSON.stringify(rk)},done=false;\n`+src,'');
+      await priv.fn();return priv;};
+    let t=await toggle('',false,true);
+    assert.deepEqual([t.checked,t.dirty,t.checkpoint,t.asked.length], [false,1,1,1]);
+    assert.deepEqual(t.asked[0].slice(0,3), ['공개로 바꾸기','비공개로 쓰던 글을 누구나 볼 수 있게 공개로 바꿔요.','공개로 바꾸기']);
+    t=await toggle('',false,false);
+    assert.deepEqual([t.checked,t.dirty,t.checkpoint,t.asked.length], [true,0,0,1]);   // (취소: 비공개로 돌아가고 공개로 남는 것은 없다)
+    t=await toggle('research-'+'0a'.repeat(16),false,false);
+    assert.deepEqual([t.checked,t.dirty,t.checkpoint,t.asked.length], [false,1,1,0]);   // (1502 노트는 올리기에서 따로 묻는다)
+    t=await toggle('',true,false);
+    assert.deepEqual([t.checked,t.dirty,t.checkpoint,t.asked.length], [true,1,1,0]);   // (비공개로 두는 것은 묻지 않는다)
+    assert.match(js,/researchKey && !\$\('f-priv'\)\.checked &&\s*\(!await ask\('연구노트 공개'/);   // (the note's own question at 올리기 remains)
+  });
+
+  it('D07 closing the writing window lets go of both visualViewport listeners at once; height still follows while open',()=>{
+    const i=js.search(/const vv = window\.visualViewport;\s*if\s*\(vv && matchMedia/);assert.ok(i>=0);
+    const j=js.indexOf("$('f-save').addEventListener",i);assert.ok(j>i);
+    const vvCode=js.slice(i,j);
+    const setup=()=>{const live={resize:new Set(),scroll:new Set()};
+      const vv={height:612,offsetTop:40,addEventListener(t,f){live[t].add(f)},removeEventListener(t,f){live[t].delete(f)}};
+      const sheet={el:{isConnected:true,style:{}}};
+      const f=run({window:{visualViewport:vv},matchMedia:()=>({matches:true}),s:sheet,live,sheet},'let stopFit=()=>{};'+vvCode,
+        'stop:()=>stopFit(),fit:()=>[...live.resize][0](),sizes:()=>[live.resize.size,live.scroll.size],style:()=>[sheet.el.style.height,sheet.el.style.top]');
+      return {f,live,sheet};};
+    const a=setup();assert.deepEqual([a.f.sizes(),a.f.style()],[[1,1],['612px','40px']]);
+    a.f.fit();assert.deepEqual(a.f.sizes(),[1,1]);   // (while open, the fit keeps the window on the keyboard's view)
+    a.f.stop();assert.deepEqual(a.f.sizes(),[0,0]);   // (closed: both let go at once, same fit reference)
+    const b=setup();b.sheet.el.isConnected=false;b.f.fit();assert.deepEqual(b.f.sizes(),[0,0]);   // (a late event after the sheet has gone lets go too)
+    assert.match(js,/s\.onclose\s*=\s*\(\)\s*=>\s*\{\s*stopFit\(\);/);
+    assert.match(js,/stopFit\s*=\s*\(\)\s*=>\s*\{\s*vv\.removeEventListener\('resize',\s*fit\);\s*vv\.removeEventListener\('scroll',\s*fit\);\s*\};/);
+  });
+
   function offered(waits,typed='',full,notUp,yes=true){   // (a writing window beside drafts that wait, with words typed in it or none)
     const at={'f-title':{value:typed}},kept={},asked=[],gone=[],freed=[],$=id=>at[id]??={focus(){}};let n=0;
     const rows=waits.map(w=>{const bs=[{},...(w[2]?[]:[{}])].map(b=>Object.assign(b,{addEventListener(_,f){b.press=f},focus(){}}));return {bs,querySelectorAll:()=>bs,remove(){this.gone=true},get isConnected(){return !this.gone},querySelector:()=>bs[0]}});
