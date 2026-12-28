@@ -31,7 +31,7 @@
 - 새 모듈은 `sync-research.py`의 `SEARCH`나 `ROOM_ONLY` 한쪽에 적습니다(빠지면 명령이 멈춤). 눌러야 비로소 쓰는 것이면 `app.js`의 `LATER`에도 적습니다.
 - `sync-research.py`는 모듈, 스타일, `config.js`, `sw.js`, 출시 목록 `release.json`, 그리고 `index.html`의 주소와 스크립트를 씁니다. `index.html`의 제목과 첫 화면, `manifest.webmanifest`, 아이콘은 방 폴더의 것이 원본입니다(`/r/`은 전부 만들어짐).
 - 파일 주소는 내용의 해시(`?v=`)라서 바뀐 파일만 다시 받습니다. `room-drift.py`는 방의 파일이 원본에서 벗어났는지, `check-release.mjs`는 해시가 맞는지 봅니다.
-- `vendor/`(pdf.js, pdf-lib, tesseract)는 받은 그대로 둡니다. `1502/`에 있고, `/r/`은 `1502/`의 것을 씁니다.
+- `vendor/`(pdf.js, pdf-lib)는 받은 그대로 둡니다. `1502/`에 있고, `/r/`은 `1502/`의 것을 씁니다. (`vendor/tesseract-7.0.0`은 2026-12-28 옛 앱 사본 정리로 삭제 — OCR은 shelf-1502 에만 있습니다.)
 
 ### 연구실 앱 문구 규칙
 
