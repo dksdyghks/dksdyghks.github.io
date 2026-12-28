@@ -85,6 +85,16 @@ test('each language switch matches its direct URL, title, share images and descr
     }
   }
 });
+test('D15 the language switch is a link to the other language’s own page, its visible word inside the name (it works with no script too)',()=>{
+  for(const [lang,html] of Object.entries(pages)){
+    for(const [target,label,aria,href] of [['en','English','View this page in English','/'],['ko','한국어','한국어로 보기','/ko/']]){
+      const m=new RegExp('<a class="lang-btn" href="'+href.replace(/\//g,'\\/')+'" data-lang="'+target+'" lang="'+target+'" aria-label="'+aria+'">([\\s\\S]*?)</a>').exec(html);
+      assert.ok(m,lang+' '+target);assert.ok(m[1].includes('<span>'+label+'</span>'),label);assert.ok(aria.includes(label),aria);
+    }
+    assert.doesNotMatch(html,/<button[^>]*class="lang-btn"/);
+    assert.match(html,/all\('\.lang-btn'\)\.forEach\(function \(b\) \{ b\.addEventListener\('click', function \(ev\) \{\s*if \(ev\.metaKey[^\n]*\n\s*ev\.preventDefault\(\);/);
+  }
+});
 
 /* ---------- the one scale: what a reader gets on a phone, a tablet and a computer ---------- */
 const chromium=[import.meta.url,path.join(process.execPath,'../../lib/node_modules/')].map(from=>{try{return createRequire(from)('playwright').chromium}catch{return null}}).find(c=>c&&existsSync(c.executablePath()));
@@ -198,4 +208,32 @@ test('a font that comes late sets the page at the part of its address, unless th
   await page.evaluate(()=>{location.hash='papers'});const part=await y();await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));await font();assert.equal(await y(),part);
   for(const step of ['read on','goBack','goForward']){if(step!=='read on')await page[step]();const read=await on();await font();assert.equal(await y(),read,step)}
   await page.close();
+});
+test('D15 with script off the language switch opens the other language at its own address',{skip},async()=>{
+  browser||=await chromium.launch();
+  const ctx=await browser.newContext({javaScriptEnabled:false}),page=await ctx.newPage();
+  await page.route('**/*',r=>{const u=new URL(r.request().url()),f=new URL('..'+u.pathname.replace(/\/$/,'/index.html'),import.meta.url);
+    return /^(home\.invalid|0128\.kr)$/.test(u.hostname)&&existsSync(f)?r.fulfill({body:readFileSync(f),contentType:TYPES[f.pathname.split('.').pop()]}):r.abort()});
+  await page.goto('https://home.invalid/');
+  assert.equal(await page.locator('#view-en').isVisible(),true);assert.equal(await page.locator('#view-ko').isVisible(),false);
+  await page.locator('#view-en .lang-btn').click();
+  await page.waitForURL('**/ko/');
+  assert.equal(await page.locator('#view-ko').isVisible(),true);assert.equal(await page.locator('#view-en').isVisible(),false);
+  await page.locator('#view-ko .lang-btn').click();
+  await page.waitForURL('https://home.invalid/');
+  assert.equal(await page.locator('#view-en').isVisible(),true);assert.equal(await page.locator('#view-ko').isVisible(),false);
+  await ctx.close();
+});
+test('D15 with script on the language switch keeps the same paper and the keyboard’s place, without loading another page',{skip},async()=>{
+  const {page,wrong}=await open('en',1180),HOME='https://0128.kr';
+  await page.goto('about:blank');await page.goto(HOME+'/#en-paper-near-space');
+  await page.evaluate(()=>new Promise(ok=>setTimeout(ok,300)));
+  await page.evaluate(()=>{window.__kept=1});
+  await page.locator('.view:visible .lang-btn').focus();
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(400);
+  const got=await page.evaluate(()=>({kept:window.__kept,shown:[...document.querySelectorAll('.view')].filter(x=>x.offsetHeight).map(x=>x.id.slice(5)).join(),lang:document.documentElement.lang,path:location.pathname,hash:location.hash,focus:document.activeElement&&document.activeElement.classList.contains('lang-btn')}));
+  assert.deepEqual(got,{kept:1,shown:'ko',lang:'ko',path:'/ko/',hash:'#paper-near-space',focus:true});
+  assert.deepEqual([await page.locator('#view-en .lang-btn').getAttribute('href'),await page.locator('#view-ko .lang-btn').getAttribute('href')],['/ko/','/']);
+  assert.deepEqual(wrong,[]);await page.close();
 });

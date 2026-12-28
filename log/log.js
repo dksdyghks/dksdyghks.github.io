@@ -384,7 +384,7 @@ document.querySelector('meta[property="og:' + key + '"]').content = value;
 function setBar(post){
 releaseCards();
 bar.classList.toggle('post',!!post);bar.classList.remove('scrolled');
-home.href = post ? './' : '/ko/';home.setAttribute('aria-label',post ? '로그 목록으로' : '안요환 홈으로');
+home.href = post ? './' : '/ko/';home.setAttribute('aria-label',post ? 'LOG · 목록으로' : '안요환 홈으로');
 home.querySelector('span').textContent = post ? 'LOG' : '안요환';
 document.getElementById('bar-title').textContent = post ? post.title : '';
 onScroll();

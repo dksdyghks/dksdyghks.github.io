@@ -161,6 +161,18 @@ for(const dir of ['site/log','../log']){
     assert.match(js,/stopFit\s*=\s*\(\)\s*=>\s*\{\s*vv\.removeEventListener\('resize',\s*fit\);\s*vv\.removeEventListener\('scroll',\s*fit\);\s*\};/);
   });
 
+  it('D13 the header’s LOG and the foot’s 0128. keep their visible words in the accessible name',()=>{
+    const barLabel=post=>{const home={attrs:{},href:'',setAttribute(k,v){this.attrs[k]=v},querySelector:()=>home.span,span:{textContent:''}};
+      const f=run({bar:{classList:{toggle(){},remove(){}}},home,document:{getElementById:()=>({textContent:''})},onScroll(){},releaseCards(){}},section('function setBar(','function spotKey('),'setBar');
+      f.setBar(post);
+      return {text:home.span.textContent,aria:home.attrs['aria-label'],href:home.href};};
+    const post=barLabel({title:'제목'}),list=barLabel(null);
+    assert.deepEqual([post.text,post.aria,post.href],['LOG','LOG · 목록으로','./']);
+    assert.deepEqual([list.text,list.aria,list.href],['안요환','안요환 홈으로','/ko/']);
+    assert.ok(post.aria.includes(post.text)&&list.aria.includes(list.text));
+    assert.match(html,/<a class="foot-home" href="\/ko\/" aria-label="0128\. 안요환 홈으로">0128<i>\.<\/i><\/a>/);
+  });
+
   function offered(waits,typed='',full,notUp,yes=true){   // (a writing window beside drafts that wait, with words typed in it or none)
     const at={'f-title':{value:typed}},kept={},asked=[],gone=[],freed=[],$=id=>at[id]??={focus(){}};let n=0;
     const rows=waits.map(w=>{const bs=[{},...(w[2]?[]:[{}])].map(b=>Object.assign(b,{addEventListener(_,f){b.press=f},focus(){}}));return {bs,querySelectorAll:()=>bs,remove(){this.gone=true},get isConnected(){return !this.gone},querySelector:()=>bs[0]}});

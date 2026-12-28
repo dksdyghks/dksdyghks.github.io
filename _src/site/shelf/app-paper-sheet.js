@@ -960,7 +960,8 @@ const toFile=route=>route?.type==='pdf' || route?.type==='issue';
 function sourceButton(route,of='',row=false) {
   const description=route.type==='pdf' && route.directFirst?route.label+' · 직접 내려받기':
     route.type==='article' && !route.service && route.format?route.label+' · 첨부 페이지':route.label;
-  return `<a class="${toFile(route)?'to-file':'to-page'}" href="${safeHref(route.url)}" ${away(route)} title="${esc(description)}" aria-label="${esc(description)}${whose(of)}">${sourceLabel(route,row)}</a>`;
+  const word=sourceLabel(route,row);
+  return `<a class="${toFile(route)?'to-file':'to-page'}" href="${safeHref(route.url)}" ${away(route)} title="${esc(description)}" aria-label="${esc(word)}${of?' · '+esc(of):''}">${word}</a>`;
 }
 // (no original to press: what is known is said, and a paper KCI has not answered for says nothing)
 const sourceAt=({none,target},of,row=false)=>none?`<span class="pp-none">${none}</span>`:!target || target.word==='' || target.word==='preview'?'':sourceButton(target,of,row);
@@ -985,11 +986,13 @@ function boardSearch(url,title,on=boardTitles) {
 const findWord=label=>/학회|연구회/.test(label)?'학회에서 검색':'발행처에서 검색';
 // (only where the publisher's papers were seen free: a society that may hold nothing is no button)
 function societySearch(route,title,row=false) {
-  return `<a class="to-page" href="${safeHref(boardSearch(route.url,title))}" target="_blank" rel="noopener noreferrer" aria-label="제목 복사 · ${esc(route.label)}${whose(title)}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${row?'학회 페이지':findWord(route.label)}</a>`;
+  const word=row?'학회 페이지':findWord(route.label);
+  return `<a class="to-page" href="${safeHref(boardSearch(route.url,title))}" target="_blank" rel="noopener noreferrer" aria-label="${esc(word)}${title?' · '+esc(title):''}" title="제목 복사 · ${esc(route.label)}" data-find-title="${esc(title)}">${word}</a>`;
 }
 // row: a row of a list of papers (#papers · 전체) — its words are the ones the brief gave a row: PDF 열기 · 학회 페이지
 function paperShortcut(x,mine,row=false) {
-  if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}"${row?' data-rowlink="1"':''} aria-label="내 책장 파일 열기${whose(x.t && papers.mainTitle(x.t))}">${row?'PDF 열기':'열기'}</button>`;
+  const word=row?'PDF 열기':'열기';
+  if (mine) return `<button class="pp-direct" type="button" data-open="${esc(mine.id)}"${row?' data-rowlink="1"':''} aria-label="${word}${x.t?' · '+esc(papers.mainTitle(x.t)):''}">${word}</button>`;
   const id=paperArt(x), j=kciJn(x), access=paperAccess(x), {route,target}=access;
   const k=keyOf(x);
   rowPapers.delete(k); rowPapers.set(k,x); if (rowPapers.size>600) rowPapers.delete(rowPapers.keys().next().value);
