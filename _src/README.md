@@ -14,8 +14,8 @@
 | `/ai/` | 문체 다듬기와 자유 토론 | `ai/` 직접 편집. PC 연결 프로그램은 `_src/debate/` | `ai/0128-Debate-v5.zip` 교체 시 안내 창의 SHA-256도 갱신 |
 | `/log/` | 로그 | `_src/site/log/` | `log/`: `python3 -B _src/site/make_log.py` |
 | `/lab/` | 연구실 관리(소유자만) | `_src/site/lab/`, `_src/rooms.json` | `lab/`: `python3 -B _src/site/make_lab.py` |
-| `/1502/`, `/r/` | `https://shelf-1502.pages.dev` 의 연구실 앱으로 보내는 페이지만(앱은 비공개 저장소 `shelf-1502`). 두 폴더의 모듈·색인은 `0128.kr/search` 가 그대로 씀 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 두 폴더: `python3 -B _src/sync-research.py --write` |
-| `/search/` | 로그인 없는 자료 검색 | `_src/site/search/` (나머지는 1502호의 파일을 그대로 부름) | `search/`: 위와 같은 명령 |
+| `/1502/`, `/r/` | `https://shelf-1502.pages.dev` 의 연구실 앱으로 보내는 페이지만(앱은 비공개 저장소 `shelf-1502`). 두 폴더의 모듈·색인은 옛 사본으로 남아 있음 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 두 폴더: `python3 -B _src/sync-research.py --write` |
+| `/search/` | `https://shelf-1502.pages.dev/search/` 의 검색으로 보내는 페이지만(검색 앱은 비공개 저장소 `shelf-1502`) | `search/index.html` 직접(`lab/index.html`과 같은 보내기 페이지) | 만드는 명령 없음 |
 | 서버 | 로그인, 동기화, PDF 보관, 로그, 바깥 자료 중계(Cloudflare Worker와 R2 `bookshelf`) | 비공개 저장소 `dksdyghks/shelf-1502`의 `_src/site/shelf-server/worker.js` (이 공개 저장소의 옛 사본은 2026-12-28 정리로 삭제) | `shelf-1502`에서 `deploy.py`가 바로 올림 |
 | `/psat/` | 송공 | `_src/site/psat/` | `psat/`: 만드는 명령 없음. 고친 파일을 복사하고, `index.html`의 `?v=__V__`에는 전부 같은 새 값을 손으로 넣음(파일이 하나라도 바뀌면 이 값도 바꿈: 기기에 남은 사본의 판 번호) |
 
@@ -27,8 +27,7 @@
 
 ## 연구실 앱
 
-- 빌드 도구가 없는 ES 모듈입니다. `app.js`에는 잠금 화면과 로그인만 있고 화면들은 `app-*.js`에 있습니다. 읽기는 `reader*.js`, 기기 저장은 `store.js`, 서버 호출은 `api.js`, 논문 검색은 `pfind.js`와 `kciq.js`, 판례는 `cases.js`·`precq.js`·`hjq.js`, 법령은 `laws.js`입니다.
-- 새 모듈은 `sync-research.py`의 `SEARCH`나 `ROOM_ONLY` 한쪽에 적습니다(빠지면 명령이 멈춤). 눌러야 비로소 쓰는 것이면 `app.js`의 `LATER`에도 적습니다.
+- 빌드 도구가 없는 ES 모듈입니다. `app.js`에는 잠금 화면과 로그인만 있고 화면들은 `app-*.js`에 있습니다. 읽기는 `reader*.js`, 기기 저장은 `store.js`, 서버 호출은 `api.js`, 논문 검색은 `pfind.js`와 `kciq.js`, 판례는 `cases.js`·`precq.js`·`hjq.js`, 법령은 `laws.js`입니다. (지금의 앱 원본과 검색 앱은 비공개 저장소 `shelf-1502`에 있습니다.)
 - `sync-research.py`는 모듈, 스타일, `config.js`, `sw.js`, 출시 목록 `release.json`, 그리고 `index.html`의 주소와 스크립트를 씁니다. `index.html`의 제목과 첫 화면, `manifest.webmanifest`, 아이콘은 방 폴더의 것이 원본입니다(`/r/`은 전부 만들어짐).
 - 파일 주소는 내용의 해시(`?v=`)라서 바뀐 파일만 다시 받습니다. `room-drift.py`는 방의 파일이 원본에서 벗어났는지, `check-release.mjs`는 해시가 맞는지 봅니다.
 - `vendor/`(pdf.js, pdf-lib)는 받은 그대로 둡니다. `1502/`에 있고, `/r/`은 `1502/`의 것을 씁니다. (`vendor/tesseract-7.0.0`은 2026-12-28 옛 앱 사본 정리로 삭제 — OCR은 shelf-1502 에만 있습니다.)
@@ -44,7 +43,7 @@
 
 ## 자료 색인과 만드는 작업
 
-`1502/`에 있는 다음 자료는 모든 연구실과 `/search/`가 함께 읽습니다. GitHub Actions가 만들어 `main`에 커밋합니다. 도구는 `_src/site/shelf/_tools/`에 있습니다.
+`1502/`에 있는 다음 자료는 이 저장소의 옛 사본이 읽습니다(연구실·검색의 지금 정본인 `shelf-1502` 저장소는 자기 `1502/` 자료를 씁니다). GitHub Actions가 만들어 `main`에 커밋합니다. 도구는 `_src/site/shelf/_tools/`에 있습니다.
 
 | 폴더, 파일 | 내용 | 만드는 작업(`.github/workflows/`) |
 |---|---|---|

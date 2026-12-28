@@ -998,6 +998,7 @@ if (document.readyState === 'complete') later(); else window.addEventListener('l
 var want = addressLang();
 if (views[want].hidden) setLang(want, false);
 else root.lang = want;
+if (/(?:^|[?&])lang=/.test(location.search.slice(1))) setAddress(root.lang, location.hash ? location.hash.slice(1) : '');
 })();
 var marks = [], spied = null, end = 0;
 function spy(v) {

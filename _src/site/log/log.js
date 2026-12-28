@@ -808,7 +808,7 @@ function listPage() {
   const byQM = posts.filter((x) => (!f.m || (x.date || '').startsWith(f.m)) && hits(x, terms));
   const shown = byQM.filter((x) => !cat || x.cat === cat);
   const filtered = !!(f.q || f.m);
-  document.title = (f.q ? `‘${f.q}’ 검색 · ` : '') + '안요환의 LOG';
+  document.title = (f.q ? `“${f.q}” 검색 · ` : '') + '안요환의 LOG';
   publishMeta(null); reading = null; setBar(null); syncFind(f.q); shownId = '';
   const counts = new Map();
   for (const x of byQM) counts.set(x.cat, (counts.get(x.cat) || 0) + 1);
@@ -832,7 +832,7 @@ function listPage() {
   else if (!shown.length) feed = `<div class="tile etile wide"><p class="empty">${f.q ? '검색 결과가 없어요' : '이 달에는 글이 없어요'}</p></div>`;
   else feed = (spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(first, terms, numbers.get(first))}</ol></div>` : '') +
     (rest.length ? `<ol class="feed idx tile${dense ? ' dense' : ''}${terms.length ? ' searching' : ''}"><li class="mark" aria-hidden="true"></li>${rest.map((x, i) => renderItem(x, spread ? i + 1 : i)).join('')}</ol>` : '');
-  const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">‘${esc(f.q)}’</span> ` : ''}<span class="rh-n">${deep.wait && !shown.length ? '' : shown.length + '편'}</span></h2>` +
+  const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">“${esc(f.q)}”</span> ` : ''}<span class="rh-n">${deep.wait && !shown.length ? '' : shown.length + '편'}</span></h2>` +
     (deep.no ? '<p class="rh-note">본문은 검색하지 못했어요</p>' : '') + `</div>` +
     `<div class="rh-acts">${f.q ? `<button class="btn sm" type="button" data-clear="q">${f.m ? '검색 지우기' : '지우기'}</button>` : ''}${f.m ? `<button class="btn sm" type="button" data-clear="m">전체 기간</button>` : ''}</div></div>` : '';
   // (12.27) a Log with only a few posts stays quiet: the categories, 월별 and the two views wait for a sixth post (a category
@@ -904,7 +904,7 @@ function listPage() {
   wireCards(app);
   fitTitles(app); fadeIn(app, '.pic img, .stk img'); watchCards(app);
   if (sayList && !deep.wait) {
-    const what = [f.m ? ymLabel(f.m) : '', f.q ? `‘${f.q}’` : '', cat || (f.m || f.q ? '' : '전체')].filter(Boolean).join(' · ');
+    const what = [f.m ? ymLabel(f.m) : '', f.q ? `“${f.q}”` : '', cat || (f.m || f.q ? '' : '전체')].filter(Boolean).join(' · ');
     say(`${what ? what + ' ' : ''}${shown.length}편`); sayList = '';
   }
   document.getElementById('trash').addEventListener('click', async () => { if (await askPass('휴지통')) trashSheet(); });
@@ -1366,8 +1366,8 @@ function readOn(post) {
   const older = posts[i + 1], newer = posts[i - 1];
   const pn = (x, cls, label) => x ? `<a class="pn-a ${cls}" href="?p=${esc(x.id)}" data-go data-id="${esc(x.id)}"><span class="pn-l">${cls === 'prev' ? ICON.prev : ''}${label}${cls === 'next' ? ICON.next : ''}</span><span class="pn-t">${phrases(x.title)}</span></a>` : '';
   return `<section class="readon" aria-labelledby="ro-h">
-    ${pool.length > 1 ? `<h2 class="ro-h" id="ro-h">${pool === inCat ? `‘${esc(post.cat)}’의 다른 글` : '최근 글'}</h2><ol class="mlist">${five.map(item).join('')}</ol>` : '<h2 class="vh" id="ro-h">이어 읽기</h2>'}
-    ${pool === inCat ? `<a class="ro-all" href="${esc(listUrl({ c: post.cat }))}" data-allc="${esc(post.cat)}">‘${esc(post.cat)}’ 전체 보기<span class="ro-n">${inCat.length}</span>${ICON.chev}</a>` : ''}
+    ${pool.length > 1 ? `<h2 class="ro-h" id="ro-h">${pool === inCat ? `“${esc(post.cat)}”의 다른 글` : '최근 글'}</h2><ol class="mlist">${five.map(item).join('')}</ol>` : '<h2 class="vh" id="ro-h">이어 읽기</h2>'}
+    ${pool === inCat ? `<a class="ro-all" href="${esc(listUrl({ c: post.cat }))}" data-allc="${esc(post.cat)}">“${esc(post.cat)}” 전체 보기<span class="ro-n">${inCat.length}</span>${ICON.chev}</a>` : ''}
     ${older || newer ? `<nav class="pn" aria-label="이전 글과 다음 글">${pn(older, 'prev', '이전 글')}${pn(newer, 'next', '다음 글')}</nav>` : ''}
   </section>`;
 }
@@ -1796,7 +1796,7 @@ function ask(title, text, yes, calm) {
   });
 }
 const askGone = (post) => ask('영구 삭제', `${named(post.title)}글을 영구 삭제해요. 되돌릴 수 없어요.`, '영구 삭제');
-const named = (title) => { const t = String(title || '').trim(); return t ? `‘${t.length > 40 ? t.slice(0, 40).trim() + '…' : t}’ ` : ''; };
+const named = (title) => { const t = String(title || '').trim(); return t ? `“${t.length > 40 ? t.slice(0, 40).trim() + '…' : t}” ` : ''; };
 
 // deleting (12.11, the owner): to the trash, kept three days, or gone for good, as the owner chooses
 function askDelete(post) {
