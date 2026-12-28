@@ -1020,6 +1020,7 @@ HEAD_META = (
     f'<title>{DOC_TITLE["en"]}</title>\n'
     f'<meta name="description" content="{e(DOC_DESC["en"])}">\n'
     '<meta name="author" content="Yohan Ahn (안요환)">\n'
+    '<meta name="google-site-verification" content="bWtHhEVv_mISWTGEHSFAz-PuOWYIYUzAgVBlWyGsPgQ" />\n'
     '<meta name="theme-color" content="#F6F2EB">\n'
     '<meta name="color-scheme" content="only light">\n'
     '<meta name="format-detection" content="telephone=no, date=no, address=no, email=no">\n'
