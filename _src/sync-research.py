@@ -12,9 +12,9 @@ service workers already installed check that the two agree before they take a ne
 r/, the one app for every room made later, is written whole from the same sources (its icons too, without a number), its page
 from theirs: its name comes with the number in the address (_src/site/rooms/any.js).
 
-And search/ (0128.kr/search, from _src/site/search): the search alone, open to all, made of the main room's own modules."""
+search/index.html is not written here: like lab/index.html it is a page of its own that sends one on to shelf-1502.pages.dev/search/
+(the search itself lives in shelf-1502)."""
 import argparse
-import base64
 import hashlib
 import json
 from pathlib import Path
@@ -24,7 +24,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SOURCE = ROOT / '_src/site/shelf'
 sys.path.insert(0, str(SOURCE.parent))
-from make_rooms import app_part, room_module, room_manifest, room_worker, ANY, ROOMS, MAIN, ROOM_LIST, room_config, storage_shim, text_size
+from make_rooms import app_part, room_module, room_manifest, room_worker, ANY, ROOMS, MAIN, ROOM_LIST, room_config, text_size
 
 HOOK = 'LABNEXT-HOOK'
 ONLY_MAIN = ('kci-insights.js', 'kci-view.js', 'kci-view.css')
@@ -36,47 +36,10 @@ KINDS = ('.js', '.css', '.json', '.webmanifest', '.png', '.svg')
 # what the page preloads for the lock screen: the entry and its static imports (the rest comes once the PIN is typed)
 BOOT_PRELOAD = ('notebook-sync.js', 'app.js', 'store.js')
 SPOT = '__RELEASE__'
-# 0128.kr/search takes these modules of the main room as they stand there …
-SEARCH_LATER = set('citemap labnext later lawtime quoted recommend-law'.split())   # (these when they are asked for: app.js LATER)
-SEARCH = SEARCH_LATER | set('''app app-answer-clicks app-beside app-bills app-draw app-find-all app-float app-head app-kci app-law-history
-app-law-screens app-outline app-paper-sheet app-papers-find app-recent app-search-home app-steps app-tables app-ui api bills cases
-ccnews cite court early-papers fresh hanja hjq journal-pages kci kciq laws lead moleg naming notebook-sync paperonly papers pfind
-precq recommend research rules store terms'''.split())
-# … and closed.js in the place of these, a room's own (a new module belongs in one of the two)
-ROOM_ONLY = set('''adjud analyze annot app-desk app-docs app-favs app-folders app-given app-hwp app-hwp-win app-judg app-law-favs app-list app-marks app-memo-files
-app-memo-store app-memo-view app-memos app-move app-ocr app-order app-paper-info app-places app-prefs app-reading app-recs app-reset
-app-search app-seeds app-settings app-share app-shelf app-shell app-upload app-wip arrange biblio bulksave docmodel docxkit draftmodel
-drafts evidence evidence-backup hwpfaces hwpfile hwpxkit judg judg-read judg-store judgment kci-insights kci-match kci-view memos nars ocr pdfkit
-reader reader-cite reader-find reader-loupe reader-marks reader-panel reader-refs reader-select reader-slip refexport refs sidedraft
-verify zipkit doccheck'''.split())
 
 
 def digest(data):
     return hashlib.sha256(data if isinstance(data, bytes) else data.encode()).hexdigest()[:10]
-
-
-def search_outputs(mapping, css):   # mapping: a module's name → its address in the main room; css: the page's stylesheets there
-    source = SOURCE.parent / 'search'
-    lost = set(mapping) ^ {n + '.js' for n in SEARCH | ROOM_ONLY}
-    if lost:
-        raise ValueError('search: SEARCH or ROOM_ONLY? ' + ' '.join(sorted(lost)))
-    at = lambda n: '/%s/%s' % (MAIN, n)
-    files = {n: (source / n).read_text() for n in ('closed.js', 'store.js', 'page.css')}
-    files['store.js'] = files['store.js'].replace('__STORE__', at(mapping['store.js']))
-    mark = '/fonts/home/' + json.loads((ROOT / 'fonts/home/build.json').read_text())['files']['serif-mark']   # (the homepage's '0128.')
-    files['page.css'] = files['page.css'].replace('__MARK__', mark)
-    own = {n: '/search/%s?v=%s' % (n, digest(t)) for n, t in files.items()}
-    imports = {at(n): own['store.js'] if n == 'store.js' else at(to) if n[:-3] in SEARCH else own['closed.js'] for n, to in mapping.items()}
-    imports_text = json.dumps({'imports': imports}, separators=(',', ':'))
-    boot = (source / 'boot.js').read_text().replace('__STORAGE__', re.sub(r'/\*.*?\*/\n', '', storage_shim("'search:'"), count=1, flags=re.S).strip())
-    first = [imports[at(n)] for n in sorted(mapping) if n[:-3] in SEARCH - SEARCH_LATER] + [own['closed.js'], at(mapping['store.js'])]
-    links = ['<link rel="modulepreload" href="%s">' % a for a in first] + ['<link rel="stylesheet" href="%s">' % a for a in [*css, own['page.css']]]
-    html = (source / 'index.html').read_text()
-    for spot, text in (('__HASHES__', ' '.join("'sha256-%s'" % base64.b64encode(hashlib.sha256(t.encode()).digest()).decode() for t in (imports_text, boot))),
-                       ('__MAP__', imports_text), ('__MARK__', mark), ('__LINKS__', '\n'.join(links)), ('__BOOT__', boot), ('__ENTRY__', at(mapping['app.js']))):
-        html = html.replace(spot, text)
-    for name, text in {**files, 'index.html': html}.items():
-        yield ROOT / 'search' / name, text
 
 
 # the page of /r/: the source's own, with no number in it. The manifest's address, and the name on the first screen, come with the
@@ -86,7 +49,8 @@ NAMED = "<script>document.querySelectorAll('.brand b, .brand-big').forEach(funct
 # 0128.kr's room folders only send one on now: the app itself is at shelf-1502.pages.dev (비공개 저장소 shelf-1502, Cloudflare Pages).
 # The entry page keeps whatever followed the address (?0417, #i=…, #docs …) and goes there; its <a id="go"> does the same without a
 # script that runs. The old service worker lets go and takes its open windows there too (its saved copies stay: the new one, same
-# names, tidies them). The folder's modules and release.json stay as they are: 0128.kr/search reads 1502's modules.
+# names, tidies them). The folder's modules and release.json stay as they are; 0128.kr/search is a page of its own that sends
+# one on to shelf-1502.pages.dev/search/ too.
 # (N01: 옛 기기의 0128.kr 출처에만 남은 미전송 자료(메모·한글 초안·공유 대기 파일)가 있을 수 있으므로 기기의 0128.kr 사이트 데이터를
 #  지우거나 초기화하라고 안내하지 않는다. 이 보내기 페이지와 해제 워커는 옛 저장소를 지우지 않는다 — 새 주소는 다른 출처다.)
 SITE = 'https://shelf-1502.pages.dev'
@@ -192,8 +156,6 @@ def outputs(room):
         yield folder/name, content
     if room == MAIN:
         yield SOURCE/'config.js', files['config.js']   # (the source's own copy: the main room's)
-        css = [c for c in re.findall(r'<link rel="stylesheet" href="([^"]+)">', html) if not c.startswith('kci-view.')]   # (of a module the search has not)
-        yield from search_outputs({k[2:]: v[2:].replace(SPOT, release) for k, v in mapping.items()}, [c if c[0] == '/' else '/%s/%s' % (MAIN, c) for c in css])
 
 
 if __name__ == '__main__':

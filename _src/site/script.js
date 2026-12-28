@@ -117,6 +117,8 @@
     var want = addressLang();
     if (views[want].hidden) setLang(want, false);
     else root.lang = want;
+    // (?lang=ko is not an address of its own: the page the reader is shown has /ko/ (or /), with the part it asked for)
+    if (/(?:^|[?&])lang=/.test(location.search.slice(1))) setAddress(root.lang, location.hash ? location.hash.slice(1) : '');
   })();
 
   // ---------- the menu: it draws in once the page has moved; a marker slides to the section in view ----------
