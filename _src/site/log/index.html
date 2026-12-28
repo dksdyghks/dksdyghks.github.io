@@ -29,7 +29,9 @@
 <link rel="preconnect" href="https://bookshelf.yhahn0128.workers.dev">
 <script>/* the list (and, on a link to a post, that post) is asked for at once, before the type and the page's code come in (log.js takes it up) */
 (function () { var a = null, h = {}, q = /[?&]p=([a-z0-9]{10})(?:&|$)/.exec(location.search); try { a = localStorage.getItem('shelf:api'); var t = sessionStorage.getItem('log:token'); if (t) h.authorization = 'Bearer ' + t; } catch (e) {}
-  a = (a || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '');
+  /* (only our own Worker or a local developer server may be named by shelf:api; any other host is ignored — log.js does the same) */
+  var ok = null; try { var u = new URL(String(a || '').trim()); if (!u.username && !u.password) { if (u.protocol === 'https:' && u.hostname === 'bookshelf.yhahn0128.workers.dev' && !u.port) ok = u.origin; else if (u.protocol === 'http:' && (u.hostname === 'localhost' || u.hostname === '127.0.0.1')) ok = u.origin; } } catch (e) {}
+  a = (ok || 'https://bookshelf.yhahn0128.workers.dev').replace(/\/+$/, '');
   /* (each ends by itself: one that hangs is a failure the page shows, with 다시 시도) */
   var j = function (u) { var c = window.AbortController ? new AbortController() : null, t = c && setTimeout(function () { c.abort(); }, 8000);
     return fetch(a + u, { headers: h, cache: 'no-store', signal: c ? c.signal : undefined }).then(function (r) { return r.ok ? r.json() : null; }).catch(function () { return null; }).then(function (d) { if (t) clearTimeout(t); return d; }); };
