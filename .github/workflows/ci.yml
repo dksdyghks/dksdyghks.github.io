@@ -1,4 +1,5 @@
 # 푸시·PR마다 배포 전 점검(predeploy.sh) 가운데 값싸고 안정적인 부분과 단위 시험을 돌립니다.
+# (2단계 정리: _src/site/shelf-server 를 지운 뒤이므로 서버 시험 잡과 shelf-server 시험 글롭을 뺐습니다 — 2026-12-28)
 # 기존 데이터 수집 워크플로(kci-back, kci-journals, kci-sweep, shelf-indexes)는 건드리지 않습니다.
 # 색인 데이터 봇이 올리는 푸시는 paths-ignore 로 건너뜁니다.
 name: 배포 전 점검과 시험
@@ -75,7 +76,7 @@ jobs:
           git diff --check "$BASE" HEAD -- . ':!*.tsv'
       - name: 도구 시험 (python3 -B _src/test-*.py)
         run: |
-          for t in _src/test-*.py _src/site/shelf-server/test-*.py; do
+          for t in _src/test-*.py; do
             echo "::group::$t"
             python3 -B "$t"
             echo "::endgroup::"
@@ -97,22 +98,3 @@ jobs:
           node-version: '24'
       - name: 앱 시험 (_src/test-*.mjs)
         run: node --test --test-reporter=tap _src/test-*.mjs
-
-  server-tests:
-    name: 서버 시험 (shelf-server)
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 1
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-      - name: 서버 시험 (_src/site/shelf-server/test*.mjs)
-        run: |
-          for t in _src/site/shelf-server/test*.mjs; do
-            echo "::group::$t"
-            node "$t"
-            echo "::endgroup::"
-          done
