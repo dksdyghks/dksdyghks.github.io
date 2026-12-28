@@ -132,6 +132,23 @@ for (const dir of ['site/shelf', '../1502']) {
     assert.match(f.paperShortcut(X, { id: 'f1' }), />열기</);
   });
 
+  test(dir + ' D13 a source link starts its accessible name with the words it shows, then the paper’s title', async () => {
+    const f = await fixture();
+    const link = (html) => ({ word: />([^<]+)<\/(?:a|button)>/.exec(html)?.[1], aria: /aria-label="([^"]*)"/.exec(html)?.[1] });
+    const free = { id: 'ART000000777', j: '토지공법연구', p: '한국토지공법학회', t: '가상의 논문 제목', a: ['홍길동'], y: '2024', m: '3', open: false, o: '10118891' };
+    const row = link(f.paperShortcut(free, null, true)), list = link(f.paperShortcut(free, null, false));
+    assert.deepEqual([row.word, row.aria], ['학회 페이지', '학회 페이지 · 가상의 논문 제목']);
+    assert.deepEqual([list.word, list.aria], ['학회에서 검색', '학회에서 검색 · 가상의 논문 제목']);
+    await f.paperLinks();
+    const soc = { id: 'ART000000888', j: '헌법학연구', p: '한국헌법학회', t: '가상의 논문 둘', a: ['홍길동'], y: '2024', m: '3', open: false, o: '10118891' };
+    const pdf = link(f.paperShortcut(soc, null, true)), mine = link(f.paperShortcut(X, { id: 'f1' }, true));
+    assert.deepEqual([pdf.word, pdf.aria], ['PDF 열기', 'PDF 열기 · 가상의 논문 둘']);
+    assert.deepEqual([mine.word, mine.aria], ['PDF 열기', 'PDF 열기 · 가상의 공개 논문']);
+    for (const l of [row, list, pdf, mine]) assert.ok(l.aria.includes(l.word), l.word);
+    // (the institution or the source stays in the tooltip, out of the name)
+    assert.match(f.paperShortcut(soc, null, true), /title="학회 PDF" aria-label="PDF 열기 · 가상의 논문 둘"/);
+  });
+
   test(dir + ' the words sent for a paper: its title, authors, year, journal and DOI (never a URL from the caller)', async () => {
     const f = await fixture();
     const want = f.paperWant({ kci: 'ART000000001', t: '가상의 제목', a: ['홍길동'], journal: '공법연구', y: '2024' });

@@ -93,7 +93,11 @@
     raf(function () { raf(function () { root.classList.remove('sw'); held.forEach(function (x) { x.style.removeProperty('--sp0'); }); }); });
     if (kb) { var lb = v.querySelector('.lang-btn'); if (lb) { try { lb.focus({ preventScroll: true }); } catch (e) { lb.focus(); } } }
   }
-  all('.lang-btn').forEach(function (b) { b.addEventListener('click', function () { switchTo(b.getAttribute('data-lang')); }); });
+  all('.lang-btn').forEach(function (b) { b.addEventListener('click', function (ev) {
+    if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button > 0) return;   // (a new tab or window: the link's own address)
+    ev.preventDefault();
+    switchTo(b.getAttribute('data-lang'));
+  }); });
   // (12.19) the other language's type is fetched once the page is quiet, so a switch never redraws its words in a late face
   function warm() {
     if (!document.fonts || !document.fonts.forEach) return;

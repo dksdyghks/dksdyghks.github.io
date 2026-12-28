@@ -132,7 +132,7 @@ clip-path: inset(0 0 round 99px); transition: clip-path .6s var(--ease); }
 .stk .nav:not(.sm) .links a.nav-ext { color: var(--gold-l); }
 .stk .nav:not(.sm) .lang-btn { color: #FBF8F0; background: linear-gradient(180deg, rgba(255, 255, 255, .14), rgba(255, 255, 255, .04)); box-shadow: inset 1px 1px 0 rgba(255, 255, 255, .25), inset 0 0 0 .5px rgba(255, 255, 255, .16); }
 .nav-r { flex: 0 0 auto; display: flex; justify-content: flex-end; }
-.lang-btn { -webkit-appearance: none; appearance: none; border: 0; margin: 0; background: linear-gradient(180deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .35)); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 99px; font: 500 var(--t-2)/1 var(--f); color: var(--ink); box-shadow: inset 1px 1px 0 #fff, inset 0 0 0 .5px rgba(19, 18, 16, .2), 0 1px 2px rgba(19, 18, 16, .08); transition: background .2s, color .2s, transform .15s; }
+.lang-btn { -webkit-appearance: none; appearance: none; border: 0; margin: 0; text-decoration: none; background: linear-gradient(180deg, rgba(255, 255, 255, .8), rgba(255, 255, 255, .35)); cursor: pointer; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border-radius: 99px; font: 500 var(--t-2)/1 var(--f); color: var(--ink); box-shadow: inset 1px 1px 0 #fff, inset 0 0 0 .5px rgba(19, 18, 16, .2), 0 1px 2px rgba(19, 18, 16, .08); transition: background .2s, color .2s, transform .15s; }
 .lang-btn svg { flex: none; width: 15px; height: 15px; }
 .lang-btn:active { transform: scale(.95); }
 @media (hover: hover) {
@@ -831,7 +831,7 @@ ol, ul { margin: 0 !important; padding: 0 !important; list-style: none; }
 <body>
 <div class="view" id="view-ko" lang="ko" data-title="안요환 (Yohan Ahn) · 공법학 — 0128">
 <a class="skip" href="#main">본문 바로가기</a>
-<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#top" aria-label="0128">0128<i>.</i></a><nav class="links" aria-label="목차"><span class="ind" aria-hidden="true"></span><a href="#education">학력</a><a href="#affiliation">경력</a><a href="#papers">연구논문</a><a href="#projects">연구과제</a><a href="#talks">발표·토론</a><a href="#awards">수상</a><a class="nav-ext" href="/log/" lang="en">LOG</a></nav><div class="nav-r"><button type="button" class="lang-btn" data-lang="en" lang="en" aria-label="View this page in English"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>English</span></button></div></div></header>
+<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#top" aria-label="0128">0128<i>.</i></a><nav class="links" aria-label="목차"><span class="ind" aria-hidden="true"></span><a href="#education">학력</a><a href="#affiliation">경력</a><a href="#papers">연구논문</a><a href="#projects">연구과제</a><a href="#talks">발표·토론</a><a href="#awards">수상</a><a class="nav-ext" href="/log/" lang="en">LOG</a></nav><div class="nav-r"><a class="lang-btn" href="/" data-lang="en" lang="en" aria-label="View this page in English"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>English</span></a></div></div></header>
 <header class="hero" id="top">
 <div class="hero-in">
   <div class="h-l">
@@ -863,7 +863,7 @@ ol, ul { margin: 0 !important; padding: 0 !important; list-style: none; }
 </div>
 <div class="view" id="view-en" lang="en" data-title="Yohan Ahn · Public Law — 0128" hidden>
 <a class="skip" href="#en-main">Skip to content</a>
-<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#en-top" aria-label="0128">0128<i>.</i></a><nav class="links" aria-label="Contents"><span class="ind" aria-hidden="true"></span><a href="#en-education">Education</a><a href="#en-affiliation">Career</a><a href="#en-papers">Publications</a><a href="#en-projects">Projects</a><a href="#en-talks">Talks</a><a href="#en-awards">Awards</a></nav><div class="nav-r"><button type="button" class="lang-btn" data-lang="ko" lang="ko" aria-label="한국어로 보기"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>한국어</span></button></div></div></header>
+<header class="nav"><div class="nav-in"><a class="wm profile-logo" href="#en-top" aria-label="0128">0128<i>.</i></a><nav class="links" aria-label="Contents"><span class="ind" aria-hidden="true"></span><a href="#en-education">Education</a><a href="#en-affiliation">Career</a><a href="#en-papers">Publications</a><a href="#en-projects">Projects</a><a href="#en-talks">Talks</a><a href="#en-awards">Awards</a></nav><div class="nav-r"><a class="lang-btn" href="/ko/" data-lang="ko" lang="ko" aria-label="한국어로 보기"><svg class="globe" viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3a14 14 0 0 1 0 18"/><path d="M12 3a14 14 0 0 0 0 18"/></svg><span>한국어</span></a></div></div></header>
 <header class="hero" id="en-top">
 <div class="hero-in">
   <div class="h-l">
@@ -975,7 +975,11 @@ try { if (a.timeline === document.timeline && isFinite(a.effect.getComputedTimin
 raf(function () { raf(function () { root.classList.remove('sw'); held.forEach(function (x) { x.style.removeProperty('--sp0'); }); }); });
 if (kb) { var lb = v.querySelector('.lang-btn'); if (lb) { try { lb.focus({ preventScroll: true }); } catch (e) { lb.focus(); } } }
 }
-all('.lang-btn').forEach(function (b) { b.addEventListener('click', function () { switchTo(b.getAttribute('data-lang')); }); });
+all('.lang-btn').forEach(function (b) { b.addEventListener('click', function (ev) {
+if (ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey || ev.button > 0) return;
+ev.preventDefault();
+switchTo(b.getAttribute('data-lang'));
+}); });
 function warm() {
 if (!document.fonts || !document.fonts.forEach) return;
 try { if (navigator.connection && navigator.connection.saveData) return; } catch (e) {   }

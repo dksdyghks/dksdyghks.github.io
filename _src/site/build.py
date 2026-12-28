@@ -634,9 +634,9 @@ def view(lang):
 
     w(f'<div class="view" id="view-{lang}" lang="{lang}" data-title="{e(DOC_TITLE[lang])}"{" hidden" if ko else ""}>')  # (the English page is the one shown first: 0128.kr is the English homepage, 12.11)
     w(f'<a class="skip" href="#{sid("main")}">{"본문 바로가기" if ko else "Skip to content"}</a>')
-    target, tlabel, taria = ('en', 'English', 'View this page in English') if ko else ('ko', '한국어', '한국어로 보기')
-    switch = (f'<button type="button" class="lang-btn" data-lang="{target}" lang="{target}" aria-label="{taria}">'
-              f'{GLOBE}<span>{tlabel}</span></button>')
+    target, tlabel, taria, thref = ('en', 'English', 'View this page in English', '/') if ko else ('ko', '한국어', '한국어로 보기', '/ko/')
+    switch = (f'<a class="lang-btn" href="{thref}" data-lang="{target}" lang="{target}" aria-label="{taria}">'
+              f'{GLOBE}<span>{tlabel}</span></a>')
 
     mail_lbl = ('이메일 보내기: ' if ko else 'Send an email: ') + MAIL
     # the menu: a pill that floats over the page. 로그 (0128.kr/log/): a page of its own, last in both menus
