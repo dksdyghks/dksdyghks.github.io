@@ -75,11 +75,12 @@ def main_vendor(js):
 
 
 def room_manifest(text, own):
-    """the source's, with the names and addresses written by hand in the room's own copy"""
+    """the source's, with the names and addresses written by hand in the room's own copy. The app is at another address now: one still
+    installed here is no longer to be offered files, which it cannot open"""
     own = json.loads(own)
     for k in ('id', 'name', 'short_name', 'start_url', 'scope'):
         text = re.sub(r'(?m)^(  "%s": ).*(?=,$)' % k, lambda m: m[1] + json.dumps(own[k], ensure_ascii=False), text)
-    return text
+    return re.sub(r'(?ms)^  "(?:share_target|file_handlers)": .*?^  [}\]],\n', '', text)
 
 
 def room_config(r):

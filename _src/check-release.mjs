@@ -64,10 +64,10 @@ for (const room of [...list.rooms, list.any].map((r) => r.dir)) {
   }
   const sw = read('sw.js').toString();
   // (0128.kr no longer serves the app: the page sends one on to shelf-1502.pages.dev first thing, and the old service worker
-  // only lets go — unregisters itself and takes its windows there. No release is kept by it, so no VENDOR_CORE to look for)
-  const moved = sw.includes('self.registration.unregister()');
+  // only takes its windows and what is shared to it there. No release is kept by it, so no VENDOR_CORE to look for)
+  const moved = sw.includes(`Response.redirect('https://shelf-1502.pages.dev/${room}/share'`);
   ok(html.includes(`location.replace('https://shelf-1502.pages.dev/${room}/' + location.search + location.hash)`), `${room}: index.html 이 shelf-1502.pages.dev 로 보내지 않음`);
-  if (moved) { notes.push(`${room}: 출시 ${v} · 파일 ${Object.keys(files).length}개 (0128.kr 에서는 보내는 페이지만, sw.js 는 해제)`); continue; }
+  if (moved) { notes.push(`${room}: 출시 ${v} · 파일 ${Object.keys(files).length}개 (0128.kr 에서는 보내는 페이지만, sw.js 는 창과 공유한 파일을 넘김)`); continue; }
   ok(!/const MODULES\b/.test(sw), `${room}: sw.js 에 손으로 적은 모듈 목록이 남아 있음`);
   const core = JSON.parse(('[' + ((/const VENDOR_CORE = \[(.*?)\];/s.exec(sw) || [])[1] || '') + ']').replace(/'/g, '"'));
   ok(core.length > 0, `${room}: sw.js 의 VENDOR_CORE 를 읽지 못함`);
