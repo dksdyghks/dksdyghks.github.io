@@ -9,7 +9,7 @@ const field=$('source');
 const ticket=/^#pc=(\d{4,5})\.([a-zA-Z0-9_-]{43})$/.exec(location.hash);
 if(location.hash) history.replaceState(null,'',location.pathname);
 const base=ticket&&+ticket[1]>=1024&&+ticket[1]<=65535?'http://127.0.0.1:'+ticket[1]:'';
-let version=5,legacy=false,session='', mode='edit', job=null, controller=null, tab='final';
+let version=5,session='', mode='edit', job=null, controller=null, tab='final';
 const editing=()=>mode==='edit';
 // The connecting program is a Windows one: elsewhere there is only the example to look at.
 document.body.classList.toggle('away',!base&&!/Windows/.test(navigator.userAgent));
@@ -63,7 +63,8 @@ async function pair(){
  try{
   const data=await send('/connect',{},ticket[2],AbortSignal.timeout(60000));
   if(!/^[a-zA-Z0-9_-]{43}$/.test(data.session))throw new Error('연결 응답을 확인할 수 없습니다.');
-  session=data.session;version=data.version||1;legacy=version<2;if(version<3&&$('total').value==='10')$('total').value='4';rounds();connection();options();count();
+  if(!(data.version>1))throw new Error('이 PC 프로그램은 오래되어 쓸 수 없습니다. v5를 받아 실행해 주세요.');
+  session=data.session;version=data.version;if(version<3&&$('total').value==='10')$('total').value='4';rounds();connection();options();count();
  }catch(err){connection('다시 연결');showLink(err instanceof TypeError||err.name==='TimeoutError'?'PC 프로그램이 켜져 있는지, 브라우저에서 이 PC와의 연결을 허용했는지 확인하세요.':err.message);}
  finally{$('begin').disabled=false;ticket[2]='';}
 }
@@ -103,7 +104,7 @@ function choose(m){
 }
 function plan(){
  const length=size(field.value),total=+$('total').value;
- const parts=length<=maximum?Math.max(1,sections(field.value,legacy?4000:8000).length):0;
+ const parts=length<=maximum?Math.max(1,sections(field.value).length):0;
  const calls=parts*total;
  $('guidance').textContent=editing()?(total===10?'독립 초안 2편 · 교차 검토 · 최종 교정':'공법학 논문 문체 적용'):'입론 · 반론 · 재반론 · 정리';
  $('calls').textContent=calls?'총 '+calls+'회':'';
@@ -117,16 +118,25 @@ function count(){
  $('inputError').textContent=size(field.value)>maximum?'원문은 최대 100,000자까지 입력할 수 있습니다.':'';
  $('example').hidden=!!field.value;$('clear').hidden=!field.value;
 }
-// What was typed and what the two have said stay on this device, one record, until they are cleared; another tab open here follows it.
-const slot='0128-desk';let unkept=false;
+// What was typed and what the two have said stay on this device, one record, until they are cleared.
+const slot='0128-desk';
+let asked=false; // the input screen was gone back to here, and nothing typed in it since
+const mine=()=>job&&!job.sample?job:{mode,source:field.value,note:$('note').value,first:$('first').value,total:+$('total').value,replies:[]};
 function keep(){
- const j=job&&!job.sample?job:{mode,source:field.value,note:$('note').value,first:$('first').value,total:+$('total').value,replies:[]};
- const full=!!(j.source||j.note);
+ const j=mine();
  try{
-  if(full)localStorage.setItem(slot,saveProgress(j,$('gpt').value,$('claude').value));
+  if(j.source||j.note)localStorage.setItem(slot,saveProgress(j,$('gpt').value,$('claude').value));
   else localStorage.removeItem(slot);
-  unkept=false;
- }catch{unkept=full;}
+ }catch{}
+}
+// Whether this tab holds what that record does not: there was no room for it, or another tab wrote its own over it
+function unkept(){
+ const {source,note,replies}=mine();
+ if(!source&&!note)return false;
+ try{
+  const kept=JSON.parse(localStorage.getItem(slot));
+  return kept.source!==source||kept.note.trim()!==note.trim()||kept.replies.length<replies.length;
+ }catch{return true;}
 }
 function reopen(){
  try{
@@ -148,7 +158,7 @@ function show(j){
  window.scrollTo(0,0);warn('');present();
 }
 // What to do once the PC is lost
-const again=()=>unkept?'먼저 ‘기록 저장’을 누르세요. PC 프로그램에서 토론실을 다시 연 뒤 ‘기록 불러오기’로 이어갈 수 있습니다.':'PC 프로그램에서 토론실을 다시 열면 여기서부터 이어집니다.';
+const again=()=>unkept()?'먼저 ‘기록 저장’을 누르세요. PC 프로그램에서 토론실을 다시 연 뒤 ‘기록 불러오기’로 이어갈 수 있습니다.':'PC 프로그램에서 토론실을 다시 열면 여기서부터 이어집니다.';
 function extra(open){$('note').hidden=!open;$('add').textContent=open?'− 요청 사항':$('note').value.trim()?'＋ 요청 사항 있음':'＋ 요청 사항';$('add').setAttribute('aria-expanded',String(open));}
 function warn(s){$('notice').textContent=s;}
 function refreshDraft(){
@@ -234,7 +244,7 @@ function present(){
  $('config').disabled=!!controller||!!j.pending;
  $('retry').textContent=j.pending?'결과 다시 확인':j.raiseFor&&j.raiseFor===$('claude').value?'한도 늘려 이어서 진행':'이어서 진행';
  const paused=!controller&&!finished&&!j.sample;
- const allowOpus=paused&&!!session&&!legacy&&!j.pending&&order(j,n)==='Claude'&&
+ const allowOpus=paused&&!!session&&!j.pending&&order(j,n)==='Claude'&&
   $('claude').value==='claude-fable-5-2'&&j.canUseOpus;
  const upgrade=paused&&version<5;
  $('recovery').hidden=!(allowOpus||upgrade);
@@ -320,7 +330,7 @@ async function proceed(opusOnce=false){
    if(!j.pending)j.requestModel=claude;
    const raise=version>=3&&who==='Claude'&&j.raiseFor===claude;
    const data=await requestTurn({mode:j.mode,first:j.first,total:j.total,source,note:j.note,prior,
-    ...(!legacy&&j.parts.length>1?{before,after}:{}),...(raise?{raiseLimit:true}:{}),
+    ...(j.parts.length>1?{before,after}:{}),...(raise?{raiseLimit:true}:{}),
     gpt:$('gpt').value,claude},who,active.signal);
    if(active.signal.aborted)throw active.signal.reason;
    if(!data.text||data.who!==order(j,j.replies.length))throw new Error('발언 순서를 확인할 수 없어 멈췄습니다.');
@@ -342,14 +352,11 @@ function start(sample){
  const source=sample?(editing()?ex:issue):field.value;
  if(size(source)>maximum){count();return;}
  if(!source.trim()){$('inputError').textContent=editing()?'다듬을 원문을 입력하세요.':'토론할 주제를 입력하세요.';field.focus();return;}
- if(!sample&&!session){showLink('아직 연결되지 않았습니다. PC 프로그램에서 토론실을 열면 이 글이 그대로 이어집니다.');return;}
+ if(!sample&&!session){showLink('아직 연결되지 않았습니다. '+(unkept()?'원고를 복사한 뒤 PC 프로그램에서 토론실을 열어 주세요.':'PC 프로그램에서 토론실을 열면 이 글이 그대로 이어집니다.'));return;}
  if(!sample&&/sk-[a-zA-Z0-9_-]{16,}/.test(source+$('note').value)){$('inputError').textContent='API 키로 보이는 부분을 지운 뒤 다시 시도하세요.';return;}
  const setup=options();
- const parts=sections(source,legacy?4000:8000);
+ const parts=sections(source);
  if(!sample&&setup.total===10&&(version<3||!editing())){showLink('10회 원고 교정에는 PC 프로그램 v5를 사용해 주세요.');return;}
- if(!sample&&legacy&&(setup.gpt==='gpt-6.3-astra'||setup.claude==='claude-fable-5-2'||parts.length*setup.total>40)){
-  showLink('이 작업은 PC 프로그램 v5를 사용해 주세요. 원고를 복사한 뒤 기존 프로그램을 닫고 새 버전으로 열어 주세요.');return;
- }
  const j={...setup,mode,source,parts,note:sample?'':$('note').value.trim(),sample,replies:[]};
  if(sample){
   j.total=4;j.first='GPT';
@@ -366,7 +373,7 @@ function back(clear){
  $('partial').textContent='';$('fallback').hidden=true;$('config').disabled=false;
  $('start').hidden=false;$('work').hidden=true;
 }
-function leave(clear=false){back(clear);keep();window.scrollTo(0,0);field.focus();}
+function leave(clear=false){back(clear);asked=true;keep();window.scrollTo(0,0);field.focus();}
 click('add',()=>{extra($('note').hidden);if(!$('note').hidden)$('note').focus();});
 click('example',()=>{field.value=editing()?ex:issue;count();keep();field.focus();});
 for(const m of ['edit','debate'])click(m,()=>{choose(m);keep();});
@@ -444,8 +451,8 @@ click('download',()=>{
  const a=e('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.filter(Boolean).join('\n\n')],{type:'text/plain;charset=utf-8'}));
  a.download='0128-'+(job.sample?'예시-':'')+(editing()?'교정':'토론')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 });
-field.oninput=()=>{count();keep();};
-$('note').addEventListener('input',keep);
+field.oninput=()=>{asked=false;count();keep();};
+$('note').addEventListener('input',()=>{asked=false;keep();});
 for(const el of [field,$('note')])el.addEventListener('paste',event=>{
  const text=(event.clipboardData?.getData('text/plain')??'').replace(/\r\n?/g,'\n');
  const proposed=el.value.slice(0,el.selectionStart)+text+el.value.slice(el.selectionEnd);
@@ -455,9 +462,10 @@ for(const el of [field,$('note')])el.addEventListener('paste',event=>{
   $('inputError').textContent=isSource?'원문은 최대 100,000자까지 입력할 수 있습니다.':'요청 사항은 700자 이내로 입력하세요. 긴 원고는 위쪽 원문 칸에 넣어 주세요.';
  }
 });
-window.addEventListener('beforeunload',event=>{if(controller||unkept){event.preventDefault();event.returnValue=true;}});
+window.addEventListener('beforeunload',event=>{if(controller||unkept()){event.preventDefault();event.returnValue=true;}});
 if(window.top!==window){document.body.replaceChildren('별도 탭에서 열어 주세요.');}
 else{
  choose('edit');options();reopen();pair();
- window.addEventListener('storage',ev=>{if(ev.key===slot&&!controller){if(ev.newValue)reopen();else back(true);}});
+ // A tab left as it was opened goes on with what another tab got of the same words; one with words of its own keeps them
+ window.addEventListener('storage',ev=>{if(ev.key===slot&&ev.newValue&&!controller&&!asked&&!unkept())reopen();});
 }

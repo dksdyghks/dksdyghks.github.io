@@ -273,6 +273,32 @@ $('fresh').click();$('yes').click();
 assert.equal(drawer.size,0);assert.equal($('source').value,'');
 room=50;assert.ok(paste('가'.repeat(100)));assert.equal(leaving(),true);
 $('clear').click();$('yes').click();assert.equal(leaving(),false);
-room=Infinity;drawer.set('0128-desk','{"mode":');await visit('torn');
+assert.ok(paste('가'.repeat(100)));await visit('no room',false);
+assert.ok(paste('가'.repeat(100)));$('begin').click();assert.match($('connectInfo').textContent,/원고를 복사한 뒤/);
+room=Infinity;assert.ok(paste('표현 둘'));$('begin').click();assert.match($('connectInfo').textContent,/그대로 이어집니다/);
+drawer.set('0128-desk','{"mode":');await visit('torn');
 assert.equal($('state').textContent,'PC 연결됨 · v5');assert.equal($('start').hidden,false);
 console.log('What was typed, half done, finished and chosen is there again after the page was closed, and cleared by hand.');
+
+// Two tabs, one record. What the other tab writes never takes away what this one holds; it only carries on a tab with the same words.
+const other=(source,n)=>{const at=drawer.get('0128-desk')??null;
+ drawer.set('0128-desk',saveProgress({source,note:'',mode:'edit',total:10,first:'GPT',replies:results.slice(0,n)},gpt,claude));
+ heard.storage({key:'0128-desk',oldValue:at,newValue:drawer.get('0128-desk')});};
+drawer.clear();await visit('two',false);
+other('표현 하나',2);assert.equal($('work').hidden,false);
+$('fresh').click();$('yes').click();
+other('표현 하나',3);assert.equal($('start').hidden,false);
+assert.ok(paste('다음 원고'));other('표현 하나',4);
+assert.deepEqual([$('source').value,$('start').hidden,leaving()],['다음 원고',false,true]);
+$('source').oninput();assert.equal(leaving(),false);
+other('다음 원고',10);assert.equal($('reading').textContent,results[9].text.split('\n').at(-1));
+drawer.delete('0128-desk');heard.storage({key:'0128-desk',newValue:null});
+assert.deepEqual([$('work').hidden,leaving()],[false,true]);
+$('back').click();other('다음 원고',5);
+assert.equal($('start').hidden,false);
+console.log('A manuscript typed in one tab and a result shown in another stay through what the other tab writes.');
+
+// The first program of all cut manuscripts another way: its record could not be gone on with
+globalThis.fetch=async()=>Response.json({session:'h'.repeat(43)});
+await visit('v1');
+assert.equal($('state').textContent,'다시 연결');assert.match($('connectInfo').textContent,/v5를 받아/);
