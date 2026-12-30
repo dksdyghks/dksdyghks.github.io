@@ -18,3 +18,9 @@ User-agent: *
 Disallow:
 
 Sitemap: https://0128.kr/sitemap.xml
+
+# 구글 이미지 검색에는 인물 사진과 공유 카드를 내보내지 않습니다. 나머지 이미지는 그대로 허용합니다.
+User-agent: Googlebot-Image
+Disallow: /img/portrait-
+Disallow: /img/share-card-
+Allow: /

@@ -1004,7 +1004,7 @@ BODY_MIN = BODY.replace(f'<script>\n{JS}</script>', f'<script>\n{JS_MIN}</script
 import json as _json
 LD = {
     '@context': 'https://schema.org', '@type': 'Person',
-    'name': '안요환', 'alternateName': 'Yohan Ahn', 'url': SITE, 'email': 'mailto:' + MAIL, 'image': SITE + 'img/' + PHOTO['suit']['jpg'],
+    'name': '안요환', 'alternateName': 'Yohan Ahn', 'url': SITE, 'email': 'mailto:' + MAIL,
     'alumniOf': [{'@type': 'CollegeOrUniversity', 'name': n} for n in ('Sogang University', 'The University of Queensland', 'Yonsei University')],
     'knowsAbout': ['공법학', '입법정책', 'Legislative Policy', 'Public Law'],
 }
