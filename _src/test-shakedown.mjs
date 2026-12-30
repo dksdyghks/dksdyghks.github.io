@@ -1,4 +1,4 @@
-// What a shakedown of 12.24–25 found broken in the app (_src/kci-harvest/SHAKEDOWN-20261225.md): a line that goes, a server that goes
+// What a shakedown of 12.24–25 found broken in the app (git 7e306177, _src/kci-harvest/SHAKEDOWN-20261225.md): a line that goes, a server that goes
 // quiet, a part of the app or this device's storage that fails. Papers and names here are invented.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

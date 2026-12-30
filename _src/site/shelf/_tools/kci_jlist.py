@@ -5,7 +5,7 @@ shelf/kci/jlist/<sereId>.json — { "sere", "n": the papers KCI counts, "rows": 
   issues), else '').
 
 shelf/kci/society.json — { ART…: { a: [authors](, fp, t) } }: what a journal's society tells of listed papers where KCI's
-  own lists are silent (authors) or plainly wrong (교육법학연구; made as _src/kci-harvest/COVERAGE-20261224.md says).
+  own lists are silent (authors) or plainly wrong (교육법학연구; how: git show 7e306177:_src/kci-harvest/COVERAGE-20261224.md).
 
 The list has no authors, no volume and issue, and for newer issues no date. kci_index.py takes a listed paper only where it
 can date it: the paper itself in the OAI gathering, another paper of the same issue there, the same title in KCI's yearly
