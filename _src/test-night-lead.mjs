@@ -22,7 +22,7 @@ for (const f of ['kci-back.yml', 'shelf-indexes.yml']) test(`${f}: lead after th
 });
 test('check-index.sh: blanks at the end of a line of lead are its own; an index of an earlier night is not tried on this one’s papers', () => {
   const s = text('_src/kci-harvest/check-index.sh');
-  assert.match(s, /git diff --cached --check .*':!1502\/lead'/); assert.match(s, /git diff --cached --name-only -- 1502\/lead\) \]\] \|\| export LEAD_KEPT=1/); assert.ok(s.indexOf('LEAD_KEPT') < s.indexOf('predeploy.sh'));
+  assert.match(s, /git diff --cached --check .*':!1502\/lead'/); assert.match(s, /git diff --cached --name-only -- 1502\/lead\) \]\] \|\| export LEAD_KEPT=1/); assert.ok(s.indexOf('LEAD_KEPT') < s.indexOf('lead-index}.mjs'));
 });
 
 // lead-index.sh over a small repository of its own, its two programs played

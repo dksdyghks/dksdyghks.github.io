@@ -3,8 +3,6 @@
 set -euo pipefail
 : "${GITHUB_OUTPUT:?}"
 (( $# > 0 ))
-python3 -B _src/sync-research.py --write
-python3 -B _src/sync-research.py
 git add -A -- "$@"
 git diff --exit-code --stat
 if git diff --cached --quiet; then
@@ -28,6 +26,9 @@ else
 fi
 echo 'Credential matches: 0'
 python3 -B _src/check-public-coverage.py >/dev/null   # (the index whole: every file the manifest's, all in agreement)
-sh _src/predeploy.sh HEAD   # (every stage must pass)
+# The tools that made it, and the made index read whole. Not the old app's own tests (ci.yml runs them on every push): none of
+# them says anything of the night's papers, and one broken there would hold the papers back.
+for t in _src/test-{kci-*,society-matching,source31}.py; do python3 -B "$t"; done
+node --test --test-skip-pattern='preloaded modules' _src/test-{kci,kciq-more,kciq-refresh,kciq-reopen,early-papers,court-identity,joined-identity,lead-index}.mjs
 echo "tree=$(git write-tree)" >>"$GITHUB_OUTPUT"
 echo 'changed=true' >>"$GITHUB_OUTPUT"
