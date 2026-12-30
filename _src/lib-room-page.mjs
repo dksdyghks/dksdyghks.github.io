@@ -10,7 +10,7 @@ export const skip = !chromium && 'no Playwright here';
 const TYPES = { '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.wasm': 'application/wasm' };
 const at = (p) => fileURLToPath(new URL('../1502' + p, import.meta.url));
 // a room's page without its first script, which only sends one on to the new address (sync-research.py redirect_tag)
-export const stays = (html) => html.replace(/(<meta charset="utf-8">\n)<script>function go\(\).*?<\/script>\n/s, '$1');
+export const stays = (html) => html.replace(/(<meta charset="utf-8">\n)<script>function go\(.*?<\/script>\n/s, '$1');
 
 export async function roomPage(t, { width = 390, height = 820 } = {}) {
   const browser = await chromium.launch(); t.after(() => browser.close());
