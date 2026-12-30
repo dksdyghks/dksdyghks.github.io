@@ -2730,7 +2730,8 @@ s.close();toast(!data.private && data.date > today()? '예약했어요' : data.p
 }catch(e){
 const up = lost && e.status === 409 && await call('/log/p/' + id).then((r)=> r.post,()=> null);
 saving = false;if(up && !done && !draftChanged(lost,up)){rev = up.rev;lost = null;return save();}
-lost = data;uncard();$('f-save').disabled = false;if(!done)keep();fail(e,$('f-err'));
+if(!e.status || e.status >= 500)lost = data;
+uncard();$('f-save').disabled = false;if(!done)keep();fail(e,$('f-err'));
 if(!e.status)$('f-err').textContent = '답이 없어요. 다시 눌러 주세요';
 if(e && e.status === 401 && !done && await relogin()){$('f-err').textContent = '';return save();}
 if(e && e.status === 409 && e.data && e.data.error === 'conflict' && !done){

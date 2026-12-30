@@ -2139,8 +2139,8 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
   const held = await draftsHeld(), isNew = !post, cats = [...new Set([...posts.map((x) => x.cat).filter(Boolean), '강의', '서평', '에세이', '연구노트', '일상'])];
   let did = researchKey || draftSlot(post && post.id), free = draftHold(did);
   // (12.18) which save of the post this editor opened, or the owner said to write over (the server's rev): sent with 저장, so a
-  // change made on another device meanwhile is told before it is written over; lost: what a save sent that failed or had no
-  // answer — it may be up all the same
+  // change made on another device meanwhile is told before it is written over; lost: what a save sent that had no answer
+  // — it may be up all the same (one the server refused is not)
   let rev = (post && post.rev) || '', lost = null;
   const base = { date: post ? post.date : today(), title: post ? post.title : '', cat: post ? post.cat || '' : cat, body: post ? post.body || '' : '', private: !!(post && post.private) };
   if (!post && startPrivate) base.private = true;   // (12.28, D04: 새 글을 비공개로 시작)
@@ -3063,7 +3063,8 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
       // (what stands there now is that very save, not another device's: this one goes on from it, nothing asked)
       const up = lost && e.status === 409 && await call('/log/p/' + id).then((r) => r.post, () => null);
       saving = false; if (up && !done && !draftChanged(lost, up)) { rev = up.rev; lost = null; return save(); }
-      lost = data; uncard(); $('f-save').disabled = false; if (!done) keep(); fail(e, $('f-err'));
+      if (!e.status || e.status >= 500) lost = data;
+      uncard(); $('f-save').disabled = false; if (!done) keep(); fail(e, $('f-err'));
       if (!e.status) $('f-err').textContent = '답이 없어요. 다시 눌러 주세요';   // (pressed again, it is the same post)
       // (the session lapsed: its key let go — kept, every 저장 after failed the same — the password asked again over what is
       // written, and the same post sent again) (12.13)

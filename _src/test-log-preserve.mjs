@@ -30,7 +30,7 @@ test('the writing window',{skip:chromium?false:'no Playwright here'},async t=>{
     const page=async()=>{const p=await c.newPage();await p.goto(home+'/log/');return p};
     return {page,put:put.promise,close:()=>c.close()};
   }
-  for(const mode of ['late','lost','closed'])await t.test('A → B → A / '+mode,async t=>{
+  for(const mode of ['late','lost','broken','refused','closed'])await t.test('A → B → A / '+mode,async t=>{
     const {page,put,close}=await setup();t.after(close);
     const p=await page(),q=await page();
     await p.evaluate(x=>edit(x),doc); await q.evaluate(x=>edit(x),doc);
@@ -49,10 +49,11 @@ test('the writing window',{skip:chromium?false:'no Playwright here'},async t=>{
       const other=await page();await other.evaluate(x=>edit(x),doc);
       assert.equal(await other.locator('.draft').count(),2);
     }else{
-      if(mode==='lost')await r.abort();else await r.fulfill({json:{post:{...sent,rev:'two'}}});
+      if(mode==='lost')await r.abort();else if(mode==='broken'||mode==='refused')await r.fulfill({status:mode==='broken'?503:413,json:{error:mode}});else await r.fulfill({json:{post:{...sent,rev:'two'}}});
       await p.waitForFunction(()=>!document.querySelector('#f-save').disabled);
     }
-    assert.deepEqual(await drafts(q),['A','C']);
+    // (what the server refused is not there: the first words, back again, are nothing to keep)
+    assert.deepEqual(await drafts(q),mode==='refused'?['C']:['A','C']);
     assert.deepEqual([warned,waiting],[true,['A','C']]);
   });
   await t.test('photo caption survives reading and editing',async t=>{
