@@ -808,8 +808,18 @@ def one_each(docs):
     return out, moved
 
 
+def doubtful(rows):
+    """for the night's log: how many new papers, and how many of them KCI gave with what cannot well be (it holds nothing back)"""
+    of = [r.split('\t') for r in rows]
+    pages = [int(r[7]) - int(r[6]) for r in of if r[6] and r[7]]
+    return '새 논문 %d편: 쪽 뒤집힘 %d, 300쪽 초과 %d, 저자 없음 %d, 깨진 글자 %d' % (
+        len(of), sum(n < 0 for n in pages), sum(n > 300 for n in pages), sum(not r[11] for r in of),
+        sum(bool(re.search('[?？]', r[11]) or re.search(r'\ufffd|\s？|？(?=\S)', r[12])) for r in of))
+
+
 def publish(docs, dst, issue_links, moved=None):
     old, rows = published(dst)
+    had = {row.split('\t', 1)[0] for row in rows}
     if len(docs) < 0.9 * old.get('n', 0):   # (a source not read whole: neither papers nor numbers are given up for it)
         sys.exit('only %d papers of %d: %s left as it was' % (len(docs), old['n'], dst))
     journals, rows, order = numbered(docs, old, rows)
@@ -847,6 +857,7 @@ def publish(docs, dst, issue_links, moved=None):
             if re.fullmatch(shape, path.name) and '%s/%s' % (sub, path.name) not in files:
                 path.unlink()
     print(len(order), 'papers in', len(rows), 'rows,', len(rows) - base, 'after base,', len(journals), 'journals')
+    print(doubtful([row for row in rows if row.split('\t', 1)[0] not in had]))
 
 
 def main(src, dst):

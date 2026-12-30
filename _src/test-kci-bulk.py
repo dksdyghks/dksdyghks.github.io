@@ -1,6 +1,6 @@
 """KCI's yearly list (kci_bulk.py), each law journal's list (kci_jlist.py), their papers in the word index (kci_index.py),
 and the side-by-side OAI reading (kci_sweep.py) — all offline, with made-up papers."""
-import csv, gzip, json, os, struct, sys, tempfile, unittest
+import contextlib, csv, gzip, io, json, os, struct, sys, tempfile, unittest
 from pathlib import Path
 from unittest import mock
 sys.path.insert(0, str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
@@ -392,6 +392,19 @@ class StateTests(unittest.TestCase):
         self.assertEqual((v['n'], v['slots'], v['base'], self.order()), (8, 10, 8, [8, 0, 1, 2, 9, 5, 6, 7]))
         self.build(*day)   # a record that comes back finds its number
         self.assertEqual((self.order(), self.files()['m/2.tsv']), (list(range(8)), after['m/2.tsv']))
+
+    def test_the_log_counts_what_cannot_well_be_among_the_new_papers_alone(self):
+        paper = lambda n, **more: dict(dict(id='ART%09d' % n, t='논문 %d' % n, a=['갑'], j='헌법학연구', p='학회', y='2025', m='06', fp='1', lp='30'), **more)
+        old = [paper(1, fp='30', lp='1'), paper(2)]
+        def said(*papers):
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                kci_index.publish([*papers, *old], str(self.out), lambda journals: {})
+            return out.getvalue().splitlines()[-1]
+        self.assertEqual(said(), '새 논문 2편: 쪽 뒤집힘 1, 300쪽 초과 0, 저자 없음 0, 깨진 글자 0')
+        old[1]['c'] = '3'   # (cited since: a row anew, not a new paper)
+        self.assertEqual(said(), '새 논문 0편: 쪽 뒤집힘 0, 300쪽 초과 0, 저자 없음 0, 깨진 글자 0')
+        self.assertEqual(said(paper(3, fp='20', lp='466'), paper(4, a=[], fp=''), paper(5, t='？여성차별철폐협약？의 이행'), paper(6, t='왜 지금인가？', lp='')),
+                         '새 논문 4편: 쪽 뒤집힘 0, 300쪽 초과 1, 저자 없음 1, 깨진 글자 1')
 
     def test_more_than_a_tail_goes_into_the_shards_under_the_same_numbers(self):
         day = [(n, '논문 %s편' % chr(0xAC00 + n)) for n in range(1, 14)]
