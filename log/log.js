@@ -1149,7 +1149,7 @@ toc.classList.toggle('at',k >= 0);
 }
 addEventListener('load',async()=>{
 if(!matchMedia('(pointer: coarse)').matches)return;
-const m = await import('/1502/app-float.js').catch(()=> null);if(!m)return;
+const m = await import('/log/app-float.js').catch(()=> null);if(!m)return;
 const fab = m.float(document.body,document.scrollingElement,{
 up:()=> !!shownId,text:()=> app.querySelector('.a-body'),
 parts:()=>(app.querySelector('.log-toc')?[...app.querySelectorAll('.a-body h2.b-h')].map((el)=>({el,name: el.textContent.trim()})):[]),

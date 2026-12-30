@@ -152,7 +152,7 @@ def build(site):
     out.mkdir()
     for name, text in files.items(): (out / name).write_text(text)
     for f in SRC.iterdir():
-        if f.suffix in ('.png', '.txt'): shutil.copy(f, out)
+        if f.name == 'app-float.js' or f.suffix in ('.png', '.txt'): shutil.copy(f, out)   # (the floating button, imported as it stands)
     print('log', v)
 
 if __name__ == '__main__': build(SRC.parents[2])
