@@ -79,7 +79,7 @@ def retire_worker(room):
 
 def any_page():
     html = re.sub(r'<!-- LOCAL-KCI -->.*?<!-- END-LOCAL-KCI -->\n', '', (SOURCE / 'index.html').read_text(), flags=re.S)
-    for old, new in ((f'연구실 {MAIN}호', ANY['name']), ('<link rel="manifest" href="manifest.webmanifest">', '<link rel="manifest">'),
+    for old, new in ((f'연구실 {MAIN}호', ANY['name']), ('<link rel="manifest" href="manifest.webmanifest">\n', ''),
                      ('<link rel="modulepreload" href="app.js?v=__V__">\n', '<script type="importmap">{}</script>\n'),
                      ('<link rel="stylesheet" href="app.css', '<link rel="stylesheet" href="/fonts/noto-serif-kr/noto-serif-kr.css">\n<link rel="stylesheet" href="app.css'),
                      ('<!-- LABNEXT-HOOK -->', ''), ('</body>', NAMED + '</body>')):

@@ -10,11 +10,12 @@
   if (!/^[a-z]{8}$/.test(id)) id = '';
   var name = no ? '연구실 ' + Number(no) + '호' : '연구실', at = '__API__/r/' + id;
   window.SHELF_CONFIG = { api: id && at, room: id, no: no, name: name, firstPin: true, server: '__API__' };
-  var put = function (what, key, v) { var x = document.querySelector(what); if (x) x.setAttribute(key, v); };
+  var put = function (what, key, v) { var x = document.querySelector(what); if (x) x.setAttribute(key, v); return x; };
   document.title = name;
   put('meta[name=apple-mobile-web-app-title]', 'content', name);
   if (!id) return;
-  put('link[rel=manifest]', 'href', at + '/app.webmanifest');
+  var man = put('link[rel=manifest]', 'href', at + '/app.webmanifest');   // (the page carries none until this room is met)
+  if (!man) { man = document.createElement('link'); man.setAttribute('rel', 'manifest'); man.setAttribute('href', at + '/app.webmanifest'); document.head.appendChild(man); }
   put('link[rel=apple-touch-icon]', 'href', at + '/apple-touch-icon.png');
   put('link[rel=icon]', 'href', at + '/favicon-32.png');
   // (when it does not come — no line, a closed 연구실 — the app's own, which has no number)

@@ -1165,12 +1165,7 @@ Path('/home/user/dksdyghks.github.io/404.html').write_text(NOT_FOUND)
 
 # the apps behind the doors (연구실 책장: shelf/) — each folder stands alone
 import hashlib, shutil
-try:  # the serif face, cut to the letters the site shows: rebuilt only when those letters change
-    import serif_subset
-    if serif_subset.build():
-        print('rebuilt fonts/noto-serif-kr')
-except ImportError as err:
-    print('WARNING: fonts/noto-serif-kr was not checked against new letters (pip install fonttools brotli):', err)
+# (serif_subset.py was removed in the 2026-12-30 cleanup: fonts/noto-serif-kr is no longer rebuilt here)
 fsrc, fdst = Path('/home/user/yohan-ahn/fonts'), Path('/home/user/dksdyghks.github.io/fonts')
 if fsrc.exists():  # self-hosted web fonts shared by the homepage and both apps
     if fdst.exists():
@@ -1253,7 +1248,7 @@ if odst.exists():
 odst.mkdir(parents=True)
 (odst / 'index.html').write_text("""<!doctype html>
 <html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>연구실 1502호</title><meta name="robots" content="noindex"><link rel="canonical" href="https://0128.kr/1502/">
+<title>연구실 1502호</title><meta name="robots" content="noindex">
 <script>location.replace('/1502/' + location.search + location.hash);</script>
 <noscript><meta http-equiv="refresh" content="0; url=/1502/"></noscript>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0A1426;color:#C7D0DD;font:15px/1.6 system-ui,sans-serif}a{color:#F2D7A6}</style>
@@ -1278,8 +1273,7 @@ print('built', len(artifact), len(page))
 # rebuild from the repository alone; PINs are never in these files (the doors hold only salted digests)
 sdst = Path('/home/user/dksdyghks.github.io/_src/site')
 sdst.mkdir(parents=True, exist_ok=True)
-for name in ('build.py', 'taegukgi.py', 'topicmap.py', 'make_log.py', 'make_lab.py', 'serif_subset.py', 'home_fonts.py', 'style.css', 'script.js',
-             'doors.css', 'doors.js', 'photo.json', 'photo-src.jpg', 'make_photo.py', 'make_hero.py', 'hero.json', 'hero-src.jpg', 'hero-src-wide.jpg', 'catwalk.svg', 'catpeek.svg'):
+for name in ('build.py', 'make_log.py', 'make_lab.py', 'home_fonts.py', 'style.css', 'script.js', 'doors.js'):
     shutil.copy2(Path('/home/user/yohan-ahn') / name, sdst / name)
 if (sdst / 'logos').exists():
     shutil.rmtree(sdst / 'logos')
