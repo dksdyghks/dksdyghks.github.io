@@ -11,16 +11,17 @@ const SITE = 'https://shelf-1502.pages.dev';
 
 for (const room of ['1502', 'r']) {
   const html = file(room + '/index.html'), tag = /<meta charset="utf-8">\n<script>(.*?)<\/script>\n<meta name="viewport"/s.exec(html);
-  // the page's first script, with what a browser has (box: what an earlier worker has put by, name → words)
-  const open = async ({ search = '', hash = '', standalone = false, box = {} } = {}) => {
-    const got = { went: [], workers: [], sent: null, box };
+  // the page's first script, with what a browser has (box: what an earlier worker has put by, name → words; notes: its localStorage)
+  const open = async ({ search = '', hash = '', standalone = false, box = {}, notes = new Map() } = {}) => {
+    const got = { went: [], workers: [], sent: null };
     const element = () => ({ append(x) { this.in = x; }, submit() { got.sent = { to: this.action, how: [this.method, this.enctype], name: this.in.name, files: this.in.files, from: got.referrer }; } });
     const document = { createElement: element, head: { append: (m) => { got.referrer = m.content; } }, documentElement: { append() {} } };
     const location = { origin: 'https://0128.kr', search, hash, replace: (to) => got.went.push(to) };
-    const caches = { open: async (name) => (assert.equal(name, 'shelf-inbox:https://0128.kr/1502/'), { keys: async () => Object.keys(box), match: async (k) => new Response(box[k], { headers: { 'content-type': 'application/pdf', 'x-name': encodeURIComponent(k) } }) }) };
+    const caches = { open: async (name) => (assert.equal(name, 'shelf-inbox:https://0128.kr/1502/'), { keys: async () => Object.keys(box).map((url) => ({ url })), match: async ({ url }) => new Response(box[url], { headers: { 'content-type': 'application/pdf', 'x-name': encodeURIComponent(url) } }) }) };
+    const localStorage = { getItem: (k) => notes.get(k) ?? null, setItem: (k, v) => { if (notes.full) throw new Error('QuotaExceededError'); notes.set(k, v); } };
     class DataTransfer { files = []; items = { add: (f) => this.files.push(f) }; }
     const window = { caches, stop() {} }, navigator = { serviceWorker: { register: async (at) => { got.workers.push(at); } } };
-    new Function('window', 'location', 'document', 'caches', 'navigator', 'matchMedia', 'DataTransfer', tag[1])(window, location, document, caches, navigator, () => ({ matches: standalone }), DataTransfer);
+    new Function('window', 'location', 'document', 'caches', 'navigator', 'matchMedia', 'DataTransfer', 'localStorage', tag[1])(window, location, document, caches, navigator, () => ({ matches: standalone }), DataTransfer, localStorage);
     await new Promise((r) => setTimeout(r, 20));
     return got;
   };
@@ -51,11 +52,28 @@ for (const room of ['1502', 'r']) {
     assert.deepEqual([r.status, r.headers.get('location')], [307, `${SITE}/${room}/share?0305=abcdefgh`]);
     for (const [method, url] of [['GET', `/${room}/`], ['GET', `/${room}/share`], ['POST', `/${room}/other`]]) assert.equal(await w.asked(method, 'https://0128.kr' + url), null, method + ' ' + url);
   });
-  if (room === '1502') test('1502: files a worker of before the move has put by here go on too, and stay here as well', async () => {
-    const box = { '가상.pdf': '%PDF-1.7 하나', '둘.pdf': '%PDF-1.4 둘' }, got = await open({ search: '?shared=1', box });
+  if (room === '1502') test('1502: files a worker of before the move has put by here go on when the installed app is opened, once each, and stay here as well', async () => {
+    const box = { '가상.pdf': '%PDF-1.7 하나', '둘.pdf': '%PDF-1.4 둘' }, notes = new Map(), app = () => open({ standalone: true, box, notes });
+    // (the new address's own worker takes the form: the first opening only goes there, which puts it in its place)
+    let got = await app();
+    assert.deepEqual([got.went, got.sent], [[`${SITE}/1502/`], null]);
+    got = await app();
     assert.deepEqual([got.went, got.sent.to, got.sent.how, got.sent.name, got.sent.from], [[], `${SITE}/1502/share`, ['post', 'multipart/form-data'], 'pdf', 'no-referrer']);
     assert.deepEqual(await Promise.all(got.sent.files.map(async (f) => [f.name, f.type, await f.text()])), [['가상.pdf', 'application/pdf', '%PDF-1.7 하나'], ['둘.pdf', 'application/pdf', '%PDF-1.4 둘']]);
-    assert.equal(Object.keys(box).length, 2);
+    got = await app();
+    assert.deepEqual([got.went, got.sent], [[`${SITE}/1502/`], null], 'not a second time');
+    box['셋.pdf'] = '%PDF-1.4 셋';
+    got = await open({ search: '?shared=1', box, notes });
+    assert.deepEqual([got.went, got.sent.files.map((f) => f.name)], [[], ['셋.pdf']]);
+    assert.equal(Object.keys(box).length, 3);
+  });
+  if (room === '1502') test('1502: a file shared here before one has been to the new address is said not to have come; no page is kept from going on', async () => {
+    const box = { '가상.pdf': '%PDF-1.7 하나' }, notes = new Map();
+    assert.deepEqual((await open({ search: '?shared=1', box, notes })).went, [`${SITE}/1502/?shared=1#unshared=1`]);
+    assert.deepEqual((await open({ standalone: true, box, notes })).sent.files.map((f) => f.name), ['가상.pdf'], 'and goes the next time');
     assert.deepEqual((await open({ search: '?shared=1' })).went, [`${SITE}/1502/?shared=1`], 'nothing put by');
+    assert.deepEqual((await open({ box })).went, [`${SITE}/1502/`], 'no app here');
+    assert.deepEqual((await open({ standalone: true, box, notes: Object.assign(new Map(), { full: true }) })).went, [`${SITE}/1502/`], 'nowhere to note it');
+    assert.deepEqual((await open({ standalone: true, box, notes: new Map([['shelf:carried', '{']]) })).went, [`${SITE}/1502/`], 'a note that cannot be read');
   });
 }

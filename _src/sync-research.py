@@ -57,31 +57,39 @@ NAMED = "<script>document.querySelectorAll('.brand b, .brand-big').forEach(funct
 SITE = 'https://shelf-1502.pages.dev'
 
 
-# (?shared=1: a worker of before the move has put shared files by at this address (1502's; its inbox is left as it is). They go
-# on as the same form, from nobody: the new address takes none from another site, and asks about one that says nothing)
-CARRY = """if (location.search === '?shared=1' && window.caches) {
+# (files a worker of before the move has put by at this address, 1502's: when the installed app is opened they go on as the same
+# form, from nobody: the new address takes none from another site, and asks about one that says nothing. Its own worker takes the
+# form, so one has to have been there first: until then the page only goes there, and a file shared just now — ?shared=1 — is said
+# not to have come. What has gone is noted, once each; the inbox is left as it is)
+CARRY = """var shared = location.search === '?shared=1';
+if (window.caches && (app || shared)) caches.open('shelf-inbox:' + location.origin + '/1502/').then(async function (box) {
+  var been = localStorage.getItem('shelf:carried'), gone = JSON.parse(been || '[]');
+  var keys = (await box.keys()).filter(function (k) { return !gone.includes(k.url); });
+  if (!been) localStorage.setItem('shelf:carried', '[]');
+  if (!been || !keys.length) return go(shared && keys.length ? '#unshared=' + keys.length : '');
   window.stop();
-  caches.open('shelf-inbox:' + location.origin + '/1502/').then(async function (box) {
-    var form = document.createElement('form'), input = document.createElement('input'), meta = document.createElement('meta'), files = new DataTransfer();
-    for (var key of await box.keys()) {
-      var r = await box.match(key);
-      files.items.add(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || '공유한 PDF.pdf'), { type: r.headers.get('content-type') }));
-    }
-    if (!files.files.length) return go();
-    meta.name = 'referrer'; meta.content = 'no-referrer'; document.head.append(meta);
-    input.type = 'file'; input.name = 'pdf'; input.multiple = true; input.files = files.files;
-    form.method = 'post'; form.enctype = 'multipart/form-data'; form.action = '__TO__share'; form.hidden = true;
-    form.append(input); document.documentElement.append(form); form.submit();
-  }).catch(go);
-} else go();
+  var form = document.createElement('form'), input = document.createElement('input'), meta = document.createElement('meta'), files = new DataTransfer();
+  for (var key of keys) {
+    var r = await box.match(key);
+    files.items.add(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || '공유한 PDF.pdf'), { type: r.headers.get('content-type') }));
+  }
+  meta.name = 'referrer'; meta.content = 'no-referrer'; document.head.append(meta);
+  input.type = 'file'; input.name = 'pdf'; input.multiple = true; input.files = files.files;
+  form.method = 'post'; form.enctype = 'multipart/form-data'; form.action = '__TO__share'; form.hidden = true;
+  form.append(input); document.documentElement.append(form);
+  localStorage.setItem('shelf:carried', JSON.stringify(gone.concat(keys.map(function (k) { return k.url; }))));
+  form.submit();
+}).catch(function () { go(); });
+else go();
 """
 
 
 def redirect_tag(room):
     """The first thing the page does: on to shelf-1502.pages.dev with whatever followed the address (?0417, #i=…, #docs …)."""
     to = f'{SITE}/{room}/'
-    return (f"<script>function go() {{ location.replace('{to}' + location.search + location.hash); }}\n"
-            "if (navigator.serviceWorker && matchMedia('(display-mode: standalone)').matches) navigator.serviceWorker.register('sw.js').catch(function () {});\n"
+    return (f"<script>function go(hash) {{ location.replace('{to}' + location.search + (hash || location.hash)); }}\n"
+            "var app = matchMedia('(display-mode: standalone)').matches;\n"
+            "if (app && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(function () {});\n"
             + (CARRY.replace('__TO__', to) if room == MAIN else 'go();\n') + '</script>\n')
 
 
