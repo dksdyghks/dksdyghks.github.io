@@ -91,6 +91,6 @@ python3 -B _src/test-publications.py         # 도구와 인용 파일의 시험
 
 ## 낡았지만 남겨 둔 것
 
-- `build.py`만 부르는 것: `site/topicmap.py`, `taegukgi.py`, `serif_subset.py`, `doors.css`, `catpeek.svg`, `catwalk.svg`, `make_hero.py`와 `hero*`. `site/shelf-icon/`은 아무도 부르지 않습니다.
+- `build.py`만 부르던 것(`site/topicmap.py`, `taegukgi.py`, `serif_subset.py`, `doors.css`, `catpeek.svg`, `catwalk.svg`, `make_hero.py`와 `hero*`, `make_photo.py`와 `photo*`, `site/shelf-icon/`)은 2026-12-30 1+2단계 정리로 지웠습니다.
 - `tools/sg/`, `tools/yd/`, `tools/cat/`, `tools/lh/`, `tools/judgment/`: 2026년 11월의 시험과 그림. 점검이 돌리지 않으며 지금 화면과 맞는지 확인하지 않았습니다.
 - `tools/logo/`(아이콘을 그리는 도구)와 `tools/psat/`(송공 문항 검증)도 손으로 돌릴 때만 씁니다. `qr/`은 명함용 그림입니다.

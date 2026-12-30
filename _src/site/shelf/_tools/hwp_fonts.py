@@ -22,8 +22,20 @@ from fontTools import subset
 from fontTools.ttLib import TTFont
 
 ROOT = Path(__file__).resolve().parents[4]
-sys.path.insert(0, str(ROOT / '_src' / 'site'))
-from serif_subset import ranges  # noqa: E402
+
+
+def ranges(cps):
+    """A CSS unicode-range list (U+A, U+A-B, …) for the code points given."""
+    cps = sorted(set(cps))
+    out, i = [], 0
+    while i < len(cps):
+        j = i
+        while j + 1 < len(cps) and cps[j + 1] == cps[j] + 1:
+            j += 1
+        out.append(f'U+{cps[i]:X}' if i == j else f'U+{cps[i]:X}-{cps[j]:X}')
+        i = j + 1
+    return ','.join(out)
+
 
 OUT = ROOT / 'fonts' / 'hwp'
 span = lambda a, b: map(chr, range(ord(a), ord(b) + 1))  # noqa: E731
