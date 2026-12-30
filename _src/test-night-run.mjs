@@ -66,3 +66,18 @@ test('check-index.sh: the index is read whole and the tools are tried; what only
   for (const n of js.split(',')) assert.ok(fs.existsSync(path.join(root, `_src/test-${n}.mjs`)), n);
   for (const n of py.split(',').filter((x) => !x.includes('*'))) assert.ok(fs.existsSync(path.join(root, `_src/test-${n}.py`)), n);
 });
+test('check-index.sh: a file of the batch that is no JSON stops the night, and is named', () => {
+  const p = place(), sh = text('_src/kci-harvest/check-index.sh'), git = (...a) => { const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.invalid', ...a], { cwd: p.dir, encoding: 'utf8', env }); assert.equal(r.status, 0, r.stderr); };
+  p.put('_src/kci-harvest/check-index.sh', sh); p.put('_src/check-public-coverage.py', '');
+  for (const [, names, kind] of sh.matchAll(/_src\/test-\{([^}]*)\}\.(py|mjs)/g)) for (const n of names.split(',')) p.put(`_src/test-${n.replace('*', 'x')}.${kind}`, '');
+  p.put('1502/lawidx.json', '{}'); p.put('1502/precq/late.json', '[]'); p.put('1502/precq/old.json', '[]'); p.put('.gitignore', 'output\nsummary\n');
+  git('init', '-q'); git('add', '-A'); git('commit', '-q', '-m', 'first');
+  const check = () => p.bash(['_src/kci-harvest/check-index.sh', '1502/precq', '1502/lawidx.json']);
+  p.put('1502/precq/late.json', '["가"]'); fs.rmSync(p.at('1502/precq/old.json'));
+  let r = check(); assert.equal(r.status, 0, r.out); assert.match(r.output, /^changed=true$/m);
+  for (const f of ['1502/precq/late.json', '1502/lawidx.json']) {
+    p.put(f, '["가'); r = check(); assert.notEqual(r.status, 0); assert.ok(r.out.includes(f + ': ')); assert.doesNotMatch(r.output, /changed=true/);
+    p.put(f, '["나"]');
+  }
+  p.gone();
+});

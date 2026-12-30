@@ -55,7 +55,7 @@
 | `lawhist/` | 조문 연혁 | 없음. `law_hist.py`를 손으로 |
 
 - `kci-journals`는 학술지 목록만 다시 받는 작업이고 손으로만 돌립니다. 시각은 모두 한국 시각입니다.
-- 작업은 `kci-harvest/check-index.sh`를 통과한 뒤에만 `publish-index.sh`로 올립니다. 색인 전체의 검사와, 색인을 만들고 읽는 코드의 시험만 봅니다. 옛 앱의 화면·출시 시험은 푸시마다 `ci.yml`이 돌리고, 깨져 있어도 그날 밤 자료를 막지 않습니다.
+- 작업은 `kci-harvest/check-index.sh`를 통과한 뒤에만 `publish-index.sh`로 올립니다. KCI 색인 전체가 서로 맞는지, 그날 바뀐 JSON이 모두 읽히는지, 색인을 만들고 읽는 코드의 시험만 봅니다. 옛 앱의 화면·출시 시험은 푸시마다 `ci.yml`이 돌리고, 깨져 있어도 그날 밤 자료를 막지 않습니다.
 - 커밋 제목에는 그날 실제로 바뀐 색인만 적힙니다. 헌재 새 결정은 저장소 비밀 `DATA_GO_KR_KEY`가 있어야 받습니다. 없으면 건너뛰고 실행 요약에 그렇게 적습니다.
 - 색인 도구는 옛 앱의 모듈도 읽습니다(`_src/site/shelf/`의 `recommend`, `laws`, `kciq`, `papers`, `naming`, `terms`, `paperonly`, `hanja`, `early-papers`, `research`, 그리고 이들이 부르는 것). 옛 앱을 정리할 때 함께 지우지 않습니다.
 - `kci-harvest/`에는 이 셸 파일들과 손으로 돌리는 수집 도구, 그리고 논문 색인을 만들 때마다 읽는 목록(`catalog-20261221/`, `early-papers.jsonl`)이 있습니다.
