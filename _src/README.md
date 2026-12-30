@@ -11,7 +11,6 @@
 | 주소 | 하는 일 | 고치는 곳 | 만들어지는 곳과 만드는 명령 |
 |---|---|---|---|
 | `/`, `/ko/` | 홈페이지 | 글은 `index.html`과 `ko/index.html`을 직접(두 언어의 글이 두 파일에 다 들어 있음). 모양과 동작은 `_src/site/style.css`, `script.js`, `doors.js` | 두 페이지 안의 사본: `python3 -B _src/site/make_home.py` |
-| `/ai/` | 문체 다듬기와 자유 토론 | `ai/` 직접 편집. PC 연결 프로그램은 `_src/debate/` | `ai/0128-Debate-v5.zip` 교체 시 안내 창의 SHA-256도 갱신. 넣은 원고와 결과는 그 기기의 브라우저(localStorage `0128-desk`)에만 있음 |
 | `/log/` | 로그 | `_src/site/log/` | `log/`: `python3 -B _src/site/make_log.py` |
 | `/lab/` | `https://shelf-1502.pages.dev/lab/` 의 연구실 관리로 보내는 페이지만(관리 화면은 비공개 저장소 `shelf-1502`) | `_src/site/make_lab.py` 안의 글 | `lab/`: `python3 -B _src/site/make_lab.py` |
 | `/1502/`, `/r/` | 화면은 `https://shelf-1502.pages.dev` 의 연구실 앱으로 보내는 페이지만(앱은 비공개 저장소 `shelf-1502`). **`1502/`의 색인은 지금의 앱과 검색이 읽는 정본**(아래 '자료 색인'), 두 폴더의 `.js`·`.css`와 `1502/vendor/`는 화면으로는 열리지 않는 옛 앱의 사본 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 두 폴더: `python3 -B _src/sync-research.py --write` |
