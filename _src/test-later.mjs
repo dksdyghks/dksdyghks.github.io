@@ -57,6 +57,7 @@ const chain = [
 ];
 for (const x of chain) put(...x);
 put('대법원', '2014-02-07', '2013다15', { refs: '대법원 1999. 4. 13. 선고 98다1003, 90001 판결, 대법원 1999. 5. 3. 선고 98다90002 판결' });
+put('대법원', '2014-03-07', '2013다16', { why: '대법원 1959. 3. 11. 선고 4291선10 판결 참조. 가상의 근로자는 2013. 9. 10. 55시간10분을 일하고 2013. 12. 3. 21억6천만 원을 받았다.' });
 const save = () => { git('add', '-A'); git('commit', '-qm', 'x'); return git('rev-parse', 'HEAD').trim(); };
 mkdirSync(at('precq')); py('prec_search.py', src, at('precq'), save()); py('prec_later.py', src, at('precq'));
 
@@ -152,6 +153,9 @@ test('a judgment the collection has not: who cites it, the one it was decided wi
   assert.deepEqual(await offered('대법원 1999-04-13 98다90001'), [false, '함께 선고된 사건의 판결이 있습니다. [대법원 1999-04-13 98다1003] 대법원 1999. 4. 13. 선고 98다1003 판결 ' + by]);
   assert.deepEqual(await offered('대법원 98다90002'), [true, by]);
   assert.deepEqual(await offered('대법원 1999-05-04 98다90002'), [true, ''], 'cited there with another day');
+  const lacked = async (no) => (await (await shelf()).laterOf('대법원', no)).by.map((b) => b.no);
+  assert.deepEqual([await lacked('55시간10'), await lacked('21억6')], [[], []], 'an amount after a day is no number');
+  assert.deepEqual(await lacked('4291선10'), ['2013다16'], 'of a kind of old the collection has none of');
   assert.deepEqual(await offered('대법원 1999-01-03 98다9', near), [false, '이 번호의 판결은 선고일이 다릅니다. [대법원 1999-01-02 98다9] 대법원 1999. 1. 2. 선고 98다9 판결']);
 });
 test('a night: the new judgments alone read, what they say of the old added once, as the whole made again says it', async () => {

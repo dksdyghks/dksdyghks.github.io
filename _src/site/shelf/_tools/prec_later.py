@@ -44,6 +44,7 @@ CONTRARY = re.compile(r'(?:이와|이에|위와|와|과|에|는|이를|견해를
 PART = re.compile(r'범위|한도|부분(?:은|을|도|에\s*한(?:하여|해))?[\s,]*(?:이를|모두|각)?\s*$')
 REPORTS = re.compile(r'\s*(?:전원합의체\s*)?(?:판결|결정)?\s*\(([^()]*(?:\([^()]*\)[^()]*)*)\)')
 PAGE = re.compile(r'공\s*((?:19|20)\d{2}\s*[상하]?|\d{3})\s*,\s*(\d+)')
+KINDS = '선 특허 민신 행재 민재심 민특항 재므 재스 준재다 고군형항 보군형공 카구'.split()   # the kinds of case it cites and has no judgment of
 
 
 def texts(repo, listing=None):
@@ -86,12 +87,13 @@ def named(text):
 class Known:
     """the judgments of the mirror by number: each as (court, number, day)"""
     def __init__(self):
-        self.by, self.courts = collections.defaultdict(set), set()
+        self.by, self.courts, self.kinds = collections.defaultdict(set), set(), set(KINDS)
 
     def add(self, court, no, day, written=''):
         self.courts.add(court)
         for one in {no, *ps.numbers(written)}:   # ('2006다1, 9': known by either)
             self.by[one].add((court, no, day))
+            self.kinds.add(re.sub(r'\d', '', one))
 
     def find(self, no, day, court):
         fit = lambda x: (x[2] == day, x[0] == court, x[1] == no)
@@ -99,8 +101,9 @@ class Known:
         return same[-1] if same and (len(same) == 1 or fit(same[-2]) < fit(same[-1])) else None
 
     def lacks(self, no, court):
-        """a court's judgment the mirror has not"""
-        return court in self.courts and not any(x[0].startswith(court) or court.startswith(x[0]) for x in self.by.get(no, ()))
+        """a court's judgment the mirror has not (of a kind of case there is: the 55시간10 and 21억6 after a day are amounts)"""
+        m = ps.NO.fullmatch(no)
+        return m and m.group(2) in self.kinds and court in self.courts and not any(x[0].startswith(court) or court.startswith(x[0]) for x in self.by.get(no, ()))
 
     def meant(self, no, day, court):
         """the 대법원 judgment of that number when the day it is named with is one slip off its own (1964. 11. 20. for 1964. 11. 24.;
