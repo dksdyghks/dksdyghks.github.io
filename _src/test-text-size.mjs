@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { plainCss } from './plain-css.mjs';
+import { stays } from './lib-room-page.mjs';
 const read = (p) => fs.readFileSync(new URL(p, import.meta.url), 'utf8');
 for (const room of ['1502']) test(room + ': every plain text size is multiplied once, and nothing else is changed', () => {
   for (const f of ['app.css', 'labnext.css']) {
@@ -44,7 +45,7 @@ after(() => browser?.close());
 async function open(room, device) {
   browser ||= await chromium.launch();
   const ctx = device.ctx || await browser.newContext({ viewport: { width: 384, height: 800 }, colorScheme: device, serviceWorkers: 'block' });
-  if (!device.ctx) await ctx.route('**/*', (r) => { const u = new URL(r.request().url()), f = new URL('..' + u.pathname.replace(/\/$/, '/index.html'), import.meta.url); return u.hostname === 'room.invalid' && fs.existsSync(f) ? r.fulfill({ body: fs.readFileSync(f), contentType: TYPES[f.pathname.split('.').pop()] }) : r.abort(); });
+  if (!device.ctx) await ctx.route('**/*', (r) => { const u = new URL(r.request().url()), f = new URL('..' + u.pathname.replace(/\/$/, '/index.html'), import.meta.url); return u.hostname === 'room.invalid' && fs.existsSync(f) ? r.fulfill({ body: f.pathname.endsWith('/index.html') ? stays(fs.readFileSync(f, 'utf8')) : fs.readFileSync(f), contentType: TYPES[f.pathname.split('.').pop()] }) : r.abort(); });
   const p = await ctx.newPage(), wrong = []; p.on('pageerror', (e) => wrong.push(String(e)));
   const go = async () => { await p.goto(`https://room.invalid/${room}/`); await p.waitForSelector('.pad button[data-d="1"]'); };
   const look = () => p.evaluate(() => document.getAnimations().forEach((a) => a.finish()) || JSON.stringify([[...document.querySelectorAll('html, body, body *')].map((e) => { const c = getComputedStyle(e); return [c.color, c.backgroundColor, c.backgroundImage, c.borderColor, c.boxShadow, c.fontFamily, c.colorScheme]; }),
