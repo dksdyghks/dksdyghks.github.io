@@ -1,5 +1,5 @@
 import {collect} from './transport.js?v=4';
-import {saveProgress,restoreProgress} from './resume.js?v=3';
+import {saveProgress,restoreProgress} from './resume.js?v=4';
 import {splitReply} from './compare.js?v=2';
 import {size,maximum,sections,review,combine,comparePart} from './manuscript.js?v=2';
 const $=id=>document.getElementById(id);
@@ -11,6 +11,8 @@ if(location.hash) history.replaceState(null,'',location.pathname);
 const base=ticket&&+ticket[1]>=1024&&+ticket[1]<=65535?'http://127.0.0.1:'+ticket[1]:'';
 let version=5,legacy=false,session='', mode='edit', job=null, controller=null, tab='final';
 const editing=()=>mode==='edit';
+// The connecting program is a Windows one: elsewhere there is only the example to look at.
+document.body.classList.toggle('away',!base&&!/Windows/.test(navigator.userAgent));
 const other=x=>x==='Claude'?'GPT':'Claude';
 const order=(j,i)=>i%2===0?j.first:other(j.first);
 const ex='선거관리위원회의 독립성을 보장하는 것은 매우 중요한 의미를 가진다. 그러나 선거관리위원회의 독립성이 보장된다는 것이 선거관리위원회의 모든 활동에 대하여 외부의 통제가 배제되어야 한다는 것을 의미하는 것은 아니다.';
@@ -113,8 +115,40 @@ function plan(){
 function count(){
  plan();
  $('inputError').textContent=size(field.value)>maximum?'원문은 최대 100,000자까지 입력할 수 있습니다.':'';
- $('example').hidden=!!field.value;
+ $('example').hidden=!!field.value;$('clear').hidden=!field.value;
 }
+// What was typed and what the two have said stay on this device, one record, until they are cleared; another tab open here follows it.
+const slot='0128-desk';let unkept=false;
+function keep(){
+ const j=job&&!job.sample?job:{mode,source:field.value,note:$('note').value,first:$('first').value,total:+$('total').value,replies:[]};
+ const full=!!(j.source||j.note);
+ try{
+  if(full)localStorage.setItem(slot,saveProgress(j,$('gpt').value,$('claude').value));
+  else localStorage.removeItem(slot);
+  unkept=false;
+ }catch{unkept=full;}
+}
+function reopen(){
+ try{
+  const kept=JSON.parse(localStorage.getItem(slot));
+  if(!kept)return;
+  back();fill(kept);
+  if(kept.replies.length)show({...kept,parts:sections(kept.source),sample:false});
+ }catch{back();}
+}
+function fill(saved){
+ choose(saved.mode);
+ for(const id of ['gpt','claude','first','total'])if(Array.from($(id).options).some(o=>o.value===String(saved[id])))$(id).value=String(saved[id]);
+ field.value=saved.source;$('note').value=saved.note;
+ extra(!!saved.note);options();count();
+}
+function show(j){
+ job=j;
+ $('start').hidden=true;$('work').hidden=false;$('discussion').open=true;
+ window.scrollTo(0,0);warn('');present();
+}
+// What to do once the PC is lost
+const again=()=>unkept?'먼저 ‘기록 저장’을 누르세요. PC 프로그램에서 토론실을 다시 연 뒤 ‘기록 불러오기’로 이어갈 수 있습니다.':'PC 프로그램에서 토론실을 다시 열면 여기서부터 이어집니다.';
 function extra(open){$('note').hidden=!open;$('add').textContent=open?'− 요청 사항':$('note').value.trim()?'＋ 요청 사항 있음':'＋ 요청 사항';$('add').setAttribute('aria-expanded',String(open));}
 function warn(s){$('notice').textContent=s;}
 function refreshDraft(){
@@ -137,7 +171,7 @@ function showComparison(a,p,i){
  }
  if(p.valid&&p.source!==p.draft){
   reflect();
-  button.addEventListener('click',()=>{p.keep=!p.keep;reflect();refreshDraft();});
+  button.addEventListener('click',()=>{p.keep=!p.keep;reflect();refreshDraft();keep();});
   header.append(button);
  }else header.append(e('small',p.valid?'변경 없음':'수정문을 구분할 수 없어 원문 유지'));
  const edits=comparePart(p.source,p.draft);
@@ -235,6 +269,7 @@ function present(){
  }
  if(finished&&edit&&!j.review){
   j.review=review(j.parts,j.replies,j.total);
+  for(const i of j.keeps??[])j.review[i].keep=true;
   refreshDraft();
   $('result').hidden=false;
   view('final');
@@ -289,7 +324,7 @@ async function proceed(opusOnce=false){
     gpt:$('gpt').value,claude},who,active.signal);
    if(active.signal.aborted)throw active.signal.reason;
    if(!data.text||data.who!==order(j,j.replies.length))throw new Error('발언 순서를 확인할 수 없어 멈췄습니다.');
-   j.raiseFor='';j.canUseOpus=false;connection();j.replies.push(data);
+   j.raiseFor='';j.canUseOpus=false;connection();j.replies.push(data);keep();
    if(j.replies.length<j.parts.length*j.total)present();
   }
  }catch(err){
@@ -299,7 +334,7 @@ async function proceed(opusOnce=false){
   if(err.raiseLimit===true&&order(j,j.replies.length)==='Claude')j.raiseFor=j.requestModel;
   if(err.raiseLimit===false&&j.raiseFor===j.requestModel)j.raiseFor='';
   if(err instanceof TypeError&&!active.signal.aborted)checkLink();
-  warn(active.signal.aborted?'중단했습니다. 이미 보낸 요청에는 비용이 들 수 있습니다.':err instanceof TypeError?'PC가 응답하지 않습니다. 먼저 기록을 저장하세요. 새로 연결한 탭에서 ‘기록 불러오기’로 이어갈 수 있습니다.':err.message);
+  warn(active.signal.aborted?'중단했습니다. 이미 보낸 요청에는 비용이 들 수 있습니다.':err instanceof TypeError?'PC가 응답하지 않습니다. '+again():err.message);
  }finally{controller=null;present();}
 }
 function start(sample){
@@ -307,7 +342,7 @@ function start(sample){
  const source=sample?(editing()?ex:issue):field.value;
  if(size(source)>maximum){count();return;}
  if(!source.trim()){$('inputError').textContent=editing()?'다듬을 원문을 입력하세요.':'토론할 주제를 입력하세요.';field.focus();return;}
- if(!sample&&!session){showLink('아직 연결되지 않았습니다. 원고를 복사한 뒤 PC 프로그램에서 새 탭을 열어 주세요.');return;}
+ if(!sample&&!session){showLink('아직 연결되지 않았습니다. PC 프로그램에서 토론실을 열면 이 글이 그대로 이어집니다.');return;}
  if(!sample&&/sk-[a-zA-Z0-9_-]{16,}/.test(source+$('note').value)){$('inputError').textContent='API 키로 보이는 부분을 지운 뒤 다시 시도하세요.';return;}
  const setup=options();
  const parts=sections(source,legacy?4000:8000);
@@ -315,26 +350,26 @@ function start(sample){
  if(!sample&&legacy&&(setup.gpt==='gpt-6.3-astra'||setup.claude==='claude-fable-5-2'||parts.length*setup.total>40)){
   showLink('이 작업은 PC 프로그램 v5를 사용해 주세요. 원고를 복사한 뒤 기존 프로그램을 닫고 새 버전으로 열어 주세요.');return;
  }
- job={...setup,mode,source,parts,note:sample?'':$('note').value.trim(),sample,replies:[]};
+ const j={...setup,mode,source,parts,note:sample?'':$('note').value.trim(),sample,replies:[]};
  if(sample){
-  job.total=4;job.first='GPT';
-  job.replies=(editing()?mock:debateExample).map((text,i)=>({who:order(job,i),model:'예시',text,input:0,output:0}));
+  j.total=4;j.first='GPT';
+  j.replies=(editing()?mock:debateExample).map((text,i)=>({who:order(j,i),model:'예시',text,input:0,output:0}));
  }
- $('start').hidden=true;$('work').hidden=false;$('discussion').open=true;
- $('workTitle').focus();window.scrollTo(0,0);warn('');
- if(sample)present();else proceed();
+ show(j);$('workTitle').focus();
+ if(!sample)proceed();
 }
-function back(clear=false){
+function back(clear){
  if(controller)return;
  if(clear){field.value=$('note').value='';extra(false);count();}
  job=null;$('first').disabled=$('total').disabled=false;
  $('turns').replaceChildren();$('reading').replaceChildren();$('checks').textContent='';
  $('partial').textContent='';$('fallback').hidden=true;$('config').disabled=false;
- $('start').hidden=false;$('work').hidden=true;window.scrollTo(0,0);field.focus();
+ $('start').hidden=false;$('work').hidden=true;
 }
+function leave(clear=false){back(clear);keep();window.scrollTo(0,0);field.focus();}
 click('add',()=>{extra($('note').hidden);if(!$('note').hidden)$('note').focus();});
-click('example',()=>{field.value=editing()?ex:issue;count();field.focus();});
-click('edit',()=>choose('edit'));click('debate',()=>choose('debate'));
+click('example',()=>{field.value=editing()?ex:issue;count();keep();field.focus();});
+for(const m of ['edit','debate'])click(m,()=>{choose(m);keep();});
 async function checkLink(show=false){
  if(!session){if(show)showLink();return;}
  try{
@@ -343,7 +378,7 @@ async function checkLink(show=false){
   connection();
   if(show&&!$('link').open)showLink('PC 연결이 확인되었습니다. API 키는 발언을 요청할 때 확인합니다.');
  }catch{
-  const msg=job&&!job.sample?'PC 연결을 확인할 수 없습니다. 먼저 ‘기록 저장’을 누르세요. 새로 연결한 탭에서 ‘기록 불러오기’로 이어갈 수 있습니다.':'PC 연결을 확인할 수 없습니다. 입력한 글을 복사해 두고 PC 프로그램에서 새 탭을 열어 주세요.';
+  const msg='PC 연결을 확인할 수 없습니다. '+again();
   $('state').textContent=session?'연결 확인 필요':'다시 연결';
   $('connect').classList.toggle('linked',false);
   if(show&&!$('link').open)showLink(msg);
@@ -353,7 +388,7 @@ async function checkLink(show=false){
 window.addEventListener('focus',()=>{if(!controller&&!$('link').open)checkLink();});
 click('connect',()=>checkLink(true));click('config',()=>$('settings').showModal());click('models',()=>$('settings').showModal());
 for(const x of document.querySelectorAll('.close'))x.onclick=()=>x.closest('dialog').close();
-$('settings').onclose=options;
+$('settings').onclose=()=>{options();keep();};
 click('begin',()=>start(false));click('preview',()=>start(true));
 click('stop',()=>controller?.abort());click('retry',()=>proceed());
 click('opusOnce',()=>{if(job?.canUseOpus&&!job.pending&&!controller)return proceed(true);});
@@ -361,8 +396,9 @@ click('copyPartial',async()=>{
  try{await navigator.clipboard.writeText($('partial').textContent);$('copyPartial').textContent='복사 완료';}
  catch{warn('중간본을 선택해 직접 복사하세요.');}
 });
-click('back',()=>{if(job.sample||!job.replies.length||confirm('토론 기록을 닫고 입력 화면으로 돌아갈까요? 원문은 유지됩니다.'))back();});
-click('fresh',()=>$('confirm').showModal());click('yes',()=>{$('confirm').close();back(true);});
+click('back',()=>{if(job.sample||!job.replies.length||confirm('토론 기록을 닫고 입력 화면으로 돌아갈까요? 원문은 유지됩니다.'))leave();});
+for(const id of ['fresh','clear'])click(id,()=>$('confirm').showModal());
+click('yes',()=>{$('confirm').close();leave(true);});
 for(const k of ['original','diff','final'])click(k,()=>view(k));
 click('copy',async()=>{
  const saved=job,name=tab;
@@ -387,13 +423,7 @@ $('recordFile').addEventListener('change',async()=>{
   const values=id=>Array.from($(id).options,o=>o.value);
   const saved=restoreProgress(raw,{...options(),note:$('note').value,models:{GPT:values('gpt'),Claude:values('claude')}});
   if(field.value&&field.value!==saved.source&&!confirm('입력 중인 원문을 저장한 기록으로 교체할까요?'))return;
-  choose(saved.mode);
-  for(const id of ['gpt','claude','first','total'])$(id).value=String(saved[id]);
-  field.value=saved.source;$('note').value=saved.note;
-  extra(!!saved.note);options();count();
-  job=saved;
-  $('start').hidden=true;$('work').hidden=false;$('discussion').open=true;
-  $('workTitle').focus();window.scrollTo(0,0);present();
+  fill(saved);show(saved);keep();$('workTitle').focus();
   const done=saved.replies.length,remain=saved.total*saved.parts.length-done;
   const legacyNote=saved.old?'이전 기록은 요청 사항과 원문이 구분되지 않습니다. 원문 끝을 확인하세요. 별도 요청이 있었다면 입력 화면에서 같은 요청 사항을 입력한 뒤 다시 불러오세요. 이전 토큰 수는 집계에서 제외됩니다.\n':'';
   warn(legacyNote+'구간별 '+saved.total+'회 중 총 '+done+'회 복원 · 남은 요청 '+remain+'회. 기록을 확인하고 ‘이어서 진행’을 누르세요.');
@@ -414,7 +444,8 @@ click('download',()=>{
  const a=e('a');a.href=URL.createObjectURL(new Blob(['\uFEFF'+lines.filter(Boolean).join('\n\n')],{type:'text/plain;charset=utf-8'}));
  a.download='0128-'+(job.sample?'예시-':'')+(editing()?'교정':'토론')+'.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
 });
-field.oninput=count;
+field.oninput=()=>{count();keep();};
+$('note').addEventListener('input',keep);
 for(const el of [field,$('note')])el.addEventListener('paste',event=>{
  const text=(event.clipboardData?.getData('text/plain')??'').replace(/\r\n?/g,'\n');
  const proposed=el.value.slice(0,el.selectionStart)+text+el.value.slice(el.selectionEnd);
@@ -424,6 +455,9 @@ for(const el of [field,$('note')])el.addEventListener('paste',event=>{
   $('inputError').textContent=isSource?'원문은 최대 100,000자까지 입력할 수 있습니다.':'요청 사항은 700자 이내로 입력하세요. 긴 원고는 위쪽 원문 칸에 넣어 주세요.';
  }
 });
-window.addEventListener('beforeunload',event=>{if(controller||job&&!job.sample&&job.replies.length<job.parts.length*job.total){event.preventDefault();event.returnValue=true;}});
+window.addEventListener('beforeunload',event=>{if(controller||unkept){event.preventDefault();event.returnValue=true;}});
 if(window.top!==window){document.body.replaceChildren('별도 탭에서 열어 주세요.');}
-else{count();choose('edit');options();pair();}
+else{
+ choose('edit');options();reopen();pair();
+ window.addEventListener('storage',ev=>{if(ev.key===slot&&!controller){if(ev.newValue)reopen();else back(true);}});
+}

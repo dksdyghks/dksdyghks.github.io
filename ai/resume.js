@@ -3,9 +3,11 @@ const format='0128-desk-3';
 const bad=()=>{throw new Error('중단된 토론실 기록인지 확인하세요. 파일에서 진행 순서를 복원할 수 없습니다.');};
 
 // Whitelist only manuscript and review fields. No connection or credential data.
+// (keeps: of a finished job, the sections whose original was chosen)
 export function saveProgress(j,gpt,claude){
- const {source,note,first,total,mode,raiseFor}=j;
+ const {source,note,first,total,mode,raiseFor,review}=j;
  return JSON.stringify({format,source,note,first,total,mode,gpt,claude,raiseFor,
+  keeps:review?.flatMap((p,i)=>p.keep?[i]:[]),
   replies:j.replies.map(({who,model,input,output,text})=>({who,model,input,output,text}))},null,2);
 }
 

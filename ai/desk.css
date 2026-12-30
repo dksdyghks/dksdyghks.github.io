@@ -1,6 +1,7 @@
 :root{font-family:"Pretendard Variable","Apple SD Gothic Neo","Malgun Gothic",sans-serif;color:#171A21;background:#F4F2ED;--line:#DFD9CD;--muted:#5A5E69;--green:#22365F;--coral:#A97F35;--ink:#171A21;--card:#FFFFFF;--wash:#EAE6DC}
 *{box-sizing:border-box}
-[hidden]{display:none!important}
+[hidden],body:not(.away) #elsewhere,.away :is(#lead,.paper,#connect,#config,#restore,#guidance,#fresh,footer){display:none!important}
+.away .meta{justify-content:center}.away .meta .spacer{display:none}
 body{margin:0;-webkit-font-smoothing:antialiased;letter-spacing:-.023em}
 button,a,select,textarea{font:inherit;color:inherit;letter-spacing:inherit}
 button,select,a{cursor:pointer;touch-action:manipulation}
