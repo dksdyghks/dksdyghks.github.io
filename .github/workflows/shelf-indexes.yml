@@ -105,4 +105,4 @@ jobs:
         env:
           CHECKED_TREE: ${{ steps.checks.outputs.tree }}
           GH_TOKEN: ${{ github.token }}
-        run: bash _src/kci-harvest/publish-index.sh "연구실 주간 색인 · 판결·법령·행정규칙·자치법규와 KCI 논문"
+        run: bash _src/kci-harvest/publish-index.sh "연구실 주간 색인"

@@ -1,5 +1,5 @@
 // The PDF that Chrome saved for an original pressed in the room: read from the disk, handed to the room's page, the room brought to the front.
-import { WAIT, answers, fileUrl, isPdf, pressFrom, siteOf } from './which.js';
+import { WAIT, answers, fileUrl, isPdf, isRoom, pressFrom } from './which.js';
 
 const PART = 6e6;   // bytes in one message (Chrome takes 64 MB, as text)
 // This worker sleeps between two events: what it knows is in Chrome's memory (never on the disk), and is changed by one event at a time.
@@ -31,7 +31,7 @@ chrome.downloads.onCreated.addListener(({ id }) => {
 chrome.downloads.onChanged.addListener(async ({ id, state }) => {
   if (state?.current !== 'complete') return;
   const [item] = await chrome.downloads.search({ id });
-  if (!item || siteOf(item.url) === '0128.kr') return;   // (off Chrome's list already; the room's own file)
+  if (!item || isRoom(item.url)) return;   // (off Chrome's list already; the room's own file)
   let to = null;
   const look = () => note((k) => {
     to = isPdf(item) ? answers(item, k.fronts[id], k.pressed, k.tabs) : null;

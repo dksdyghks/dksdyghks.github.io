@@ -3,8 +3,6 @@
 set -euo pipefail
 : "${GITHUB_OUTPUT:?}"
 (( $# > 0 ))
-python3 -B _src/sync-research.py --write
-python3 -B _src/sync-research.py
 git add -A -- "$@"
 git diff --exit-code --stat
 if git diff --cached --quiet; then
@@ -27,7 +25,16 @@ else
   [[ $? == 1 ]] || exit 1
 fi
 echo 'Credential matches: 0'
-python3 -B _src/check-public-coverage.py >/dev/null   # (the index whole: every file the manifest's, all in agreement)
-sh _src/predeploy.sh HEAD   # (every stage must pass)
+# (a file cut short is a failure of the search until the next night: every JSON of the batch is read, the names of laws and cases too)
+git diff --cached --name-only -z --diff-filter=d -- '1502/*.json' | xargs -0r python3 -c '
+import json, sys
+for f in sys.argv[1:]:
+    try: json.load(open(f, encoding="utf-8"))
+    except ValueError as e: sys.exit(f"{f}: {e}")'
+python3 -B _src/check-public-coverage.py >/dev/null   # (KCI's index whole: every file the manifest's, all in agreement)
+# The tools that made it and those that read it. Not the old app's own tests (ci.yml runs them on every push): none of
+# them says anything of the night's papers, and one broken there would hold the papers back.
+for t in _src/test-{kci-*,society-matching,source31}.py; do python3 -B "$t"; done
+node --test --test-skip-pattern='preloaded modules' _src/test-{kci,kciq-more,kciq-refresh,kciq-reopen,early-papers,court-identity,joined-identity,lead-index}.mjs
 echo "tree=$(git write-tree)" >>"$GITHUB_OUTPUT"
 echo 'changed=true' >>"$GITHUB_OUTPUT"

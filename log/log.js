@@ -234,6 +234,8 @@ app.addEventListener('focusin',(e)=>{const id = idOf(e);if(id && !saveData())war
 }
 const plainPost =(x)=>(x && x.excerpt ?{...x,excerpt: plainEx(x.excerpt)}: x);
 const IMG_LINE = /^\s*!\[([^\]]*)\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)(?:\{(small|medium|large|pair)\})?\s*$/;
+const capOut =(cap)=> cap.trim().replaceAll(']','\u2063］');
+const photoLine =(l)=>{const m = IMG_LINE.exec(l);if(m)m[1]= m[1].replaceAll('\u2063］',']');return m;};
 const BOLD = /\*\*(?=\S)([\s\S]*?\S)\*\*/g;
 const isRule =(l)=> l.trim()=== '---';
 const headOf =(l)=>{const m = /^##[ \t]+(.*\S)\s*$/.exec(l);return m ? m[1]: null;};
@@ -293,7 +295,7 @@ const figure =(m,sz,lazy)=> `<figure${sz ? ` data-s="${sz}"` : ''}><img ${imgAtt
 const flushP =()=>{if(para.length)out.push('<p>' + para.join('<br>')+ '</p>');para =[];};
 const flushQ =()=>{if(quote){const ps = quote.filter((x)=> x.length);if(ps.length)out.push('<blockquote>' + ps.map((x)=> '<p>' + x.join('<br>')+ '</p>').join('')+ '</blockquote>');}quote = null;};
 for(const line of String(body || '').split('\n')){
-const m = IMG_LINE.exec(line);
+const m = photoLine(line);
 if(m){
 flushP();flushQ();const sz = m[3]|| '',lazy = !!out.length;
 const full = !sz || sz === 'large';
@@ -1888,7 +1890,7 @@ const base ={date: post ? post.date : today(),title: post ? post.title : '',cat:
 if(!post && startPrivate)base.private = true;
 base.cover = coverOf(base.body,post ? post.cover : '');
 const same =(d)=>['date','title','cat','body'].every((k)=>(d[k]|| '')===(base[k]|| ''))&& !!d.private === base.private &&(d.cover || '')=== base.cover;
-const worth =(d)=> !!d && !same(d)&& !!((d.title || '').trim()||(d.body || '').trim());
+const worth =(d)=> !!d &&(!same(d)||(d.pending && d.rev === rev))&& !!((d.title || '').trim()||(d.body || '').trim());
 const waits =[];
 if(!incoming)for(const x of draftSlots(post && post.id)){
 const d = draftRead(x),live = held.has(draftKey(x));
@@ -1930,7 +1932,7 @@ const $ =(id)=> s.el.querySelector('#' + id);
 const ed = $('f-body'),note = $('f-note'),view = $('f-view');
 if(startPrivate)note.textContent = '비공개 글이에요. 쓰던 초안은 이 탭에만 남아요.';
 let done = false,saveT = 0,saving = false;
-const snap =()=>({...(sent &&{id}),...(researchKey &&{note: researchKey}),date: $('f-date').value,title: $('f-title').value,cat: $('f-cat').value,body: text(),private: $('f-priv').checked,cover: curCover(),rev,saved: Date.now()});
+const snap =()=>({...((saving || lost)&&{pending: true}),...(sent &&{id}),...(researchKey &&{note: researchKey}),date: $('f-date').value,title: $('f-title').value,cat: $('f-cat').value,body: text(),private: $('f-priv').checked,cover: curCover(),rev,saved: Date.now()});
 const status = $('f-status');
 const keep =()=>{
 clearTimeout(saveT);if(done)return false;
@@ -2012,7 +2014,7 @@ const kind =(n)=>(!n || n.nodeType !== 1 ? '' : n.tagName === 'FIGURE' ? 'img' :
 function fill(body){
 ed.replaceChildren();
 String(body || '').split('\n').forEach((l)=>{
-const m = IMG_LINE.exec(l);if(m)return ed.append(fig(m[2],m[1],m[3]|| ''));
+const m = photoLine(l);if(m)return ed.append(fig(m[2],m[1],m[3]|| ''));
 if(isRule(l))return ed.append(rule());
 const h = headOf(l);if(h != null)return ed.append(line(h,'h'));
 const q = quoteOf(l);if(q != null)return ed.append(line(q,'q'));
@@ -2087,7 +2089,7 @@ function text(){
 const out =[];
 ed.childNodes.forEach((n)=>{
 const k = kind(n);
-if(k === 'img'){if(n.dataset.key)out.push(`![${n.querySelector('.ed-cap').value.replace(/[\[\]\n]/g,' ').trim()}](img:${n.dataset.key})${n.dataset.s ? `{${n.dataset.s}}` : ''}`);return;}
+if(k === 'img'){if(n.dataset.key)out.push(`![${capOut(n.querySelector('.ed-cap').value)}](img:${n.dataset.key})${n.dataset.s ? `{${n.dataset.s}}` : ''}`);return;}
 if(k === 'hr'){out.push('---');return;}
 let t = lineText(n);if(t.endsWith('\n'))t = t.slice(0,-1);
 if(k === 'h'){const[a,...r]= t.split('\n');out.push(a.trim()? '## ' + a.trim(): '',...r);}
@@ -2524,6 +2526,7 @@ free();did = draftSlot(post && post.id);free = draftHold(did);
 if(/^\d{4}-\d{2}-\d{2}$/.test(d.date || ''))$('f-date').value = d.date;
 $('f-title').value = d.title || '';$('f-cat').value = d.cat || '';$('f-priv').checked = !!d.private;syncChips();growT();
 if(post && typeof d.rev === 'string')rev = d.rev;
+if(d.pending)lost = d;
 if(isNew && d.id &&(!from ||(!live && draftRead(from)))){id = d.id;sent = true;lost = d;}
 researchKey = d.note ||(from.startsWith('research-')? from : researchKey);
 coverKey = d.cover || '';fill(d.body || '');uncard();dirty();
@@ -2727,8 +2730,9 @@ s.close();toast(!data.private && data.date > today()? '예약했어요' : data.p
 }catch(e){
 const up = lost && e.status === 409 && await call('/log/p/' + id).then((r)=> r.post,()=> null);
 saving = false;if(up && !done && !draftChanged(lost,up)){rev = up.rev;lost = null;return save();}
+if(!e.status || e.status >= 500)lost = data;
 uncard();$('f-save').disabled = false;if(!done)keep();fail(e,$('f-err'));
-lost = data;if(!e.status)$('f-err').textContent = '답이 없어요. 다시 눌러 주세요';
+if(!e.status)$('f-err').textContent = '답이 없어요. 다시 눌러 주세요';
 if(e && e.status === 401 && !done && await relogin()){$('f-err').textContent = '';return save();}
 if(e && e.status === 409 && e.data && e.data.error === 'conflict' && !done){
 const yes = await(e.data.gone ? ask('다시 저장','다른 기기에서 지운 글이에요. 지금 쓴 내용으로 다시 올려요.','다시 저장',true)

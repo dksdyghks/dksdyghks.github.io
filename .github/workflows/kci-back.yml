@@ -40,6 +40,8 @@ jobs:
       # from them. When one of those does not answer for a night, that step may fail, and the night's KCI index build,
       # verification and publish must still go on. So they continue on error, but the last step collects their outcomes:
       # it lists any failures in the run summary and exits 1, so a failed step is never reported as a green run.
+      # (헌법재판소's needs the repository's own secret DATA_GO_KR_KEY: without it nothing is asked and the summary says so. A run
+      # red every night for that alone would hide the next real failure.)
       - name: The courts' new judgments (precedent-kr)
         id: court
         continue-on-error: true
@@ -51,7 +53,13 @@ jobs:
         timeout-minutes: 6
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
-        run: python3 _src/site/shelf/_tools/hj_fetch.py --late 1502/hjq
+        run: |
+          if [ -z "$DATA_GO_KR_KEY" ]; then
+            echo 'skipped=true' >>"$GITHUB_OUTPUT"
+            echo '::notice::헌재 새 결정은 건너뜀: 저장소 비밀 DATA_GO_KR_KEY가 없음'
+            exit 0
+          fi
+          python3 _src/site/shelf/_tools/hj_fetch.py --late 1502/hjq
       - name: Build the KCI law-paper word index
         run: |
           python3 _src/site/shelf/_tools/kci_backfill_pub.py 1502/kci
@@ -76,12 +84,13 @@ jobs:
         env:
           CHECKED_TREE: ${{ steps.checks.outputs.tree }}
           GH_TOKEN: ${{ github.token }}
-        run: bash _src/kci-harvest/publish-index.sh "매일 갱신 · KCI 학술지와 법학 논문, 새 판결·헌재 결정"
+        run: bash _src/kci-harvest/publish-index.sh "매일 갱신"
       - name: Report failed optional steps (never a silent green run)
         if: always()
         env:
           COURT: ${{ steps.court.outcome }}
           HJQ: ${{ steps.hjq.outcome }}
+          HJQ_SKIPPED: ${{ steps.hjq.outputs.skipped }}
           PREC_PAPERS: ${{ steps.prec_papers.outcome }}
           LEAD: ${{ steps.lead.outcome }}
         run: |
@@ -104,8 +113,14 @@ jobs:
               echo 'KCI 색인 빌드·검증·배포는 계속 진행했습니다. 이 실행은 실패로 표시됩니다.'
             elif [ "$other" = 1 ]; then
               echo '### ⏹ 보조 수집 단계가 실행되지 않음 (앞 단계 실패 또는 취소)'
+            elif [ "$HJQ_SKIPPED" = true ]; then
+              echo '### 나머지 보조 수집 단계 성공'
             else
               echo '### ✅ 보조 수집 단계 모두 성공'
+            fi
+            if [ "$HJQ_SKIPPED" = true ]; then
+              echo
+              echo '- 헌재 새 결정은 건너뜀: 저장소 비밀 `DATA_GO_KR_KEY`가 없습니다 (Settings › Secrets and variables › Actions).'
             fi
           } >> "$summary"
           if [ "$failed" = 1 ]; then

@@ -48,33 +48,76 @@ NAMED = "<script>document.querySelectorAll('.brand b, .brand-big').forEach(funct
 
 # 0128.kr's room folders only send one on now: the app itself is at shelf-1502.pages.dev (비공개 저장소 shelf-1502, Cloudflare Pages).
 # The entry page keeps whatever followed the address (?0417, #i=…, #docs …) and goes there; its <a id="go"> does the same without a
-# script that runs. The old service worker lets go and takes its open windows there too (its saved copies stay: the new one, same
-# names, tidies them). The folder's modules and release.json stay as they are; 0128.kr/search is a page of its own that sends
+# script that runs. The old service worker takes its open windows there too (its saved copies stay), and stays for one thing: an app
+# installed here is still offered files by the device's 공유, a form no server answers. It sends the form on, files and all, and the
+# new address's own worker takes them in; opening the installed app puts it back where an earlier one has let go. The folder's modules and release.json stay as they are; 0128.kr/search is a page of its own that sends
 # one on to shelf-1502.pages.dev/search/ too.
 # (N01: 옛 기기의 0128.kr 출처에만 남은 미전송 자료(메모·한글 초안·공유 대기 파일)가 있을 수 있으므로 기기의 0128.kr 사이트 데이터를
 #  지우거나 초기화하라고 안내하지 않는다. 이 보내기 페이지와 해제 워커는 옛 저장소를 지우지 않는다 — 새 주소는 다른 출처다.)
 SITE = 'https://shelf-1502.pages.dev'
 
 
+# (files a worker of before the move has put by at this address, 1502's: when the installed app is opened they go on as the same
+# form, from nobody: the new address takes none from another site, and asks about one that says nothing. Its own worker takes the
+# form, so one has to have been there first: until then the page only goes there, and a file shared just now — ?shared=1 — is said
+# not to have come. What has gone is noted, once each; the inbox is left as it is)
+CARRY = """var shared = location.search === '?shared=1';
+if (window.caches && (app || shared)) caches.open('shelf-inbox:' + location.origin + '/1502/').then(async function (box) {
+  var been = localStorage.getItem('shelf:carried'), gone = JSON.parse(been || '[]');
+  var keys = (await box.keys()).filter(function (k) { return !gone.includes(k.url); });
+  if (!been) localStorage.setItem('shelf:carried', '[]');
+  if (!been || !keys.length) return go(shared && keys.length ? '#unshared=' + keys.length : '');
+  window.stop();
+  var form = document.createElement('form'), input = document.createElement('input'), meta = document.createElement('meta'), files = new DataTransfer();
+  for (var key of keys) {
+    var r = await box.match(key);
+    files.items.add(new File([await r.blob()], decodeURIComponent(r.headers.get('x-name') || '공유한 PDF.pdf'), { type: r.headers.get('content-type') }));
+  }
+  meta.name = 'referrer'; meta.content = 'no-referrer'; document.head.append(meta);
+  input.type = 'file'; input.name = 'pdf'; input.multiple = true; input.files = files.files;
+  form.method = 'post'; form.enctype = 'multipart/form-data'; form.action = '__TO__share'; form.hidden = true;
+  form.append(input); document.documentElement.append(form);
+  localStorage.setItem('shelf:carried', JSON.stringify(gone.concat(keys.map(function (k) { return k.url; }))));
+  form.submit();
+}).catch(function () { go(); });
+else go();
+"""
+
+
 def redirect_tag(room):
     """The first thing the page does: on to shelf-1502.pages.dev with whatever followed the address (?0417, #i=…, #docs …)."""
-    return f"<script>location.replace('{SITE}/{room}/' + location.search + location.hash);</script>\n"
+    to = f'{SITE}/{room}/'
+    return (f"<script>function go(hash) {{ location.replace('{to}' + location.search + (hash || location.hash)); }}\n"
+            "var app = matchMedia('(display-mode: standalone)').matches;\n"
+            "if (app && navigator.serviceWorker) navigator.serviceWorker.register('sw.js').catch(function () {});\n"
+            + (CARRY.replace('__TO__', to) if room == MAIN else 'go();\n') + '</script>\n')
+
+
+WORKER = """/* __ROOM__: the app moved to __TO__. This worker takes the old one's windows there, and what is shared to an app installed here. */
+'use strict';
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (event) => {
+  event.waitUntil((async () => {
+    for (const c of await self.clients.matchAll({ type: 'window' })) {
+      const u = new URL(c.url);
+      // (files the old worker has just put by at this address: the page of the folder takes them along)
+      c.navigate((u.search === '?shared=1' ? '__BASE__' : '__TO__') + (u.pathname.startsWith('__BASE__') ? u.pathname.slice(__N__) : '').replace(/^index[.]html$/, '') + u.search + u.hash).catch(() => {});
+    }
+  })());
+});
+// (307: the form as it is, with its files)
+self.addEventListener('fetch', (event) => {
+  const u = new URL(event.request.url);
+  if (event.request.method === 'POST' && u.pathname === '__BASE__share') event.respondWith(Response.redirect('__TO__share' + u.search, 307));
+});
+"""
 
 
 def retire_worker(room):
-    base, to, n = '/' + room + '/', SITE + '/' + room + '/', len(room) + 2
-    return (f"/* {room}: the app moved to {to}. This worker unregisters the old one and takes its windows to the new address. */\n"
-            "'use strict';\n"
-            "self.addEventListener('install', () => self.skipWaiting());\n"
-            "self.addEventListener('activate', (event) => {\n"
-            "  event.waitUntil((async () => {\n"
-            "    await self.registration.unregister();\n"
-            "    for (const c of await self.clients.matchAll({ type: 'window' })) {\n"
-            "      const u = new URL(c.url);\n"
-            f"      c.navigate('{to}' + (u.pathname.startsWith('{base}') ? u.pathname.slice({n}) : '').replace(/^index[.]html$/, '') + u.search + u.hash).catch(() => {{}});\n"
-            "    }\n"
-            "  })());\n"
-            "});\n")
+    text = WORKER
+    for k, v in (('__ROOM__', room), ('__TO__', f'{SITE}/{room}/'), ('__BASE__', f'/{room}/'), ('__N__', str(len(room) + 2))):
+        text = text.replace(k, v)
+    return text
 
 
 def any_page():
@@ -142,8 +185,7 @@ def outputs(room):
         raise ValueError('index.html of '+room+' registers its service worker in an unknown way')
     # (0128.kr only sends one on: the page takes it before anything else — on to shelf-1502.pages.dev with whatever followed the
     # address — and the old service worker lets go)
-    tag = redirect_tag(room)
-    if tag not in html: html = html.replace('<meta charset="utf-8">\n', '<meta charset="utf-8">\n' + tag, 1)
+    html = re.sub(r'(<meta charset="utf-8">\n)(?:<script>(?!\n).*?</script>\n)?', lambda m: m[1] + redirect_tag(room), html, count=1, flags=re.S)
     manifest = {address(n): sums[n] for n in names}
     release = digest(json.dumps(manifest, sort_keys=True) + html)
     files['index.html'] = html.replace(SPOT, release)

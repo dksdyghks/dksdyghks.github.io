@@ -105,4 +105,4 @@ jobs:
         env:
           CHECKED_TREE: ${{ steps.checks.outputs.tree }}
           GH_TOKEN: ${{ github.token }}
-        run: bash _src/kci-harvest/publish-index.sh "KCI 전수 수집 · 완료한 날짜와 색인 일괄 반영"
+        run: bash _src/kci-harvest/publish-index.sh "KCI 전수 수집"

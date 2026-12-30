@@ -283,6 +283,9 @@ const plainPost = (x) => (x && x.excerpt ? { ...x, excerpt: plainEx(x.excerpt) }
 // after the other stand side by side; one alone stands as 크게). With none, as every picture before: 꽉 차게 (edge to edge on
 // a phone, wider than the words on a PC)
 const IMG_LINE = /^\s*!\[([^\]]*)\]\(img:([0-9a-f]{24}\.(?:jpg|webp|png|gif))\)(?:\{(small|medium|large|pair)\})?\s*$/;
+// (a ] of the words themselves would end them here and at the server: kept as a wide one behind a letter that is not seen)
+const capOut = (cap) => cap.trim().replaceAll(']', '\u2063］');
+const photoLine = (l) => { const m = IMG_LINE.exec(l); if (m) m[1] = m[1].replaceAll('\u2063］', ']'); return m; };
 const BOLD = /\*\*(?=\S)([\s\S]*?\S)\*\*/g;
 const isRule = (l) => l.trim() === '---';
 const headOf = (l) => { const m = /^##[ \t]+(.*\S)\s*$/.exec(l); return m ? m[1] : null; };
@@ -353,7 +356,7 @@ function render(body, post) {   // (post: as the post itself shows it — the pr
   const flushP = () => { if (para.length) out.push('<p>' + para.join('<br>') + '</p>'); para = []; };
   const flushQ = () => { if (quote) { const ps = quote.filter((x) => x.length); if (ps.length) out.push('<blockquote>' + ps.map((x) => '<p>' + x.join('<br>') + '</p>').join('') + '</blockquote>'); } quote = null; };
   for (const line of String(body || '').split('\n')) {
-    const m = IMG_LINE.exec(line);
+    const m = photoLine(line);
     if (m) {
       flushP(); flushQ(); const sz = m[3] || '', lazy = !!out.length;
       // (사진 묶음: pictures one right after another, at the full width or 크게, are one pile; 중간, 작게 and 나란히 stand as they were set)
@@ -2136,14 +2139,16 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
   const held = await draftsHeld(), isNew = !post, cats = [...new Set([...posts.map((x) => x.cat).filter(Boolean), '강의', '서평', '에세이', '연구노트', '일상'])];
   let did = researchKey || draftSlot(post && post.id), free = draftHold(did);
   // (12.18) which save of the post this editor opened, or the owner said to write over (the server's rev): sent with 저장, so a
-  // change made on another device meanwhile is told before it is written over; lost: what a save sent that failed or had no
-  // answer — it may be up all the same
+  // change made on another device meanwhile is told before it is written over; lost: what a save sent that had no answer
+  // — it may be up all the same (one the server refused is not)
   let rev = (post && post.rev) || '', lost = null;
   const base = { date: post ? post.date : today(), title: post ? post.title : '', cat: post ? post.cat || '' : cat, body: post ? post.body || '' : '', private: !!(post && post.private) };
   if (!post && startPrivate) base.private = true;   // (12.28, D04: 새 글을 비공개로 시작)
   base.cover = coverOf(base.body, post ? post.cover : '');
   const same = (d) => ['date', 'title', 'cat', 'body'].every((k) => (d[k] || '') === (base[k] || '')) && !!d.private === base.private && (d.cover || '') === base.cover;
-  const worth = (d) => !!d && !same(d) && !!((d.title || '').trim() || (d.body || '').trim());
+  // (pending: as a save of this very version was on its way, or had no answer: what stands there may be that save, so even
+  // words put back as they were are worth keeping)
+  const worth = (d) => !!d && (!same(d) || (d.pending && d.rev === rev)) && !!((d.title || '').trim() || (d.body || '').trim());
   // (what waits from another time, the newest first; taken up, it moves into this window's slot. One that another tab has open
   // is offered as well, that tab may be long forgotten, but its slot is left alone)
   const waits = [];
@@ -2192,7 +2197,7 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
   const ed = $('f-body'), note = $('f-note'), view = $('f-view');
   if (startPrivate) note.textContent = '비공개 글이에요. 쓰던 초안은 이 탭에만 남아요.';
   let done = false, saveT = 0, saving = false;
-  const snap = () => ({ ...(sent && { id }), ...(researchKey && { note: researchKey }), date: $('f-date').value, title: $('f-title').value, cat: $('f-cat').value, body: text(), private: $('f-priv').checked, cover: curCover(), rev, saved: Date.now() });
+  const snap = () => ({ ...((saving || lost) && { pending: true }), ...(sent && { id }), ...(researchKey && { note: researchKey }), date: $('f-date').value, title: $('f-title').value, cat: $('f-cat').value, body: text(), private: $('f-priv').checked, cover: curCover(), rev, saved: Date.now() });
   const status = $('f-status');
   const keep = () => {
     clearTimeout(saveT); if (done) return false;
@@ -2281,7 +2286,7 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
   function fill(body) {
     ed.replaceChildren();
     String(body || '').split('\n').forEach((l) => {
-      const m = IMG_LINE.exec(l); if (m) return ed.append(fig(m[2], m[1], m[3] || ''));
+      const m = photoLine(l); if (m) return ed.append(fig(m[2], m[1], m[3] || ''));
       if (isRule(l)) return ed.append(rule());
       const h = headOf(l); if (h != null) return ed.append(line(h, 'h'));
       const q = quoteOf(l); if (q != null) return ed.append(line(q, 'q'));
@@ -2361,7 +2366,7 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
     const out = [];
     ed.childNodes.forEach((n) => {
       const k = kind(n);
-      if (k === 'img') { if (n.dataset.key) out.push(`![${n.querySelector('.ed-cap').value.replace(/[\[\]\n]/g, ' ').trim()}](img:${n.dataset.key})${n.dataset.s ? `{${n.dataset.s}}` : ''}`); return; }
+      if (k === 'img') { if (n.dataset.key) out.push(`![${capOut(n.querySelector('.ed-cap').value)}](img:${n.dataset.key})${n.dataset.s ? `{${n.dataset.s}}` : ''}`); return; }
       if (k === 'hr') { out.push('---'); return; }
       let t = lineText(n); if (t.endsWith('\n')) t = t.slice(0, -1);
       if (k === 'h') { const [a, ...r] = t.split('\n'); out.push(a.trim() ? '## ' + a.trim() : '', ...r); }
@@ -2835,6 +2840,7 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
     $('f-title').value = d.title || ''; $('f-cat').value = d.cat || ''; $('f-priv').checked = !!d.private; syncChips(); growT();
     // (the draft goes back with the save it was written over: if another device saved since, 저장 is told, not silent)
     if (post && typeof d.rev === 'string') rev = d.rev;
+    if (d.pending) lost = d;
     if (isNew && d.id && (!from || (!live && draftRead(from)))) { id = d.id; sent = true; lost = d; }   // (sent once, and perhaps up: the same post, unless another window goes on with it)
     researchKey = d.note || (from.startsWith('research-') ? from : researchKey);   // (asked about before it is made public, as ever)
     coverKey = d.cover || ''; fill(d.body || ''); uncard(); dirty();
@@ -3057,8 +3063,9 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
       // (what stands there now is that very save, not another device's: this one goes on from it, nothing asked)
       const up = lost && e.status === 409 && await call('/log/p/' + id).then((r) => r.post, () => null);
       saving = false; if (up && !done && !draftChanged(lost, up)) { rev = up.rev; lost = null; return save(); }
+      if (!e.status || e.status >= 500) lost = data;
       uncard(); $('f-save').disabled = false; if (!done) keep(); fail(e, $('f-err'));
-      lost = data; if (!e.status) $('f-err').textContent = '답이 없어요. 다시 눌러 주세요';   // (pressed again, it is the same post)
+      if (!e.status) $('f-err').textContent = '답이 없어요. 다시 눌러 주세요';   // (pressed again, it is the same post)
       // (the session lapsed: its key let go — kept, every 저장 after failed the same — the password asked again over what is
       // written, and the same post sent again) (12.13)
       if (e && e.status === 401 && !done && await relogin()) { $('f-err').textContent = ''; return save(); }

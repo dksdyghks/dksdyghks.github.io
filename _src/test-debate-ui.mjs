@@ -10,11 +10,13 @@ class Element {
  querySelectorAll(){return []}
  focus(){}
  showModal(){this.open=true}
+ close(){this.open=false}
 }
 for(const m of html.matchAll(/id="(.*?)"/g))nodes[m[1]]=new Element(m[1]);
 const $=id=>nodes[id];
-globalThis.document={getElementById:$,createElement:t=>new Element(t),querySelectorAll:()=>[]};
-globalThis.window={scrollTo(){},addEventListener(){}}; window.top=window;
+globalThis.document={body:new Element('body'),getElementById:$,createElement:t=>new Element(t),querySelectorAll:()=>[]};
+const heard={};
+globalThis.window={scrollTo(){},addEventListener(k,f){heard[k]=f}}; window.top=window;
 globalThis.history={replaceState(){location.hash=''}};
 globalThis.location={hash:'#pc=50001.'+'a'.repeat(43),pathname:'/ai/'};
 globalThis.confirm=()=>true;
@@ -123,7 +125,7 @@ console.log('10-turn default, 2 sections, explicit max_tokens retry without dupl
 const {saveProgress,restoreProgress}=await import('../ai/resume.js');
 const gpt='gpt-6.3-astra',claude='claude-fable-5-2';
 const settings={total:10,note:'',gpt,claude,models:{GPT:[gpt],Claude:[claude]}};
-$('gpt').options=[{value:gpt}];$('claude').options=[{value:claude}];
+for(const [id,values] of [['first',['GPT','Claude']],['total',['10','4','6']],['gpt',[gpt]],['claude',[claude]]])$(id).options=values.map(value=>({value}));
 const old='\uFEFF문체 다듬기\n\n원문\n\n1. GPT · '+gpt+'\n설명\n[수정문]\n초안';
 const recovered=restoreProgress(old,settings);
 assert.equal(recovered.total,4);
@@ -240,3 +242,63 @@ assert.equal(submitted.size,220);
 assert.equal($('reading').textContent,full.replace('표현','교정'));
 assert.equal($('retry').hidden,true);
 console.log('v5 completed 130 turns without approval, then resumed 40 saved turns with 90 new requests.');
+
+// The page closed at any moment and opened again (PC program: a new tab) goes on from there; 지우기 leaves nothing; a device that cannot keep it asks before closing.
+const drawer=new Map();let room=Infinity;
+Object.defineProperty(globalThis,'localStorage',{configurable:true,value:{getItem:k=>drawer.get(k)??null,removeItem:k=>drawer.delete(k),
+ setItem(k,v){if(v.length>room)throw new Error('QuotaExceededError');drawer.set(k,v);}}});
+const leaving=()=>{let asked=false;heard.beforeunload({preventDefault(){asked=true}});return asked;};
+const visit=async(name,pc=true)=>{for(const id of ['source','note','reading','notice'])$(id).value=$(id).textContent='';
+ location.hash=pc?'#pc=50001.'+'g'.repeat(43):'';await import('../ai/desk.js?test='+name);await next();};
+$('back').click();
+await visit('typed',false);
+assert.ok(paste('표현 하나'));$('note').value='각주 유지';$('note').input();
+assert.equal(leaving(),false);
+await visit('typed-again');
+assert.deepEqual([$('source').value,$('note').value,$('work').hidden],['표현 하나','각주 유지',true]);
+const sent=submitted.size, stock=globalThis.fetch;
+globalThis.fetch=async(url,o)=>url.endsWith('/start')&&submitted.size===sent+3?Response.json({error:'멈춤'},{status:502}):stock(url,o);
+$('begin').click();await next();
+assert.equal($('notice').textContent,'멈춤');assert.equal(leaving(),false);
+globalThis.fetch=stock;
+await visit('halfway');
+assert.equal(submitted.size,sent+3);assert.equal($('work').hidden,false);assert.equal($('retry').hidden,false);
+await $('retry').click();
+assert.equal(submitted.size,sent+10);assert.equal($('reading').textContent,'교정 하나');assert.equal(leaving(),false);
+$('diff').click();$('reading').children[0].children.at(-1).click();
+await visit('finished',false);
+assert.equal(submitted.size,sent+10);assert.equal($('retry').hidden,true);assert.equal($('reading').textContent,'표현 하나');
+assert.ok(![...drawer.values()].join('').includes('g'.repeat(43)));
+$('fresh').click();$('yes').click();
+assert.equal(drawer.size,0);assert.equal($('source').value,'');
+room=50;assert.ok(paste('가'.repeat(100)));assert.equal(leaving(),true);
+$('clear').click();$('yes').click();assert.equal(leaving(),false);
+assert.ok(paste('가'.repeat(100)));await visit('no room',false);
+assert.ok(paste('가'.repeat(100)));$('begin').click();assert.match($('connectInfo').textContent,/원고를 복사한 뒤/);
+room=Infinity;assert.ok(paste('표현 둘'));$('begin').click();assert.match($('connectInfo').textContent,/그대로 이어집니다/);
+drawer.set('0128-desk','{"mode":');await visit('torn');
+assert.equal($('state').textContent,'PC 연결됨 · v5');assert.equal($('start').hidden,false);
+console.log('What was typed, half done, finished and chosen is there again after the page was closed, and cleared by hand.');
+
+// Two tabs, one record. What the other tab writes never takes away what this one holds; it only carries on a tab with the same words.
+const other=(source,n)=>{const at=drawer.get('0128-desk')??null;
+ drawer.set('0128-desk',saveProgress({source,note:'',mode:'edit',total:10,first:'GPT',replies:results.slice(0,n)},gpt,claude));
+ heard.storage({key:'0128-desk',oldValue:at,newValue:drawer.get('0128-desk')});};
+drawer.clear();await visit('two',false);
+other('표현 하나',2);assert.equal($('work').hidden,false);
+$('fresh').click();$('yes').click();
+other('표현 하나',3);assert.equal($('start').hidden,false);
+assert.ok(paste('다음 원고'));other('표현 하나',4);
+assert.deepEqual([$('source').value,$('start').hidden,leaving()],['다음 원고',false,true]);
+$('source').oninput();assert.equal(leaving(),false);
+other('다음 원고',10);assert.equal($('reading').textContent,results[9].text.split('\n').at(-1));
+drawer.delete('0128-desk');heard.storage({key:'0128-desk',newValue:null});
+assert.deepEqual([$('work').hidden,leaving()],[false,true]);
+$('back').click();other('다음 원고',5);
+assert.equal($('start').hidden,false);
+console.log('A manuscript typed in one tab and a result shown in another stay through what the other tab writes.');
+
+// The first program of all cut manuscripts another way: its record could not be gone on with
+globalThis.fetch=async()=>Response.json({session:'h'.repeat(43)});
+await visit('v1');
+assert.equal($('state').textContent,'다시 연결');assert.match($('connectInfo').textContent,/v5를 받아/);

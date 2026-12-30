@@ -9,8 +9,8 @@
 <title>문체 다듬기 · 0128</title>
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/fonts/pretendard/pretendardvariable-dynamic-subset.css">
-<link rel="stylesheet" href="./desk.css?v=5">
-<script type="module" src="./desk.js?v=5"></script>
+<link rel="stylesheet" href="./desk.css?v=6">
+<script type="module" src="./desk.js?v=6"></script>
 </head>
 <body>
 <header><div class="nav">
@@ -26,11 +26,12 @@
   <div class="mark" aria-hidden="true"><i></i><i></i></div>
   <h1 id="heading">문체 다듬기</h1>
   <p id="lead">GPT와 Claude가 원고를 번갈아 읽고 수정안을 함께 다듬습니다.</p>
+  <p id="elsewhere">Windows PC에서만 쓸 수 있습니다.</p>
  </div>
  <div class="paper">
   <div class="bar">
    <div class="switch" role="group" aria-label="작업 선택"><button id="edit" aria-pressed="true">원고 교정</button><button id="debate" aria-pressed="false">자유 토론</button></div>
-   <span class="spacer"></span><button id="example" class="text">예시 넣기</button>
+   <span class="spacer"></span><button id="example" class="text">예시 넣기</button><button id="clear" class="text" hidden>지우기</button>
   </div>
   <textarea id="source" rows="7" aria-describedby="count plan" placeholder="다듬을 원고를 붙여 넣으세요." aria-label="원문 또는 논제" spellcheck="false" autocomplete="off"></textarea>
   <div class="extra"><button id="add" class="text" aria-expanded="false" aria-controls="note">＋ 요청 사항</button><span class="spacer"></span><span id="count">0 / 100,000</span></div>
@@ -73,7 +74,7 @@
  </section>
  <details id="discussion" open><summary id="record">토론 과정</summary><div id="turns"></div></details>
 </section>
-<footer>원문과 요청, 앞선 답변은 두 회사의 API로 전송됩니다. <br class="phone">이 페이지에는 기록을 저장하지 않습니다.<br><span id="retention">Claude Fable 5.2를 사용하면 Anthropic이 데이터를 30일간 보관합니다.</span></footer>
+<footer>원문과 요청, 앞선 답변은 두 회사의 API로 전송됩니다. <br class="phone">원고와 기록은 지울 때까지 이 기기의 브라우저에 남습니다.<br><span id="retention">Claude Fable 5.2를 사용하면 Anthropic이 데이터를 30일간 보관합니다.</span></footer>
 <noscript>이 페이지를 사용하려면 자바스크립트를 켜세요.</noscript>
 </main>
 <dialog id="link"><div class="bar"><h2>PC 연결</h2><span class="spacer"></span><button class="icon close" aria-label="닫기">×</button></div>
@@ -97,5 +98,5 @@
  <p class="small">기본 모델은 두 회사 모두 입력 100만 토큰당 $8, 출력 100만 토큰당 $40입니다. 추론 토큰도 과금됩니다. 모델을 자동으로 바꾸거나 실패한 요청을 자동으로 다시 보내지 않습니다.</p>
  <button class="primary wide close">완료</button>
 </dialog>
-<dialog id="confirm"><h2>작성 중인 내용을 지울까요?</h2><p>원문과 토론 기록이 이 탭에서 사라집니다.</p><div class="bar"><button class="quiet close">취소</button><span class="spacer"></span><button class="primary" id="yes">지우기</button></div></dialog>
+<dialog id="confirm"><h2>작성 중인 내용을 지울까요?</h2><p>원문과 토론 기록이 이 기기에서 사라집니다.</p><div class="bar"><button class="quiet close">취소</button><span class="spacer"></span><button class="primary" id="yes">지우기</button></div></dialog>
 </body></html>

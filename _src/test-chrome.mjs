@@ -94,7 +94,8 @@ test('the page pressed had two files: the first is taken, of the second the room
   w.go(2);await w.down('https://www.journal.go.kr/paper',{},600);await w.back();assert.deepEqual(w.told.slice(1),[{room:ROOM,say:'other'}]);assert.equal(w.asked.length,1);
 });
 test('a 한글 original that comes when the person is in the room again: told at once; the room’s own file is none',async()=>{
-  const w=await worker();await w.press(VIEW);await w.back();await w.down('blob:https://0128.kr/9',{},600);assert.deepEqual(w.told,[]);
+  const w=await worker();await w.press(VIEW);await w.back();
+  for(const own of ['blob:https://shelf-1502.pages.dev/9','blob:https://0128.kr/9']){await w.down(own,{},600);assert.deepEqual(w.told,[],own);}
   await w.down('https://www.journal.go.kr/paper',{mime:'application/x-hwp',filename:'/d/a.hwp'},600);assert.deepEqual(w.told,[{room:ROOM,say:'other'}]);
 });
 test('a download taken off Chrome’s list at once stops nothing: the next paper comes',async()=>{
@@ -102,7 +103,7 @@ test('a download taken off Chrome’s list at once stops nothing: the next paper
 });
 Uint8Array.fromBase64||=text=>Uint8Array.from(Buffer.from(text,'base64'));   // (Chrome has it, this Node not yet)
 test('the room’s script: a file waits until the room is open, a page of another origin says nothing to it',async()=>{
-  const heard=on(), sent=[], given=[], L={}, window={addEventListener:(t,f)=>{L[t]=f},postMessage:m=>given.push(m)}, location={origin:'https://0128.kr'};
+  const heard=on(), sent=[], given=[], L={}, window={addEventListener:(t,f)=>{L[t]=f},postMessage:m=>given.push(m)}, location={origin:'https://shelf-1502.pages.dev'};
   const chrome={runtime:{sendMessage:async m=>{sent.push(m)},onMessage:heard}}, say=(data,over)=>L.message({source:window,origin:location.origin,data,...over}), gone={lab:'gone',url:FILE,name:'n',at};
   new Function('window','location','chrome',readFileSync(new URL('./chrome/room.js',import.meta.url),'utf8'))(window,location,chrome);
   L.focus();say(gone,{origin:'https://elsewhere.net'});say(gone,{source:{}});assert.deepEqual(sent,[]);
@@ -114,7 +115,7 @@ test('the room’s script: a file waits until the room is open, a page of anothe
 });
 test('it may see downloads and files and speak with the rooms, and its worker can reach no site',()=>{
   const dir=new URL('./chrome/',import.meta.url), m=JSON.parse(readFileSync(new URL('manifest.json',dir)));
-  assert.deepEqual([m.permissions,m.host_permissions,m.content_scripts.map(c=>c.matches)],[['downloads','storage'],['file:///*'],[['1502','r'].map(room=>`https://0128.kr/${room}/*`)]]);
+  assert.deepEqual([m.permissions,m.host_permissions,m.content_scripts.map(c=>c.matches)],[['downloads','storage'],['file:///*'],[['shelf-1502.pages.dev','0128.kr'].flatMap(host=>['1502','r'].map(room=>`https://${host}/${room}/*`))]]);
   assert.match(m.content_security_policy.extension_pages,/default-src 'none'.*connect-src file:$/);
   const has=readdirSync(dir);for(const f of [...Object.values(m.icons),m.background.service_worker,...m.content_scripts.flatMap(c=>c.js)]) assert.ok(has.includes(f),f);
 });
