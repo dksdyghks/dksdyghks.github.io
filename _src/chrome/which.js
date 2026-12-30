@@ -3,11 +3,14 @@ export const WAIT = 30 * 60e3;   // how long after its press a paper is still wa
 
 // www.kci.go.kr → kci.go.kr; a page's own blob: belongs to the page's site
 const SECOND = /^(?:co|or|go|ac|re|ne|pe|com|org|net|edu|gov)$/;
+const hostOf = (url) => { try { return new URL(new URL(url).origin).hostname; } catch { return ''; } };
 export function siteOf(url) {
-  let host; try { host = new URL(new URL(url).origin).hostname; } catch { return ''; }
-  const parts = host.split('.');
+  const parts = hostOf(url).split('.');
   return parts.slice(parts.at(-1).length === 2 && SECOND.test(parts.at(-2)) ? -3 : -2).join('.');
 }
+
+// the room's own address, and the one it had before (by the whole host: pages.dev is many people's)
+export const isRoom = (url) => ['shelf-1502.pages.dev', '0128.kr'].includes(hostOf(url));
 
 // C:\Users\홍 길동\Downloads\논문 #1 [100%].pdf → file:///C:/Users/…
 export function fileUrl(path) {
