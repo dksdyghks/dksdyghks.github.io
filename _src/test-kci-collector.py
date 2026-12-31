@@ -433,6 +433,27 @@ class TestBigDays(unittest.TestCase):
         self.records['2026-12-02']=[self.records['2026-12-01'].pop(7)]   # (KCI gives a record again on the day it is changed)
         self.assertEqual(self.night(3),'12-02')
         self.assertNoneLost()
+    def test_a_day_kci_never_gives_whole_waits_with_those_to_be_read_again_after_a_week(self):
+        # (as 2019-05-12: one record KCI cannot show, and it answers nothing for the page it is on)
+        for day in range(1,11): self.fill(day,30)
+        ask=self.ask
+        with patch.object(o,'ask',lambda params:None if params.get('resumptionToken','').endswith(':10') else ask(params)):
+            self.assertEqual([self.night(day) for day in range(2,11)],['11-30']*7+['12-08','12-09'])
+        self.assertEqual(self.state['again'],['2026-12-01'])
+        held=[r['id'] for r in json.loads(Path(self.d,'law/2026-12.json').read_text())]
+        self.assertEqual(sorted(held),['ART%09d'%n for n in range(270) if not 10<=n<30])
+        self.assertEqual(self.night(11),'12-10')
+        self.assertNotIn('again',self.state)
+        self.assertNoneLost()
+    def test_kci_not_answering_for_longer_than_a_week_passes_over_no_day(self):
+        for nothing in (None,'<OAI-PMH><error code="noRecordsMatch"/></OAI-PMH>'):
+            with self.subTest(nothing=nothing):
+                self.setUp();self.fill(1,30)
+                with patch.object(o,'ask',return_value=nothing):
+                    self.assertEqual({self.night(day) for day in range(2,14)},{'11-30'})
+                for day in range(2,14): self.fill(day,30)
+                self.assertEqual(self.night(14),'12-13')
+                self.assertNoneLost()
     def test_no_records_at_all_is_asked_again_until_a_later_day_has_some(self):
         # (KCI in trouble, or a set by another name: the day passed for one without papers, for good)
         for day,n in ((1,3),(2,0),(3,0),(4,3)): self.fill(day,n)

@@ -16,7 +16,8 @@ KCI's records come by the day they were last changed (a journal's new issue come
 hundred to a page and some seconds a page: the days since the last run are read one page at a time with a pause between
 pages, at most MAX_DAYS days a run and within a time budget; incomplete days remain pending while newer dates can be read
 independently, and a day longer than a run is taken up where it stopped, after the others. In the time these leave (--back),
-the days under "again" are read once more; a day leaves the list only when it has been read whole. Then, going back, the days
+the days under "again" are read once more (one never given whole is put there when seven later ones are in); a day leaves
+the list only when it has been read whole. Then, going back, the days
 before the earliest one read are read the same way, newest first, until KCI's earliest day is read (every paper KCI holds) —
 a little every day, so KCI is never asked much at once. Law papers are told by KCI's subject (법학) or, when a record has
 none, by the journal's name.
@@ -525,15 +526,20 @@ def main(dst):
         done.add(key)
         print(key, len(recs), 'law papers')
         days += 1
-    if parts:
-        state['newparts'] = parts
     # KCI changes some records every day: "none" for a day is no answer on a night that brings none for a later one either.
     latest = max((d for d, n in COUNTS.items() if n), default='')
     done -= {d for d in rows_by_day if COUNTS.get(d) == 0 and d > latest}
-    while start.isoformat() in done:
-        state['through'] = start.isoformat()
-        done.remove(state['through'])
+    # A day KCI has not given whole by the time seven later ones are in (2019-05-12: one record it could not show, and nothing for
+    # the page that was on) holds the rest back no longer: what was read of it is kept, and it waits with those to be read again.
+    while (key := start.isoformat()) in done or len(done) >= 7:
+        if key not in done:
+            rows_by_day[key] = parts.pop(key, {}).get('got', [])
+            state.setdefault('again', []).append(key)
+        done.discard(key)
+        state['through'] = key
         start += datetime.timedelta(days=1)
+    if parts:
+        state['newparts'] = parts
     if done:
         state['covered'] = sorted(done)
     else:
