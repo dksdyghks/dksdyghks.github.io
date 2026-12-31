@@ -340,6 +340,16 @@ class TestKCI(unittest.TestCase):
         with patch.object(o.urllib.request,'urlopen',side_effect=[io.BytesIO(whole[:-40]),io.BytesIO(whole)]) as sent, patch.object(o.time,'sleep'):
             self.assertEqual(o.ask({}),page())
         self.assertEqual(sent.call_count,2)
+    def test_an_answer_with_broken_characters_is_asked_for_again_but_one_character_never_keeps_the_day_out(self):
+        whole=page().encode();broken=whole.replace('연구'.encode(),'연구'.encode()[:-1])
+        def asked(*answers):
+            with patch.object(o.urllib.request,'urlopen',side_effect=map(io.BytesIO,answers)) as sent, patch.object(o.time,'sleep'):
+                return o.ask({}),sent.call_count
+        self.assertEqual(asked(broken,whole),(page(),2))
+        kept,times=asked(broken,broken,broken)   # (as KCI holds it)
+        self.assertEqual((o.records(kept)[0]['t'],times),('행정법 연\ufffd',3))
+        # (in another encoding no journal would be one of law, and the day would pass for one without law papers)
+        self.assertEqual(asked(*[page().replace('행정법 연구','행정법 연구 '*20).encode('cp949')]*3),(None,3))
     def test_diagnostics_do_not_disclose_the_token(self):
         with patch('builtins.print') as out:
             self.assertIsNone(self.read(page(1,'a&amp;b',2),page(1,'',2)))

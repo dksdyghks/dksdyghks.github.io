@@ -11,19 +11,15 @@ Every paper's UCI (G704-<sereId>.…) ties it to its journal here; that tells ap
 
   python3 kci_journals.py ../kci
 """
-import datetime, html, json, os, re, sys, time, urllib.parse, urllib.request
+import datetime, html, json, os, re, sys, time, urllib.parse
+import kci_oai
 
-BASE = 'https://open.kci.go.kr/oai/request'
-UA = '0128-bookshelf/1.0 (+https://0128.kr/shelf/)'
 BUDGET = int(os.environ.get('KCI_BUDGET', 40 * 60))
 PAUSE, GAP = 1.5, 300   # seconds between requests; this many missing numbers in a row end the registry
 
 
 def ask(n):
-    q = urllib.parse.urlencode({'verb': 'GetRecord', 'metadataPrefix': 'oai_dc', 'identifier': 'oai:kci.go.kr:JOUR/%d' % n})
-    req = urllib.request.Request(BASE + '?' + q, headers={'User-Agent': UA})
-    with urllib.request.urlopen(req, timeout=60) as r:
-        return r.read(400000).decode('utf-8', 'replace')
+    return kci_oai.ask({'verb': 'GetRecord', 'metadataPrefix': 'oai_dc', 'identifier': 'oai:kci.go.kr:JOUR/%d' % n}) or ''
 
 
 def field(xml, name, lang=None):

@@ -1,4 +1,4 @@
-import datetime, json, sys, tempfile, unittest
+import datetime, io, json, sys, tempfile, unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).parent / 'site/shelf/_tools'))
@@ -23,6 +23,17 @@ class Journals(unittest.TestCase):
         for bad in ['<OAI-PMH><error code="badArgument"/></OAI-PMH>', rec(1, 'x12'), rec(1, '001866', title='')]:
             with self.assertRaises(ValueError):
                 k.record(bad, 1)
+
+    def test_an_answer_cut_short_or_broken_never_replaces_what_was_known(self):
+        head, title, *_, url, _ = rec(1, '000001').splitlines()
+        whole, cut = rec(1, '000001').encode(), (head + url + title).encode()   # (its publisher and site had not come yet)
+        broken = whole.replace('법학'.encode(), '법학'.encode()[:-1])
+        for bad in (cut, broken):
+            with tempfile.TemporaryDirectory() as d, patch.object(k, 'GAP', 1), patch.object(k.time, 'sleep'), \
+                 patch.object(k.kci_oai.urllib.request, 'urlopen', side_effect=map(io.BytesIO, (bad, whole, MISSING.encode()))):
+                k.main(d, datetime.date(2026, 12, 20))
+                data = json.loads((Path(d) / 'journals.json').read_text())
+                self.assertEqual((data['sere'], data['done']), (k.record(rec(1, '000001'), 1), '2026-12-20'))
 
     def test_resume_and_end(self):
         pages = {1: rec(1, '000001'), 2: rec(2, '000002'), 4: rec(4, '000004')}
