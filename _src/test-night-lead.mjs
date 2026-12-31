@@ -6,11 +6,11 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 
 // 추천 판례·법령's index (1502/lead) in the night's work: made after all it is made of, never in the way of the rest, and never
-// half made (kci-harvest/lead-index.sh, check-index.sh and the two workflows that run them).
+// half made (kci-harvest/lead-index.sh, check-index.sh and the workflows that run them; kci-back.yml: test-night-run.mjs).
 const root = path.resolve(import.meta.dirname, '..'), text = (f) => fs.readFileSync(path.join(root, f), 'utf8');
 const steps = (yml) => yml.split(/^ {6}- (?=name:|uses:)/m).slice(1);
 
-for (const f of ['kci-back.yml', 'shelf-indexes.yml']) test(`${f}: lead after the word index, before the check, and nothing waits on it`, () => {
+for (const f of ['shelf-indexes.yml']) test(`${f}: lead after the word index, before the check, and nothing waits on it`, () => {
   const yml = text('.github/workflows/' + f), all = steps(yml), at = (re) => all.findIndex((s) => re.test(s)), made = at(/lead-index\.sh/), lead = all[made];
   const order = [at(/kci_index\.py/), at(/setup-node/), made, at(/check-index\.sh/), at(/publish-index\.sh/)];
   assert.deepEqual([...order].sort((a, b) => a - b), order); assert.ok(order[0] >= 0);
@@ -22,7 +22,7 @@ for (const f of ['kci-back.yml', 'shelf-indexes.yml']) test(`${f}: lead after th
 });
 test('check-index.sh: blanks at the end of a line of lead are its own; an index of an earlier night is not tried on this one’s papers', () => {
   const s = text('_src/kci-harvest/check-index.sh');
-  assert.match(s, /git diff --cached --check .*':!1502\/lead'/); assert.match(s, /git diff --cached --name-only -- 1502\/lead\) \]\] \|\| export LEAD_KEPT=1/); assert.ok(s.indexOf('LEAD_KEPT') < s.indexOf('lead-index}.mjs'));
+  assert.match(s, /git diff --cached --check .*':!1502\/lead'/); assert.match(s, /git diff --cached --name-only "\$base" -- 1502\/lead\) \]\] \|\| export LEAD_KEPT=1/); assert.ok(s.indexOf('LEAD_KEPT') < s.indexOf('lead-index}.mjs'));
 });
 
 // lead-index.sh over a small repository of its own, its two programs played
