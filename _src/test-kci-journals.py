@@ -52,5 +52,19 @@ class Journals(unittest.TestCase):
             data = json.loads((Path(d) / 'journals.json').read_text())
             self.assertEqual((data['n'], 'done' in data), (2, False))
 
+    def test_one_journal_not_given_does_not_hold_the_others_back(self):
+        # (a number written in a way not known here, B00167, kept every journal after it out until somebody looked)
+        pages = {1: rec(1, '000001'), 2: rec(2, 'new-way'), 3: rec(3, '000003'), 4: '', 5: '', 6: rec(6, '000006')}
+        with tempfile.TemporaryDirectory() as d, patch.object(k, 'GAP', 3), patch.object(k.time, 'sleep'), \
+             patch.object(k, 'ask', side_effect=lambda n: pages.get(n, MISSING)) as ask:
+            def night():
+                ask.reset_mock()
+                k.main(d, datetime.date(2026, 12, 20))
+                data = json.loads((Path(d) / 'journals.json').read_text())
+                return [c.args[0] for c in ask.call_args_list], sorted(data['sere']), data['n'], 'done' in data
+            self.assertEqual(night(), ([1, 2, 3, 4, 5], ['000001', '000003'], 4, False))   # (two running: KCI does not answer)
+            pages.update({4: rec(4, '000004'), 5: rec(5, '000005')})
+            self.assertEqual(night(), ([4, 5, 6, 7, 8, 9], ['000001', '000003', '000004', '000005', '000006'], 7, True))
+
 if __name__ == '__main__':
     unittest.main()

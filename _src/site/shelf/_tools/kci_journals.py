@@ -63,7 +63,7 @@ def main(dst, today=None):
             return
         data.pop('done')
         data['n'] = 1
-    n, missing, started = int(data.get('n', 1)), 0, time.time()
+    n, missing, bad, started = int(data.get('n', 1)), 0, 0, time.time()
     def save():
         tmp = path + '.tmp'
         with open(tmp, 'w', encoding='utf-8') as fh:
@@ -72,10 +72,14 @@ def main(dst, today=None):
         os.replace(tmp, path)
     while time.time() - started < BUDGET:
         try:
-            got = record(ask(n), n)
+            got, bad = record(ask(n), n), 0
         except Exception as e:
-            print('stopped at JOUR/%d: %s' % (n, e))
-            break
+            # (one by itself is passed by until the registry is read again, what was known of it kept; a second running is KCI
+            # not answering, and the next night goes on from the first)
+            print('not read:', e)
+            got, bad = None, bad + 1
+            if bad == 2:
+                break
         if got is None:
             missing += 1
             if missing >= GAP:
