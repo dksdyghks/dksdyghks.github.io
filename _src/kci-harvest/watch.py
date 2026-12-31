@@ -34,9 +34,12 @@ def release(app):
 
 
 def server(api):
-    cron = json.loads(get(api + '/api/ping')).get('cron')
-    if cron is None:   # (a server of before it told)
+    ping = json.loads(get(api + '/api/ping'))
+    if 'cron' not in ping:   # (a server of before it told)
         return ''
+    cron = ping['cron']
+    if not cron:
+        return '매시 작업의 기록을 읽지 못함'
     age = datetime.datetime.now(datetime.timezone.utc) - datetime.datetime.fromisoformat(cron['at'].replace('Z', '+00:00'))
     if age > datetime.timedelta(hours=HOURS):
         return '매시 작업이 멈춤: ' + cron['at']

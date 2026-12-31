@@ -2,7 +2,7 @@
 // the middle of it, and a part of it that does not stand the checks. main is never left half, or with what was not tried together.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { checkout, day, env } from './lib-night.mjs';
+import { checkout, day, env, gitIn } from './lib-night.mjs';
 
 const PAPER = { 'kciq/index.json': '{"n":1001}', 'kciq/m.tsv': 'a new paper', 'kci/state.json': `{"through":"${day(1)}"}` }, JUDGMENT = { 'prec/2026.json': '{"2026다1":1}', 'precq/late.json': '{"docs":[],"n":1}' };
 const ready = () => { const p = checkout(); p.tonight({ ...PAPER, ...JUDGMENT }, 'kci court'); const r = p.check(); assert.equal(r.status, 0, r.out); assert.match(r.output, /^kept=$/m); assert.equal(p.tried(), 1); return p; };
@@ -25,6 +25,17 @@ test('(c) the same index file changed on both sides: not published, main as it w
   const p = ready(); p.someone({ '1502/kciq/m.tsv': 'by hand' });
   const r = p.publish(); assert.notEqual(r.status, 0); assert.match(r.out, /main changed the same files/); assert.deepEqual(p.titles(), ['someone', 'first']); assert.equal(p.main('1502/kciq/m.tsv'), 'by hand');
   assert.doesNotMatch(p.git('status'), /rebase in progress/); p.gone();
+});
+test('main written anew meanwhile: the night goes on top of what it has become', () => {
+  const p = ready(), theirs = gitIn(p.at('hubwork')); theirs('checkout', '-q', '--orphan', 'anew'); p.put('hubwork/index.html', 'cleaned'); theirs('add', '-A'); theirs('commit', '-q', '-m', 'anew'); theirs('push', '-q', '-f', 'origin', 'anew:main');
+  const r = p.publish(); assert.equal(r.status, 0, r.out); assert.deepEqual(p.titles(), ['매일 갱신 · KCI 논문, 판례', 'anew']); assert.deepEqual([p.main('index.html'), p.main('1502/kciq/m.tsv')], ['cleaned', 'a new paper']); p.gone();
+});
+test('GitHub not answering for a moment: asked again a minute later; not at all: main as it was', () => {
+  for (const [op, times, status] of [['fetch', 1, 0], ['push', 1, 0], ['fetch', 9, 1]]) {
+    const p = ready(); p.put('bin/sleep', `#!/bin/sh\necho "$1" >>'${p.at('slept')}'\n`, 0o755); p.put('slept', ''); p.put('left', 'x'.repeat(times));
+    p.put('bin/git', `#!/bin/bash\nif [[ $1 == ${op} && -s '${p.at('left')}' ]]; then truncate -s -1 '${p.at('left')}'; exit 128; fi\nPATH=\${PATH#*:} exec git "$@"\n`, 0o755);
+    const r = p.publish(); assert.equal(Math.sign(r.status), status, r.out); assert.deepEqual(p.titles(), status ? ['first'] : ['매일 갱신 · KCI 논문, 판례', 'first']); if (op === 'fetch') assert.match(p.read('slept'), /^60$/m); p.gone();
+  }
 });
 test('(d) main moves again right before the push: the second time it is there; moving every time, it gives up and forces nothing', () => {
   for (const [times, status] of [[1, 0], [9, 1]]) {

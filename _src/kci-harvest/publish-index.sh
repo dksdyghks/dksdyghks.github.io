@@ -35,10 +35,11 @@ git commit -q -m "$1${named:+ · $named}" -m "$counts"
 # What came to main while this was tried: the batch goes on top of it, tried again first if that is anything the indexes are made of,
 # made by or read by. Nothing is forced; the same file changed on both sides leaves main as it is, and the next night makes it again.
 tried=$(git rev-parse HEAD^)
-for attempt in 1 2 3; do
-  git fetch -q origin main
+for attempt in 1 2 3 no-more; do
+  [[ $attempt != no-more ]] || exit 1
+  git fetch -q origin main || { sleep 60; continue; }   # (GitHub not answering for a moment is not the loss of a night)
   main=$(git rev-parse FETCH_HEAD)
-  if ! git rebase -q "$main"; then
+  if ! git rebase -q --onto "$main" HEAD^; then   # (this one commit, whatever main has become)
     git rebase --abort
     echo '::error::main changed the same files'
     exit 1
@@ -47,7 +48,6 @@ for attempt in 1 2 3; do
     bash _src/kci-harvest/check-index.sh --try "$main"
   tried=$main
   if git push -q origin HEAD:main; then break; fi
-  [[ $attempt != 3 ]] || exit 1
 done
 [[ ${2:-} != --metadata-only ]] || exit 0
 # Some Pages configurations start a build on push. Reuse a matching build.

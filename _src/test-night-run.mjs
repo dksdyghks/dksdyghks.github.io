@@ -13,6 +13,8 @@ test('the workflow: every source by itself and in its time, nothing waits on it;
   const at = (re) => steps.findIndex((s) => re.test(s)), order = [/papers-index/, /court-index/, /weekly-index/, /hj_fetch/, /lead-index/, /check-index/, /publish-index/, /night\.py report/, /watch\.py/].map(at);
   assert.ok(order[0] > at(/setup-node/) && order.every((n, i) => !i || n > order[i - 1]), order.join());
   for (const s of steps.slice(order[0], order[5])) { assert.match(s, /^ +continue-on-error: true$/m); assert.match(s, /run: bash _src\/kci-harvest\/(?:source\.sh [a-z]+ \d+ |weekly-index\.sh$)/m); }
+  // (a `timeout` within one of them would outlive the source's own, and write on after its data are put back: source.sh)
+  assert.deepEqual(['papers', 'court', 'weekly', 'lead'].flatMap((n) => text(here + n + '-index.sh').split('\n')).filter((l) => /^[^#]*\btimeout /.test(l)).map((l) => /timeout (\S+ \S+ \S+)/.exec(l)[1]), ['45m python3 "$tools/kci_journals.py"']);
   assert.match(steps[order[7]], /if: always\(\)/); assert.match(yml, /needs: back\n +if: always\(\)/);
   assert.equal(/check-index\.sh (.*)/.exec(yml)[1], 'kci kciq prec precq lawidx.json rulesidx.json lawhist hjq lead'.split(' ').map((x) => '1502/' + x).join(' '));
   const sum = (s, re) => [...s.matchAll(re)].reduce((n, m) => n + Number(m[1]), 0), weekly = /for one in (.*);/.exec(text(here + 'weekly-index.sh'))[1];
@@ -74,8 +76,14 @@ test('night.py: a source that missed one night or two is a line, the third is re
   [red, said] = say({}, { KEPT: 'kci lead' }); assert.equal(red, 1); assert.match(said, /되돌렸습니다: KCI 논문, 추천 판례·법령/);
   // (a KCI that did not answer: the step ends well, the days stay unread)
   const wrote = (through) => { ran({ kci: 1 }); p.put('repo/1502/kci/state.json', JSON.stringify({ through })); p.put('done', 'kci\n'); const r = p.inRepo(['-c', `python3 ${here}night.py write`]); assert.equal(r.status, 0, r.out); return JSON.parse(p.read('repo/1502/night.json')).kci; };
-  assert.deepEqual(wrote(day(1)), { ran: day(), to: day(1) }); assert.deepEqual(wrote(day(3)), { ran: day(1), to: day(3) });
+  assert.deepEqual(wrote(day(1)), { ran: day(), to: day(1) }); for (const n of [2, 3]) assert.deepEqual(wrote(day(n)), { ran: day(1), to: day(n) });
   p.put('repo/1502/kci/state.json', '{}'); assert.deepEqual(JSON.parse((p.inRepo(['-c', `python3 ${here}night.py write`]), p.read('repo/1502/night.json'))).kci, { ran: day(1), to: day(3) }, 'data that do not say: the day known before');
+  // (a record or data of another shape: due tonight, red until it is made, and whole again once it is)
+  for (const odd of ['[]', 'null', '{"law":"x"}', '{"law":{"ran":7}}', '{"law":{"ran":"2026-13-45"}}', '{"law":{"ran":"2999-01-01"}}']) {
+    p.put('repo/1502/night.json', odd); p.put('repo/1502/lawhist/index.json', '{"laws":[7]}'); p.put('done', 'law\n');
+    const run = (what, more) => p.inRepo(['-c', `python3 ${here}night.py ${what}`], more), due = () => run('due law').status === 0;
+    assert.equal(due(), true, odd); assert.equal(run('report', { PUBLISHED: 'success' }).status, 1); assert.equal(run('write').status, 0); assert.equal(due(), false, odd); assert.equal(JSON.parse(p.read('repo/1502/night.json')).law.ran, day());
+  }
   p.gone();
 });
 

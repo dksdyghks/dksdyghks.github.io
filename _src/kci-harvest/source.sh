@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # One source of the night: source.sh <name> <minutes> <command…>. Come out well, its name is written down for night.json (night.py).
 # Not come out, or not in its time, 1502/ is put back as it was just before, and the night goes on without it.
+# (A command here has no `timeout` of its own that could outlast the one below: that one would not reach what it started, which
+# would write on after the data are put back.)
 set -euo pipefail
 name=$1 minutes=$2
 shift 2

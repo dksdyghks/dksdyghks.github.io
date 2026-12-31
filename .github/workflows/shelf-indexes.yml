@@ -96,7 +96,7 @@ jobs:
       - name: 추천 판례·법령 (made of all the above; not made, the one before stays)
         continue-on-error: true
         timeout-minutes: 10
-        run: bash _src/kci-harvest/lead-index.sh
+        run: bash _src/kci-harvest/source.sh lead 9 bash _src/kci-harvest/lead-index.sh
       - name: Verify the staged collection
         id: checks
         run: bash _src/kci-harvest/check-index.sh 1502/prec 1502/precq 1502/lawidx.json 1502/rulesidx.json 1502/kci 1502/kciq 1502/lead

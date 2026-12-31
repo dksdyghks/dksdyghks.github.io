@@ -30,17 +30,20 @@ def load(path):
     return json.loads(path.read_text(encoding='utf-8'))
 
 
-def read():   # (none, or cut short: all is due, and the next night writes it whole)
+def read():   # (none, cut short or of another shape: that is due, and tonight writes it whole)
     try:
-        return load(DATA / 'night.json')
-    except (OSError, ValueError):
+        return {name: e for name, e in load(DATA / 'night.json').items() if name in SOURCES and isinstance(e, dict)}
+    except (OSError, ValueError, AttributeError):
         return {}
 
 
 def late(night, name):
     """how many nights a source has missed: 1 when it is due"""
-    ran = night.get(name, {}).get('ran') or '2000-01-01'
-    return (today() - datetime.date.fromisoformat(ran)).days - SOURCES[name][0] + 1
+    try:
+        days = (today() - datetime.date.fromisoformat(night[name]['ran'])).days
+    except (KeyError, TypeError, ValueError):
+        days = -1
+    return (days if days >= 0 else 9999) - SOURCES[name][0] + 1   # (no day, or one that has not come: never)
 
 
 def upto(name):
@@ -48,7 +51,7 @@ def upto(name):
         days = [d.replace('-', '') for d in HOLDS[name](lambda f: load(DATA / f))]
         day = max(d for d in days if d <= today().strftime('%Y%m%d'))
         return f'{day[:4]}-{day[4:6]}-{day[6:]}'
-    except (KeyError, OSError, ValueError, TypeError, IndexError):
+    except Exception:   # (data of a shape not known here hold back nobody's day)
         return None
 
 
@@ -64,8 +67,8 @@ def write():
     for name in SOURCES:
         entry = night.setdefault(name, {})
         entry['to'] = upto(name) or entry.get('to')
-        # (KCI not answering is no failure of the step: it came out well when it was read up to the day before)
-        behind = name == 'kci' and (entry['to'] or '') < (today() - datetime.timedelta(days=2)).isoformat()
+        # (KCI not answering is no failure of the step: it came out well when it was read up to yesterday)
+        behind = name == 'kci' and (entry['to'] or '') < (today() - datetime.timedelta(days=1)).isoformat()
         if name in done() and not behind:
             entry['ran'] = today().isoformat()
         night[name] = {k: entry[k] for k in ('ran', 'to') if entry.get(k)}

@@ -48,7 +48,7 @@ class Watch(unittest.TestCase):
 
     def test_each_thing_that_is_not_well(self):
         for page, body, what in [('/log/', None, 'log/'), ('/app/search/', '', 'search/'), ('/app/1502/a.js?v=1', b'half', 'a.js'), ('/app/1502/release.json', '{"files":{}}', '적힌 파일이 없음'),
-                                 ('/api/ping', None, '서버'), ('/api/ping', json.dumps({'cron': {'at': hour(4), 'bad': []}}), '매시 작업이 멈춤'),
+                                 ('/api/ping', None, '서버'), ('/api/ping', json.dumps({'cron': {'at': hour(4), 'bad': []}}), '매시 작업이 멈춤'), ('/api/ping', '{"cron":null}', '읽지 못함'),
                                  ('/api/ping', json.dumps({'cron': {'at': hour(1), 'bad': ['backup']}}), 'backup'), ('/api/ping', '{"cron":7}', '서버'),
                                  ('/1502/night.json', json.dumps(ran(1) | {'hjq': ran(3)['hjq']}), '헌재 결정'), ('/1502/night.json', None, 'night.json')]:
             with self.subTest(page=page, what=what):
