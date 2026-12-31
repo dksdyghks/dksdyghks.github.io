@@ -162,6 +162,16 @@ class JournalListTests(BulkTests):
         self.assertEqual((got['ART000000002']['y'], got['ART000000004']['y']), ('2010', '2023'))
         self.assertTrue(all('open' not in x and 'm' not in x for x in rows))
 
+    def test_a_journal_renamed_in_2026_goes_by_its_new_name_from_then_on(self):
+        issues = {'VOL00000000%d' % n: [str(2024 + n), str(n), '1'] for n in (1, 2, 3)}
+        papers = {vol: {'ART00000000%s' % vol[-1]: ['%s년의 글' % y, '1', '20']} for vol, (y, *_) in issues.items()}
+        for path, obj in ((Path(self.kci, 'issue-years.json'), {'000776': issues}), (Path(self.kci, 'contents.json'), {'000776': papers}),
+                          (Path(self.kci, 'journals.json'), {'sere': {'000776': {'j': '옛 이름', 'p': '학회'}}}),
+                          (Path(self.tmp.name, 'kci-journals.json'), [{'s': '000776', 'k': '새 이름', 'p': '학회'}])):
+            path.write_text(json.dumps(obj), encoding='utf-8')
+        self.assertEqual({r['y']: r['j'] for r in kci_index.jlist_papers(self.kci, {})},
+                         {'2025': '옛 이름', '2026': '새 이름', '2027': '새 이름'})
+
     def test_contents_rejects_wrong_issue(self):
         sys.path.insert(0, str(Path(__file__).parent / 'kci-harvest'))
         import kci_contents
