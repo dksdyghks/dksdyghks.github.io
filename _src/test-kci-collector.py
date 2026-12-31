@@ -470,6 +470,12 @@ class TestBigDays(unittest.TestCase):
                 self.night(11)
                 self.assertNotIn('again',self.state)
                 self.assertNoneLost()
+        self.doCleanups();self.setUp();self.fill(1,500)   # (nor those of a day longer than a night)
+        for day in (2,3,4): self.fill(day,3)
+        with patch.object(o,'ask',sent): self.assertEqual([self.night(day) for day in (2,3)],['11-30']*2)
+        self.assertEqual(self.held(),[n for n in range(503) if n!=15])
+        self.assertEqual([self.night(day) for day in (4,5)][-1],'12-04')
+        self.assertNoneLost()
     def test_a_paper_changed_while_its_day_waits_is_not_put_back_as_it_was(self):
         for day in range(1,14): self.fill(day,30)
         ask=self.ask

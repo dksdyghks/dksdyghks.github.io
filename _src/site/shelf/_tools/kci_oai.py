@@ -182,25 +182,23 @@ def day(d, started, part=None):
     got, seen, tokens, token, expected, base, fault = {}, set(), set(), None, None, 0, ''
     live, lacking = 0, {'article-title', 'article-categories', 'journal-name', 'pub-year'}   # (not known for one without them, or left out)
     if part is not None and part.get('day') == d and part.get('token'):
-        token, base = part['token'], int(part.get('n') or 0)
+        token, base, fault = part['token'], int(part.get('n') or 0), part.get('fault', '')
         got = {r['id']: r for r in part.get('got') or [] if isinstance(r, dict) and r.get('id')}
         tokens.add(token)
-        part.clear()   # (given its place again by paused() alone: a continuation that leads nowhere is asked for once)
+        part.clear()   # (a place is kept again only where the time or KCI's answers end: one that leads nowhere is asked for once)
         print(f'KCI {d}: taken up after {base} records', flush=True)
     def incomplete(reason, token=None):
         # Keep the failure visible even when other days or the index build succeed.
         print(f'::warning::KCI {d} page {len(tokens)+1}, {base+len(seen)} records: {reason}', flush=True)
         if part is not None:
-            part.update(day=d, token=token, n=base + len(seen), got=list(got.values()))
+            part.update(day=d, token=token, n=base + len(seen), got=list(got.values()), fault=fault)
         return None
-    def paused(reason):
-        return incomplete(reason, None if fault else token)
     while True:
         if time.time() - started > BUDGET:
-            return paused('time budget exhausted')
+            return incomplete('time budget exhausted', token)
         xml = list_page(d, token)
         if not xml:
-            return paused('no OAI response')
+            return incomplete('no OAI response', token)
         try:
             root = ET.fromstring(xml)
         except ET.ParseError:
@@ -212,7 +210,7 @@ def day(d, started, part=None):
                 return []
             if tokens and not seen:
                 print(f'KCI {d}: the kept continuation is no longer taken; read again from the start', flush=True)
-                got, tokens, token, base = {}, set(), None, 0
+                got, tokens, token, base, fault = {}, set(), None, 0, ''
                 continue
             code = errors[0].get('code','')
             return incomplete(code if re.fullmatch('[a-zA-Z]{1,40}',code) else 'OAI error')
