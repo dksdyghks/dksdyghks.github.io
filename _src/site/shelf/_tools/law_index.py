@@ -34,9 +34,9 @@ def main(listing, dst, cafile=None):
             try:
                 req = urllib.request.Request(url, headers={'Range': 'bytes=0-699'})
                 with urllib.request.urlopen(req, context=ctx, timeout=20) as r:
-                    head = r.read().decode('utf-8', 'ignore')
+                    head = r.read().decode('utf-8', 'replace')
                 for line in head.split('\n')[1:]:
-                    if line.startswith('제목:'):
+                    if line.startswith('제목:') and '\ufffd' not in line:   # (else the name it had, or the folder's)
                         return d, line.split(':', 1)[1].strip().strip("'")
                 return d, ''
             except Exception:

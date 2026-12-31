@@ -1,9 +1,12 @@
 """조문 연혁 made from the history of a small mirror on this disk, by the clone the nightly work makes of it (texts not fetched until read):
 each article's changes, a week with one more promulgation, and a mirror gone half way, which leaves the record there was."""
-import json, os, subprocess, sys, tempfile, unittest
+import io, json, os, subprocess, sys, tempfile, unittest
 from pathlib import Path
+from unittest.mock import patch
 
 TOOL = Path(__file__).parent / 'site/shelf/_tools/law_hist.py'
+sys.path.insert(0, str(TOOL.parent))
+import law_index
 GIT = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'uploadpack.allowFilter=true']
 
 
@@ -69,6 +72,22 @@ class LawHistory(unittest.TestCase):
         self.mirror.rename(self.dir / 'gone')
         self.assertNotEqual(self.make(clone).returncode, 0)
         self.assertEqual(self.record(), before)
+
+
+class LawNames(unittest.TestCase):
+    def test_a_name_with_a_broken_character_is_not_one_with_the_character_left_out(self):
+        whole = version('2001-01-01').replace('가상법', '가상 헌법').encode()
+        with tempfile.TemporaryDirectory() as d:
+            listing, index = Path(d, 'files'), Path(d, 'lawidx.json')
+            listing.write_text('가상헌법/법률.md\n')
+
+            def name(head):
+                with patch.object(law_index.urllib.request, 'urlopen', return_value=io.BytesIO(head)):
+                    law_index.main(listing, index)
+                return json.loads(index.read_text())['가상헌법'][0]
+            broken = whole.replace('헌'.encode(), '헌'.encode()[:-1])
+            self.assertEqual(name(broken), '가상헌법')   # (the folder's name, and asked for again the next week)
+            self.assertEqual(name(whole[:-3]), '가상 헌법')   # (the head is cut anywhere: a character at its end is no matter)
 
 
 if __name__ == '__main__':
