@@ -34,18 +34,8 @@ The mirror keeps a law under today's name only (공직선거법's versions begin
   git clone --filter=blob:none --no-checkout https://github.com/legalize-kr/legalize-kr /tmp/law-hist-src
   python3 law_hist.py /tmp/law-hist-src shelf shelf/lawhist
 
-(it writes the clone's commit-graph first: see ensure_graph). In the site's weekly workflow
-(.github/workflows/shelf-indexes.yml), after the step 'The laws (legalize-kr)', which leaves a one-commit clone in
-/tmp/law-src (its whole history, commits and trees, is some 190 MB more):
-
-      - name: 조문 연혁 (each article's versions, from the mirror's history)
-        continue-on-error: true
-        timeout-minutes: 25
-        run: |
-          if [ -f /tmp/law-src/.git/shallow ]; then git -C /tmp/law-src fetch -q --unshallow --filter=blob:none origin; fi
-          python3 _src/site/shelf/_tools/law_hist.py /tmp/law-src shelf shelf/lawhist
-
-and shelf/lawhist beside shelf/prec … in the step 'Publish when changed' (its git diff, its ls-files and its git add).
+(it writes the clone's commit-graph first: see ensure_graph; the whole history, commits and trees, is some 190 MB). The site's
+nightly workflow does this once a week, with 1502 for shelf: lawhist in _src/kci-harvest/weekly-index.sh.
 
 The laws: those of the owner's research (research.json, the homepage's provisions; research.js, each field's laws) and the
 app's own core list (laws.js CORE_NAMES), each by the folder lawidx.json gives it (laws.js ABBR for the names lawyers use),
@@ -57,8 +47,8 @@ the newest text back). The versions' files a blob-less clone does not have yet a
 request (asked for one at a time as they are read — 427 versions took two minutes — the 3,234 would take a quarter of
 an hour).
 
-Nothing is replaced when the mirror could not be read or the result is much smaller than what is there (a law or an article
-lost): the old files stay.
+Nothing is replaced when the mirror, or one version in it, could not be read, or the result is much smaller than what is
+there (a law or an article lost): the old files stay.
 """
 import concurrent.futures as cf, datetime, json, os, re, shutil, subprocess, sys
 
@@ -164,9 +154,8 @@ def blobs(repo, ids, ways=4):
         out = []
         for _ in chunk:
             h = p.stdout.readline().split()
-            if len(h) < 3 or h[1] != b'blob':
-                out.append(None)
-                continue
+            if len(h) < 3 or h[1] != b'blob':   # (a record with a hole in it reads as one without the change made there)
+                raise OSError('a version could not be read')
             out.append(p.stdout.read(int(h[2])).decode('utf-8', 'replace'))
             p.stdout.read(1)
         p.wait()
