@@ -1,5 +1,5 @@
 """Offline checks for the KCI ingest jobs. Use python -B _src/test-kci-collector.py."""
-import sys,json,time,tempfile,unittest
+import io,sys,json,time,tempfile,unittest
 from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
@@ -200,7 +200,7 @@ class TestKCI(unittest.TestCase):
         self.assertEqual([x['id'] for x in part['got']],['ART123456781'])
         part=json.loads(json.dumps(part))   # (as kept in state.json between runs)
         with patch.object(o,'ask',side_effect=[page(2,'',2)]) as ask, patch.object(o.time,'sleep'):
-            a=o.day('2026-06-17',time.time(),part)
+            a=o.day('2026-06-17',time.time(),dict(part))
         self.assertEqual(ask.call_args_list[0].args[0]['resumptionToken'],'t2')
         self.assertEqual(sorted(x['id'] for x in a),['ART123456781','ART123456782'])
         # another day, or a continuation KCI no longer takes: read from the start
@@ -318,7 +318,7 @@ class TestKCI(unittest.TestCase):
             newer={**row,'m':'11','d':'2026-12-13'}
             older={**row,'m':'10','d':'2026-12-12'}
             with patch.object(o,'day',side_effect=[None,None,[newer],[older]]) as poll:
-                o.main(d,seconds=420)
+                o.main(d)
             self.assertEqual([x.args[0] for x in poll.call_args_list],
                 ['2026-12-10','2026-12-11','2026-12-13','2026-12-12'])
             receipt=json.loads(state.read_text())
@@ -326,7 +326,7 @@ class TestKCI(unittest.TestCase):
             self.assertEqual(receipt['covered'],['2026-12-12','2026-12-13'])
             self.assertEqual(json.loads((Path(d)/'new.json').read_text()),[newer])
             with patch.object(o,'day',side_effect=[[{**older,'d':'2026-12-10'}],[]]) as poll:
-                o.main(d,seconds=420)
+                o.main(d)
             self.assertEqual(poll.call_count,2)
             self.assertEqual(json.loads(state.read_text())['through'],'2026-12-13')
             self.assertFalse((Path(d)/'law/2026-10.json').exists())
@@ -335,10 +335,91 @@ class TestKCI(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             o.archive(d,[{**o.records(page())[0],'m':'13'}])
             self.assertNotIn('m',json.loads((Path(d)/'law/2026-00.json').read_text())[0])
+    def test_an_answer_cut_short_is_asked_for_again(self):
+        whole=page().encode()
+        with patch.object(o.urllib.request,'urlopen',side_effect=[io.BytesIO(whole[:-40]),io.BytesIO(whole)]) as sent, patch.object(o.time,'sleep'):
+            self.assertEqual(o.ask({}),page())
+        self.assertEqual(sent.call_count,2)
     def test_diagnostics_do_not_disclose_the_token(self):
         with patch('builtins.print') as out:
             self.assertIsNone(self.read(page(1,'a&amp;b',2),page(1,'',2)))
         self.assertIn('duplicate record',str(out.call_args))
         self.assertNotIn('a&b',str(out.call_args))
-unittest.main()
-
+class TestBigDays(unittest.TestCase):
+    """KCI at times stamps more records on one day than a night can read (7,061 on 2026-11-29, some 50,000 on 2026-06-17).
+    A made-up KCI, ten to a page and a minute a page, on nights that have time for some 40 pages. As the real one, it gives a
+    day's records by their numbers, and its continuation names the next one's."""
+    def setUp(self):
+        self.d,self.records,self.now,self.size=self.enterContext(tempfile.TemporaryDirectory()),{},time.time(),10
+        self.fields='<article-categories>법학</article-categories><journal-name>공법연구</journal-name><pub-year>2026</pub-year><pub-mon>12</pub-mon>'
+        Path(self.d,'state.json').write_text('{"through":"2026-11-30","back":"2013-03-21"}')
+        for of,name,to in [(o,'ask',self.ask),(o,'COUNTS',{}),(o.time,'time',lambda:self.now),(o.time,'sleep',lambda s:None)]:
+            self.enterContext(patch.object(of,name,to))
+    def fill(self,day,n):
+        first=sum(map(len,self.records.values()))
+        self.records['2026-12-%02d'%day]=list(range(first,first+n))
+    def ask(self,params):
+        self.now+=60
+        day,at=params.get('from'),0
+        if token:=params.get('resumptionToken'):
+            day,_,_,at=token.split(':')
+            if self.refusal and (not self.asked or self.asked[-1][0]!=day): return self.refusal
+        self.asked.append((day,int(at)))
+        rows=[n for n in self.records[day] if n>=int(at)]
+        if not rows: return '<OAI-PMH><error code="noRecordsMatch"/></OAI-PMH>'
+        return '<OAI-PMH><ListRecords>'+''.join(
+            f'<record><header><identifier>{n}</identifier><datestamp>{day}</datestamp></header><metadata><article article-id="ART{n:09d}">'
+            f'<article-title>글 {n}</article-title>{self.fields}</article></metadata></record>' for n in rows[:self.size])+(
+            f'<resumptionToken>{day}:{day}:{self.size}:{rows[self.size]}</resumptionToken>' if len(rows)>self.size else '')+'</ListRecords></OAI-PMH>'
+    def night(self,day,refusal=None,pages=40):
+        """the night of that day, which reads up to the day before → through"""
+        self.asked,self.refusal=[],refusal
+        with patch.object(o,'BUDGET',pages*60),patch.object(o,'korea_today',return_value=o.datetime.date(2026,12,day)): o.nightly(self.d)
+        self.state=json.loads(Path(self.d,'state.json').read_text())
+        return self.state['through'][5:]
+    def assertNoneLost(self):
+        held=[r['id'] for f in Path(self.d,'law').glob('????-??.json') for r in json.loads(f.read_text())]
+        self.assertEqual(sorted(held),['ART%09d'%n for n in sorted(n for of in self.records.values() for n in of)])
+        self.assertNotIn('newparts',self.state)
+    def test_it_goes_on_the_next_night_after_the_newer_days(self):
+        self.fill(1,500);self.fill(2,30)
+        self.assertEqual(self.night(2),'11-30')
+        self.assertEqual(self.night(3),'12-02')
+        self.assertEqual([day for day,_ in self.asked[:4]],['2026-12-02']*3+['2026-12-01'])
+        self.assertLess(len(self.asked),20)
+        self.assertNoneLost()
+    def test_two_in_a_row_are_both_read_in_the_end(self):
+        for day,n in enumerate((500,500,30,30,30),1): self.fill(day,n)
+        self.assertEqual([self.night(day) for day in (2,3,4,5,6)][-1],'12-05')
+        self.assertNoneLost()
+    def test_a_continuation_kci_no_longer_takes_costs_the_reading_never_the_day(self):
+        for refusal in ('<OAI-PMH><error code="badResumptionToken"/></OAI-PMH>','<OAI-PMH><error code="badArgument"/></OAI-PMH>',
+                        '<OAI-PMH><error code="noRecordsMatch"/></OAI-PMH>','<OAI-PMH><ListRecords/></OAI-PMH>','<OAI-PMH>'):
+            with self.subTest(refusal=refusal):
+                self.doCleanups();self.setUp()
+                for day,n in enumerate((300,3,3),1): self.fill(day,n)
+                self.assertEqual(self.night(2,pages=20),'11-30')
+                self.assertEqual([self.night(day,refusal) for day in (3,4)][-1],'12-03')
+                self.assertNoneLost()
+    def test_a_field_kci_no_longer_sends_is_not_a_day_without_law_papers(self):
+        self.size=100;self.fill(1,300);whole=self.fields
+        for name in ('article-categories','journal-name','pub-year'):
+            self.fields=whole.replace(name,'renamed')
+            self.assertEqual(self.night(2),'11-30')
+        self.fields=whole
+        self.assertEqual(self.night(2),'12-01')
+        self.assertNoneLost()
+    def test_a_page_of_one_journal_that_has_no_subject_does_not_hold_the_day_back(self):
+        self.size=100;self.fill(1,300);ask,of=self.ask,'<article-categories>법학</article-categories>'
+        with patch.object(o,'ask',lambda params:ask(params).replace('' if 'resumptionToken' in params else of,'')):
+            self.assertEqual(self.night(2),'12-01')
+        self.assertNoneLost()
+    def test_no_records_at_all_is_asked_again_until_a_later_day_has_some(self):
+        # (KCI in trouble, or a set by another name: the day passed for one without papers, for good)
+        for day,n in ((1,3),(2,0),(3,0),(4,3)): self.fill(day,n)
+        self.assertEqual([self.night(day) for day in (2,3,4)],['12-01']*3)
+        self.fill(2,3)
+        self.assertEqual(self.night(5),'12-04')
+        self.assertEqual([day for day,_ in self.asked],['2026-12-02','2026-12-03','2026-12-04'])
+        self.assertNoneLost()
+unittest.main(buffer=True)   # (a "::warning::" of a made-up night would stand on the page of the real one)

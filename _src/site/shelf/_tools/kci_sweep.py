@@ -1,5 +1,5 @@
 """Every law paper KCI holds, read at once: the days the hourly gathering (kci_oai.py --back) has not yet reached are split
-among several jobs that read KCI's OAI-PMH side by side (kci-sweep.yml), each its share of the days, newest first; the
+among several jobs that read KCI's OAI-PMH side by side, each its share of the days, newest first; the
 law papers they bring are then put into shelf/kci/law/ as kci_oai.py would. The hourly gathering is moved past the days
 read this way, so no day is read twice.
 

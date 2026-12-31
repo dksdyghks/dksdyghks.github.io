@@ -463,9 +463,9 @@ def jlist_papers(src, papers):
         for r in d['rows']:
             if r['id'] in accepted:
                 continue
-            # Journals change names. Only apply confirmed current names to these 2026 issues.
+            # Journals change names. Only apply confirmed current names to these, from their issues of 2026 on.
             listed = catalog.get((sere, r['vol']))
-            recent = r.get('toc') and listed and listed['y'] == '2026' and sere in ('000776', '001781', '001293', 'SER000002272')
+            recent = r.get('toc') and listed and listed['y'] >= '2026' and sere in ('000776', '001781', '001293', 'SER000002272')
             j, p = current_titles.get(sere, names[sere]) if recent else names[sere]
             row = identify({'id': r['id'], 't': r['t'], 'j': j, 'p': p}, sere)
             when = issue.get((sere, r['vol']))
@@ -978,7 +978,7 @@ def main(src, dst):
     # Optional, public link metadata. Neither offline builds nor unrelated workflows use the network.
     if (os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('GITHUB_EVENT_NAME')=='schedule'
             and os.getenv('GITHUB_REF')=='refs/heads/main'
-            and os.getenv('GITHUB_WORKFLOW_REF','').endswith(('/kci-back.yml@refs/heads/main','/shelf-indexes.yml@refs/heads/main'))):
+            and os.getenv('GITHUB_WORKFLOW_REF','').endswith('/kci-back.yml@refs/heads/main')):
         try:
             from kci_sources import refresh
             refresh(src, [d for d in docs if d.get('id')])

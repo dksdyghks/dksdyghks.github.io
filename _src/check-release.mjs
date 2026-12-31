@@ -5,7 +5,7 @@
 //      이름?v=<그 해시> (입구 app.js 만 이름?v=<출시 번호>), index.html 의 data-v 는 출시 번호여야 하며,
 //   2. 페이지가 부르는 ?v= 주소와 import map 이 가리키는 주소는 모두 release.json 에 있어야 하고,
 //   3. 모듈이 불러오는 './이름.js' 는 모두 import map 에 있어야 하며(모듈 안에는 ?v= 표기가 없어야 함),
-//   4. 방 폴더의 앱 파일(.js .css .json .png …)은 매주 갱신되는 색인(lawidx.json, rulesidx.json)을 빼고 모두
+//   4. 방 폴더의 앱 파일(.js .css .json .png …)은 밤 작업이 쓰는 것(lawidx.json, rulesidx.json, night.json)을 빼고 모두
 //      release.json 에 있어야 합니다(새 모듈을 목록에 빠뜨릴 수 없음). sw.js 가 설치 때 받는 PDF 엔진 파일도 있어야 합니다.
 // 실패가 하나라도 있으면 rc 1.
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
@@ -16,7 +16,7 @@ import path from 'node:path';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const digest = (buf) => createHash('sha256').update(buf).digest('hex').slice(0, 10);
 const KINDS = ['.js', '.css', '.json', '.webmanifest', '.png', '.svg'];
-const INDEXES = ['lawidx.json', 'rulesidx.json'];
+const INDEXES = ['lawidx.json', 'rulesidx.json', 'night.json'];
 const problems = [], notes = [];
 let checked = 0;
 const ok = (cond, msg) => { checked++; if (!cond) problems.push(msg); };
