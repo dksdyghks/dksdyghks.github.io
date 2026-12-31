@@ -71,13 +71,14 @@ def main(dst, today=None):
             fh.write('\n')
         os.replace(tmp, path)
     while time.time() - started < BUDGET:
+        xml = ask(n)
         try:
-            got, bad = record(ask(n), n), 0
-        except Exception as e:
-            # (one by itself is passed by until the registry is read again, what was known of it kept; a second running is KCI
-            # not answering, and the next night goes on from the first)
+            got, bad = record(xml, n), 0
+        except ValueError as e:
+            # (passed by until the registry is read again, what was known of it kept: one KCI gives in a way not known here, or
+            # does not answer for. A second running without an answer is KCI's trouble, and the next night goes on from the first)
             print('not read:', e)
-            got, bad = None, bad + 1
+            got, bad = ({}, 0) if '<GetRecord>' in xml else (None, bad + 1)
             if bad == 2:
                 break
         if got is None:
