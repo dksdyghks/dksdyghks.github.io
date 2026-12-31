@@ -1,11 +1,11 @@
-// The Log as it is used, in a browser: lines put into a subheading, a photograph seen large over its pile. (Made-up posts, a pretend server; nothing outside is asked.)
+// The Log as it is used, in a browser: lines put into a subheading, a photograph seen large over its pile, 미리보기, the captions, a search with nothing in the category chosen. (Made-up posts, a pretend server; nothing outside is asked.)
 import test,{after} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
 import {existsSync,readFileSync} from 'node:fs';
 import path from 'node:path';
 const chromium=[import.meta.url,path.join(process.execPath,'../../lib/node_modules/')].map(from=>{try{return createRequire(from)('playwright').chromium}catch{return null}}).find(c=>c&&existsSync(c.executablePath()));
-const only={skip:chromium?false:'no Playwright here'},phone={viewport:{width:384,height:832},hasTouch:true,isMobile:true},pc={viewport:{width:1536,height:960}};
+const only={skip:chromium?false:'no Playwright here'},phone={viewport:{width:384,height:832},hasTouch:true,isMobile:true},tablet={viewport:{width:820,height:1180},hasTouch:true},pc={viewport:{width:1536,height:960}};
 const shot=x=>`![${x}](img:${x==='하나'?'a':x==='둘'?'b':'c'}`+'0'.repeat(23)+'.jpg)',words='가나다라 마바사 아자차카 타파하. '.repeat(9);
 const posts=[{id:'photos',title:'사진 세 장',cat:'일상',body:[shot('하나'),shot('둘'),shot('셋'),words].join('\n\n')},{id:'one',title:'사진 한 장',cat:'강의',body:shot('하나')+'\n\n'+words},{id:'words',title:'두 줄을 넘도록 일부러 길게 지어 낸 제목이고 쓰는 칸과 읽는 칸을 견주어 보려는 것',cat:'강의',body:'## 첫째\n\n'+(words+'\n\n').repeat(6)+'> 인용한 말.\n\n## 둘째\n\n'+(words+'\n\n').repeat(6)},...['넷째','다섯째','여섯째','일곱째'].map((title,i)=>({id:'more'+i,title,cat:'에세이',body:'짧다.'}))]
   .map(p=>({rev:'r1',date:'2026-12-05',cover:'',private:false,excerpt:'가나다라',...p}));
@@ -70,4 +70,43 @@ for(const [what,device] of [['phone',phone],['PC',pc]]){
     await page.waitForSelector('.viewer.zoomed',{timeout:3000});await page.keyboard.press('Escape');await page.waitForSelector('.viewer',{state:'detached'});
     assert.equal(await page.evaluate(()=>document.activeElement.className),'tr-hit');await v.close();
   });
+  test(what+': a caption is 15px at 4.5:1 or more, on a pile, under one picture and where it is typed',only,async()=>{
+    const v=await visit(device),{page}=v;
+    const seen=q=>page.evaluate(q=>[...document.querySelectorAll(q)].map(e=>{const lum=c=>{const [r,g,b]=c.match(/[\d.]+/g).map(x=>(x/=255)<=.04045?x/12.92:((x+.055)/1.055)**2.4);return .2126*r+.7152*g+.0722*b};
+      let g=e;while(/, 0\)$/.test(getComputedStyle(g).backgroundColor))g=g.parentElement;const s=getComputedStyle(e),a=lum(s.color),b=lum(getComputedStyle(g).backgroundColor);return [parseFloat(s.fontSize),(Math.max(a,b)+.05)/(Math.min(a,b)+.05)>=4.5]}),q);
+    await v.go('?p=photos');await page.waitForSelector('.tr-caps span');assert.deepEqual(await seen('.tr-caps span'),[[15,true],[15,true],[15,true]]);
+    await v.go('?p=one');await page.waitForSelector('.a-body figcaption');assert.deepEqual(await seen('.a-body figcaption'),[[15,true]]);
+    await page.click('#edit');await v.signIn();await page.waitForSelector('.ed-cap');assert.deepEqual(await seen('.ed-cap'),[[device.hasTouch?16:15,true]]);await v.close();   // (16 to type in on a phone: less, and iOS magnifies the page)
+  });
+  test(what+': nothing found in the category chosen, but some elsewhere: it is said, and one press shows them',only,async()=>{
+    const v=await visit(device),{page}=v,said=()=>page.evaluate(()=>document.querySelector('.etile')?.innerText.replace(/\s*\n\s*/g,' / '));
+    await v.go('?q='+encodeURIComponent('인용한')+'&c='+encodeURIComponent('일상'));await page.waitForSelector('.etile');await v.still();assert.equal(await said(),'“일상”에는 없어요 / 전체 1편 보기');
+    await page.click('.etile button');await page.waitForSelector('.etile',{state:'detached'});
+    assert.deepEqual(await page.evaluate(()=>[document.querySelectorAll('[data-id="words"], a[href*="p=words"]').length>0,document.activeElement.matches('.tab[aria-pressed="true"]')]),[true,true]);
+    await v.go('?q='+encodeURIComponent('없는말')+'&c='+encodeURIComponent('일상'));await page.waitForSelector('.etile');await v.still();assert.equal(await said(),'검색 결과가 없어요');await v.close();
+  });
 }
+for(const [what,device] of [['phone',phone],['tablet',tablet],['PC',pc]])test(what+': 미리보기 is the post as it will stand, said once, and 쓰기 is exactly where 미리보기 was',only,async()=>{
+  const v=await visit(device),{page}=v;await v.go('?p=words');await v.still();
+  // (the heading, the words and the quotation: how wide, how large, on how many lines; the whole body beside the contents of a wide page is as tall as they ask)
+  const form=box=>page.evaluate(box=>['.a-title','.a-by b','.a-body','.a-body p','.a-body h2','.a-body blockquote'].map(q=>{const e=document.querySelector(box+' '+q),r=e.getBoundingClientRect(),s=getComputedStyle(e);return [q,Math.round(r.width),q==='.a-body'?'':Math.round(r.height),s.fontSize,s.lineHeight,s.letterSpacing,s.color,s.borderLeftColor]}),box);
+  const post=await form('#app');await page.click('#edit');await v.signIn();
+  const at=()=>page.evaluate(()=>{const r=document.querySelector('#f-prev').getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round)}),press=async()=>{const [x,y,w,h]=await at();await page.mouse.click(x+w/2,y+h/2);await v.still()};
+  const seen=()=>page.evaluate(()=>['#f-title','#f-date','.wm-chip','#f-photo','.write .a-title','.write .a-by'].filter(q=>document.querySelector(q)?.getClientRects().length));
+  const typing=['#f-title','#f-date','.wm-chip','#f-photo'];
+  for(const y of [0,40,1200]){   // (from the top, a little down, and deep in the words, where the row of tools stays at the top)
+    await page.evaluate(y=>{document.querySelector('.write .sh-body').scrollTop=y},y);await v.still();
+    const was=await at();assert.deepEqual(await seen(),typing);await press();
+    assert.deepEqual([await at(),await page.textContent('#f-prev'),await seen()],[was,'쓰기',['.write .a-title','.write .a-by']],what+' '+y);
+    if(!y)assert.deepEqual(await form('.write'),post);
+    await press();assert.deepEqual([await at(),await page.textContent('#f-prev'),await seen()],[was,'미리보기',typing],what+' '+y);
+  }
+  await v.close();
+});
+test('phone: the tools say their names, all in one row, from 344px; the ways of looking are 카드 and 목록',only,async()=>{
+  const v=await visit(phone),{page}=v;await v.go();assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.seg button')].map(b=>b.getAttribute('aria-label'))),['카드','목록']);
+  await page.click('#new');await v.signIn();
+  for(const width of [344,360,384,430]){await page.setViewportSize({width,height:832});await v.still();
+    assert.deepEqual(await page.evaluate(()=>{const t=document.querySelector('.write .tools');return [t.scrollWidth<=t.clientWidth,...[...t.querySelectorAll('.btn')].filter(b=>{const r=b.getBoundingClientRect(),w=document.createRange();w.selectNodeContents(b);return r.left>=0&&r.right<=innerWidth&&w.getBoundingClientRect().width>20}).map(b=>b.innerText)]}),[true,'사진','소제목','인용','구분선','굵게','글자','미리보기'],width);}
+  await v.close();
+});

@@ -445,6 +445,9 @@ function fadeIn(root, sel) {
 }
 
 // ---------- pages ----------
+// a post's heading: its category, its title, then the name and the day (end: what stands at the end of that line)
+const postHead = (x) => (x.cat || x.private ? `<div class="a-meta">${x.cat ? `<span class="tag cat-t">${esc(x.cat)}</span>` : ''}${x.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : '') + `<h1 class="a-title">${phrases(x.title)}</h1>`;
+const postBy = (x, end = '') => `<div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(x.date)}</span>${ahead(x) ? '<span class="ahd">예약</span>' : end}</div>`;
 // the cat (cat-only line drawing: ink outline, white body, scarf): on the wordmark, at the page's foot
 const CAT = (cls) => `<svg class="pal ${cls}" viewBox="26 14 150 164" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="f" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58L112 80c18 8 30 28 30 52 0 26-16 44-46 44z"/><path d="M52 176h92"/><path d="M138 164c26 6 40-10 30-30"/><path class="f" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="f" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/><path d="M84 58v6M112 58v6" stroke-width="4.5"/><path d="M94 70l4 4 4-4M98 74v5"/><path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke-width="2.2"/><path class="s" d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z"/></svg>`;
 const ARROW = '<svg class="i ar" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>';
@@ -816,7 +819,7 @@ function listPage() {
   const counts = new Map();
   for (const x of byQM) counts.set(x.cat, (counts.get(x.cat) || 0) + 1);
   const n = (c) => c ? counts.get(c) || 0 : byQM.length;
-  // (표지 unfound: the big first card and then the grid, 12 at a time, so the 2 and 3 columns end full)
+  // (카드 unfound: the big first card and then the grid, 12 at a time, so the 2 and 3 columns end full)
   const st = history.state || {}, step = STEP[view], lim = Math.max(step, +st.n || 0);
   const list = shown.slice(0, lim);
   // (a post's number is its place in the whole Log, the oldest 01: the same whatever is found or chosen)
@@ -832,7 +835,8 @@ function listPage() {
   if (!loaded && !shown.length) feed = skList();
   else if (none) feed = `<div class="toprow"><div class="tile etile"><span class="e-n" aria-hidden="true">00</span><p class="empty">아직 글이 없어요.</p></div></div>`;
   else if (!shown.length && deep.wait) feed = SK + SKROWS;
-  else if (!shown.length) feed = `<div class="tile etile wide"><p class="empty">${f.q ? '검색 결과가 없어요' : '이 달에는 글이 없어요'}</p></div>`;
+  // (none in the category chosen, but some elsewhere: said, with the way to them)
+  else if (!shown.length) feed = `<div class="tile etile wide"><p class="empty">${byQM.length ? `“${esc(cat)}”에는 없어요` : f.q ? '검색 결과가 없어요' : '이 달에는 글이 없어요'}</p>${byQM.length ? `<div class="state-row"><button class="btn" type="button" id="all">전체 ${byQM.length}편 보기</button></div>` : ''}</div>`;
   else feed = (spread ? `<div class="toprow"><ol class="feed lead-ol">${leadTile(first, terms, numbers.get(first))}</ol></div>` : '') +
     (rest.length ? `<ol class="feed idx tile${dense ? ' dense' : ''}${terms.length ? ' searching' : ''}"><li class="mark" aria-hidden="true"></li>${rest.map((x, i) => renderItem(x, spread ? i + 1 : i)).join('')}</ol>` : '');
   const head = filtered ? `<div class="rhead"><div class="rh-l"><h2 class="rh-t">${f.m ? `<span class="nw">${ymLabel(f.m)}${f.q ? '<span class="dot" aria-hidden="true">·</span>' : ''}</span> ` : ''}${f.q ? `<span class="rh-q">“${esc(f.q)}”</span> ` : ''}<span class="rh-n">${deep.wait && !shown.length ? '' : shown.length + '편'}</span></h2>` +
@@ -846,7 +850,7 @@ function listPage() {
   const note = quiet && !owner ? `<p class="lone-note">연구노트와 짧은 기록을 차근차근 채우고 있어요. <a class="lone-home" href="/ko/" aria-label="안요환 홈페이지 0128.kr">0128.kr<span aria-hidden="true"> →</span></a></p>` : '';
   const tabs = cats.length && (!few || cat) ? `<div class="tabs-sc"><div class="tabs" role="group" aria-label="카테고리">${['', ...cats].map((c) => `<button class="tab${c ? ' c-' + catKey(c) : ''}" type="button" data-c="${esc(c)}" aria-pressed="${c === cat}">${c ? '<i class="dot" aria-hidden="true"></i>' + esc(c) : '전체'}<span class="n">${n(c)}</span></button>`).join('')}</div></div>` : '';
   const tools = none || few ? '' : `<div class="ltools"><button class="chip${f.m ? ' on' : ''}" type="button" id="months" aria-haspopup="dialog">${ICON.cal}<span>${f.m ? ymLabel(f.m) : '월별'}</span>${ICON.down}</button>` +
-    `<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="표지">${ICON.grid}<span>표지</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div>`;
+    `<div class="seg" role="group" aria-label="보기 방식"><button type="button" data-v="album" aria-pressed="${view === 'album'}" aria-label="카드">${ICON.grid}<span>카드</span></button><button type="button" data-v="list" aria-pressed="${view === 'list'}" aria-label="목록">${ICON.rows}<span>목록</span></button></div></div>`;
   app.innerHTML = `<div class="wrap${f.q ? ' found' : ''}${quiet ? ' quiet' : ''}"><div class="mh">` + (f.q ? '' : mast()) +
     (tabs || tools ? `<div class="mh-tools">${tabs}${tools}</div>` : '') +
     '</div>' + head + feed + note +
@@ -874,6 +878,7 @@ function listPage() {
     const to = nb.getBoundingClientRect(), x = from.left + from.width / 2 - to.left - to.width / 2;
     nb.animate({ transform: [`translateX(${x}px) scaleX(${from.width / to.width})`, 'none'] }, { duration: 300, easing: 'cubic-bezier(.25, .2, .2, 1.12)', pseudoElement: '::before' });
   }));
+  document.getElementById('all')?.addEventListener('click', () => narrow({ c: '' }, '.tab[aria-pressed="true"]'));
   document.getElementById('months')?.addEventListener('click', monthSheet);
   const more = document.getElementById('more');
   if (more) {
@@ -935,7 +940,7 @@ const num = (n) => String(n || 0).padStart(2, '0');
 // (12.18) 예약: a public post dated ahead is the owner's alone until its day (the server keeps it so); the owner sees it marked
 const ahead = (x) => (owner || token) && !x.private && typeof x.date === 'string' && x.date > today();
 const lockMark = (x) => (x.locked ? `<span class="lk said">${ICON.lock}비공개</span>` : x.private ? `<span class="lk" title="비공개">${ICON.lock}<span class="vh">비공개</span></span>` : ahead(x) ? '<span class="ahd">예약</span>' : '');
-// the index (표지 and 목록): a row for each post — its number, the category and date, the title (and, in 표지 or while
+// the index (카드 and 목록): a row for each post — its number, the category and date, the title (and, in 카드 or while
 // finding, its first words), a small picture when it has one
 function row(x, i, terms, no, dense) {
   const on = terms?.length && !matches(x, terms) && deep.at.get(x.id);   // (found further on: the line it stands in)
@@ -1017,7 +1022,7 @@ const SKROWS = `<div class="tile idx sk sk-idx" aria-hidden="true">${'<div class
 const skList = () => `<div class="toprow sk" aria-busy="true">${SK}<div class="tile feat"><span class="lt"><i class="sk-l w30"></i><i class="sk-l t w80"></i><i class="sk-l t w55"></i><i class="sk-l w70"></i></span></div></div>` + SKROWS;
 function skPost(e) {
   return `<article class="article sk-a" aria-busy="true">${SK}<header class="a-head">` +
-    (e ? `${e.cat || e.private ? `<div class="a-meta">${e.cat ? `<span class="tag cat-t">${esc(e.cat)}</span>` : ''}${e.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}<h1 class="a-title">${phrases(e.title)}</h1><div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(e.date)}</span></div>`
+    (e ? postHead(e) + postBy(e)
       : '<i class="sk-l h w70"></i><i class="sk-l h w45"></i><i class="sk-l w30 by"></i>') +
     `</header><div class="sk-body">${e && e.cover ? '<i class="sk-pic"></i>' : ''}<i class="sk-l"></i><i class="sk-l"></i><i class="sk-l w80"></i><i class="sk-l gap"></i><i class="sk-l"></i><i class="sk-l w60"></i></div></article>`;
 }
@@ -1040,11 +1045,7 @@ function drawLocked(x) {
   const at = posts.findIndex((y) => y.id === x.id), no = at < 0 ? 0 : posts.length - at;
   app.innerHTML = `<article class="article c-${catKey(x.cat)}">
     <aside class="a-rail">${no ? `<span class="a-no${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` : ''}</aside>
-    <header class="a-head">
-      <div class="a-meta">${x.cat ? `<span class="tag cat-t">${esc(x.cat)}</span>` : ''}<span class="tag lock">${ICON.lock}비공개</span></div>
-      <h1 class="a-title">${phrases(x.title)}</h1>
-      <div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(x.date)}</span></div>
-    </header>
+    <header class="a-head">${postHead(x)}${postBy(x)}</header>
     <div class="locked"><span class="lo" aria-hidden="true">${ICON.lock}</span><p>비공개 글이에요.</p><button class="btn" type="button" id="unlock">비밀번호 입력</button></div>
     ${readOn(x)}
     <div class="owner-row"><a class="back2" href="./">${ICON.back}LOG</a></div>
@@ -1173,11 +1174,7 @@ function drawPost(post) {
   const at = posts.findIndex((x) => x.id === post.id), no = at < 0 ? 0 : posts.length - at;
   app.innerHTML = `<article class="article c-${catKey(post.cat)}">
     <aside class="a-rail">${no ? `<span class="a-no${no > 99 ? ' n3' : ''}" aria-hidden="true">${num(no)}</span>` : ''}</aside>
-    <header class="a-head">
-      ${post.cat || post.private ? `<div class="a-meta">${post.cat ? `<span class="tag cat-t">${esc(post.cat)}</span>` : ''}${post.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : ''}
-      <h1 class="a-title">${phrases(post.title)}</h1>
-      <div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(post.date)}</span>${ahead(post) ? '<span class="ahd">예약</span>' : post.private ? '' : `<button class="share" type="button" id="share">${ICON.share}<span>공유</span></button>`}</div>
-    </header>
+    <header class="a-head">${postHead(post)}${postBy(post, post.private ? '' : `<button class="share" type="button" id="share">${ICON.share}<span>공유</span></button>`)}</header>
     <div class="a-body" data-format="${postStyle(post.cat)}">${render(post.body, true)}</div>
     <div class="a-end" aria-hidden="true"><i></i><i></i><i></i></div>
     ${readOn(post)}
@@ -2168,17 +2165,17 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
     <div class="sh-body">
       <div class="drafts">${waits.map(([, d, live]) => `<div class="draft${waits[1] ? ' dr-m' : ''}" role="group" aria-label="임시저장"><p class="dr-t">${waits[1] ? `<span class="dr-n">${esc(draftName(d))}</span>` : '쓰던 글이 있어요'}<span class="dr-d"><span aria-hidden="true"> · </span>${mdLabel(d.saved)}${live ? ' · 다른 탭' : ''}</span></p>
         <div class="dr-acts"><button class="btn sm${waits[1] ? '' : ' primary'}" type="button">이어 쓰기</button>${live ? '' : '<button class="btn sm dr-off" type="button">버리기</button>'}</div></div>`).join('')}${waits[2] ? `<button class="btn sm dr-more" type="button">초안 ${waits.length - 2}개 더 보기</button>` : ''}</div>
+      <header class="a-head" id="f-head" hidden></header>
       <div class="row2 wr-meta"><label class="wm-date"><span class="vh">날짜</span><input class="in" type="date" id="f-date" required value="${esc(base.date)}"></label>
         <div class="wm-cats" role="group" aria-label="카테고리">${cats.map((c) => `<button type="button" class="wm-chip" data-cat="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('')}<label class="wm-new"><input class="in wm-cat" id="f-cat" list="f-cats" maxlength="30" placeholder="직접 입력" aria-label="카테고리 직접 입력" value="${esc(base.cat)}"></label><datalist id="f-cats">${cats.map((c) => `<option value="${esc(c)}">`).join('')}</datalist></div></div>
       <label class="vh" for="f-title">제목</label><textarea class="wr-title" id="f-title" rows="1" maxlength="200" placeholder="제목" enterkeyhint="next">${esc(base.title)}</textarea>
-      <div class="fbar" id="f-bar"><div class="tools" role="group" aria-label="글 도구"><button class="btn" type="button" id="f-photo">${ICON.photo}<span>사진 넣기</span></button><input type="file" id="f-file" accept="image/*" multiple hidden>
+      <div class="fbar" id="f-bar"><div class="tools" role="group" aria-label="글 도구"><div id="f-by" hidden></div><button class="btn" type="button" id="f-photo">${ICON.photo}<span>사진<span> 넣기</span></span></button><input type="file" id="f-file" accept="image/*" multiple hidden>
         <span class="tsep" aria-hidden="true"></span>
         <button class="btn fmt" type="button" data-f="h" aria-pressed="false">${ICON.head}<span>소제목</span></button>
         <button class="btn fmt" type="button" data-f="q" aria-pressed="false">${ICON.quote}<span>인용</span></button>
         <button class="btn fmt" type="button" data-f="hr">${ICON.rule}<span>구분선</span></button>
         <button class="btn fmt" type="button" data-f="b" aria-pressed="false">${ICON.bold}<span>굵게</span></button>
         <button class="btn fmt" type="button" data-f="t" aria-expanded="false" aria-controls="f-tpop">${ICON.type}글자</button>
-        <span class="tsep" aria-hidden="true"></span>
         <button class="btn" type="button" id="f-prev">미리보기</button></div>
       <div class="tpop" id="f-tpop" role="group" aria-label="글자 크기와 색" hidden>
         <div class="tp-row"><span class="tp-l" id="tp-sz">크기</span><div class="tp-seg" role="group" aria-labelledby="tp-sz">${TP_SZ.map(([v, l]) => `<button type="button" class="tp-z${v ? ' z-' + v : ''}" data-g="sz" data-v="${v}" aria-pressed="false">${l}</button>`).join('')}</div></div>
@@ -2188,9 +2185,9 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
       </div></div>
       <p class="note f-note" id="f-note" aria-live="polite"></p>
       <div class="field"><span class="vh" id="f-body-l">본문</span><div class="in ed" id="f-body" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="f-body-l"></div></div>
+      <div class="a-body" id="f-view" hidden></div>
       <details class="draft-card" id="f-card" hidden><summary>최신 글로 보일 때</summary>
         <ol class="feed lead-ol"></ol></details>
-      <div class="preview a-body" id="f-view" hidden></div>
     </div>
   `, 'write');
   const $ = (id) => s.el.querySelector('#' + id);
@@ -2884,7 +2881,7 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
   $('f-priv').addEventListener('change', async () => {
     if (!$('f-priv').checked && !researchKey) {
       const yes = await ask('공개로 바꾸기', '비공개로 쓰던 글을 누구나 볼 수 있게 공개로 바꿔요.', '공개로 바꾸기', true);
-      if (!yes || done) { if (!done) $('f-priv').checked = true; return; }
+      if (!yes || done) { if (!done) { $('f-priv').checked = true; showSample(); } return; }
     }
     dirty(); checkpoint();
   });
@@ -2904,12 +2901,9 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
   // The sample stays inside the editor. No links, list mutations, network requests or saved preview data.
   const sample = $('f-card'), sampleBox = sample.querySelector('.lead-ol');
   let sampleText = '';
-  const previewHead = document.createElement('header');
-  previewHead.hidden = true;
-  previewHead.className = 'log-pre-head';
   const previewToc = el('details','log-toc log-pre-toc');
   previewToc.hidden = true;
-  view.before(previewHead,previewToc);
+  view.before(previewToc);
   function previewFormat() {
     previewToc.hidden = true;
     if (view.hidden) return;
@@ -2930,44 +2924,43 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
     }
     fitTitles(previewToc);
   }
-  $('f-cat').addEventListener('input', previewFormat);
+  // (미리보기 wears the post's own clothes (.article), so it breaks its lines as the post will: the heading where the date, the
+  // category and the title are typed, as tall as they were, and the name and the day on the row of tools)
+  const head = $('f-head'), by = $('f-by');
   function showSample() {
-    previewHead.hidden = view.hidden;
-    if (!view.hidden) {
-      previewHead.innerHTML = '<div class="a-meta"></div><h2 class="a-title"></h2><p class="a-by"></p>';
-      previewHead.querySelector('.a-meta').textContent = [$('f-priv').checked ? '비공개' : '', $('f-cat').value.trim()].filter(Boolean).join(' · ');
-      previewHead.querySelector('.a-title').innerHTML = phrases($('f-title').value.trim() || '제목 미정');
-      fitTitles(previewHead);
-      previewHead.querySelector('.a-by').textContent = ['안요환', showDate($('f-date').value)].filter(Boolean).join(' · ');
-    }
+    head.hidden = by.hidden = view.hidden;
+    const x = { id: '', title: $('f-title').value.trim() || '제목 미정', date: $('f-date').value, cat: $('f-cat').value.trim(), private: $('f-priv').checked, excerpt: sampleText, cover: '' };
+    shb.className = 'sh-body' + (view.hidden ? '' : ' article c-' + catKey(x.cat));
+    if (!view.hidden) { head.innerHTML = postHead(x); by.innerHTML = postBy(x); fitTitles(head); }
     if (sample.hidden || !sample.open) return;
-    const at = post ? posts.findIndex((x) => x.id === post.id) : -1;
-    sampleBox.innerHTML = leadTile({ id: '', title: $('f-title').value.trim() || '제목 미정', date: $('f-date').value,
-      cat: $('f-cat').value.trim(), private: $('f-priv').checked, excerpt: sampleText, cover: '' }, null, at < 0 ? posts.length + 1 : posts.length - at);
+    const at = post ? posts.findIndex((y) => y.id === post.id) : -1;
+    sampleBox.innerHTML = leadTile(x, null, at < 0 ? posts.length + 1 : posts.length - at);
     const link = sampleBox.querySelector('a'); link.removeAttribute('href'); link.removeAttribute('data-id');   // (a picture of the card, not a way to it)
     fitTitles(sampleBox);
   }
   sample.addEventListener('toggle', showSample);
-  for (const field of ['f-title', 'f-date', 'f-cat', 'f-priv']) $(field).addEventListener('input', showSample);
+  $('f-priv').addEventListener('input', showSample);   // (the one of them in sight there)
   let wroteAt = 0;
   $('f-prev').addEventListener('click', () => {
     if (view.hidden && ups.size) { toast('사진을 올린 뒤 미리보기를 열어 주세요'); return; }
-    const on = view.hidden, edge = bar.getBoundingClientRect().bottom, was = on && bar.classList.contains('stuck') ? wordsAt(ed) : [];
-    if (on) wroteAt = shb.scrollTop;
+    const on = view.hidden, body = on ? text() : '', edge = bar.getBoundingClientRect().bottom, was = on && bar.classList.contains('stuck') ? wordsAt(ed) : [];
+    if (on) {
+      wroteAt = shb.scrollTop; head.style.minHeight = tEl.getBoundingClientRect().bottom - s.el.querySelector('.wr-meta').getBoundingClientRect().top + 'px';
+      // (the pictures from where the editor has them: there at once, at their height, not asked for again. All of it before
+      // the editor goes, so the page is never too short to stand where it stood)
+      view.innerHTML = [...ed.querySelectorAll('.ed-fig[data-key]')].reduce((t, f) => t.replaceAll(smallUrl(f.dataset.key), f.querySelector('img').src).replaceAll(imgUrl(f.dataset.key), f.querySelector('img').src), render(body)) || '<p class="note">본문이 비어 있어요</p>';
+    }
     view.hidden = !on; ed.parentElement.hidden = on; $('f-prev').textContent = on ? '쓰기' : '미리보기';
     Object.values(fb).forEach((b) => { b.disabled = on; }); if (on) { tpToggle(false); sizeClose(); }
     $('f-photo').disabled = on;
     sample.hidden = !on || !!curCover(); showSample();
     if (on) {
-      const body = text();
       if (!sample.hidden) { sampleText = firstWords(body); showSample(); }
-      // (the pictures from where the editor has them: there at once, at their height, not asked for again)
-      view.innerHTML = [...ed.querySelectorAll('.ed-fig[data-key]')].reduce((t, f) => t.replaceAll(smallUrl(f.dataset.key), f.querySelector('img').src).replaceAll(imgUrl(f.dataset.key), f.querySelector('img').src), render(body)) || '<p class="note">본문이 비어 있어요</p>';
-      fitTitles(view); fadeIn(view, '.sl img'); trays(view);
+      fitTitles(view); fadeIn(view, 'img'); trays(view);
     } else { sampleBox.replaceChildren(); sampleText = ''; syncFmt(); }
     previewFormat();
-    // (the words in sight stay there; back at the writing, it is as it was left)
-    if (on) shb.scrollTop += moved(was, wordsAt(view), edge); else { shb.scrollTop = wroteAt; if (matchMedia('(pointer: fine)').matches) restore(); }
+    // (the words in sight stay there, and 쓰기 is where 미리보기 was; back at the writing, it is as it was left)
+    if (on) { shb.scrollTop += moved(was, wordsAt(view), edge); shb.scrollTop += bar.getBoundingClientRect().bottom - edge; } else { shb.scrollTop = wroteAt; if (matchMedia('(pointer: fine)').matches) restore(); }
   });
   // ── 집필 모드 (12.19) ──
   // the title: one line of words that grows as it wraps; Enter goes on to the words (a title has no second paragraph)
