@@ -179,7 +179,6 @@ svg.i{ width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 
 /* (in the editor: how the post will stand as the newest — a picture of the tile, not a way to it) */
-.draft-card .card{ background: var(--surface); border-radius: var(--r1); }
 .draft-card .feat > a{ pointer-events: none; }
 .draft-card .lead-ol{ margin: 4px 0 8px; }
 
@@ -235,7 +234,7 @@ html:not(.own) .tail{ padding: 0; }
 /* a standing picture: the same left and right edges as every other */
 .a-body figure.tall img{ aspect-ratio: 4 / 5; object-position: 50% 30%; }
 /* a caption: left, after a short tick (1 device-independent px, centred on its first line) */
-.a-body figcaption{ display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; font-size: 14px; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
+.a-body figcaption{ display: flex; align-items: flex-start; gap: 10px; margin-top: 12px; font-size: var(--t-2); line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
 .a-body figcaption::before{ content: ""; flex: none; width: 14px; height: 1px; margin-top: calc(0.75em - 0.5px); background: var(--ink); }
 .a-body > figure:first-child{ margin-top: 0; }
 /* 글 서식 (A10): a subheading, a quote (a thin ink rule, the same type), a divider (a small mark in the middle) */
@@ -254,7 +253,7 @@ html:not(.own) .tail{ padding: 0; }
 .a-body > .b-pair:first-child{ margin-top: 0; }
 .a-body .b-pair figure{ flex: var(--ar, 1) 1 0; min-width: 0; margin: 0; }
 .a-body .b-pair figure img{ max-height: none; border-radius: var(--r1); }
-.a-body .b-pair figcaption{ gap: 8px; margin-top: 10px; font-size: 13px; }
+.a-body .b-pair figcaption{ gap: 8px; margin-top: 10px; }
 .a-body .b-pair figcaption::before{ width: 10px; }
 @media (min-width: 700px) { .a-body .b-pair{ gap: 12px; } }
 /* 글자 크기·색·형광펜 (12.11): a calm scale (the bigger, the tighter its lines); the colours above; a soft highlight */
@@ -332,7 +331,7 @@ a.ml-a:active{ background: var(--surface); }
 .sh-body{ overflow: auto; overscroll-behavior: contain; }
 
 .field{ display: block; }
-.field[hidden], .draft-card[hidden], .preview[hidden]{ display: none; }
+.field[hidden], .draft-card[hidden]{ display: none; }
 .field > span{ display: block; margin-bottom: 6px; font-size: var(--t-1); font-weight: 700; color: var(--ink-2); }
 .in{ width: 100%; height: 44px; padding: 0 14px; border: 1px solid transparent; border-radius: var(--r1); outline: none; transition: border-color .2s, box-shadow .2s, background-color .2s;
   box-shadow: var(--well); }
@@ -351,11 +350,9 @@ a.ml-a:active{ background: var(--surface); }
 .tools .fmt{ padding: 0 14px 0 12px; gap: 5px; }
 
 .tsep{ flex: none; width: 1px; height: 20px; background: var(--hair); }
-/* (on a phone two rows, every tool in sight: 미리보기 at the end of the second) */
 @media (max-width: 699px){
   .tools { overflow: visible; }
   .tools .tsep { display: none; }
-  .tools #f-prev { margin-left: auto; }
 }
 /* 글자: the panel under the tools (크기, 색, 형광펜, 지우기); on a phone each name above its row */
 .tpop{ display: grid; gap: 12px; margin: 10px 0 0; padding: 14px 16px 16px; border-radius: var(--r1); background: var(--surface); }
@@ -410,8 +407,6 @@ a.ml-a:active{ background: var(--surface); }
 .switch input:checked{ background: var(--ink); }
 
 .note{ font-size: var(--t-1); color: var(--ink-2); }
-.preview{ padding: 10px 0 4px; background: var(--bg); }
-.preview figure img{ border-radius: var(--r1); opacity: 1; }
 .err{ color: var(--danger); }
 
 /* the password: a field and two buttons, asked each time */
@@ -491,7 +486,7 @@ body:has(.sheet.on) .toast.on{ translate: -50% 0; }
 .ed-fig:not(.failed) .ed-fail{ display: none; }
 .ed-fail-t{ padding: 2px 10px; border-radius: var(--pill); background: var(--bg); color: var(--danger); font-size: var(--t-1); line-height: 1.6; font-weight: 700; }
 
-.ed-cap{ display: block; width: 100%; min-height: 40px; margin-top: 0; padding: 9px 2px 8px; border: 0; border-bottom: 1px dashed var(--hair); background: none; outline: none; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.ed-cap{ display: block; width: 100%; min-height: 40px; margin-top: 0; padding: 9px 2px 8px; border: 0; border-bottom: 1px dashed var(--hair); background: none; outline: none; font-size: var(--t-2); line-height: 1.5; color: var(--ink-2); }
 .ed-cap:focus{ border-bottom: 1px solid var(--ink); color: var(--ink); }
 .ed-x{ position: absolute; top: 3px; right: 3px; z-index: 1; isolation: isolate; width: 40px; height: 40px; padding: 0; border: 0; background: none; color: #fff; font-size: var(--t-3); line-height: 1; cursor: pointer; }
 .ed-x::before{ content: ""; position: absolute; inset: 5px; z-index: -1; border-radius: 50%; background: rgb(0 0 0 / .6); }
@@ -703,14 +698,9 @@ html:not(.own) #new, html:not(.own) .tail-own, html:not(.own) .owner-row .acts{ 
 .a-body h2.b-h{ scroll-margin-top:82px; color: var(--ink); font-family: var(--serif); }
 @media (hover:hover) { .log-toc a:hover{ text-decoration:underline; text-underline-offset:4px; } }
 
-.log-pre-head{ margin:24px 0 14px; }
-.log-pre-head .a-meta{ overflow-wrap:anywhere; color: var(--ink-2); font-size: var(--t-1); }
-.log-pre-head .a-meta:empty{ display:none; }
-.sh-body:has(.log-pre-head:not([hidden])) .fbar .tools > :not(#f-prev){ visibility:hidden; }
-
 .feed .card > a{ scroll-margin-block-start:calc(var(--bar) + env(safe-area-inset-top,0px) + 14px); }
 
-.a-head .a-title, .log-pre-head .a-title{ font-family:var(--serif); font-weight:600; line-height:1.45; color: var(--ink); text-wrap: pretty !important; }
+.a-head .a-title{ font-family:var(--serif); font-weight:600; line-height:1.45; color: var(--ink); text-wrap: pretty !important; }
 
 .log-toc{ border:0; color:var(--print-ink); counter-reset: chapter; background: transparent; border-block: 1px solid #DFD9CD; border-radius: 0; margin: 0 0 2em;
   padding: 5px 0; }
@@ -753,7 +743,7 @@ html:not(.own) #new, html:not(.own) .tail-own, html:not(.own) .owner-row .acts{ 
 @media screen {
 .article .a-meta .cat-t{align-items:center;gap:8px}
 
-:is(.article, .log-pre-head) .a-title{font-size:clamp(28px,4vw,40px);letter-spacing:-.027em;margin-top:14px}
+.article .a-title{font-size:clamp(28px,4vw,40px);letter-spacing:-.027em;margin-top:14px}
 
 .article .a-body{line-height:1.84!important;font-size:clamp(17px,2.2vw,18px)!important;letter-spacing:-.02em!important}
 .article .a-body p{line-height:1.84!important;text-wrap:pretty!important;}
@@ -1077,7 +1067,7 @@ body:has(.sheet.on) .foot{ visibility: hidden; }
 @media (max-width: 699px) {
   .article .a-head{ padding: 20px 0 18px; }
   .a-meta{ margin-bottom: 8px; }
-  :is(.article, .log-pre-head) .a-title{ margin-top: 10px; font-size: 25px; line-height: 1.42; }
+  .article .a-title{ margin-top: 10px; font-size: 25px; line-height: 1.42; }
   .a-by{ margin-top: 14px; }
 }
 @media (min-width: 700px) { .article .a-head{ padding: 44px 0 30px; } }
@@ -1111,7 +1101,7 @@ body:has(.sheet.on) .foot{ visibility: hidden; }
 /* the post's own parts in the page's ink; a quotation as a white panel with the category's rule */
 .article .a-body .b-h, .article .a-body[data-format="lecture"] .b-h{ color: var(--ink) !important; font-family: var(--serif); font-weight: 600; }
 .article .a-body[data-format="lecture"] .b-h:not(:first-child){ border-top-color: var(--hair); }
-.article .a-body blockquote, .article .a-body[data-format="lecture"] blockquote, .article .a-body[data-format="review"] blockquote, .write .preview blockquote{ background: var(--panel) !important; border: 0 !important; border-left: 3px solid var(--c, var(--vm)) !important; border-radius: 0 var(--r1) var(--r1) 0; box-shadow: var(--lift); padding: 16px 20px !important; color: var(--ink) !important; }
+.article .a-body blockquote, .article .a-body[data-format="lecture"] blockquote, .article .a-body[data-format="review"] blockquote{ background: var(--panel) !important; border: 0 !important; border-left: 3px solid var(--c, var(--vm)) !important; border-radius: 0 var(--r1) var(--r1) 0; box-shadow: var(--lift); padding: 16px 20px !important; color: var(--ink) !important; }
 .article .a-body .b-h:focus::before{ background: linear-gradient(90deg, rgba(169, 127, 53, .12), transparent); box-shadow: -3px 0 var(--vm); }
 .article .a-body .reference{ margin-bottom: 8px; padding: 9px 14px !important; background: var(--panel) !important; border-left-color: var(--ink-2) !important; border-radius: 0 var(--r1) var(--r1) 0; }
 .article .a-body .reference a, .article .a-body sup{ color: var(--accent) !important; }
@@ -1246,10 +1236,18 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 .write .wr-top .switch input{ width: 38px; height: 22px; }
 .write .wr-top .switch input::after{ width: 16px; height: 16px; }
 .write .wr-top .switch input:checked::after{ translate: 16px 0; }
-.write .sh-body{ --wp: max(22px, calc((100% - 720px) / 2)); flex: 1; padding: 30px var(--wp) 0; }
-.write .preview{ padding-bottom: 34vh; }
+.write .sh-body{ --wp: max(var(--g), calc((100% - 700px) / 2)); flex: 1; padding: 30px var(--wp) 0; }
+/* (미리보기: the post itself, its heading in the room of what is typed there, its line under the name and the day) */
+.write .article{ display: block; max-width: none; margin: 0; }
+.write .article::after{ content: ""; display: block; height: 80vh; }   /* (as tall as the empty page to write on, so it can stand where that stood) */
+.write .article > :is(label, .drafts, .wr-meta, .wr-title, .f-note), .write .article .tools > :not(#f-by, #f-prev){ display: none; }
+.write .article .a-head{ display: flex; flex-direction: column; justify-content: flex-end; margin: 0 0 6px; padding: 0; }
+.write .article #f-by{ flex: 1; } .write .article .a-by{ margin: 0; padding: 0; border: 0; }
+.write .article .fbar{ margin-bottom: 30px; }
+.write .article .fbar:not(.stuck)::after{ content: ""; position: absolute; inset: auto var(--wp) 0; height: 1px; background: var(--ink); }
 .write .fbar{ top: -30px; margin: 4px calc(-1 * var(--wp)) 6px; padding: 8px var(--wp) 10px; }
-.write .tools{ margin: -7px calc(-1 * var(--wp)) -3px; padding: 5px var(--wp); } /* (room for a key's ring: the row scrolls) */
+.write .tools #f-prev{ margin-left: auto; min-width: 78px; }
+.write .tools{ margin: -2px 0 2px; }
 .write .wr-meta{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 22px; }
 .write .wm-date .in{ width: auto; height: 34px; padding: 0 10px; border: 1px solid var(--hair); border-radius: var(--r1); background: transparent; font-size: var(--t-1); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .write .wm-cats{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1258,10 +1256,10 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 .write .wm-chip[aria-pressed="true"]{ border-color: var(--ink); background: var(--ink); color: #fff; }
 .write .wm-cat{ width: 7.5em; height: 32px; padding: 0 12px; border: 1px dashed var(--hair); border-radius: var(--pill); background: transparent; font-size: var(--t-1); }
 .write .wr-title{ display: block; width: 100%; margin: 0 0 6px; padding: 0; border: 0; outline: 0; resize: none; overflow: hidden; background: transparent; box-shadow: none;
-  font: 600 clamp(28px, 3.3vw, 40px)/1.42 var(--serif); letter-spacing: -.04em; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
+  font: 600 clamp(28px, 4vw, 40px)/1.45 var(--serif); letter-spacing: -.027em; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
 .write .wr-title::placeholder{ color: var(--ink-3); opacity: .8; }
 .write .field:has(> .ed){ margin: 0; }
-.write .in.ed, .write .in.ed:focus{ min-height: 80vh; padding: 4px 0 34vh; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 18px; line-height: 1.8; } /* (a press on the empty screen under the words is in them) */
+.write .in.ed, .write .in.ed:focus{ min-height: 80vh; padding: 4px 0 34vh; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 18px; line-height: 1.84; letter-spacing: -.02em; } /* (its lines break as the post's; a press on the empty screen under the words is in them) */
 .write .in.ed.drop{ outline: 2px dashed var(--ink); outline-offset: 6px; }
 .write .ed > div[data-k="h"]{ margin: 1.1em 0 .3em; font: 700 1.2em/1.45 var(--serif); letter-spacing: -.02em; }
 .write .ed > div[data-k="q"]{ border-left: 3px solid var(--vm); }
@@ -1280,19 +1278,17 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
   .write .wm-cat{ width: 6.5em; }
 }
 /* (the tools on the paper of the page, a veil of it under them as the words pass; on a phone one row, every tool in sight:
-   the icons alone, their words kept for a screen reader, but for 글자 and 미리보기, which no icon says) */
+   their names alone, sharing the row's width, as with the icons they would not fit) */
 .write .fbar, .write .fbar.stuck{ background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
 .write .fbar.stuck{ box-shadow: 0 1px 0 var(--hair); }
-@media (min-width: 700px){ .write .tools{ flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .write .tools > *{ flex: none; } }
 @media (max-width: 699px){
-  .write .tools{ flex-wrap: nowrap; gap: 4px; margin: -4px -10px 0; padding: 2px 0; }
-  .write .tools .btn:has(> span){ width: 40px; padding: 0; }
-  .write .tools .btn:has(> span)::after{ inset: -2px; }
-  .write .tools .btn > span{ position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .write .tools [data-f="t"] svg{ display: none; }
+  .write .tools{ flex-wrap: nowrap; gap: 2px; margin: -4px -10px 0; padding: 2px 0; }
+  .write .tools .btn{ flex: 1 0 auto; height: 40px; padding: 0 6px; }
+  .write .tools :is(svg, span span){ display: none; }
+  .write .tools #f-prev{ flex: none; min-width: 66px; }
+  .write .article #f-by{ padding-left: 10px; }
 }
-@media (max-width: 379px){ .write .tools{ gap: 2px; } }
-@media (max-width: 359px){ .write .tools{ overflow-x: auto; } }
+@media (max-width: 339px){ .write .tools{ overflow-x: auto; } }
 .write .in.ed:focus, .write .in.ed:focus-visible, .write .wr-title:focus-visible{ outline: none; }
 @media (max-width: 699px){
   .write .wr-top .wr-x, .write .wr-top #f-save{ height: 38px; min-height: 38px; padding: 0 14px; }
@@ -1301,11 +1297,12 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
   .write .wr-meta{ flex-wrap: nowrap; gap: 8px; margin: 0 calc(-1 * var(--wp)) 18px; padding: 2px var(--wp); overflow-x: auto; scrollbar-width: none; }
   .write .wr-meta::-webkit-scrollbar{ display: none; }
   .write .wr-meta > *, .write .wm-cats{ flex: none; flex-wrap: nowrap; }
-  .write .tools .btn{ height: 40px; padding: 0 13px; }
+  .write .wr-title{ font-size: 25px; line-height: 1.42; }
 }
 
 /* ───── 사진 묶음: photographs set one right after another, standing one behind the next (12.22) ───── */
-.tray{ position: relative; margin: 34px 0 40px; }
+/* (its layers are its own: the key over the pictures never lies over the bar, a window or the picture seen large) */
+.tray{ position: relative; isolation: isolate; margin: 34px 0 40px; }
 .tr-stage{ position: relative; height: 320px; touch-action: pan-y pinch-zoom; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .sl{ position: absolute; left: 0; top: 0; height: 100%; border-radius: var(--r1); overflow: hidden; background: #E9E5DC; transform-origin: 0 50%; will-change: transform, opacity; backface-visibility: hidden; -webkit-backface-visibility: hidden; box-shadow: 0 0 0 .5px rgba(29, 27, 24, .1), 0 2px 6px rgba(29, 27, 24, .1), 0 18px 34px -18px rgba(29, 27, 24, .42); }
 .sl[hidden]{ display: block; visibility: hidden; }
@@ -1319,7 +1316,7 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 .tray .tr-n{ margin: 0; font: 400 var(--t-1)/1.4 var(--font); font-variant-numeric: tabular-nums; color: var(--ink-3); white-space: nowrap; }
 .tr-n b{ font-weight: 700; color: var(--ink); }
 .tr-caps{ display: grid; }
-.tr-caps span{ grid-area: 1 / 1; align-self: center; display: flex; gap: 10px; align-items: flex-start; font-size: 14px; line-height: 1.5; letter-spacing: 0; color: var(--ink-2); opacity: 0; transition: opacity .22s; }
+.tr-caps span{ grid-area: 1 / 1; align-self: center; display: flex; gap: 10px; align-items: flex-start; font-size: var(--t-2); line-height: 1.5; letter-spacing: 0; color: var(--ink-2); opacity: 0; transition: opacity .22s; }
 .tr-caps span:empty{ display: none; }
 .tr-caps span::before{ content: ""; flex: none; width: 14px; height: 1px; margin-top: calc(.75em - .5px); background: var(--ink); }
 .tr-caps span.on{ opacity: 1; }

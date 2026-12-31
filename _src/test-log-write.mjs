@@ -250,7 +250,7 @@ for(const dir of ['site/log','../log']){
   it('a photograph\'s × says so and offers it back: the very same one, where it was, once, whatever was typed meanwhile',async()=>{
     let sure=true;const taken=async(...kids)=>{
       const f=photo('a.jpg'),x=new N('button'),ed=page(...kids.map(k=>k===photo?f:k)),marks=[],said=[],view={hidden:true};f.querySelector=q=>q==='.ed-cap'?{value:''}:x;
-      run({ask:async()=>sure,named:()=>'',f,ed,line,view,$:()=>({click(){view.hidden=true}}),mark(){marks.push(words(ed))},dirty(){},toast:(...a)=>said.push(a)},'let done=false;'+section("f.querySelector('.ed-x').addEventListener('click'",'return f;'),'');
+      run({ask:async()=>sure,named:()=>'',f,ed,line,view,$:()=>({click(){view.hidden=true}}),mark(){marks.push(words(ed))},dirty(){},toast:(...a)=>said.push(a)},'let done=false;'+section('const toWriting =',"$('f-prev').addEventListener")+section("f.querySelector('.ed-x').addEventListener('click'",'return f;'),'');
       await x.on.click();return {ed,f,marks,said,view,back:said[0]?.[2]};
     };
     sure=false;const no=await taken(line('위'),photo,line());assert.deepEqual([words(no.ed),no.marks,no.said],[['위','a.jpg',''],[],[]]);sure=true;   // (취소: untouched)
@@ -285,8 +285,8 @@ for(const dir of ['site/log','../log']){
     const {moved}=run({},section('function moved(','async function editor('),'moved'),was=[['가',10],['같은말',60],['나',110],['같은말',160],['다',210]];
     assert.deepEqual([[['머리',0],['가',400],['같은말',450],['같은말',560],['다',600]],[['다',600]],[]].map(now=>moved(was,now,150)),[400,390,0]);   // (the like ones by their order; one not there, the next)
     const go=(stuck,fine)=>{
-      let press;const view={hidden:true},shb={scrollTop:900},ed={parentElement:{},querySelectorAll:()=>[{dataset:{key:'k.jpg'},querySelector:()=>({src:'blob:here'})}]},no=()=>{},did=[],f={addEventListener(_,g){press=g}},stood=()=>did.push(shb.scrollTop);
-      run({$:id=>id==='f-prev'?f:{},view,shb,ed,moved,ups:new Set(),fb:{},sample:{},sampleBox:{replaceChildren:no},bar:{getBoundingClientRect:()=>({bottom:150}),classList:{contains:c=>c==='stuck'&&stuck}},wordsAt:box=>box===ed?was:[['같은말',9],['같은말',560]],
+      let press;const view={hidden:true},shb={scrollTop:900,firstElementChild:{getBoundingClientRect:()=>({top:20})}},ed={parentElement:{},querySelectorAll:()=>[{dataset:{key:'k.jpg'},querySelector:()=>({src:'blob:here'})}]},no=()=>{},did=[],f={addEventListener(_,g){press=g}},stood=()=>did.push(shb.scrollTop);
+      run({$:id=>id==='f-prev'?f:{},view,shb,ed,moved,head:{style:{}},tEl:{getBoundingClientRect:()=>({bottom:120})},growT:no,ups:new Set(),fb:{},sample:{},sampleBox:{replaceChildren:no},bar:{getBoundingClientRect:()=>({top:100,bottom:150}),classList:{contains:c=>c==='stuck'&&stuck}},wordsAt:box=>box===ed?was:[['같은말',9],['같은말',560]],
         showSample(){shb.scrollTop=0},previewFormat:no,render:()=>'<img src="at/k.jpg/t" srcset="at/k.jpg/t 1080w, at/k.jpg 1800w">',imgUrl:k=>'at/'+k,smallUrl:k=>'at/'+k+'/t',firstWords:no,text:no,curCover:no,fitTitles:no,fadeIn:no,trays:no,syncFmt:no,tpToggle:no,sizeClose:no,toast:no,matchMedia:q=>({matches:q==='(pointer: fine)'&&fine}),restore:()=>did.push('caret')},section('let wroteAt =','const tEl ='),'');
       press();stood();assert.equal(view.innerHTML,'<img src="blob:here" srcset="blob:here 1080w, blob:here 1800w">');shb.scrollTop=33;press();stood();return did;   // (a picture just put in, from this device)
     };
@@ -383,8 +383,8 @@ for(const dir of ['site/log','../log']){
   it('a post dated ahead says 예약 to the owner, known by the list or by the key, and offers no address',()=>{
     const f=run({today:()=>'2026-12-18'},'let owner=false,token=null;'+section('const ahead =','const lockMark ='),'ahead,own(o,k){owner=o;token=k}'),later={date:'2999-01-01'};
     assert.ok(!f.ahead(later));f.own(false,'k');assert.ok(f.ahead(later));f.own(true,null);assert.ok(f.ahead(later));assert.ok(!f.ahead({...later,private:true}));assert.ok(!f.ahead({date:'2020-01-01'}));
-    const draw=section('function drawPost(','function copySection(');
-    assert.match(draw,/\$\{ahead\(post\)\s*\?\s*'<span class="ahd">예약<\/span>'\s*:\s*post\.private\s*\?/);assert.match(draw,/if\s*\(!ahead\(post\)\)\s*row\.append\(copy\)/);
+    const draw=section('function drawPost(','function copySection('),by=section('const postBy =','\n');
+    assert.match(by,/\$\{ahead\(x\)\s*\?\s*'<span class="ahd">예약<\/span>'\s*:\s*end\}/);assert.match(draw,/postBy\(post,\s*post\.private\s*\?/);assert.match(draw,/if\s*\(!ahead\(post\)\)\s*row\.append\(copy\)/);
   });
   it('notes written one to a line, or pasted from Word after a divider, are each a note',()=>{
     const code=refs.slice(refs.indexOf('const MARK ='),refs.search(/^if\s*\(app\)/m)),br=()=>el('br',''),p=(...kids)=>el('p','',...kids),h=t=>el('h2','b-h',t),hr=()=>el('hr','b-hr');
@@ -402,13 +402,13 @@ for(const dir of ['site/log','../log']){
   });
   it('the style sheet: the empty screen under the words is the body\'s, notes are wide enough for a finger, no row fades, the phone\'s tools are one row',()=>{
     const c=css.replace(/\/\*[\s\S]*?\*\//g,'').replace(/\s+/g,'').replace(/;\}/g,'}');
-    assert.match(c,/\.write\.in\.ed,\.write\.in\.ed:focus\{min-height:80vh;padding:4px034vh;/);assert.doesNotMatch(c,/\.write\.sh-body\{[^}]*34vh/);assert.match(c,/\.write\.preview\{padding-bottom:34vh\}/);
+    assert.match(c,/\.write\.in\.ed,\.write\.in\.ed:focus\{min-height:80vh;padding:4px034vh;/);assert.doesNotMatch(c,/\.write\.sh-body\{[^}]*34vh/);assert.match(c,/\.write\.article::after\{content:"";display:block;height:80vh\}/);
     assert.match(c,/@media\(pointer:coarse\)\{\.ref-jump\{position:relative\}\.ref-jump::after\{content:"";position:absolute;inset:-10px-6px\}\}/);
     assert.doesNotMatch(c,/\.idx\.hov[^{}]*\{opacity:0?\.5\}/);
     assert.match(c,/@media\(max-width:699px\)\{\.write\.tools\{flex-wrap:nowrap;/);
     assert.match(c,/\.drafts:not\(:empty\)\{max-height:260px;margin-bottom:16px;overflow-y:auto\}/);assert.match(js,/<div class="drafts">\$\{waits\.map\(/);
     assert.match(js,/waits\[2\]\s*\?\s*`<button class="btn sm dr-more" type="button">초안 \$\{waits\.length\s*-\s*2\}개 더 보기<\/button>`/);assert.match(c,/@media\(max-width:699px\)\{\.drafts:not\(\.all\)>\.draft:nth-child\(n\+3\)\{display:none\}/);
-    for(const w of ['사진 넣기','소제목','인용','구분선','굵게'])assert.ok(js.includes('}<span>'+w+'</span></button>'),w);
+    for(const w of ['사진<span> 넣기</span>','소제목','인용','구분선','굵게'])assert.ok(js.includes('}<span>'+w+'</span></button>'),w);
   });
   it('the owner\'s word is 검색',()=>{
     assert.doesNotMatch(js+css+html,/찾기|찾는 글/);assert.equal(html.split('로그에서 검색').length,4);assert.doesNotMatch(js,/140자만/);

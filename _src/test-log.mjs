@@ -357,7 +357,7 @@ async function visit(device,posts=madePosts){
   const still=()=>page.evaluate(()=>new Promise(ok=>setTimeout(()=>{document.getAnimations().forEach(a=>{try{a.finish()}catch{/* endless */}});ok()},450)));
   // one screen after another: the list both ways, a post, the password window after a wrong word, the writing window with 글자 open
   const screens=async function*(){
-    await go();await still();yield '표지';
+    await go();await still();yield '카드';
     await page.click('.seg [data-v="list"]');await still();yield '목록';
     await go('?p=t1');await still();yield '글';
     await go();await page.click('#new');await page.fill('#pw','not this');await page.keyboard.press('Enter');await page.waitForFunction(()=>document.querySelector('#perr').textContent);await still();yield '비밀번호 창';
@@ -401,7 +401,7 @@ test('a long title stops with … in the list and is whole on its own page; a wr
     const v=await visit(device),title=sel=>v.page.evaluate(q=>{const e=[...document.querySelectorAll(q)].find(x=>x.textContent.length>60),s=getComputedStyle(e);return {lines:Math.round(e.clientHeight/parseFloat(s.lineHeight)),cut:e.scrollHeight>e.clientHeight+4}},sel);
     const colour=(q,k)=>v.page.evaluate(([q,k])=>getComputedStyle(document.querySelector(q))[k],[q,k]);
     for await(const s of v.screens()){
-      if(s==='표지'||s==='목록')assert.deepEqual(await title('.idx .ct'),{lines,cut:true},s);
+      if(s==='카드'||s==='목록')assert.deepEqual(await title('.idx .ct'),{lines,cut:true},s);
       if(s==='글')assert.equal((await title('.a-title')).cut,false);
       if(s==='비밀번호 창')assert.equal(await colour('#perr','color'),'rgb(200, 0, 19)');
       if(s==='글쓰기')assert.notEqual(await colour('[data-f="t"]','color'),await colour('[data-f="h"]','color'));
@@ -409,7 +409,7 @@ test('a long title stops with … in the list and is whole on its own page; a wr
     await v.ctx.close();
   }
 });
-test('표지 and 목록: the chosen ground slides to the other key by its transform alone, within 300ms; where motion is unwanted it does not move',{skip:!chromium&&'no Playwright here'},async()=>{
+test('카드 and 목록: the chosen ground slides to the other key by its transform alone, within 300ms; where motion is unwanted it does not move',{skip:!chromium&&'no Playwright here'},async()=>{
   for(const reducedMotion of ['no-preference','reduce'])for(const device of [phone,pc]){
     const v=await visit({...device,reducedMotion});await v.go();await v.still();
     const moved=await v.page.evaluate(()=>{const from=document.querySelector('.seg [aria-pressed="true"]').getBoundingClientRect().left;document.querySelector('.seg [data-v="list"]').click();
