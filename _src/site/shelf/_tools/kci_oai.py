@@ -541,6 +541,10 @@ def main(dst):
                 state['part'] = parts.pop(key)
         done.discard(key)
         state['through'] = key
+        # KCI does not say how many a day has: one it gave short is not known from one that is whole. Each is read once more a week on.
+        week = (start - datetime.timedelta(days=7)).isoformat()
+        if week not in state.setdefault('again', []):
+            state['again'].append(week)
         start += datetime.timedelta(days=1)
     if parts:
         state['newparts'] = parts

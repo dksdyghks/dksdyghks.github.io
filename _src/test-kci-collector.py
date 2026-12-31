@@ -376,7 +376,7 @@ class TestBigDays(unittest.TestCase):
             day,_,_,at=token.split(':')
             if self.refusal and (not self.asked or self.asked[-1][0]!=day): return self.refusal
         self.asked.append((day,int(at)))
-        rows=[n for n in self.records[day] if n>=int(at)]
+        rows=[n for n in self.records.get(day,()) if n>=int(at)]
         if not rows: return '<OAI-PMH><error code="noRecordsMatch"/></OAI-PMH>'
         return '<OAI-PMH><ListRecords>'+''.join(
             f'<record><header><identifier>{n}</identifier><datestamp>{day}</datestamp></header><metadata><article article-id="ART{n:09d}">'
@@ -455,6 +455,16 @@ class TestBigDays(unittest.TestCase):
         self.assertEqual(self.night(11),'12-10')
         self.assertNotIn('again',self.state)
         self.assertNoneLost()
+    def test_a_day_given_short_without_a_word_is_whole_a_week_later(self):
+        for day in range(1,9): self.fill(day,30)
+        late=self.records['2026-12-01'][15:];del self.records['2026-12-01'][15:]
+        self.assertEqual(self.night(2),'12-01')
+        self.records['2026-12-01']+=late
+        self.assertEqual([self.night(day) for day in range(3,9)][-1],'12-07')
+        self.assertEqual([n for n in late if n in self.held()],[])
+        self.assertEqual(self.night(9),'12-08')
+        self.assertNotIn('again',self.state)
+        self.assertNoneLost()
     def test_one_record_sent_amiss_keeps_no_other_paper_of_its_day_out(self):
         ask=self.ask
         for whole,amiss in ((r'<metadata>.*?</metadata>',''),(r'<article-title>.*?</article-title>',''),('ART000000015','none')):
@@ -503,6 +513,6 @@ class TestBigDays(unittest.TestCase):
         self.assertEqual([self.night(day) for day in (2,3,4)],['12-01']*3)
         self.fill(2,3)
         self.assertEqual(self.night(5),'12-04')
-        self.assertEqual([day for day,_ in self.asked],['2026-12-02','2026-12-03','2026-12-04'])
+        self.assertEqual([day for day,_ in self.asked][:3],['2026-12-02','2026-12-03','2026-12-04'])
         self.assertNoneLost()
 unittest.main(buffer=True)   # (a "::warning::" of a made-up night would stand on the page of the real one)
