@@ -388,6 +388,8 @@ def read_again(dst):
     for d in list(state.get('again', [])):
         part = dict(state.get('part') or {})
         recs = day(d, started, part)
+        if COUNTS.get(d) == 0 and not any(COUNTS.values()):   # ("none", on a night that brings none for any day: as in main)
+            recs = None
         late = time.time() - started > BUDGET
         if recs is None:
             failed += 1

@@ -364,7 +364,7 @@ class TestBigDays(unittest.TestCase):
         self.d,self.records,self.now,self.size=self.enterContext(tempfile.TemporaryDirectory()),{},time.time(),10
         self.fields='<article-categories>법학</article-categories><journal-name>공법연구</journal-name><pub-year>2026</pub-year><pub-mon>12</pub-mon>'
         Path(self.d,'state.json').write_text('{"through":"2026-11-30","back":"2013-03-21"}')
-        for of,name,to in [(o,'ask',self.ask),(o,'COUNTS',{}),(o.time,'time',lambda:self.now),(o.time,'sleep',lambda s:None)]:
+        for of,name,to in [(o,'ask',self.ask),(o.time,'time',lambda:self.now),(o.time,'sleep',lambda s:None)]:
             self.enterContext(patch.object(of,name,to))
     def fill(self,day,n):
         first=sum(map(len,self.records.values()))
@@ -385,7 +385,7 @@ class TestBigDays(unittest.TestCase):
     def night(self,day,refusal=None,pages=40):
         """the night of that day, which reads up to the day before → through"""
         self.asked,self.refusal=[],refusal
-        with patch.object(o,'BUDGET',pages*60),patch.object(o,'korea_today',return_value=o.datetime.date(2026,12,day)): o.nightly(self.d)
+        with patch.object(o,'COUNTS',{}),patch.object(o,'BUDGET',pages*60),patch.object(o,'korea_today',return_value=o.datetime.date(2026,12,day)): o.nightly(self.d)
         self.state=json.loads(Path(self.d,'state.json').read_text())
         return self.state['through'][5:]
     def held(self):
@@ -444,6 +444,8 @@ class TestBigDays(unittest.TestCase):
             self.assertEqual([self.night(day) for day in range(2,11)],['11-30']*7+['12-08','12-09'])
         self.assertEqual(self.state['again'],['2026-12-01'])
         self.assertNotIn(('2026-12-01',0),self.asked)   # (it is not begun again for it)
+        with patch.object(o,'ask',return_value='<OAI-PMH><error code="noRecordsMatch"/></OAI-PMH>'): self.night(11)
+        self.assertEqual(self.state['again'],['2026-12-01'])   # (KCI in trouble has none for any day: that is no answer for this one)
         self.assertEqual(self.held(),[n for n in range(270) if not 10<=n<30])
         self.assertEqual(self.night(11),'12-10')
         self.assertNotIn('again',self.state)
