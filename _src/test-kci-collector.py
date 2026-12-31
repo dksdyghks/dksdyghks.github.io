@@ -413,6 +413,11 @@ class TestBigDays(unittest.TestCase):
                 self.assertEqual(self.night(2,pages=20),'11-30')
                 self.assertEqual([self.night(day,refusal) for day in (3,4)][-1],'12-03')
                 self.assertNoneLost()
+                self.doCleanups();self.setUp();self.fill(1,300)   # (nor a day read again)
+                Path(self.d,'state.json').write_text('{"through":"2026-12-01","back":"2013-03-21","again":["2026-12-01"]}')
+                self.night(2,pages=20);self.night(2,refusal);self.night(2,refusal)
+                self.assertNotIn('again',self.state)
+                self.assertNoneLost()
     def test_a_field_kci_no_longer_sends_is_not_a_day_without_law_papers(self):
         self.size=100;self.fill(1,300);whole=self.fields
         for name in ('article-categories','journal-name','pub-year'):

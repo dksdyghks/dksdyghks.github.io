@@ -185,7 +185,7 @@ def day(d, started, part=None):
         token, base = part['token'], int(part.get('n') or 0)
         got = {r['id']: r for r in part.get('got') or [] if isinstance(r, dict) and r.get('id')}
         tokens.add(token)
-        part.clear()   # (filled again by paused() alone: a continuation that leads nowhere is asked for once)
+        part.clear()   # (given its place again by paused() alone: a continuation that leads nowhere is asked for once)
         print(f'KCI {d}: taken up after {base} records', flush=True)
     def incomplete(reason, token=None):
         # Keep the failure visible even when other days or the index build succeed.
@@ -398,7 +398,7 @@ def read_again(dst):
                 state['again'].append(d)
             if part.get('day') == d:
                 keep(dst, part.pop('got'), korea_today())
-                if part['token']:
+                if part['token'] or state.get('part', {}).get('day') == d:   # (a place that led nowhere is left)
                     state['part'] = part
         else:
             failed = 0
