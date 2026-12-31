@@ -17,7 +17,7 @@ hundred to a page and some seconds a page: the days since the last run are read 
 pages, at most MAX_DAYS days a run and within a time budget; incomplete days remain pending while newer dates can be read
 independently, and a day longer than a run is taken up where it stopped, after the others. In the time these leave (--back),
 the days under "again" are read once more (one never given whole is put there when seven later ones are in); a day leaves
-the list only when it has been read whole. Then, going back, the days
+the list only when it has been read whole. What is read of a day comes in that night, whole or not. Then, going back, the days
 before the earliest one read are read the same way, newest first, until KCI's earliest day is read (every paper KCI holds) —
 a little every day, so KCI is never asked much at once. Law papers are told by KCI's subject (법학) or, when a record has
 none, by the journal's name.
@@ -93,8 +93,8 @@ def records(xml):
         journal = tag(r, 'journal-name')
         if not ('법' in cat or (not cat and LAWISH.search(journal)) or re.sub(r'\s+', '', journal) in ALSO):
             continue
-        title = original(r, 'article-title')
-        if not title:
+        title, year = original(r, 'article-title'), tag(r, 'pub-year')
+        if not (title and journal and year):   # (every paper kept has them: one sent without would replace it with less)
             continue
         names = [text(n) for group in nodes(r,'author-name') for n in nodes(group, 'name')]
         if not names:
@@ -107,7 +107,7 @@ def records(xml):
         issn = next((x for x in (tag(r, 'pissn'), tag(r, 'eissn')) if re.fullmatch(r'\d{4}-\d{3}[\dX]', x)), '')   # tells same-named journals apart
         access = {'Y': True, 'N': False}.get(tag(r, 'orte-open-yn'))
         rec = dict(id=arti, t=re.sub(r'\s+', ' ', title), a=[n for n in names if n][:6], j=journal, p=tag(r, 'publisher-name'),
-                   y=tag(r, 'pub-year'), m=tag(r, 'pub-mon'), v=tag(r, 'volume'), i=tag(r, 'issue'), s=tag(r, 'serno'),
+                   y=year, m=tag(r, 'pub-mon'), v=tag(r, 'volume'), i=tag(r, 'issue'), s=tag(r, 'serno'),
                    fp=tag(r, 'fpage'), lp=tag(r, 'lpage'),
                    ab=(ab[:158] + '…') if len(ab) > 160 else ab, d=tag(r, 'datestamp'),
                    o=oai.group(1) if oai else '',                      # KCI's OAI number: the whole record (full abstract) on demand
@@ -176,10 +176,10 @@ def save_state(path, state):
 def day(d, started, part=None):
     """Only advance a date after a complete, non-repeating OAI list.
     A day too long for one run (KCI once re-stamped some 30,000 records on one day), or one KCI stopped answering in the
-    middle of, is kept in `part` where it stopped (its continuation, which names the next record by KCI's own number, and the
-    law papers read so far) and taken up there by the next run; should KCI no longer take that continuation, the day is read
-    again from its start."""
-    got, seen, tokens, token, expected, base = {}, set(), set(), None, None, 0
+    middle of, is kept in `part` where it stopped (its continuation, which names the next record by KCI's own number) and taken
+    up there by the next run; should KCI no longer take that continuation, the day is read again from its start. `part` holds
+    also the law papers read of a day that is not whole."""
+    got, seen, tokens, token, expected, base, fault = {}, set(), set(), None, None, 0, ''
     live, lacking = 0, {'article-title', 'article-categories', 'journal-name', 'pub-year'}   # (not known for one without them, or left out)
     if part is not None and part.get('day') == d and part.get('token'):
         token, base = part['token'], int(part.get('n') or 0)
@@ -187,14 +187,14 @@ def day(d, started, part=None):
         tokens.add(token)
         part.clear()   # (filled again by paused() alone: a continuation that leads nowhere is asked for once)
         print(f'KCI {d}: taken up after {base} records', flush=True)
-    def incomplete(reason):
+    def incomplete(reason, token=None):
         # Keep the failure visible even when other days or the index build succeed.
         print(f'::warning::KCI {d} page {len(tokens)+1}, {base+len(seen)} records: {reason}', flush=True)
+        if part is not None:
+            part.update(day=d, token=token, n=base + len(seen), got=list(got.values()))
         return None
     def paused(reason):
-        if part is not None and token:
-            part.update(day=d, token=token, n=base + len(seen), got=list(got.values()))
-        return incomplete(reason)
+        return incomplete(reason, None if fault else token)
     while True:
         if time.time() - started > BUDGET:
             return paused('time budget exhausted')
@@ -223,17 +223,16 @@ def day(d, started, part=None):
         if not page:
             return incomplete('empty page')
         for r in page:
-            if not deleted(r):
-                if not nodes(r,'metadata'):
-                    return incomplete('missing metadata')
-                if not nodes(r,'article-title'):
-                    return incomplete('different metadata format (title only)' if nodes(r,'title') else 'missing article title')
-                if not re.fullmatch(r'ART\d+', article_id(r)):
-                    return incomplete('missing or invalid article ID')
-                live, lacking = live + 1, {name for name in lacking if not tag(r, name)}
             ident = tag(r, 'identifier')
             if not ident or ident in seen:
                 return incomplete('missing or duplicate record identifier')
+            if not deleted(r):
+                if not nodes(r,'article-title') and nodes(r,'title'):
+                    return incomplete('different metadata format (title only)')
+                # (one record sent amiss keeps the day from being whole, and none of its other papers out)
+                if not nodes(r,'article-title') or not re.fullmatch(r'ART\d+', article_id(r)):
+                    fault = 'no title or article ID: ' + ident
+                live, lacking = live + 1, {name for name in lacking if not tag(r, name)}
             seen.add(ident)
         for item in records(lists[0]):
             got[item['id']] = item
@@ -252,6 +251,8 @@ def day(d, started, part=None):
             # without its title is left out by itself: KCI gives it again on the day it is changed.)
             if live >= 100 and lacking:
                 return incomplete('no ' + ', '.join(sorted(lacking)))
+            if fault:
+                return incomplete(fault)
             COUNTS[d] = base + len(seen)
             return list(got.values())
         if token in tokens:
@@ -394,7 +395,9 @@ def read_again(dst):
                 state['again'].remove(d)
                 state['again'].append(d)
             if part.get('day') == d:
-                state['part'] = part
+                keep(dst, part.pop('got'), korea_today())
+                if part['token']:
+                    state['part'] = part
         else:
             failed = 0
             print(d, keep(dst, recs, korea_today())[0], 'law papers, read again', flush=True)
@@ -512,7 +515,8 @@ def main(dst):
         recs = day(key, started, part)
         if recs is None:
             print('incomplete, will retry', key)
-            if part:
+            rows_by_day[key] = part.pop('got', [])
+            if part.get('token'):
                 parts[key] = part
             failed += 1
             if failed == 2:
@@ -529,11 +533,12 @@ def main(dst):
     latest = max((d for d, n in COUNTS.items() if n), default='')
     done -= {d for d in rows_by_day if COUNTS.get(d) == 0 and d > latest}
     # A day KCI has not given whole by the time seven later ones are in (2019-05-12: one record it could not show, and nothing for
-    # the page that was on) holds the rest back no longer: what was read of it is kept, and it waits with those to be read again.
+    # the page that was on) holds the rest back no longer: it waits, where it stopped, with those to be read again.
     while (key := start.isoformat()) in done or len(done) >= 7:
         if key not in done:
-            rows_by_day[key] = parts.pop(key, {}).get('got', [])
             state.setdefault('again', []).append(key)
+            if key in parts:
+                state['part'] = parts.pop(key)
         done.discard(key)
         state['through'] = key
         start += datetime.timedelta(days=1)

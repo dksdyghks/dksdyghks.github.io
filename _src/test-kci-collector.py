@@ -135,7 +135,7 @@ class TestKCI(unittest.TestCase):
                 o.read_again(d)
             state = json.loads(f.read_text())
             self.assertEqual((state['again'], state['part']['token'], state['part']['n']), (['2026-12-01'], token, 1))
-            self.assertFalse(Path(d, 'law').exists())
+            self.assertEqual(len(json.loads(Path(d, 'law/2026-11.json').read_text())), 1)   # (what was read is in already)
             with patch.object(o, 'ask', side_effect=[page(2, '', 2)]) as ask:
                 o.read_again(d)
             self.assertEqual(ask.call_args.args[0]['resumptionToken'], token)
@@ -388,9 +388,10 @@ class TestBigDays(unittest.TestCase):
         with patch.object(o,'BUDGET',pages*60),patch.object(o,'korea_today',return_value=o.datetime.date(2026,12,day)): o.nightly(self.d)
         self.state=json.loads(Path(self.d,'state.json').read_text())
         return self.state['through'][5:]
+    def held(self):
+        return sorted(int(r['id'][3:]) for f in Path(self.d,'law').glob('????-??.json') for r in json.loads(f.read_text()))
     def assertNoneLost(self):
-        held=[r['id'] for f in Path(self.d,'law').glob('????-??.json') for r in json.loads(f.read_text())]
-        self.assertEqual(sorted(held),['ART%09d'%n for n in sorted(n for of in self.records.values() for n in of)])
+        self.assertEqual(self.held(),sorted(n for of in self.records.values() for n in of))
         self.assertNotIn('newparts',self.state)
     def test_it_goes_on_the_next_night_after_the_newer_days(self):
         self.fill(1,500);self.fill(2,30)
@@ -417,6 +418,7 @@ class TestBigDays(unittest.TestCase):
         for name in ('article-categories','journal-name','pub-year'):
             self.fields=whole.replace(name,'renamed')
             self.assertEqual(self.night(2),'11-30')
+            self.assertTrue(all(r.get('j') and r.get('y') for r in json.loads(Path(self.d,'new.json').read_text())))   # (nor put in with less)
         self.fields=whole
         self.assertEqual(self.night(2),'12-01')
         self.assertNoneLost()
@@ -441,10 +443,37 @@ class TestBigDays(unittest.TestCase):
         with patch.object(o,'ask',lambda params:None if params.get('resumptionToken','').endswith(':10') else ask(params)):
             self.assertEqual([self.night(day) for day in range(2,11)],['11-30']*7+['12-08','12-09'])
         self.assertEqual(self.state['again'],['2026-12-01'])
-        held=[r['id'] for r in json.loads(Path(self.d,'law/2026-12.json').read_text())]
-        self.assertEqual(sorted(held),['ART%09d'%n for n in range(270) if not 10<=n<30])
+        self.assertNotIn(('2026-12-01',0),self.asked)   # (it is not begun again for it)
+        self.assertEqual(self.held(),[n for n in range(270) if not 10<=n<30])
         self.assertEqual(self.night(11),'12-10')
         self.assertNotIn('again',self.state)
+        self.assertNoneLost()
+    def test_one_record_sent_amiss_keeps_no_other_paper_of_its_day_out(self):
+        ask=self.ask
+        for whole,amiss in ((r'<metadata>.*?</metadata>',''),(r'<article-title>.*?</article-title>',''),('ART000000015','none')):
+            with self.subTest(whole=whole):
+                self.doCleanups();self.setUp()
+                for day in range(1,11): self.fill(day,30)
+                sent=lambda params:re.sub('(<identifier>15<.*?)'+whole,r'\1'+amiss,ask(params),count=1)
+                with patch.object(o,'ask',sent):
+                    self.assertEqual(self.night(2),'11-30')
+                    self.assertEqual(self.held(),[n for n in range(30) if n!=15])   # (that very night)
+                    self.assertEqual([self.night(day) for day in range(3,11)][-1],'12-09')
+                self.assertEqual(self.state['again'],['2026-12-01'])
+                self.night(11)
+                self.assertNotIn('again',self.state)
+                self.assertNoneLost()
+    def test_a_paper_changed_while_its_day_waits_is_not_put_back_as_it_was(self):
+        for day in range(1,14): self.fill(day,30)
+        ask=self.ask
+        stuck=lambda params:None if params.get('resumptionToken','').endswith(':10') else ask(params)
+        with patch.object(o,'KEEP_DAYS',3), patch.object(o,'ask',stuck):   # (its change is no longer in new.json when the day is whole)
+            for day in range(2,10): self.night(day)
+            self.records['2026-12-09'].insert(0,self.records['2026-12-01'].pop(5));self.fields+='<volume>9</volume>'
+            for day in range(10,14): self.night(day)
+        with patch.object(o,'KEEP_DAYS',3): self.night(14)
+        self.assertNotIn('again',self.state)
+        self.assertEqual([r.get('v') for r in json.loads(Path(self.d,'law/2026-12.json').read_text()) if r['id']=='ART000000005'],['9'])
         self.assertNoneLost()
     def test_kci_not_answering_for_longer_than_a_week_passes_over_no_day(self):
         for nothing in (None,'<OAI-PMH><error code="noRecordsMatch"/></OAI-PMH>'):
