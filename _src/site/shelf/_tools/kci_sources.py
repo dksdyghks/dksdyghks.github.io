@@ -1,34 +1,16 @@
-"""Refresh links only, using public KCI catalogue rows. Never store documents.
+"""Refresh links only, from the societies' and publishers' own sites. Never store documents.
+The links found earlier on KCI's pages and in JAMS (kci, kciPreview, jams, pdf) are kept as they are and no longer asked for.
 Daily, bounded and independent of the success of the KCI collection itself.
 """
 import collections
 import datetime
 from html import unescape
-from html.parser import HTMLParser
 import json
 from pathlib import Path
 import re
 import time
 import unicodedata
 from urllib import parse, request, robotparser
-from urllib.error import HTTPError
-
-KOAJ = {'토지공법연구':'toji', '법이론실무연구':'kltp', '동아법학':'dongalaw'}
-JAMS = {'헌법학연구':('k-cla','한국헌법학회'), '형사법연구':('kcla','한국형사법학회'),
-        '공법학연구':('kcpla','한국비교공법학회'), '행정판례연구':('kpacsa','한국행정판례연구회'),
-        '행정법연구':('kalpa','행정법이론실무학회'),
-        '민주법학':('delsa','민주주의법학연구회'),
-        '세계헌법연구':('kaiacl','세계헌법학회한국학회'),
-        '미국헌법연구':('acla','미국헌법학회'),
-        '강원법학':('cls','비교법학연구소'), '환경법과 정책':('cls','비교법학연구소'),
-        '법학연구':('koreanlaw','한국법학회')}
-
-def jams_source(row):
-    if row.get('j') == '법학연구':
-        if row.get('sere')=='002101' and row.get('p')=='법학연구원': return 'ils'
-        if row.get('sere') and row['sere']!='001305': return
-    pair=JAMS.get(row.get('j'))
-    if pair and pair[1]==row.get('p'): return pair[0]
 
 AGENT = '0128JournalLinks/1.0 (+https://0128.kr/)'
 class NoRedirect(request.HTTPRedirectHandler):
@@ -65,14 +47,10 @@ def public_getter():
         headers = {'User-Agent':AGENT}
         if data is not None:
             headers['Content-Type']='application/json; charset=UTF-8' if data[:1]==b'{' else 'application/x-www-form-urlencoded'
-        if size==1024:
-            headers['Range']='bytes=0-1023'
         recent[host] = time.monotonic()
         with opener.open(request.Request(url,data=data,headers=headers),timeout=5) as r:
-            if r.status not in (200,206):
+            if r.status!=200:
                 raise ValueError('not a publication')
-            if size==1024 and r.headers.get_content_type() not in ('application/octet-stream','application/pdf'):
-                return b''
             return r.read(size)
     return get
 
@@ -82,77 +60,9 @@ def normal(s):
 def visible_markup(html):
     return re.sub(r'<!--.*?-->|<(script|style|template)\b[^>]*>.*?</\1\s*>','',html,flags=re.I|re.S)
 
-def match_jams(row, html):
-    # Public result links identify the edition as well as the article.
-    site = jams_source(row)
-    if not site or not row.get('a') or not row.get('fp') or not row.get('y'):
-        return
-    html = visible_markup(html)
-    parts = re.split(r"""fncGoList\(\s*['"](INS\d{9})['"]\s*,\s*['"](SJ\d{10})['"]\s*,\s*['"](SER\d{9})['"]\s*,\s*['"](\d{1,3})['"]\s*\)""",unescape(html))
-    hits=set()
-    for i in range(1,len(parts),5):
-        ins, art, journal, count, chunk = parts[i:i+5]
-        title, _, meta = chunk.partition('</a>')
-        label = re.sub(r'<[^>]*>','',title.partition('>')[2]).strip()
-        label = re.sub(r'^\d+\s*\.\s*','',label)
-        if not label or normal(label)!=normal(row['t']):
-            continue
-        text = ' '.join(re.sub(r'<[^>]*>',' ',meta[:7000]).split())
-        if not re.search(r'(?<!\w)'+re.escape(row['a'][0])+r'(?!\w)',text): continue
-        if not re.search(r'(?<!\w)'+re.escape(row['j'])+r'(?=제?\d|\W|$)',text): continue
-        year=re.escape(str(row['y']))
-        if not re.search(r'\b'+year+r'(?=[.\s년/-]|$)',text): continue
-        # A journal may repeat the same title and author. Reject explicit
-        # edition conflicts even if volume and opening page happen to match.
-        months=re.findall(r'\b'+year+r'\s*[./년-]\s*(\d{1,2})(?!\d)',text)
-        if row.get('m') and months and str(row['m']).lstrip('0') not in {v.lstrip('0') for v in months}: continue
-        pages=re.findall(r'\bpp?\.\s*(\d+)\s*[~–—-]\s*(\d+)',text,re.I)
-        if not any(first==str(row['fp']) and (not row.get('lp') or last==str(row['lp']))
-                   for first,last in pages): continue
-        if any(row.get(k) and not re.search(r'(?<!\d)'+re.escape(str(row[k]))+r'\s*'+unit,text)
-               for k,unit in [('v','권'),('i','호')]): continue
-        hits.add((site,ins,art,journal,count,''))
-    if len(hits)==1: return list(hits.pop())
-
-def lookup(row, get):
-    j, art = row['j'], row['id']
-    if j in KOAJ:
-        url = 'https://journal.kci.go.kr/'+KOAJ[j]+'/archive/articlePdf?artiId='+art
-        return bool(re.match(br'%PDF-[12]\.\d', get(url,1024)))
-    site=jams_source(row)
-    if not site: return
-    form=parse.urlencode([('fieldList','title_idx'),('keywordList',row['t'][:180])]
-                         +[('operationList','AND'),('fieldList','text_idx'),('keywordList','')]*2).encode()
-    result=get('https://'+site+'.jams.or.kr/po/search/poArtiSearList.kci',480000,form)
-    return match_jams(row,result.decode('utf-8','replace'))
-
 def partial_file(label):
     name = normal(label)
     return any(word in name for word in ('미리보기','preview','초록','요약본'))
-
-def file_label(row, record, get):
-    """Describe only the link text on the article page. Never run its JS."""
-    site,ins,art,journal,count,_=record
-    if not site or site!=jams_source(row) or not all(re.fullmatch(rx,v) for rx,v in zip(
-            [r'INS\d{9}',r'SJ\d{10}',r'SER\d{9}',r'\d{1,3}'],[ins,art,journal,count])):
-        return ''
-    fields=parse.urlencode(dict(soceId=ins,artiId=art,sereId=journal,submCnt=count))
-    html=get('https://'+site+'.jams.or.kr/po/volisse/sjPubsArtiPopView.kci?'+fields,480000).decode('utf-8','replace')
-    html=visible_markup(html)
-    title=normal(row['t'])
-    if not title or title not in normal(plain(html)): return ''
-    formats=set()
-    for link in re.findall(r'<a\b[^>]*fncFileIframe[^>]*>(.*?)</a>',html,re.S|re.I):
-        label=plain(link)
-        # An explicit preview, a double extension or a different KCI file
-        # number cannot establish an article download. Keep the source page.
-        if partial_file(label): continue
-        identifiers=re.findall(r'KCI_FI(\d*)',label,re.I)
-        if any('ART'+v!=row['id'] for v in identifiers): continue
-        ext=re.search(r'\.(pdf|hwpx?)(?=\s|$|\(|\[)',label,re.I)
-        if ext and not label[ext.end():].lstrip().startswith('.'):
-            formats.add('pdf' if ext[1].lower()=='pdf' else 'hwp')
-    return 'pdf' if 'pdf' in formats else 'hwp' if 'hwp' in formats else ''
 
 # Public tables of contents. Inspect one outstanding issue at a time. Pass only
 # numeric issue coordinates to fixed hosts, never a reader's search or document.
@@ -588,179 +498,6 @@ def refresh_official(docs,data,day,get,start):
         if rec and rec not in official.values(): official[row['id']]=rec
 
 
-# Unlike a KCI record's optional orte-open-yn flag, the public issue catalogue
-# pairs a specific article link with its own PDF action. Do not assume that
-# the remaining articles in the same issue have identical access rights.
-class IssueLinks(HTMLParser):
-    def __init__(self, rows):
-        super().__init__()
-        self.rows=rows
-        self.depth=0
-        self.link=None
-        self.found=set()
-
-    def handle_starttag(self, tag, attrs):
-        a=dict(attrs)
-        classes=(a.get('class') or '').split()
-        if tag=='div':
-            if 'jl-con' in classes:
-                self.depth=1
-                self.link=None
-                self.articles=[]
-                self.pdf=False
-            elif self.depth: self.depth+=1
-        if tag=='a' and self.depth:
-            self.link=(a.get('href') or '', 'tit' in classes, [])
-
-    def handle_data(self, text):
-        if self.link: self.link[2].append(text)
-
-    def handle_endtag(self, tag):
-        if not self.depth: return
-        if tag=='a' and self.link:
-            url,title,parts=self.link
-            self.link=None
-            text=''.join(parts).strip()
-            if title:
-                u=parse.urlsplit(url)
-                if u.netloc not in ('','kci.go.kr','www.kci.go.kr') or u.path.split('/')[-1]!='article.kci': return
-                art=one(parse.parse_qs(u.query),'arti_id')
-                self.articles.append((art,normal(text)))
-            elif re.fullmatch(r'[\s\ue000-\uf8ff]*PDF',text,re.I):
-                self.pdf=True
-        if tag=='div':
-            self.depth-=1
-            if not self.depth:
-                self.link=None
-                if self.pdf and len(self.articles)==1:
-                    art,title=self.articles[0]
-                    if title and art in self.rows and title==normal(self.rows[art]['t']):
-                        self.found.add(art)
-
-class AccessLabels(HTMLParser):
-    """Read the individual controls even when their list item also contains help."""
-    void = set('area base br col embed hr img input link meta param source track wbr'.split())
-    def __init__(self):
-        super().__init__()
-        self.stack=[]
-        self.labels=set()
-
-    def handle_starttag(self,tag,attrs):
-        if tag in self.void: return
-        a=dict(attrs)
-        inactive=bool(self.stack and self.stack[-1][1]) or 'disabled' in a or 'hidden' in a or any(
-            (a.get(k) or '').lower()=='true' for k in ('aria-hidden','aria-disabled'))
-        leaf=tag in ('a','button','li')
-        # A container with nested controls is not itself an access label.
-        if leaf:
-            for frame in reversed(self.stack):
-                if frame[0]=='li':
-                    frame[2]=None
-                    break
-        self.stack.append([tag,inactive,[] if leaf and not inactive else None])
-
-    def handle_data(self,text):
-        if not self.stack or self.stack[-1][1]: return
-        for _,_,parts in reversed(self.stack):
-            if parts is not None:
-                parts.append(text)
-                break
-
-    def handle_endtag(self,tag):
-        if tag in self.void: return
-        for i in range(len(self.stack)-1,-1,-1):
-            if self.stack[i][0]!=tag: continue
-            parts=self.stack[i][2]
-            if parts is not None:
-                self.labels.add(normal(''.join(parts)))
-            del self.stack[i:]
-            break
-
-# A PDF icon in an issue must not override a preview shown on the paper
-# itself. Revisit a few article pages at a time, including delayed releases.
-def article_access(row,get):
-    art=row['id']
-    if not re.fullmatch(r'ART\d{9}',art): return
-    url='https://www.kci.go.kr/kciportal/ci/sereArticleSearch/ciSereArtiView.kci?sereArticleSearchBean.artiId='+art
-    html=get(url,1000000).decode('utf-8','replace')
-    html=visible_markup(html)
-    titles=re.findall(r'<title\b[^>]*>(.*?)</title\s*>',html,re.I|re.S)
-    if len(titles)!=1 or not normal(row['t']) or normal(plain(titles[0]))!=normal(row['t']): return
-    parser=AccessLabels()
-    parser.feed(html)
-    parser.close()
-    labels=parser.labels
-    full=normal('KCI 원문 내려받기') in labels
-    preview=normal('KCI 원문 미리보기') in labels
-    if full!=preview: return 'full' if full else 'preview'
-
-def refresh_details(rows,data,candidates,day,get,start):
-    preview=data.setdefault('kciPreview',{})
-    direct=data['kci']
-    checked=data.setdefault('kciDetailChecked',{})
-    due=[]
-    for art,row in rows.items():
-        # Recheck these publishers by article, never infer a whole journal's access.
-        society=(row.get('j'),row.get('p')) in (('공법연구','한국공법학회'),('헌법학연구','한국헌법학회'))
-        # Check other unresolved titles too, even without a usable issue link.
-        if not (society or art in preview or art in candidates) and (row.get('open') or art in direct): continue
-        last=max(checked.get(art,''),preview.get(art,''),direct.get(art,''))
-        gap=1 if art in candidates and art not in direct else 45 if art in preview or art in direct else 7
-        if last<=str(day-datetime.timedelta(days=gap)):
-            # Verify issue hints first. Apply the same standard to all journals.
-            due.append((art not in candidates,last,not society,-int(art[3:]),art))
-    for *_,art in sorted(due)[:4]:
-        if time.monotonic()-start>18: break
-        checked[art]=str(day)
-        try:
-            status=article_access(rows[art],get)
-        except Exception:
-            # Unknown access must not overwrite evidence or delay the whole queue.
-            continue
-        if status=='full':
-            direct[art]=str(day)
-            preview.pop(art,None)
-        elif status=='preview':
-            preview[art]=str(day)
-            direct.pop(art,None)
-
-
-
-def refresh_kci(src,docs,data,day,get,start):
-    manifest=Path(src)/'issues.json'
-    if not manifest.is_file(): return
-    rows={x['id']:x for x in docs if x.get('t') and re.fullmatch(r'ART\d{9}',x.get('id',''))}
-    dates=data.setdefault('kciChecked',{})
-    direct=data.setdefault('kci',{})
-    candidates=set()
-    todo=[]
-    for issue in json.loads(manifest.read_text(encoding='utf-8')):
-        sere,vol=issue.get('sere',''),issue.get('vol','')
-        if not (re.fullmatch(r'(?:SER\d{9}|\d{6})',sere) and re.fullmatch(r'VOL\d{9}',vol)): continue
-        group={k:rows[k] for k in issue['ids'] if k in rows and rows[k].get('j')==issue.get('j')}
-        if not group: continue
-        missing=any(not (r.get('open') or k in direct) for k,r in group.items())
-        last=dates.get(vol,'')
-        if last<=str(day-datetime.timedelta(days=10 if missing else 60)):
-            todo.append((last,not missing,sere,vol,group))
-    # Three public lists at most. No private text, cookies or keys. Failure
-    # must not dispose of earlier confirmations or block unrelated sources.
-    for _,_,sere,vol,group in sorted(todo,key=lambda a:a[:2])[:3]:
-        if time.monotonic()-start>12: break
-        dates[vol]=str(day)
-        url='https://www.kci.go.kr/kciportal/landing/journalArticleList.kci?sere_id='+sere+'&vol_isse_id='+vol
-        parser=IssueLinks(group)
-        try:
-            parser.feed(get(url,1600000).decode('utf-8','replace'))
-            parser.close()
-        except Exception:
-            continue
-        # The same PDF icon can lead to either a preview or a download.
-        # Only an exact article page may add an access record.
-        candidates.update(parser.found)
-    refresh_details(rows,data,candidates,day,get,start)
-
-
 # The issues whose papers were looked at in a browser, 2026-12-25 (one or two of each): KCI's page has no original of them, or a button
 # for a preview (the first page alone, or nothing). KCI's list is right about these, however open the issues around them are. year volume-issue
 SHUT={('Journal of East Asia and International Law','(사) 이준국제법연구원'):'2016 9-1',('건설법연구','사단법인 건설법학회'):'2025 -13,2025 -14',('경희법학','법학연구소'):'2008 43-1',
@@ -810,105 +547,21 @@ def refresh(src, docs, get=None, today=None):
     data=json.loads(path.read_text(encoding='utf-8')) if path.exists() else {'pdf':{},'jams':{}}
     if data.get('day')==str(day): return
     get=get or public_getter()
-    attempted=data.setdefault('checked',{})
+    data.setdefault('checked',{})
     start=time.monotonic()
     failures=0
-    try:
-        refresh_kci(src,docs,data,day,get,start)
-    except Exception:
-        failures+=1
     try:
         from kci_newissues import numbered_since, refresh_new_issues   # (they use this file's own matching)
         numbered_since(src,docs,data)
         refresh_new_issues(docs,data,day,get)
     except Exception:
         failures+=1
-    if time.monotonic()-start<55:
-        try:
-            refresh_kpla(docs,data,day,get,start)
-        except Exception:
-            failures+=1
-    if time.monotonic()-start<55:
-        try:
-            refresh_official(docs,data,day,get,start)
-        except Exception:
-            failures+=1
-    if time.monotonic()-start<55:
-        try:
-            refresh_inha(docs,data,day,get,start)
-        except Exception:
-            failures+=1
-    if time.monotonic()-start<55:
-        try:
-            refresh_kyobo(docs,data,day,get,start)
-        except Exception:
-            failures+=1
-    if time.monotonic()-start<55:
-        try:
-            refresh_gnu(docs,data,day,get,start)
-        except Exception:
-            failures+=1
-    if time.monotonic()-start<55:
-        try:
-            refresh_kulri(docs,data,day,get,start)
-        except Exception:
-            failures+=1
-    # Rotate through hosts to avoid repeatedly spending the budget on the first.
-    discovered=set()
-    journals=[*JAMS,*KOAJ]
-    first=day.toordinal()%len(journals)
-    for j in journals[first:]+journals[:first]:
-        rows=[r for r in docs if r.get('j')==j and re.fullmatch(r'ART\d{9}',r.get('id',''))
-              and (j not in JAMS or jams_source(r)) and r['id'] not in data['jams']]
-        # A missing upload is provisional. Revisit older misses alongside fresh issues.
-        # Leave scarce lookups for unresolved papers before duplicating KCI.
-        rows.sort(key=lambda r:(bool(r.get('open') or r['id'] in data.get('kci',{})),attempted.get(r['id'],'')))
-        rows=[r for r in rows if attempted.get(r['id'],'')<=str(day-datetime.timedelta(days=7))]
-        for r in rows[:3]:
-            if time.monotonic()-start>55: break
-            art=r['id']
+    for look in (refresh_kpla,refresh_official,refresh_inha,refresh_kyobo,refresh_gnu,refresh_kulri):
+        if time.monotonic()-start<55:
             try:
-                result=lookup(r,get)
-            except HTTPError as error:
-                # A missing article on a public journal is not a host outage.
-                # Keep the per-journal cap and the normal retry interval.
-                if j in KOAJ and error.code in (404,410):
-                    attempted[art]=str(day)
-                    continue
-                failures+=1
-                attempted[art]=str(day-datetime.timedelta(days=6))
-                break
+                look(docs,data,day,get,start)
             except Exception:
                 failures+=1
-                # Recheck the failed entry tomorrow, after untouched rows.
-                attempted[art]=str(day-datetime.timedelta(days=6))
-                break
-            attempted[art]=str(day)
-            if j in KOAJ:
-                if result: data['pdf'][art]=[KOAJ[j],str(day)]
-                else: data['pdf'].pop(art,None)
-            elif result:
-                data['jams'][art]=result
-                # This was a catalogue lookup, not an attachment check.
-                # Let the next scheduled pass inspect the new article.
-                discovered.add(art)
-                attempted.pop(art,None)
-    # Check a few article labels too. Attachments may arrive after the issue.
-    by_id={r['id']:r for r in docs if r.get('j') in JAMS}
-    due=[art for art,v in data['jams'].items() if art in by_id and art not in discovered and not v[5]
-         and attempted.get(art,'')<=str(day-datetime.timedelta(days=7))]
-    deferred=set()
-    for art in sorted(due,key=lambda k:attempted.get(k,''))[:3]:
-        if time.monotonic()-start>55: break
-        site=jams_source(by_id[art])
-        if site in deferred: continue
-        try:
-            data['jams'][art][5]=file_label(by_id[art],data['jams'][art],get)
-            attempted[art]=str(day)
-        except Exception:
-            failures+=1
-            deferred.add(site)
-            attempted[art]=str(day)
     data['kciDoubt']=doubts(docs)
     data['day']=str(day)
     tmp=path.with_suffix('.tmp')
