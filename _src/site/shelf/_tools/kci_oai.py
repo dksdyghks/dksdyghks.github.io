@@ -127,7 +127,7 @@ def ask(params, tries=3):
             req = urllib.request.Request(url, headers={'User-Agent': UA})
             with urllib.request.urlopen(req, timeout=90) as r:
                 text = r.read().decode('utf-8', 'replace')
-            if re.search(r'<(?:[\w.-]+:)?OAI-PMH\b',text):
+            if re.search(r'</(?:[\w.-]+:)?OAI-PMH>', text):   # (its end: an answer cut short is asked for again)
                 return text
         except Exception as e:
             # No response content, raw request URL or continuation token in logs.
@@ -173,15 +173,15 @@ def save_state(path, state):
 def day(d, started, part=None):
     """Only advance a date after a complete, non-repeating OAI list.
     A day too long for one run (KCI once re-stamped some 30,000 records on one day), or one KCI stopped answering in the
-    middle of, is kept in `part` where it stopped (its continuation and the law papers read so far) and taken up by the next
-    run, two pages before that: records changed again meanwhile have left the day, and those after them have moved up. Should
-    KCI no longer take that continuation, the day is read again from its start."""
-    got, seen, tokens, token, expected, base = {}, set(), {}, None, None, 0
+    middle of, is kept in `part` where it stopped (its continuation, which names the next record by KCI's own number, and the
+    law papers read so far) and taken up there by the next run; should KCI no longer take that continuation, the day is read
+    again from its start."""
+    got, seen, tokens, token, expected, base = {}, set(), set(), None, None, 0
     live, lacking = 0, {'article-categories', 'journal-name', 'pub-year'}   # (what tells a law paper, and its month)
     if part is not None and part.get('day') == d and part.get('token'):
         token, base = part['token'], int(part.get('n') or 0)
         got = {r['id']: r for r in part.get('got') or [] if isinstance(r, dict) and r.get('id')}
-        tokens[token] = base
+        tokens.add(token)
         part.clear()   # (filled again by paused() alone: a continuation that leads nowhere is asked for once)
         print(f'KCI {d}: taken up after {base} records', flush=True)
     def incomplete(reason):
@@ -189,9 +189,8 @@ def day(d, started, part=None):
         print(f'::warning::KCI {d} page {len(tokens)+1}, {base+len(seen)} records: {reason}', flush=True)
         return None
     def paused(reason):
-        if part is not None and tokens:
-            back, n = list(tokens.items())[-3:][0]
-            part.update(day=d, token=back, n=n, got=list(got.values()))
+        if part is not None and token:
+            part.update(day=d, token=token, n=base + len(seen), got=list(got.values()))
         return incomplete(reason)
     while True:
         if time.time() - started > BUDGET:
@@ -210,7 +209,7 @@ def day(d, started, part=None):
                 return []
             if tokens and not seen:
                 print(f'KCI {d}: the kept continuation is no longer taken; read again from the start', flush=True)
-                got, tokens, token, base = {}, {}, None, 0
+                got, tokens, token, base = {}, set(), None, 0
                 continue
             code = errors[0].get('code','')
             return incomplete(code if re.fullmatch('[a-zA-Z]{1,40}',code) else 'OAI error')
@@ -233,8 +232,6 @@ def day(d, started, part=None):
             if not ident or ident in seen:
                 return incomplete('missing or duplicate record identifier')
             seen.add(ident)
-        if live >= 100 and lacking:   # (KCI has renamed it: read on, the day would pass for one without law papers)
-            return incomplete('no ' + ', '.join(sorted(lacking)))
         for item in records(lists[0]):
             got[item['id']] = item
         t = next(iter(nodes(lists[0], 'resumptionToken')), None)
@@ -247,6 +244,10 @@ def day(d, started, part=None):
         if not token:
             if expected is not None and base + len(seen) != expected:
                 return incomplete(f'expected {expected} records')
+            # KCI has renamed the field: the day would pass for one without law papers. (Told of the whole day alone: KCI gives
+            # them by their numbers, so a page is often one journal's, and some journals have no subject.)
+            if live >= 100 and lacking:
+                return incomplete('no ' + ', '.join(sorted(lacking)))
             COUNTS[d] = base + len(seen)
             return list(got.values())
         if token in tokens:
@@ -255,7 +256,7 @@ def day(d, started, part=None):
         size = re.fullmatch(r'[\d-]+:[\d-]+:(\d+):\d+', token)
         if size and len(page) != int(size[1]):
             return incomplete('short page')
-        tokens[token] = base + len(seen)
+        tokens.add(token)
         time.sleep(1.5)
 
 
@@ -522,6 +523,9 @@ def main(dst):
         days += 1
     if parts:
         state['newparts'] = parts
+    # KCI changes some records every day: "none" for a day is no answer on a night that brings none for a later one either.
+    latest = max((d for d, n in COUNTS.items() if n), default='')
+    done -= {d for d in rows_by_day if COUNTS.get(d) == 0 and d > latest}
     while start.isoformat() in done:
         state['through'] = start.isoformat()
         done.remove(state['through'])
