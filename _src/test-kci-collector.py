@@ -348,6 +348,7 @@ class TestKCI(unittest.TestCase):
         self.assertEqual(asked(broken,whole),(page(),2))
         kept,times=asked(broken,broken,broken)   # (as KCI holds it)
         self.assertEqual((o.records(kept)[0]['t'],times),('행정법 연\ufffd',3))
+        self.assertEqual(asked(kept.encode()),(kept,1))   # (sent whole with the mark for a lost character in it: asking again brings the same)
         # (in another encoding no journal would be one of law, and the day would pass for one without law papers)
         self.assertEqual(asked(*[page().replace('행정법 연구','행정법 연구 '*20).encode('cp949')]*3),(None,3))
     def test_diagnostics_do_not_disclose_the_token(self):

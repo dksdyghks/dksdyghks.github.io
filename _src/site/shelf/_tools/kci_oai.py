@@ -127,11 +127,10 @@ def ask(params, tries=3):
         try:
             req = urllib.request.Request(url, headers={'User-Agent': UA})
             with urllib.request.urlopen(req, timeout=90) as r:
-                text = r.read().decode('utf-8', 'replace')
+                text = r.read().decode('utf-8', 'strict' if k < tries - 1 else 'replace')
             # An answer cut short (its end) or with broken characters is asked for again. A few that come every time are KCI's own,
             # and keep nobody's papers out; more than that is another encoding, in which no paper would pass for one of law.
-            broken = text.count('\ufffd')
-            if re.search(r'</(?:[\w.-]+:)?OAI-PMH>', text) and (not broken or k == tries - 1 and broken * 20 < len(text)):
+            if re.search(r'</(?:[\w.-]+:)?OAI-PMH>', text) and text.count('\ufffd') * 20 < len(text):
                 return text
         except Exception as e:
             # No response content, raw request URL or continuation token in logs.
