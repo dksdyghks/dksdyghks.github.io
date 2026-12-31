@@ -1231,7 +1231,7 @@ function drawPost(post) {
 // a post opened: its title focused (a screen reader starts there, not at the top of the page again); not where a sheet or
 // the viewer is open over it. No ring is drawn for it (log.css)
 function focusTitle() {
-  const t = app.querySelector('.article .a-title'); if (!t || vw || document.querySelector('.sheet')) return;
+  const t = app.querySelector('.article .a-title'); if (!t || vw || topSheet()) return;   // (one that is going — the editor, after 올리기 — is not over it)
   t.tabIndex = -1; t.focus({ preventScroll: true });
 }
 // a link to a part of a post (#s2): that heading, at the top, focused — and kept there while the pictures above it come in

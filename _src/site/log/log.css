@@ -1282,7 +1282,9 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
 .write .fbar, .write .fbar.stuck{ background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
 .write .fbar.stuck{ box-shadow: 0 1px 0 var(--hair); }
 @media (max-width: 699px){
-  .write .tools{ flex-wrap: nowrap; gap: 2px; margin: -4px -10px 0; padding: 2px 0; }
+  .write .tools{ flex-wrap: nowrap; gap: 0; margin: -4px -10px 0; border-radius: var(--pill); }
+  .write .sh-body:not(.article) .tools{ background: var(--surface-2); }   /* (one body for them all, as the sizes under 글자 have: seven raised ones do not stand apart here) */
+  .write .sh-body:not(.article) .tools .btn:not(.on, [aria-pressed="true"]){ background: none; box-shadow: none; }
   .write .tools .btn{ flex: 1 0 auto; height: 40px; padding: 0 6px; }
   .write .tools :is(svg, span span){ display: none; }
   .write .tools #f-prev{ flex: none; min-width: 66px; }

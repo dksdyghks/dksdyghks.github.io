@@ -18,6 +18,7 @@ async function visit(device){
     const u=new URL(r.request().url()),api=u.pathname.split('/api/log')[1];
     if(api==='/session')return json(r,{token:'t',ttl:9e5});
     if(api?.startsWith('/img/'))return r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="800"><rect width="1200" height="800" fill="#7a94b4"/></svg>'});
+    if(api?.startsWith('/p/')&&r.request().method()==='PUT'){const {body,...p}={...r.request().postDataJSON(),id:api.slice(3),rev:'r2'};return json(r,{post:{...p,body},entry:{...p,excerpt:body}})}
     if(api?.startsWith('/p/'))return json(r,{post:posts.find(p=>p.id===api.slice(3))});
     if(api==='/search')return json(r,{hits:posts.flatMap(p=>p.body.split('\n').filter(l=>l.includes(u.searchParams.get('q'))).slice(0,1).map(line=>({id:p.id,line})))});
     if(api!==undefined)return json(r,{owner:false,posts:posts.map(({body,...p})=>p)});
@@ -124,6 +125,15 @@ test('phone: the tools say their names, all in one row from under 닫기 to unde
   await page.click('#new');await v.signIn();
   for(const width of [344,360,384,430]){await page.setViewportSize({width,height:832});await v.still();
     assert.deepEqual(await page.evaluate(()=>{const t=document.querySelector('.write .tools');return [t.scrollWidth<=t.clientWidth,...[...t.querySelectorAll('.btn')].filter(b=>{const r=b.getBoundingClientRect(),w=document.createRange();w.selectNodeContents(b);return r.left>=0&&r.right<=innerWidth&&w.getBoundingClientRect().width>20}).map(b=>b.innerText)]}),[true,'사진','소제목','인용','구분선','굵게','글자','미리보기'],width);
+    // (no strip between two of them that is neither's, and from one name to the next there is room)
+    assert.ok(await page.evaluate(()=>[...document.querySelectorAll('.write .tools .btn')].every((b,i,all)=>{const n=all[i+1],end=e=>{const w=document.createRange();w.selectNodeContents(e);return w.getBoundingClientRect()};return !n||Math.abs(n.getBoundingClientRect().left-b.getBoundingClientRect().right)<.6&&end(n).left-end(b).right>=12})),width);
     assert.deepEqual(await page.evaluate(()=>{const [x,photo,prev,save]=['.wr-x','#f-photo','#f-prev','#f-save'].map(q=>document.querySelector(q).getBoundingClientRect());return [photo.left-x.left,save.right-prev.right].map(Math.round)}),[0,0],width);}
   await v.close();
+});
+for(const [what,device] of [['phone',phone],['PC',pc]])test(what+': a post put up or saved by the keyboard: the reading goes on at its title, as when it is opened from the list',only,async()=>{
+  const v=await visit(device),{page}=v,at=()=>page.evaluate(()=>document.activeElement.className);
+  await v.go();await page.click('#new');await v.signIn();await page.fill('#f-title','새 글');await page.click('#f-body');await page.keyboard.type('본문');
+  await page.focus('#f-save');await page.keyboard.press('Enter');await page.waitForSelector('.article .a-title');await page.waitForSelector('.sheet',{state:'detached'});assert.equal(await at(),'a-title');
+  await v.go('?p=words');await page.focus('#edit');await page.keyboard.press('Enter');await v.signIn();await page.click('#f-body');await page.keyboard.type('더');
+  await page.keyboard.press('Control+Enter');await page.waitForSelector('.sheet',{state:'detached'});assert.equal(await at(),'a-title');await v.close();
 });

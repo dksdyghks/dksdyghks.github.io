@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-v="6f960b5ac2" lang="ko">
+<html data-v="e3f34f2164" lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -62,7 +62,7 @@
     var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = a + '/api/log/img/' + encodeURIComponent(m[1]); l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); } catch (e) {} });
   /* the owner's tools show only when the Log was opened by its door (the trees at the foot of the homepage); this tab only */
   try { if (sessionStorage.getItem('log:tools') === '1') document.documentElement.classList.add('own'); } catch (e) {} })();</script>
-<script type="module" src="log.js?v=e75a903e24"></script>
+<script type="module" src="log.js?v=f1a0dd5ca8"></script>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-0.86ee16c1.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-1.cd03b758.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-2.8f29413d.woff2" crossorigin>
@@ -1139,7 +1139,9 @@ font: 600 clamp(28px, 4vw, 40px)/1.45 var(--serif); letter-spacing: -.027em; col
 .write .fbar, .write .fbar.stuck{ background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
 .write .fbar.stuck{ box-shadow: 0 1px 0 var(--hair); }
 @media (max-width: 699px){
-.write .tools{ flex-wrap: nowrap; gap: 2px; margin: -4px -10px 0; padding: 2px 0; }
+.write .tools{ flex-wrap: nowrap; gap: 0; margin: -4px -10px 0; border-radius: var(--pill); }
+.write .sh-body:not(.article) .tools{ background: var(--surface-2); }
+.write .sh-body:not(.article) .tools .btn:not(.on, [aria-pressed="true"]){ background: none; box-shadow: none; }
 .write .tools .btn{ flex: 1 0 auto; height: 40px; padding: 0 6px; }
 .write .tools :is(svg, span span){ display: none; }
 .write .tools #f-prev{ flex: none; min-width: 66px; }

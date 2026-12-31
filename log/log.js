@@ -1085,7 +1085,7 @@ toast(how === 'purge' ? '영구 삭제했어요' : '휴지통에 넣었어요');
 });
 }
 function focusTitle(){
-const t = app.querySelector('.article .a-title');if(!t || vw || document.querySelector('.sheet'))return;
+const t = app.querySelector('.article .a-title');if(!t || vw || topSheet())return;
 t.tabIndex = -1;t.focus({preventScroll: true});
 }
 function toSection(){
