@@ -2596,7 +2596,8 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
     dirty(); syncFmt();
   }
   // words brought in with their forms (clipLines): put at the place written at, the line there cut around them — the words
-  // before it joined by the first line brought, the words after it by the last
+  // before it joined by the first line brought, the words after it by the last. A line without a form of its own goes on in the
+  // quote it is put in; a subheading is one line, and stays with its own words (at their head, those come after all that is brought)
   const hasWords = (rs) => rs.some((x) => !x.br && x.t.split(INVIS).join('').trim());
   function putLines(ls) {
     const sl = getSelection(); if (!sl.rangeCount) return;
@@ -2614,17 +2615,17 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
       b = asLine(b);
     }
     const part = (start) => { const g = document.createRange(); g.selectNodeContents(b); if (start) g.setEnd(cn, co); else g.setStart(cn, co); const d = document.createElement('div'); d.append(g.cloneContents()); return runsOf(d); };
-    const A = part(true), Z = part(false), k0 = kind(b);
-    let cur = { k: k0, rs: A, fresh: true };
+    const A = part(true), Z = part(false), k0 = kind(b), on = k0 === 'q' ? 'q' : '', after = k0 === 'h' && !hasWords(A) && hasWords(Z);
+    let cur = { k: after ? '' : k0, rs: A, fresh: true };
     const blocks = [cur];
     ls.forEach((l) => {
-      if (l.k === 'hr') { blocks.push({ hr: true }); cur = { k: '', rs: [], fresh: true }; blocks.push(cur); return; }
-      if (!cur.fresh) { cur = { k: l.k, rs: [] }; blocks.push(cur); }
-      else if (!hasWords(cur.rs)) cur.k = l.k || (cur === blocks[0] ? k0 : '');
+      if (l.k === 'hr') { blocks.push({ hr: true }); cur = { k: on, rs: [], fresh: true }; blocks.push(cur); return; }
+      if (!cur.fresh) { cur = { k: l.k || on, rs: [] }; blocks.push(cur); }
+      else if (!hasWords(cur.rs)) cur.k = l.k || cur.k;
       cur.fresh = false; cur.rs = cur.rs.concat(l.rs);
     });
     const caret = cur.rs.reduce((n, x) => n + (x.br ? 1 : x.t.length), 0);
-    if (hasWords(Z) && cur !== blocks[0] && !cur.k && !cur.rs.length) cur.k = k0;
+    if (after) cur.k = 'h';
     cur.rs = cur.rs.concat(Z);
     let prev = null, last = null;
     blocks.forEach((x) => {
@@ -2648,7 +2649,12 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
     const ls = html ? clipLines(html) : null;
     if (clipRich(ls)) return putLines(ls);
     const t = plain || (ls ? ls.map((l) => (l.k === 'hr' ? '' : l.rs.map((x) => x.t).join(''))).join('\n') : '');
-    if (t) document.execCommand('insertText', false, t);
+    if (t) putPlain(t);
+  }
+  // (several into a subheading: the browser would make every one a subheading)
+  function putPlain(t) {
+    if (kind(curBlock()) === 'h' && t.includes('\n')) putLines(t.split(/\r?\n/).map((x) => ({ k: '', rs: x ? [{ t: x }] : [] })));
+    else document.execCommand('insertText', false, t);
   }
   tp.querySelectorAll('button').forEach((b) => {
     b.addEventListener('mousedown', (e) => e.preventDefault());
@@ -2695,6 +2701,8 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
         if (kind(cur) === 'h' && kind(prev) === 'h') delete cur.dataset.k;
       }
     }
+    // (Backspace once more on an empty page takes the line itself; without one, "## " and the tools have nothing to act on)
+    if (/^delete/.test(e.inputType) && !ed.textContent && !ed.querySelector('div, figure')) { ed.replaceChildren(line('')); caretIn(ed.firstChild); }
     dirty(); onSel(); left = JSON.stringify(spots());
   });
   // (only bold is kept: Ctrl+B is the tools' 굵게; italic, underline and the rest are not made, as they would not be saved)
@@ -2708,7 +2716,11 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
     if (/^format/.test(e.inputType) && e.inputType !== 'formatBold') e.preventDefault();
     // (a drop the browser would put in itself, HTML and all, never goes in: the drop above puts in its words)
     else if ((e.inputType === 'insertFromDrop' || e.inputType === 'deleteByDrag') && !(elOf(e.target) || ed).closest('.ed-cap')) e.preventDefault();
-    else if (e.target === ed && !e.isComposing && !/^(history|insertComposition)/.test(e.inputType)) mark(!getSelection().isCollapsed ? '' : e.inputType === 'insertText' ? 't' : /^delete/.test(e.inputType) ? 'd' : '');
+    else if (e.target === ed && !e.isComposing && !/^(history|insertComposition)/.test(e.inputType)) {
+      const many = e.inputType === 'insertText' && /\n/.test(e.data || '');   // (a phone keyboard's own clipboard: several lines at once, and no paste)
+      mark(many || !getSelection().isCollapsed ? '' : e.inputType === 'insertText' ? 't' : /^delete/.test(e.inputType) ? 'd' : '');
+      if (many && kind(curBlock()) === 'h') { e.preventDefault(); putPlain(e.data); }
+    }
   });
   const mo = new MutationObserver(syncCovers); mo.observe(ed, { childList: true });
   // (the photos going up now: 저장 pressed meanwhile waits for them; a small one goes up behind, unwaited, as before)

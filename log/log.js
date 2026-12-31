@@ -2320,17 +2320,17 @@ if(b.nodeType === 1 &&(kind(b)=== 'img' || kind(b)=== 'hr'))return;
 b = asLine(b);
 }
 const part =(start)=>{const g = document.createRange();g.selectNodeContents(b);if(start)g.setEnd(cn,co);else g.setStart(cn,co);const d = document.createElement('div');d.append(g.cloneContents());return runsOf(d);};
-const A = part(true),Z = part(false),k0 = kind(b);
-let cur ={k: k0,rs: A,fresh: true};
+const A = part(true),Z = part(false),k0 = kind(b),on = k0 === 'q' ? 'q' : '',after = k0 === 'h' && !hasWords(A)&& hasWords(Z);
+let cur ={k: after ? '' : k0,rs: A,fresh: true};
 const blocks =[cur];
 ls.forEach((l)=>{
-if(l.k === 'hr'){blocks.push({hr: true});cur ={k: '',rs:[],fresh: true};blocks.push(cur);return;}
-if(!cur.fresh){cur ={k: l.k,rs:[]};blocks.push(cur);}
-else if(!hasWords(cur.rs))cur.k = l.k ||(cur === blocks[0]? k0 : '');
+if(l.k === 'hr'){blocks.push({hr: true});cur ={k: on,rs:[],fresh: true};blocks.push(cur);return;}
+if(!cur.fresh){cur ={k: l.k || on,rs:[]};blocks.push(cur);}
+else if(!hasWords(cur.rs))cur.k = l.k || cur.k;
 cur.fresh = false;cur.rs = cur.rs.concat(l.rs);
 });
 const caret = cur.rs.reduce((n,x)=> n +(x.br ? 1 : x.t.length),0);
-if(hasWords(Z)&& cur !== blocks[0]&& !cur.k && !cur.rs.length)cur.k = k0;
+if(after)cur.k = 'h';
 cur.rs = cur.rs.concat(Z);
 let prev = null,last = null;
 blocks.forEach((x)=>{
@@ -2353,7 +2353,11 @@ const html = dt.getData('text/html'),plain = dt.getData('text/plain').replace(/\
 const ls = html ? clipLines(html): null;
 if(clipRich(ls))return putLines(ls);
 const t = plain ||(ls ? ls.map((l)=>(l.k === 'hr' ? '' : l.rs.map((x)=> x.t).join(''))).join('\n'): '');
-if(t)document.execCommand('insertText',false,t);
+if(t)putPlain(t);
+}
+function putPlain(t){
+if(kind(curBlock())=== 'h' && t.includes('\n'))putLines(t.split(/\r?\n/).map((x)=>({k: '',rs: x ?[{t: x}]:[]})));
+else document.execCommand('insertText',false,t);
 }
 tp.querySelectorAll('button').forEach((b)=>{
 b.addEventListener('mousedown',(e)=> e.preventDefault());
@@ -2396,6 +2400,7 @@ else{
 if(kind(cur)=== 'h' && kind(prev)=== 'h')delete cur.dataset.k;
 }
 }
+if(/^delete/.test(e.inputType)&& !ed.textContent && !ed.querySelector('div, figure')){ed.replaceChildren(line(''));caretIn(ed.firstChild);}
 dirty();onSel();left = JSON.stringify(spots());
 });
 ed.addEventListener('keydown',(e)=>{
@@ -2407,7 +2412,11 @@ else if(k === 'i' || k === 'u')e.preventDefault();
 ed.addEventListener('beforeinput',(e)=>{
 if(/^format/.test(e.inputType)&& e.inputType !== 'formatBold')e.preventDefault();
 else if((e.inputType === 'insertFromDrop' || e.inputType === 'deleteByDrag')&& !(elOf(e.target)|| ed).closest('.ed-cap'))e.preventDefault();
-else if(e.target === ed && !e.isComposing && !/^(history|insertComposition)/.test(e.inputType))mark(!getSelection().isCollapsed ? '' : e.inputType === 'insertText' ? 't' : /^delete/.test(e.inputType)? 'd' : '');
+else if(e.target === ed && !e.isComposing && !/^(history|insertComposition)/.test(e.inputType)){
+const many = e.inputType === 'insertText' && /\n/.test(e.data || '');
+mark(many || !getSelection().isCollapsed ? '' : e.inputType === 'insertText' ? 't' : /^delete/.test(e.inputType)? 'd' : '');
+if(many && kind(curBlock())=== 'h'){e.preventDefault();putPlain(e.data);}
+}
 });
 const mo = new MutationObserver(syncCovers);mo.observe(ed,{childList: true});
 const ups = new Set();
