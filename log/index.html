@@ -1,5 +1,5 @@
 <!doctype html>
-<html data-v="091935aa51" lang="ko">
+<html data-v="ae41a38355" lang="ko">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -62,7 +62,7 @@
     var l = document.createElement('link'); l.rel = 'preload'; l.as = 'image'; l.href = a + '/api/log/img/' + encodeURIComponent(m[1]); l.setAttribute('fetchpriority', 'high'); document.head.appendChild(l); } catch (e) {} });
   /* the owner's tools show only when the Log was opened by its door (the trees at the foot of the homepage); this tab only */
   try { if (sessionStorage.getItem('log:tools') === '1') document.documentElement.classList.add('own'); } catch (e) {} })();</script>
-<script type="module" src="log.js?v=8725a39df7"></script>
+<script type="module" src="log.js?v=e75a903e24"></script>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-0.86ee16c1.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-1.cd03b758.woff2" crossorigin>
 <link rel="preload" as="font" type="font/woff2" href="/fonts/noto-serif-kr/600-2.8f29413d.woff2" crossorigin>
@@ -224,7 +224,6 @@ border-radius: var(--pill); font-size: var(--t-1); font-weight: 700; white-space
 @media (hover: hover) { .card > a:hover .ct{ text-underline-offset: 4px; } }
 .ex{ text-wrap: pretty;
 display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.draft-card .card{ background: var(--surface); border-radius: var(--r1); }
 .draft-card .feat > a{ pointer-events: none; }
 .draft-card .lead-ol{ margin: 4px 0 8px; }
 .draft-card{ margin-bottom: 18px; }
@@ -1101,14 +1100,14 @@ translate: 0 14px; opacity: 0; transition: translate .45s var(--spring), opacity
 .write .sh-body{ --wp: max(var(--g), calc((100% - 700px) / 2)); flex: 1; padding: 30px var(--wp) 0; }
 .write .article{ display: block; max-width: none; margin: 0; }
 .write .article::after{ content: ""; display: block; height: 80vh; }
-.write .article > :is(.drafts, .wr-meta, .wr-title, .f-note), .write .article .tools > :not(#f-by, #f-prev){ display: none; }
+.write .article > :is(label, .drafts, .wr-meta, .wr-title, .f-note), .write .article .tools > :not(#f-by, #f-prev){ display: none; }
 .write .article .a-head{ display: flex; flex-direction: column; justify-content: flex-end; margin: 0 0 6px; padding: 0; }
 .write .article #f-by{ flex: 1; } .write .article .a-by{ margin: 0; padding: 0; border: 0; }
 .write .article .fbar{ margin-bottom: 30px; }
 .write .article .fbar:not(.stuck)::after{ content: ""; position: absolute; inset: auto var(--wp) 0; height: 1px; background: var(--ink); }
 .write .fbar{ top: -30px; margin: 4px calc(-1 * var(--wp)) 6px; padding: 8px var(--wp) 10px; }
 .write .tools #f-prev{ margin-left: auto; min-width: 78px; }
-.write .tools{ margin: -7px calc(-1 * var(--wp)) -3px; padding: 5px var(--wp); }
+.write .tools{ margin: -2px 0 2px; }
 .write .wr-meta{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 22px; }
 .write .wm-date .in{ width: auto; height: 34px; padding: 0 10px; border: 1px solid var(--hair); border-radius: var(--r1); background: transparent; font-size: var(--t-1); color: var(--ink-2); font-variant-numeric: tabular-nums; }
 .write .wm-cats{ display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
@@ -1139,15 +1138,14 @@ font: 600 clamp(28px, 4vw, 40px)/1.45 var(--serif); letter-spacing: -.027em; col
 }
 .write .fbar, .write .fbar.stuck{ background: color-mix(in srgb, var(--bg) 90%, transparent); -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
 .write .fbar.stuck{ box-shadow: 0 1px 0 var(--hair); }
-@media (min-width: 700px){ .write .tools{ flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .write .tools > *{ flex: none; } }
 @media (max-width: 699px){
-.write .tools{ flex-wrap: nowrap; gap: 2px; margin: -4px -12px 0; padding: 2px 0; }
+.write .tools{ flex-wrap: nowrap; gap: 2px; margin: -4px -10px 0; padding: 2px 0; }
 .write .tools .btn{ flex: 1 0 auto; height: 40px; padding: 0 6px; }
 .write .tools :is(svg, span span){ display: none; }
 .write .tools #f-prev{ flex: none; min-width: 66px; }
-.write .article #f-by{ padding-left: 12px; }
+.write .article #f-by{ padding-left: 10px; }
 }
-@media (max-width: 359px){ .write .tools{ overflow-x: auto; } }
+@media (max-width: 339px){ .write .tools{ overflow-x: auto; } }
 .write .in.ed:focus, .write .in.ed:focus-visible, .write .wr-title:focus-visible{ outline: none; }
 @media (max-width: 699px){
 .write .wr-top .wr-x, .write .wr-top #f-save{ height: 38px; min-height: 38px; padding: 0 14px; }

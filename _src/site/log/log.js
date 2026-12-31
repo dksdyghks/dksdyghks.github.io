@@ -447,7 +447,7 @@ function fadeIn(root, sel) {
 // ---------- pages ----------
 // a post's heading: its category, its title, then the name and the day (end: what stands at the end of that line)
 const postHead = (x) => (x.cat || x.private ? `<div class="a-meta">${x.cat ? `<span class="tag cat-t">${esc(x.cat)}</span>` : ''}${x.private ? `<span class="tag lock">${ICON.lock}비공개</span>` : ''}</div>` : '') + `<h1 class="a-title">${phrases(x.title)}</h1>`;
-const postBy = (x, end = '') => `<div class="a-by"><b>안요환</b><span class="bar" aria-hidden="true"></span><span>${showDate(x.date)}</span>${ahead(x) ? '<span class="ahd">예약</span>' : end}</div>`;
+const postBy = (x, end = '') => `<div class="a-by"><b>안요환</b>${x.date ? `<span class="bar" aria-hidden="true"></span><span>${showDate(x.date)}</span>` : ''}${ahead(x) ? '<span class="ahd">예약</span>' : end}</div>`;
 // the cat (cat-only line drawing: ink outline, white body, scarf): on the wordmark, at the page's foot
 const CAT = (cls) => `<svg class="pal ${cls}" viewBox="26 14 150 164" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path class="f" d="M92 176c-26 0-40-16-40-40 0-30 18-54 44-58L112 80c18 8 30 28 30 52 0 26-16 44-46 44z"/><path d="M52 176h92"/><path d="M138 164c26 6 40-10 30-30"/><path class="f" d="M66 58l-4-30 26 14M128 58l6-30-26 14"/><path class="f" d="M62 60c0-22 16-34 36-34s36 12 36 34-16 36-36 36-36-14-36-36z"/><path d="M84 58v6M112 58v6" stroke-width="4.5"/><path d="M94 70l4 4 4-4M98 74v5"/><path d="M40 62l18 4M40 76l18-3M156 62l-18 4M156 76l-18-3" stroke-width="2.2"/><path class="s" d="M68 92c20 10 40 10 60 0l3 12c-22 10-44 10-66 0z"/></svg>`;
 const ARROW = '<svg class="i ar" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h12M11 5l5 5-5 5"/></svg>';
@@ -2255,8 +2255,7 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
       f.remove(); if (cut) n.remove(); dirty();
       toast('사진을 뺐어요', '되돌리기', () => {   // (the very same one, its words and its way up with it)
         if (done || f.isConnected) return;
-        if (!view.hidden) $('f-prev').click();
-        mark(); ed.insertBefore(f, n && n.parentNode === ed ? n : ed.childNodes[at] || null); if (cut || !f.nextSibling) f.after(cut ? n : line('')); dirty();
+        toWriting(); mark(); ed.insertBefore(f, n && n.parentNode === ed ? n : ed.childNodes[at] || null); if (cut || !f.nextSibling) f.after(cut ? n : line('')); dirty();
       });
     });
     return f;
@@ -2698,6 +2697,8 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
         if (kind(cur) === 'h' && kind(prev) === 'h') delete cur.dataset.k;
       }
     }
+    // (two lines made one: the browser dresses the words that came over as the line they left, a subheading's as bold)
+    if (/^(delete|insert)/.test(e.inputType)) ed.querySelectorAll(':scope > div [style]').forEach((x) => x.removeAttribute('style'));
     // (Backspace once more on an empty page takes the line itself; without one, "## " and the tools have nothing to act on)
     if (/^delete/.test(e.inputType) && !ed.textContent && !ed.querySelector('div, figure')) { ed.replaceChildren(line('')); caretIn(ed.firstChild); }
     dirty(); onSel(); left = JSON.stringify(spots());
@@ -2941,11 +2942,12 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
   sample.addEventListener('toggle', showSample);
   $('f-priv').addEventListener('input', showSample);   // (the one of them in sight there)
   let wroteAt = 0;
+  const toWriting = () => { if (!view.hidden) $('f-prev').click(); };   // (what is asked for next is there)
   $('f-prev').addEventListener('click', () => {
     if (view.hidden && ups.size) { toast('사진을 올린 뒤 미리보기를 열어 주세요'); return; }
-    const on = view.hidden, body = on ? text() : '', edge = bar.getBoundingClientRect().bottom, was = on && bar.classList.contains('stuck') ? wordsAt(ed) : [];
+    const on = view.hidden, body = on ? text() : '', { top, bottom } = bar.getBoundingClientRect(), was = on && bar.classList.contains('stuck') ? wordsAt(ed) : [];
     if (on) {
-      wroteAt = shb.scrollTop; head.style.minHeight = tEl.getBoundingClientRect().bottom - s.el.querySelector('.wr-meta').getBoundingClientRect().top + 'px';
+      wroteAt = shb.scrollTop; head.style.minHeight = tEl.getBoundingClientRect().bottom - shb.firstElementChild.getBoundingClientRect().top + 'px';
       // (the pictures from where the editor has them: there at once, at their height, not asked for again. All of it before
       // the editor goes, so the page is never too short to stand where it stood)
       view.innerHTML = [...ed.querySelectorAll('.ed-fig[data-key]')].reduce((t, f) => t.replaceAll(smallUrl(f.dataset.key), f.querySelector('img').src).replaceAll(imgUrl(f.dataset.key), f.querySelector('img').src), render(body)) || '<p class="note">본문이 비어 있어요</p>';
@@ -2960,7 +2962,7 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
     } else { sampleBox.replaceChildren(); sampleText = ''; syncFmt(); }
     previewFormat();
     // (the words in sight stay there, and 쓰기 is where 미리보기 was; back at the writing, it is as it was left)
-    if (on) { shb.scrollTop += moved(was, wordsAt(view), edge); shb.scrollTop += bar.getBoundingClientRect().bottom - edge; } else { shb.scrollTop = wroteAt; if (matchMedia('(pointer: fine)').matches) restore(); }
+    if (on) { shb.scrollTop += moved(was, wordsAt(view), bottom); shb.scrollTop += bar.getBoundingClientRect().top - top; } else { growT(); shb.scrollTop = wroteAt; if (matchMedia('(pointer: fine)').matches) restore(); }
   });
   // ── 집필 모드 (12.19) ──
   // the title: one line of words that grows as it wraps; Enter goes on to the words (a title has no second paragraph)
@@ -3019,8 +3021,8 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
   $('f-save').addEventListener('click', async function save() {
     if (saving || done) return;
     const date = $('f-date').value, title = $('f-title').value.trim();
-    if (!title) { $('f-err').textContent = '제목을 써 주세요'; $('f-title').addEventListener('input', () => { $('f-err').textContent = ''; }, { once: true }); return $('f-title').focus(); }
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { $('f-err').textContent = '날짜를 골라 주세요'; $('f-date').addEventListener('input', () => { $('f-err').textContent = ''; }, { once: true }); return $('f-date').focus(); }
+    if (!title) { toWriting(); $('f-err').textContent = '제목을 써 주세요'; $('f-title').addEventListener('input', () => { $('f-err').textContent = ''; }, { once: true }); return $('f-title').focus(); }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) { toWriting(); $('f-err').textContent = '날짜를 골라 주세요'; $('f-date').addEventListener('input', () => { $('f-err').textContent = ''; }, { once: true }); return $('f-date').focus(); }
     // (a photo still going up: waited for, then saved as it then stands; one that fails stays marked, and nothing is saved)
     if (ups.size || ed.querySelector('.ed-fig.up')) {
       $('f-save').disabled = true; $('f-err').textContent = '';
@@ -3031,7 +3033,7 @@ async function editor(post, researchKey = '', incoming = null, startPrivate = fa
       return save();
     }
     const bad = ed.querySelector('.ed-fig.failed');
-    if (bad) { $('f-err').textContent = '올라가지 않은 사진이 있어요'; bad.scrollIntoView({ block: 'center' }); return (bad.querySelector('.ed-re:not([hidden])') || bad.querySelector('.ed-x')).focus({ preventScroll: true }); }
+    if (bad) { toWriting(); $('f-err').textContent = '올라가지 않은 사진이 있어요'; bad.scrollIntoView({ block: 'center' }); return (bad.querySelector('.ed-re:not([hidden])') || bad.querySelector('.ed-x')).focus({ preventScroll: true }); }
     const bodyText = text();
     if (researchKey && !$('f-priv').checked && (!await ask('연구노트 공개', '인용 문장과 출처가 들어 있는 글을 누구나 볼 수 있게 돼요.', '공개하기', true) || saving || done)) return;
     const data = { date, title, cat: $('f-cat').value.trim(), body: bodyText, private: $('f-priv').checked, cover: coverOf(bodyText, curCover()) };

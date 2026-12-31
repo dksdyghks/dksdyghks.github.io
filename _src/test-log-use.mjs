@@ -50,7 +50,12 @@ for(const [what,device] of [['phone',phone],['PC',pc]]){
     const was=await start('h','앞말뒷말',4);await page.keyboard.insertText(three);assert.deepEqual(await lines(),['h:앞말뒷말하나',':둘',':셋']);
     await page.keyboard.press('Control+z');assert.deepEqual(await lines(),was);
     // (emptied, and Backspace once more: there is still a line, that "## " makes a subheading)
-    await start('','앞말',2);await page.keyboard.press('Control+A');for(const key of ['Delete','Backspace'])await page.keyboard.press(key);await page.keyboard.type('## 앞말');assert.deepEqual(await lines(),['h:앞말']);await v.close();
+    await start('','앞말',2);await page.keyboard.press('Control+A');for(const key of ['Delete','Backspace'])await page.keyboard.press(key);await page.keyboard.type('## 앞말');assert.deepEqual(await lines(),['h:앞말']);
+    // (a subheading's words brought into the line over it — by Backspace, or several lines put over a part of both — are plain words there, never saved as bold)
+    const kept=async()=>{await page.keyboard.press('Control+s');return page.evaluate(()=>Object.entries(localStorage).filter(([k])=>/draft/.test(k)).map(([,d])=>JSON.parse(d).body).join())};
+    await start('','위',1);await page.keyboard.press('Enter');await page.keyboard.type('## 앞말');const two=await lines();assert.deepEqual(two,[':위','h:앞말']);
+    await page.keyboard.press('Home');await page.keyboard.press('Backspace');assert.equal(await kept(),'위앞말');await page.keyboard.press('Control+z');assert.deepEqual(await lines(),two);
+    await page.keyboard.press('ArrowRight');for(let i=0;i<2;i++)await page.keyboard.press('Shift+ArrowLeft');await paste(three);assert.equal(await kept(),'위하나\n둘\n셋말');await v.close();
   });
   test(what+': over a pile of photographs lie the picture seen large, the bar and a window, whole',only,async()=>{
     const v=await visit(device),{page}=v;await v.go('?p=photos');await page.waitForSelector('.tr-hit');await v.still();
@@ -93,20 +98,32 @@ for(const [what,device] of [['phone',phone],['tablet',tablet],['PC',pc]])test(wh
   const post=await form('#app');await page.click('#edit');await v.signIn();
   const at=()=>page.evaluate(()=>{const r=document.querySelector('#f-prev').getBoundingClientRect();return [r.left,r.top,r.width,r.height].map(Math.round)}),press=async()=>{const [x,y,w,h]=await at();await page.mouse.click(x+w/2,y+h/2);await v.still()};
   const seen=()=>page.evaluate(()=>['#f-title','#f-date','.wm-chip','#f-photo','.write .a-title','.write .a-by'].filter(q=>document.querySelector(q)?.getClientRects().length));
-  const typing=['#f-title','#f-date','.wm-chip','#f-photo'];
-  for(const y of [0,40,1200]){   // (from the top, a little down, and deep in the words, where the row of tools stays at the top)
-    await page.evaluate(y=>{document.querySelector('.write .sh-body').scrollTop=y},y);await v.still();
-    const was=await at();assert.deepEqual(await seen(),typing);await press();
+  const typing=['#f-title','#f-date','.wm-chip','#f-photo'],under=()=>page.evaluate(()=>{const edge=document.querySelector('#f-bar').getBoundingClientRect().bottom,w=document.createTreeWalker(document.querySelector(document.querySelector('#f-view').hidden?'#f-body':'#f-view'),4),r=document.createRange(),out=[];
+    while(w.nextNode()){r.selectNodeContents(w.currentNode);const y=r.getBoundingClientRect().top;if(y>edge&&w.currentNode.data.trim())out.push([w.currentNode.data.slice(0,9),y])}return out});
+  for(const [y,open] of [[0],[40],[1200],[40,true],[1200,true]]){   // (from the top, a little down, and deep in the words, where the row of tools stays at the top; 글자 shut, and open)
+    if(open)await page.click('[data-f="t"]');await page.evaluate(y=>{document.querySelector('.write .sh-body').scrollTop=y},y);await v.still();
+    const was=await at(),[word]=await under();assert.deepEqual(await seen(),typing);await press();if(y>99)assert.ok((await under()).some(([t,y])=>t===word[0]&&Math.abs(y-word[1])<9),what+': the words in sight stay');
     assert.deepEqual([await at(),await page.textContent('#f-prev'),await seen()],[was,'쓰기',['.write .a-title','.write .a-by']],what+' '+y);
     if(!y)assert.deepEqual(await form('.write'),post);
     await press();assert.deepEqual([await at(),await page.textContent('#f-prev'),await seen()],[was,'미리보기',typing],what+' '+y);
   }
+  // a new post, with a draft waiting over it: 쓰기 where 미리보기 was; turned on its side meanwhile, the title is there to go on with; what 올리기 finds missing is asked for where it is written
+  await page.keyboard.press('Escape');await page.waitForSelector('.sheet',{state:'detached'});await v.go();
+  for(const body of ['쓰던 글','새 글']){await page.click('#new');await page.waitForSelector('#pw, #f-body');if(await page.$('#pw'))await v.signIn();await v.still();await page.click('#f-body');await page.keyboard.type(body);
+    if(body==='쓰던 글'){await page.keyboard.press('Control+s');await page.click('[data-x]');await page.waitForSelector('.ask');await page.waitForTimeout(700);await page.click('.ask [data-y]');await page.waitForSelector('.sheet',{state:'detached'})}}
+  await page.evaluate(()=>{document.querySelector('.write .sh-body').scrollTop=0});assert.ok(await page.isVisible('.draft'));const was=await at();await press();assert.deepEqual(await at(),was,what+' under a draft');
+  const {width,height}=device.viewport;await page.setViewportSize({width:height,height:width});await v.still();
+  const asked=()=>page.evaluate(()=>[document.querySelector('#f-err').textContent,document.activeElement.id,document.activeElement.getBoundingClientRect().height>30,document.querySelector('#f-prev').textContent]);
+  await page.click('#f-save');assert.deepEqual(await asked(),['제목을 써 주세요','f-title',true,'미리보기']);
+  await page.fill('#f-title','제목');await page.fill('#f-date','');await press();assert.equal(await page.evaluate(()=>document.querySelector('.write .a-by').children.length),1);   // (no line drawn before a day that is not there)
+  await page.click('#f-save');assert.deepEqual(await asked(),['날짜를 골라 주세요','f-date',true,'미리보기']);
   await v.close();
 });
-test('phone: the tools say their names, all in one row, from 344px; the ways of looking are 카드 and 목록',only,async()=>{
+test('phone: the tools say their names, all in one row from under 닫기 to under 올리기, from 344px; the ways of looking are 카드 and 목록',only,async()=>{
   const v=await visit(phone),{page}=v;await v.go();assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('.seg button')].map(b=>b.getAttribute('aria-label'))),['카드','목록']);
   await page.click('#new');await v.signIn();
   for(const width of [344,360,384,430]){await page.setViewportSize({width,height:832});await v.still();
-    assert.deepEqual(await page.evaluate(()=>{const t=document.querySelector('.write .tools');return [t.scrollWidth<=t.clientWidth,...[...t.querySelectorAll('.btn')].filter(b=>{const r=b.getBoundingClientRect(),w=document.createRange();w.selectNodeContents(b);return r.left>=0&&r.right<=innerWidth&&w.getBoundingClientRect().width>20}).map(b=>b.innerText)]}),[true,'사진','소제목','인용','구분선','굵게','글자','미리보기'],width);}
+    assert.deepEqual(await page.evaluate(()=>{const t=document.querySelector('.write .tools');return [t.scrollWidth<=t.clientWidth,...[...t.querySelectorAll('.btn')].filter(b=>{const r=b.getBoundingClientRect(),w=document.createRange();w.selectNodeContents(b);return r.left>=0&&r.right<=innerWidth&&w.getBoundingClientRect().width>20}).map(b=>b.innerText)]}),[true,'사진','소제목','인용','구분선','굵게','글자','미리보기'],width);
+    assert.deepEqual(await page.evaluate(()=>{const [x,photo,prev,save]=['.wr-x','#f-photo','#f-prev','#f-save'].map(q=>document.querySelector(q).getBoundingClientRect());return [photo.left-x.left,save.right-prev.right].map(Math.round)}),[0,0],width);}
   await v.close();
 });
