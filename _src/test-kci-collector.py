@@ -1,5 +1,5 @@
 """Offline checks for the KCI ingest jobs. Use python -B _src/test-kci-collector.py."""
-import io,sys,json,time,tempfile,unittest
+import io,re,sys,json,time,tempfile,unittest
 from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).parent / 'site' / 'shelf' / '_tools'))
@@ -423,6 +423,15 @@ class TestBigDays(unittest.TestCase):
         self.size=100;self.fill(1,300);ask,of=self.ask,'<article-categories>법학</article-categories>'
         with patch.object(o,'ask',lambda params:ask(params).replace('' if 'resumptionToken' in params else of,'')):
             self.assertEqual(self.night(2),'12-01')
+        self.assertNoneLost()
+    def test_titles_sent_empty_are_not_a_day_without_law_papers_but_one_paper_without_does_not_hold_the_day_back(self):
+        self.size=100;self.fill(1,300);ask=self.ask
+        def without(which):
+            return patch.object(o,'ask',lambda params:re.sub(f'(<article-title>)글 ({which})<',r'\1<',ask(params)))
+        with without(r'\d+'): self.assertEqual(self.night(2),'11-30')
+        with without('7'): self.assertEqual(self.night(2),'12-01')
+        self.records['2026-12-02']=[self.records['2026-12-01'].pop(7)]   # (KCI gives a record again on the day it is changed)
+        self.assertEqual(self.night(3),'12-02')
         self.assertNoneLost()
     def test_no_records_at_all_is_asked_again_until_a_later_day_has_some(self):
         # (KCI in trouble, or a set by another name: the day passed for one without papers, for good)

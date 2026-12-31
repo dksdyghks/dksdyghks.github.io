@@ -180,7 +180,7 @@ def day(d, started, part=None):
     law papers read so far) and taken up there by the next run; should KCI no longer take that continuation, the day is read
     again from its start."""
     got, seen, tokens, token, expected, base = {}, set(), set(), None, None, 0
-    live, lacking = 0, {'article-categories', 'journal-name', 'pub-year'}   # (what tells a law paper, and its month)
+    live, lacking = 0, {'article-title', 'article-categories', 'journal-name', 'pub-year'}   # (not known for one without them, or left out)
     if part is not None and part.get('day') == d and part.get('token'):
         token, base = part['token'], int(part.get('n') or 0)
         got = {r['id']: r for r in part.get('got') or [] if isinstance(r, dict) and r.get('id')}
@@ -247,8 +247,9 @@ def day(d, started, part=None):
         if not token:
             if expected is not None and base + len(seen) != expected:
                 return incomplete(f'expected {expected} records')
-            # KCI has renamed the field: the day would pass for one without law papers. (Told of the whole day alone: KCI gives
-            # them by their numbers, so a page is often one journal's, and some journals have no subject.)
+            # KCI has renamed the field, or sends it empty: the day would pass for one without law papers. (Told of the whole day
+            # alone: KCI gives them by their numbers, so a page is often one journal's, and some journals have no subject. A paper
+            # without its title is left out by itself: KCI gives it again on the day it is changed.)
             if live >= 100 and lacking:
                 return incomplete('no ' + ', '.join(sorted(lacking)))
             COUNTS[d] = base + len(seen)
