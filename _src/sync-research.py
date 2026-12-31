@@ -28,9 +28,9 @@ from make_rooms import app_part, room_module, room_manifest, room_worker, ANY, R
 
 HOOK = 'LABNEXT-HOOK'
 ONLY_MAIN = ('kci-insights.js', 'kci-view.js', 'kci-view.css')
-# the name indexes the site's weekly workflow refreshes in 1502/ (.github/workflows/shelf-indexes.yml): outside the
+# what the site's nightly workflow writes in 1502/ itself (.github/workflows/kci-back.yml): outside the
 # release (sw.js saves them when they are valid, never requires them)
-INDEXES = ('lawidx.json', 'rulesidx.json')
+INDEXES = ('lawidx.json', 'rulesidx.json', 'night.json')
 # what goes in the release: the app's own files in the room's folder (subfolders are data, or vendor/ which sw.js keeps)
 KINDS = ('.js', '.css', '.json', '.webmanifest', '.png', '.svg')
 # what the page preloads for the lock screen: the entry and its static imports (the rest comes once the PIN is typed)

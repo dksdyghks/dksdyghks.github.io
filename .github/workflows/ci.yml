@@ -1,6 +1,6 @@
 # 푸시·PR마다 배포 전 점검(predeploy.sh) 가운데 값싸고 안정적인 부분과 단위 시험을 돌립니다.
 # (2단계 정리: _src/site/shelf-server 를 지운 뒤이므로 서버 시험 잡과 shelf-server 시험 글롭을 뺐습니다 — 2026-12-28)
-# 기존 데이터 수집 워크플로(kci-back, kci-journals, kci-sweep, shelf-indexes)는 건드리지 않습니다.
+# 밤 수집(kci-back)은 따로 돕니다.
 # 색인 데이터 봇이 올리는 푸시는 paths-ignore 로 건너뜁니다.
 name: 배포 전 점검과 시험
 
@@ -28,13 +28,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
       - name: 인용 파일 시험이 쓰는 lxml (없으면 test-publications.py 가 건너뜀)
@@ -89,18 +89,24 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 1
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '24'
-      - name: 브라우저 시험이 쓰는 Playwright 의 Chromium (없으면 그 시험들은 건너뜀)
+      - name: 브라우저 시험이 쓰는 Playwright 의 Chromium (판 고정)
         run: |
-          npm install --global --no-fund --no-audit playwright@1
+          npm install --global --no-fund --no-audit playwright@1.66.1
           playwright install --with-deps chromium
-      - name: 앱 시험 (_src/test-*.mjs)
-        run: node --test --test-reporter=tap _src/test-*.mjs
+      - name: 앱 시험 (_src/test-*.mjs). 브라우저가 없어 건너뛴 시험이 있으면 실패
+        run: |
+          set -o pipefail
+          node --test --test-reporter=tap _src/test-*.mjs | tee "$RUNNER_TEMP/tests.tap"
+          if grep -nE 'no (Playwright|browser) here' "$RUNNER_TEMP/tests.tap"; then
+            echo '::error::Playwright 의 Chromium 을 찾지 못해 건너뛴 시험이 있습니다'
+            exit 1
+          fi

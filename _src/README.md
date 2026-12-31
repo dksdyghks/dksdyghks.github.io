@@ -47,15 +47,19 @@
 | 폴더, 파일 | 내용 | 만드는 작업(`.github/workflows/`) |
 |---|---|---|
 | `kci/`, `kciq/` | 법학 논문 목록과 그 검색 색인 | `kci-back`(매일 20:41), `shelf-indexes`(월 03:23) |
-| `prec/`, `precq/` | 법원 판결(번호, 본문의 낱말) | `kci-back`이 새 판결을 더하고, `shelf-indexes`가 다시 만듦(`precq/`는 네 주마다) |
+| `prec/`, `precq/` | 법원 판결(번호, 본문의 낱말) | `kci-back`이 새 판결을 더하고, `precq/`는 27일마다 통째로 다시 만듦 |
 | `hjq/` | 헌법재판소 결정 | `kci-back`이 새 결정을 더함. 전체는 `hj_fetch.py`, `hj_index.py`를 손으로 |
-| `lead/` | 추천 판례·법령 | 위 두 작업의 끝에 `kci-harvest/lead-index.sh` |
-| `lawidx.json`, `rulesidx.json` | 법령, 행정규칙·자치법규의 위치 | `shelf-indexes` |
-| `lawhist/` | 조문 연혁 | 없음. `law_hist.py`를 손으로 |
+| `lead/` | 추천 판례·법령 | `kci-back`의 끝에 `kci-harvest/lead-index.sh` |
+| `lawidx.json`, `rulesidx.json` | 법령, 행정규칙·자치법규의 위치 | `kci-back`이 7일마다 |
+| `lawhist/` | 조문 연혁 | `kci-back`이 7일마다 |
+| `night.json` | 위 자료마다 탈 없이 만든 마지막 날(`ran`)과 담은 마지막 날(`to`). 한국 날짜 | `kci-back`이 날마다 |
 
 - 시각은 모두 한국 시각입니다.
-- 작업은 `kci-harvest/check-index.sh`를 통과한 뒤에만 `publish-index.sh`로 올립니다. KCI 색인 전체가 서로 맞는지, 그날 바뀐 JSON이 모두 읽히는지, 색인을 만들고 읽는 코드의 시험만 봅니다. 옛 앱의 화면·출시 시험은 푸시마다 `ci.yml`이 돌리고, 깨져 있어도 그날 밤 자료를 막지 않습니다.
-- 커밋 제목에는 그날 실제로 바뀐 색인만 적힙니다. 헌재 새 결정은 저장소 비밀 `DATA_GO_KR_KEY`가 있어야 받습니다. 없으면 건너뛰고 실행 요약에 그렇게 적습니다.
+- 밤 작업(`kci-back`)은 자료마다 따로 섭니다(`kci-harvest/source.sh`). 바깥이 답하지 않거나 시간을 넘긴 자료는 어제 것 그대로 두고 나머지를 올립니다. 7일·27일마다 만드는 것(`weekly-index.sh`)은 `night.json`의 날짜를 보고 기한이 지난 것만 하고, 실패하면 다음 밤에 저절로 다시 합니다. 하나를 바로 다시 만들게 하려면 `night.json`에서 그 이름을 지웁니다.
+- `kci-harvest/check-index.sh`를 통과한 것만 `publish-index.sh`로 올립니다. KCI 색인 전체가 서로 맞는지, 그날 바뀐 JSON이 모두 읽히는지, 색인을 만들고 읽는 코드의 시험만 봅니다. 걸리면 논문, 판결의 차례로 그 묶음만 어제 것으로 되돌려 다시 봅니다. 열쇠 모양의 글이나 읽히지 않는 JSON이 있으면 아무것도 올리지 않습니다. 옛 앱의 화면·출시 시험은 푸시마다 `ci.yml`이 돌리고, 깨져 있어도 그날 밤 자료를 막지 않습니다.
+- 그사이 `main`이 움직였으면 그 위에 얹어 올립니다(색인이나 그 도구가 바뀌었으면 다시 시험한 뒤). 같은 파일이 부딪치면 올리지 않고 다음 밤에 다시 만듭니다.
+- 실행이 빨강이면 볼 것이 있다는 뜻입니다: 올리지 못함, 되돌린 묶음이 있음, 어떤 자료가 사흘째 실패, 또는 바깥에서 본 사이트·앱·서버가 이상함(`watch.py`, 일 분 사이로 두 번). 하루 이틀 바깥이 답하지 않은 것은 초록이고 실행 요약에 한 줄로 남습니다.
+- 커밋 제목에는 그날 실제로 바뀐 색인만 적힙니다. 헌재 새 결정은 저장소 비밀 `DATA_GO_KR_KEY`가 있어야 받습니다.
 - 색인 도구는 옛 앱의 모듈도 읽습니다(`_src/site/shelf/`의 `recommend`, `laws`, `kciq`, `papers`, `naming`, `terms`, `paperonly`, `hanja`, `early-papers`, `research`, 그리고 이들이 부르는 것). 옛 앱을 정리할 때 함께 지우지 않습니다.
 - `kci-harvest/`에는 이 셸 파일들과 손으로 돌리는 수집 도구, 그리고 논문 색인을 만들 때마다 읽는 목록(`catalog-20261221/`, `early-papers.jsonl`)이 있습니다.
 
