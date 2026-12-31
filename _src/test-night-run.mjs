@@ -10,13 +10,13 @@ import { root, text, env, day, place, gitIn, checkout } from './lib-night.mjs';
 
 const yml = text('.github/workflows/kci-back.yml'), steps = yml.split(/^ {6}- (?=name:|uses:)/m).slice(1), here = '_src/kci-harvest/';
 test('the workflow: every source by itself and in its time, nothing waits on it; the check is given all they write; time for them all', () => {
-  const at = (re) => steps.findIndex((s) => re.test(s)), order = [/papers-index/, /court-index/, /weekly-index/, /hj_fetch/, /lead-index/, /check-index/, /publish-index/, /night\.py report/].map(at);
+  const at = (re) => steps.findIndex((s) => re.test(s)), order = [/papers-index/, /court-index/, /weekly-index/, /hj_fetch/, /lead-index/, /check-index/, /publish-index/, /night\.py report/, /watch\.py/].map(at);
   assert.ok(order[0] > at(/setup-node/) && order.every((n, i) => !i || n > order[i - 1]), order.join());
   for (const s of steps.slice(order[0], order[5])) { assert.match(s, /^ +continue-on-error: true$/m); assert.match(s, /run: bash _src\/kci-harvest\/(?:source\.sh [a-z]+ \d+ |weekly-index\.sh$)/m); }
-  assert.match(steps[order[7]], /if: always\(\)/);
+  assert.match(steps[order[7]], /if: always\(\)/); assert.match(yml, /needs: back\n +if: always\(\)/);
   assert.equal(/check-index\.sh (.*)/.exec(yml)[1], 'kci kciq prec precq lawidx.json rulesidx.json lawhist hjq lead'.split(' ').map((x) => '1502/' + x).join(' '));
   const sum = (s, re) => [...s.matchAll(re)].reduce((n, m) => n + Number(m[1]), 0), weekly = /for one in (.*);/.exec(text(here + 'weekly-index.sh'))[1];
-  const whole = Number(/timeout-minutes: (\d+)/.exec(yml)[1]), parts = sum(yml, /source\.sh [a-z]+ (\d+)/g) + sum(weekly, /(\d+)/g) + sum(yml.slice(yml.indexOf('steps:')), /timeout-minutes: (\d+)/g);
+  const whole = Number(/timeout-minutes: (\d+)/.exec(yml)[1]), parts = sum(yml, /source\.sh [a-z]+ (\d+)/g) + sum(weekly, /(\d+)/g) + sum(yml.slice(yml.indexOf('steps:'), yml.indexOf('  watch:')), /timeout-minutes: (\d+)/g);
   assert.ok(whole >= parts + 15 && whole <= 360, `${whole} ${parts}`);
   for (const [, f] of (yml + text(here + 'papers-index.sh') + text(here + 'weekly-index.sh')).matchAll(/(?:_src\/kci-harvest|\$here|\$tools)\/([\w-]+\.(?:sh|py))/g)) assert.ok([here, '_src/site/shelf/_tools/'].some((d) => fs.existsSync(path.join(root, d, f))), f);
 });

@@ -1,7 +1,8 @@
 # The night's collection, daily 20:41 KST (GitHub starts it some hours later). Each source stands by itself (kci-harvest/source.sh):
 # one that does not answer, or not in its time, leaves its part of 1502/ as it was, and the rest goes up in one publication.
 # 1502/night.json says when each last came out well (kci-harvest/night.py). A run is red when somebody should look: nothing was
-# published, a part was put back by the checks, or a source has failed three nights running.
+# published, a part was put back by the checks, a source has failed three nights running, or the site or the server is not well as
+# seen from outside (watch).
 name: 연구실 책장 KCI 지난 논문 모으기
 on:
   schedule:
@@ -63,3 +64,17 @@ jobs:
           KEPT: ${{ steps.checks.outputs.kept }}
           PUBLISHED: ${{ steps.publish.outcome }}
         run: python3 _src/kci-harvest/night.py report
+  watch:
+    needs: back
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+          sparse-checkout: _src/kci-harvest
+      - name: The site and the server, as seen from outside
+        run: python3 _src/kci-harvest/watch.py
