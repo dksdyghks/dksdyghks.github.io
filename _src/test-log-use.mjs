@@ -104,7 +104,7 @@ for(const [what,device] of [['phone',phone],['tablet',tablet],['PC',pc]])test(wh
     if(open)await page.click('[data-f="t"]');await page.evaluate(y=>{document.querySelector('.write .sh-body').scrollTop=y},y);await v.still();
     const was=await at(),[word]=await under();assert.deepEqual(await seen(),typing);await press();if(y>99)assert.ok((await under()).some(([t,y])=>t===word[0]&&Math.abs(y-word[1])<9),what+': the words in sight stay');
     assert.deepEqual([await at(),await page.textContent('#f-prev'),await seen()],[was,'쓰기',['.write .a-title','.write .a-by']],what+' '+y);
-    if(!y)assert.deepEqual(await form('.write'),post);
+    if(!y){assert.deepEqual(await form('.write'),post);assert.deepEqual(...await page.evaluate(()=>{const ed=document.querySelector('#f-body');ed.parentElement.hidden=false;const tall=q=>[...document.querySelectorAll(q)].filter(e=>e.textContent.length>99).map(e=>Math.round(e.getBoundingClientRect().height)),both=[tall('#f-body > div'),tall('#f-view p')];ed.parentElement.hidden=true;return both}))}   // (and the words were typed on the same lines)
     await press();assert.deepEqual([await at(),await page.textContent('#f-prev'),await seen()],[was,'미리보기',typing],what+' '+y);
   }
   // a new post, with a draft waiting over it: 쓰기 where 미리보기 was; turned on its side meanwhile, the title is there to go on with; what 올리기 finds missing is asked for where it is written

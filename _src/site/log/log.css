@@ -1259,7 +1259,7 @@ body:has(#app :is(.sk, .sk-a)) .foot{ display: none; }
   font: 600 clamp(28px, 4vw, 40px)/1.45 var(--serif); letter-spacing: -.027em; color: var(--ink); word-break: keep-all; overflow-wrap: anywhere; }
 .write .wr-title::placeholder{ color: var(--ink-3); opacity: .8; }
 .write .field:has(> .ed){ margin: 0; }
-.write .in.ed, .write .in.ed:focus{ min-height: 80vh; padding: 4px 0 34vh; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 18px; line-height: 1.8; } /* (a press on the empty screen under the words is in them) */
+.write .in.ed, .write .in.ed:focus{ min-height: 80vh; padding: 4px 0 34vh; border: 0; border-radius: 0; background: transparent; box-shadow: none; font-size: 18px; line-height: 1.84; letter-spacing: -.02em; } /* (its lines break as the post's; a press on the empty screen under the words is in them) */
 .write .in.ed.drop{ outline: 2px dashed var(--ink); outline-offset: 6px; }
 .write .ed > div[data-k="h"]{ margin: 1.1em 0 .3em; font: 700 1.2em/1.45 var(--serif); letter-spacing: -.02em; }
 .write .ed > div[data-k="q"]{ border-left: 3px solid var(--vm); }
