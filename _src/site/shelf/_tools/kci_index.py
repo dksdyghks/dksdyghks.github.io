@@ -978,7 +978,7 @@ def main(src, dst):
     # Optional, public link metadata. Neither offline builds nor unrelated workflows use the network.
     if (os.getenv('GITHUB_ACTIONS')=='true' and os.getenv('GITHUB_EVENT_NAME')=='schedule'
             and os.getenv('GITHUB_REF')=='refs/heads/main'
-            and os.getenv('GITHUB_WORKFLOW_REF','').endswith(('/kci-back.yml@refs/heads/main','/shelf-indexes.yml@refs/heads/main'))):
+            and os.getenv('GITHUB_WORKFLOW_REF','').endswith('/kci-back.yml@refs/heads/main')):
         try:
             from kci_sources import refresh
             refresh(src, [d for d in docs if d.get('id')])

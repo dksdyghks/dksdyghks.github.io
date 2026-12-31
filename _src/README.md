@@ -46,7 +46,7 @@
 
 | 폴더, 파일 | 내용 | 만드는 작업(`.github/workflows/`) |
 |---|---|---|
-| `kci/`, `kciq/` | 법학 논문 목록과 그 검색 색인 | `kci-back`(매일 20:41), `shelf-indexes`(월 03:23) |
+| `kci/`, `kciq/` | 법학 논문 목록과 그 검색 색인 | `kci-back`(매일 20:41) |
 | `prec/`, `precq/` | 법원 판결(번호, 본문의 낱말) | `kci-back`이 새 판결을 더하고, `precq/`는 27일마다 통째로 다시 만듦 |
 | `hjq/` | 헌법재판소 결정 | `kci-back`이 새 결정을 더함. 전체는 `hj_fetch.py`, `hj_index.py`를 손으로 |
 | `lead/` | 추천 판례·법령 | `kci-back`의 끝에 `kci-harvest/lead-index.sh` |

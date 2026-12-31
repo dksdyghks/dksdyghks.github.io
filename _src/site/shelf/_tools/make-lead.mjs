@@ -16,7 +16,7 @@
 //   lead/laws.tsv   a law a line: name \t yyyymmdd of its last 전부개정 \t '-' when it is no longer in force, with what took its place \t its articles with their headings
 //                   (no heading: only one decision is on it, or none on record; '-': the article is gone)
 // node _src/site/shelf/_tools/make-lead.mjs [the repository, here when left out] [out: its 1502/lead]   (about a minute; made again after any of
-// those it is made of: _src/kci-harvest/lead-index.sh, every night and every week. One much smaller than the one it would replace is not written)
+// those it is made of: _src/kci-harvest/lead-index.sh, every night. One much smaller than the one it would replace is not written)
 import crypto from 'node:crypto'; import fs from 'node:fs'; import path from 'node:path';
 const T = path.resolve(process.argv[2] || '.'), OUT = path.resolve(process.argv[3] || T + '/1502/lead');
 const { loadPart } = await import(T + '/_src/lib-module-harness.mjs');
