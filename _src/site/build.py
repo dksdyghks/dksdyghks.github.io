@@ -691,6 +691,7 @@ def view(lang):
             when = f'<span class="dot" aria-hidden="true">·</span> <span class="nw">{ym(*t["date"])}</span>' if t['date'] else ''
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']) if ko else None)  # (the English page links no Korean-language text: 12.19 late, the owner, again)
             ttl = ttl.replace('에 관한 <span class="nw">연구', '<span class="wd">에 관한 </span><span class="nw"><span class="wd">연구</span>')   # (left out where the line is short: style.css)
+            ttl = re.sub(r'(?<=Conducted) (by.*?Commission)', r' <span class="last-words">\1</span>', ttl)
             th += f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         if th:
             th = f'<div class="edu-theses">{th}</div>'

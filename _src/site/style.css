@@ -860,12 +860,13 @@ button { font: inherit; color: inherit; }
      two lines on a phone, of much the same length */
   .edu .edu-theses { container: thesis / inline-size; }
   .edu .edu-ttl { text-wrap: balance; }
+  @container thesis (min-width: 281px) { .edu .edu-ttl:has(> .last-words) { text-wrap: wrap; } .edu .last-words { white-space: nowrap; } }   /* (… Investigations Conducted | by the National …) */
   @media (max-width: 1199px) {
     @container thesis (min-width: 281px) and (max-width: 475px) { [lang=ko] .edu .edu-ttl { white-space: nowrap; } [lang=ko] .edu .wd { display: none; } }
-    @container thesis (min-width: 334px) and (max-width: 349px) { [lang=ko] .edu .edu-ttl { letter-spacing: -.045em; } }
+    @container thesis (min-width: 334px) and (max-width: 359px) { .edu .edu-ttl { margin-right: -8px; letter-spacing: -.045em; } }
     @container thesis (min-width: 281px) and (max-width: 333.9px) { .edu .edu-ttl { font-size: var(--t-1); } }
-    @container thesis (min-width: 281px) and (max-width: 305px) { .edu .edu-ttl { margin-right: -8px; letter-spacing: -.04em; } }   /* (a machine that draws its letters wider may use half of the side's 16px) */
-    @container thesis (min-width: 281px) and (max-width: 294px) { [lang=ko] .edu .edu-ttl { letter-spacing: -.06em; } [lang=ko] .edu .edu-ttl .ext { margin-left: .15em; } }
+    @container thesis (min-width: 281px) and (max-width: 305px) { .edu .edu-ttl { margin-right: -8px; letter-spacing: -.045em; } }   /* (a machine that draws its letters wider may use half of the side's 16px) */
+    @container thesis (min-width: 281px) and (max-width: 294px) { .edu .edu-ttl { letter-spacing: -.055em; } [lang=ko] .edu .edu-ttl { letter-spacing: -.06em; } [lang=ko] .edu .edu-ttl .ext { margin-left: .15em; } }
     @container thesis (min-width: 590px) { [lang=en] .edu .edu-ttl { font-size: var(--t-2); letter-spacing: -.03em; } }
     @container thesis (min-width: 672px) { [lang=en] .edu .edu-ttl { font-size: var(--t-3); } }
   }

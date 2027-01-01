@@ -112,6 +112,11 @@ async function open(lang,width,height=820,reducedMotion='reduce'){
   await page.evaluate(()=>document.fonts.ready.then(()=>new Promise(ok=>setTimeout(ok,300))));
   return {page,wrong};
 }
+test('en 375: the master’s thesis breaks before "by the National Election Commission"',{skip},async()=>{
+  const {page}=await open('en',375),lines=await page.evaluate(()=>{const e=[...document.querySelectorAll('.edu-ttl .last-words')].find(x=>x.offsetHeight),r=document.createRange(),t=e.previousSibling;
+    r.setStart(t,t.length-3);r.setEnd(t,t.length-1);const a=r.getBoundingClientRect(),b=e.getBoundingClientRect();return [t.data.trim().split(/\s/).pop(),e.getClientRects().length,b.top>a.top+8,b.left<a.left,getComputedStyle(e).fontFamily===getComputedStyle(e.parentElement).fontFamily]});
+  assert.deepEqual(lines,['Conducted',1,true,true,true]);await page.close();
+});
 // (the owner, 1.1: no years nor dotted line beside 학력; each thesis on one line where the page's own sizes let it. The machine of the
 //  repository's own check draws letters wider: here the same with --font-render-hinting=full)
 for(const [lang,width,lines] of [['ko',360,1],['ko',384,1],['ko',412,1],['ko',600,1],['ko',820,1],['ko',1200,1],['ko',1536,1],['en',360,2],['en',384,2],['en',412,2],['en',820,1],['en',1536,1]])test(`${lang} ${width}: 학력 has no years at its right, and its theses take ${lines} line${lines>1?'s':''}`,{skip},async()=>{
