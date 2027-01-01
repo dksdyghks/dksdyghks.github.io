@@ -129,8 +129,8 @@ for(const lang of ['ko','en'])for(const width of [384,820,1536])test(`${lang} ${
   const got=await page.evaluate(async()=>{
     const v=[...document.querySelectorAll('.view')].find(x=>x.offsetHeight),all=s=>[...v.querySelectorAll(s)].filter(e=>e.getClientRects().length&&e.offsetWidth>1);
     const size=e=>getComputedStyle(e).fontSize,sizes=s=>[...new Set(all(s).map(size))];
-    // (the first screen, the parts' names and the foot's great number are lettering, not text)
-    const odd=all('*').filter(e=>!e.closest('.hero, .h, .ft-wm')&&[...e.childNodes].some(n=>n.nodeType===3&&n.data.trim())&&!['13px','15px','17px','20px','24px'].includes(size(e))).map(e=>e.className+' '+size(e));
+    // (the first screen, the parts' names and the foot's great number are lettering, not text; the KR and EN after a course are marks, a step under it)
+    const odd=all('*').filter(e=>!e.closest('.hero, .h, .ft-wm, .c-lg')&&[...e.childNodes].some(n=>n.nodeType===3&&n.data.trim())&&!['13px','15px','17px','20px','24px'].includes(size(e))).map(e=>e.className+' '+size(e));
     const round=all('*').filter(e=>!e.closest('.hero')).flatMap(e=>{const c=getComputedStyle(e),r=c.borderTopLeftRadius,q=parseFloat(r);return q>3&&q!==6&&q!==16&&!r.endsWith('%')&&q<Math.min(e.offsetWidth,e.offsetHeight)/2-1?[e.className+' '+r]:[]});
     const foot=e=>{const s=document.createElement('span');s.style.cssText='display:inline-block;width:0;height:0;margin:0;padding:0;border:0';e.prepend(s);const y=s.getBoundingClientRect().bottom;s.remove();return y};
     const off=innerWidth<721?[]:all('.rows:not(.car) > li').map(li=>[li.querySelector('.when'),li.querySelector('.ttl .tm, .ttl')]).filter(([a,b])=>a&&b&&Math.abs(foot(a)-foot(b))>.6).map(([a])=>a.textContent);
@@ -146,6 +146,21 @@ for(const lang of ['ko','en'])for(const width of [384,820,1536])test(`${lang} ${
   assert.deepEqual(got.off,[],'dates off their line');assert.deepEqual(got.small,[],'too small for a finger');
   assert.ok(got.wide<=0);assert.ok(got.line<2&&got.high<=1,`the menu’s line is ${got.line}px off its word`);
   assert.deepEqual(wrong,[]);await page.close();
+});
+for(const lang of ['ko','en'])test(lang+' menu: the other language is a small word with no box of its own, and leaves a phone room for the parts',{skip},async()=>{
+  for(const [width,most,globe] of [[360,70,false],[820,92,true]]){
+    const {page}=await open(lang,width);await page.evaluate(()=>scrollTo(0,600));await page.waitForTimeout(400);
+    const got=await page.evaluate(()=>{const b=[...document.querySelectorAll('.lang-btn')].find(x=>x.offsetHeight),c=getComputedStyle(b),r=b.getBoundingClientRect();return {wide:r.width,size:c.fontSize,box:c.boxShadow+c.backgroundImage,globe:b.querySelector('svg').getClientRects().length>0,tall:r.height}});
+    assert.ok(got.wide>=44&&got.wide<=most,String(got.wide));assert.ok(got.tall>=40);assert.deepEqual([got.size,got.box,got.globe],['13px','nonenone',globe]);await page.close();
+  }
+});
+test('en: the courses stand inside their card, in two columns on a computer, KR and EN smaller than the names; ko: a line joins the last two posts',{skip},async()=>{
+  for(const [width,cols] of [[320,1],[384,1],[820,2],[1440,2]]){
+    const {page}=await open('en',width),got=await page.evaluate(()=>{const v=document.querySelector('#view-en'),card=v.querySelector('.courses').getBoundingClientRect(),li=[...v.querySelectorAll('.course-list li')];return {cols:new Set(li.map(x=>Math.round(x.getBoundingClientRect().left))).size,out:li.filter(x=>x.lastElementChild.getBoundingClientRect().right>card.right-8).length,mark:getComputedStyle(v.querySelector('.c-kr')).fontSize}});
+    assert.deepEqual(got,{cols,out:0,mark:'11px'},String(width));await page.close();
+  }
+  const {page}=await open('ko',1440);
+  assert.ok(await page.evaluate(()=>parseFloat(getComputedStyle(document.querySelector('#view-ko .inst-one'),'::before').height))>=14);await page.close();
 });
 for(const lang of ['ko','en'])test(lang+' menu: every word whole in the narrowest bar, the last part marked when it is tapped, the line first seen under its word',{skip},async()=>{
   const narrow=(await open(lang,721)).page;
