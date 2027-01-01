@@ -1,13 +1,16 @@
 """Test public link refresh without calling a publisher."""
 import datetime, json, sys, tempfile, unittest
 from pathlib import Path
+from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).parent/'site'/'shelf'/'_tools'))
-from kci_sources import refresh, knu_record, kicj_record, kicj_issue, moleg_record, inha_candidate, inha_issue, inha_record, refresh_inha, kyobo_issue, kyobo_record, kyobo_query, refresh_kyobo, gnu_candidate, gnu_post, gnu_file, kulri_issue, kulri_file
+from kci_sources import refresh, knu_record, kicj_record, kicj_issue, moleg_record, inha_candidate, inha_issue, inha_record, refresh_inha, kyobo_issue, kyobo_record, kyobo_query, refresh_kyobo, gnu_candidate, gnu_post, gnu_file, kulri_issue, kulri_file, refresh_down, BOARDS
 
 DAY=datetime.date(2026,12,14)
 PAPER=dict(id='ART000000001',j='헌법학연구',p='한국헌법학회',a=['홍길동'],y='2026',
            v='32',i='2',fp='9',t='가상 논문 - 기초')
 class SourceTests(unittest.TestCase):
+    def setUp(self):   # (the boards looked at each day are in no other test)
+        p=patch.dict(BOARDS,clear=True); self.boards=dict(BOARDS); p.start(); self.addCleanup(p.stop)
     def test_papers_shut_among_open_issues_are_doubted(self):
         from kci_sources import doubts
         def issue(no,opens,j='가상법학'):
@@ -310,6 +313,23 @@ class SourceTests(unittest.TestCase):
         self.assertEqual(gnu_file(detail),'17ead746a58eea194410aece0031eabd')
         self.assertIsNone(gnu_file(detail.replace('.pdf','.hwp')))
         self.assertIsNone(gnu_file(detail+detail.replace('17ead','27ead')))
+
+    def test_boards_shut_to_everybody(self):
+        import ssl; from urllib.error import URLError
+        BOARDS.update(self.boards); cbnu,celpu=BOARDS.values(); answers={}
+        def get(url,size):
+            a=answers[url]
+            if isinstance(a,Exception): raise a
+            return a.encode()
+        def look(data,a,b): answers.update({cbnu:a,celpu:b}); refresh_down(data,get); return data['down']
+        notice,board='<title>오류안내페이지</title>','<a href="board.php?bo_table=0301&wr_id=847">'
+        expired,silent=URLError(ssl.SSLCertVerificationError('expired')),URLError(TimeoutError())
+        data={}
+        self.assertEqual(look(data,board,board),[])
+        self.assertEqual(look(data,notice,expired),['cbnu','celpu'])
+        self.assertEqual(look(data,silent,'<title>점검 중</title>'),['cbnu','celpu'])   # (says nothing: as it was)
+        self.assertEqual(look(data,board,expired),['celpu'])
+        self.assertEqual(look(data,board,board),[])
 
     def test_kulri_issue_pdf(self):
         board='''<a href="?mode=view&amp;articleNo=1588621&amp;article.offset=0">[고려법학 제121호]</a>

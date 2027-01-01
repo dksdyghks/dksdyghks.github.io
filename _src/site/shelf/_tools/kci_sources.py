@@ -8,6 +8,7 @@ from html import unescape
 import json
 from pathlib import Path
 import re
+import ssl
 import time
 import unicodedata
 from urllib import parse, request, robotparser
@@ -543,6 +544,25 @@ def doubts(docs):
     return sorted(out)
 
 
+# Boards that are the only way to their papers, by the key of their records in 'official'. Two were found shut to everybody on
+# 2027-01-01 (each page a notice of an error; a certificate run out, of which a browser warns): while one is, it stands in
+# 'down' and the app leads nobody there (app-paper-sheet.js shutAt); the day it answers as it should, it is out of it again.
+BOARDS={'cbnu':'https://lawinstitute.cbnu.ac.kr/bbs/board.php?bo_table=0301','celpu':'https://celpu.snu.ac.kr/bbs/board.php?bo_table=journal'}
+
+def refresh_down(data,get):
+    down=set(data.get('down',[]))
+    for key,url in BOARDS.items():
+        try:
+            page=get(url,200000).decode('utf-8','replace')
+            shut=re.search(r'<title>\s*오류안내페이지|처리 중 오류가 발생',page) is not None
+            if not shut and 'wr_id=' not in page: continue   # (neither its list nor the notice: says nothing)
+        except Exception as e:
+            if not isinstance(getattr(e,'reason',e),ssl.SSLCertVerificationError): continue   # (no answer says nothing: as it was)
+            shut=True
+        (down.add if shut else down.discard)(key)
+    data['down']=sorted(down)
+
+
 def refresh(src, docs, get=None, today=None):
     day=today or datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=9))).date()
     path=Path(src)/'sources.json'
@@ -550,6 +570,7 @@ def refresh(src, docs, get=None, today=None):
     if data.get('day')==str(day): return
     get=get or public_getter()
     data.setdefault('checked',{})
+    refresh_down(data,get)
     start=time.monotonic()
     failures=0
     try:
