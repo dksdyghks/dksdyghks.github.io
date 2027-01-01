@@ -122,7 +122,7 @@ for (const dir of DIRS) {
 
   test(dir + ' 휴지통은 시:분까지, 보관고는 접어 두고 개수를 단다', async () => {
     const when = new Date(Date.now() - 2 * 864e5).setHours(14, 23, 0, 0), hm = '14:23';
-    const d = new Date(when), dayWord = `${d.getMonth() + 1}월 ${d.getDate()}일 ${hm}`;
+    const d = new Date(when), dayWord = (d.getFullYear() === new Date().getFullYear() ? `${d.getMonth() + 1}월 ${d.getDate()}일` : `${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}.`) + ' ' + hm;
     let html = '';
     const content = { querySelector: () => null, appendChild: noop };
     const S = { view: { kind: 'trash' }, q: '', index: { folders: [], files: [{ id: 'x', name: '선거관리위원회 유권해석.pdf', trashed: when, size: 1024 }] } };

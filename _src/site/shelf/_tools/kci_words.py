@@ -13,7 +13,7 @@ them as they are.
   x/art.json   { article number: [row, …] }: the rows that say '제250조'
   x/year.json  { year: [row, …] }: the rows whose title names it ('1987년 헌법의 …')
   x/abbr.json  { short name: [[row, 0 title | 1 rest], …] } of terms.js SHORT
-  x/spell.txt  the Hangul words of four letters or more that SPELL_FLOOR papers or more use as a keyword or in the title,
+  x/spell.txt  the Hangul words of three letters or more that SPELL_FLOOR papers or more use as a keyword or in the title,
                most used first: what a question that finds nothing may have meant
 
 The readings (hanja.js), the particles and years (kciq.js PARTICLE, YEARS) and the short names (terms.js) are the app's own, read from its files.
@@ -23,7 +23,7 @@ from pathlib import Path
 
 APP = Path(__file__).resolve().parents[1]
 SHARDS = {'h': 64, 'j': 128, 'l': 128, 'd': 32}
-SPELL_FLOOR = 5
+SPELL_FLOOR = {3: 30}   # (fewer letters, more words one letter off: only those many papers say; longer ones 5)
 HAN = re.compile('[\u3400-\u9fff\uf900-\ufaff]')
 
 
@@ -184,7 +184,7 @@ def more_files(rows, journals, words, pieces, varint):
         for pair in SHORT:
             for name, held in ((pair[0], lambda k: any(pair[0] in w for w in texts[k])), (pair[1], lambda k: ''.join(words(pair[1])) in tight[k])):
                 level = next((k for k in (0, 1) if held(k)), None)
-                if level is not None:
+                if level is not None and i not in short[name][0][-1:] + short[name][1][-1:]:   # (a name of two pairs, 중대재해처벌법: once)
                     short[name][level].append(i)
         doi = c[10].strip().lower()
         if doi:
@@ -200,6 +200,6 @@ def more_files(rows, journals, words, pieces, varint):
     files['x/art.json'] = dumped(dict(sorted(articles.items(), key=lambda x: (int(x[0]), x[0]))))
     files['x/year.json'] = dumped(dict(sorted(years.items())))
     files['x/abbr.json'] = dumped(dict(sorted(short.items())))
-    spell = sorted((-n, w) for w, n in used.items() if n >= SPELL_FLOOR and re.fullmatch('[가-힣]{4,12}', w))
+    spell = sorted((-n, w) for w, n in used.items() if re.fullmatch('[가-힣]{3,12}', w) and n >= SPELL_FLOOR.get(len(w), 5))
     files['x/spell.txt'] = '\n'.join(w for _, w in spell).encode('utf-8')
     return files

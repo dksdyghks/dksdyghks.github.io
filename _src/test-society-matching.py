@@ -8,7 +8,7 @@ import unittest
 from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).parent/'site'/'shelf'/'_tools'))
-from kci_sources import refresh
+from kci_sources import BOARDS, refresh
 
 DAY = datetime.date(2026, 12, 15)
 
@@ -30,7 +30,7 @@ class SocietyTests(unittest.TestCase):
                 return b''
             for days in (0, 0, 30):   # (asked once a day)
                 refresh(folder, docs, get, DAY+datetime.timedelta(days=days))
-            self.assertEqual(sorted(asked), ['www.kpla.or.kr']*2+['www.moleg.go.kr']*2)
+            self.assertEqual(sorted(asked), sorted(['www.kpla.or.kr', 'www.moleg.go.kr', *(urlsplit(x).hostname for x in BOARDS.values())]*2))
             state = json.loads(index.read_text())
             self.assertEqual({k: state[k] for k in found}, found)
 
