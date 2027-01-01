@@ -249,6 +249,8 @@ def refresh_kulri(docs,data,day,get,start):
 
 GNU='https://www.gnu.ac.kr'
 GNU_BOARD='/ilaw/na/ntt/'
+# (posts whose file the school no longer has, seen 2027-01-01: its own page leads to a notice that there is none)
+GNU_NONE={'157951','157952','157953','157954','157955'}
 
 def gnu_candidate(r):
     """경상국립대 법학연구 (제N권 = 발행연도-1992, 1·4·7·10월). The board post decides."""
@@ -292,7 +294,7 @@ def refresh_gnu(docs,data,day,get,start):
         main=re.split(r'\s+[-–—:]\s*|\s*[-–—]\s+',row['t'],1)[0].strip()[:30]
         q=parse.urlencode({'mi':'13467','bbsId':'4144','searchType':'sj','searchValue':main})
         sn=gnu_post(row,read(GNU+GNU_BOARD+'selectNttList.do?'+q))
-        if not sn: continue
+        if not sn or sn in GNU_NONE: continue
         key=gnu_file(read(GNU+GNU_BOARD+'selectNttInfo.do?mi=13467&bbsId=4144&nttSn='+sn))
         rec=key and ['gnu',sn,key]
         if rec and rec not in official.values(): official[row['id']]=rec

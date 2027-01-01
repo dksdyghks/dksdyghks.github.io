@@ -237,7 +237,7 @@ test('back from the address of a file, however soon: the shelf’s list is asked
   s.env.pulled=()=>s.own({id:'f'});s.press();s.away(9000);await tick(said);assert.equal(s.toasts.length,1);
   s.own(null);s.env.pulled=()=>{s.env.coming=true};s.press();s.away(9000);await tick(said);assert.equal(s.toasts.length,1);
 });
-// the PC's Chrome extension (_src/chrome), played: what it says, by the window's own messages
+// the PC's Chrome extension, played: what it says, by the window's own messages
 const lab=(s,data,over)=>{s.window.fire('message',{source:s.window,origin:'https://example.invalid',data,...over});return tick(said)};
 test('the extension is told of the original pressed, and the PDF it brings is put in and opened; a page of another origin brings nothing',async()=>{
   const s=await sheetSide(),url='https://example.invalid/NODE09990001';s.press();const name=s.sought[0].name;

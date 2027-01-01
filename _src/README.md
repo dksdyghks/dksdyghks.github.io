@@ -16,7 +16,6 @@
 | `/1502/`, `/r/` | 화면은 `https://shelf-1502.pages.dev` 의 연구실 앱으로 보내는 페이지만(앱은 비공개 저장소 `shelf-1502`). **`1502/`의 색인은 지금의 앱과 검색이 읽는 정본**(아래 '자료 색인'), 두 폴더의 `.js`·`.css`와 `1502/vendor/`는 화면으로는 열리지 않는 옛 앱의 사본 | `_src/site/shelf/`, 방마다 다른 것은 `_src/rooms.json`(호수, 서버 주소), `_src/site/make_rooms.py`(방별 `config.js`, `sw.js`, 저장소 이름), `_src/site/rooms/` | 두 폴더: `python3 -B _src/sync-research.py --write` |
 | `/search/` | `https://shelf-1502.pages.dev/search/` 의 검색으로 보내는 페이지만(검색 앱은 비공개 저장소 `shelf-1502`) | `search/index.html` 직접(`lab/index.html`과 같은 보내기 페이지) | 만드는 명령 없음 |
 | 서버 | 로그인, 동기화, PDF 보관, 로그, 바깥 자료 중계(Cloudflare Worker와 R2 `bookshelf`) | 비공개 저장소 `dksdyghks/shelf-1502`의 `_src/site/shelf-server/worker.js` (이 공개 저장소의 옛 사본은 2026-12-28 정리로 삭제) | `shelf-1502`에서 `deploy.py`가 바로 올림 |
-| PC 크롬 확장 | 받은 원문 PDF를 연구실로 넘김 | `_src/chrome/` | 사이트에 올라가지 않음. 고치면 `manifest.json`의 `version`을 올리고 폴더째 압축해 소유자에게 줌 |
 
 - 손으로 고치는 것: `404.html`(`0128.kr/305`를 `/r/?305`로 보냄), `robots.txt`, `sitemap.xml`, `contact.vcf`, `cv-ko.pdf`, `cv-en.pdf`, 그리고 `publications.bib`·`.ris`·`.csl.json`(논문을 더하면 셋 다. `test-publications.py`가 홈페이지와 맞추어 봄).
 - 옛 주소를 위해 남긴 것: `shelf/`(→ `/1502/` 로 보내고, 옛 자리에 설치된 서비스 워커를 풀어 그 창을 새 주소로 옮김 — 지우면 옛 설치본의 워커가 풀리지 않아 유지), 그리고 `/1502/`와 `/r/`의 서비스 워커: 옛 주소로 설치한 앱에 공유한 파일을 새 주소로 넘깁니다(만드는 곳은 `sync-research.py`의 `WORKER`). 그래서 이 워커는 등록을 풀지 않습니다.
