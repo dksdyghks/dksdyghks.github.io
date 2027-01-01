@@ -64,9 +64,9 @@ EDUCATION = {  # newest first: (school, department, degree)
     'en': [('Sogang University', None, 'Ph.D. in Law'), ('Sogang University', None, 'M.A. in Law'),
            ('The University of Queensland', None, 'Graduate study in International Relations'), ('Yonsei University', None, 'B.A. in Political Science')],
 }
-EDU_MARKS = [None, 2020, 2018]  # the year on the rule above each school's row (none above the first)
-EDU_TOP = 2026  # beside 서강대학교, the newest row (the year alone at its right, as the others)
-EDU_START = 2014  # 연세대학교 입학: the year alone under the last row (as 2020 under the affiliations)
+EDU_MARKS = [None, 2020, 2018]  # the year each school's row ends with (none for the first): on paper only
+EDU_TOP = 2026  # 서강대학교, the newest row
+EDU_START = 2014  # 연세대학교 입학
 AFFILIATION = [  # (start, end or None while current, ko org, ko dept, en org, en dept)
     ((2023, 2), (2026, 12), '공군사관학교', '항공우주정책학과', 'Republic of Korea Air Force Academy', 'Department of Aerospace Policy'),
     ((2021, 4), (2022, 7), '중앙선거관리위원회', '제도연구부', 'National Election Commission', 'Electoral Systems Research Division'),
@@ -696,14 +696,10 @@ def view(lang):
         dep = f' <span class="edu-dept">{e(dept)}</span>' if dept else ''  # Korean page only
         deg_line = '<span class="dot" aria-hidden="true"> · </span>'.join(
             f'<span class="deg-top">{e(d)}</span>' if d in ('법학박사', 'Ph.D. in Law') else named(d) for d, _ in degs)  # the doctorate, in bold
-        mark = f'<span class="tl-mark">{EDU_MARKS[gi]}</span>' if gi < len(EDU_MARKS) and EDU_MARKS[gi] else ''
-        if gi == 0 and EDU_TOP:
-            mark += f'<span class="tl-mark tl-start" aria-hidden="true">{EDU_TOP}</span>'
-        if gi == len(groups) - 1 and EDU_START:  # the earliest school's start year, under its row at the right, with no rule
-            mark += f'<span class="tl-mark tl-end" aria-hidden="true">{EDU_START}</span>'
+        mark = ''   # (no years at the right on the screen: the owner, 1.1)
         y1 = EDU_TOP if gi == 0 else (EDU_MARKS[gi] if gi < len(EDU_MARKS) else None)
         y0 = EDU_MARKS[gi + 1] if gi + 1 < len(EDU_MARKS) and EDU_MARKS[gi + 1] else (EDU_START if gi == len(groups) - 1 else None)
-        if y0 and y1:  # (12.19) on paper, where the timeline is not drawn, each school's years stand in the date column
+        if y0 and y1:  # (12.19) on paper each school's years stand in the date column
             mark += f'<span class="pr-only when pr-yr" aria-hidden="true">{y0}{"~" if ko else " ~ "}{y1}</span>'
         items.append(f'<li{"" if th else " class=\"solo\""}>{mark}<div class="edu-main inst">{inst_logo(school, ko)}<div class="inst-t">'
                      f'<span class="edu-school">{named(school)}{dep}</span><span class="sub-line">{deg_line}</span></div></div>{th}</li>')

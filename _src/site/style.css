@@ -250,9 +250,9 @@ button { font: inherit; color: inherit; }
 .tl-mark { position: absolute; z-index: 1; right: 0; top: 0; transform: translateY(-50%); padding-left: 10px; font: 400 var(--t-1)/20px var(--fd); letter-spacing: .02em; font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--mute); }
 .tl-mark.tl-start { top: 10px; transform: none; background: none; }
 .tl-mark.tl-end { top: calc(100% + 8px); transform: none; background: none; }
-.edu > li::before, .car > li::before { content: ""; position: absolute; right: 13px; top: 13px; bottom: 13px; width: 2px; pointer-events: none; background: radial-gradient(circle, var(--mute) .7px, transparent 1px) 0 0 / 2px 5px repeat-y; opacity: .5; }
-.edu > li:first-child::before, .car > li:first-child::before { top: 33px; }
-.edu > li:last-child::before, .car > li:last-child::before { bottom: -5px; }
+.car > li::before { content: ""; position: absolute; right: 13px; top: 13px; bottom: 13px; width: 2px; pointer-events: none; background: radial-gradient(circle, var(--mute) .7px, transparent 1px) 0 0 / 2px 5px repeat-y; opacity: .5; }
+.car > li:first-child::before { top: 33px; }
+.car > li:last-child::before { bottom: -5px; }
 .inst { display: flex; gap: 16px; align-items: flex-start; }
 /* each school's and post's mark: a small paper tile on the line that joins them; it opens the institution's site */
 .inst-logo { position: relative; z-index: 1; flex: none; display: flex; align-items: center; justify-content: center; width: 42px; height: 42px; border-radius: 50%; overflow: hidden; background: linear-gradient(180deg, #fff, #F3F0E9); box-shadow: inset 1px 1px 0 #fff, inset 0 -6px 10px -8px rgba(19, 18, 16, .14), var(--e1); transition: transform .25s var(--ease), box-shadow .25s; }
@@ -745,7 +745,7 @@ button { font: inherit; color: inherit; }
   .ri { margin-top: calc(var(--ov) + var(--pw) * .16); }
   /* the years out at the sheet's right edge (the dotted line goes with them) */
   .tl-mark { right: -16px; }
-  .edu > li::before, .car > li::before { right: -1px; }
+  .car > li::before { right: -1px; }
   /* the last row closer to the year that ends the line */
   .edu > li:last-child, .car > li:last-child { padding-bottom: 10px; }
   .edu, .car { padding-bottom: 22px; }
@@ -757,7 +757,7 @@ button { font: inherit; color: inherit; }
   @media (max-width: 560px) {
     .ri { margin-top: calc(var(--ov) + var(--pw) * .08); }
     .tl-mark { right: 0; }
-    .edu > li::before, .car > li::before { right: 15px; }
+    .car > li::before { right: 15px; }
     .hero { padding-bottom: 54px; }
   }
 }
@@ -838,7 +838,7 @@ button { font: inherit; color: inherit; }
   .edu > li:first-child, .car > li:first-child { padding-top: 2px; }
 }
 /* the last row stays close to the year that closes the dotted line, as before the rows were set apart */
-@media screen and (min-width: 900px) { .edu > li:last-child, .car > li:last-child { padding-bottom: 10px; } }
+@media screen and (min-width: 900px) { .car > li:last-child { padding-bottom: 10px; } }
 @media screen and (min-width: 1400px) {
   .card { padding-left: clamp(48px, 4vw, 60px); padding-right: clamp(48px, 4vw, 60px); }
 }
@@ -850,20 +850,25 @@ button { font: inherit; color: inherit; }
 /* the year that closes the dotted line stands level with the last line of the last row, as the year that opens it stands
    level with the first: the line runs from the one to the other, and nothing hangs below the list */
 @media screen {
-  .edu > li:last-child, .car > li:last-child { --eo: 10px; padding-bottom: 10px; }
+  /* 학력 has no years at its right, nor their dotted line (the owner, 1.1): its rows use the whole width */
+  .edu > li:not(:last-child)::after { right: 0; }
+  .edu .inst-t { padding-right: 0; }
+  .edu .edu-theses { margin-right: 0; }
+  .edu > li:last-child { padding-bottom: 0; }
+  .car > li:last-child { --eo: 10px; padding-bottom: 10px; }
   .tl-mark.tl-end { top: auto; bottom: calc(10px + var(--eo)); transform: translateY(50%); }
-  .edu > li:last-child::before, .car > li:last-child::before { bottom: calc(10px + var(--eo) + 15px); }
+  .car > li:last-child::before { bottom: calc(10px + var(--eo) + 15px); }
   .edu, .car { padding-bottom: 0; }
   /* (a Korean name beside its degree is one line, centred on its seal) */
-  @media (min-width: 561px) { :is(.edu, .car) > li:last-child { --eo: 12px; } [lang=ko] :is(.edu, .car) > li:last-child { --eo: 19px; } }
+  @media (min-width: 561px) { .car > li:last-child { --eo: 12px; } [lang=ko] .car > li:last-child { --eo: 19px; } }
 }
 /* (and the year that opens it level with the first line: 12.19 late) */
 @media screen {
-  .edu > li:first-child, .car > li:first-child { --st: 2px; }
-  [lang=ko] :is(.edu, .car) > li:first-child { --st: 5px; }
+  .car > li:first-child { --st: 2px; }
+  [lang=ko] .car > li:first-child { --st: 5px; }
   .tl-mark.tl-start { top: var(--st); }
-  .edu > li:first-child::before, .car > li:first-child::before { top: calc(var(--st) + 24px); }
-  @media (min-width: 561px) { :is(.edu, .car) > li:first-child { --st: 8px; } [lang=ko] :is(.edu, .car) > li:first-child { --st: 15px; } }
+  .car > li:first-child::before { top: calc(var(--st) + 24px); }
+  @media (min-width: 561px) { .car > li:first-child { --st: 8px; } [lang=ko] .car > li:first-child { --st: 15px; } }
 }
 /* the cover's print a size smaller: the name leads, and a screen of a computer's half or a short one keeps white space round
    the print and the notes (the cover still one screen) */
