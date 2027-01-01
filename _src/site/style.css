@@ -856,14 +856,14 @@ button { font: inherit; color: inherit; }
   .edu .edu-theses { margin-right: 0; }
   .edu > li:last-child { padding-bottom: 0; }
   /* (1.1, the owner) each thesis on one line, in the page's own sizes. Where the whole Korean title does not fit, it goes without
-     its '에 관한 연구' (.wd: the link has the whole), on a narrow phone at the size of a paper's subtitle. An English one keeps
-     two lines or three there, of much the same length */
+     its '에 관한 연구' (.wd: the link has the whole), on a narrow phone at the size of a paper's subtitle. An English one takes
+     two lines on a phone, of much the same length */
   .edu .edu-theses { container: thesis / inline-size; }
   .edu .edu-ttl { text-wrap: balance; }
   @media (max-width: 1199px) {
     @container thesis (min-width: 281px) and (max-width: 475px) { [lang=ko] .edu .edu-ttl { white-space: nowrap; } [lang=ko] .edu .wd { display: none; } }
     @container thesis (min-width: 334px) and (max-width: 349px) { [lang=ko] .edu .edu-ttl { letter-spacing: -.035em; } }
-    @container thesis (min-width: 281px) and (max-width: 333.9px) { [lang=ko] .edu .edu-ttl { font-size: var(--t-1); } }
+    @container thesis (min-width: 281px) and (max-width: 333.9px) { .edu .edu-ttl { font-size: var(--t-1); } }
     @container thesis (min-width: 281px) and (max-width: 294px) { [lang=ko] .edu .edu-ttl { letter-spacing: -.05em; } [lang=ko] .edu .edu-ttl .ext { margin-left: .15em; } }
     @container thesis (min-width: 590px) { [lang=en] .edu .edu-ttl { font-size: var(--t-2); letter-spacing: -.03em; } }
     @container thesis (min-width: 672px) { [lang=en] .edu .edu-ttl { font-size: var(--t-3); } }

@@ -80,7 +80,7 @@ AFFIL_GROUP = {'국회입법조사처': (None, None, [  # (no parent row: the tw
 THESES = [  # newest first
     dict(date=(2026, 8, 18), ko_kind='박사', en_kind='Ph.D.',
          ko='선거관리위원회의 독립성과 정치적 중립성에 관한 연구',
-         en='The Independence and Political Neutrality of Korea’s National Election Commission',
+         en='The Independence and Political Neutrality\u00a0of Korea’s National Election Commission',
          ko_note='박사학위논문, 서강대학교', en_note='Doctoral dissertation, Sogang University'),
     dict(date=(2022, 8, 19), ko_kind='석사', en_kind='Master’s',
          ko='헌법상 영장주의와 선거관리위원회의 선거범죄 조사에 관한 연구',
