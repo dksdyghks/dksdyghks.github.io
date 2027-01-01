@@ -112,6 +112,12 @@ async function open(lang,width,height=820,reducedMotion='reduce'){
   await page.evaluate(()=>document.fonts.ready.then(()=>new Promise(ok=>setTimeout(ok,300))));
   return {page,wrong};
 }
+// (the owner, 1.1: no years nor dotted line beside 학력; each thesis on one line where the page's own sizes let it)
+for(const [lang,width,lines] of [['ko',360,1],['ko',384,1],['ko',412,1],['ko',600,1],['ko',820,1],['ko',1200,1],['ko',1536,1],['en',820,1],['en',1536,1]])test(`${lang} ${width}: 학력 has no years at its right, and its theses take ${lines} line${lines>1?'s':''}`,{skip},async()=>{
+  const {page}=await open(lang,width),got=await page.evaluate(()=>{const e=[...document.querySelectorAll('.edu')].find(x=>x.offsetHeight);return {years:e.querySelectorAll('.tl-mark').length,dots:getComputedStyle(e.querySelector('li'),'::before').content,emblems:getComputedStyle(e.querySelector('.inst'),'::before').content,career:document.querySelectorAll('.car .tl-mark').length>0,
+    lines:[...e.querySelectorAll('.edu-ttl')].map(t=>Math.round(t.getBoundingClientRect().height/parseFloat(getComputedStyle(t).lineHeight))),sizes:[...e.querySelectorAll('.edu-ttl')].map(t=>getComputedStyle(t).fontSize).filter(x=>!['13px','15px','17px'].includes(x)),past:[...e.querySelectorAll('.edu-ttl')].filter(t=>t.scrollWidth>t.clientWidth+1).length,whole:[...e.querySelectorAll('.edu-ttl')].every(t=>!t.querySelector('.wd')||t.textContent.endsWith('에 관한 연구'))};});
+  assert.deepEqual(got,{years:0,dots:'none',emblems:'""',career:true,lines:[lines,lines],sizes:[],past:0,whole:true});await page.close();
+});
 for(const lang of ['ko','en'])for(const width of [384,820,1536])test(`${lang} ${width}: five sizes, dates on their titles’ line, room for a finger, a line as long as its word`,{skip},async()=>{
   const {page,wrong}=await open(lang,width);
   const got=await page.evaluate(async()=>{

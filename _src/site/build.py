@@ -84,7 +84,7 @@ THESES = [  # newest first
          ko_note='박사학위논문, 서강대학교', en_note='Doctoral dissertation, Sogang University'),
     dict(date=(2022, 8, 19), ko_kind='석사', en_kind='Master’s',
          ko='헌법상 영장주의와 선거관리위원회의 선거범죄 조사에 관한 연구',
-         en='A Study on Warrant Requirement and Investigations Conducted by the National Election Commission',
+         en='Warrant Requirement and Investigations Conducted by the National Election Commission',
          ko_note='석사학위논문, 서강대학교', en_note='Master’s thesis, Sogang University'),
 ]
 
@@ -690,6 +690,7 @@ def view(lang):
             # (the dot rides at the end of the label, so a narrow screen breaks after it, never before; script.js clears it there)
             when = f'<span class="dot" aria-hidden="true">·</span> <span class="nw">{ym(*t["date"])}</span>' if t['date'] else ''
             ttl = linked(t['ko'] if ko else t['en'], None, THESIS_URL.get(t['ko']) if ko else None)  # (the English page links no Korean-language text: 12.19 late, the owner, again)
+            ttl = ttl.replace('에 관한 <span class="nw">연구', '<span class="wd">에 관한 </span><span class="nw"><span class="wd">연구</span>')   # (left out where the line is short: style.css)
             th += f'<div class="edu-thesis"><span class="edu-label">{label}{when}</span><span class="edu-ttl">{ttl}</span></div>'
         if th:
             th = f'<div class="edu-theses">{th}</div>'
